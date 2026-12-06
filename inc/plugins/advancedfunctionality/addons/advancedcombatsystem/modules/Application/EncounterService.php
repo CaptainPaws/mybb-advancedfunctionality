@@ -166,12 +166,23 @@ final class AF_ACS_EncounterService
             'publication_blocked'=>$publication!==null];
     }
 
+    public function terminationAvailability(string $sid,string $eid,string $tid): ?string
+    {
+        $session=$this->authorize($sid,tid:$tid);
+        if (!AF_ACS_AuthorizationService::sessionGm($session,$this->repository->roles($sid,$this->access->uid()),$this->access->uid())) {
+            return 'ACS_GM_REQUIRED';
+        }
+        $encounter=$this->repository->encounter($sid,$eid)??throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
+        return self::rosterBlock(fn()=>$this->repository->assertTerminationAvailable($session,$encounter));
+    }
+
     public function resolution(string $sid,string $eid):array
     {
         $sid=AF_ACS_Repository::integer($sid);$eid=AF_ACS_Repository::integer($eid);$session=$this->authorize($sid);
         if(!AF_ACS_AuthorizationService::sessionGm($session,$this->repository->roles($sid,$this->access->uid()),$this->access->uid()))throw new RuntimeException('ACS_GM_REQUIRED');
         $encounter=$this->repository->encounter($sid,$eid)??throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
-        return ['session_id'=>$sid,'encounter_id'=>$eid,'expected_version'=>$session['session_version'],'encounter_version'=>$encounter['encounter_version'],'status'=>$encounter['status'],'pending'=>$this->repository->pendingResolution($sid,$eid),'confirmed'=>$this->repository->confirmedOutcome($sid,$eid)];
+        return ['session_id'=>$sid,'encounter_id'=>$eid,'expected_version'=>$session['session_version'],'encounter_version'=>$encounter['encounter_version'],'status'=>$encounter['status'],'pending'=>$this->repository->pendingResolution($sid,$eid),'confirmed'=>$this->repository->confirmedOutcome($sid,$eid),
+            'termination'=>$encounter['status']==='terminated'?($this->repository->terminationReceipt($sid,$eid)['result']??throw new RuntimeException('ACS_END_RECEIPT_INVALID')):null];
     }
     public function events(string $sid,string $eid,string $after='0'): array
     {
@@ -356,9 +367,10 @@ final class AF_ACS_EncounterService
     public function command(string $op,array $input,?string &$phase=null): array
     {
         $outcomeCommand=in_array($op,['outcome_confirm','outcome_continue'],true);
-        $phase=$outcomeCommand?'lifecycle_input':'participant_input';
+        $lifecycleCommand=$outcomeCommand || $op==='terminate';
+        $phase=$lifecycleCommand?'lifecycle_input':'participant_input';
         $this->access->csrf();$sid=AF_ACS_Repository::integer($input['session_id']??null);
-        if(!in_array($op,['create','side_create','side_rename','side_accent','side_delete','relation_set','participant_add','participant_remove','participant_side','participant_visibility','controller_assign','controller_set','round_start','partial_withdraw','rejoin_encounter','side_change','end_conditions_set','outcome_confirm','outcome_continue','participation_set','release'],true))throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
+        if(!in_array($op,['create','side_create','side_rename','side_accent','side_delete','relation_set','participant_add','participant_remove','participant_side','participant_visibility','controller_assign','controller_set','round_start','partial_withdraw','rejoin_encounter','side_change','end_conditions_set','outcome_confirm','outcome_continue','terminate','participation_set','release'],true))throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
         $key=(string)($input['operation_key']??'');if(!preg_match('/\A[a-z0-9][a-z0-9_.-]{15,95}\z/D',$key))throw new RuntimeException('ACS_OPERATION_KEY_REQUIRED');
         $request=['schema_version'=>1,'session_id'=>$sid,'actor_uid'=>$this->access->uid(),'expected_version'=>AF_ACS_Repository::integer($input['expected_version']??null),'reason'=>self::text($input['reason']??null,1000)];
         if(isset($input['tid']) && $input['tid']!=='')$request['tid']=AF_ACS_Repository::integer($input['tid'],'4294967295');
@@ -391,6 +403,13 @@ final class AF_ACS_EncounterService
             }
             if($op==='relation_set'){$relation=(string)($input['relationship']??'');if(!in_array($relation,['allied','neutral','hostile'],true)||$request['side_a']===$request['side_b'])throw new RuntimeException('ACS_RELATION_INVALID');$request['relationship']=$relation;}
         }
+        if ($op==='terminate') {
+            if (($input['acs_confirm']??null)!=='1') throw new RuntimeException('ACS_UI_CONFIRMATION_REQUIRED');
+            if (!is_string($input['termination_reason']??null) || !isset(AF_ACS_EncounterRepository::TERMINATION_REASONS[$input['termination_reason']])) {
+                throw new RuntimeException('ACS_TERMINATION_REASON_INVALID');
+            }
+            $request['termination_reason']=$input['termination_reason'];
+        }
         if($op==='participation_set')$request['participation_policy']=AF_ACS_Participation::policy($input['participation_policy']??null);
         if($op==='end_conditions_set')$request['end_conditions']=AF_ACS_EndCondition::policy($input['end_conditions']??null);
         if(in_array($op,['outcome_confirm','outcome_continue'],true)){
@@ -416,16 +435,21 @@ final class AF_ACS_EncounterService
             sort($request['uids'],SORT_STRING);
         }
         $confirmed=($input['acs_confirm']??null)==='1';
-        $phase=$outcomeCommand?'lifecycle_transaction':'participant_session';
+        $phase=$lifecycleCommand?'lifecycle_transaction':'participant_session';
         $transactionPhase=null;
-        if ($outcomeCommand) $transactionPhase=&$phase;
+        if ($lifecycleCommand) $transactionPhase=&$phase;
         return $this->repository->command('session:'.$request['actor_uid'].':'.$key,'encounter.'.$op,$request,
-            function($session)use($sid,$request,$op){$this->authorize($sid,true,$request['tid']??null);if(in_array($op,['side_rename','side_accent','side_delete','participant_remove','end_conditions_set','outcome_confirm','outcome_continue','participation_set','release','rejoin_encounter'],true)&&!AF_ACS_AuthorizationService::sessionGm($session,$this->repository->roles($sid,$this->access->uid()),$this->access->uid()))throw new RuntimeException('ACS_GM_REQUIRED');},
-            function($session)use($sid,$request,$op,$presence,$confirmed,$outcomeCommand,&$phase) {
-                $phase=$outcomeCommand?'lifecycle_encounter':'participant_encounter';
+            function($session)use($sid,$request,$op){$this->authorize($sid,true,$request['tid']??null);if(in_array($op,['side_rename','side_accent','side_delete','participant_remove','end_conditions_set','outcome_confirm','outcome_continue','terminate','participation_set','release','rejoin_encounter'],true)&&!AF_ACS_AuthorizationService::sessionGm($session,$this->repository->roles($sid,$this->access->uid()),$this->access->uid()))throw new RuntimeException('ACS_GM_REQUIRED');},
+            function($session)use($sid,$request,$op,$presence,$confirmed,$lifecycleCommand,&$phase) {
+                $phase=$lifecycleCommand?'lifecycle_encounter':'participant_encounter';
                 if($op==='create')return $this->repository->createEncounter($session,$request['name'],['schema_version'=>1,'defaults_version'=>'acs-preparation-1','visibility'=>'hidden']+($presence?['presence_policy'=>$presence]:[]));
                 $encounter=$this->repository->encounter($sid,$request['encounter_id'],true);
                 if(!$encounter)throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
+                if ($op==='terminate') {
+                    if ($encounter['encounter_version']!==$request['encounter_version']) throw new RuntimeException('ACS_VERSION_CONFLICT');
+                    $phase='lifecycle_termination';
+                    return $this->repository->terminateEncounter($session,$encounter,$request);
+                }
                 if(in_array($op,['end_conditions_set','outcome_confirm','outcome_continue'],true)){
                     if($encounter['encounter_version']!==$request['encounter_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
                     if($op==='end_conditions_set')return $this->repository->configureEndConditions($session,$encounter,$request['end_conditions']);

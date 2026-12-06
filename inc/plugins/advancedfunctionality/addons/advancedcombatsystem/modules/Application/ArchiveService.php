@@ -51,6 +51,11 @@ final class AF_ACS_ArchiveService
         }elseif($type==='encounter.outcome_confirm'&&($gm||$mode!=='keep_hidden')){
             $outcome=$this->repo->confirmedOutcome((string)$e['session_id'],(string)$e['encounter_id']);if(!$outcome||$outcome['terminal_event_id']!==(string)$e['id'])throw new RuntimeException('ACS_ARCHIVE_INTEGRITY');
             $dto['outcome']=['kind'=>$outcome['outcome']['kind']];if($full)$dto['outcome']=$outcome['outcome'];
+        }elseif($type==='encounter.terminate'){
+            $receipt=$this->repo->terminationReceipt((string)$e['session_id'],(string)$e['encounter_id']);
+            if (($receipt['result']['event_id']??null)!==(string)$e['id']) throw new RuntimeException('ACS_ARCHIVE_INTEGRITY');
+            $dto['termination']=['kind'=>'terminated'];
+            if ($gm) $dto['termination']['reason_code']=$receipt['result']['reason_code'];
         }elseif($type==='correction.review'){
             $original=(string)$e['correction_of_event_id'];$root=$this->repo->event($original);
             if(!$root||$root['session_id']!=$e['session_id']||$root['encounter_id']!=$e['encounter_id']||!in_array($root['event_type'],['combat.resolved','encounter.outcome_confirm'],true))throw new RuntimeException('ACS_ARCHIVE_INTEGRITY');

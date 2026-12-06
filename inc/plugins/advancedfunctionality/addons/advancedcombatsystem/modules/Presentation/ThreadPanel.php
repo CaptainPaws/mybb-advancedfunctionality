@@ -163,7 +163,7 @@ final class AF_ACS_ThreadPanel
     {
         $sid=$view['session_id'];$eid=$view['encounter_id'];
         $states=['preparation'=>'Подготовка','ambush_ready'=>'Готовность засады','active'=>'Активно',
-            'paused'=>'Пауза','pending_resolution'=>'Ожидание результата','completed'=>'Завершено',
+            'paused'=>'Пауза','pending_resolution'=>'Ожидание результата','completed'=>'Завершено','terminated'=>'Прекращено без победителя',
             'pending_close'=>'Ожидает закрытия','closed'=>'Закрыта','archived'=>'В архиве'];
         $status=$view['status']??$view['session_status'];
         $state=$eid===null && $status==='active'
