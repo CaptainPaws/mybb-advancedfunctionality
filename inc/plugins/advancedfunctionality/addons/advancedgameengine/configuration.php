@@ -1,0 +1,73 @@
+<?php
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
+    exit;
+}
+
+final class AF_AGE_Configuration
+{
+    private const GROUP = 'af_advancedgameengine';
+    private const INSTANCE = 'af_advancedgameengine_instance_id';
+    private const MODE = 'af_advancedgameengine_mode';
+
+    public const DISABLED = 'DISABLED';
+    public const PORTABLE = 'PORTABLE';
+    public const SERVICE = 'SERVICE';
+
+    public static function install(): void
+    {
+        global $db;
+
+        // Both settings are managed by AGE. MyBB renders no editable input for this optionscode.
+        $russian = af_lang_get_candidates(true)[0] === 'russian';
+        $settings = $db->simple_select('settings', 'name', "name IN ('".self::INSTANCE."','".self::MODE."')");
+        $present = [];
+        while ($setting = $db->fetch_array($settings)) {
+            $present[$setting['name']] = true;
+        }
+        if (!isset($present[self::INSTANCE])) {
+            $id = bin2hex(random_bytes(16));
+            $gid = af_ensure_settinggroup(self::GROUP, 'AdvancedGameEngine', 'AdvancedGameEngine');
+            // Insert-only: even a coincident enable must never overwrite an existing ID.
+            $db->insert_query('settings', [
+                'gid' => $gid,
+                'name' => self::INSTANCE,
+                'title' => $russian ? 'Идентификатор экземпляра AFE' : 'AFE instance identifier',
+                'description' => $russian ? 'Служебное значение AGE.' : 'Managed by AGE.',
+                'optionscode' => 'af_internal',
+                'value' => $id,
+                'disporder' => 2,
+            ]);
+        }
+
+        if (!isset($present[self::MODE])) {
+            af_ensure_setting(self::GROUP, self::MODE, $russian ? 'Режим AFE' : 'AFE mode',
+                $russian ? 'Служебное значение AGE.' : 'Managed by AGE.', 'af_internal', self::DISABLED, 3);
+        }
+    }
+
+    public static function instanceId(): ?string
+    {
+        global $db;
+
+        // A divergent clone or an ambiguous settings entry must never trigger automatic rotation.
+        $query = $db->simple_select('settings', 'value', "name='".self::INSTANCE."'", ['limit' => 2]);
+        if ($db->num_rows($query) !== 1) {
+            return null;
+        }
+        $id = $db->fetch_field($query, 'value');
+        return is_string($id) && preg_match('/\A[0-9a-f]{32}\z/', $id) === 1 ? $id : null;
+    }
+
+    public static function mode(): array
+    {
+        global $mybb;
+
+        $stored = $mybb->settings[self::MODE] ?? self::DISABLED;
+        return [
+            'selected' => in_array($stored, [self::DISABLED, self::PORTABLE, self::SERVICE], true)
+                ? $stored : 'UNKNOWN',
+            'effective' => self::DISABLED,
+        ];
+    }
+}
