@@ -85,10 +85,12 @@ function af_kb_arpg_reference_types(): array
 
 function af_kb_arpg_type_registry(): array
 {
+    $baseEpField = ['key' => 'base_ep', 'type' => 'number', 'label' => 'Базовая энергия (EP)', 'default' => 0, 'min' => 0];
+
     return [
-        'arpg_origin' => ['entity_kind' => 'origin', 'service' => false, 'title_ru' => 'ARPG: Происхождения', 'title_en' => 'ARPG: Origins'],
+        'arpg_origin' => ['entity_kind' => 'origin', 'service' => false, 'title_ru' => 'ARPG: Происхождения', 'title_en' => 'ARPG: Origins', 'base_ep_field' => $baseEpField],
         'arpg_origin_variant' => ['entity_kind' => 'origin_variant', 'service' => false, 'top_level' => false, 'title_ru' => 'ARPG: Разновидности происхождений', 'title_en' => 'ARPG: Origin Variants'],
-        'arpg_archetype' => ['entity_kind' => 'archetype', 'service' => false, 'title_ru' => 'ARPG: Архетипы', 'title_en' => 'ARPG: Archetypes'],
+        'arpg_archetype' => ['entity_kind' => 'archetype', 'service' => false, 'title_ru' => 'ARPG: Архетипы', 'title_en' => 'ARPG: Archetypes', 'base_ep_field' => $baseEpField],
         'arpg_element' => ['entity_kind' => 'element', 'service' => false, 'title_ru' => 'ARPG: Стихии', 'title_en' => 'ARPG: Elements'],
         'arpg_faction' => ['entity_kind' => 'faction', 'service' => false, 'title_ru' => 'ARPG: Фракции', 'title_en' => 'ARPG: Factions'],
         'arpg_bestiary' => ['entity_kind' => 'bestiary', 'service' => false, 'title_ru' => 'ARPG: Бестиарий', 'title_en' => 'ARPG: Bestiary'],
@@ -523,7 +525,13 @@ function af_kb_default_type_profile_payload_arpg(string $typeKey): array
         ],
     ];
 
-    return (array)($map[$typeKey] ?? []);
+    $defaults = $map[$typeKey] ?? [];
+    $field = af_kb_arpg_type_definition($typeKey)['base_ep_field'] ?? null;
+    if ($field !== null) {
+        $defaults[$field['key']] = $field['default'];
+    }
+
+    return $defaults;
 }
 
 function af_kb_default_type_definitions(): array
@@ -1196,6 +1204,17 @@ function af_kb_default_arpg_type_definitions(): array
             ['path' => 'rules.resistances', 'type' => 'array', 'item' => ['type' => 'object'], 'default' => []],
             ['path' => 'rules.weaknesses', 'type' => 'array', 'item' => ['type' => 'object'], 'default' => []],
         ];
+
+        if (isset($typeDef['base_ep_field'])) {
+            $field = $typeDef['base_ep_field'];
+            $fieldsMap[$typeKey][] = [
+                'path' => 'rules.' . $field['key'],
+                'type' => $field['type'],
+                'label_ru' => $field['label'],
+                'default' => $field['default'],
+                'min' => $field['min'],
+            ];
+        }
 
         if (in_array($typeKey, ['arpg_ability','arpg_talent','arpg_item','arpg_bestiary'], true)) {
             $fieldsMap[$typeKey][] = ['path'=>'rules.magic_direction_ref', 'type'=>'object', 'required'=>false];
@@ -4498,6 +4517,10 @@ function af_kb_get_type_schema_arpg(string $typeKey): array
         $schema['modifier_stat_options'] = af_kb_arpg_character_stat_options();
         $schema['modifier_operations'] = af_kb_arpg_origin_modifier_operations();
     }
+    $field = af_kb_arpg_type_definition($typeKey)['base_ep_field'] ?? null;
+    if ($field !== null) {
+        $schema['base_ep_field'] = $field;
+    }
     if ($typeKey === 'arpg_element' && af_kb_can_edit()) {
         $schema['element_parent_options'] = af_kb_arpg_element_editor_options();
     }
@@ -7258,6 +7281,11 @@ function af_kb_validate_arpg_service_entity(string $entityKind, array $payload, 
     }
 }
 
+function af_kb_arpg_number_meets_minimum(mixed $value, int $minimum): bool
+{
+    return is_numeric($value) && is_finite((float)$value) && $value >= $minimum;
+}
+
 function af_kb_validate_arpg_entry_by_type(string $type, array $payload, array &$errors): array
 {
     $typeDef = af_kb_arpg_type_definition($type);
@@ -7267,6 +7295,18 @@ function af_kb_validate_arpg_entry_by_type(string $type, array $payload, array &
 
     $isService = !empty($typeDef['service']);
     $payload = af_kb_validate_arpg_envelope($type, $payload, $isService, $errors);
+    if (isset($typeDef['base_ep_field'])) {
+        $field = $typeDef['base_ep_field'];
+        $key = $field['key'];
+        if (array_key_exists($key, $payload['rules'])) {
+            $value = $payload['rules'][$key];
+            if (af_kb_arpg_number_meets_minimum($value, $field['min'])) {
+                $payload['rules'][$key] = $value + 0;
+            } else {
+                $errors[] = 'Base EP must be a finite non-negative number: rules.' . $key;
+            }
+        }
+    }
     if ($type === 'arpg_ability') {
         $payload['rules'] = af_kb_arpg_omit_empty_ability_timing($payload['rules']);
         foreach (is_array($payload['rules']['effects'] ?? null) ? $payload['rules']['effects'] : [] as $index=>$effect) {
@@ -8925,6 +8965,13 @@ function af_kb_arpg_normalize_entry(array $entry, ?int $abilityIndex = null): ar
     $rules = $source['rules'];
     $type = $entry['type'] ?? '';
     $normalized = ['definition' => $rules];
+    $baseEpField = af_kb_arpg_type_definition($type)['base_ep_field'] ?? null;
+    if ($baseEpField !== null) {
+        $key = $baseEpField['key'];
+        if (array_key_exists($key, $rules) && !af_kb_arpg_number_meets_minimum($rules[$key], $baseEpField['min'])) {
+            af_kb_arpg_acs_diagnostic($diagnostics, 'invalid_stat_value', $key);
+        }
+    }
     $accuracyPath = match ($type) {
         'arpg_origin', 'arpg_archetype' => 'accuracy_base',
         'arpg_bestiary' => 'combat_stats.accuracy',
