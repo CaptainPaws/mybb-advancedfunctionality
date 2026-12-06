@@ -1612,6 +1612,7 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
         }
         unset($row);
     }
+    array_splice($stats_panel, 1, 0, [af_charactersheets_arpg_energy_stat_row($energy)]);
     foreach ($resistanceRows as $element=>$row) {
         $stats_panel[] = ['element'=>$element, 'label'=>af_kb_arpg_primary_elements()[$element]['ru'],
             'value'=>$resistanceIssues ? '—' : $row['value'],
@@ -1720,6 +1721,51 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
         'atf_index' => $atf_index,
         'character_source' => $character_source,
     ];
+}
+
+/** Project the calculator result into the existing stat help without exposing source identifiers. */
+function af_charactersheets_arpg_energy_stat_row(array $energy): array
+{
+    $value = $energy['ep_max'] ?? null;
+    $available = (is_int($value) || is_float($value)) && is_finite((float)$value) && $value >= 0;
+    $sources = [];
+    if (!$available) {
+        $sources[] = ($energy['status'] ?? '') === 'blocked'
+            ? 'Максимум пока недоступен. Ниже указаны подготовленные входы расчёта.'
+            : 'Максимум энергии пока не настроен.';
+    }
+    $labels = [
+        'origin' => 'Происхождение',
+        'archetype' => 'Архетип',
+        'origin_variant' => 'Разновидность происхождения',
+        'equipment' => 'Надетый предмет',
+        'talent' => 'Активный талант',
+    ];
+    foreach ($energy['base'] ?? [] as $kind => $source) {
+        $amount = $source['value'] ?? null;
+        if (isset($labels[$kind]) && is_numeric($amount) && is_finite((float)$amount) && $amount >= 0) {
+            $sources[] = $labels[$kind] . ' (базовая EP) — ' . $amount;
+        }
+    }
+    $formulaValue = $energy['formula']['value'] ?? null;
+    if ((is_int($formulaValue) || is_float($formulaValue)) && is_finite((float)$formulaValue)) {
+        $sources[] = 'Результат формулы — ' . $formulaValue;
+    }
+    foreach ($energy['modifiers'] ?? [] as $source) {
+        $label = $labels[$source['kind'] ?? ''] ?? null;
+        $definition = $source['definition'] ?? [];
+        $amount = $definition['value'] ?? null;
+        $operation = $definition['operation'] ?? null;
+        if ($label === null || (!is_int($amount) && !is_float($amount)) || !is_finite((float)$amount)
+            || !in_array($operation, ['add_flat', 'add_relative_percent'], true)) {
+            continue;
+        }
+        $unit = $operation === 'add_relative_percent' ? '%' : ' EP';
+        $sources[] = $label . ' — ' . ($amount >= 0 ? '+' : '') . $amount . $unit
+            . (!empty($definition['condition_ref']) ? ' при выполнении условия' : '');
+    }
+
+    return ['label' => 'Энергия (EP)', 'value' => $available ? $value : '—', 'sources' => $sources];
 }
 
 function af_charactersheets_arpg_render_stats_panel_html(array $stats): string
