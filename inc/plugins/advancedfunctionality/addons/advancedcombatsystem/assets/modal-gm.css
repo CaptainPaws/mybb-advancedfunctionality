@@ -71,6 +71,7 @@
 }
 .af-acs-gm__pill--active,.af-acs-gm__status--ready {color:var(--atf-color-success,#73e38a)}
 .af-acs-gm__pill--active {background:color-mix(in srgb,currentColor 14%,var(--acs-panel))}
+.af-acs-gm__pill--paused {color:#ffd481;border-color:#c99744;background:#3a2b17}
 .af-acs-gm--wizard .af-acs-gm__steps {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(56rem,100%);gap:.65rem;margin:.45rem 0 .9rem}
 .af-acs-gm--wizard .af-acs-gm__steps a {display:block;padding:.75rem .35rem;text-align:center}
 .af-acs-gm--wizard :is(.atf-button,button,nav a,select,input:not([type=hidden],[type=checkbox],[type=radio])) {

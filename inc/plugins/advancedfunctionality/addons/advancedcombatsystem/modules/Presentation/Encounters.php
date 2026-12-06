@@ -298,7 +298,7 @@ final class AF_ACS_EncountersPage
                 foreach($events as $event)echo '<li>#'.self::esc($event['event_sequence']).' · '.self::esc(self::event($event['event_type'])).' · UID '.self::esc($event['actor_uid']).'</li>';echo '</ul>';
                 if(count($events)===100)echo '<a href="'.self::esc($url.'&event_after='.end($events)['id']).'">Следующие события</a>';
             }
-            if($tab==='participants' && $session['status']==='active' && $encounter['status']==='active') {
+            if($tab==='participants' && $session['status']==='active' && in_array($encounter['status'],['active','paused'],true)) {
                 echo '<p><a href="'.self::esc(AF_ACS_GmPanel::stepUrl($base,$eid,'roster').'&gm_picker=1&kind=recent').'">Добавить подкрепление</a></p>';
             } elseif($tab==='participants' && $session['status']==='active' && $encounter['status']==='preparation') {
                 AF_ACS_GmPanel::form($url,'side_create',$session,$encounter);echo '<h3>Стороны</h3><label>Название стороны <input name="name" maxlength="191" required></label>';AF_ACS_GmPanel::sideAccentPicker();AF_ACS_GmPanel::submit('Добавить сторону');
@@ -441,6 +441,9 @@ final class AF_ACS_EncountersPage
             'ACS_EPISODE_NORMAL','ACS_ENCOUNTER_UNAVAILABLE','ACS_ENCOUNTER_TRANSITION_BLOCKED','ACS_SESSION_TRANSITION_BLOCKED'=>'Добавление недоступно в текущем состоянии сессии или столкновения.',
             'ACS_DEPENDENCY_UNAVAILABLE'=>'Обязательный источник боевых данных недоступен.',
             'ACS_HP_RANGE'=>'Значения HP сохранённого существа вне допустимого диапазона.',
+            'ACS_ROUND_OBLIGATIONS_BLOCKED','ACS_OBLIGATIONS_SCHEMA_UNVERIFIED','ACS_CLOCK_DEPENDENCY_BLOCKED','ACS_PUBLICATION_UNRESOLVED'
+                =>AF_ACS_GmPanel::rosterIssue($code),
+
             default=>null,
         };
     }

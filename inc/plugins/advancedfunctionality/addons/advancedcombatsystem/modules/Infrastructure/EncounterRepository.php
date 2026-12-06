@@ -386,7 +386,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
         }
         self::integer($encounter['encounter_version'],'18446744073709551614');self::integer($encounter['next_event_sequence'],'18446744073709551614');
         if($this->sql('UPDATE '.$this->table('encounters').' SET encounter_version=encounter_version+1,next_event_sequence=next_event_sequence+1 WHERE session_id=? AND id=? AND encounter_version=?',[$session['id'],$id,$encounter['encounter_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
-        if($op==='participant_add' && $encounter['status']==='active')$result['admission']='next_round';
+        if ($op==='participant_add' && in_array($encounter['status'],['active','paused'],true)) $result['admission']='next_round';
         if(isset($request['_snapshot_id']))$result+=['entity_id'=>$request['entity_id'],'snapshot_id'=>$request['_snapshot_id'],'control_group_id'=>$request['_group_id']];
         $session['_command_result']=['encounter_id'=>$id,'encounter_version'=>$this->encounter($session['id'],$id)['encounter_version'],'encounter_sequence'=>$encounter['next_event_sequence']]+$result;
         return $session;
