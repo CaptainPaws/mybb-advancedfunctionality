@@ -1,0 +1,150 @@
+name: AFE Early Trusted Dev Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AFE_BUILD_IMAGE: docker.io/library/rust:1.85.1-bullseye@sha256:22dc6b6ebb7b2a27a8055ddf5fc1b369c65367e31d30c1f18719340635a4d041
+  AFE_RUNTIME_IMAGE: docker.io/library/ubuntu:22.04@sha256:b682e31336cc8e0a73ed91ab32b7a95e32591c5ff09994490a20accf9b3600f9
+
+jobs:
+  build:
+    name: A — Build
+    if: github.repository == 'CaptainPaws/mybb-advancedfunctionality' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      binary_sha256: ${{ steps.build.outputs.binary_sha256 }}
+      engine_version: ${{ steps.build.outputs.engine_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Compile the dispatched commit
+        id: build
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          staging=$(mktemp -d "$RUNNER_TEMP/afe-build.XXXXXX")
+          mkdir -p "$staging/cargo" "$RUNNER_TEMP/afe-binary"
+          docker run --rm --platform linux/amd64 \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+            --mount "type=bind,src=$staging,dst=/out" \
+            --workdir /source/engine \
+            --env "AFE_SOURCE_REVISION=$GITHUB_SHA" \
+            --env CARGO_HOME=/out/cargo --env CARGO_TARGET_DIR=/out/target \
+            "$AFE_BUILD_IMAGE" bash -euc '
+              test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.31"
+              test "$(rustc --version | cut -d " " -f 2)" = "1.85.1"
+              cargo build --release --locked --target x86_64-unknown-linux-gnu -p af-engine
+              cargo metadata --locked --offline --no-deps --format-version 1 > /out/cargo-metadata.json
+            '
+          install -m 0755 "$staging/target/x86_64-unknown-linux-gnu/release/af-engine" \
+            "$RUNNER_TEMP/afe-binary/af-engine"
+          python3 .github/scripts/afe-dev-artifact.py build-outputs \
+            "$staging/cargo-metadata.json" "$RUNNER_TEMP/afe-binary/af-engine"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: internal-unsigned-afe-binary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/afe-binary/af-engine
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
+
+  verify:
+    name: B — ABI Verification and Packaging
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      manifest_sha256: ${{ steps.package.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: ${{ runner.temp }}/afe-binary
+      - name: Validate ELF, run version and capabilities, package
+        id: package
+        env:
+          AFE_BINARY_SHA256: ${{ needs.build.outputs.binary_sha256 }}
+          AFE_ENGINE_VERSION: ${{ needs.build.outputs.engine_version }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .github/scripts/afe-dev-artifact.py package \
+            "$RUNNER_TEMP/afe-binary" "$RUNNER_TEMP/afe-candidate"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: internal-unsigned-afe-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/afe-candidate/
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
+      - name: Report missing signing configuration
+        if: vars.AFE_DEV_SIGNING_CONFIGURED != 'true' || !github.ref_protected
+        run: |
+          echo '::warning::SIGNING_BLOCKED: configure protected dev signing before enabling delivery'
+          echo '**SIGNING_BLOCKED** — Internal verification only. No trusted artifact was delivered.' >> "$GITHUB_STEP_SUMMARY"
+
+  sign-and-deliver:
+    name: C/D — Protected Signing and Artifact Delivery
+    if: >-
+      github.repository == 'CaptainPaws/mybb-advancedfunctionality' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_protected &&
+      vars.AFE_DEV_SIGNING_CONFIGURED == 'true'
+    needs: [build, verify]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    environment: afe-dev-signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          path: ${{ runner.temp }}/afe-candidate
+      - name: Reconcile the candidate with this build and workflow run
+        id: prepare
+        env:
+          AFE_MANIFEST_SHA256: ${{ needs.verify.outputs.manifest_sha256 }}
+          AFE_BINARY_SHA256: ${{ needs.build.outputs.binary_sha256 }}
+          AFE_ENGINE_VERSION: ${{ needs.build.outputs.engine_version }}
+          AFE_DEV_SIGNING_KEY_ID: ${{ vars.AFE_DEV_SIGNING_KEY_ID }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .github/scripts/afe-dev-artifact.py prepare \
+            "$RUNNER_TEMP/afe-candidate" "$RUNNER_TEMP/afe-delivery"
+      - name: Sign exact manifest bytes and verify Ed25519
+        env:
+          AFE_DEV_SIGNING_PRIVATE_KEY: ${{ secrets.AFE_DEV_SIGNING_PRIVATE_KEY }}
+          AFE_SIGNABLE_MANIFEST_SHA256: ${{ steps.prepare.outputs.manifest_sha256 }}
+        run: |
+          python3 .github/scripts/afe-dev-artifact.py sign "$RUNNER_TEMP/afe-delivery"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: delivery
+        with:
+          name: ${{ steps.prepare.outputs.artifact_name }}
+          path: ${{ runner.temp }}/afe-delivery/
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 7
+      - name: Publish build summary
+        env:
+          AFE_ARTIFACT_URL: ${{ steps.delivery.outputs.artifact-url }}
+        run: |
+          python3 .github/scripts/afe-dev-artifact.py summary "$RUNNER_TEMP/afe-delivery"
