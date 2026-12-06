@@ -269,8 +269,8 @@ final class AF_ACS_GmPanel
         $people=$view['participants'];
         $bySide=[];
         foreach ($people as $person) $bySide[$person['side_id']][]=$person;
-        $canManageSides=$editable && $sessionView['can_audit']
-            && $encounter['round_number']==='0' && $encounter['start_operation_id']===null;
+        $canManageSides=$editable && $sessionView['can_audit'] && AF_ACS_EncounterService::sideManagementOpen($encounter);
+        $canStyleSides=$session['status']==='active' && $sessionView['can_audit'] && AF_ACS_EncounterService::sideAccentOpen($encounter);
         $canRemove=$canManageSides && $service->participantRemovalAvailable($sid,$encounter['id']);
         $sideAfter=$mybb->get_input('side_after');
         $sideActionUrl=$sideAfter===''?$url:$url.'&side_after='.rawurlencode($sideAfter);
@@ -324,6 +324,7 @@ final class AF_ACS_GmPanel
         foreach ($view['sides'] as $side) {
             $members=$bySide[$side['id']]??[];
             echo '<details class="af-acs-gm__side" open><summary><strong>'.self::esc($side['name']).'</strong><span class="af-acs-gm__pill">'.($sideCounts[$side['id']]??0).'</span></summary>';
+            if ($canStyleSides) self::sideAppearance($view,$sideActionUrl,$side);
             if (!$members) echo !empty($sideCounts[$side['id']])?'<p>Участники на другой странице состава.</p>':'<p>Участников пока нет.</p>';
             foreach ($members as $person) self::rosterCard($person,$health[$person['entity_id']]??[],true,$url,$view,$editable,$checked);
             if ($editable) echo '<div class="af-acs-gm__side-actions"><a class="atf-button" href="'.self::esc($url.'&gm_picker=1&kind='.$kind.'&gm_side='.$side['id']).'">Добавить</a><a class="atf-button" href="'.self::esc($url.'&gm_relations=1').'">Отношения</a></div>';
@@ -568,6 +569,16 @@ final class AF_ACS_GmPanel
         echo '</fieldset>';
     }
 
+    private static function sideAppearance(array $view,string $url,array $side): void
+    {
+        echo '<details class="af-acs-gm__side-tools"><summary>Оформление</summary>';
+        self::form($url,'side_accent',$view['session'],$view['encounter']);
+        self::fields(['side_id'=>$side['id'],'side_version'=>$side['side_version']]);
+        self::sideAccentPicker(AF_ACS_SideAccent::fromPolicy($side['policy_json']));
+        self::submit('Сохранить оформление');
+        echo '</details>';
+    }
+
     private static function sideActions(array $view,string $url,array $side,bool $occupied): void
     {
         echo '<details class="af-acs-gm__side-tools"><summary>Действия</summary><details><summary>Переименовать</summary>';
@@ -575,11 +586,6 @@ final class AF_ACS_GmPanel
         self::fields(['side_id'=>$side['id']]);
         echo '<label>Название стороны <input name="name" maxlength="191" value="'.self::esc($side['name']).'" required></label>';
         self::submit('Переименовать');
-        echo '</details><details><summary>Изменить оформление</summary>';
-        self::form($url,'side_accent',$view['session'],$view['encounter']);
-        self::fields(['side_id'=>$side['id'],'side_version'=>$side['side_version']]);
-        self::sideAccentPicker(AF_ACS_SideAccent::fromPolicy($side['policy_json']));
-        self::submit('Сохранить оформление');
         echo '</details><details><summary>Удалить</summary>';
         if ($occupied) {
             echo '<p>Сначала переместите всех участников этой стороны через «Настроить» в составе столкновения.</p>';

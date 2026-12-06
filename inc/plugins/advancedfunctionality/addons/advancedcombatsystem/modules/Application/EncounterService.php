@@ -137,6 +137,17 @@ final class AF_ACS_EncounterService
         }
     }
 
+    public static function sideManagementOpen(array $encounter): bool
+    {
+        return $encounter['status']==='preparation' && $encounter['round_number']==='0'
+            && $encounter['start_operation_id']===null;
+    }
+
+    public static function sideAccentOpen(array $encounter): bool
+    {
+        return self::sideManagementOpen($encounter) || in_array($encounter['status'],['active','paused'],true);
+    }
+
     public function participantRemovalAvailable(string $sid,string $eid): bool
     {
         $session=$this->authorize($sid);
@@ -464,8 +475,8 @@ final class AF_ACS_EncounterService
                     return $this->repository->returnParticipation($session,$encounter,$op,$request);
                 }
                 if($op==='partial_withdraw'&&$participationConfigured)throw new RuntimeException('ACS_PARTICIPATION_PAID_ACTION_REQUIRED');
-                if (in_array($op,['side_rename','side_accent','side_delete'],true)
-                    && ($encounter['status']!=='preparation' || $encounter['round_number']!=='0' || $encounter['start_operation_id']!==null)) {
+                if ((in_array($op,['side_rename','side_delete'],true) && !self::sideManagementOpen($encounter))
+                    || ($op==='side_accent' && !self::sideAccentOpen($encounter))) {
                     throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
                 }
                 $live=in_array($encounter['status'],['active','paused'],true);
@@ -473,7 +484,7 @@ final class AF_ACS_EncounterService
                     throw new RuntimeException('ACS_UI_CONFIRMATION_REQUIRED');
                 }
                 if($op==='round_start' && ($encounter['status']!=='preparation' || $this->repository->firstRound($encounter['id'])))throw new RuntimeException('ACS_FIRST_ROUND_EXISTS');
-                if($encounter['status']!=='preparation' && !($live && in_array($op,['participant_add','controller_set','participant_visibility','partial_withdraw','rejoin_encounter','side_change','relation_set'],true)))throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
+                if($encounter['status']!=='preparation' && !($live && in_array($op,['participant_add','controller_set','participant_visibility','partial_withdraw','rejoin_encounter','side_change','relation_set','side_accent'],true)))throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
                 if($encounter['encounter_version']!==$request['encounter_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
                 if ($op==='participant_add' && $encounter['status']==='paused') {
                     $phase='participant_obligations';

@@ -133,6 +133,11 @@ final class AF_ACS_ThreadPanel
                 ++$total;
             }
         }
+        // Conventional labels determine display order only. Custom sides retain their relative order.
+        $order=static fn(string $name): int=>match(mb_strtolower(trim($name),'UTF-8')) {
+            'враги'=>0, 'игроки'=>1, default=>2,
+        };
+        uasort($sides,static fn(array $left,array $right): int=>$order($left['name'])<=>$order($right['name']));
         if (!$total) return '<p class="af-acs-combat-bar__empty">Нет участников</p>';
         $html='<div class="af-acs-combat-bar__roster"><h3>'.self::icon('users').' Состав столкновения ('.$total.')</h3>'
             .'<div class="af-acs-combat-bar__sides">';
@@ -171,12 +176,12 @@ final class AF_ACS_ThreadPanel
             : ($states[$status]??'Состояние недоступно');
         $title=trim((string)($view['title']??'')) ?: 'Сессия ACS #'.$sid;
         $roster=$view['can_view_roster']??false;
-        $html='<section class="af-acs-combat-bar atf-ornate'.($roster?' af-acs-combat-bar--gm':'')
+        $html='<section class="af-acs-combat-bar atf-ornate'.($roster?' af-acs-combat-bar--gm':' af-acs-combat-bar--player')
             .'" aria-label="Панель боя" data-acs-combat-bar>'.self::frame()
-            .'<div class="af-acs-combat-bar__encounter"><span class="af-acs-combat-bar__crest" aria-hidden="true">'
+            .'<header class="af-acs-combat-bar__encounter"><span class="af-acs-combat-bar__crest" aria-hidden="true">'
             .self::icon('shield').self::swords().'</span><div><h2>'.self::esc($title).'</h2>'
             .'<p><span class="af-acs-combat-bar__status'.($eid===null?'':match($status){'active'=>' is-active','paused'=>' is-paused',default=>''}).'">'.self::esc($state).'</span>'
-            .((int)($view['round']??0)>0?' · Раунд '.self::esc($view['round']):'').'</p></div></div>';
+            .((int)($view['round']??0)>0?' · Раунд '.self::esc($view['round']):'').'</p></div></header>';
         $groups=$view['groups']??[];
         if ($eid!==null) {
             $html.='<div class="af-acs-combat-bar__center">'.($roster?self::roster($groups):self::characters($groups)).'</div>';
