@@ -16,10 +16,9 @@ final class AF_AGE_Configuration
 
     public static function install(): void
     {
-        global $db;
+        global $db, $lang;
 
         // Both settings are managed by AGE. MyBB renders no editable input for this optionscode.
-        $russian = af_lang_get_candidates(true)[0] === 'russian';
         $settings = $db->simple_select('settings', 'name', "name IN ('".self::INSTANCE."','".self::MODE."')");
         $present = [];
         while ($setting = $db->fetch_array($settings)) {
@@ -27,13 +26,14 @@ final class AF_AGE_Configuration
         }
         if (!isset($present[self::INSTANCE])) {
             $id = bin2hex(random_bytes(16));
-            $gid = af_ensure_settinggroup(self::GROUP, 'AdvancedGameEngine', 'AdvancedGameEngine');
+            $gid = af_ensure_settinggroup(self::GROUP, $lang->af_advancedgameengine_group ?? self::GROUP,
+                $lang->af_advancedgameengine_group_desc ?? '');
             // Insert-only: even a coincident enable must never overwrite an existing ID.
             $db->insert_query('settings', [
                 'gid' => $gid,
                 'name' => self::INSTANCE,
-                'title' => $russian ? 'Идентификатор экземпляра AFE' : 'AFE instance identifier',
-                'description' => $russian ? 'Служебное значение AGE.' : 'Managed by AGE.',
+                'title' => $db->escape_string($lang->af_advancedgameengine_setting_instance_title ?? self::INSTANCE),
+                'description' => $db->escape_string($lang->af_advancedgameengine_setting_managed_desc ?? ''),
                 'optionscode' => 'af_internal',
                 'value' => $id,
                 'disporder' => 2,
@@ -41,8 +41,8 @@ final class AF_AGE_Configuration
         }
 
         if (!isset($present[self::MODE])) {
-            af_ensure_setting(self::GROUP, self::MODE, $russian ? 'Режим AFE' : 'AFE mode',
-                $russian ? 'Служебное значение AGE.' : 'Managed by AGE.', 'af_internal', self::DISABLED, 3);
+            af_ensure_setting(self::GROUP, self::MODE, $lang->af_advancedgameengine_setting_mode_title ?? self::MODE,
+                $lang->af_advancedgameengine_setting_managed_desc ?? '', 'af_internal', self::DISABLED, 3);
         }
     }
 

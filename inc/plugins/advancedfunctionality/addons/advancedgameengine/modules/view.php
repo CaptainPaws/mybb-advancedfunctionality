@@ -109,7 +109,7 @@ final class AF_AGE_View
                 $table->construct_cell(self::label($labels, $name).'<br><code>'.self::escape($code).'</code>');
                 $value = $row['value'];
                 $table->construct_cell(match (true) {
-                    $value === null => '—',
+                    $value === null => self::label($labels, 'empty_value'),
                     is_bool($value) => self::label($labels, $value ? 'yes' : 'no'),
                     default => self::escape((string)$value),
                 });

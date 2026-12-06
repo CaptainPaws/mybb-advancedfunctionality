@@ -4,7 +4,7 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
     exit;
 }
 
-require_once __DIR__.'/acl.php';
+require_once __DIR__.'/modules/acl.php';
 
 final class AF_Admin_Advancedgameengine
 {
@@ -12,16 +12,21 @@ final class AF_Admin_Advancedgameengine
 
     public static function dispatch(): void
     {
-        global $mybb;
+        global $mybb, $lang;
 
-        $locale = 'english';
-        foreach (af_lang_get_candidates(true) as $candidate) {
-            if (in_array($candidate, ['russian', 'english'], true)) {
-                $locale = $candidate;
-                break;
+        $manifest = require __DIR__.'/manifest.php';
+        af_sync_addon_languages($manifest, false);
+        af_load_addon_lang($manifest['id'], true, 'english');
+        af_load_addon_lang($manifest['id'], true);
+
+        // Adapt AF language properties to the view's existing label keys.
+        $prefix = 'af_advancedgameengine_';
+        $labels = [];
+        foreach (get_object_vars($lang) as $key => $value) {
+            if (str_starts_with($key, $prefix)) {
+                $labels[substr($key, strlen($prefix))] = $value;
             }
         }
-        $labels = require __DIR__.'/languages/'.$locale.'.php';
         if (!AF_AGE_Acl::allows('engine.view')) {
             AF_AGE_View::notice($labels['access_denied']);
             return;
@@ -38,8 +43,8 @@ final class AF_Admin_Advancedgameengine
             return;
         }
 
-        require_once __DIR__.'/configuration.php';
-        require_once __DIR__.'/state.php';
+        require_once __DIR__.'/modules/configuration.php';
+        require_once __DIR__.'/modules/state.php';
         if (!AF_AGE_State::afActive() || !af_is_addon_enabled('advancedgameengine')) {
             AF_AGE_View::notice($labels['addon_inactive']);
             return;
@@ -50,15 +55,14 @@ final class AF_Admin_Advancedgameengine
         $state = AF_AGE_State::snapshot($checks);
         AF_AGE_View::navigation(self::BASE_URL, $tab, $labels);
         if ($tab === 'diagnostics') {
-            require_once __DIR__.'/diagnostics.php';
+            require_once __DIR__.'/modules/diagnostics.php';
             AF_AGE_View::diagnostics(AF_AGE_Diagnostics::collect($paths, $checks, $state), $labels);
         } elseif ($tab === 'installation') {
             AF_AGE_View::installation($state, $labels);
         } else {
-            $manifest = require __DIR__.'/manifest.php';
             AF_AGE_View::overview($manifest['version'], $state, $checks, $labels);
         }
     }
 }
 
-require_once __DIR__.'/view.php';
+require_once __DIR__.'/modules/view.php';

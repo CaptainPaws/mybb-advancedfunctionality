@@ -6,7 +6,12 @@ if (!defined('IN_MYBB')) {
 
 function af_advancedgameengine_install(): void
 {
-    require_once __DIR__.'/configuration.php';
+    $manifest = require __DIR__.'/manifest.php';
+    af_sync_addon_languages($manifest, false);
+    af_load_addon_lang($manifest['id'], true, 'english');
+    af_load_addon_lang($manifest['id'], true);
+
+    require_once __DIR__.'/modules/configuration.php';
     AF_AGE_Configuration::install();
 }
 
