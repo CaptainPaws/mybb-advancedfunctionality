@@ -1,6 +1,6 @@
 <?php
 
-if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
+if (!defined('IN_MYBB')) {
     exit;
 }
 
@@ -17,6 +17,10 @@ final class AF_AGE_Configuration
     public static function install(): void
     {
         global $db, $lang;
+
+        if (!defined('IN_ADMINCP') || !IN_ADMINCP) {
+            throw new RuntimeException('ACP_REQUIRED');
+        }
 
         // Both settings are managed by AGE. MyBB renders no editable input for this optionscode.
         $settings = $db->simple_select('settings', 'name', "name IN ('".self::INSTANCE."','".self::MODE."')");

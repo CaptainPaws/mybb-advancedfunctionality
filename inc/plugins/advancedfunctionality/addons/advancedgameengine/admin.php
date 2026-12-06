@@ -34,11 +34,12 @@ final class AF_Admin_Advancedgameengine
 
         $tab = $mybb->get_input('do');
         $tab = $tab === '' ? 'overview' : $tab;
-        if ($mybb->request_method !== 'get' || !in_array($tab, ['overview', 'diagnostics', 'installation'], true)) {
+        if (!in_array($tab, ['overview', 'diagnostics', 'installation', 'security'], true)
+            || ($mybb->request_method !== 'get' && !($tab === 'security' && $mybb->request_method === 'post'))) {
             AF_AGE_View::notice($labels['invalid_request']);
             return;
         }
-        if ($tab === 'diagnostics' && !AF_AGE_Acl::allows('engine.diagnostics')) {
+        if (in_array($tab, ['diagnostics', 'security'], true) && !AF_AGE_Acl::allows('engine.diagnostics')) {
             AF_AGE_View::notice($labels['access_denied']);
             return;
         }
@@ -50,10 +51,21 @@ final class AF_Admin_Advancedgameengine
             return;
         }
 
+        AF_AGE_View::navigation(self::BASE_URL, $tab, $labels);
+        if ($tab === 'security') {
+            require_once __DIR__.'/modules/security_guard.php';
+            require_once __DIR__.'/modules/guard_admin.php';
+            AF_AGE_GuardAdmin::render(self::BASE_URL.'&do=security', AF_AGE_Configuration::instanceId(), $labels);
+            return;
+        }
+
         $paths = AF_AGE_State::paths();
         $checks = AF_AGE_State::pathInfo($paths);
         $state = AF_AGE_State::snapshot($checks);
-        AF_AGE_View::navigation(self::BASE_URL, $tab, $labels);
+        if (in_array($tab, ['diagnostics', 'installation'], true)) {
+            require_once __DIR__.'/modules/security_guard.php';
+            $state['guard'] = AF_AGE_SecurityGuard::status($state['instance_id'])['status'];
+        }
         if ($tab === 'diagnostics') {
             require_once __DIR__.'/modules/diagnostics.php';
             AF_AGE_View::diagnostics(AF_AGE_Diagnostics::collect($paths, $checks, $state), $labels);

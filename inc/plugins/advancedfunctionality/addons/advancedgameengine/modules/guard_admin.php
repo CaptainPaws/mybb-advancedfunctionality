@@ -1,0 +1,220 @@
+<?php
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
+    exit;
+}
+
+final class AF_AGE_GuardAdmin
+{
+    private const ACTIONS = ['start', 'probe', 'finish', 'cleanup', 'invalidate', 'exposure'];
+
+    public static function render(string $url, ?string $instance, array $labels): void
+    {
+        global $mybb;
+
+        $error = null;
+        if ($mybb->request_method === 'post') {
+            $action = $_POST['guard_action'] ?? null;
+            $revision = $_POST['guard_revision'] ?? null;
+            $csrf = $_POST['my_post_key'] ?? null;
+            if (!AF_AGE_Acl::allows('engine.configure') || !in_array($action, self::ACTIONS, true)
+                || !is_string($revision) || preg_match('/\A(?:new|[0-9a-f]{32})\z/D', $revision) !== 1 || !is_string($csrf) || !verify_post_check($csrf, true)) {
+                AF_AGE_View::notice($labels['guard_request_denied']);
+                return;
+            }
+            $input = [];
+            foreach (['profile', 'source', 'reference', 'persistence', 'coverage', 'apache_rule', 'nginx_rule', 'routes', 'observations'] as $key) {
+                $input[$key] = is_string($_POST[$key] ?? null) ? $_POST[$key] : '';
+            }
+            foreach (AF_AGE_SecurityGuard::ROLES as $role) {
+                $input['inventory'][$role] = is_string($_POST['role_'.$role] ?? null) ? $_POST['role_'.$role] : '';
+            }
+            try {
+                AF_AGE_SecurityGuard::change($action, $revision, $instance, (int)$mybb->user['uid'], $input);
+            } catch (Throwable $failure) {
+                $code = $failure instanceof RuntimeException ? $failure->getMessage() : '';
+                $error = $labels['guard_'.$code] ?? $labels['guard_OPERATION_FAILED'];
+            }
+        }
+
+        $current = AF_AGE_SecurityGuard::status($instance);
+        $record = $current['record'];
+        $primary = null;
+        try {
+            $primary = AF_AGE_SecurityGuard::primary();
+        } catch (RuntimeException) {
+            // Display unknown primary without attempting discovery over the network.
+        }
+
+        echo '<h2>'.self::text($labels, 'security').'</h2><p>'.self::text($labels, 'guard_intro').'</p>';
+        if ($error !== null) {
+            AF_AGE_View::notice($error);
+        }
+        $table = new Table;
+        foreach ([
+            ['status', self::statusLabel($labels, $current['status'])],
+            ['explanation', self::text($labels, 'guard_'.$current['reason'])],
+            ['RUNTIME_ROOT', self::escape(AF_BASE.'engine/')],
+            ['guard_primary', self::escape($primary ?? '')],
+            ['guard_runtime_url', self::escape($primary !== null ? $primary.AF_AGE_SecurityGuard::RUNTIME_URL : '')],
+            ['guard_profile', self::statusLabel($labels, $record['evidence']['profile'] ?? 'UNKNOWN')],
+            ['guard_admission', self::statusLabel($labels, $current['status'] === 'VERIFIED' ? 'PASS' : 'BLOCKED')],
+            ['guard_verified_at', !empty($record['verified']) ? gmdate('Y-m-d H:i:s', $record['verified']).' UTC' : '—'],
+            ['guard_expires_at', !empty($record['expires']) ? gmdate('Y-m-d H:i:s', $record['expires']).' UTC' : '—'],
+            ['guard_cleanup_state', self::statusLabel($labels, $record['cleanup'] ?? 'NOT_APPLICABLE')],
+        ] as [$label, $value]) {
+            $table->construct_cell(self::text($labels, $label));
+            $table->construct_cell($value);
+            $table->construct_row();
+        }
+        $table->output(self::text($labels, 'security'));
+        if (isset($record['cleanup_error'])) {
+            AF_AGE_View::notice($labels['guard_CLEANUP_REQUIRED']);
+        }
+
+        echo '<details><summary>'.self::text($labels, 'guard_instructions').'</summary><ul>';
+        foreach (['apache', 'nginx', 'combined', 'shared', 'panel', 'subdir'] as $example) {
+            echo '<li>'.self::text($labels, 'guard_instruction_'.$example).'</li>';
+        }
+        echo '</ul></details>';
+
+        if (!empty($record['evidence'])) {
+            self::routeTable($record, $labels);
+        }
+        if (!AF_AGE_Acl::allows('engine.configure')) {
+            return;
+        }
+        $revision = $record['revision'] ?? 'new';
+        if ($current['status'] === 'INCOMPLETE') {
+            self::form($url, $revision);
+            echo '<p>'.self::text($labels, 'guard_observation_help').'</p>';
+            self::textarea('observations', self::text($labels, 'guard_observations'), 2500);
+            self::buttons($labels, ['probe', 'finish', 'exposure', 'cleanup']);
+        } elseif (($record['cleanup'] ?? '') === 'PENDING') {
+            self::form($url, $revision);
+            self::buttons($labels, ['cleanup', 'exposure']);
+        } else {
+            if ($record !== null) {
+                self::form($url, $revision);
+                self::buttons($labels, ['invalidate', 'exposure']);
+            }
+            if ($primary !== null && $instance !== null) {
+                self::configuration($url, $revision, $primary, $labels);
+            }
+        }
+    }
+
+    private static function routeTable(array $record, array $labels): void
+    {
+        $table = new Table;
+        foreach (['guard_route', 'guard_targets', 'guard_results'] as $label) {
+            $table->construct_header(self::text($labels, $label));
+        }
+        foreach ($record['evidence']['routes'] as $index => $route) {
+            $targets = [];
+            if ($record['cleanup'] === 'PENDING') {
+                foreach (AF_AGE_GuardProbes::targets($route, $record['id']) as $key => $url) {
+                    $targets[] = self::escape($key.' · '.$url);
+                }
+                $targets[] = self::text($labels, 'guard_control_expected').' <code>'
+                    .self::escape(trim(AF_AGE_GuardMarkers::bytes($record['id'], 'control'))).'</code>';
+            } else {
+                $targets[] = self::escape($route['control']);
+                $targets[] = self::escape($route['protected']);
+            }
+            $result = $record['results'][$index] ?? [];
+            $checks = [];
+            foreach ($result['checks'] ?? [] as $key => $check) {
+                $checks[] = is_array($check)
+                    ? self::escape($key.' · '.$check['http'].' · ').self::statusLabel($labels, $check['status'])
+                    : self::statusLabel($labels, $check);
+            }
+            if (isset($result['redirect'])) {
+                $checks[] = self::text($labels, 'guard_redirect_to').' '.($result['redirect'] + 1);
+            }
+            if (isset($result['reference'])) {
+                $checks[] = self::escape($result['reference']);
+            }
+            $table->construct_cell(($index + 1).' · '.self::statusLabel($labels, $route['layer'])
+                .' · '.self::statusLabel($labels, $route['role']).' · '.self::statusLabel($labels, $result['source'] ?? $route['method']));
+            $table->construct_cell(implode('<br>', $targets));
+            $table->construct_cell(implode('<br>', $checks));
+            $table->construct_row();
+        }
+        $table->output(self::text($labels, 'guard_routes'));
+        echo '<p>'.self::text($labels, 'guard_source').' · '.self::statusLabel($labels, $record['evidence']['source'])
+            .' · '.self::escape($record['evidence']['reference']).'</p>';
+    }
+
+    private static function configuration(string $url, string $revision, string $primary, array $labels): void
+    {
+        echo '<h3>'.self::text($labels, 'guard_configuration').'</h3><p>'.self::text($labels, 'guard_route_help').'</p>';
+        self::form($url, $revision);
+        self::select('profile', $labels, ['unknown', 'apache', 'nginx', 'combined']);
+        self::select('source', $labels, ['unknown', 'configuration', 'hoster']);
+        self::select('apache_rule', $labels, ['', 'directory', 'htaccess']);
+        self::select('nginx_rule', $labels, ['', 'exact_prefix']);
+        self::select('persistence', $labels, ['unknown', 'persistent', 'reattest']);
+        foreach (AF_AGE_SecurityGuard::ROLES as $role) {
+            self::select('role_'.$role, $labels, ['unknown', 'present', 'absent']);
+        }
+        echo '<p><label>'.self::text($labels, 'guard_reference').' <input type="text" name="reference" maxlength="80" required></label></p>';
+        $other = str_starts_with($primary, 'https://') ? 'http://'.substr($primary, 8) : 'https://'.substr($primary, 7);
+        self::textarea('routes', self::text($labels, 'guard_routes'), 4800,
+            "nginx|primary|".$primary.'|'.$primary.AF_AGE_SecurityGuard::RUNTIME_URL."|manual\n"
+            ."nginx|primary|".$other.'|'.$other.AF_AGE_SecurityGuard::RUNTIME_URL.'|manual');
+        echo '<p><label><input type="checkbox" name="coverage" value="1" required> '.self::text($labels, 'guard_coverage').'</label></p>';
+        self::buttons($labels, ['start']);
+    }
+
+    private static function form(string $url, string $revision): void
+    {
+        global $mybb;
+        echo '<form action="'.self::escape($url).'" method="post"><input type="hidden" name="my_post_key" value="'
+            .self::escape($mybb->post_code).'"><input type="hidden" name="guard_revision" value="'.self::escape($revision).'">';
+    }
+
+    private static function select(string $name, array $labels, array $options): void
+    {
+        echo '<p><label>'.self::text($labels, 'guard_'.$name).' <select name="'.self::escape($name).'">';
+        foreach ($options as $option) {
+            echo '<option value="'.self::escape($option).'">'.self::statusLabel($labels, $option === '' ? 'NOT_APPLICABLE' : $option).'</option>';
+        }
+        echo '</select></label></p>';
+    }
+
+    private static function textarea(string $name, string $label, int $limit, string $value = ''): void
+    {
+        echo '<p><label>'.$label.'<br><textarea name="'.self::escape($name).'" rows="5" cols="95" maxlength="'.$limit.'">'
+            .self::escape($value).'</textarea></label></p>';
+    }
+
+    private static function buttons(array $labels, array $actions): void
+    {
+        echo '<p>';
+        foreach ($actions as $action) {
+            echo '<button type="submit" class="button" name="guard_action" value="'.self::escape($action).'">'
+                .self::text($labels, 'guard_button_'.$action).'</button> ';
+        }
+        echo '</p></form>';
+    }
+
+    private static function statusLabel(array $labels, string $value): string
+    {
+        $key = match ($value) {
+            'primary', 'configuration' => 'guard_'.$value.'_code',
+            default => 'guard_'.$value,
+        };
+        return self::escape($labels[$key] ?? $labels[$value] ?? $value);
+    }
+
+    private static function text(array $labels, string $key): string
+    {
+        return self::escape($labels[$key]);
+    }
+
+    private static function escape(string $text): string
+    {
+        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
