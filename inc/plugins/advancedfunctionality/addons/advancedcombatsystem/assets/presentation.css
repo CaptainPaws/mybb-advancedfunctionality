@@ -32,17 +32,22 @@
   font-weight: 600;
 }
 .af-acs-combat-bar__encounter {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: .75rem;
+  gap: .65rem;
   min-width: 0;
+}
+.af-acs-combat-bar__encounter:has(+ :is(.af-acs-combat-bar__center, .af-acs-combat-bar__actions)) {
+  padding-block-end: .65rem;
+  border-block-end: 1px solid #7b91aa60;
 }
 .af-acs-combat-bar__encounter h2 { font-size: clamp(1rem, 1.85cqi, 1.65rem); line-height: 1.18; }
 .af-acs-combat-bar__encounter p { margin-top: .35rem; color: #e1e6ee; font-size: .9rem; }
 .af-acs-combat-bar__crest {
   position: relative;
   display: grid;
-  flex: 0 0 clamp(2.6rem, 4.5cqi, 4.6rem);
+  flex: 0 0 clamp(2.25rem, 3.6cqi, 3.5rem);
   aspect-ratio: 1;
   place-items: center;
   color: #e0e7ef;
@@ -50,7 +55,7 @@
 .af-acs-combat-bar__crest i {
   position: absolute;
   color: #34495e;
-  font-size: clamp(2.5rem, 4.3cqi, 4.25rem);
+  font-size: clamp(2.05rem, 3.4cqi, 3.3rem);
   text-shadow: 0 0 2px #e4e7ef, 0 2px 4px #050a10;
 }
 .af-acs-combat-bar__crest svg { position: relative; width: 67%; height: auto; filter: drop-shadow(0 2px 1px #060a11); }
@@ -76,6 +81,10 @@
 }
 .af-acs-combat-bar__empty { color: #b7c6d8; }
 .af-acs-combat-bar__actions { display: grid; grid-auto-rows: 1fr; gap: .65rem; min-width: 0; }
+.af-acs-combat-bar--gm .af-acs-combat-bar__center + .af-acs-combat-bar__actions {
+  border-block-start: 1px solid #7b91aa60;
+  padding-block-start: .75rem;
+}
 .af-acs-combat-bar .af-acs-combat-bar__action {
   --acs-action-edge: linear-gradient(170deg, #7296b9, #d1e1ed 25%, #456885 52%, #9ebbd4);
   --acs-action-face: linear-gradient(180deg, #274564, #122237 62%, #182c45);
@@ -355,21 +364,15 @@
 }
 .af-acs-combat-bar__carousel button:first-child { grid-column: 1; grid-row: 1; }
 .af-acs-combat-bar__carousel button:last-child { grid-column: 3; grid-row: 1; }
-@container acs-panel (width >= 37rem) {
-  .af-acs-combat-bar__sides { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container acs-panel (width >= 52rem) {
-  .af-acs-combat-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(15rem, .85fr); }
-  .af-acs-combat-bar--gm { grid-template-columns: minmax(0, .95fr) minmax(0, 3fr) minmax(15rem, 1.15fr); }
-  .af-acs-combat-bar__actions { grid-column: 3; }
-  .af-acs-combat-bar__action span { white-space: nowrap; }
-  .af-acs-combat-bar__center {
-    border-inline-start: 1px solid #7b91aa60;
-    padding-inline-start: 1rem;
+@container acs-panel (width >= 35rem) {
+  .af-acs-combat-bar__sides,
+  .af-acs-combat-bar--gm .af-acs-combat-bar__actions:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .af-acs-combat-bar__center + .af-acs-combat-bar__actions {
-    border-inline-start: 1px solid #7b91aa60;
-    padding-inline-start: 1rem;
+}
+@container acs-panel (width >= 43rem) {
+  .af-acs-combat-bar--player:has(> .af-acs-combat-bar__center + .af-acs-combat-bar__actions) {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, .38fr);
   }
 }
 @container acs-panel (width < 23rem) {

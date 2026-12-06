@@ -153,7 +153,10 @@ final class AF_ACS_EncountersPage
                     'ACS_SIDE_ACCENT_INVALID'=>'Выберите цветовой акцент из палитры.',
                     'ACS_SIDE_POLICY_INVALID'=>'Текущие настройки стороны недоступны для изменения.',
                     'ACS_SIDE_UNAVAILABLE'=>'Сторона больше недоступна в этом столкновении.',
-                    'ACS_ENCOUNTER_TRANSITION_BLOCKED'=>'Оформление стороны доступно до запуска столкновения.',
+                    'ACS_ENCOUNTER_TRANSITION_BLOCKED'=>$op==='side_create'?'Сторону можно создать на этапе подготовки.'
+                        :'Оформление доступно на этапе подготовки, в активном бою и на паузе.',
+                    'ACS_PUBLICATION_UNRESOLVED'=>'Сначала проверьте незавершённую публикацию в восстановлении.',
+
                     default=>null,
                 })!==null) {
                     $commandBlocked=false;
