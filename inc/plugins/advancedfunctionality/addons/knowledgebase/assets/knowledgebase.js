@@ -1279,18 +1279,24 @@
                     {key:'value',label:'Количество единиц',type:'number',optional:true},
                     {key:'timing',label:'Когда расходуется',type:'select',options:[{value:'use',label:'При использовании'},{value:'sustain',label:'На поддержание'}],optional:true}
                 ],{kind:'resource',value:0,timing:'use'},function (body,row) {visualTime(body,row,'period','Период поддержания');});
-                if (allowMath) visualList(container,owner,'math_modifiers','Математические модификаторы (добавляются только по вашему выбору)',[
-                    {key:'stat_key',label:'Характеристика',type:'select',options:modifierStatOptions,optional:true},
+                if (allowMath) renderMathModifiers(container, owner, modifierStatOptions);
+            }
+
+            function renderMathModifiers(container, owner, statOptions) {
+                visualList(container,owner,'math_modifiers','Математические модификаторы (добавляются только по вашему выбору)',[
+                    {key:'stat_key',label:'Характеристика',type:'select',options:statOptions,optional:true},
                     {key:'operation',label:'Операция',type:'select',options:[{value:'add_flat',label:'Прибавить значение'},{value:'add_relative_percent',label:'Прибавить процент'},{value:'multiply',label:'Умножить'},{value:'set',label:'Установить значение'},{value:'clamp_min',label:'Нижний предел'},{value:'clamp_max',label:'Верхний предел'}],optional:true},
                     {key:'value',label:'Величина',type:'number',optional:true},
                     {key:'unit',label:'Единица (контракт определения)',optional:true},
                     {key:'phase',label:'Фаза (контракт определения)',optional:true},
                     {key:'priority',label:'Приоритет (целое число)',type:'number',optional:true},
+                    {key:'min_value',label:'Нижняя граница',type:'number',optional:true},
+                    {key:'max_value',label:'Верхняя граница',type:'number',optional:true},
                     {key:'condition_ref',label:'Условие (пусто — без условия)',type:'picker',source:'condition_template',prefix:'condition_template:'}
                 ],{schema:'af_kb.arpg.math-modifier.v1',operation:'add_flat',value:0,priority:0,condition_ref:null});
             }
 
-            return {fieldCell:fieldCell,createSection:createSection,visualList:visualList,visualObject:visualObject,visualTime:visualTime,renderMechanics:renderVisualMechanics};
+            return {fieldCell:fieldCell,createSection:createSection,visualList:visualList,visualObject:visualObject,visualTime:visualTime,renderMechanics:renderVisualMechanics,renderMathModifiers:renderMathModifiers};
         }
 
         function bindArpgMode() {
@@ -2884,6 +2890,7 @@
                         { key: 'active', label: 'Active (0/1)', type: 'number', default: 1 },
                         { key: 'formula_def_key', label: 'Ключ formula_def (необязательно)', optional: true },
                         { key: 'formula_def_version', label: 'Версия formula_def (необязательно)', optional: true },
+                        { key: 'output_stat_key', label: 'Целевая характеристика', type: 'select', options: ['', {value:'ep',label:'Максимальная энергия (EP)'}], optional: true },
                         { key: 'parameters', label: 'Параметры формулы (JSON, необязательно)', type: 'json', optional: true }
                     ], [
                         { key: 'default', label: 'default', seed: { key: '', title: '', group: 'utility', description: '', calc_family: 'utility', duration_supported: 0, ui_hint: '', active: 1 } }
@@ -2926,11 +2933,12 @@
             if (entityType === 'item') renderItemRules();
             if (entityType === 'bestiary') renderBestiaryRules();
             if (entityType === 'service_mechanics') renderServiceRules();
-            if (['ability', 'talent', 'item', 'bestiary', 'origin', 'origin_variant'].indexOf(entityType) !== -1) {
-                if (entityType !== 'ability' && entityType !== 'bestiary') {
+            if (['talent', 'origin', 'origin_variant'].indexOf(entityType) !== -1) {
                 var mathSection = createSection(rulesRoot, 'Математические модификаторы (opt-in, без исполнения)');
                 mathSection.appendChild(fieldCell(payload.rules, { key: 'math_modifiers', label: 'math_modifiers (JSON-массив, необязательно)', type: 'json', optional: true }, syncToRaw));
-                }
+            }
+            if (entityType === 'item') {
+                visualControls.renderMathModifiers(rulesRoot, payload.rules, typeSchema.math_modifier_stat_options || modifierStatOptions);
             }
             if (entityType === 'ability' || entityType === 'bestiary') renderVisualMechanics(rulesRoot,payload.rules,true);
             if (entityType === 'talent') {

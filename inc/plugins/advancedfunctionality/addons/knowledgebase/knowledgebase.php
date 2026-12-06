@@ -151,8 +151,8 @@ function af_kb_arpg_character_stat_keys(): array
     return array_keys(af_kb_arpg_character_stat_registry());
 }
 
-/** One shared, UI-facing ARPG stat contract. Legacy/DnD armor is deliberately absent. */
-function af_kb_arpg_character_stat_registry(): array
+/** Shared ARPG stat registry. Opt-in modifier targets do not extend the legacy sheet projection. */
+function af_kb_arpg_character_stat_registry(bool $includeModifierTargets = false): array
 {
     return [
         'hp' => ['label' => 'Здоровье', 'vm_field' => 'character_hp'],
@@ -169,13 +169,13 @@ function af_kb_arpg_character_stat_registry(): array
         'status_hit' => ['label' => 'Шанс наложения статуса', 'vm_field' => 'character_status_hit'],
         'status_resist' => ['label' => 'Сопротивление статусам', 'vm_field' => 'character_status_resist', 'acs_key' => 'status_resistance'],
         'luck' => ['label' => 'Удача', 'vm_field' => 'character_luck'],
-    ];
+    ] + ($includeModifierTargets ? ['ep' => ['label' => 'Максимальная энергия (EP)']] : []);
 }
 
-function af_kb_arpg_character_stat_options(): array
+function af_kb_arpg_character_stat_options(bool $includeModifierTargets = false): array
 {
     $options = [];
-    foreach (af_kb_arpg_character_stat_registry() as $key => $definition) {
+    foreach (af_kb_arpg_character_stat_registry($includeModifierTargets) as $key => $definition) {
         $options[] = ['value' => $key, 'label' => (string)$definition['label']];
     }
     return $options;
@@ -1261,7 +1261,7 @@ function af_kb_default_arpg_type_definitions(): array
                 'min_value' => 'optional_number', 'max_value' => 'optional_number', 'notes' => 'string',
             ];
             $schema['service_entry_contracts']['formula_profile_optional'] = [
-                'formula_def_key' => 'string', 'formula_def_version' => 'string', 'parameters' => 'numeric_map',
+                'formula_def_key' => 'string', 'formula_def_version' => 'string', 'parameters' => 'numeric_map', 'output_stat_key' => 'ep',
             ];
         }
         $schema['root_defaults']['rules'] = array_replace_recursive(
@@ -2749,7 +2749,7 @@ function af_kb_normalize_arpg_mechanics_entry_row_by_service_kind($row, string $
             'ui_hint' => trim((string)($source['ui_hint'] ?? '')),
             'active' => !isset($source['active']) || !empty($source['active']) ? 1 : 0,
         ];
-        foreach (['formula_def_key', 'formula_def_version', 'parameters'] as $field) {
+        foreach (['formula_def_key', 'formula_def_version', 'parameters', 'output_stat_key'] as $field) {
             if (array_key_exists($field, $source)) $normalized[$field] = $source[$field];
         }
         return $normalized;
@@ -4520,6 +4520,9 @@ function af_kb_get_type_schema_arpg(string $typeKey): array
     $field = af_kb_arpg_type_definition($typeKey)['base_ep_field'] ?? null;
     if ($field !== null) {
         $schema['base_ep_field'] = $field;
+    }
+    if ($typeKey === 'arpg_item') {
+        $schema['math_modifier_stat_options'] = af_kb_arpg_character_stat_options(true);
     }
     if ($typeKey === 'arpg_element' && af_kb_can_edit()) {
         $schema['element_parent_options'] = af_kb_arpg_element_editor_options();
@@ -8442,7 +8445,10 @@ function af_kb_arpg_formula_profile_errors(array $profile): array
     }
     $key = $profile['formula_def_key'] ?? '';
     $version = $profile['formula_def_version'] ?? '';
-    if ($key !== '' || $version !== '') {
+    if (array_key_exists('output_stat_key', $profile) && $profile['output_stat_key'] !== 'ep') {
+        $errors[] = 'formula_profile.output_stat_key: expected ep';
+    }
+    if ($key !== '' || $version !== '' || array_key_exists('output_stat_key', $profile)) {
         if (!is_string($key) || preg_match('/^[a-z][a-z0-9_-]{1,63}$/D', $key) !== 1) $errors[] = 'formula_profile.formula_def_key: invalid key';
         if (!is_string($version) || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/D', $version) !== 1) $errors[] = 'formula_profile.formula_def_version: pinned version required';
     }
@@ -8465,7 +8471,7 @@ function af_kb_arpg_math_modifier_errors($modifier): array
     $contract = af_kb_arpg_math_contract();
     if (array_diff(array_keys($modifier), $contract['modifier_fields'])) $errors[] = 'math_modifier: unknown fields';
     if (($modifier['schema'] ?? null) !== $contract['modifier_schema']) $errors[] = 'math_modifier.schema: explicit opt-in required';
-    if (!is_string($modifier['stat_key'] ?? null) || !array_key_exists(af_kb_arpg_storage_stat_key($modifier['stat_key']), af_kb_arpg_character_stat_registry())) $errors[] = 'math_modifier.stat_key: unknown stat';
+    if (!is_string($modifier['stat_key'] ?? null) || !array_key_exists(af_kb_arpg_storage_stat_key($modifier['stat_key']), af_kb_arpg_character_stat_registry(true))) $errors[] = 'math_modifier.stat_key: unknown stat';
     if (!in_array($modifier['operation'] ?? null, $contract['modifier_operations'], true)) $errors[] = 'math_modifier.operation: unsupported operation';
     if (!af_kb_arpg_math_number($modifier['value'] ?? null)) $errors[] = 'math_modifier.value: finite JSON number required';
     foreach (['unit', 'phase'] as $field) {
@@ -8474,6 +8480,24 @@ function af_kb_arpg_math_modifier_errors($modifier): array
     if (!is_int($modifier['priority'] ?? null)) $errors[] = 'math_modifier.priority: integer required';
     if (!array_key_exists('condition_ref', $modifier) || ($modifier['condition_ref'] !== null && (!is_string($modifier['condition_ref']) || !str_starts_with($modifier['condition_ref'], 'condition_template:') || !af_kb_arpg_validate_ref_string($modifier['condition_ref'])))) $errors[] = 'math_modifier.condition_ref: null or condition_template:key required';
     af_kb_arpg_math_bounds($modifier, $errors, 'math_modifier');
+    if (($modifier['stat_key'] ?? null) === 'ep') {
+        $unit = match ($modifier['operation'] ?? null) {
+            'add_flat' => 'ep',
+            'add_relative_percent' => 'percent',
+            default => null,
+        };
+        if ($unit === null || ($modifier['unit'] ?? null) !== $unit) {
+            $errors[] = 'math_modifier.ep: expected add_flat in ep or add_relative_percent in percent';
+        }
+        foreach (['value', 'min_value', 'max_value'] as $field) {
+            if (af_kb_arpg_math_number($modifier[$field] ?? null) && abs($modifier[$field]) > 9007199254740991) {
+                $errors[] = 'math_modifier.' . $field . ': outside ACS numeric range';
+            }
+        }
+        if ($unit === 'percent' && (array_key_exists('min_value', $modifier) || array_key_exists('max_value', $modifier))) {
+            $errors[] = 'math_modifier.ep: percent modifier cannot declare stat bounds';
+        }
+    }
     return $errors;
 }
 
@@ -8536,13 +8560,27 @@ function af_kb_arpg_formula_reference(string $kind, array $reference, string $pa
         af_kb_arpg_acs_diagnostic($diagnostics, 'formula_version_mismatch', $path . '.formula_def_version');
         $snapshot = null;
     }
+    if ($snapshot !== null && ($definition['output_stat_key'] ?? null) === 'ep'
+        && $snapshot['definition']['output_unit'] !== 'ep') {
+        af_kb_arpg_acs_diagnostic($diagnostics, 'formula_output_unit_mismatch', $path . '.output_stat_key');
+        $snapshot = null;
+    }
+    $parametersMatch = true;
     if ($snapshot !== null) {
         foreach ($definition['parameters'] ?? [] as $name => $value) {
             $type = $snapshot['definition']['inputs'][$name] ?? null;
-            if ($type === null || ($type === 'integer' && !is_int($value))) af_kb_arpg_acs_diagnostic($diagnostics, 'formula_parameter_mismatch', $path . '.parameters.' . $name);
+            if ($type === null || ($type === 'integer' && !is_int($value))) {
+                $parametersMatch = false;
+                af_kb_arpg_acs_diagnostic($diagnostics, 'formula_parameter_mismatch', $path . '.parameters.' . $name);
+            }
         }
     }
-    return array_merge($reference, ['formula' => $snapshot, 'parameters' => $definition['parameters'] ?? []]);
+    $binding = ['formula' => $snapshot, 'parameters' => $definition['parameters'] ?? []];
+    if (isset($definition['output_stat_key'])) {
+        $binding['output_stat_key'] = $definition['output_stat_key'];
+        $binding['resolved'] = $snapshot !== null && $parametersMatch;
+    }
+    return array_merge($reference, $binding);
 }
 
 /** Additive B2 projection hook; the B1 source selector and normalization remain unchanged. */
