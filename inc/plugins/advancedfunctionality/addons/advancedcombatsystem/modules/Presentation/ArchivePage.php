@@ -8,7 +8,7 @@ final class AF_ACS_ArchivePage
     private static function url(array $r):string{return 'misc.php?'.http_build_query($r);}
     private static function label(string $key):string
     {
-        return ['combat.resolved'=>'Подтверждённый бой','encounter.outcome_confirm'=>'Подтверждённый исход','correction.review'=>'Пересмотр результата','combat'=>'Бой','round'=>'Раунд','encounter'=>'Столкновение','loot'=>'Добыча','reward'=>'Награды','inventory'=>'Имущество','correction'=>'Corrections','achievement'=>'Достижения','archive'=>'Архив','status'=>'Состояние','reward_type'=>'Тип награды','reward_version'=>'Версия','recipient_key'=>'Получатель','qty'=>'Количество','recipient_group_id'=>'Группа получателя','recipient_uid'=>'UID получателя','allocation_version'=>'Версия распределения','source'=>'Источник','reference'=>'Ссылка на обязательство','recovery_scope'=>'Разрешённое восстановление','costs'=>'Расходы','components'=>'Компоненты','children'=>'Связанные действия','rolls'=>'Броски','probabilities'=>'Вероятности','calculations'=>'Подробные вычисления','other'=>'Прочее','victory'=>'Победа','defeat'=>'Поражение','draw'=>'Ничья','escape'=>'Выход из боя','inconclusive'=>'Без окончательного исхода'][$key]??$key;
+        return ['combat.resolved'=>'Подтверждённый бой','encounter.outcome_confirm'=>'Подтверждённый исход','encounter.terminate'=>'Прекращено без победителя','terminated'=>'Прекращено без победителя','correction.review'=>'Пересмотр результата','combat'=>'Бой','round'=>'Раунд','encounter'=>'Столкновение','loot'=>'Добыча','reward'=>'Награды','inventory'=>'Имущество','correction'=>'Corrections','achievement'=>'Достижения','archive'=>'Архив','status'=>'Состояние','reward_type'=>'Тип награды','reward_version'=>'Версия','recipient_key'=>'Получатель','qty'=>'Количество','recipient_group_id'=>'Группа получателя','recipient_uid'=>'UID получателя','allocation_version'=>'Версия распределения','source'=>'Источник','reference'=>'Ссылка на обязательство','recovery_scope'=>'Разрешённое восстановление','costs'=>'Расходы','components'=>'Компоненты','children'=>'Связанные действия','rolls'=>'Броски','probabilities'=>'Вероятности','calculations'=>'Подробные вычисления','other'=>'Прочее','victory'=>'Победа','defeat'=>'Поражение','draw'=>'Ничья','escape'=>'Выход из боя','inconclusive'=>'Без окончательного исхода'][$key]??$key;
     }
     private static function values(mixed $v):string
     {
@@ -23,6 +23,10 @@ final class AF_ACS_ArchivePage
         elseif(isset($e['post']))$html.='<p>Исходный пост недоступен; сохранённая история остаётся в архиве.</p>';
         if($e['detail_level']==='hidden')return $html.'<p>Бой подтверждён. Механические подробности скрыты политикой архива.</p></article>';
         if($e['detail_level']==='approximate')$html.='<p>Разрешены только частичные сведения; это не полный механический отчёт.</p>';
+        if (isset($e['termination']['reason_code'])) {
+            $reason=$e['termination']['reason_code'];
+            $html.='<p>'.self::esc(AF_ACS_EncounterRepository::TERMINATION_REASONS[$reason]??$reason).'</p>';
+        }
         if(isset($e['outcome']))$html.='<p>Итог: '.self::esc(self::label($e['outcome']['kind'])).'</p>';
         if(isset($e['correction']))$html.='<p>Связано с событием #'.self::esc($e['correction']['original_event_id']).' · revision '.self::esc($e['correction']['revision']).' · '.self::esc($e['correction']['disposition']).'. Текущая revision '.self::esc($e['correction']['current_revision']).' · '.self::esc($e['correction']['current_disposition']).'. Исходное событие не заменено.</p>';
         if(!empty($e['actions'])){
@@ -44,9 +48,9 @@ final class AF_ACS_ArchivePage
         $f=array_filter(array_intersect_key($r,array_flip(['round','actor','entity','control_group','category','event_type','pid','search'])),static fn($v)=>$v!=='');
         $p=$service->page($sid,$eid,$f,$r['cursor']??'');$base=['action'=>'acs_archive','session_id'=>$sid,'encounter_id'=>$eid];
         $section=$r['archive_section']??'journal';if(!in_array($section,['journal','participants','rewards','loot','obligations'],true))$section='journal';
-        $html='<section class="af-acs af-acs-archive"><h2>Боевой журнал и архив</h2><p>Столкновение #'.self::esc($eid).' · '.self::esc($p['encounter_status']).'</p>';
+        $html='<section class="af-acs af-acs-archive"><h2>Боевой журнал и архив</h2><p>Столкновение #'.self::esc($eid).' · '.self::esc(self::label($p['encounter_status'])).'</p>';
         if($p['outcome'])$html.='<p>Подтверждённый итог: '.self::esc(self::label($p['outcome']['kind'])).(isset($p['outcome']['winner_side_id'])?' · сторона #'.self::esc($p['outcome']['winner_side_id']):'').'</p>';
-        else $html.='<p>Разрешённый подтверждённый итог не предоставлен. Отсутствие данных не означает отсутствие боя.</p>';
+        elseif ($p['encounter_status']!=='terminated') $html.='<p>Разрешённый подтверждённый итог не предоставлен. Отсутствие данных не означает отсутствие боя.</p>';
         $html.='<nav aria-label="Разделы архива">';$sections=['journal'=>'История'];if($p['can_manage'])$sections['participants']='Участники';if($p['can_export_extended'])$sections+=['rewards'=>'Награды','loot'=>'Добыча','obligations'=>'Обязательства'];
         foreach($sections as $key=>$label)$html.='<a '.($section===$key?'aria-current="page" ':'').'href="'.self::esc(self::url($base+['archive_section'=>$key])).'">'.$label.'</a> ';
         $html.='<a href="'.self::esc(self::url($base+['category'=>'correction'])).'">Связанные corrections</a></nav>';

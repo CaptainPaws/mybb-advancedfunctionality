@@ -30,6 +30,7 @@ final class AF_ACS_LifecyclePanel
                 'paused'=>'Столкновение на паузе',
                 'pending_resolution'=>'Исход ожидает подтверждения',
                 'completed'=>'Столкновение завершено',
+                'terminated'=>'Столкновение прекращено без победителя',
                 default=>AF_ACS_GmPanel::state($encounter['status']),
             };
             echo '<p><strong>'.self::esc($description).((int)$encounter['round_number']>0?' · Раунд '.self::esc($encounter['round_number']):'').'</strong></p>';
@@ -42,7 +43,8 @@ final class AF_ACS_LifecyclePanel
             } catch (Throwable $error) {
                 self::readError($error,'read_round_and_publication');
             }
-            echo '<p>Незавершённые ходы текущего раунда: '.self::esc($round['pending_turns']??'—').'</p>';
+            $turnLabel=$encounter['status']==='terminated'?'Неисполненные ходы на момент прекращения':'Незавершённые ходы текущего раунда';
+            echo '<p>'.self::esc($turnLabel).': '.self::esc($round['pending_turns']??'—').'</p>';
             $recoveryUrl=self::recoveryUrl($session['id']);
             if ($round['publication_blocked']??false) {
                 echo '<p>BLOCKED · Есть незавершённая публикация. <a href="'.self::esc($recoveryUrl).'">Открыть восстановление</a></p>';
@@ -65,6 +67,7 @@ final class AF_ACS_LifecyclePanel
                 if (in_array($encounter['status'],['active','paused','pending_resolution'],true)) {
                     echo '<a class="atf-button" href="'.self::esc($url.'&gm_finish=1').'">Завершить столкновение</a>';
                 }
+                if ($encounter['status']==='terminated') echo '<a class="atf-button" href="'.self::esc($url.'&gm_finish=1').'">Сведения о прекращении</a>';
                 echo '</nav>';
             }
             echo '</section>';
@@ -82,6 +85,13 @@ final class AF_ACS_LifecyclePanel
             }
         } catch (Throwable $error) {
             self::readError($error,'read_outcome');
+            return;
+        }
+        if ($state['termination']) {
+            $reason=$state['termination']['reason_code'];
+            echo '<p>Прекращение зафиксировано событием #'.self::esc($state['termination']['event_id']).' · '
+                .self::esc(AF_ACS_EncounterRepository::TERMINATION_REASONS[$reason]??$reason).'.</p>';
+            echo '<p><a href="'.self::esc('misc.php?action=acs_archive&session_id='.$s['id'].'&encounter_id='.$e['id']).'">Боевой архив</a></p>';
             return;
         }
         if ($state['confirmed']) {
@@ -123,12 +133,47 @@ final class AF_ACS_LifecyclePanel
             echo '<h4>Штатное завершение</h4><p>BLOCKED · Серверного кандидата исхода для подтверждения нет.</p>';
         }
 
-        echo '<h4>Прекратить столкновение без победителя</h4>';
+        echo '<h4>Досрочное прекращение без победителя</h4>';
         if ($e['status']==='pending_resolution' && in_array('inconclusive',$pending['outcomes']??[],true)) {
-            echo '<p>Для этого кандидата сервер разрешил исход «Без окончательного результата». Выберите его в форме штатного завершения, когда подтверждение доступно.</p>';
-        } else {
-            echo '<p>BLOCKED · Отдельного перехода для досрочного прекращения в текущем контракте нет. Исход без окончательного результата доступен, когда его предложит сервер.</p>';
+            echo '<p>Сервер предложил «Без окончательного результата». Выберите этот исход в форме штатного завершения.</p>';
+            return;
         }
+        if (!in_array($e['status'],['active','paused'],true)) {
+            echo '<p>BLOCKED · Досрочное прекращение доступно для активного или приостановленного боя.</p>';
+            return;
+        }
+        try {
+            $block=$service->terminationAvailability($s['id'],$e['id'],$s['tid']);
+        } catch (Throwable $error) {
+            self::readError($error,'read_termination');
+            return;
+        }
+        if ($block!==null) {
+            $message=match($block) {
+                'ACS_PUBLICATION_UNRESOLVED'=>'Подтвердите исход незавершённой публикации.',
+                'ACS_TERMINATION_RECOVERY_REQUIRED'=>'Проверьте исход незавершённой или неизвестной операции.',
+                'ACS_TERMINATION_PREPARATIONS_PENDING'=>'Проверьте подготовленные действия и резервы. Отмену действующей подготовки выполняет её владелец штатным способом.',
+                'ACS_ROUND_OBLIGATIONS_BLOCKED'=>'Проверьте восстановление и урегулируйте незавершённые черновики или запечатанные действия в конструкторе.',
+                'ACS_OBLIGATIONS_SCHEMA_UNVERIFIED','ACS_CLOCK_DEPENDENCY_BLOCKED'=>'Состояние обязательств не удалось подтвердить.',
+                'ACS_TERMINATION_RESOLUTION_EXISTS'=>'Есть сохранённое решение. Проверьте штатное завершение.',
+                'ACS_ENCOUNTER_TRANSITION_BLOCKED'=>'Требуются активная сессия и допустимое состояние столкновения.',
+                'ACS_GM_REQUIRED'=>'Нужны права мастера этой сессии.',
+                default=>'Доступность прекращения не подтверждена.',
+            };
+            echo '<p>BLOCKED · '.self::esc($message).' <code>'.self::esc($block).'</code></p>';
+            if (!in_array($block,['ACS_GM_REQUIRED','ACS_ENCOUNTER_TRANSITION_BLOCKED','ACS_TERMINATION_RESOLUTION_EXISTS'],true)) {
+                echo '<p><a href="'.self::esc(self::recoveryUrl($s['id'])).'">Открыть восстановление</a></p>';
+            }
+            return;
+        }
+        echo '<p>Бой прекратится без определения победителя и выдачи наград за исход. Оставшиеся ходы сохранятся как неисполненные.</p>';
+        AF_ACS_GmPanel::form($url,'terminate',$s,$e);
+        echo '<label>Категория причины <select name="termination_reason" required><option value="">Выберите причину</option>';
+        foreach (AF_ACS_EncounterRepository::TERMINATION_REASONS as $code=>$label) {
+            echo '<option value="'.self::esc($code).'">'.self::esc($label).'</option>';
+        }
+        echo '</select></label>';
+        AF_ACS_GmPanel::submit('Прекратить столкновение без победителя');
     }
 
     private static function session(array $session,string $url,string $base): void

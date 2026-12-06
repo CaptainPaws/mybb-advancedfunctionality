@@ -20,6 +20,7 @@ require_once __DIR__.'/AmbushStartPersistence.php';
 require_once __DIR__.'/PreRoundPersistence.php';
 require_once __DIR__.'/PreparedStartPersistence.php';
 require_once __DIR__.'/EndConditionPersistence.php';
+require_once __DIR__.'/EncounterTerminationPersistence.php';
 require_once __DIR__.'/ParticipationPersistence.php';
 require_once __DIR__.'/LootPersistence.php';
 require_once __DIR__.'/RewardPersistence.php';
@@ -35,7 +36,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     use AF_ACS_ArchivePersistence;
     use AF_ACS_RewardPersistence, AF_ACS_AchievementPersistence, AF_ACS_CorrectionPersistence;
     use AF_ACS_LootPersistence, AF_ACS_LootAllocationPersistence, AF_ACS_LootIssuePersistence;
-    use AF_ACS_EndConditionPersistence, AF_ACS_ParticipationPersistence;
+    use AF_ACS_EndConditionPersistence, AF_ACS_EncounterTerminationPersistence, AF_ACS_ParticipationPersistence;
     use AF_ACS_DelegationPersistence, AF_ACS_ObjectCommands;
     use AF_ACS_StatusPersistence { statusProjection as private uncachedStatusProjection; }
     use AF_ACS_ReactionPersistence, AF_ACS_BarrierPersistence;

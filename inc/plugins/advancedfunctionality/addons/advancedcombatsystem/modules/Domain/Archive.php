@@ -3,7 +3,7 @@ if (!defined('IN_MYBB')) {die('No direct access');}
 /** Projection only; never a mechanical calculator or raw owner-envelope serializer. */
 final class AF_ACS_Archive
 {
-    public const PUBLIC_TYPES=['combat.resolved','encounter.outcome_confirm','correction.review'];
+    public const PUBLIC_TYPES=['combat.resolved','encounter.outcome_confirm','encounter.terminate','correction.review'];
     public const CATEGORIES=['combat','round','encounter','loot','reward','inventory','correction','achievement','archive','other'];
     public static function category(string $type):string
     {$p=explode('.',$type)[0];return in_array($p,self::CATEGORIES,true)?$p:'other';}

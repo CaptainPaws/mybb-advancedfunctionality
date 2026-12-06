@@ -34,6 +34,7 @@ final class AF_ACS_EncountersPage
                 'session_reopen_session'=>'session.reopen',
                 'outcome_confirm'=>'encounter.outcome_confirm',
                 'outcome_continue'=>'encounter.outcome_continue',
+                'terminate'=>'encounter.terminate',
                 'manage_pause'=>'encounter.pause',
                 'manage_resume'=>'encounter.resume',
                 default=>null,
@@ -44,7 +45,7 @@ final class AF_ACS_EncountersPage
                 // The posted session may not redirect a command to another thread/scope.
                 if($mybb->get_input('session_id')!==$sid || $mybb->get_input('tid')!==$tid)throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
                 if($eid!=='' && $mybb->get_input('encounter_id')!=='' && $mybb->get_input('encounter_id')!==$eid)throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
-                foreach(['session_id','expected_version','encounter_id','encounter_version','operation_key','reason','name','side_a','side_b','relationship','entity_id','side_id','uid','tid','mode','uids','assignment_version','visibility_scope','participant_version','participant_id','acs_confirm','presence_template','relation_version','round_id','entity_turn_id','control_group_id','confirm_full','confirm','deadline_mode','seconds','turn_id','turn_version','effect_order','kind','source_key','initial_hp','preparation_fingerprint','owner_uid','role','resolution_id','outcome'] as $field)$input[$field]=$mybb->get_input($field);
+                foreach(['session_id','expected_version','encounter_id','encounter_version','operation_key','reason','name','side_a','side_b','relationship','entity_id','side_id','uid','tid','mode','uids','assignment_version','visibility_scope','participant_version','participant_id','acs_confirm','presence_template','relation_version','round_id','entity_turn_id','control_group_id','confirm_full','confirm','deadline_mode','seconds','turn_id','turn_version','effect_order','kind','source_key','initial_hp','preparation_fingerprint','owner_uid','role','resolution_id','outcome','termination_reason'] as $field)$input[$field]=$mybb->get_input($field);
                 if (array_key_exists('side_accent',$_POST)) $input['side_accent']=$_POST['side_accent'];
                 if ($op==='side_accent') $input['side_version']=$mybb->get_input('side_version');
                 $committed=['committed'=>true,'sid'=>$sid];
@@ -110,6 +111,8 @@ final class AF_ACS_EncountersPage
                             'side_change'=>'Сторона участника изменена.',
                             'relation_set'=>'Отношение сторон сохранено.',
                         }.'</p>';
+                    } elseif ($op==='terminate') {
+                        $notice='<p role="status">Столкновение прекращено без победителя. История сохранена.</p>';
                     } elseif ($op==='manage_pause' || $op==='manage_resume') {
                         $notice='<p role="status">'.($op==='manage_pause'?'Столкновение поставлено на паузу.':'Столкновение возобновлено.').'</p>';
                     } elseif ($op==='round_start') {
@@ -363,6 +366,13 @@ final class AF_ACS_EncountersPage
         $message=match($code) {
             'ACS_SESSION_OBLIGATIONS_BLOCKED'=>'Закрытие или архивирование заблокировано обязательствами из серверной сводки.',
             'ACS_PUBLICATION_UNRESOLVED'=>'Сначала проверьте незавершённую публикацию в восстановлении.',
+            'ACS_TERMINATION_RECOVERY_REQUIRED'=>'Сначала проверьте исход незавершённой операции в восстановлении.',
+            'ACS_TERMINATION_PREPARATIONS_PENDING'=>'Проверьте подготовленные действия и резервы в восстановлении. Для отмены действующей подготовки используйте штатное действие владельца.',
+            'ACS_ROUND_OBLIGATIONS_BLOCKED'=>'Проверьте очередь восстановления. Незавершённый черновик или запечатанное действие нужно урегулировать через конструктор.',
+            'ACS_OBLIGATIONS_SCHEMA_UNVERIFIED','ACS_CLOCK_DEPENDENCY_BLOCKED'=>'ACS не смог подтвердить состояние обязательств. Проверьте диагностику.',
+            'ACS_TERMINATION_RESOLUTION_EXISTS'=>'Для столкновения уже сохранено решение. Проверьте штатный исход.',
+            'ACS_TERMINATION_REASON_INVALID'=>'Выберите допустимую причину прекращения.',
+
             'ACS_SESSION_TRANSITION_BLOCKED'=>'Состояние сессии не допускает этот переход.',
             'ACS_ENCOUNTER_TRANSITION_BLOCKED','ACS_ROUND_STATE_CONFLICT'=>'Состояние столкновения или раунда не допускает этот переход.',
             'ACS_VERSION_CONFLICT','ACS_END_STATE_CONFLICT'=>'Данные изменились. Перечитайте состояние и проверьте доступное решение.',
@@ -448,7 +458,7 @@ final class AF_ACS_EncountersPage
         };
     }
 
-    private static function state(string $state): string {return ['preparation'=>'Подготовка','active'=>'Активно','ambush_ready'=>'Засада подготовлена','paused'=>'Пауза','completed'=>'Завершено','pending_resolution'=>'Ожидание исхода','encounter_start'=>'Запуск','ambush_resolution'=>'Разрешение засады'][$state]??'Состояние недоступно';}
-    private static function event(string $event): string {return ['encounter.pause'=>'Пауза','encounter.resume'=>'Возобновление','encounter.gm_skip'=>'Ручной пропуск','encounter.gm_forfeit'=>'Закрытие выбывшей группы','encounter.deadline_set'=>'Настройка дедлайнов','encounter.extend_deadline'=>'Продление дедлайна','encounter.deadline_process'=>'Обработка дедлайна','encounter.round_next'=>'Следующий раунд','encounter.round_start'=>'Запущен первый раунд','encounter.create'=>'Создано столкновение','encounter.side_create'=>'Добавлена сторона','encounter.side_rename'=>'Сторона переименована','encounter.side_accent'=>'Изменено оформление стороны','encounter.side_delete'=>'Сторона удалена','encounter.relation_set'=>'Изменены отношения сторон','encounter.participant_add'=>'Добавлен участник','encounter.participant_remove'=>'Участник убран из состава','encounter.partial_withdraw'=>'Участник временно выведен','encounter.rejoin_encounter'=>'Участник возвращён','encounter.participant_side'=>'Изменена сторона участника','encounter.side_change'=>'Изменена текущая сторона','encounter.participant_visibility'=>'Изменена доступность цели','encounter.controller_set'=>'Изменён режим / список управляющих','encounter.controller_assign'=>'Назначен управляющий'][$event]??'Запись журнала';}
+    private static function state(string $state): string {return ['preparation'=>'Подготовка','active'=>'Активно','ambush_ready'=>'Засада подготовлена','paused'=>'Пауза','completed'=>'Завершено','terminated'=>'Прекращено без победителя','pending_resolution'=>'Ожидание исхода','encounter_start'=>'Запуск','ambush_resolution'=>'Разрешение засады'][$state]??'Состояние недоступно';}
+    private static function event(string $event): string {return ['encounter.terminate'=>'Прекращено без победителя','encounter.pause'=>'Пауза','encounter.resume'=>'Возобновление','encounter.gm_skip'=>'Ручной пропуск','encounter.gm_forfeit'=>'Закрытие выбывшей группы','encounter.deadline_set'=>'Настройка дедлайнов','encounter.extend_deadline'=>'Продление дедлайна','encounter.deadline_process'=>'Обработка дедлайна','encounter.round_next'=>'Следующий раунд','encounter.round_start'=>'Запущен первый раунд','encounter.create'=>'Создано столкновение','encounter.side_create'=>'Добавлена сторона','encounter.side_rename'=>'Сторона переименована','encounter.side_accent'=>'Изменено оформление стороны','encounter.side_delete'=>'Сторона удалена','encounter.relation_set'=>'Изменены отношения сторон','encounter.participant_add'=>'Добавлен участник','encounter.participant_remove'=>'Участник убран из состава','encounter.partial_withdraw'=>'Участник временно выведен','encounter.rejoin_encounter'=>'Участник возвращён','encounter.participant_side'=>'Изменена сторона участника','encounter.side_change'=>'Изменена текущая сторона','encounter.participant_visibility'=>'Изменена доступность цели','encounter.controller_set'=>'Изменён режим / список управляющих','encounter.controller_assign'=>'Назначен управляющий'][$event]??'Запись журнала';}
     public static function issue(string $code): string {return ['ACS_CHARACTER_OWNER_ROLE_REQUIRED'=>'Владелец персонажа не имеет игровой роли в сессии.','cooldown_source_unavailable'=>'Кулдаун не имеет подтверждённого источника/версии.','round_boundary_contract_unavailable'=>'Активные слои или настройки AP требуют ещё не подключённого обработчика границ.','participants_missing'=>'Добавьте хотя бы одного участника.','side_relationship_missing'=>'Явно задайте отношения используемых сторон.','ACS_CONTROL_INVALID'=>'Проверьте владельца, управляющего и группу существа.','ACS_SIDE_UNAVAILABLE'=>'Участнику нужна допустимая сторона.','ACS_ENTITY_UNAVAILABLE'=>'Существо недоступно либо занято другим столкновением.','ACS_SNAPSHOT_HASH_MISMATCH'=>'Нарушена целостность сохранённого снимка.','ACS_SNAPSHOT_INVALID'=>'Сохранённый снимок несовместим или неполон.','ACS_DEPENDENCY_UNAVAILABLE'=>'Обязательная зависимость отключена.','preparation_required'=>'Нужны активная сессия и состояние подготовки.','config_snapshot_invalid'=>'Снимок конфигурации не прошёл проверку.'][$code]??'Участник не прошёл серверную проверку.';}
 }

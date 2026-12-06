@@ -35,7 +35,7 @@ final class AF_ACS_RoundManagementPage
     {
         global $mybb;
         $data=$service->overview($view['session']['id'],$view['encounter']['id'],$mybb->get_input('turn_after')?:'0');$state=$data['status'];
-        echo '<h3>Управление раундом</h3><p>Столкновение: '.($state==='paused'?'Пауза':($state==='active'?'Активно':'Подготовка')).'</p>';
+        echo '<h3>Управление раундом</h3><p>Столкновение: '.self::esc(AF_ACS_GmPanel::state($state)).'</p>';
         if($view['session']['status']!=='active')return;
         if(in_array($state,['active','paused'],true)) {
             self::pauseResumeForm($url,$view);

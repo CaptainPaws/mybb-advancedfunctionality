@@ -31,11 +31,11 @@ class AF_ACS_SessionObligationsQuery extends AF_ACS_Repository
             foreach($rows as $row)$classify($row);
         };
         // Terminal history is counted, never truncated into a permanent close barrier.
-        foreach(['encounter'=>['encounters','completed'],'custody'=>['custody','returned']] as $source=>[$table,$status]){
+        foreach(['encounter'=>['encounters','completed'],'encounter_termination'=>['encounters','terminated'],'custody'=>['custody','returned']] as $source=>[$table,$status]){
             $n=$this->sql('SELECT COUNT(*) AS n FROM '.$this->table($table).' WHERE session_id=? AND status=?',[$sid,$status])['rows'][0]['n'];
             if((int)$n>0)$add('confirmed_completed',$source,'records:'.$n);
         }
-        $scan('encounter','SELECT id FROM '.$this->table('encounters')." WHERE session_id=? AND status NOT IN ('preparation','completed') LIMIT 201",static fn($r)=>$add('explicitly_blocked','encounter',(string)$r['id']));
+        $scan('encounter','SELECT id FROM '.$this->table('encounters')." WHERE session_id=? AND status NOT IN ('preparation','completed','terminated') LIMIT 201",static fn($r)=>$add('explicitly_blocked','encounter',(string)$r['id']));
         $scan('publication','SELECT submission_id FROM '.$this->table('submissions')." WHERE session_id=? AND status NOT IN ('committed','rejected') LIMIT 201",static fn($r)=>$add('explicitly_blocked','publication',$r['submission_id']));
         $scan('sealed_action','SELECT a.id FROM '.$this->table('sealed_actions').' a JOIN '.$this->table('drafts').' d ON d.id=a.draft_id JOIN '.$this->table('encounters')." e ON e.id=d.encounter_id WHERE e.session_id=? AND a.status='sealed' LIMIT 201",static fn($r)=>$add('explicitly_blocked','sealed_action',(string)$r['id']));
         $scan('prepared_execution','SELECT x.id FROM '.$this->table('prepared_executions').' x JOIN '.$this->table('prepared_actions')." p ON p.id=x.prepared_action_id WHERE p.session_id=? AND x.status='armed' LIMIT 201",static fn($r)=>$add('explicitly_blocked','prepared_execution',(string)$r['id']));

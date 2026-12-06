@@ -13,7 +13,12 @@ trait AF_ACS_ArchivePersistence
     public function setArchivePolicy(array $s,string $eid,string $version,string $mode):array
     {
         $this->commandWrite();$e=$this->encounter($s['id'],$eid,true)??throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
-        if($e['status']!=='completed'||!$this->confirmedOutcome($s['id'],$eid))throw new RuntimeException('ACS_ARCHIVE_COMPLETED_REQUIRED');
+        $terminal=match($e['status']) {
+            'completed'=>$this->confirmedOutcome($s['id'],$eid),
+            'terminated'=>$this->terminationReceipt($s['id'],$eid),
+            default=>null,
+        };
+        if (!$terminal) throw new RuntimeException('ACS_ARCHIVE_COMPLETED_REQUIRED');
         $old=$this->archivePolicy($s['id'],$eid);if($old['policy_version']!==$version)throw new RuntimeException('ACS_VERSION_CONFLICT');$next=(string)((int)self::integer($version,'9007199254740990',true)+1);
         if($version==='0')$this->sql('INSERT INTO '.$this->table('archive_policies').' (session_id,encounter_id,mode,policy_version,event_id) VALUES (?,?,?,?,NULL)',[$s['id'],$eid,$mode,$next]);
         else if($this->sql('UPDATE '.$this->table('archive_policies').' SET mode=?,policy_version=?,event_id=NULL WHERE encounter_id=? AND policy_version=?',[$mode,$next,$eid,$version])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
