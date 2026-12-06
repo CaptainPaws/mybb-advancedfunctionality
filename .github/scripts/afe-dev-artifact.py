@@ -21,7 +21,11 @@ PLATFORM = "linux-x86_64-gnu"
 TARGET = "x86_64-unknown-linux-gnu"
 TOOLCHAIN = "1.85.1"
 LOADER = "/lib64/ld-linux-x86-64.so.2"
-LIBRARIES = {"libc.so.6", "libgcc_s.so.1", "libm.so.6", LOADER.rsplit("/", 1)[-1]}
+# GLIBC 2.31 still exposes compatibility libraries merged into libc in GLIBC 2.34.
+LIBRARIES = {
+    "libc.so.6", "libgcc_s.so.1", "libm.so.6", "libpthread.so.0", "libdl.so.2",
+    "librt.so.1", LOADER.rsplit("/", 1)[-1],
+}
 BINARY = "bin/af-engine"
 MAX_BINARY = 16 * 1024 * 1024
 MAX_PAYLOAD = MAX_BINARY + 64 * 1024
@@ -165,6 +169,7 @@ def inspect_elf(binary):
             "Unexpected ELF dynamic lookup directive")
     require(not re.search(r"x86-64-v[234]", elf), "Unexpected x86-64 ISA requirement")
     needed = sorted(re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", elf))
+    print(f"ELF DT_NEEDED: {needed}", flush=True)
     require(SECTION in elf, "Missing ELF version needs")
     versions = sorted(set(re.findall(r"Name:\s+(\S+)", elf.split(SECTION, 1)[1].split("\n\n", 1)[0])))
     # Validate all version names before converting GLIBC version components to integers.
