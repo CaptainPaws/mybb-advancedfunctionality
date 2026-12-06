@@ -1674,29 +1674,16 @@ function af_advancedinventory_require_post(): void
 
 function af_advancedinventory_api_equip(): void
 {
-    global $mybb, $db;
+    global $mybb;
     af_advancedinventory_require_post();
     $ownerUid = (int)$mybb->get_input('uid');
     $viewerUid = (int)($mybb->user['uid'] ?? 0);
     if (!af_inv_can_manage_owner($viewerUid, $ownerUid)) { af_advancedinventory_json(['ok' => false, 'error' => 'forbidden'], 403); }
-    $item = af_inv_get_item_for_owner($ownerUid, (int)$mybb->get_input('item_id'));
-    if (!$item) { af_advancedinventory_json(['ok' => false, 'error' => 'item_not_found'], 404); }
-    $slot = trim((string)$mybb->get_input('equip_slot'));
-    $allowedSlots = af_inv_candidate_slots_for_item($item);
-    if ($slot === '' && $allowedSlots) { $slot = (string)$allowedSlots[0]; }
-    if ($slot === '' || !in_array($slot, $allowedSlots, true)) { af_advancedinventory_json(['ok' => false, 'error' => 'slot_invalid'], 422); }
-    if (af_advinv_reservation_writers_enabled()) {
-        af_advinv_writer_http(fn()=>af_advinv_writer()->bind($ownerUid,(int)$item['id'],$slot,false));
-        af_advancedinventory_json(['ok'=>true]);
-    }
-    $db->delete_query('af_advinv_equipped', 'uid=' . $ownerUid . ' AND item_id=' . (int)$item['id']);
-    $exists = (int)$db->fetch_field($db->simple_select('af_advinv_equipped', 'COUNT(*) c', "uid={$ownerUid} AND equip_slot='" . $db->escape_string($slot) . "'"), 'c');
-    if ($exists > 0) {
-        $db->update_query('af_advinv_equipped', ['item_id' => (int)$item['id'], 'updated_at' => TIME_NOW], "uid={$ownerUid} AND equip_slot='" . $db->escape_string($slot) . "'");
-    } else {
-        $db->insert_query('af_advinv_equipped', ['uid' => $ownerUid, 'equip_slot' => $db->escape_string($slot), 'item_id' => (int)$item['id'], 'updated_at' => TIME_NOW]);
-    }
-    af_advancedinventory_json(['ok' => true]);
+    $result = af_advinv_writer_http(fn()=>af_advinv_writer()->equip(
+        $ownerUid, (int)$mybb->get_input('item_id'), trim((string)$mybb->get_input('equip_slot')),
+        (int)$mybb->get_input('replace_item_id')
+    ));
+    af_advancedinventory_json($result, $result['ok'] ? 200 : 409);
 }
 
 function af_advancedinventory_api_unequip(): void
@@ -1707,12 +1694,13 @@ function af_advancedinventory_api_unequip(): void
     $viewerUid = (int)($mybb->user['uid'] ?? 0);
     if (!af_inv_can_manage_owner($viewerUid, $ownerUid)) { af_advancedinventory_json(['ok' => false, 'error' => 'forbidden'], 403); }
     $slot = trim((string)$mybb->get_input('equip_slot'));
+    $itemId = (int)$mybb->get_input('item_id');
     if (af_advinv_reservation_writers_enabled()) {
-        af_advinv_writer_http(fn()=>af_advinv_writer()->unbind($ownerUid,$slot,(int)$mybb->get_input('item_id'),false));
+        af_advinv_writer_http(fn()=>af_advinv_writer()->unbind($ownerUid,$slot,$itemId,false));
         af_advancedinventory_json(['ok'=>true]);
     }
     if ($slot !== '') {
-        $db->delete_query('af_advinv_equipped', 'uid=' . $ownerUid . " AND equip_slot='" . $db->escape_string($slot) . "'");
+        $db->delete_query('af_advinv_equipped', 'uid=' . $ownerUid . " AND equip_slot='" . $db->escape_string($slot) . "'" . ($itemId > 0 ? ' AND item_id='.$itemId : ''));
     } else {
         $db->delete_query('af_advinv_equipped', 'uid=' . $ownerUid . ' AND item_id=' . (int)$mybb->get_input('item_id'));
     }
@@ -3520,6 +3508,9 @@ function af_inv_equipment_slots(): array
         'weapon_ranged' => 'Дальний бой',
         'ammo' => 'Боеприпасы',
         'gear' => 'Снаряжение',
+        'ring_1' => 'Кольцо I',
+        'ring_2' => 'Кольцо II',
+        'amulet' => 'Амулет',
         'accessory_1' => 'Аксессуар 1',
         'accessory_2' => 'Аксессуар 2',
         'artifact' => 'Артефакт',
@@ -3581,6 +3572,36 @@ function af_inv_find_equipped_slot_by_item(array $equipped, int $itemId): string
     return '';
 }
 
+/** Read authored ARPG subtype, never the inventory category or display name. */
+function af_inv_arpg_accessory_kind(array $item): ?string
+{
+    if (($item['kb_type'] ?? '') !== 'arpg_item') return null;
+    $meta = af_advinv_decode_meta_json((string)($item['meta_json'] ?? ''));
+    $rules = $meta['rules']['rules'] ?? $meta['rules'] ?? [];
+    $kind = $rules['item_kind'] ?? $rules['item']['item_kind'] ?? null;
+    if ($kind !== 'accessory') return null;
+    $subtype = $rules['subtype'] ?? $rules['item']['subtype'] ?? null;
+    return in_array($subtype, ['ring','amulet'], true) ? $subtype : 'other';
+}
+
+/** Compatibility for reading retained bindings only. New writes use candidate slots. */
+function af_inv_equipped_slot_allowed(array $item, string $slot): bool
+{
+    $kind = af_inv_arpg_accessory_kind($item);
+    return in_array($slot, af_inv_candidate_slots_for_item($item), true)
+        || (in_array($kind, ['ring','amulet'], true) && in_array($slot, ['accessory_1','accessory_2'], true));
+}
+
+function af_inv_legacy_accessory_position(string $slot, array $item): string
+{
+    if (!in_array($slot, ['accessory_1','accessory_2'], true)) return $slot;
+    return match (af_inv_arpg_accessory_kind($item)) {
+        'ring' => $slot === 'accessory_1' ? 'ring_1' : 'ring_2',
+        'amulet' => 'amulet',
+        default => $slot,
+    };
+}
+
 function af_inv_candidate_slots_for_item(array $item): array
 {
     $entity = af_advancedinventory_normalize_entity((string)($item['entity'] ?? ''));
@@ -3588,12 +3609,17 @@ function af_inv_candidate_slots_for_item(array $item): array
         return [];
     }
 
+    $accessory = af_inv_arpg_accessory_kind($item);
+    if ($accessory === 'ring') return ['ring_1', 'ring_2'];
+    if ($accessory === 'amulet') return ['amulet'];
+
     $knownSlots = af_inv_equipment_slots();
     $meta = af_advinv_decode_meta_json((string)($item['meta_json'] ?? ''));
     $rulesItem = is_array($meta['rules']['item'] ?? null) ? (array)$meta['rules']['item'] : [];
     $result = [];
 
-    $pushSlot = static function (string $rawSlot) use (&$result, $knownSlots): void {
+    $allowArpgAccessorySlots = $accessory === 'other' || ($item['kb_type'] ?? '') !== 'arpg_item';
+    $pushSlot = static function (string $rawSlot) use (&$result, $knownSlots, $allowArpgAccessorySlots): void {
         $slot = mb_strtolower(trim($rawSlot));
         if ($slot === '') {
             return;
@@ -3630,7 +3656,7 @@ function af_inv_candidate_slots_for_item(array $item): array
         ];
 
         $slot = $aliases[$slot] ?? $slot;
-        if (!isset($knownSlots[$slot])) {
+        if (!isset($knownSlots[$slot]) || (!$allowArpgAccessorySlots && in_array($slot, ['ring_1','ring_2','amulet'], true))) {
             return;
         }
 
@@ -3646,6 +3672,7 @@ function af_inv_candidate_slots_for_item(array $item): array
         'slot',
     ];
 
+    if ($accessory === 'other') $paths[] = 'rules.equip_slot';
     foreach ($paths as $path) {
         $cursor = $meta;
         $ok = true;
@@ -3694,7 +3721,7 @@ function af_inv_candidate_slots_for_item(array $item): array
         }
     }
 
-    if ($result) {
+    if ($result || $accessory === 'other') {
         return array_values($result);
     }
 
@@ -3825,6 +3852,7 @@ function af_advinv_export_charactersheet_equipment_state(int $uid): array
             'kb_type' => (string)($item['kb_type'] ?? 'item'),
             'kb_key' => (string)($item['kb_key'] ?? ''),
             'subtype' => $subtype,
+            'display_slot' => af_inv_legacy_accessory_position((string)$slotCode, $item),
         ];
     }
 
@@ -3847,7 +3875,7 @@ function af_advinv_export_charactersheet_equipment_state(int $uid): array
         ];
     }
 
-    $armorSlots = ['head', 'body', 'back', 'hands', 'legs', 'feet', 'belt', 'artifact', 'accessory_1', 'accessory_2', 'gear'];
+    $armorSlots = ['head', 'body', 'back', 'hands', 'legs', 'feet', 'belt', 'artifact', 'ring_1', 'ring_2', 'amulet', 'accessory_1', 'accessory_2', 'gear'];
     $weaponSlots = ['weapon_mainhand', 'weapon_offhand', 'weapon_twohand', 'weapon_melee', 'weapon_ranged', 'ammo'];
     foreach ($equipped as $slotCode => $slotItem) {
         $slotCode = (string)$slotCode;
@@ -4451,7 +4479,7 @@ function af_advinv_render_item_action_controls(array $item, bool $canManage, boo
                 if (af_inv_is_consumable_item($item)) {
                     $actions .= '<button type="button" class="af-inv-action" data-action="bind_support_slot" data-item-id="' . $itemId . '" data-slot-code="' . htmlspecialchars_uni($defaultSlot) . '">В быстрый слот</button>';
                 } else {
-                    $actions .= '<button type="button" class="af-inv-action" data-action="equip" data-item-id="' . $itemId . '" data-equip-slot="' . htmlspecialchars_uni($defaultSlot) . '">Надеть</button>';
+                    $actions .= '<button type="button" class="af-inv-action" data-action="equip" data-item-id="' . $itemId . '">Надеть</button>';
                 }
             }
         }
@@ -4594,7 +4622,7 @@ function af_advinv_render_tab_cards(array $items, bool $canManage, bool $allowEq
                 $statusHtml = '<div class="af-inv-card-status is-inactive">' . (af_inv_is_consumable_item($item) ? 'Быстрый слот: ' : 'Слот: ') . htmlspecialchars_uni($slotLabel) . '</div>';
                 $actions .= af_inv_is_consumable_item($item)
                     ? '<button type="button" class="af-inv-action" data-action="bind_support_slot" data-item-id="' . $itemId . '" data-slot-code="' . htmlspecialchars_uni($defaultSlot) . '">В быстрый слот</button>'
-                    : '<button type="button" class="af-inv-action" data-action="equip" data-item-id="' . $itemId . '" data-equip-slot="' . htmlspecialchars_uni($defaultSlot) . '">Надеть</button>';
+                    : '<button type="button" class="af-inv-action" data-action="equip" data-item-id="' . $itemId . '">Надеть</button>';
             }
         }
 

@@ -729,7 +729,7 @@ final class AF_ACS_Testpack
                         $expected = $source['rules']['item']['equip']['slot'] ?? null;
                         if ($expected !== null) {
                             $slots = af_inv_candidate_slots_for_item(['entity'=>'equipment','subtype'=>$target['subtype'],'meta_json'=>$row['meta_json']]);
-                            $candidates = $expected === 'accessory' ? ['accessory_1','accessory_2'] : [$expected];
+                            $candidates = $expected === 'accessory' ? ['ring_1','ring_2','amulet','accessory_1','accessory_2'] : [$expected];
                             if (!array_intersect($candidates,$slots)) $codes[] = 'inventory_equip_slot_unavailable';
                         }
                         if (in_array($key,AF_ACS_TestpackDefinitions::EP_ITEMS,true)) {

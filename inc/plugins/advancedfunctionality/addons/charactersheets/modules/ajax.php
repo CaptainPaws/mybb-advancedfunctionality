@@ -798,52 +798,32 @@ function af_charactersheets_handle_api_impl(): void
                 af_charactersheets_json_response(['success' => false, 'error' => 'Item is not valid equipment']);
             }
 
-            $candidate_slots = function_exists('af_inv_candidate_slots_for_item') ? af_inv_candidate_slots_for_item($item) : [];
-
-            if ($subtype === 'consumable') {
-                $candidate_slots = ['support_1', 'support_2', 'support_3', 'support_4'];
-            }
-
-            $candidate_slots = array_values(array_unique(array_filter(array_map('strval', $candidate_slots))));
-
-            if ($slot === '' && !empty($candidate_slots)) {
-                $slot = (string)$candidate_slots[0];
-            }
-            if ($slot === '' || !in_array($slot, $candidate_slots, true)) {
-                af_charactersheets_json_response(['success' => false, 'error' => 'Invalid slot']);
-            }
-
-            if (af_advinv_reservation_writers_enabled()) {
-                af_advinv_writer()->bind($owner_uid,(int)$item['id'],$subtype==='consumable'?af_inv_map_legacy_support_slot($slot):$slot,$subtype==='consumable');
+            if ($subtype !== 'consumable') {
+                $equip = af_advinv_writer()->equip($owner_uid,$item_id,$slot,(int)$mybb->get_input('replace_item_id'));
+                if (!$equip['ok']) {
+                    return ['success'=>false] + $equip;
+                }
+                $slot = $equip['slot'];
             } else {
-            if ($subtype === 'consumable') {
-                global $db;
+                $slot = $slot === '' ? 'support_1' : $slot;
                 $slotCode = af_inv_map_legacy_support_slot($slot);
                 $slotConfigs = af_inv_support_slots();
                 if (!isset($slotConfigs[$slotCode])) {
-                    af_charactersheets_json_response(['success' => false, 'error' => 'Invalid support slot']);
+                    return ['success'=>false,'error'=>'Invalid support slot'];
                 }
-                $db->delete_query('af_advinv_support_slots', 'uid=' . $owner_uid . ' AND item_id=' . (int)$item['id']);
-                $exists = (int)$db->fetch_field($db->simple_select('af_advinv_support_slots', 'COUNT(*) c', "uid={$owner_uid} AND slot_code='" . $db->escape_string($slotCode) . "'"), 'c');
-                $row = ['item_id' => (int)$item['id'], 'sortorder' => (int)($slotConfigs[$slotCode]['sortorder'] ?? 0), 'updated_at' => TIME_NOW];
-                if ($exists > 0) {
-                    $db->update_query('af_advinv_support_slots', $row, "uid={$owner_uid} AND slot_code='" . $db->escape_string($slotCode) . "'");
+                if (af_advinv_reservation_writers_enabled()) {
+                    af_advinv_writer()->bind($owner_uid,$item_id,$slotCode,true);
                 } else {
-                    $row['uid'] = $owner_uid;
-                    $row['slot_code'] = $db->escape_string($slotCode);
-                    $row['created_at'] = TIME_NOW;
-                    $db->insert_query('af_advinv_support_slots', $row);
+                    global $db;
+                    $db->delete_query('af_advinv_support_slots', 'uid=' . $owner_uid . ' AND item_id=' . $item_id);
+                    $where = "uid={$owner_uid} AND slot_code='" . $db->escape_string($slotCode) . "'";
+                    $row = ['item_id'=>$item_id,'sortorder'=>(int)($slotConfigs[$slotCode]['sortorder'] ?? 0),'updated_at'=>TIME_NOW];
+                    if ($db->fetch_array($db->simple_select('af_advinv_support_slots','item_id',$where))) {
+                        $db->update_query('af_advinv_support_slots',$row,$where);
+                    } else {
+                        $db->insert_query('af_advinv_support_slots',$row + ['uid'=>$owner_uid,'slot_code'=>$db->escape_string($slotCode),'created_at'=>TIME_NOW]);
+                    }
                 }
-            } else {
-                global $db;
-                $db->delete_query('af_advinv_equipped', 'uid=' . $owner_uid . ' AND item_id=' . (int)$item['id']);
-                $exists = (int)$db->fetch_field($db->simple_select('af_advinv_equipped', 'COUNT(*) c', "uid={$owner_uid} AND equip_slot='" . $db->escape_string($slot) . "'"), 'c');
-                if ($exists > 0) {
-                    $db->update_query('af_advinv_equipped', ['item_id' => (int)$item['id'], 'updated_at' => TIME_NOW], "uid={$owner_uid} AND equip_slot='" . $db->escape_string($slot) . "'");
-                } else {
-                    $db->insert_query('af_advinv_equipped', ['uid' => $owner_uid, 'equip_slot' => $db->escape_string($slot), 'item_id' => (int)$item['id'], 'updated_at' => TIME_NOW]);
-                }
-            }
             }
             $allowedWeaponSlots = ['weapon_mainhand', 'weapon_offhand', 'weapon_twohand', 'weapon_melee', 'weapon_ranged'];
             if (in_array($slot, $allowedWeaponSlots, true) && !empty((array)($build['equipment'] ?? [])) && empty((string)((array)($build['equipment'] ?? [])['active_weapon_slot'] ?? ''))) {
@@ -859,14 +839,15 @@ function af_charactersheets_handle_api_impl(): void
             }
             global $db;
             $slotCode = af_inv_map_legacy_support_slot($slot);
+            $itemId = (int)$mybb->get_input('item_id');
             if (af_advinv_reservation_writers_enabled()) {
                 $support=array_key_exists($slotCode,af_inv_support_slots());
-                af_advinv_writer()->unbind($owner_uid,$support?$slotCode:$slot,0,$support);
+                af_advinv_writer()->unbind($owner_uid,$support?$slotCode:$slot,$itemId,$support);
             } else {
             if (array_key_exists($slotCode, af_inv_support_slots())) {
                 $db->delete_query('af_advinv_support_slots', 'uid=' . $owner_uid . " AND slot_code='" . $db->escape_string($slotCode) . "'");
             } else {
-                $db->delete_query('af_advinv_equipped', 'uid=' . $owner_uid . " AND equip_slot='" . $db->escape_string($slot) . "'");
+                $db->delete_query('af_advinv_equipped', 'uid=' . $owner_uid . " AND equip_slot='" . $db->escape_string($slot) . "'" . ($itemId > 0 ? ' AND item_id='.$itemId : ''));
             }
             }
             $buildEquipment = (array)($build['equipment'] ?? []);
@@ -877,8 +858,9 @@ function af_charactersheets_handle_api_impl(): void
             }
         }
         };
-        if (af_advinv_reservation_writers_enabled()) af_advinv_writer()->run([$owner_uid],$loadoutWrite);
-        else $loadoutWrite();
+        $failure = af_advinv_reservation_writers_enabled()
+            ? af_advinv_writer()->run([$owner_uid],$loadoutWrite) : $loadoutWrite();
+        if (is_array($failure)) af_charactersheets_json_response($failure);
     } elseif ($do === 'reset_attributes') {
         if (!$can_staff_reset) {
             af_charactersheets_json_error('no_permission', 'Permission denied', [], 403);

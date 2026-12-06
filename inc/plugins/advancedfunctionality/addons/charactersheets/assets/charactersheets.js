@@ -1100,10 +1100,12 @@
 
         function slotOptionsHtml(item) {
           if (!item || !item.candidateSlots || !item.candidateSlots.length) return '';
+          var preferred = item.candidateSlots.indexOf(selected.slot) !== -1 ? selected.slot
+            : item.candidateSlots.find(function (slotCode) { return !draftState.slots[slotCode]; });
           var options = item.candidateSlots.map(function (slotCode) {
             var slotNode = equipmentBlock.querySelector('[data-afcs-equipment-slot-dot][data-afcs-equipment-slot="' + slotCode + '"]');
             var slotLabel = slotNode ? getSlotLabel(slotNode) : slotCode;
-            var selectedAttr = (selected.slot && selected.slot === slotCode) ? ' selected' : '';
+            var selectedAttr = preferred === slotCode ? ' selected' : '';
             return '<option value="' + escapeHtml(slotCode) + '"' + selectedAttr + '>' + escapeHtml(slotLabel) + '</option>';
           }).join('');
           return '<select data-afcs-equipment-preview-slot-select="1">' + options + '</select>';
@@ -1239,9 +1241,13 @@
         function equipItem(itemId, slotCode) {
           var item = draftState.items[String(itemId || '')];
           if (!item) return;
-          if (!slotCode && item.defaultSlot) slotCode = item.defaultSlot;
+          if (!slotCode) {
+            slotCode = item.candidateSlots.find(function (candidate) { return !draftState.slots[candidate]; }) || item.defaultSlot;
+          }
           slotCode = String(slotCode || '');
           if (!slotCode || item.candidateSlots.indexOf(slotCode) === -1) return;
+          if (draftState.slots[slotCode] && String(draftState.slots[slotCode]) !== String(itemId)
+            && !window.confirm('Заменить предмет в выбранном слоте?')) return;
           Object.keys(draftState.slots || {}).forEach(function (slot) {
             if (String(draftState.slots[slot] || '') === String(itemId)) draftState.slots[slot] = '';
           });
@@ -1327,15 +1333,15 @@
           Object.keys(initialSlots).forEach(function (slotCode) {
             var oldItem = String(initialSlots[slotCode] || '');
             var newItem = String(currentSlots[slotCode] || '');
-            if (oldItem && oldItem !== newItem) {
-              requests.push({ do: 'unequip_equipment', params: { slot: slotCode } });
+            if (oldItem && !newItem) {
+              requests.push({ do: 'unequip_equipment', params: { slot: slotCode, item_id: oldItem } });
             }
           });
           Object.keys(currentSlots).forEach(function (slotCode) {
             var oldItem = String(initialSlots[slotCode] || '');
             var newItem = String(currentSlots[slotCode] || '');
             if (newItem && oldItem !== newItem) {
-              requests.push({ do: 'equip_equipment', params: { slot: slotCode, item_id: newItem } });
+              requests.push({ do: 'equip_equipment', params: { slot: slotCode, item_id: newItem, replace_item_id: oldItem } });
             }
           });
           if (String(draftState.activeWeaponSlot || '') && String(draftState.activeWeaponSlot || '') !== String(initialState.activeWeaponSlot || '')) {
@@ -2152,14 +2158,16 @@
             eqSlotSelect.value = eqSlotSelect.options[1].value;
           }
           var eqSlot = eqSlotSelect ? eqSlotSelect.value : '';
-          if (!eqSlot) {
-            eqSlot = equipEquip.getAttribute('data-afcs-equipment-slot-default') || (eqSelectWrap ? (eqSelectWrap.getAttribute('data-afcs-equipment-default-slot') || '') : '');
-          }
-          if (eqItemId && eqSlot) {
-            afCsAjax('equip_equipment', {
-              slot: eqSlot,
-              item_id: eqItemId
+          if (eqItemId) {
+            afCsAjax('equip_equipment', { slot: eqSlot, item_id: eqItemId }).then(function (payload) {
+              var occupied = payload && payload.replacement;
+              if (!occupied) return payload;
+              if (!window.confirm('Заменить экипированный предмет в слоте «' + occupied.label + '»?')) return null;
+              return afCsAjax('equip_equipment', {
+                slot: occupied.slot, item_id: eqItemId, replace_item_id: occupied.item_id
+              });
             }).then(function (payload) {
+              if (!payload) return;
               if (isErrorPayload(payload)) {
                 showInlineError(responseError(payload, 'Ошибка сохранения'));
                 return;

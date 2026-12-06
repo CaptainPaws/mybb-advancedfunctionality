@@ -10,7 +10,7 @@ final class AF_ACS_EquipmentAdapter
         global $mybb;
         if ($actor<1 || $actor!==(int)($mybb->user['uid']??0) || ($cs['identity']['owner_uid']??null)!==($grant?->ownerUid??$actor)
             || ($cs['ready']??null)!==true || ($cs['equipment_policy']??null)!=='already_included_do_not_reapply'
-            || !function_exists('af_cs_snapshot_definition') || !function_exists('af_inv_candidate_slots_for_item')) throw new RuntimeException('ACS_EQUIPMENT_SOURCE_UNAVAILABLE');
+            || !function_exists('af_cs_snapshot_definition') || !function_exists('af_inv_equipped_slot_allowed')) throw new RuntimeException('ACS_EQUIPMENT_SOURCE_UNAVAILABLE');
         $source=$inventory->serverData();$uid=$source['owner_uid'];
         if ($grant) {
             if ($grant->sessionId!==$sessionId || $grant->sheetId!==($cs['identity']['sheet_id']??null)
@@ -35,7 +35,7 @@ final class AF_ACS_EquipmentAdapter
             $candidate=$item;$candidate['meta_json']=$definition['entry']['meta_json'];
             if ($binding['support']) {
                 if (!af_inv_is_consumable_item($candidate) || !isset(af_inv_support_slots()[$slot])) throw new RuntimeException('ACS_EQUIPMENT_SLOT_INVALID');
-            } elseif (!in_array($slot,af_inv_candidate_slots_for_item($candidate),true)) throw new RuntimeException('ACS_EQUIPMENT_SLOT_INVALID');
+            } elseif (!af_inv_equipped_slot_allowed($candidate,$slot)) throw new RuntimeException('ACS_EQUIPMENT_SLOT_INVALID');
             if (!empty(af_advinv_resolve_appearance_item($candidate)['is_visual_item'])) throw new RuntimeException('ACS_EQUIPMENT_COSMETIC_SOURCE');
             $included=isset($baseline[$id]);
             if (!$binding['support'] && !$included) throw new RuntimeException('ACS_EQUIPMENT_PROVENANCE_BLOCKED');

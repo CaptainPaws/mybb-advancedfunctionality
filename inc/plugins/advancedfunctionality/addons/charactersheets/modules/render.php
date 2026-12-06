@@ -360,8 +360,18 @@ function af_charactersheets_arpg_collect_equipment_items(array $build, int $uid 
 function af_charactersheets_arpg_collect_equipment_rule_sources(array $build, int $uid = 0, ?array &$epSources = null): array
 {
     $sources = [];
-    $weaponResolved = false;
-    foreach ((array)(af_charactersheets_arpg_live_equipment_state($uid)['equipped'] ?? []) as $slotCode => $slotItem) {
+    $equipped = (array)(af_charactersheets_arpg_live_equipment_state($uid)['equipped'] ?? []);
+    $activeWeapon = (string)($build['equipment']['active_weapon_slot'] ?? '');
+    if (!str_starts_with($activeWeapon,'weapon_') || empty($equipped[$activeWeapon])) {
+        $activeWeapon = '';
+        foreach ($equipped as $slot => $item) {
+            if (($item['subtype'] ?? '') === 'weapon' || str_starts_with($slot,'weapon_')) {
+                $activeWeapon = $slot;
+                break;
+            }
+        }
+    }
+    foreach ($equipped as $slotCode => $slotItem) {
         if (!is_array($slotItem)) {
             continue;
         }
@@ -373,12 +383,7 @@ function af_charactersheets_arpg_collect_equipment_rule_sources(array $build, in
         $isWeapon = (string)($slotItem['subtype'] ?? '') === 'weapon' || strpos((string)$slotCode, 'weapon_') === 0;
         // ARPG has one weapon. Legacy Inventory slot codes remain storage details,
         // but never turn into five simultaneously active weapon sources.
-        if ($isWeapon && $weaponResolved) {
-            continue;
-        }
-        if ($isWeapon) {
-            $weaponResolved = true;
-        }
+        if ($isWeapon && $slotCode !== $activeWeapon) continue;
         $entry = af_charactersheets_kb_get_entry($type, $key);
         if ($epSources !== null && $type === 'arpg_item' && ($slotItem['subtype'] ?? '') !== 'consumable' && (int)($slotItem['item_id'] ?? 0) > 0) {
             $source = af_charactersheets_ep_source($entry, 'inventory:' . (int)$slotItem['item_id'], 'equipment', (string)$slotCode);
@@ -2122,7 +2127,7 @@ function af_charactersheets_arsenal_action_html(int $uid): string
 function af_charactersheets_build_arpg_equipment_html(array $build, bool $can_edit, int $uid = 0): string
 {
     $state = af_charactersheets_arpg_live_equipment_state($uid);
-    $renderCard = static function (array $item, string $slotCode, bool $compact = false): string {
+    $renderCard = static function (array $item, string $slotLabel): string {
         $itemId = (int)($item['id'] ?? $item['item_id'] ?? 0);
         $title = htmlspecialchars_uni((string)($item['title'] ?? 'Предмет'));
         $icon = htmlspecialchars_uni((string)($item['icon'] ?? ''));
@@ -2138,18 +2143,23 @@ function af_charactersheets_build_arpg_equipment_html(array $build, bool $can_ed
             if ($key !== '' && is_numeric($value)) $stats[] = $key . ' ' . ((float)$value >= 0 ? '+' : '') . $value;
             if (count($stats) >= 2) break;
         }
+        foreach ((array)($rules['math_modifiers'] ?? []) as $modifier) {
+            if (!is_array($modifier) || ($modifier['stat_key'] ?? null) !== 'ep' || !is_numeric($modifier['value'] ?? null)) continue;
+            $value = $modifier['value'];
+            $stats[] = ((float)$value >= 0 ? '+' : '') . $value . (($modifier['unit'] ?? null) === 'percent' ? '% EP' : ' EP');
+        }
         $detail = af_charactersheets_arpg_render_item_detail($entry, $rules);
-        return '<article class="af-cs-arpg-equip-card' . ($compact ? ' af-cs-arpg-equip-card--support' : '') . ' is-equipped" data-afcs-equipment-card="1" data-afcs-equipment-item-id="' . $itemId . '">'
+        return '<article class="af-cs-arpg-equip-card is-equipped" data-afcs-equipment-card="1" data-afcs-equipment-item-id="' . $itemId . '">'
             . '<div class="af-cs-arpg-equip-card__inner">'
             . '<div class="af-cs-arpg-equip-card__face af-cs-arpg-equip-card__face--front">'
             . ($icon !== '' ? '<img src="' . $icon . '" alt="' . $title . '" loading="lazy" />' : '<div class="af-cs-arpg-equip-card__empty"></div>')
             . '<h4>' . $title . '</h4>'
-            . '<div class="af-cs-arpg-equip-card__chips">' . ($rarity !== '' ? '<span>' . htmlspecialchars_uni($rarity) . '</span>' : '')
+            . '<div class="af-cs-arpg-equip-card__chips"><span>' . htmlspecialchars_uni($slotLabel) . '</span>' . ($rarity !== '' ? '<span>' . htmlspecialchars_uni($rarity) . '</span>' : '')
             . implode('', array_map(static function ($stat): string { return '<span>' . htmlspecialchars_uni($stat) . '</span>'; }, $stats)) . '</div>'
             . '</div>'
             . '<div class="af-cs-arpg-equip-card__face af-cs-arpg-equip-card__face--back">'
             . '<h4>' . $title . '</h4>'
-            . '<div class="af-cs-arpg-equip-card__meta"><span>' . htmlspecialchars_uni($subtype) . '</span><span>' . htmlspecialchars_uni($slotCode) . '</span>' . ($rarity !== '' ? '<span>' . htmlspecialchars_uni($rarity) . '</span>' : '') . '</div>'
+            . '<div class="af-cs-arpg-equip-card__meta"><span>' . htmlspecialchars_uni($subtype) . '</span><span>' . htmlspecialchars_uni($slotLabel) . '</span>' . ($rarity !== '' ? '<span>' . htmlspecialchars_uni($rarity) . '</span>' : '') . '</div>'
             . '<div class="af-cs-arpg-equip-card__desc">' . $detail . '</div>'
             . '</div>'
             . '</div>'
@@ -2157,31 +2167,41 @@ function af_charactersheets_build_arpg_equipment_html(array $build, bool $can_ed
             . '</article>';
     };
 
-    $weaponHtml = '<div class="af-cs-arpg-equip-empty">Оружие не экипировано</div>';
-    $equipmentCards = '';
-    foreach ((array)($state['equipped'] ?? []) as $slotCode => $slotItem) {
-        if (!is_array($slotItem) || empty($slotItem['item_id']) || strpos((string)$slotCode, 'support_') === 0) continue;
-        if ((string)($slotItem['subtype'] ?? '') === 'weapon' || strpos((string)$slotCode, 'weapon_') === 0) {
-            if (strpos($weaponHtml, 'equip-empty') !== false) $weaponHtml = $renderCard($slotItem, (string)$slotCode);
-            continue;
+    $labels = function_exists('af_inv_equipment_slots') ? af_inv_equipment_slots() : [];
+    $slots = ['head','body','hands','legs','feet','back','belt',
+        'weapon_mainhand','weapon_offhand','weapon_twohand','weapon_melee','weapon_ranged',
+        'ring_1','ring_2','amulet','artifact'];
+    $equipped = (array)($state['equipped'] ?? []);
+    $display = [];
+    $legacy = [];
+    foreach ($equipped as $slotCode => $item) {
+        if (!is_array($item) || empty($item['item_id']) || str_starts_with($slotCode,'support_')) continue;
+        $position = $item['display_slot'] ?? $slotCode;
+        if ($position === $slotCode) {
+            $display[$slotCode] = $item;
+        } else {
+            $legacy[$position][$slotCode] = $item;
         }
-        $equipmentCards .= $renderCard($slotItem, (string)$slotCode);
     }
-    if ($equipmentCards === '') $equipmentCards = '<div class="af-cs-arpg-equip-empty">Артефакты и броня не экипированы</div>';
-    $supportCards = '';
-    foreach (['support_1', 'support_2', 'support_3', 'support_4'] as $slotCode) {
-        $slotItem = (array)(($state['equipped'] ?? [])[$slotCode] ?? []);
-        $supportCards .= $slotItem ? $renderCard($slotItem, $slotCode, true)
-            : '<div class="af-cs-arpg-support-empty"><span>' . htmlspecialchars_uni(substr($slotCode, -1)) . '</span></div>';
+    foreach ($legacy as $position => $items) {
+        if (count($items) === 1 && empty($display[$position])) {
+            $display[$position] = reset($items);
+        } else {
+            $display += $items;
+        }
+    }
+    $cards = '';
+    // Keep filled compatibility slots visible. Empty technical slots are omitted.
+    foreach (array_unique(array_merge($slots,array_keys($display))) as $slotCode) {
+        $label = $labels[$slotCode] ?? $slotCode;
+        $cards .= isset($display[$slotCode]) ? $renderCard($display[$slotCode],$label)
+            : '<article class="af-cs-arpg-equip-empty"><strong>' . htmlspecialchars_uni($label) . '</strong> · Пусто</article>';
     }
 
-    $inventoryAction = af_charactersheets_arsenal_action_html($uid);
     return '<div class="af-cs-arpg-equipment" data-afcs-arpg-equipment-root="1" data-afcs-equipment-can-edit="0">'
         . '<section class="af-cs-arpg-panel"><div class="af-cs-arpg-equip-head"><h2>Оружие и экипировка</h2>'
-        . $inventoryAction
-        . '</div><div class="af-cs-arpg-equip-grid">' . $weaponHtml . $equipmentCards . '</div></section>'
-        . '<section class="af-cs-arpg-panel"><h2>Быстрые слоты</h2><div class="af-cs-arpg-support-grid">' . $supportCards . '</div></section>'
-        . '</div>';
+        . af_charactersheets_arsenal_action_html($uid)
+        . '</div><div class="af-cs-arpg-equip-grid">' . $cards . '</div></section></div>';
 }
 
 function af_charactersheets_detect_render_profile(array $sheet_view): string
@@ -4662,7 +4682,7 @@ function af_charactersheets_build_equipment_html(array $build, bool $can_edit, i
         'armor' => ['head', 'body', 'back', 'hands', 'legs', 'feet'],
         'weapon' => ['weapon_mainhand', 'weapon_offhand', 'weapon_twohand', 'weapon_melee', 'weapon_ranged', 'ammo'],
         'support' => ['support_1', 'support_2', 'support_3', 'support_4'],
-        'accessories' => ['accessory_1', 'accessory_2', 'belt', 'artifact'],
+        'accessories' => ['ring_1', 'ring_2', 'amulet', 'accessory_1', 'accessory_2', 'belt', 'artifact'],
         'other' => ['gear'],
     ];
     $group_titles = [

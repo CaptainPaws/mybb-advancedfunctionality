@@ -36,7 +36,9 @@
           var err = parsed && (parsed.error || parsed.message)
             ? (parsed.error || parsed.message)
             : ('HTTP ' + res.status);
-          throw new Error(err);
+          var failure = new Error(err);
+          failure.replacement = parsed && parsed.replacement;
+          throw failure;
         }
 
         if (!parsed) {
@@ -482,8 +484,19 @@
         payload.slot_code = actionBtn.getAttribute('data-slot-code') || '';
       }
 
-      withLoading(actionBtn, postForm(apiActionUrl(ctx.apiBase, 'api_' + action), payload))
+      var actionUrl = apiActionUrl(ctx.apiBase, 'api_' + action);
+      var request = postForm(actionUrl, payload).catch(function (error) {
+        var occupied = error.replacement;
+        if (action !== 'equip' || !occupied) throw error;
+        if (!window.confirm('Заменить экипированный предмет в слоте «' + occupied.label + '»?')) return null;
+        return postForm(actionUrl, Object.assign({}, payload, {
+          equip_slot: occupied.slot,
+          replace_item_id: occupied.item_id
+        }));
+      });
+      withLoading(actionBtn, request)
         .then(function (res) {
+          if (!res) return;
           if (action === 'sell') {
             updateWallet(page, res.wallet || null);
             showMessage(page, 'Продано: ' + (res.sold_qty || payload.qty || '1') + ' шт. Баланс пополнен на ' + (res.sold_major || '0') + ' ' + (res.currency_symbol || '') + '.', false, { autohide: true });

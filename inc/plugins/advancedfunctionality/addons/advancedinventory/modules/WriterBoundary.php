@@ -99,6 +99,83 @@ final class AF_ADVINV_WriterBoundary
         if ($this->query('UPDATE '.$this->table('owner_state').' SET inventory_version=inventory_version+1 WHERE uid=? AND inventory_version BETWEEN 1 AND 9007199254740990',[$uid]) !== 1) throw new RuntimeException('INV_VERSION_EXHAUSTED');
     }
 
+    /** Choose from the authoritative loadout under the same owner lock as the write. */
+    public function equip(int $uid, int $itemId, string $slot, int $replaceItemId): array
+    {
+        if ($uid < 1 || $itemId < 1) throw new RuntimeException('INV_ITEM_NOT_OWNED');
+        $guarded = self::enabled($this->database);
+        $work = function () use ($uid, $itemId, $slot, $replaceItemId, $guarded): array {
+            $item = $this->item($uid,$itemId);
+            $allowed = af_inv_candidate_slots_for_item($item);
+            if (!$allowed || af_inv_is_consumable_item($item) || ($slot !== '' && !in_array($slot,$allowed,true))) {
+                throw new RuntimeException('INV_INVALID_SLOT');
+            }
+            $occupants = [];
+            foreach ($this->rows('SELECT e.equip_slot,e.item_id,i.kb_type,i.meta_json FROM '.$this->table('equipped')
+                .' e LEFT JOIN '.$this->table('items').' i ON i.id=e.item_id AND i.uid=e.uid WHERE e.uid=? FOR UPDATE',[$uid]) as $row) {
+                $physical = $row['equip_slot'];
+                $occupants[$physical][$physical] = (int)$row['item_id'];
+                $position = af_inv_legacy_accessory_position($physical,$row);
+                $occupants[$position][$physical] = (int)$row['item_id'];
+            }
+            if ($slot === '') {
+                $freeSlot = '';
+                foreach ($allowed as $candidate) {
+                    $bound = $occupants[$candidate] ?? [];
+                    if (count($bound) === 1 && in_array($itemId,$bound,true)) {
+                        return ['ok'=>true,'slot'=>array_key_first($bound)];
+                    }
+                    if (!$bound && $freeSlot === '') $freeSlot = $candidate;
+                }
+                $slot = $freeSlot !== '' ? $freeSlot : $allowed[0];
+            }
+            $current = $occupants[$slot] ?? [];
+            if (count($current) > 1) {
+                return ['ok'=>false,'error'=>'Слот занят несколькими старыми привязками. Снимите нужный предмет в Inventory.'];
+            }
+            $oldSlot = array_key_first($current);
+            $oldId = $oldSlot === null ? 0 : $current[$oldSlot];
+            if ($oldId === $itemId) return ['ok'=>true,'slot'=>$oldSlot];
+            if ($replaceItemId !== $oldId) {
+                return ['ok'=>false,'error'=>$replaceItemId > 0
+                    ? 'Содержимое слота изменилось. Обновите список экипировки.'
+                    : 'Выбранная позиция занята. Подтвердите замену.',
+                    'replacement'=>$replaceItemId === 0 && $oldId > 0
+                        ? ['slot'=>$slot,'label'=>af_inv_equipment_slots()[$slot], 'item_id'=>$oldId] : null];
+            }
+
+            if ($guarded) {
+                if ($oldSlot !== null && $oldSlot !== $slot) $this->unbind($uid,$oldSlot,$oldId,false);
+                $this->bind($uid,$itemId,$slot,false);
+            } else {
+                if ($oldId > 0) $this->item($uid,$oldId);
+                $table = $this->table('equipped');
+                $this->query('DELETE FROM '.$table.' WHERE uid=? AND (item_id=? OR equip_slot=?)',[$uid,$itemId,$oldSlot ?? $slot]);
+                $this->query('INSERT INTO '.$table.' (uid,equip_slot,item_id,updated_at) VALUES (?,?,?,?)',[$uid,$slot,$itemId,time()]);
+            }
+            return ['ok'=>true,'slot'=>$slot];
+        };
+        if ($guarded) return $this->run([$uid],$work);
+
+        // Sites without the reservation schema still need an atomic slot check.
+        $name = $this->rows('SELECT DATABASE() AS n')[0]['n'];
+        $key = 'af_aa_owner_'.sha1($name.':'.$this->prefix.':'.$uid);
+        if ((int)$this->rows('SELECT GET_LOCK(?,10) AS n',[$key])[0]['n'] !== 1) throw new RuntimeException('INV_OWNER_BUSY');
+        try {
+            if (!$this->link->begin_transaction()) throw new RuntimeException('INV_BEGIN_FAILED');
+            try {
+                $result = $work();
+                if (!$this->link->commit()) throw new RuntimeException('INV_WRITE_OUTCOME_UNKNOWN');
+                return $result;
+            } catch (Throwable $error) {
+                $this->link->rollback();
+                throw $error;
+            }
+        } finally {
+            $this->query('SELECT RELEASE_LOCK(?)',[$key]);
+        }
+    }
+
     public function bind(int $uid, int $itemId, string $slot, bool $support): void
     {
         $this->run([$uid], function () use ($uid,$itemId,$slot,$support) {
@@ -121,9 +198,14 @@ final class AF_ADVINV_WriterBoundary
         $this->run([$uid], function () use ($uid,$slot,$itemId,$support) {
             $table=$support?'support_slots':'equipped'; $column=$support?'slot_code':'equip_slot';
             $where=$slot!==''?$column.'=?':'item_id=?'; $value=$slot!==''?$slot:$itemId;
-            $rows=$this->rows('SELECT item_id FROM '.$this->table($table).' WHERE uid=? AND '.$where.' ORDER BY item_id',[$uid,$value]);
+            $params = [$uid,$value];
+            if ($slot !== '' && $itemId > 0 && !$support) {
+                $where .= ' AND item_id=?';
+                $params[] = $itemId;
+            }
+            $rows=$this->rows('SELECT item_id FROM '.$this->table($table).' WHERE uid=? AND '.$where.' ORDER BY item_id',$params);
             foreach ($rows as $row) { $this->item($uid,(int)$row['item_id']); $this->free((int)$row['item_id']); }
-            if ($this->query('DELETE FROM '.$this->table($table).' WHERE uid=? AND '.$where,[$uid,$value])) $this->touch($uid);
+            if ($this->query('DELETE FROM '.$this->table($table).' WHERE uid=? AND '.$where,$params)) $this->touch($uid);
         });
     }
     public function delete(int $uid, array $ids): array
