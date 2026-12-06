@@ -357,7 +357,7 @@ function af_charactersheets_arpg_collect_equipment_items(array $build, int $uid 
     return $result;
 }
 
-function af_charactersheets_arpg_collect_equipment_rule_sources(array $build, int $uid = 0): array
+function af_charactersheets_arpg_collect_equipment_rule_sources(array $build, int $uid = 0, ?array &$epSources = null): array
 {
     $sources = [];
     $weaponResolved = false;
@@ -380,6 +380,10 @@ function af_charactersheets_arpg_collect_equipment_rule_sources(array $build, in
             $weaponResolved = true;
         }
         $entry = af_charactersheets_kb_get_entry($type, $key);
+        if ($epSources !== null && $type === 'arpg_item' && ($slotItem['subtype'] ?? '') !== 'consumable' && (int)($slotItem['item_id'] ?? 0) > 0) {
+            $source = af_charactersheets_ep_source($entry, 'inventory:' . (int)$slotItem['item_id'], 'equipment', (string)$slotCode);
+            if ($source !== null) $epSources[] = $source;
+        }
         $rules = af_charactersheets_arpg_extract_entry_rules($entry);
         if ($rules) {
             $rules['_equipment_slot'] = (string)$slotCode;
@@ -435,12 +439,17 @@ function af_charactersheets_arpg_talent_prerequisite_keys(array $rules): array
     return array_values($keys);
 }
 
-function af_charactersheets_arpg_collect_talent_rule_sources(array $build, int $uid): array
+function af_charactersheets_arpg_collect_talent_rule_sources(array $build, int $uid, ?array &$epSources = null): array
 {
     $state = af_charactersheets_arpg_talent_state($build, $uid);
     $sources = [];
     foreach ($state['slots'] as $key) {
-        $rules = af_charactersheets_arpg_extract_entry_rules(af_charactersheets_kb_get_entry('arpg_talent', $key));
+        $entry = af_charactersheets_kb_get_entry('arpg_talent', $key);
+        if ($epSources !== null) {
+            $source = af_charactersheets_ep_source($entry, 'talent:' . $key, 'talent');
+            if ($source !== null) $epSources[] = $source;
+        }
+        $rules = af_charactersheets_arpg_extract_entry_rules($entry);
         if ($rules) $sources[] = $rules;
     }
     return $sources;
@@ -1404,8 +1413,15 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
     }
     $archetypeResolved = af_charactersheets_arpg_resolve_stat_definition('arpg_archetype', $rawArchetype, $has_kb_character);
     $archetypeRules = $archetypeResolved['rules'];
-    $equipmentRuleSources = af_charactersheets_arpg_collect_equipment_rule_sources($build, $uid);
-    $talentRuleSources = af_charactersheets_arpg_collect_talent_rule_sources($build, $uid);
+    $epSources = [];
+    foreach (['origin' => $originResolved, 'archetype' => $archetypeResolved, 'origin_variant' => $originVariantResolved] as $kind => $resolved) {
+        if ($resolved['resolved_key'] === '') continue;
+        $source = af_charactersheets_ep_source($resolved['entry'], $kind . ':' . $resolved['resolved_key'], $kind);
+        if ($source !== null) $epSources[] = $source;
+    }
+    $equipmentRuleSources = af_charactersheets_arpg_collect_equipment_rule_sources($build, $uid, $epSources);
+    $talentRuleSources = af_charactersheets_arpg_collect_talent_rule_sources($build, $uid, $epSources);
+    $energy = af_charactersheets_calculate_max_ep($epSources);
     $manualStats = (array)($sourceRules['character_stats'] ?? []);
     if (function_exists('af_kb_build_arpg_character_stats_from_sources')) {
         $projection = af_charactersheets_arpg_base_projection(
@@ -1676,6 +1692,7 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
                 'kb_type' => 'arpg_archetype',
             ],
         ],
+        'energy' => $energy,
         'arpg_stats_trace' => $arpgStatsTrace,
         'header_identity_html' => $identityParts ? implode(' • ', $identityParts) : 'ARPG profile',
         'header_progress_html' => implode('', $chips),

@@ -843,6 +843,67 @@ function cs_build_character_state($uid, $sheet_id): array
     return af_charactersheets_compute_sheet_view($sheet);
 }
 
+/**
+ * Build the single EP calculation result from verified source rows. R3-01.2
+ * defines the input format, while finalization needs an approved pinned policy.
+ */
+function af_charactersheets_calculate_max_ep(array $sources): array
+{
+    $result = [
+        'contract_version' => 'cs-arpg-max-ep.v1',
+        'stat_key' => 'ep',
+        'ep_max' => null,
+        'status' => 'not_configured',
+        'base' => [],
+        'formula' => null,
+        'modifiers' => [],
+        'blockers' => [],
+    ];
+    $seen = [];
+    foreach ($sources as $source) {
+        $kind = $source['kind'];
+        $id = $source['id'];
+        if (isset($seen[$id])) continue;
+        $seen[$id] = true;
+        $rules = $source['rules'];
+        $provenance = array_intersect_key($source, array_flip(['kind', 'id', 'key', 'version', 'slot']));
+        if (in_array($kind, ['origin', 'archetype'], true) && array_key_exists('base_ep', $rules)) {
+            $value = $rules['base_ep'];
+            $result['base'][$kind] = $provenance + ['value' => $value];
+            if (!is_numeric($value) || !is_finite((float)$value) || (float)$value < 0 || (float)$value > 9007199254740991) {
+                $result['blockers'][] = ['code' => 'invalid_base_ep', 'source_id' => $id];
+            }
+        }
+        foreach (is_array($rules['math_modifiers'] ?? null) ? $rules['math_modifiers'] : [] as $index => $modifier) {
+            if (!is_array($modifier) || ($modifier['stat_key'] ?? null) !== 'ep') continue;
+            $row = $provenance + ['source_path' => 'math_modifiers.' . $index, 'definition' => $modifier];
+            if (af_kb_arpg_math_modifier_errors($modifier)) {
+                $result['blockers'][] = ['code' => 'invalid_ep_modifier', 'source_id' => $id, 'source_path' => $row['source_path']];
+                continue;
+            }
+            $result['modifiers'][] = $row;
+        }
+    }
+    if ($result['base'] || $result['modifiers'] || $result['blockers']) {
+        $result['status'] = 'blocked';
+        $result['blockers'][] = ['code' => 'ep_calculation_policy_unapproved'];
+    }
+    return $result;
+}
+
+/** Resolve a live KB row without substituting legacy or aggregated bonuses. */
+function af_charactersheets_ep_source(array $entry, string $id, string $kind, ?string $slot = null): ?array
+{
+    if (!function_exists('af_kb_arpg_acs_source') || empty($entry['active'])
+        || !af_kb_entry_visible_in_context($entry, 'entry', af_kb_can_edit())) return null;
+    $issues = [];
+    $source = af_kb_arpg_acs_source($entry, $issues);
+    if ($issues || ($source['rules']['schema'] ?? null) !== AF_KB_ARPG_RULES_SCHEMA) return null;
+    return ['id' => $id, 'kind' => $kind, 'slot' => $slot, 'key' => $entry['key'], 'rules' => $source['rules'],
+        'version' => ['schema' => $source['rules']['schema'], 'revision' => $entry['revision'] ?? $source['rules']['revision'] ?? null,
+            'declared_version' => $source['rules']['version'] ?? null, 'fingerprint' => $source['fingerprint']]];
+}
+
 function af_charactersheets_compute_sheet_view(array $sheet): array
 {
     global $mybb;

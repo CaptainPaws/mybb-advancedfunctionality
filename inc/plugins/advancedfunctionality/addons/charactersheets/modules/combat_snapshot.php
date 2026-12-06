@@ -1,6 +1,8 @@
 <?php
-/** Explicit server-only read path. Never call the view/calculator/sync stack here. */
+/** Explicit server-only read path. The EP calculator accepts verified inputs without reading or writing state. */
 if (!defined('IN_MYBB')) { die('No direct access'); }
+
+require_once __DIR__ . '/calculator.php';
 
 function af_cs_snapshot_issue(array &$issues, string $code, string $path, string $severity = 'error'): void
 {
@@ -312,6 +314,10 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
     foreach ($definitions as $definition) {
         $resistanceSources[] = ['id'=>$definition['type'].':'.$definition['key'],'version'=>$definition['version'],'rules'=>$definition['rules']];
     }
+    $epSources = [];
+    foreach ($definitions as $kind => $definition) {
+        $epSources[] = ['id' => $kind . ':' . $definition['key'], 'kind' => $kind] + $definition;
+    }
     $equipment = []; $equipmentDefinitions = []; $seen = []; $weapons = 0;
     foreach ($equipped as $binding) {
         $id = (int)($binding['item_id'] ?? 0); $slot = (string)($binding['equip_slot'] ?? '');
@@ -327,6 +333,9 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         $equipmentDefinitions[] = $definition;
         if (!in_array($item['subtype'] ?? '', ['weapon','armor','ammo','gear','artifact'], true)) af_cs_snapshot_issue($issues,'equipment_subtype_unverified','equipment.'.$id);
         $source = ['id'=>'inventory:'.$id,'kind'=>'equipment','version'=>$definition['version'], 'rules'=>$definition['rules']];
+        if (in_array($item['subtype'] ?? '', ['weapon','armor','ammo','gear','artifact'], true)) {
+            $epSources[] = $source + ['key' => $definition['key'], 'slot' => $slot];
+        }
         $resistanceSources[] = $source;
         $equipment[] = ['item_id'=>$id,'slot'=>$slot,'binding'=>$binding,'instance_fingerprint'=>af_kb_arpg_acs_fingerprint($item),
             'kb_ref'=>['type'=>$definition['type'],'key'=>$definition['key'],'version'=>$definition['version']],'included_in_total'=>true];
@@ -350,6 +359,7 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         $talents[] = ['slot'=>$slot,'key'=>$key,'version'=>$definition['version'],'ownership_item_ids'=>array_values(array_map(static fn($row) => (int)$row['id'],$owned)),
             'ownership_fingerprints'=>array_values(array_map('af_kb_arpg_acs_fingerprint',$owned))];
         $source = ['id'=>'talent:'.$key,'kind'=>'talents','version'=>$definition['version'],'rules'=>$definition['rules']];
+        $epSources[] = ['kind' => 'talent', 'key' => $definition['key']] + $source;
         $resistanceSources[] = $source;
         $stats = af_cs_snapshot_apply($stats,$source,$breakdown,$issues);
     }
@@ -429,6 +439,11 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         'sources'=>array_map(static fn($d) => array_diff_key($d,['entry'=>true]),array_merge(array_values($definitions),$equipmentDefinitions,$talentDefinitions)),'source_breakdown'=>$breakdown,'equipment_policy'=>'already_included_do_not_reapply',
         'read_set'=>$readSet,'diagnostics'=>$issues,'persistent'=>false,'executable'=>false];
     if (isset($context['expected_source_fingerprint']) && $context['expected_source_fingerprint'] !== $raw['fingerprint']) af_cs_snapshot_issue($result['diagnostics'],'source_version_mismatch','character');
+    $energy = af_charactersheets_calculate_max_ep($epSources);
+    if ($energy['status'] !== 'not_configured') {
+        $result['energy'] = $energy;
+        af_cs_snapshot_issue($result['diagnostics'], 'ep_calculation_policy_unapproved', 'energy', 'warning');
+    }
     $result['ready'] = !array_filter($result['diagnostics'], static fn($i) => $i['severity'] === 'error');
     $result['fingerprint'] = af_kb_arpg_acs_fingerprint($result);
     return $result;
