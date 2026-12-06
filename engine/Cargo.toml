@@ -1,0 +1,21 @@
+[workspace]
+members = ["crates/afe-core", "crates/afe-protocol", "crates/af-engine"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85.1"
+repository = "https://github.com/CaptainPaws/mybb-advancedfunctionality"
+
+[workspace.dependencies]
+afe-core = { path = "crates/afe-core", version = "0.1.0" }
+afe-protocol = { path = "crates/afe-protocol", version = "0.1.0" }
+
+[profile.dev]
+opt-level = 0
+debug = true
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
