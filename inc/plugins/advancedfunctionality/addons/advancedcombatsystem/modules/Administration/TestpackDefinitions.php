@@ -5,6 +5,7 @@ final class AF_ACS_TestpackDefinitions
 {
     public const SHOP = 'acs_test_arsenal';
     public const CATEGORY = 'acs_test_gear';
+    public const EP_ITEMS = ['acs_test_energy_ring', 'acs_test_energy_amulet', 'acs_test_energy_blade'];
 
     public static function entries(array $statRegistry, array $primaryElements): array
     {
@@ -125,6 +126,23 @@ final class AF_ACS_TestpackDefinitions
             $add($key,'arpg_item',$title,$description,[
                 'item_kind'=>$kind,'equip_slot'=>$slot,'subtype'=>$subtype,'base_stats'=>$modifiers,'item'=>$item,
             ] + ($kind === 'weapon' ? ['weapon_class'=>$subtype] : []), [], $price);
+        }
+        $epModifier = static fn(string $operation, string $unit, int $value): array => [
+            'schema'=>'af_kb.arpg.math-modifier.v1', 'stat_key'=>'ep', 'operation'=>$operation,
+            'unit'=>$unit, 'value'=>$value, 'phase'=>'equipment', 'priority'=>0, 'condition_ref'=>null,
+        ];
+        foreach ([
+            'energy_ring'=>['Кольцо энергии', '+20 EP', 'accessory', 'ring', 'ring', 'accessory',
+                [$epModifier('add_flat','ep',20)]],
+            'energy_amulet'=>['Амулет накопления', '+10% EP', 'accessory', 'amulet', 'amulet', 'accessory',
+                [$epModifier('add_relative_percent','percent',10)]],
+            'energy_blade'=>['Клинок концентрации', '+15 EP и +5% EP', 'weapon', 'sword', 'weapon_one_hand', 'weapon_mainhand',
+                [$epModifier('add_flat','ep',15), $epModifier('add_relative_percent','percent',5)]],
+        ] as $key => [$title,$description,$kind,$subtype,$slot,$inventorySlot,$modifiers]) {
+            $add($key,'arpg_item',$title,$description.' при экипировке.',[
+                'item_kind'=>$kind, 'equip_slot'=>$slot, 'subtype'=>$subtype, 'math_modifiers'=>$modifiers,
+                'item'=>['item_kind'=>$kind,'rarity'=>'common','equip'=>['slot'=>$inventorySlot,'stackable'=>false]],
+            ] + ($kind === 'weapon' ? ['weapon_class'=>$subtype] : []), [], 2);
         }
         return $entries;
     }

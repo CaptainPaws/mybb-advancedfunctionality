@@ -8772,14 +8772,15 @@ function af_kb_arpg_acs_reference(string $kind, $key, string $path, array &$diag
     return $reference;
 }
 
-/** Typed service pins identify the selected entry inside the service envelope. */
+/** Recheck the envelope and, for typed status/trigger pins, the selected definition. */
 function af_kb_arpg_acs_reference_matches_row(array $reference, array $row, array &$issues): bool
 {
     $source = af_kb_arpg_acs_source($row, $issues);
+    if (!is_string($source['fingerprint']) || $source['fingerprint'] !== ($reference['fingerprint'] ?? null)) return false;
     $kind = $reference['kind'] ?? '';
     if (!in_array($kind, ['status_def', 'trigger_template'], true)
         || ($reference['definition']['schema'] ?? null) !== 'af_kb.arpg.mechanic.v1') {
-        return $source['fingerprint'] === ($reference['fingerprint'] ?? null);
+        return true;
     }
     $rules = $source['rules'];
     if (($rules['service_kind'] ?? null) !== $kind || empty($row['active'])) return false;
@@ -8788,7 +8789,10 @@ function af_kb_arpg_acs_reference_matches_row(array $reference, array $row, arra
         && ($entry['key'] ?? null) === ($reference['key'] ?? null)
         && (!isset($entry['active']) || !empty($entry['active']))
         && (!isset($entry['is_active']) || !empty($entry['is_active']))));
-    return count($matches) === 1 && af_kb_arpg_acs_fingerprint($matches[0]) === ($reference['fingerprint'] ?? null);
+    $pin = $reference['definition_version'] ?? [];
+    return count($matches) === 1 && is_string($pin['version'] ?? null)
+        && ($matches[0]['version'] ?? null) === $pin['version']
+        && af_kb_arpg_acs_fingerprint($matches[0]) === ($pin['fingerprint'] ?? null);
 }
 
 /** Aliases preserve original keys and report ambiguity instead of choosing silently. */

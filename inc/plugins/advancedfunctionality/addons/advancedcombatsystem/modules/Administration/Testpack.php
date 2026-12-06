@@ -54,8 +54,32 @@ final class AF_ACS_Testpack
         $row = self::row('af_kb_log', "type='".self::LEDGER_TYPE."' AND `key`='".AF_ACS_TestpackDefinitions::SHOP."' AND action='install'");
         if (!$row) return null;
         $ledger = json_decode($row['diff_json'], true);
-        if (($ledger['version'] ?? null) !== 1 || !isset($ledger['kb'],$ledger['shop'],$ledger['category'],$ledger['slots'])) {
+        if (($ledger['version'] ?? null) !== 1 || !is_int($ledger['shop'] ?? null) || $ledger['shop'] < 1
+            || !is_array($ledger['kb'] ?? null) || !is_array($ledger['slots'] ?? null)
+            || !is_array($ledger['category'] ?? null)) {
             throw new RuntimeException('ACS_TESTPACK_PROVENANCE_INVALID');
+        }
+        global $db;
+        $extensions = self::query('SELECT diff_json FROM `'.TABLE_PREFIX."af_kb_log` WHERE type='".self::LEDGER_TYPE
+            ."' AND `key`='".AF_ACS_TestpackDefinitions::SHOP."' AND action='extend_ep' ORDER BY id");
+        while ($extension = $db->fetch_array($extensions)) {
+            $data = json_decode($extension['diff_json'], true);
+            if (($data['version'] ?? null) !== 1 || ($data['shop'] ?? null) !== $ledger['shop']
+                || ($data['category'] ?? null) !== $ledger['category'] || !is_array($data['kb'] ?? null)
+                || !is_array($data['slots'] ?? null) || !$data['kb'] || array_diff_key($data['kb'],$data['slots'])
+                || array_diff_key($data['slots'],$data['kb'])) {
+                throw new RuntimeException('ACS_TESTPACK_PROVENANCE_INVALID');
+            }
+            foreach ($data['kb'] as $key=>$id) {
+                $slot = $data['slots'][$key];
+                if (!in_array($key,AF_ACS_TestpackDefinitions::EP_ITEMS,true) || !is_int($id) || $id < 1
+                    || !is_int($slot) || $slot < 1 || isset($ledger['kb'][$key]) || isset($ledger['slots'][$key])
+                    || in_array($id,$ledger['kb'],true) || in_array($slot,$ledger['slots'],true)) {
+                    throw new RuntimeException('ACS_TESTPACK_PROVENANCE_INVALID');
+                }
+                $ledger['kb'][$key] = $id;
+                $ledger['slots'][$key] = $slot;
+            }
         }
         return $ledger;
     }
@@ -126,6 +150,7 @@ final class AF_ACS_Testpack
                 'af_kb_validate_arpg_entry_by_type','af_kb_arpg_public_mechanics_errors',
                 'af_kb_arpg_service_mechanics_errors','af_kb_arpg_prepare_bestiary_ability_ref',
                 'af_kb_ability_catalog_metadata_valid','af_kb_arpg_acs_lookup','af_kb_url',
+                'af_kb_arpg_bestiary_ability_pin','af_kb_arpg_acs_reference_matches_row','af_kb_arpg_math_modifier_errors',
             ]);
             if ($checks['Контракт KB'] === '' && ($checks['af_kb_types'] ?? null) === ''
                 && ($checks['af_kb_entries'] ?? null) === '') {
@@ -207,11 +232,27 @@ final class AF_ACS_Testpack
         return $id;
     }
 
-    private static function install(array $entries,int $uid): bool
+    private static function shopSlot(array $shop, int $shopId, int $categoryId, int $kbId, int $price, int $sortorder): int
+    {
+        $source = af_advancedshop_slot_payload_from_source('kb',['kb_id'=>$kbId]);
+        af_advancedshop_assert_source_matches_shop($shop,$source);
+        unset($source['appearance_preset']);
+        return self::insert('af_shop_slots',$source + ['shop_id'=>$shopId,'cat_id'=>$categoryId,
+            'price'=>af_advancedshop_money_to_minor((string)$price),'currency'=>'credits','enabled'=>1,'stock'=>-1,
+            'sortorder'=>$sortorder]);
+    }
+
+    private static function lockExpression(): string
     {
         global $db;
         $prefix = $db->escape_string(TABLE_PREFIX);
-        $lock = "CONCAT('acs_testpack_', LEFT(SHA2(CONCAT(DATABASE(), ':', '{$prefix}'), 256), 32))";
+        return "CONCAT('acs_testpack_', LEFT(SHA2(CONCAT(DATABASE(), ':', '{$prefix}'), 256), 32))";
+    }
+
+    private static function install(array $entries,int $uid): bool
+    {
+        global $db;
+        $lock = self::lockExpression();
         $result = self::query("SELECT GET_LOCK({$lock}, 5) AS acquired");
         if ((int)$db->fetch_field($result,'acquired') !== 1) throw new RuntimeException('ACS_TESTPACK_BUSY');
         $readLink = $db->read_link;
@@ -238,12 +279,7 @@ final class AF_ACS_Testpack
                 $slots = [];
                 foreach ($entries as $key => $entry) {
                     if ($entry['type'] !== 'arpg_item') continue;
-                    $source = af_advancedshop_slot_payload_from_source('kb',['kb_id'=>$ids[$key]]);
-                    af_advancedshop_assert_source_matches_shop($shop,$source);
-                    unset($source['appearance_preset']);
-                    $slots[$key] = self::insert('af_shop_slots',$source + ['shop_id'=>$shopId,'cat_id'=>$categoryId,
-                        'price'=>af_advancedshop_money_to_minor((string)$entry['price']),'currency'=>'credits','enabled'=>1,'stock'=>-1,
-                        'sortorder'=>count($slots)]);
+                    $slots[$key] = self::shopSlot($shop,$shopId,$categoryId,$ids[$key],$entry['price'],count($slots));
                 }
                 self::insert('af_kb_log',[
                     'uid'=>$uid,'action'=>'install','type'=>self::LEDGER_TYPE,'key'=>$code,'dateline'=>TIME_NOW,
@@ -271,6 +307,7 @@ final class AF_ACS_Testpack
     private static function safeCode(Throwable $error): string
     {
         $code = $error->getMessage();
+        if (in_array($code,['ACS_DEFINITION_VERSION_CONFLICT','ACS_DEFINITION_LIMIT'],true)) return $code;
         return preg_match('/\A(?:ACS_TESTPACK_[A-Z_]+(?::[a-z0-9_]+){0,2}|[a-z][a-z0-9_]{3,100})\z/D',$code) ? $code : 'ACS_TESTPACK_CHECK_FAILED';
     }
 
@@ -288,8 +325,49 @@ final class AF_ACS_Testpack
         return is_object($original) ? (object)$values : $values;
     }
 
+    /** Plan additions only for unclaimed identities in the ledger's own Shop. */
+    private static function epAddition(string $key, array $entry, array $ledger, string $suffix, bool $allowEp): array
+    {
+        $item = ['id'=>0,'type'=>'arpg_item','changes'=>[],'manual'=>[],'problem'=>'','writes'=>[]];
+        if (!$allowEp) {
+            $item['problem'] = 'Добавление требует готовых KB, Shop и Inventory.';
+            return $item;
+        }
+        $shopId = (int)$ledger['shop'];
+        $categoryId = (int)($ledger['category'][AF_ACS_TestpackDefinitions::CATEGORY] ?? 0);
+        $shop = self::row('af_shop_shops','shop_id='.$shopId,$suffix);
+        $category = self::row('af_shop_categories','cat_id='.$categoryId.' AND shop_id='.$shopId,$suffix);
+        if (!$shop || $shop['code'] !== AF_ACS_TestpackDefinitions::SHOP || empty($shop['enabled']) || empty($category['enabled'])) {
+            $item['problem'] = 'Магазин или категория из ledger недоступны.';
+            return $item;
+        }
+        $existing = self::row('af_kb_entries',"type='arpg_item' AND `key`='{$key}'",$suffix);
+        $slot = self::row('af_shop_slots',"shop_id={$shopId} AND kb_type='arpg_item' AND kb_key='{$key}'",$suffix);
+        if ($existing || $slot || isset($ledger['slots'][$key])) {
+            $item['problem'] = 'Обнаружена запись или позиция без подтверждённой пары в ledger.';
+            $item['manual']['identity'] = ['kb_id'=>$existing['id'] ?? null,'slot_id'=>$slot['slot_id'] ?? null];
+            return $item;
+        }
+        try {
+            af_advancedshop_assert_source_matches_shop($shop,['source_type'=>'kb','kb_type'=>'arpg_item']);
+        } catch (RuntimeException $error) {
+            $item['problem'] = 'Настройки магазина не принимают arpg_item.';
+            return $item;
+        }
+        [, $errors] = self::validate('arpg_item',$entry['rules']);
+        if ($errors) {
+            $item['problem'] = 'Определение EP отклонено валидатором KB.';
+            $item['manual']['validation'] = $errors;
+            return $item;
+        }
+        $item['changes']['add'] = ['title'=>$entry['title'],'credits'=>$entry['price'],'math_modifiers'=>$entry['rules']['math_modifiers']];
+        $item['add'] = ['definition'=>af_kb_arpg_acs_fingerprint($entry),'shop'=>af_kb_arpg_acs_fingerprint($shop),
+            'category'=>af_kb_arpg_acs_fingerprint($category)];
+        return $item;
+    }
+
     /** The installation ledger establishes ownership. Custom mechanics remain as stored. */
-    private static function repairPlan(array $entries, array $ledger, bool $lock = false): array
+    private static function repairPlan(array $entries, array $ledger, bool $allowEp, bool $lock = false): array
     {
         global $db;
         $plan = $pins = [];
@@ -297,6 +375,10 @@ final class AF_ACS_Testpack
         foreach ($entries as $key => $entry) {
             $type = $entry['type'];
             $id = (int)($ledger['kb'][$key] ?? 0);
+            if (!$id && in_array($key,AF_ACS_TestpackDefinitions::EP_ITEMS,true)) {
+                $plan[$key] = self::epAddition($key,$entry,$ledger,$suffix,$allowEp);
+                continue;
+            }
             $plan[$key] = ['id'=>$id, 'type'=>$type, 'changes'=>[], 'manual'=>[], 'problem'=>'', 'writes'=>[]];
             $item = &$plan[$key];
             $row = self::row('af_kb_entries', "id={$id} AND type='{$type}' AND `key`='{$key}'",$suffix);
@@ -304,6 +386,15 @@ final class AF_ACS_Testpack
                 $item['problem'] = 'Запись отсутствует, заменена или отключена.';
                 unset($item);
                 continue;
+            }
+            if ($allowEp && in_array($key,AF_ACS_TestpackDefinitions::EP_ITEMS,true)) {
+                $slotId = (int)($ledger['slots'][$key] ?? 0);
+                $shopId = (int)$ledger['shop'];
+                $categoryId = (int)($ledger['category'][AF_ACS_TestpackDefinitions::CATEGORY] ?? 0);
+                if (!self::row('af_shop_slots',"slot_id={$slotId} AND shop_id={$shopId} AND cat_id={$categoryId}"
+                    ." AND source_type='kb' AND source_ref_id={$id} AND kb_id={$id} AND kb_type='arpg_item' AND kb_key='{$key}' AND enabled=1",$suffix)) {
+                    $item['manual']['shop'] = ['ledger_slot_id'=>$slotId, 'review'=>'Проверьте существующую позицию в Shop.'];
+                }
             }
             $issues = [];
             $source = af_kb_arpg_acs_source($row,$issues);
@@ -358,7 +449,16 @@ final class AF_ACS_Testpack
                         $item['manual']['ability_keys.'.$index] = ['stored'=>$ref,'template'=>$expectedKeys[$index] ?? null];
                         continue;
                     }
-                    if (!isset($pins[$abilityKey])) continue;
+                    if (!isset($pins[$abilityKey])) {
+                        if ($key === 'acs_test_shadow_beast') {
+                            $diagnostics = [];
+                            af_kb_arpg_bestiary_ability_pin($ref,'ability_keys.'.$index,$diagnostics);
+                            if ($diagnostics) $item['manual']['ability_keys.'.$index] = [
+                                'stored'=>$ref, 'diagnostics'=>self::codes($diagnostics), 'review'=>'Сверьте способность и явно закрепите согласованную версию в KB.',
+                            ];
+                        }
+                        continue;
+                    }
                     [$from,$to] = $pins[$abilityKey];
                     if (isset($ref['ability_definition_version'],$ref['ability_fingerprint'])
                         && af_kb_arpg_acs_fingerprint($ref['ability_definition_version']) === af_kb_arpg_acs_fingerprint($from)
@@ -383,7 +483,11 @@ final class AF_ACS_Testpack
             foreach (['title_ru'=>'title','short_ru'=>'description','body_ru'=>'description'] as $column=>$field) {
                 if ($row[$column] !== $entry[$field]) $item['manual'][$column] = ['stored'=>$row[$column],'template'=>$entry[$field]];
             }
-            if ($new !== $old) {
+            if ($type === 'arpg_ability' && af_kb_arpg_acs_fingerprint($meta->ability_catalog ?? null)
+                !== af_kb_arpg_acs_fingerprint($entry['catalog'])) {
+                $item['manual']['ability_catalog'] = ['stored'=>$meta->ability_catalog ?? null, 'template'=>$entry['catalog']];
+            }
+            if ($new !== $old && !$item['manual']) {
                 [, $errors] = self::validate($type,$new);
                 if ($errors) {
                     $item['problem'] = implode('; ', $errors);
@@ -412,20 +516,56 @@ final class AF_ACS_Testpack
             }
             unset($item);
         }
+        // An ability repair and every affected managed bestiary pin must advance together.
+        $blockedAbilities = [];
+        foreach ($entries as $key=>$entry) {
+            if ($entry['type'] !== 'arpg_bestiary' || $plan[$key]['writes']) continue;
+            foreach (array_column($entry['rules']['ability_keys'],'_editor_ability_key') as $abilityKey) {
+                if (isset($pins[$abilityKey])) $blockedAbilities[$abilityKey] = true;
+            }
+        }
+        if ($blockedAbilities) {
+            foreach ($plan as &$item) {
+                if (!$item['writes'] || !in_array($item['type'],['arpg_ability','arpg_bestiary'],true)) continue;
+                $item['manual'] += $item['changes'];
+                $item['changes'] = $item['writes'] = [];
+                $item['problem'] = 'Связанные определения способностей и ссылки бестиария требуют ручной сверки.';
+            }
+            unset($item);
+        }
         return $plan;
     }
 
-    private static function repair(array $entries, string $expected, int $uid): int
+    private static function repair(array $entries, string $expected, int $uid, bool $allowEp): int
     {
         global $db;
-        self::query('START TRANSACTION');
+        $lock = self::lockExpression();
+        $result = self::query("SELECT GET_LOCK({$lock}, 5) AS acquired");
+        if ((int)$db->fetch_field($result,'acquired') !== 1) throw new RuntimeException('ACS_TESTPACK_BUSY');
+        $readLink = $db->read_link;
+        $db->read_link = $db->write_link;
         try {
+            self::query('START TRANSACTION');
             $ledger = self::ledger();
             if ($ledger === null) throw new RuntimeException('ACS_TESTPACK_PROVENANCE_INVALID');
-            $plan = self::repairPlan($entries,$ledger,true);
+            $plan = self::repairPlan($entries,$ledger,$allowEp,true);
             if (!hash_equals(af_kb_arpg_acs_fingerprint($plan),$expected)) throw new RuntimeException('ACS_TESTPACK_PREVIEW_CHANGED');
             $count = 0;
+            $addition = ['version'=>1,'shop'=>$ledger['shop'],'category'=>$ledger['category'],'kb'=>[],'slots'=>[]];
             foreach ($plan as $key=>$item) {
+                if (isset($item['add'])) {
+                    $shopId = (int)$ledger['shop'];
+                    $categoryId = (int)$ledger['category'][AF_ACS_TestpackDefinitions::CATEGORY];
+                    $shop = self::row('af_shop_shops','shop_id='.$shopId,' FOR UPDATE');
+                    $last = self::query('SELECT COALESCE(MAX(sortorder), -1) AS last_sort FROM `'.TABLE_PREFIX
+                        .'af_shop_slots` WHERE shop_id='.$shopId);
+                    $id = self::writeEntry($key,$entries[$key],$uid);
+                    $addition['kb'][$key] = $id;
+                    $addition['slots'][$key] = self::shopSlot($shop,$shopId,$categoryId,$id,$entries[$key]['price'],
+                        (int)$db->fetch_field($last,'last_sort') + 1);
+                    ++$count;
+                    continue;
+                }
                 if (!$item['writes']) continue;
                 $write = $item['writes'];
                 $quote = static fn(object $value): string => "'".$db->escape_string(json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION))."'";
@@ -437,18 +577,25 @@ final class AF_ACS_Testpack
                         'id'=>$item['id'],'changes'=>$item['changes']],JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),'dateline'=>TIME_NOW]);
                 ++$count;
             }
+            if ($addition['kb']) {
+                self::insert('af_kb_log',['uid'=>$uid,'action'=>'extend_ep','type'=>self::LEDGER_TYPE,
+                    'key'=>AF_ACS_TestpackDefinitions::SHOP,'diff_json'=>json_encode($addition,JSON_THROW_ON_ERROR),'dateline'=>TIME_NOW]);
+            }
             self::query('COMMIT');
             return $count;
         } catch (Throwable $error) {
-            self::query('ROLLBACK');
+            $db->write_query('ROLLBACK', 1);
             throw $error;
+        } finally {
+            $db->read_link = $readLink;
+            $db->write_query("SELECT RELEASE_LOCK({$lock})", 1);
         }
     }
 
     private static function renderRepair(array $plan): void
     {
         global $mybb;
-        echo '<h3>Обновить механические определения тестового комплекта</h3>'
+        echo '<h3>Обновить тестовый комплект</h3>'
             .'<p>Для каждого совпавшего ID журнала показаны безопасные изменения и поля для отдельной проверки в редакторе KB.</p><ul>';
         $hasWrites = false;
         foreach ($plan as $key=>$item) {
@@ -470,14 +617,23 @@ final class AF_ACS_Testpack
             .'<input type="hidden" name="acs_command" value="repair_testpack">'
             .'<input type="hidden" name="acs_repair_preview" value="'.self::esc(af_kb_arpg_acs_fingerprint($plan)).'">'
             .'<label><input type="checkbox" name="acs_confirm" value="1" required> Подтверждаю показанные безопасные изменения.</label> '
-            .'<button type="submit" class="submit_button">Обновить механические определения тестового комплекта</button></form>';
+            .'<button type="submit" class="submit_button">Обновить тестовый комплект</button></form>';
     }
 
     private static function abilityCodes(string $key, int $uid): array
     {
         $adapter = new AF_ACS_KnowledgeBaseAdapter;
         $dto = $adapter->readDefinition('arpg_ability',$key,$uid);
-        if (empty($dto['ready'])) return self::codes($dto['diagnostics'] ?? []) ?: ['ability_definition_unavailable'];
+        if (empty($dto['ready'])) {
+            $codes = self::codes($dto['diagnostics'] ?? []);
+            foreach ($dto['diagnostics'] ?? [] as $issue) {
+                if (($issue['code'] ?? null) === 'source_changed_during_read'
+                    && in_array($issue['path'] ?? null,['definition','definition.version','references'],true)) {
+                    $codes[] = 'source_changed_during_read:'.$issue['path'];
+                }
+            }
+            return array_values(array_unique($codes)) ?: ['ability_definition_unavailable'];
+        }
         try {
             if (in_array($key,['acs_test_defender_stance','acs_test_stone_skin','acs_test_bandage'],true)) {
                 $adapter->reactionDefinition($key.'_reaction',$uid);
@@ -505,7 +661,13 @@ final class AF_ACS_Testpack
         }
         echo '<h3>Готовность определений</h3><ul>';
         if (!$shopValid) echo '<li>Shop: shop_category_unavailable</li>';
-        foreach ($entries as $key => $entry) {
+        $ep = array_intersect_key($entries,array_fill_keys(AF_ACS_TestpackDefinitions::EP_ITEMS,true)) + [
+            'acs_test_energy_elixir'=>$entries['acs_test_energy_elixir'],
+        ];
+        $shadow = array_intersect_key($entries,array_flip(['acs_test_shadow_beast','acs_test_beast_claw','acs_test_shadow_mark']));
+        foreach (array_diff_key($entries,$ep,$shadow) + $ep + $shadow as $key => $entry) {
+            if ($key === array_key_first($ep)) echo '</ul><h3>Определения и предметы EP</h3><ul>';
+            if ($key === array_key_first($shadow)) echo '</ul><h3>Теневой зверь</h3><ul>';
             $type = $entry['type'];
             $row = af_kb_arpg_acs_lookup($type,$key);
             $codes = [];
@@ -521,9 +683,35 @@ final class AF_ACS_Testpack
                     foreach ($errors as $error) $codes[] = 'kb_validation: '.$error;
                     if (!$codes && $type === 'arpg_ability') {
                         $codes = self::abilityCodes($key,$uid);
+                        if ($key === 'acs_test_beast_claw') {
+                            $statusIssues = [];
+                            $status = af_kb_arpg_acs_reference('status_def','acs_test_shadow_mark','status',$statusIssues);
+                            $statusRow = af_kb_arpg_acs_lookup('arpg_mechanics','acs_test_shadow_mark');
+                            $statusReady = !$statusIssues && !empty($status['resolved']) && $statusRow
+                                && (int)$statusRow['id'] === (int)($ledger['kb']['acs_test_shadow_mark'] ?? 0)
+                                && af_kb_arpg_acs_reference_matches_row($status,$statusRow,$statusIssues);
+                            $matches = array_filter($source['rules']['effects'] ?? [], static fn($effect) =>
+                                is_array($effect) && ($effect['effect_type'] ?? null) === 'status'
+                                && ($effect['status_key'] ?? null) === 'acs_test_shadow_mark');
+                            if (count($matches) !== 1) $codes[] = 'shadow_mark_reference_unexpected';
+                            if (!$statusReady) $codes[] = 'shadow_mark_pin_unverified';
+                            $slotProblem .= $statusReady && count($matches) === 1
+                                ? ' · Версия, fingerprint статуса и ссылка согласованы' : ' · Требуется сверка ссылки на статус';
+                        }
                     } elseif (!$codes && in_array($type,['arpg_origin','arpg_archetype'],true)) {
                         $codes = self::codes(af_kb_arpg_normalize_entry($row)['diagnostics']);
                     } elseif (!$codes && $type === 'arpg_bestiary') {
+                        if ($key === 'acs_test_shadow_beast') {
+                            $pins = [];
+                            $abilityKeys = $source['rules']['ability_keys'] ?? [];
+                            if (array_column($abilityKeys,'ability_kb_key') !== ['acs_test_beast_claw']) {
+                                $pins[] = ['code'=>'shadow_beast_ability_reference_unexpected','severity'=>'error'];
+                            }
+                            foreach ($abilityKeys as $index=>$ref) {
+                                if (is_array($ref)) af_kb_arpg_bestiary_ability_pin($ref,'ability_keys.'.$index,$pins);
+                            }
+                            $slotProblem .= $pins ? ' · Pin способности: '.implode(', ',self::codes($pins)) : ' · Pin способности согласован';
+                        }
                         $registration = new AF_ACS_RegistrationSource;
                         $dto = $registration->read('monster',$key,$uid);
                         if (empty($dto['ready'])) {
@@ -544,12 +732,17 @@ final class AF_ACS_Testpack
                             $candidates = $expected === 'accessory' ? ['accessory_1','accessory_2'] : [$expected];
                             if (!array_intersect($candidates,$slots)) $codes[] = 'inventory_equip_slot_unavailable';
                         }
-                        if ($key === 'acs_test_energy_elixir') $slotProblem .= ' · Боевое применение: ACS_ITEM_EFFECT_UNSUPPORTED';
+                        if (in_array($key,AF_ACS_TestpackDefinitions::EP_ITEMS,true)) {
+                            if (af_kb_arpg_acs_fingerprint($source['rules']['math_modifiers'] ?? null)
+                                !== af_kb_arpg_acs_fingerprint($entry['rules']['math_modifiers'])) $codes[] = 'ep_modifier_template_differs';
+                            $slotProblem .= $codes ? ' · Контракт EP требует сверки' : ' · Контракт EP принят KB';
+                        }
                     }
                 } catch (Throwable $error) {
                     $codes[] = self::safeCode($error);
                 }
             }
+            if ($key === 'acs_test_energy_elixir') $slotProblem .= ' · Боевое применение: WAITING_FOR_R3_EP_RESOURCE';
             if ($type === 'arpg_item') {
                 $slotId = (int)($ledger['slots'][$key] ?? 0);
                 $kbId = (int)($ledger['kb'][$key] ?? 0);
@@ -612,7 +805,7 @@ final class AF_ACS_Testpack
                 echo '<li>'.self::esc($entry['title'].' · '.$entry['type'].' / '.$key)
                     .($entry['price'] > 0 ? ' · '.$entry['price'].' credits' : '').'</li>';
             }
-            echo '</ul><p>Магазин «ACS — Испытательный арсенал», одна категория, девять товаров.</p></details>';
+            echo '</ul><p>Магазин «ACS — Испытательный арсенал» с одной категорией учебных товаров.</p></details>';
         } else {
             echo '<p>Список записей недоступен. Проверьте контракт KB и диагностику ниже.</p>';
         }
@@ -633,7 +826,8 @@ final class AF_ACS_Testpack
                 }
                 if ($command === 'repair_testpack') {
                     if (!$ledger || !$repairReady) throw new RuntimeException('ACS_TESTPACK_DEPENDENCY_UNAVAILABLE');
-                    $repaired = self::repair($entries,$mybb->get_input('acs_repair_preview'),$uid);
+                    $repaired = self::repair($entries,$mybb->get_input('acs_repair_preview'),$uid,$ready);
+                    $ledger = self::ledger();
                 } elseif ($ledger === null) {
                     if (!$ready) throw new RuntimeException('ACS_TESTPACK_DEPENDENCY_UNAVAILABLE');
                     $created = self::install($entries,$uid);
@@ -657,8 +851,8 @@ final class AF_ACS_Testpack
             echo $created ? '<p>Тестовый комплект установлен.</p>' : '<p>Тестовый комплект уже установлен.</p>';
             if ($repairReady || $ready) {
                 try {
-                    if ($repaired !== null) echo '<p role="status">Обновлено определений: '.(int)$repaired.'.</p>';
-                    if ($repairReady) self::renderRepair(self::repairPlan($entries,$ledger));
+                    if ($repaired !== null) echo '<p role="status">Добавлено или обновлено записей: '.(int)$repaired.'.</p>';
+                    if ($repairReady) self::renderRepair(self::repairPlan($entries,$ledger,$ready));
                     if ($ready) self::readiness($entries,$ledger,$uid);
                 } catch (Throwable $error) {
                     echo '<p class="error">Ошибка проверки: '.self::esc(self::safeCode($error)).'</p>';
