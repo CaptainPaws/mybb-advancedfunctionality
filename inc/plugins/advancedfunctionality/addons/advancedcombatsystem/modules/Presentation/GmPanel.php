@@ -86,11 +86,19 @@ final class AF_ACS_GmPanel
             $mybb->get_input('side_after')?:'0',$mybb->get_input('relation_after')?:'0'):[];
         $encounter=$view['encounter']??[];
         echo '<header class="af-acs-gm__statusbar"><h2>ACS · Панель GM</h2><div class="af-acs-gm__pills">';
-        echo '<span class="af-acs-gm__pill">Сессия #'.self::esc($sid).'</span>';
         if ($encounter) {
-            echo '<span class="af-acs-gm__pill">Столкновение #'.self::esc($eid).'</span><span class="af-acs-gm__pill">'.self::esc(self::state($encounter['status'])).'</span>';
+            $tone=match($encounter['status']) {
+                'active'=>' af-acs-gm__pill--active',
+                'paused'=>' af-acs-gm__pill--paused',
+                default=>'',
+            };
+            echo '<span class="af-acs-gm__pill'.$tone.'">Столкновение #'.self::esc($eid).' · '.self::esc(self::state($encounter['status'])).'</span>';
+            if ((int)$encounter['round_number']>0) {
+                echo '<span class="af-acs-gm__pill">Раунд '.self::esc($encounter['round_number']).'</span>';
+            }
         }
-        echo '<span class="af-acs-gm__pill'.($session['status']==='active'?' af-acs-gm__pill--active':'').'">'.self::esc(self::state($session['status'])).'</span></div></header>';
+        $sessionLabel=$session['status']==='active'?'Активна':self::state($session['status']);
+        echo '<span class="af-acs-gm__pill">Сессия #'.self::esc($sid).' · '.self::esc($sessionLabel).'</span></div></header>';
         if ($stage==='settings') {
             $finish=$encounter && $mybb->get_input('gm_finish')==='1';
             AF_ACS_LifecyclePanel::render($service,$session,$view?:null,$url,$base,(bool)$finish);
@@ -462,7 +470,7 @@ final class AF_ACS_GmPanel
     public static function rosterIssue(string $code): ?string
     {
         return match ($code) {
-            'ACS_ROSTER_PAUSED'=>'Действие доступно в активном столкновении.',
+            'ACS_ROSTER_PAUSED'=>'Пропуск закрывает ход группы и исполняет его границы. Возобновите бой, затем пропустите ход в текущем раунде.',
             'ACS_SESSION_TRANSITION_BLOCKED'=>'Сессия должна быть активна.',
             'ACS_ROSTER_NO_TURN'=>'У существа нет хода в текущем раунде.',
             'ACS_ROSTER_TURN_CLOSED'=>'Ход группы уже закрыт.',
@@ -661,10 +669,11 @@ final class AF_ACS_GmPanel
         if ($name!=='') echo '<strong>'.self::esc($name).'</strong>';
         echo '<label>Сторона ';
         self::sides($sides,'side_id',$selectedSide);echo '</label>';
-        if ($encounter['status']==='active') {
+        $reinforcement=in_array($encounter['status'],['active','paused'],true);
+        if ($reinforcement) {
             echo '<label><input type="checkbox" name="acs_confirm" value="1" required> Подтверждаю вступление со следующего раунда</label>';
         }
-        self::submit($encounter['status']==='active'?'Добавить подкрепление':'Добавить в столкновение');
+        self::submit($reinforcement?'Добавить подкрепление':'Добавить в столкновение');
     }
 
     public static function overview(array $sessionView,array $view,string $url):void

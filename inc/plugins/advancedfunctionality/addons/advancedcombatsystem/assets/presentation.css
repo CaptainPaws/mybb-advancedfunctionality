@@ -66,6 +66,7 @@
 }
 .af-acs-combat-bar__status { color: #bacadb; }
 .af-acs-combat-bar__status.is-active { color: #5aebb3; }
+.af-acs-combat-bar__status.is-paused { color: #ffd481; }
 .af-acs-combat-bar__status.is-active::before { box-shadow: 0 0 .45rem #37f0a099; }
 .af-acs-combat-bar__center { min-width: 0; }
 .af-acs-combat-bar--gm .af-acs-combat-bar__member .af-acs-combat-bar__avatar::after {

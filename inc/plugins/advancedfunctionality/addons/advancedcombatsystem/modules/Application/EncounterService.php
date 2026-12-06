@@ -86,9 +86,9 @@ final class AF_ACS_EncounterService
             $skip=$publication;
             if ($skip===null) {
                 $skip=match (true) {
-                    $enc['status']!=='active'=>'ACS_ROSTER_PAUSED',
                     $turn===null=>'ACS_ROSTER_NO_TURN',
                     $turn['round_status']!=='open' || $turn['status']!=='pending'=>'ACS_ROSTER_TURN_CLOSED',
+                    $enc['status']!=='active'=>'ACS_ROSTER_PAUSED',
                     default=>null,
                 };
                 if ($skip===null && $obligations==='ACS_ROUND_OBLIGATIONS_BLOCKED') {
@@ -120,7 +120,8 @@ final class AF_ACS_EncounterService
             $rejoin??=$obligations;
             $controls[$id]=['turn'=>$turn,'skip'=>$skip,'withdraw'=>$withdraw,'rejoin'=>$rejoin];
         }
-        return ['members'=>$controls,'reinforcement'=>$publication??($enc['status']==='active'?null:'ACS_ROSTER_PAUSED'),
+        $reinforcementBlock=$enc['status']==='paused'?$obligations:$publication;
+        return ['members'=>$controls,'reinforcement'=>$reinforcementBlock,
             'side_change'=>$sessionBlock];
     }
 
@@ -443,12 +444,17 @@ final class AF_ACS_EncounterService
                     && ($encounter['status']!=='preparation' || $encounter['round_number']!=='0' || $encounter['start_operation_id']!==null)) {
                     throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
                 }
-                if ($op==='participant_add' && $encounter['status']==='active' && !$confirmed) {
+                $live=in_array($encounter['status'],['active','paused'],true);
+                if ($op==='participant_add' && $live && !$confirmed) {
                     throw new RuntimeException('ACS_UI_CONFIRMATION_REQUIRED');
                 }
                 if($op==='round_start' && ($encounter['status']!=='preparation' || $this->repository->firstRound($encounter['id'])))throw new RuntimeException('ACS_FIRST_ROUND_EXISTS');
-                if($encounter['status']!=='preparation' && !($encounter['status']==='active' && $op==='participant_add') && !(in_array($encounter['status'],['active','paused'],true) && in_array($op,['controller_set','participant_visibility','partial_withdraw','rejoin_encounter','side_change','relation_set'],true)))throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
+                if($encounter['status']!=='preparation' && !($live && in_array($op,['participant_add','controller_set','participant_visibility','partial_withdraw','rejoin_encounter','side_change','relation_set'],true)))throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
                 if($encounter['encounter_version']!==$request['encounter_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
+                if ($op==='participant_add' && $encounter['status']==='paused') {
+                    $phase='participant_obligations';
+                    $this->repository->assertNoObligations($sid,$encounter['id']);
+                }
                 if($op==='round_start') {
                     $ready=$this->readiness($sid,$encounter['id']);
                     if(!$ready['can_start'])throw new RuntimeException('ACS_ROSTER_BLOCKED');

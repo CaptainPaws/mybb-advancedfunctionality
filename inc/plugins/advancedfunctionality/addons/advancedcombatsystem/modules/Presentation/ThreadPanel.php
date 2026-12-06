@@ -175,7 +175,7 @@ final class AF_ACS_ThreadPanel
             .'" aria-label="Панель боя" data-acs-combat-bar>'.self::frame()
             .'<div class="af-acs-combat-bar__encounter"><span class="af-acs-combat-bar__crest" aria-hidden="true">'
             .self::icon('shield').self::swords().'</span><div><h2>'.self::esc($title).'</h2>'
-            .'<p><span class="af-acs-combat-bar__status'.($eid!==null && $status==='active'?' is-active':'').'">'.self::esc($state).'</span>'
+            .'<p><span class="af-acs-combat-bar__status'.($eid===null?'':match($status){'active'=>' is-active','paused'=>' is-paused',default=>''}).'">'.self::esc($state).'</span>'
             .((int)($view['round']??0)>0?' · Раунд '.self::esc($view['round']):'').'</p></div></div>';
         $groups=$view['groups']??[];
         if ($eid!==null) {
