@@ -48,6 +48,8 @@ final class AF_AGE_Diagnostics
         }
         $process[] = self::row('PROCESS_EXECUTION', null, 'NOT_VERIFIED', 'process');
 
+        $guard = $state['guard'] ?? 'NOT_VERIFIED';
+        $admitted = $guard === 'VERIFIED';
         return [
             'platform' => $php,
             'extensions' => $extensions,
@@ -60,8 +62,10 @@ final class AF_AGE_Diagnostics
                 self::row('LINGER', null, 'NOT_VERIFIED', 'service'),
             ],
             'security' => [
-                self::row('HTTP_GUARD', null, 'NOT_VERIFIED', 'guard', 'complete_guard'),
-                self::row('ENGINE_ADMISSION', null, 'BLOCKED', 'admission', 'complete_guard'),
+                self::row('HTTP_GUARD', $guard, $admitted ? 'PASS' : ($guard === 'BLOCKED' ? 'BLOCKED' : 'NOT_VERIFIED'),
+                    'guard_current', $admitted ? null : 'complete_guard'),
+                self::row('ENGINE_ADMISSION', null, $admitted ? 'PASS' : 'BLOCKED',
+                    $admitted ? 'guard_only' : 'admission', $admitted ? null : 'complete_guard'),
             ],
             'database' => self::database(),
         ];

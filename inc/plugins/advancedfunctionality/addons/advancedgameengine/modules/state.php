@@ -1,6 +1,6 @@
 <?php
 
-if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
+if (!defined('IN_MYBB')) {
     exit;
 }
 

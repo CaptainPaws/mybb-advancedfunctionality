@@ -26,8 +26,8 @@ final class AF_AGE_View
         global $page;
 
         $tabs = [];
-        foreach (['overview', 'diagnostics', 'installation'] as $tab) {
-            if ($tab === 'diagnostics' && !AF_AGE_Acl::allows('engine.diagnostics')) {
+        foreach (['overview', 'diagnostics', 'security', 'installation'] as $tab) {
+            if (in_array($tab, ['diagnostics', 'security'], true) && !AF_AGE_Acl::allows('engine.diagnostics')) {
                 continue;
             }
             $tabs[$tab] = [
@@ -56,7 +56,7 @@ final class AF_AGE_View
             $summary['mode_'.$mode] = self::label($labels, $availability);
         }
         self::summary($labels, 'overview', $summary);
-        self::notice($labels['detail_admission'].' '.$labels['recommend_complete_guard']);
+        echo '<p>'.self::label($labels, 'guard_overview_note').'</p>';
         if ($state['instance_id'] === null) {
             self::notice($labels['recommend_check_identity']);
         }
@@ -72,8 +72,8 @@ final class AF_AGE_View
     {
         self::summary($labels, 'installation', [
             'rust_status' => self::label($labels, $state['rust']),
-            'HTTP_GUARD' => self::label($labels, 'NOT_VERIFIED'),
-            'ENGINE_ADMISSION' => self::label($labels, 'BLOCKED'),
+            'HTTP_GUARD' => self::label($labels, 'guard_'.($state['guard'] ?? 'NOT_VERIFIED')),
+            'ENGINE_ADMISSION' => self::label($labels, ($state['guard'] ?? null) === 'VERIFIED' ? 'PASS' : 'BLOCKED'),
         ]);
         echo '<p>'.self::label($labels, 'installation_pending').'</p>';
     }

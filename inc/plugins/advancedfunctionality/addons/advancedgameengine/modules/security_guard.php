@@ -1,0 +1,380 @@
+<?php
+
+if (!defined('IN_MYBB')) {
+    exit;
+}
+
+require_once __DIR__.'/configuration.php';
+require_once __DIR__.'/state.php';
+require_once __DIR__.'/guard_storage.php';
+require_once __DIR__.'/guard_markers.php';
+require_once __DIR__.'/guard_probes.php';
+
+final class AF_AGE_SecurityGuard
+{
+    public const RUNTIME_URL = '/inc/plugins/advancedfunctionality/engine';
+    public const ROLES = ['alias', 'default', 'backend', 'cdn', 'origin', 'proxy'];
+    private const VERSION = 1;
+    private const TTL = 86400;
+    private const SESSION = 1800;
+
+    public static function primary(): string
+    {
+        global $mybb;
+
+        return self::base((string)($mybb->settings['bburl'] ?? ''));
+    }
+
+    private static function base(string $url): string
+    {
+        if (strlen($url) > 250 || !preg_match(
+            '~\Ahttps?://(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(?::[0-9]{1,5})?(?:/[a-zA-Z0-9._-]+)*/?\z~D',
+            $url
+        ) || preg_match('~/(?:\.|\.\.)(?:/|$)~', $url)) {
+            throw new RuntimeException('ROUTE_INVALID');
+        }
+        $parts = parse_url($url);
+        $host = strtolower($parts['host'] ?? '');
+        $port = $parts['port'] ?? null;
+        $ip = filter_var(trim($host, '[]'), FILTER_VALIDATE_IP);
+        $hostname = preg_match('/\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\z/D', $host);
+        if (($ip === false && !$hostname) || $port === 0) {
+            throw new RuntimeException('ROUTE_INVALID');
+        }
+        $scheme = $parts['scheme'];
+        $standard = $scheme === 'https' ? 443 : 80;
+        return $scheme.'://'.$host.($port !== null && $port !== $standard ? ':'.$port : '')
+            .rtrim($parts['path'] ?? '', '/');
+    }
+
+    private static function origin(string $url): string
+    {
+        $parts = parse_url($url);
+        return $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
+    }
+
+    private static function evidence(array $input, string $primary): array
+    {
+        $profile = $input['profile'];
+        $required = match ($profile) {
+            'apache' => ['apache'],
+            'nginx' => ['nginx'],
+            'combined' => ['nginx', 'apache'],
+            default => throw new RuntimeException('TOPOLOGY_UNSUPPORTED'),
+        };
+        if (!in_array($input['source'], ['configuration', 'hoster'], true)
+            || !self::reference($input['reference']) || $input['coverage'] !== '1'
+            || !in_array($input['persistence'], ['persistent', 'reattest'], true)
+            || ($input['apache_rule'] !== '' && !in_array($input['apache_rule'], ['directory', 'htaccess'], true))
+            || (in_array('apache', $required, true) && $input['apache_rule'] === '')
+            || (in_array('nginx', $required, true) && $input['nginx_rule'] !== 'exact_prefix')) {
+            throw new RuntimeException('EVIDENCE_INCOMPLETE');
+        }
+        $inventory = $input['inventory'];
+        if ($profile === 'combined' && $inventory['backend'] !== 'present') {
+            throw new RuntimeException('EVIDENCE_INCOMPLETE');
+        }
+        $routes = [];
+        $seen = [];
+        $layers = [];
+        $roles = [];
+        $principal = [];
+        $automatic = false;
+        if (strlen($input['routes']) > 4800) {
+            throw new RuntimeException('ROUTE_INVALID');
+        }
+        foreach (preg_split('/\r?\n/', trim($input['routes'])) as $line) {
+            $fields = array_map('trim', explode('|', $line));
+            if (count($fields) !== 5 || count($routes) >= 12) {
+                throw new RuntimeException('ROUTE_INVALID');
+            }
+            [$layer, $role, $control, $protected, $method] = $fields;
+            if (!in_array($layer, [...$required, 'cdn', 'proxy'], true)
+                || !in_array($role, ['primary', ...self::ROLES], true)
+                || !in_array($method, ['auto', 'manual'], true)) {
+                throw new RuntimeException('ROUTE_INVALID');
+            }
+            $control = self::base($control);
+            $protected = self::base($protected);
+            $identity = $layer.'|'.$role.'|'.$protected;
+            if ($control === $protected || self::origin($control) !== self::origin($protected) || isset($seen[$identity])) {
+                throw new RuntimeException('ROUTE_INVALID');
+            }
+            $seen[$identity] = true;
+            $layers[$layer] = true;
+            $roles[$role] = true;
+            if ($role === 'primary' && $protected === $control.self::RUNTIME_URL
+                && preg_replace('~\Ahttps?://~', '', $control) === preg_replace('~\Ahttps?://~', '', $primary)) {
+                $principal[parse_url($control, PHP_URL_SCHEME)] = true;
+            }
+            if ($method === 'auto') {
+                if ($automatic || $role !== 'primary' || $control !== $primary || $protected !== $primary.self::RUNTIME_URL
+                    || !str_starts_with($primary, 'https://')) {
+                    throw new RuntimeException('PROBE_DESTINATION');
+                }
+                $automatic = true;
+            }
+            $routes[] = compact('layer', 'role', 'control', 'protected', 'method');
+        }
+        foreach ($inventory as $role => $choice) {
+            if (!in_array($choice, ['present', 'absent'], true) || (($choice === 'present') !== isset($roles[$role]))) {
+                throw new RuntimeException('EVIDENCE_INCOMPLETE');
+            }
+        }
+        if (!isset($principal['http'], $principal['https'])
+            || ($inventory['cdn'] === 'present') !== isset($layers['cdn'])
+            || ($inventory['proxy'] === 'present') !== isset($layers['proxy'])
+            || ($profile === 'combined' && !array_filter($routes, static fn ($route) =>
+                $route['layer'] === 'apache' && $route['role'] === 'backend'))
+            || array_diff($required, array_keys($layers))) {
+            throw new RuntimeException('EVIDENCE_INCOMPLETE');
+        }
+
+        // Store only recognized codes and a bounded non-secret evidence reference.
+        return [
+            'profile' => $profile, 'source' => $input['source'], 'reference' => $input['reference'],
+            'apache_rule' => $input['apache_rule'], 'nginx_rule' => $input['nginx_rule'] === 'exact_prefix' ? 'exact_prefix' : '',
+            'persistence' => $input['persistence'], 'inventory' => $inventory, 'routes' => $routes,
+        ];
+    }
+
+    private static function reference(string $reference): bool
+    {
+        return preg_match('/\A[A-Za-z0-9][A-Za-z0-9._#-]{0,79}\z/D', $reference) === 1;
+    }
+
+    private static function fingerprint(string $instance, string $primary, array $context, array $evidence): string
+    {
+        return hash('sha256', serialize([self::VERSION, $instance, $primary, $context, $evidence]));
+    }
+
+    public static function status(?string $instance): array
+    {
+        try {
+            $record = (new AF_AGE_GuardStorage())->read();
+            if ($record === null) {
+                return ['status' => 'NOT_VERIFIED', 'reason' => 'NO_ATTESTATION', 'record' => null];
+            }
+            if ($record['version'] !== self::VERSION) {
+                return ['status' => 'STALE', 'reason' => 'ATTESTATION_STALE', 'record' => null];
+            }
+            $status = $record['status'];
+            $reason = $record['reason'];
+            if ($record['instance'] !== $instance && $status !== 'VERIFIED') {
+                return ['status' => 'BLOCKED', 'reason' => 'STATE_CHANGED', 'record' => null];
+            }
+            if ($status === 'INCOMPLETE' && $record['started'] + self::SESSION <= time()) {
+                $status = 'BLOCKED';
+                $reason = 'CHECK_EXPIRED';
+            }
+            if ($status === 'VERIFIED') {
+                $status = 'STALE';
+                $reason = 'ATTESTATION_STALE';
+                try {
+                    if (self::valid($record, $instance)) {
+                        $status = 'VERIFIED';
+                        $reason = 'HTTP_VERIFIED';
+                    }
+                } catch (Throwable) {
+                    // An unverifiable current path or owner invalidates the previous attestation.
+                }
+            }
+            return compact('status', 'reason', 'record');
+        } catch (Throwable) {
+            return ['status' => 'BLOCKED', 'reason' => 'STORAGE_OR_CONTEXT', 'record' => $record ?? null];
+        }
+    }
+
+    // Future consumers must also enforce their own ABI, release, identity and transport requirements.
+    public static function admission(): array
+    {
+        try {
+            $active = AF_AGE_State::afActive() && af_is_addon_enabled('advancedgameengine');
+            $state = $active ? self::status(AF_AGE_Configuration::instanceId()) : ['status' => 'BLOCKED', 'reason' => 'ADDON_INACTIVE'];
+        } catch (Throwable) {
+            $state = ['status' => 'BLOCKED', 'reason' => 'STORAGE_OR_CONTEXT'];
+        }
+        $allowed = $state['status'] === 'VERIFIED';
+        return [
+            'guard' => $state['status'], 'reason' => $state['reason'], 'install' => $allowed,
+            'activate' => $allowed, 'launch' => $allowed, 'revoke_service_permit' => !$allowed,
+        ];
+    }
+
+    private static function valid(array $record, ?string $instance): bool
+    {
+        return $instance !== null && $record['instance'] === $instance && is_string($record['fingerprint'] ?? null)
+            && $record['version'] === self::VERSION && $record['expires'] > time()
+            && $record['cleanup'] === 'COMPLETE' && $record['objects'] === []
+            && hash_equals($record['fingerprint'],
+                self::fingerprint($instance, self::primary(), AF_AGE_GuardMarkers::context(), $record['evidence']));
+    }
+
+    public static function change(string $action, string $revision, ?string $instance, int $actor, array $input): array
+    {
+        if ($instance === null || $actor <= 0) {
+            throw new RuntimeException('OWNER_UNVERIFIED');
+        }
+        $storage = new AF_AGE_GuardStorage();
+        return $storage->locked(static function (?array $record) use ($storage, $action, $revision, $instance, $actor, $input): array {
+            if ($revision !== ($record['revision'] ?? 'new')) {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+            if ($action === 'start') {
+                if (!empty($record['objects']) || ($record['cleanup'] ?? '') === 'PENDING') {
+                    throw new RuntimeException('CLEANUP_REQUIRED');
+                }
+                $primary = self::primary();
+                $context = AF_AGE_GuardMarkers::context();
+                $evidence = self::evidence($input, $primary);
+                $record = [
+                    'version' => self::VERSION, 'instance' => $instance, 'actor' => $actor, 'primary' => $primary,
+                    'id' => bin2hex(random_bytes(16)), 'revision' => bin2hex(random_bytes(16)),
+                    'status' => 'INCOMPLETE', 'reason' => 'CHECK_PENDING', 'started' => time(), 'expires' => 0,
+                    'cleanup' => 'PENDING', 'context' => $context, 'evidence' => $evidence, 'objects' => [], 'results' => [],
+                ];
+                if ($revision === 'new') {
+                    $storage->initialize();
+                }
+                $storage->save($record);
+                try {
+                    AF_AGE_GuardMarkers::create($record, $storage);
+                } catch (Throwable) {
+                    $record['reason'] = 'MARKER_CREATE_FAILED';
+                    self::close($record, $storage);
+                }
+                return $record;
+            }
+
+            if ($record === null || $record['version'] !== self::VERSION || $record['instance'] !== $instance) {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+            $record['revision'] = bin2hex(random_bytes(16));
+            if (in_array($action, ['cleanup', 'invalidate', 'exposure'], true)) {
+                $record['reason'] = match ($action) {
+                    'invalidate' => 'INVALIDATED',
+                    'exposure' => 'HTTP_EXPOSURE',
+                    default => 'CHECK_CANCELLED',
+                };
+                self::close($record, $storage);
+                return $record;
+            }
+            if ($record['status'] !== 'INCOMPLETE' || $record['actor'] !== $actor
+                || $record['started'] + self::SESSION <= time() || $record['primary'] !== self::primary()) {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+
+            AF_AGE_GuardMarkers::assertIntact($record);
+            if ($action === 'probe') {
+                foreach ($record['evidence']['routes'] as $index => $route) {
+                    if ($route['method'] === 'auto' && !isset($record['results'][$index])) {
+                        $record['results'][$index] = ['source' => 'automatic', 'checks' => AF_AGE_GuardProbes::run($route, $record['primary'], $record['id'])];
+                        $storage->save($record);
+                        foreach ($record['results'][$index]['checks'] as $check) {
+                            if (is_array($check) && in_array($check['status'], ['MARKER_EXPOSED', 'LISTING_EXPOSED', 'CONTENT_EXPOSED'], true)) {
+                                $record['reason'] = 'HTTP_EXPOSURE';
+                                self::close($record, $storage);
+                                break;
+                            }
+                        }
+                        return $record;
+                    }
+                }
+                throw new RuntimeException('STATE_CHANGED');
+            }
+
+            if ($action !== 'finish') {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+            self::manual($record, $input['observations']);
+            foreach ($record['evidence']['routes'] as $index => $route) {
+                $result = $record['results'][$index] ?? [];
+                if (isset($result['redirect'])) {
+                    $result = $record['results'][$result['redirect']] ?? [];
+                }
+                if (!AF_AGE_GuardProbes::confirms($result['checks'] ?? [])) {
+                    throw new RuntimeException('COVERAGE_INCOMPLETE');
+                }
+            }
+
+            $record['reason'] = 'CHECK_CANCELLED';
+            self::close($record, $storage);
+            if ($record['cleanup'] === 'COMPLETE') {
+                $context = AF_AGE_GuardMarkers::context();
+                if ($context !== $record['context']) {
+                    throw new RuntimeException('STATE_CHANGED');
+                }
+                $record['status'] = 'VERIFIED';
+                $record['reason'] = 'HTTP_VERIFIED';
+                $record['verified'] = time();
+                $record['expires'] = $record['verified'] + self::TTL;
+                $record['fingerprint'] = self::fingerprint($instance, $record['primary'], $context, $record['evidence']);
+                $storage->save($record);
+            }
+            return $record;
+        });
+    }
+
+    private static function close(array &$record, AF_AGE_GuardStorage $storage): void
+    {
+        $record['status'] = 'BLOCKED';
+        $record['expires'] = 0;
+        $storage->save($record); // Revoke before starting cleanup, even if the request is interrupted.
+        if (AF_AGE_GuardMarkers::cleanup($record, $storage)) {
+            $record['cleanup'] = 'COMPLETE';
+        } else {
+            $record['cleanup'] = 'PENDING';
+            $record['cleanup_error'] = 'CLEANUP_REQUIRED';
+        }
+        if ($record['cleanup'] === 'COMPLETE') {
+            unset($record['cleanup_error']);
+        }
+        $storage->save($record);
+    }
+
+    private static function manual(array &$record, string $observations): void
+    {
+        if (strlen($observations) > 2500) {
+            throw new RuntimeException('COVERAGE_INCOMPLETE');
+        }
+        $seen = [];
+        foreach (preg_split('/\r?\n/', trim($observations), -1, PREG_SPLIT_NO_EMPTY) as $line) {
+            $fields = array_map('trim', explode('|', $line));
+            [$number, $reference] = array_pad($fields, 2, '');
+            if (!preg_match('/\A(?:[1-9]|1[0-2])\z/D', $number) || !self::reference($reference) || isset($seen[$number])) {
+                throw new RuntimeException('COVERAGE_INCOMPLETE');
+            }
+            $seen[$number] = true;
+            $index = (int)$number - 1;
+            $route = $record['evidence']['routes'][$index] ?? null;
+            if ($route === null || $route['method'] !== 'manual') {
+                throw new RuntimeException('COVERAGE_INCOMPLETE');
+            }
+            $result = ['source' => 'manual', 'reference' => $reference];
+            if (count($fields) === 3 && preg_match('/\Aredirect:([1-9]|1[0-2])\z/D', $fields[2], $match)) {
+                $target = (int)$match[1] - 1;
+                $destination = $record['evidence']['routes'][$target] ?? [];
+                if (!str_starts_with($route['control'], 'http://') || ($destination['layer'] ?? '') !== $route['layer']
+                    || ($destination['role'] ?? '') !== $route['role']
+                    || ($destination['control'] ?? '') !== 'https://'.substr($route['control'], 7)
+                    || ($destination['protected'] ?? '') !== 'https://'.substr($route['protected'], 7)) {
+                    throw new RuntimeException('COVERAGE_INCOMPLETE');
+                }
+                $result['redirect'] = $target;
+            } else {
+                if (count($fields) !== 8 || $fields[2] !== 'MATCH') {
+                    throw new RuntimeException('COVERAGE_INCOMPLETE');
+                }
+                $result['checks']['control'] = ['status' => 'CONTROL_MATCH', 'http' => 200];
+                foreach (['root', 'slash', 'flat', 'json', 'binary'] as $position => $key) {
+                    $http = $fields[$position + 3];
+                    if (!in_array($http, ['403', '404'], true)) {
+                        throw new RuntimeException('COVERAGE_INCOMPLETE');
+                    }
+                    $result['checks'][$key] = ['status' => 'DENIAL_OBSERVED', 'http' => (int)$http];
+                }
+            }
+            $record['results'][$index] = $result;
+        }
+    }
+}
