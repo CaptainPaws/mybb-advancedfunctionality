@@ -843,14 +843,12 @@ function cs_build_character_state($uid, $sheet_id): array
     return af_charactersheets_compute_sheet_view($sheet);
 }
 
-/**
- * Build the single EP calculation result from verified source rows. R3-01.2
- * defines the input format, while finalization needs an approved pinned policy.
- */
-function af_charactersheets_calculate_max_ep(array $sources): array
+/** Calculate maximum EP from verified definitions and the effective loadout. */
+function af_charactersheets_calculate_max_ep(array $sources, array $characterRules = []): array
 {
+    $custom = array_key_exists('ep_formula', $characterRules);
     $result = [
-        'contract_version' => 'cs-arpg-max-ep.v1',
+        'contract_version' => $custom ? 'cs-arpg-max-ep-b2.v1' : 'cs-arpg-max-ep-base.v1',
         'stat_key' => 'ep',
         'ep_max' => null,
         'status' => 'not_configured',
@@ -869,26 +867,115 @@ function af_charactersheets_calculate_max_ep(array $sources): array
         $provenance = array_intersect_key($source, array_flip(['kind', 'id', 'key', 'version', 'slot']));
         if (in_array($kind, ['origin', 'archetype'], true) && array_key_exists('base_ep', $rules)) {
             $value = $rules['base_ep'];
-            $result['base'][$kind] = $provenance + ['value' => $value];
             if (!is_numeric($value) || !is_finite((float)$value) || (float)$value < 0 || (float)$value > 9007199254740991) {
                 $result['blockers'][] = ['code' => 'invalid_base_ep', 'source_id' => $id];
+            } else {
+                $result['base'][$kind] = $provenance + ['value' => $value + 0];
             }
         }
-        foreach (is_array($rules['math_modifiers'] ?? null) ? $rules['math_modifiers'] : [] as $index => $modifier) {
+
+        $modifiers = $rules['math_modifiers'] ?? [];
+        if (!is_array($modifiers) || !array_is_list($modifiers)) {
+            $result['blockers'][] = ['code' => 'invalid_math_modifier_list', 'source_id' => $id];
+            continue;
+        }
+        foreach ($modifiers as $index => $modifier) {
             if (!is_array($modifier) || ($modifier['stat_key'] ?? null) !== 'ep') continue;
-            $row = $provenance + ['source_path' => 'math_modifiers.' . $index, 'definition' => $modifier];
-            if (af_kb_arpg_math_modifier_errors($modifier)) {
-                $result['blockers'][] = ['code' => 'invalid_ep_modifier', 'source_id' => $id, 'source_path' => $row['source_path']];
-                continue;
-            }
+            $row = $provenance + ['modifier_index' => $index, 'source_path' => 'math_modifiers.' . $index, 'definition' => $modifier];
             $result['modifiers'][] = $row;
+            $code = af_kb_arpg_math_modifier_errors($modifier) ? 'invalid_ep_modifier'
+                : ($modifier['condition_ref'] !== null ? 'ep_modifier_condition_unresolved' : null);
+            if ($code !== null) {
+                $result['blockers'][] = ['code' => $code, 'source_id' => $id, 'source_path' => $row['source_path']];
+            }
         }
     }
-    if ($result['base'] || $result['modifiers'] || $result['blockers']) {
-        $result['status'] = 'blocked';
-        $result['blockers'][] = ['code' => 'ep_calculation_policy_unapproved'];
+    if (!$custom && !$result['base'] && !$result['modifiers'] && !$result['blockers']) return $result;
+    $result['status'] = 'blocked';
+    if ($result['blockers']) return $result;
+
+    // Reuse the pure numeric and formula contract without bootstrapping ACS.
+    require_once AF_ADDONS . 'advancedcombatsystem/modules/Domain/Formula.php';
+    try {
+        $origin = $result['base']['origin']['value'] ?? 0;
+        $archetype = $result['base']['archetype']['value'] ?? 0;
+        if ($custom) {
+            $result['formula'] = af_charactersheets_evaluate_ep_formula(
+                $characterRules['ep_formula'], ['origin_base_ep' => $origin, 'archetype_base_ep' => $archetype]
+            );
+            $base = $result['formula']['value'];
+        } else {
+            $base = AF_ACS_Numeric::operation('add', $origin, $archetype);
+        }
+
+        // R3 defines one static additive stage. Keep KB phase metadata and
+        // use priority and stable source identity for deterministic sums.
+        usort($result['modifiers'], static fn(array $a, array $b): int =>
+            ($a['definition']['priority'] <=> $b['definition']['priority'])
+            ?: strcmp($a['id'], $b['id']) ?: ($a['modifier_index'] <=> $b['modifier_index']));
+        $flat = 0;
+        $percent = 0;
+        $min = 0;
+        $max = AF_ACS_Numeric::MAX_INTEGER;
+        foreach ($result['modifiers'] as $row) {
+            $definition = $row['definition'];
+            AF_ACS_Numeric::number($definition['priority']);
+            if ($definition['operation'] === 'add_flat') {
+                $flat = AF_ACS_Numeric::operation('add', $flat, $definition['value']);
+                foreach (['min_value', 'max_value'] as $bound) {
+                    if (isset($definition[$bound]) && floor((float)$definition[$bound]) != $definition[$bound]) {
+                        throw new DomainException('ACS_NUMERIC_BOUNDS_INVALID');
+                    }
+                }
+                $min = max($min, $definition['min_value'] ?? $min);
+                $max = min($max, $definition['max_value'] ?? $max);
+            } else {
+                $percent = AF_ACS_Numeric::operation('add', $percent, $definition['value']);
+            }
+        }
+        $subtotal = AF_ACS_Numeric::operation('add', $base, $flat);
+        $factor = AF_ACS_Numeric::operation('add', 1, AF_ACS_Numeric::operation('divide', $percent, 100));
+        $raw = AF_ACS_Numeric::operation('multiply', $subtotal, $factor);
+        $result['ep_max'] = AF_ACS_Numeric::terminal($raw, 'half_up', 'integer', $min, $max)->clamped;
+        $result['status'] = 'ready';
+    } catch (DomainException $error) {
+        $result['blockers'][] = ['code' => $error->getMessage()];
     }
     return $result;
+}
+
+/** An explicitly pinned B2 formula replaces the base stage, then equipment applies once. */
+function af_charactersheets_evaluate_ep_formula(mixed $binding, array $baseInputs): array
+{
+    if (!is_array($binding) || !is_string($binding['profile_key'] ?? null)
+        || !preg_match(AF_KB_KEY_PATTERN, $binding['profile_key'])
+        || !is_string($binding['profile_fingerprint'] ?? null)
+        || !is_string($binding['formula_fingerprint'] ?? null)) {
+        throw new DomainException('ep_formula_binding_invalid');
+    }
+    $issues = [];
+    $profile = af_kb_arpg_acs_reference('formula_profile', $binding['profile_key'], 'ep_formula', $issues);
+    $snapshot = $profile['formula'] ?? null;
+    if ($issues || empty($profile['resolved']) || ($profile['output_stat_key'] ?? null) !== 'ep'
+        || !is_array($snapshot) || ($profile['fingerprint'] ?? null) !== $binding['profile_fingerprint']
+        || ($snapshot['fingerprint'] ?? null) !== $binding['formula_fingerprint']) {
+        throw new DomainException('ep_formula_pin_unresolved');
+    }
+    // Restrict the intermediate result to an unrounded number so the shared
+    // EP stage can apply all item deltas before the sole integer finalization.
+    if ($snapshot['definition']['output_type'] !== 'number' || $snapshot['definition']['rounding'] !== 'none') {
+        throw new DomainException('ep_formula_requires_unrounded_number');
+    }
+    $definition = af_kb_arpg_acs_reference('formula_def', $snapshot['key'], 'ep_formula', $issues);
+    if ($issues || empty($definition['resolved']) || ($definition['formula']['fingerprint'] ?? null) !== $snapshot['fingerprint']) {
+        throw new DomainException('ep_formula_pin_unresolved');
+    }
+    $pin = ['key' => $snapshot['key'], 'version' => $snapshot['version'], 'fingerprint' => $binding['formula_fingerprint']];
+    $inputs = array_intersect_key($baseInputs, $snapshot['definition']['inputs']);
+    $evaluation = AF_ACS_Formula::compile($snapshot, $pin, 'ep')->evaluate($inputs, $profile['parameters']);
+    $references = array_map(static fn(array $reference): array =>
+        array_intersect_key($reference, array_flip(['entry_id', 'key', 'kind', 'fingerprint'])), [$profile, $definition]);
+    return ['value' => $evaluation->serverResult()->clamped, 'pin' => $pin, 'references' => $references];
 }
 
 /** Resolve a live KB row without substituting legacy or aggregated bonuses. */

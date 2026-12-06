@@ -1421,7 +1421,7 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
     }
     $equipmentRuleSources = af_charactersheets_arpg_collect_equipment_rule_sources($build, $uid, $epSources);
     $talentRuleSources = af_charactersheets_arpg_collect_talent_rule_sources($build, $uid, $epSources);
-    $energy = af_charactersheets_calculate_max_ep($epSources);
+    $energy = af_charactersheets_calculate_max_ep($epSources, $sourceRules);
     $manualStats = (array)($sourceRules['character_stats'] ?? []);
     if (function_exists('af_kb_build_arpg_character_stats_from_sources')) {
         $projection = af_charactersheets_arpg_base_projection(
@@ -1731,7 +1731,7 @@ function af_charactersheets_arpg_energy_stat_row(array $energy): array
     $sources = [];
     if (!$available) {
         $sources[] = ($energy['status'] ?? '') === 'blocked'
-            ? 'Максимум пока недоступен. Ниже указаны подготовленные входы расчёта.'
+            ? 'Максимум не удалось рассчитать. Проверьте настройки энергии в Knowledge Base.'
             : 'Максимум энергии пока не настроен.';
     }
     $labels = [

@@ -106,6 +106,16 @@ function af_cs_snapshot_definition(string $type, string $key, array &$readSet, a
             'declared_version'=>$source['rules']['version'] ?? null,'fingerprint'=>$source['fingerprint']]];
 }
 
+/** EP-only rows are handled by the dedicated read-only energy calculation. */
+function af_cs_snapshot_has_non_ep_math(mixed $rows): bool
+{
+    if (!is_array($rows) || !array_is_list($rows)) return !empty($rows);
+    foreach ($rows as $row) {
+        if (!is_array($row) || ($row['stat_key'] ?? null) !== 'ep') return true;
+    }
+    return false;
+}
+
 /** One application per modifier, reusing the exact CS legacy arithmetic. */
 function af_cs_snapshot_apply(array $stats, array $source, array &$breakdown, array &$issues): array
 {
@@ -141,7 +151,10 @@ function af_cs_snapshot_apply(array $stats, array $source, array &$breakdown, ar
             $breakdown[] = $record;
         }
     }
-    foreach (['math_modifiers','passive_effects','bonuses','permanent_modifiers'] as $field) {
+    if (af_cs_snapshot_has_non_ep_math($source['rules']['math_modifiers'] ?? [])) {
+        af_cs_snapshot_issue($issues,'source_semantics_unverified',$source['id'].'.math_modifiers');
+    }
+    foreach (['passive_effects','bonuses','permanent_modifiers'] as $field) {
         if (!empty($source['rules'][$field])) af_cs_snapshot_issue($issues,'source_semantics_unverified',$source['id'].'.'.$field);
     }
     return $stats;
@@ -216,7 +229,8 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
             if ((str_ends_with((string)$field,'_base') || str_ends_with((string)$field,'_per_level') || in_array($field,['movement_speed','base_damage_bonus','base_defense_bonus'],true))
                 && (is_bool($value) || !is_numeric($value) || !is_finite((float)$value))) af_cs_snapshot_issue($issues,'invalid_stat_value',$kind.'.'.$field);
         }
-        foreach (['base_stats','math_modifiers','permanent_modifiers'] as $field) if (!empty($sourceRules[$field])) af_cs_snapshot_issue($issues,'source_semantics_unverified',$kind.'.'.$field);
+        if (af_cs_snapshot_has_non_ep_math($sourceRules['math_modifiers'] ?? [])) af_cs_snapshot_issue($issues,'source_semantics_unverified',$kind.'.math_modifiers');
+        foreach (['base_stats','permanent_modifiers'] as $field) if (!empty($sourceRules[$field])) af_cs_snapshot_issue($issues,'source_semantics_unverified',$kind.'.'.$field);
         if ($kind !== 'origin_variant' && !empty($sourceRules['modifiers'])) af_cs_snapshot_issue($issues,'source_semantics_unverified',$kind.'.modifiers');
         if ($kind === 'origin_variant') foreach (($sourceRules['modifiers'] ?? []) as $modifier) {
             if (af_kb_arpg_validate_origin_variant_modifier($modifier) || !is_finite((float)($modifier['value'] ?? 0)) || !empty($modifier['condition_text'])) af_cs_snapshot_issue($issues,'modifier_unsupported',$kind.'.modifiers');
@@ -421,6 +435,15 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
     if (array_filter($issues,static fn($i) => $i['code'] === 'definition_access_denied')) return ['schema_version'=>1,'contract_id'=>'IC-CS.combat-preparation.v1','ready'=>false,'diagnostics'=>[['code'=>'definition_access_denied','path'=>'references','severity'=>'error']]];
     $resources = ['hp'=>['maximum'=>$characteristics['hp'] ?? null, 'current'=>null],'source_declared'=>$rules['resources'] ?? []];
     af_cs_snapshot_issue($issues,'current_resources_not_owned_by_contract','resources','warning');
+    $energy = af_charactersheets_calculate_max_ep($epSources, $rules);
+    foreach ($energy['formula']['references'] ?? [] as $reference) {
+        // These internal KB service rows are pinned computation dependencies,
+        // not public catalog entries. Capture them in the normal read set.
+        $rows = af_cs_snapshot_select('af_kb_entries', 'id='.(int)$reference['entry_id'], $readSet);
+        if (count($rows) !== 1 || empty($rows[0]['active']) || !af_kb_arpg_acs_reference_matches_row($reference,$rows[0],$issues)) {
+            af_cs_snapshot_issue($issues,'source_changed_during_read','energy.formula');
+        }
+    }
     $phase = 'character_fingerprint';
     // Re-read every captured source; no transaction/DDL and no persistent state changes.
     foreach ($readSet as $read) {
@@ -439,10 +462,11 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         'sources'=>array_map(static fn($d) => array_diff_key($d,['entry'=>true]),array_merge(array_values($definitions),$equipmentDefinitions,$talentDefinitions)),'source_breakdown'=>$breakdown,'equipment_policy'=>'already_included_do_not_reapply',
         'read_set'=>$readSet,'diagnostics'=>$issues,'persistent'=>false,'executable'=>false];
     if (isset($context['expected_source_fingerprint']) && $context['expected_source_fingerprint'] !== $raw['fingerprint']) af_cs_snapshot_issue($result['diagnostics'],'source_version_mismatch','character');
-    $energy = af_charactersheets_calculate_max_ep($epSources);
     if ($energy['status'] !== 'not_configured') {
         $result['energy'] = $energy;
-        af_cs_snapshot_issue($result['diagnostics'], 'ep_calculation_policy_unapproved', 'energy', 'warning');
+        if ($energy['status'] === 'blocked') {
+            af_cs_snapshot_issue($result['diagnostics'], 'ep_calculation_blocked', 'energy', 'warning');
+        }
     }
     $result['ready'] = !array_filter($result['diagnostics'], static fn($i) => $i['severity'] === 'error');
     $result['fingerprint'] = af_kb_arpg_acs_fingerprint($result);
