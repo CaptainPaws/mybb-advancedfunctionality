@@ -1,4 +1,8 @@
-//! Product identity shared by the engine's entry points.
+//! Product identity and transport-independent command dispatch.
+
+mod dispatch;
+
+pub use dispatch::{dispatch, operations};
 
 pub const PRODUCT_ID: &str = "afe";
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
