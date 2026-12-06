@@ -8,14 +8,14 @@
 |---|---|---|
 | AFE-2.06A | **PARTIAL** | Контур подготовлен. Доверенный выпуск ещё не подтверждён. |
 | Workflow Implementation | **COMPLETE** | Ручной запуск, сборка, ABI, упаковка, защищённое подписание и выдача описаны в workflow. |
-| CI Build | **NOT_VERIFIED** | Успешный запуск CI не подтверждён. |
-| Build Identity | **NOT_VERIFIED** | Предусмотрена сверка по checkout SHA, Cargo и выводу бинарника. Фактическая сверка выпуска не выполнена. |
-| ABI Compatibility | **NOT_VERIFIED** | ELF, GLIBC и запуск в чистом Ubuntu предусмотрены. Результат проверки бинарника не получен. |
+| CI Build | **COMPLETE** | Stage A выполнила release-сборку по Cargo.lock в GitHub Actions. |
+| Build Identity | **COMPLETE** | Stage B сверила Build Identity с checkout SHA, версией Cargo, target и Protocol v1. |
+| ABI Compatibility | **COMPLETE** | Проверены ELF и запуск в закреплённом Ubuntu 22.04 с GLIBC 2.35. Требование бинарника — GLIBC 2.28. |
 | Manifest v1 | **COMPLETE** | Формат, генератор и валидация кандидата реализованы. |
 | Signing Infrastructure | **COMPLETE** | Реализованы проверка исходных байтов, привязка к ключу, подпись и проверка Ed25519 перед выдачей. |
 | Trusted Key Configuration | **BLOCKED** | На момент проверки в репозитории отсутствовал Environment и `main` не была защищена. Требуется конфигурация владельца. |
 | Ed25519 Signature | **NOT_VERIFIED** | Подпись доверенным ключом не получена. |
-| SHA-256 Verification | **NOT_VERIFIED** | Перепроверка бинарника, manifest и payload реализована, результат для выпуска ещё не получен. |
+| SHA-256 Verification | **PARTIAL** | Stage B сверила SHA-256 бинарника и кандидата. Повторная проверка в C и проверка подписанного комплекта не выполнялись. |
 | Dev Artifact | **BLOCKED** | Доверенный подписанный комплект отсутствует. |
 | Installed Runtime | **NOT_IMPLEMENTED** | Вне текущего этапа. |
 | ACP Installer | **NOT_IMPLEMENTED** | Вне текущего этапа. |
@@ -46,6 +46,10 @@ Workflow использует `contents: read`. Environment `afe-dev-signing` п
 ## Фактические проверки и следующий рубеж
 
 `actionlint`, разбор YAML, `bash -n` для workflow-команд, разбор синтаксиса Python, проверка Cargo.lock через `cargo metadata --locked --offline` и `git diff --check` успешны. Локальная release-сборка, проверки ABI бинарника, подпись, smoke-команды и тесты в Codex не запускались.
+
+В [GitHub Actions run 47686415036](https://github.com/CaptainPaws/mybb-advancedfunctionality/actions/runs/47686415036) успешно выполнены A и B для `4d5a1db91cb954a5cb514aa2af00f896393fa296`. Проверены ELF64 x86-64, загрузчик `/lib64/ld-linux-x86-64.so.2`, зависимости `libc.so.6`, `libgcc_s.so.1`, `libpthread.so.0`, максимум GLIBC 2.28 и успешное завершение `version` и `capabilities` в Ubuntu 22.04 без Rust. SHA-256 бинарника равен `4bf2ee97117ca4e3dc4c58f97f187d42ff35e3cdd2901a82752790eb914087be`. Первая попытка отклонила набор DT_NEEDED. Список дополнили штатными библиотеками совместимости GLIBC, после чего повторная проверка прошла. [Первый запуск](https://github.com/CaptainPaws/mybb-advancedfunctionality/actions/runs/47686285291)
+
+GitHub показал `SIGNING_BLOCKED`. C/D пропущена, поскольку `main` не защищена и Environment не настроен. В run сохранились только два внутренних unsigned артефакта. Доверенный комплект отсутствует.
 
 Настройка защиты `main` и подписания описана в [инструкции владельцу](../../afe/AFE_DEV_BUILD_GUIDE.md). После успешного run скачать конечный ZIP из Summary или Artifacts и сверить его с независимым keyring по инструкции. Ограничения этапа сохраняются для production ABI конкретного сайта, прав PHP, HTTP-защиты и runtime. Rust-код, PHP-код и production-поставка не изменены.
 
