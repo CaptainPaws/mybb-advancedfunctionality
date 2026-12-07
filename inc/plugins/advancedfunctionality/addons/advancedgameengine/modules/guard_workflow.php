@@ -25,7 +25,8 @@ final class AF_AGE_GuardWorkflow
         $guardRecord = $guard['record'] ?? [];
         $token = hash('sha256', serialize([$instance, $actor, $step, $candidate['profile'] ?? null,
             $candidate['fingerprint'] ?? null, $placement['candidates'][AF_AGE_RuntimePaths::EMBEDDED_RUNTIME]['fingerprint'] ?? null,
-            $record['protection_revision'] ?? null, $record['journal'] ?? null, $record['protection_journal'] ?? null,
+            $record['protection_revision'] ?? null, $record['results'][$candidate['profile'] ?? ''] ?? null,
+            $record['journal'] ?? null, $record['protection_journal'] ?? null,
             $guardRecord['revision'] ?? null, $guardRecord['cleanup'] ?? null]));
         return compact('placement', 'candidate', 'guard', 'admission', 'record', 'step', 'token');
     }
@@ -117,6 +118,74 @@ final class AF_AGE_GuardWorkflow
         return $step;
     }
 
+    public static function automatic(string $instance, int $actor, string $token): string
+    {
+        if ($actor <= 0 || !AF_AGE_Acl::allows('engine.configure') || !AF_AGE_State::afActive()
+            || !af_is_addon_enabled('advancedgameengine') || AF_AGE_Configuration::instanceId() !== $instance) {
+            throw new RuntimeException('OWNER_UNVERIFIED');
+        }
+        $storage = new AF_AGE_GuardStorage();
+        $result = $storage->locked(static function () use ($instance, $actor, $token, $storage): array {
+            $state = self::inspect($instance, $actor);
+            if (!hash_equals($state['token'], $token) || !self::canCheckAutomatically($state)) {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+            $hosting = null;
+            if ($state['candidate']['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
+                $hosting = self::refreshHosting($state, $storage);
+                if ($state['step'] === 'write_prepared') {
+                    self::advance($instance, $actor, self::inspect($instance, $actor)['token'], false);
+                }
+            } else {
+                if ($state['step'] === 'refresh_http' && self::hasAutomaticRoute($state)) {
+                    self::advance($instance, $actor, $state['token'], false);
+                    $state = self::inspect($instance, $actor);
+                }
+                if ($state['step'] === 'probe_http') {
+                    self::advance($instance, $actor, $state['token'], false);
+                }
+            }
+            $after = self::inspect($instance, $actor);
+            if ($after['admission']['status'] === 'VERIFIED') {
+                return ['result' => 'verified'];
+            }
+            return ['result' => match ($after['step'] === 'private_evidence' ? $hosting : null) {
+                'UNKNOWN' => 'host_missing',
+                'NOT_VERIFIED' => 'host_invalid',
+                default => 'review',
+            }];
+        });
+        return $result['result'];
+    }
+
+    public static function canCheckAutomatically(array $state): bool
+    {
+        return !empty($state['candidate']['prepared'])
+            && $state['admission']['reason'] !== 'HTTP_EXPOSURE'
+            && in_array($state['step'], ['private_evidence', 'write_prepared', 'verified', 'routes',
+                'probe_http', 'refresh_http'], true);
+    }
+
+    public static function hasAutomaticRoute(array $state): bool
+    {
+        foreach ($state['guard']['record']['evidence']['routes'] ?? [] as $route) {
+            if ($route['method'] === 'auto') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function refreshHosting(array $state, AF_AGE_GuardStorage $storage): string
+    {
+        $candidate = $state['candidate'];
+        if (($candidate['profile'] ?? null) === AF_AGE_RuntimePaths::PRIVATE_RUNTIME
+            && self::canCheckAutomatically($state) && ($state['guard']['record']['cleanup'] ?? null) !== 'PENDING') {
+            return AF_AGE_RuntimeProtection::acceptHostingEvidence($state['record'] ?? [], $candidate, $storage);
+        }
+        return 'UNKNOWN';
+    }
+
     // Neither branch can prepare a directory or submit administrative evidence.
     public static function recheck(string $instance, int|AF_AGE_MaintenanceActor $actor): string
     {
@@ -127,6 +196,17 @@ final class AF_AGE_GuardWorkflow
             throw new RuntimeException('OWNER_UNVERIFIED');
         }
         $state = self::inspect($instance, $system !== null ? 0 : $actor);
+        if ($system !== null && ($state['candidate']['profile'] ?? null) === AF_AGE_RuntimePaths::PRIVATE_RUNTIME
+            && self::canCheckAutomatically($state)) {
+            $storage = new AF_AGE_GuardStorage();
+            $storage->locked(static function () use ($instance, $system, $storage): array {
+                if ($system->permits($instance)) {
+                    self::refreshHosting(self::inspect($instance, 0), $storage);
+                }
+                return [];
+            });
+            $state = self::inspect($instance, 0);
+        }
         $record = $state['record'] ?? [];
         $candidate = $state['candidate'];
         if (in_array($state['step'], ['write_prepared', 'verified'], true)
