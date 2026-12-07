@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build evidence, package, sign, and verify the AFE dev artifact."""
+"""Build evidence, package, sign, and verify the AFE release artifact."""
 import argparse
 import base64
 import gzip
@@ -31,6 +31,7 @@ MAX_BINARY = 16 * 1024 * 1024
 MAX_PAYLOAD = MAX_BINARY + 64 * 1024
 MAX_MANIFEST = 16 * 1024
 MAX_OFFLINE = timedelta(days=7)
+MAX_PRODUCTION_CANDIDATE_AGE = timedelta(days=3)
 SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
 SHA256 = r"[0-9a-f]{64}"
 KEY_ID = rf"ed25519-{SHA256}"
@@ -96,15 +97,16 @@ def timestamp(value):
     return datetime.fromisoformat(value[:-1] + "+00:00")
 
 
-def run_evidence():
+def run_evidence(version=None):
     require(os.environ["GITHUB_REPOSITORY"] == REPOSITORY, "Unexpected repository")
-    require(os.environ["GITHUB_REF"] == "refs/heads/main", "Expected main")
+    ref = "refs/heads/main" if version is None else f"refs/tags/v{version}"
+    require(os.environ["GITHUB_REF"] == ref, "Unexpected source ref")
     run_id = os.environ["GITHUB_RUN_ID"]
     attempt = os.environ["GITHUB_RUN_ATTEMPT"]
     require(match(r"[1-9][0-9]*", run_id) and match(r"[1-9][0-9]*", attempt), "Invalid run identity")
     return {
         "repository": REPOSITORY,
-        "ref": "refs/heads/main",
+        "ref": ref,
         "run_id": run_id,
         "run_attempt": attempt,
         "rust_toolchain": TOOLCHAIN,
@@ -113,8 +115,8 @@ def run_evidence():
     }
 
 
-def release_id(commit, build):
-    return f"dev-{commit}-{build['run_id']}.{build['run_attempt']}"
+def release_id(commit, build, channel):
+    return f"{channel}-{commit}-{build['run_id']}.{build['run_attempt']}"
 
 
 def build_outputs(metadata, binary):
@@ -234,10 +236,10 @@ def payload_binary(payload):
     return binary
 
 
-def manifest_document(version, commit, build, abi, issued, payload, binary):
+def manifest_document(version, commit, build, abi, issued, payload, binary, channel):
     return {
-        "manifest_version": 1, "product": PRODUCT, "channel": "dev",
-        "release_id": release_id(commit, build), "engine_version": version, "source_commit": commit,
+        "manifest_version": 1, "product": PRODUCT, "channel": channel,
+        "release_id": release_id(commit, build, channel), "engine_version": version, "source_commit": commit,
         "platform": PLATFORM, "target": TARGET, "abi": abi, "issued_at": issued, "build": build,
         "compatibility": {"protocol_versions": [1], "scope": "infrastructure_diagnostics",
                           "integration_stage": "AFE-2.05"},
@@ -246,7 +248,7 @@ def manifest_document(version, commit, build, abi, issued, payload, binary):
     }
 
 
-def check_manifest(manifest, payload, binary, *, signed):
+def check_manifest(manifest, payload, binary, *, signed, channel="dev"):
     commit = manifest["source_commit"]
     version = manifest["engine_version"]
     build = manifest["build"]
@@ -254,7 +256,7 @@ def check_manifest(manifest, payload, binary, *, signed):
     require(match(r"[0-9a-f]{40}", commit) and match(VERSION, version), "Invalid source or engine version")
     timestamp(issued)
     require(build == {
-        "repository": REPOSITORY, "ref": "refs/heads/main",
+        "repository": REPOSITORY, "ref": "refs/heads/main" if channel == "dev" else f"refs/tags/v{version}",
         "run_id": build["run_id"], "run_attempt": build["run_attempt"], "rust_toolchain": TOOLCHAIN,
         "build_image": build["build_image"], "runtime_image": build["runtime_image"],
     }, "Unexpected build evidence")
@@ -264,7 +266,7 @@ def check_manifest(manifest, payload, binary, *, signed):
             "Invalid build evidence")
     abi = manifest["abi"]
     verify_abi_contract(abi)
-    expected = manifest_document(version, commit, build, abi, issued, payload, binary)
+    expected = manifest_document(version, commit, build, abi, issued, payload, binary, channel)
     if signed:
         require(match(KEY_ID, manifest.get("key_id")), "Invalid manifest key ID")
         expected["key_id"] = manifest["key_id"]
@@ -272,7 +274,7 @@ def check_manifest(manifest, payload, binary, *, signed):
     require(json_bytes(manifest) == json_bytes(expected), "Manifest does not match the package or contract")
 
 
-def package(raw, candidate):
+def package(raw, candidate, *, channel="dev"):
     exact_files(raw, ["af-engine"])
     binary_path = raw / "af-engine"
     binary = read(binary_path, MAX_BINARY)
@@ -284,8 +286,9 @@ def package(raw, candidate):
     smoke(binary_path, version, commit)
     payload = gzip.compress(tar_bytes(binary), mtime=0)
     issued = now().strftime("%Y-%m-%dT%H:%M:%SZ")
-    manifest = manifest_document(version, commit, run_evidence(), abi, issued, payload, binary)
-    check_manifest(manifest, payload, payload_binary(payload), signed=False)
+    manifest = manifest_document(version, commit, run_evidence(version if channel == "production" else None),
+                                 abi, issued, payload, binary, channel)
+    check_manifest(manifest, payload, payload_binary(payload), signed=False, channel=channel)
     document = json_bytes(manifest)
     candidate.mkdir()
     (candidate / "manifest.json").write_bytes(document)
@@ -294,9 +297,10 @@ def package(raw, candidate):
     print(f"ABI verified on Ubuntu 22.04; required GLIBC: {abi['max_glibc']}")
 
 
-def prepare(candidate, delivery):
-    key_id = os.environ.get("AFE_DEV_SIGNING_KEY_ID")
-    require(match(KEY_ID, key_id), "SIGNING_BLOCKED: configure the protected AFE_DEV_SIGNING_KEY_ID variable")
+def prepare(candidate, delivery, *, channel="dev"):
+    variable = f"AFE_{channel.upper()}_SIGNING_KEY_ID"
+    key_id = os.environ.get(variable)
+    require(match(KEY_ID, key_id), f"SIGNING_BLOCKED: configure the protected {variable} variable")
     exact_files(candidate, ["manifest.json", "payload.tar.gz"])
     document = read(candidate / "manifest.json", MAX_MANIFEST)
     require(sha(document) == os.environ["AFE_MANIFEST_SHA256"], "Verified manifest digest mismatch")
@@ -304,13 +308,16 @@ def prepare(candidate, delivery):
     payload = read(candidate / "payload.tar.gz", MAX_PAYLOAD)
     binary = payload_binary(payload)
     require(sha(binary) == os.environ["AFE_BINARY_SHA256"], "Candidate binary digest mismatch")
-    check_manifest(manifest, payload, binary, signed=False)
+    check_manifest(manifest, payload, binary, signed=False, channel=channel)
     require(manifest["source_commit"] == os.environ["GITHUB_SHA"]
             and manifest["engine_version"] == os.environ["AFE_ENGINE_VERSION"]
-            and manifest["build"] == run_evidence(), "Candidate is from another build or workflow attempt")
+            and manifest["build"] == run_evidence(manifest["engine_version"] if channel == "production" else None), "Candidate is from another build or workflow attempt")
     issued = timestamp(manifest["issued_at"])
-    require(issued <= now() <= issued + MAX_OFFLINE, "Candidate is stale or dated in the future")
+    max_age = MAX_PRODUCTION_CANDIDATE_AGE if channel == "production" else MAX_OFFLINE
+    require(issued <= now() <= issued + max_age, "Candidate is stale or dated in the future")
     manifest["key_id"] = key_id
+    if channel == "production":
+        production_key(manifest)
     document = json_bytes(manifest)
     delivery.mkdir()
     (delivery / "manifest.json").write_bytes(document)
@@ -338,14 +345,17 @@ def verify_signature(manifest_path, signature, public):
             "-in", manifest_path, "-sigfile", signature)
 
 
-def sign(delivery):
-    private_pem = os.environ.pop("AFE_DEV_SIGNING_PRIVATE_KEY", "")
+def sign(delivery, *, channel="dev"):
+    private_pem = os.environ.pop(f"AFE_{channel.upper()}_SIGNING_PRIVATE_KEY", "")
     require(private_pem.isascii() and private_pem.startswith("-----BEGIN PRIVATE KEY-----"),
             "SIGNING_BLOCKED: configure the protected Ed25519 PKCS#8 PEM secret")
     exact_files(delivery, ["manifest.json", "payload.tar.gz"])
     manifest_path = delivery / "manifest.json"
     document = read(manifest_path, MAX_MANIFEST)
     require(sha(document) == os.environ["AFE_SIGNABLE_MANIFEST_SHA256"], "Signable manifest digest mismatch")
+    manifest = parse(document)
+    require(manifest["channel"] == channel, "Unexpected signing channel")
+    pinned = production_key(manifest) if channel == "production" else None
     signature = delivery / "manifest.sig"
     with tempfile.TemporaryDirectory(prefix="afe-signing-") as directory:
         private = Path(directory) / "key.pem"
@@ -355,13 +365,71 @@ def sign(delivery):
             stream.write(private_pem)
         del private_pem
         openssl("pkey", "-in", private, "-passin", "pass:", "-pubout", "-outform", "DER", "-out", public)
-        require(key_identifier(read(public, 44)) == parse(document)["key_id"],
+        spki = read(public, 44)
+        require(key_identifier(spki) == manifest["key_id"] and (pinned is None or spki == pinned),
                 "SIGNING_BLOCKED: private key does not match the pinned Ed25519 key ID")
         openssl("pkeyutl", "-sign", "-rawin", "-inkey", private, "-passin", "pass:",
                 "-in", manifest_path, "-out", signature)
         private.unlink()
         verify_signature(manifest_path, signature, public)
     exact_files(delivery, ["manifest.json", "manifest.sig", "payload.tar.gz"])
+
+
+def production_key(manifest):
+    policy_path = (Path(__file__).resolve().parents[2] / "inc/plugins/advancedfunctionality/addons/"
+                   "advancedgameengine/modules/production_trust.php")
+    script = """define('IN_MYBB', true); require $argv[1]; echo json_encode([
+        'keys' => AF_AGE_ProductionTrust::KEYS, 'revoked' => AF_AGE_ProductionTrust::REVOKED,
+        'checked' => AF_AGE_ProductionTrust::REVOCATIONS_CHECKED_AT,
+        'window' => AF_AGE_ProductionTrust::INSTALL_WINDOW, 'minimum' => AF_AGE_ProductionTrust::MINIMUM
+    ], JSON_THROW_ON_ERROR);"""
+    policy = parse(subprocess.check_output(
+        ["php", "-n", "-r", script, str(policy_path)], stderr=subprocess.DEVNULL, timeout=10))
+    checked = timestamp(policy["checked"])
+    require(checked <= now() <= checked + timedelta(seconds=policy["window"]),
+            "Production trust snapshot is outside the installation window")
+    key_id = manifest["key_id"]
+    require(key_id not in policy["revoked"] and key_id in policy["keys"], "Production key is unknown or revoked")
+    record = policy["keys"][key_id]
+    issued = timestamp(manifest["issued_at"])
+    require(timestamp(record["not_before"]) <= issued <= now()
+            and (record["not_after"] is None or now() <= timestamp(record["not_after"])),
+            "Production key or manifest is outside its allowed dates")
+    require(version_parts(manifest["engine_version"]) >= version_parts(policy["minimum"]),
+            "Engine version is below the production policy minimum")
+    spki = SPKI_PREFIX + base64.b64decode(record["public_key_base64"], validate=True)
+    require(key_identifier(spki) == key_id, "Production anchor digest mismatch")
+    return spki
+
+
+def verify_production(bundle, public_pem=None):
+    exact_files(bundle, ["manifest.json", "manifest.sig", "payload.tar.gz"])
+    path = bundle / "manifest.json"
+    document = read(path, MAX_MANIFEST)
+    manifest = parse(document)
+    require(manifest["channel"] == "production", "Expected a production manifest")
+    require(timestamp(manifest["issued_at"]) <= now(), "Production manifest is dated in the future")
+    with tempfile.TemporaryDirectory(prefix="afe-verify-") as directory:
+        public = Path(directory) / "public.der"
+        if public_pem is None:
+            public.write_bytes(production_key(manifest))
+            require(sha(document) == os.environ["AFE_SIGNABLE_MANIFEST_SHA256"]
+                    and manifest["source_commit"] == os.environ["GITHUB_SHA"]
+                    and manifest["engine_version"] == os.environ["AFE_ENGINE_VERSION"]
+                    and manifest["build"] == run_evidence(manifest["engine_version"]),
+                    "Signed manifest is not from this workflow attempt")
+        else:
+            openssl("pkey", "-pubin", "-in", public_pem, "-outform", "DER", "-out", public)
+            require(key_identifier(read(public, 44)) == manifest["key_id"], "Independent production key ID mismatch")
+        verify_signature(path, bundle / "manifest.sig", public)
+    payload = read(bundle / "payload.tar.gz", MAX_PAYLOAD)
+    require(manifest["payload"]["size"] == len(payload) and manifest["payload"]["sha256"] == sha(payload),
+            "Payload SHA-256 or size mismatch")
+    binary = payload_binary(payload)
+    check_manifest(manifest, payload, binary, signed=True, channel="production")
+    if public_pem is None:
+        require(sha(binary) == os.environ["AFE_BINARY_SHA256"], "Signed bundle does not match the built binary")
+    print(f"Verified {manifest['release_id']}: Ed25519, payload SHA-256 {sha(payload)}, and bundle contents")
 
 
 def public_info(public_pem):
@@ -463,9 +531,16 @@ def main():
         for path in paths:
             command.add_argument(path, type=Path)
         command.set_defaults(handler=handler, paths=paths)
+        if handler in (package, prepare, sign):
+            command.add_argument("--channel", choices=("dev", "production"), default="dev")
+    production = commands.add_parser("verify-production")
+    production.add_argument("bundle", type=Path)
+    production.add_argument("public_pem", type=Path, nargs="?")
+    production.set_defaults(handler=verify_production, paths=["bundle", "public_pem"])
     args = parser.parse_args()
     try:
-        args.handler(*(getattr(args, path) for path in args.paths))
+        args.handler(*(getattr(args, path) for path in args.paths),
+                     **({"channel": args.channel} if hasattr(args, "channel") else {}))
     except (OSError, ValueError, KeyError, TypeError, EOFError, zlib.error, tarfile.TarError,
             subprocess.SubprocessError) as error:
         # OpenSSL output and private key bytes are never interpolated into exceptions here.
