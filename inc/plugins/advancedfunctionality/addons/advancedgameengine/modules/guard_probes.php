@@ -52,7 +52,7 @@ final class AF_AGE_GuardProbes
     public static function run(array $route, string $primary, string $id): array
     {
         // Only the primary site from MyBB configuration can reach this transport.
-        if ($route['control'] !== $primary || $route['protected'] !== $primary.AF_AGE_SecurityGuard::RUNTIME_URL
+        if ($route['control'] !== $primary || $route['protected'] !== $primary.AF_AGE_RuntimePaths::EMBEDDED_URL
             || $route['role'] !== 'primary' || !str_starts_with($primary, 'https://')) {
             return ['error' => 'PROBE_DESTINATION'];
         }

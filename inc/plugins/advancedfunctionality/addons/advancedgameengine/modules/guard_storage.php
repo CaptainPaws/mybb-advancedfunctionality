@@ -41,10 +41,10 @@ final class AF_AGE_GuardStorage
         return $result;
     }
 
-    public function read(): ?array
+    private function readRow(int $id): ?array
     {
         try {
-            $result = @$this->connection->execute_query("SELECT state_json FROM `{$this->table}` WHERE id = 1");
+            $result = @$this->connection->execute_query("SELECT state_json FROM `{$this->table}` WHERE id = ?", [$id]);
         } catch (mysqli_sql_exception $error) {
             if ($error->getCode() === 1146) {
                 return null;
@@ -65,7 +65,24 @@ final class AF_AGE_GuardStorage
             throw new RuntimeException('STORAGE_INVALID');
         }
         $record = json_decode($row[0], true, 24);
-        if (!is_array($record) || !is_int($record['version'] ?? null)
+        if (!is_array($record)) {
+            throw new RuntimeException('STORAGE_INVALID');
+        }
+        return $record;
+    }
+
+    public function readPlacement(): ?array
+    {
+        return $this->readRow(2);
+    }
+
+    public function read(): ?array
+    {
+        $record = $this->readRow(1);
+        if ($record === null) {
+            return null;
+        }
+        if (!is_int($record['version'] ?? null)
             || !is_string($record['instance'] ?? null) || !is_string($record['id'] ?? null)
             || !is_string($record['revision'] ?? null) || !is_string($record['reason'] ?? null)
             || !in_array($record['status'] ?? null, ['INCOMPLETE', 'BLOCKED', 'VERIFIED'], true)
@@ -100,11 +117,21 @@ final class AF_AGE_GuardStorage
 
     public function save(array $record): void
     {
+        $this->saveRow(1, $record);
+    }
+
+    public function savePlacement(array $record): void
+    {
+        $this->saveRow(2, $record);
+    }
+
+    private function saveRow(int $id, array $record): void
+    {
         $state = json_encode($record, JSON_THROW_ON_ERROR);
         if (strlen($state) > self::LIMIT) {
             throw new RuntimeException('STORAGE_INVALID');
         }
-        $this->query("INSERT INTO `{$this->table}` (id, state_json) VALUES (1, ?) ON DUPLICATE KEY UPDATE state_json = ?",
-            [$state, $state]);
+        $this->query("INSERT INTO `{$this->table}` (id, state_json) VALUES (?, ?) ON DUPLICATE KEY UPDATE state_json = ?",
+            [$id, $state, $state]);
     }
 }

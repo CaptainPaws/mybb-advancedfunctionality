@@ -4,24 +4,34 @@ if (!defined('IN_MYBB')) {
     exit;
 }
 
+require_once __DIR__.'/runtime_paths.php';
+
 final class AF_AGE_State
 {
-    public static function paths(): array
+    public static function paths(?array $placement = null): array
     {
         return [
             'mybb_root' => rtrim(MYBB_ROOT, '/\\'),
             'af_root' => rtrim(AF_BASE, '/\\'),
             'age_root' => AF_BASE.'addons/advancedgameengine',
-            'runtime_root' => AF_BASE.'engine',
+            'runtime_root' => $placement['effective']['path'] ?? AF_AGE_RuntimePaths::embedded(),
         ];
     }
 
-    public static function pathInfo(array $paths): array
+    public static function pathInfo(array $paths, ?array $placement = null): array
     {
         $root = function_exists('realpath') ? @realpath($paths['mybb_root']) : false;
         $expected = $root === false ? null : rtrim(str_replace('\\', '/', $root), '/').'/inc/plugins/advancedfunctionality';
         $checks = [];
         foreach ($paths as $key => $path) {
+            if ($key === 'runtime_root' && ($placement['effective']['profile'] ?? null) === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
+                $candidate = $placement['effective'];
+                $checks[$key] = [
+                    'kind' => $candidate['presence'] === 'MISSING' ? 'MISSING' : 'UNKNOWN',
+                    'uid' => null, 'gid' => null,
+                ];
+                continue;
+            }
             $parent = match ($key) {
                 'af_root' => 'mybb_root',
                 'age_root', 'runtime_root' => 'af_root',
@@ -38,7 +48,7 @@ final class AF_AGE_State
             $wanted = match ($key) {
                 'af_root' => $expected,
                 'age_root' => $expected === null ? null : $expected.'/addons/advancedgameengine',
-                'runtime_root' => $expected === null ? null : $expected.'/engine',
+                'runtime_root' => $expected === null ? null : AF_AGE_RuntimePaths::embedded(),
                 default => null,
             };
             $unsafe = $link || ($metadata !== false && !$directory)

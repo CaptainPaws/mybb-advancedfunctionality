@@ -35,7 +35,7 @@ final class AF_Admin_Advancedgameengine
         $tab = $mybb->get_input('do');
         $tab = $tab === '' ? 'overview' : $tab;
         if (!in_array($tab, ['overview', 'diagnostics', 'installation', 'security'], true)
-            || ($mybb->request_method !== 'get' && !($tab === 'security' && $mybb->request_method === 'post'))) {
+            || ($mybb->request_method !== 'get' && !(in_array($tab, ['security', 'diagnostics'], true) && $mybb->request_method === 'post'))) {
             AF_AGE_View::notice($labels['invalid_request']);
             return;
         }
@@ -59,14 +59,24 @@ final class AF_Admin_Advancedgameengine
             return;
         }
 
-        $paths = AF_AGE_State::paths();
-        $checks = AF_AGE_State::pathInfo($paths);
-        $state = AF_AGE_State::snapshot($checks);
+        $placement = null;
         if (in_array($tab, ['diagnostics', 'installation'], true)) {
             require_once __DIR__.'/modules/security_guard.php';
-            $state['guard'] = AF_AGE_SecurityGuard::status($state['instance_id'])['status'];
+            $instance = AF_AGE_Configuration::instanceId();
+            if ($tab === 'diagnostics') {
+                require_once __DIR__.'/modules/placement_admin.php';
+                AF_AGE_PlacementAdmin::handle($instance, $labels);
+            }
+            $placement = AF_AGE_RuntimePaths::discover($instance);
+        }
+        $paths = AF_AGE_State::paths($placement);
+        $checks = AF_AGE_State::pathInfo($paths, $placement);
+        $state = AF_AGE_State::snapshot($checks);
+        if (in_array($tab, ['diagnostics', 'installation'], true)) {
+            $state['guard'] = AF_AGE_SecurityGuard::placementStatus($state['instance_id'], $placement)['status'];
         }
         if ($tab === 'diagnostics') {
+            AF_AGE_PlacementAdmin::render(self::BASE_URL.'&do=diagnostics', $placement, $state['instance_id'], $labels);
             require_once __DIR__.'/modules/diagnostics.php';
             AF_AGE_View::diagnostics(AF_AGE_Diagnostics::collect($paths, $checks, $state), $labels);
         } elseif ($tab === 'installation') {

@@ -6,13 +6,12 @@ if (!defined('IN_MYBB')) {
 
 require_once __DIR__.'/configuration.php';
 require_once __DIR__.'/state.php';
-require_once __DIR__.'/guard_storage.php';
+require_once __DIR__.'/runtime_placement.php';
 require_once __DIR__.'/guard_markers.php';
 require_once __DIR__.'/guard_probes.php';
 
 final class AF_AGE_SecurityGuard
 {
-    public const RUNTIME_URL = '/inc/plugins/advancedfunctionality/engine';
     public const ROLES = ['alias', 'default', 'backend', 'cdn', 'origin', 'proxy'];
     private const VERSION = 1;
     private const TTL = 86400;
@@ -103,12 +102,12 @@ final class AF_AGE_SecurityGuard
             $seen[$identity] = true;
             $layers[$layer] = true;
             $roles[$role] = true;
-            if ($role === 'primary' && $protected === $control.self::RUNTIME_URL
+            if ($role === 'primary' && $protected === $control.AF_AGE_RuntimePaths::EMBEDDED_URL
                 && preg_replace('~\Ahttps?://~', '', $control) === preg_replace('~\Ahttps?://~', '', $primary)) {
                 $principal[parse_url($control, PHP_URL_SCHEME)] = true;
             }
             if ($method === 'auto') {
-                if ($automatic || $role !== 'primary' || $control !== $primary || $protected !== $primary.self::RUNTIME_URL
+                if ($automatic || $role !== 'primary' || $control !== $primary || $protected !== $primary.AF_AGE_RuntimePaths::EMBEDDED_URL
                     || !str_starts_with($primary, 'https://')) {
                     throw new RuntimeException('PROBE_DESTINATION');
                 }
@@ -145,7 +144,10 @@ final class AF_AGE_SecurityGuard
 
     private static function fingerprint(string $instance, string $primary, array $context, array $evidence): string
     {
-        return hash('sha256', serialize([self::VERSION, $instance, $primary, $context, $evidence]));
+        $placement = AF_AGE_RuntimePaths::discover($instance);
+        return hash('sha256', serialize([self::VERSION, AF_AGE_RuntimePaths::VERSION, $instance,
+            $placement['context'], $placement['candidates'][AF_AGE_RuntimePaths::EMBEDDED_RUNTIME]['fingerprint'] ?? null,
+            AF_AGE_RuntimePaths::EMBEDDED_RUNTIME, AF_AGE_RuntimePaths::embedded(), $primary, $context, $evidence]));
     }
 
     public static function status(?string $instance): array
@@ -185,12 +187,41 @@ final class AF_AGE_SecurityGuard
         }
     }
 
+    public static function placementStatus(?string $instance, array $placement): array
+    {
+        $candidate = $placement['effective'];
+        if ($instance === null || empty($candidate['available'])) {
+            return ['status' => 'BLOCKED', 'reason' => 'PLACEMENT_SCOPE', 'record' => null];
+        }
+        try {
+            $record = AF_AGE_RuntimePlacement::record(new AF_AGE_GuardStorage(), $instance);
+            if (($record['journal'] ?? null) !== null) {
+                return ['status' => 'BLOCKED', 'reason' => 'PLACEMENT_CLEANUP_REQUIRED', 'record' => null];
+            }
+            $result = $record['results'][$candidate['profile']] ?? null;
+            if ($result !== null && ($result['fingerprint'] ?? null) !== $candidate['fingerprint']) {
+                return ['status' => 'STALE', 'reason' => 'PLACEMENT_CHANGED', 'record' => null];
+            }
+            if ($result !== null && ($result['status'] ?? null) !== 'PASS') {
+                return ['status' => 'BLOCKED', 'reason' => 'PLACEMENT_WRITE_FAILED', 'record' => null];
+            }
+        } catch (Throwable) {
+            return ['status' => 'BLOCKED', 'reason' => 'PLACEMENT_STATE_INVALID', 'record' => null];
+        }
+        if ($candidate['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
+            return ['status' => 'NOT_VERIFIED', 'reason' => 'PLACEMENT_PRIVATE_PENDING', 'record' => null];
+        }
+        return self::status($instance);
+    }
+
     // Future consumers must also enforce their own ABI, release, identity and transport requirements.
     public static function admission(): array
     {
         try {
             $active = AF_AGE_State::afActive() && af_is_addon_enabled('advancedgameengine');
-            $state = $active ? self::status(AF_AGE_Configuration::instanceId()) : ['status' => 'BLOCKED', 'reason' => 'ADDON_INACTIVE'];
+            $instance = $active ? AF_AGE_Configuration::instanceId() : null;
+            $state = $active ? self::placementStatus($instance, AF_AGE_RuntimePaths::discover($instance))
+                : ['status' => 'BLOCKED', 'reason' => 'ADDON_INACTIVE'];
         } catch (Throwable) {
             $state = ['status' => 'BLOCKED', 'reason' => 'STORAGE_OR_CONTEXT'];
         }
@@ -224,6 +255,10 @@ final class AF_AGE_SecurityGuard
                 if (!empty($record['objects']) || ($record['cleanup'] ?? '') === 'PENDING') {
                     throw new RuntimeException('CLEANUP_REQUIRED');
                 }
+                $placement = AF_AGE_RuntimePlacement::record($storage, $instance);
+                if (($placement['journal'] ?? null) !== null) {
+                    throw new RuntimeException('PLACEMENT_CLEANUP_REQUIRED');
+                }
                 $primary = self::primary();
                 $context = AF_AGE_GuardMarkers::context();
                 $evidence = self::evidence($input, $primary);
@@ -231,7 +266,10 @@ final class AF_AGE_SecurityGuard
                     'version' => self::VERSION, 'instance' => $instance, 'actor' => $actor, 'primary' => $primary,
                     'id' => bin2hex(random_bytes(16)), 'revision' => bin2hex(random_bytes(16)),
                     'status' => 'INCOMPLETE', 'reason' => 'CHECK_PENDING', 'started' => time(), 'expires' => 0,
-                    'cleanup' => 'PENDING', 'context' => $context, 'evidence' => $evidence, 'objects' => [], 'results' => [],
+                    'cleanup' => 'PENDING', 'context' => $context,
+                    'placement' => ['version' => AF_AGE_RuntimePaths::VERSION,
+                        'profile' => AF_AGE_RuntimePaths::EMBEDDED_RUNTIME, 'path' => AF_AGE_RuntimePaths::embedded()],
+                    'evidence' => $evidence, 'objects' => [], 'results' => [],
                 ];
                 if ($revision === 'new') {
                     $storage->initialize();

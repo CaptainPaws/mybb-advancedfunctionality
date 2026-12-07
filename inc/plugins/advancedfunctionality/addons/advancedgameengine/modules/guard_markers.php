@@ -64,9 +64,9 @@ final class AF_AGE_GuardMarkers
                 break;
             }
         }
-        $runtime = $af.'/engine';
+        $runtime = AF_AGE_RuntimePaths::embedded();
         $runtimeStat = self::stat($runtime);
-        if ($runtimeStat === false && !self::absent($af, 'engine')) {
+        if ($runtimeStat === false && !self::absent($af, basename($runtime))) {
             throw new RuntimeException('UNSAFE_PATH');
         }
         return ['root' => $root, 'runtime' => $runtime, 'uid' => $uid, 'gid' => $gid, 'anchors' => $anchors,
