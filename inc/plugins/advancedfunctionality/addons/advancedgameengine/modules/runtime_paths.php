@@ -195,7 +195,9 @@ final class AF_AGE_RuntimePaths
                 $root = rtrim(MYBB_ROOT, '/');
                 $af = rtrim(AF_BASE, '/');
                 $restriction = (string)ini_get('open_basedir');
-                $hint = $_SERVER['DOCUMENT_ROOT'] ?? null;
+                $hint = PHP_SAPI === 'cli'
+                    ? (class_exists(AF_AGE_Cron::class, false) ? AF_AGE_Cron::documentRoot() : null)
+                    : ($_SERVER['DOCUMENT_ROOT'] ?? null);
                 $document = is_string($hint) && self::absolute($hint) && self::allowed($hint, $restriction)
                     ? (@realpath($hint) ?: null) : null;
                 $account = @posix_getpwuid($uid);

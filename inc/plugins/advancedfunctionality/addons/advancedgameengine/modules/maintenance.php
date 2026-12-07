@@ -7,6 +7,7 @@ if (!defined('IN_MYBB')) {
 require_once __DIR__.'/security_guard.php';
 require_once __DIR__.'/guard_workflow.php';
 require_once __DIR__.'/maintenance_task.php';
+require_once __DIR__.'/cron.php';
 
 final class AF_AGE_MaintenanceActor
 {
@@ -17,6 +18,7 @@ final class AF_AGE_MaintenanceActor
     public static function fromTask(array $task, string $instance): ?self
     {
         if (!defined('IN_TASK') || !IN_TASK || !function_exists('posix_geteuid') || posix_geteuid() <= 0
+            || (PHP_SAPI === 'cli' && !AF_AGE_Cron::authorized((int)($task['tid'] ?? 0)))
             || ($task['file'] ?? null) !== AF_AGE_MaintenanceTask::FILE
             || (int)($GLOBALS['task']['tid'] ?? 0) !== (int)($task['tid'] ?? 0)
             || !AF_AGE_State::afActive() || !af_is_addon_enabled('advancedgameengine')
@@ -62,6 +64,7 @@ final class AF_AGE_Maintenance
                 $now = time();
                 $entry = $prior + ['version' => 1, 'instance' => $instance, 'source' => 'mybb_task',
                     'last_success' => null, 'retry_at' => 0, 'attempts' => 0];
+                $entry['source'] = PHP_SAPI === 'cli' ? 'cli' : 'mybb_task';
                 $entry['last_run'] = $now;
                 $entry['tid'] = (int)$task['tid'];
                 $entry['next_run'] = (int)(AF_AGE_MaintenanceTask::task()['nextrun'] ?? 0);
@@ -96,7 +99,13 @@ final class AF_AGE_Maintenance
                     $entry['retry_at'] = 0;
                 }
                 $entry['notice'] = self::notice($entry);
+                if ($entry['source'] === 'cli') {
+                    $entry['cli'] = AF_AGE_Cron::observation($prior['cli'] ?? [], $entry['tid'], $now);
+                }
                 $storage->saveMaintenance($entry);
+                if ($entry['source'] === 'cli') {
+                    AF_AGE_Cron::completed();
+                }
                 if ($entry['notice'] !== null && ($prior['notice'] ?? null) !== $entry['notice']
                     && (int)($task['logging'] ?? 0) === 1 && function_exists('add_task_log')) {
                     add_task_log($task, 'AGE_SECURITY_MAINTENANCE: '.$entry['notice']);
@@ -171,12 +180,16 @@ final class AF_AGE_Maintenance
                 return ['status' => $task !== null && (int)$task['enabled'] !== 1 ? 'PAUSED' : 'UNREGISTERED'];
             }
             $record = (new AF_AGE_GuardStorage())->readMaintenance();
-            $record = ($record['instance'] ?? null) === $instance && ($record['tid'] ?? null) === (int)$task['tid'] ? $record : null;
+            $record = ($record['instance'] ?? null) === $instance ? $record : null;
+            $tid = (int)$task['tid'];
+            $cron = $record['cron'] ?? [];
+            $cli = ($record['cli']['tid'] ?? null) === $tid ? $record['cli'] : [];
+            $record = ($record['tid'] ?? null) === $tid ? $record : null;
             $last = (int)($record['last_run'] ?? 0);
             $next = (int)$task['nextrun'];
             $late = $last > 0 ? time() - $last > self::OVERDUE : $next > 0 && time() - $next > self::OVERDUE;
             $status = $late ? 'OVERDUE' : ($last === 0 ? 'PENDING' : 'ACTIVE');
-            return compact('status', 'record', 'next');
+            return compact('status', 'record', 'next', 'cron', 'cli', 'tid');
         } catch (Throwable) {
             return ['status' => 'UNAVAILABLE'];
         }
