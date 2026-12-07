@@ -272,6 +272,114 @@ final class AF_AGE_SecurityGuard
         }
     }
 
+    public static function revalidateHttp(string $instance, AF_AGE_MaintenanceActor $actor): string
+    {
+        if (!$actor->permits($instance)) {
+            throw new RuntimeException('OWNER_UNVERIFIED');
+        }
+        $storage = new AF_AGE_GuardStorage();
+        $outcome = $storage->locked(static function (?array $record) use ($storage, $instance, $actor): array {
+            $placement = AF_AGE_RuntimePlacement::record($storage, $instance) ?? [];
+            $binding = $placement['prepared'] ?? [];
+            $effective = AF_AGE_RuntimePaths::discover($instance, $binding)['effective'];
+            if (!$actor->permits($instance) || empty($effective['prepared'])
+                || $effective['profile'] !== AF_AGE_RuntimePaths::EMBEDDED_RUNTIME
+                || !empty($placement['journal']) || !empty($placement['protection_journal'])
+                || ($record['status'] ?? null) !== 'VERIFIED' || !self::evidenceReusable($record, $instance)) {
+                return ['result' => 'EXTERNAL'];
+            }
+            $automatic = null;
+            $manual = false;
+            foreach ($record['evidence']['routes'] as $index => $route) {
+                if ($route['method'] !== 'auto') {
+                    $manual = true;
+                    continue;
+                }
+                if ($automatic !== null) {
+                    return ['result' => 'MANUAL_ROUTES'];
+                }
+                $automatic = $index;
+            }
+            if ($automatic === null) {
+                return ['result' => 'MANUAL_ROUTES'];
+            }
+            $now = time();
+            $until = $record['results'][$automatic]['until'] ?? $record['expires'];
+            if ($until > $now + AF_AGE_Maintenance::LEAD) {
+                return ['result' => $manual && $record['expires'] <= $now + AF_AGE_Maintenance::LEAD
+                    ? 'MANUAL_ROUTES' : 'CURRENT'];
+            }
+            if (($record['evidence_until'] ?? 0) <= $now) {
+                return ['result' => 'EXTERNAL'];
+            }
+            return ['result' => self::runHttpMaintenance($record, $automatic, $manual, $storage)];
+        });
+        return $outcome['result'];
+    }
+
+    private static function runHttpMaintenance(array $prior, int $index, bool $manual, AF_AGE_GuardStorage $storage): string
+    {
+        // Keep the original observations in memory. An interrupted write leaves
+        // the persisted marker journal closed until a user reconciles it.
+        $session = $prior;
+        $session['id'] = bin2hex(random_bytes(16));
+        $session['revision'] = bin2hex(random_bytes(16));
+        $session['started'] = time();
+        $session['status'] = 'INCOMPLETE';
+        $session['reason'] = 'MAINTENANCE_HTTP';
+        $session['cleanup'] = 'PENDING';
+        $session['source'] = 'mybb_task';
+        $session['expires'] = 0;
+        $session['results'] = [];
+        $storage->save($session);
+
+        $checks = [];
+        try {
+            AF_AGE_GuardMarkers::create($session, $storage);
+            AF_AGE_GuardMarkers::assertIntact($session);
+            $checks = AF_AGE_GuardProbes::run($session['evidence']['routes'][$index], $session['primary'], $session['id']);
+        } catch (Throwable) {
+            $checks = [];
+        }
+        $exposed = false;
+        foreach ($checks as $check) {
+            if (is_array($check) && in_array($check['status'], ['MARKER_EXPOSED', 'LISTING_EXPOSED', 'CONTENT_EXPOSED'], true)) {
+                $exposed = true;
+                break;
+            }
+        }
+        if ($exposed) {
+            $session['results'][$index] = ['source' => 'mybb_task', 'checks' => $checks];
+        }
+        $session['reason'] = $exposed ? 'HTTP_EXPOSURE' : 'MAINTENANCE_HTTP';
+        self::close($session, $storage);
+        if ($exposed || $session['cleanup'] !== 'COMPLETE') {
+            return $exposed ? 'EXPOSURE' : 'RECOVERY';
+        }
+        if (!self::evidenceReusable($prior, $prior['instance'])) {
+            return 'EXTERNAL';
+        }
+
+        $prior['revision'] = $session['revision'];
+        if (!AF_AGE_GuardProbes::confirms($checks)) {
+            // Restore only the same evidence with its original deadlines.
+            $storage->save($prior);
+            return 'TEMPORARY';
+        }
+
+        $now = time();
+        $prior['results'][$index] = ['source' => 'mybb_task', 'checks' => $checks,
+            'until' => min($now + self::TTL, $prior['evidence_until'])];
+        $expires = $prior['evidence_until'];
+        foreach ($prior['evidence']['routes'] as $routeIndex => $unused) {
+            $expires = min($expires, $prior['results'][$routeIndex]['until'] ?? $prior['expires']);
+        }
+        $prior['expires'] = $expires;
+        $prior['maintenance_checked'] = $now;
+        $storage->save($prior);
+        return $manual ? 'HTTP_PARTIAL' : 'HTTP_RENEWED';
+    }
+
     public static function change(string $action, string $revision, ?string $instance, int $actor, array $input): array
     {
         if ($instance === null || $actor <= 0) {
@@ -338,13 +446,13 @@ final class AF_AGE_SecurityGuard
                 $record['reason'] = match ($action) {
                     'invalidate' => 'INVALIDATED',
                     'exposure' => 'HTTP_EXPOSURE',
-                    default => in_array($record['reason'], ['HTTP_EXPOSURE', 'INVALIDATED'], true)
+                    default => in_array($record['reason'], ['HTTP_EXPOSURE', 'INVALIDATED', 'MAINTENANCE_HTTP'], true)
                         ? $record['reason'] : 'CHECK_CANCELLED',
                 };
                 self::close($record, $storage);
                 return $record;
             }
-            if ($record['status'] !== 'INCOMPLETE' || $record['actor'] !== $actor
+            if (($record['source'] ?? null) === 'mybb_task' || $record['status'] !== 'INCOMPLETE' || $record['actor'] !== $actor
                 || $record['started'] + self::SESSION <= time() || $record['primary'] !== self::primary()) {
                 throw new RuntimeException('STATE_CHANGED');
             }
@@ -393,6 +501,10 @@ final class AF_AGE_SecurityGuard
                 $record['reason'] = 'HTTP_VERIFIED';
                 $record['verified'] = time();
                 $record['expires'] = min($record['verified'] + self::TTL, $record['evidence_until'] ?? 0);
+                foreach ($record['results'] as &$result) {
+                    $result['until'] = $record['expires'];
+                }
+                unset($result);
                 $record['fingerprint'] = self::fingerprint($instance, $record['primary'], $context, $record['evidence']);
                 $storage->save($record);
             }

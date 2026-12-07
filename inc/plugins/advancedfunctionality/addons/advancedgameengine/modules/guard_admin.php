@@ -6,6 +6,7 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
 
 require_once __DIR__.'/protection_admin.php';
 require_once __DIR__.'/workflow_admin.php';
+require_once __DIR__.'/maintenance_view.php';
 
 final class AF_AGE_GuardAdmin
 {
@@ -18,7 +19,9 @@ final class AF_AGE_GuardAdmin
         $error = null;
         $actor = (int)($mybb->user['uid'] ?? 0);
         $run = ['left' => 0, 'previous' => null];
-        if ($mybb->request_method === 'post' && isset($_POST['workflow_action'])) {
+        if ($mybb->request_method === 'post' && isset($_POST['maintenance_register'])) {
+            AF_AGE_MaintenanceView::register($labels);
+        } elseif ($mybb->request_method === 'post' && isset($_POST['workflow_action'])) {
             $run = AF_AGE_WorkflowAdmin::handle($instance, $actor, $labels);
         } elseif ($mybb->request_method === 'post' && isset($_POST['protection_action'])) {
             AF_AGE_ProtectionAdmin::handle($instance, $labels);
@@ -51,14 +54,15 @@ final class AF_AGE_GuardAdmin
         }
         $state = AF_AGE_GuardWorkflow::inspect($instance, $actor);
         AF_AGE_WorkflowAdmin::render($url, $state, $labels, $run);
+        AF_AGE_MaintenanceView::render($instance, $labels, $url);
         AF_AGE_ProtectionAdmin::render($url, $state, $labels);
-        $profile = $state['candidate']['profile'] ?? null;
-        if ($profile !== AF_AGE_RuntimePaths::EMBEDDED_RUNTIME) {
-            return;
-        }
+        $embedded = ($state['candidate']['profile'] ?? null) === AF_AGE_RuntimePaths::EMBEDDED_RUNTIME;
         echo '<details id="afe-guard-advanced"'.($state['step'] === 'routes' ? ' open' : '').'><summary>'
             .self::text($labels, 'workflow_advanced').'</summary>';
-        self::embedded($url, $state['guard'], $state['admission'], $instance, $labels, $state['step']);
+        AF_AGE_ProtectionAdmin::technical($url, $state, $labels);
+        if ($embedded) {
+            self::embedded($url, $state['guard'], $state['admission'], $instance, $labels, $state['step']);
+        }
         echo '</details>';
     }
 

@@ -67,10 +67,13 @@ final class AF_AGE_RuntimePlacement
         });
     }
 
-    public static function probe(string $instance, string $profile, string $fingerprint, string $action): void
+    public static function probe(string $instance, string $profile, string $fingerprint, string $action, ?AF_AGE_MaintenanceActor $system = null): void
     {
+        if ($system !== null && $action !== 'probe') {
+            throw new RuntimeException('OWNER_UNVERIFIED');
+        }
         $storage = new AF_AGE_GuardStorage();
-        $storage->locked(static function (?array $guard) use ($instance, $profile, $fingerprint, $action, $storage): array {
+        $storage->locked(static function (?array $guard) use ($instance, $profile, $fingerprint, $action, $storage, $system): array {
             if (($guard['cleanup'] ?? null) === 'PENDING' || !empty($guard['objects'])) {
                 throw new RuntimeException('PLACEMENT_GUARD_BUSY');
             }
@@ -93,16 +96,28 @@ final class AF_AGE_RuntimePlacement
                 throw new RuntimeException('PLACEMENT_CLEANUP_REQUIRED');
             }
             $candidate = $placement['candidates'][$profile] ?? [];
+            if ($system !== null && (!$system->permits($instance)
+                || $profile !== AF_AGE_RuntimePaths::PRIVATE_RUNTIME
+                || ($placement['effective']['profile'] ?? null) !== $profile
+                || !AF_AGE_RuntimeProtection::privateEvidenceCurrent($record, $candidate)
+                || !empty($record['private_exposure']))) {
+                throw new RuntimeException('OWNER_UNVERIFIED');
+            }
+            $previous = $system !== null ? ($record['results'][$profile] ?? []) : [];
+
             if (empty($candidate['available']) || !hash_equals($candidate['fingerprint'], $fingerprint)
                 || ($placement['effective']['exists'] ?? false) && $placement['effective']['profile'] !== $profile
                 || $placement['effective'] === null) {
                 throw new RuntimeException('PLACEMENT_CHANGED');
             }
-            $storage->initialize();
+            if ($system === null) {
+                $storage->initialize();
+            }
             $token = bin2hex(random_bytes(16));
             $directory = $candidate['parent'];
             $record['journal'] = ['profile' => $profile, 'fingerprint' => $fingerprint,
-                'directory' => $directory, 'token' => $token, 'object' => null];
+                'directory' => $directory, 'token' => $token, 'object' => null,
+                'source' => $system !== null ? 'mybb_task' : 'acp'];
             $record['recommendation'] = $placement['recommended']['path'] ?? null;
             unset($record['results'][$profile]);
             $storage->savePlacement($record);
@@ -110,7 +125,7 @@ final class AF_AGE_RuntimePlacement
             try {
                 $verified = self::write($record, $storage, $candidate, $instance);
             } finally {
-                if (!self::cleanup($record, AF_AGE_RuntimePaths::discover($instance, $binding), $storage, $verified)) {
+                if (!self::cleanup($record, AF_AGE_RuntimePaths::discover($instance, $binding), $storage, $verified, $previous)) {
                     throw new RuntimeException('PLACEMENT_CLEANUP_REQUIRED');
                 }
             }
@@ -153,7 +168,7 @@ final class AF_AGE_RuntimePlacement
         return $journal['directory'].'/.afe-placement-'.$journal['token'];
     }
 
-    private static function cleanup(array &$record, array $placement, AF_AGE_GuardStorage $storage, bool $verified): bool
+    private static function cleanup(array &$record, array $placement, AF_AGE_GuardStorage $storage, bool $verified, array $previous = []): bool
     {
         $journal = $record['journal'];
         $profile = $journal['profile'];
@@ -176,7 +191,11 @@ final class AF_AGE_RuntimePlacement
             'profile' => $profile, 'candidate_path' => $current['path'], 'canonical' => $current['canonical'],
             'owner' => $current['owner'], 'fingerprint' => $current['fingerprint'],
             'status' => $verified ? 'PASS' : 'BLOCKED', 'checked' => time(),
+            'source' => $journal['source'] ?? 'acp',
         ];
+        if (!$verified && AF_AGE_RuntimeProtection::probeValid($previous, $current)) {
+            $record['results'][$profile] = $previous;
+        }
         $record['journal'] = null;
         $storage->savePlacement($record);
         return true;

@@ -49,6 +49,7 @@ final class AF_AGE_ProtectionAdmin
         $change = AF_AGE_Acl::allows('engine.configure') && empty($record['journal'])
             && empty($record['protection_journal']) && ($state['guard']['record']['cleanup'] ?? null) !== 'PENDING';
         if ($private && $change && $state['step'] === 'private_evidence') {
+            echo '<details><summary>'.self::label($labels, 'maintenance_private_form').'</summary>';
             self::form($url, 'private_evidence', $record, $current, $labels);
             echo '<p>'.self::label($labels, 'workflow_evidence_help').'</p>';
             self::evidence($labels);
@@ -56,14 +57,25 @@ final class AF_AGE_ProtectionAdmin
                 echo '<p><label><input type="checkbox" value="absent" required name="protection_scope_'.$scope.'"> '
                     .self::label($labels, 'protection_scope_'.$scope).'</label></p>';
             }
-            echo '<details><summary>'.self::label($labels, 'workflow_advanced').'</summary><p><label>'
+            echo '<details><summary>'.self::label($labels, 'maintenance_isolation_details').'</summary><p><label>'
                 .self::label($labels, 'protection_worker').' <input name="protection_worker" maxlength="10"></label></p>'
                 .'<p><label><input type="checkbox" value="confirmed" name="protection_separation"> '
                 .self::label($labels, 'protection_separation').'</label></p></details>';
             self::end('private_evidence', $labels);
+            echo '</details>';
         }
+    }
 
-        echo '<details><summary>'.self::label($labels, 'workflow_advanced').'</summary>';
+    public static function technical(string $url, array $state, array $labels): void
+    {
+        $record = $state['record'] ?? [];
+        $current = $state['candidate'];
+        if (empty($current['prepared'])) {
+            return;
+        }
+        $private = $current['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME;
+        $change = AF_AGE_Acl::allows('engine.configure') && empty($record['journal'])
+            && empty($record['protection_journal']) && ($state['guard']['record']['cleanup'] ?? null) !== 'PENDING';
         $proof = $record['protection'] ?? [];
         $last = $record['results'][$current['profile']] ?? [];
         foreach ([
@@ -113,7 +125,6 @@ final class AF_AGE_ProtectionAdmin
                 self::end($action, $labels);
             }
         }
-        echo '</details>';
     }
 
     private static function evidence(array $labels): void

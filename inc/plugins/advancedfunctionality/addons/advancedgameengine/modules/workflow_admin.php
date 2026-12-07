@@ -53,18 +53,26 @@ final class AF_AGE_WorkflowAdmin
         $prepared = !empty($candidate['prepared']);
         $write = !empty($candidate['profile'])
             && AF_AGE_RuntimeProtection::probeValid($record['results'][$candidate['profile']] ?? [], $candidate);
-        echo '<ol>';
+        $progress = new Table;
+        $progress->construct_header(self::label($labels, 'maintenance_stages'));
+        $progress->construct_header(self::label($labels, 'maintenance_state'));
+        $currentMarked = false;
         foreach ([
             'environment' => !in_array($step, ['hosting', 'incompatible'], true),
             'location' => !empty($candidate['available']),
-            'write' => $write || $prepared,
             'directory' => $prepared,
+            'write' => $write,
             'protection' => $step === 'verified',
         ] as $stage => $done) {
-            echo '<li>'.self::label($labels, 'workflow_stage_'.$stage).' · '
-                .self::label($labels, $done ? 'workflow_done' : 'workflow_waiting').'</li>';
+            $current = !$done && !$currentMarked;
+            $currentMarked = $currentMarked || $current;
+            $progress->construct_cell($current
+                ? '<strong aria-current="step">'.self::label($labels, 'workflow_stage_'.$stage).'</strong>'
+                : self::label($labels, 'workflow_stage_'.$stage));
+            $progress->construct_cell(self::label($labels, $done ? 'workflow_done' : ($current ? 'maintenance_current_step' : 'workflow_waiting')));
+            $progress->construct_row();
         }
-        echo '</ol>';
+        $progress->output(self::label($labels, 'maintenance_stages'));
         if (AF_AGE_Acl::allows('engine.configure') && in_array($step, self::ACTIONS, true)) {
             $autocontinue = $run['left'] > 0 && $run['previous'] !== $step && in_array($step, self::CHAIN, true);
             self::form($url, $state, $labels, 'advance', $autocontinue ? $run['left'] : 3);
