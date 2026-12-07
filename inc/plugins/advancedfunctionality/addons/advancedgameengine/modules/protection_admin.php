@@ -33,104 +33,87 @@ final class AF_AGE_ProtectionAdmin
         }
     }
 
-    public static function render(string $url, ?string $instance, array $placement, array $admission, array $labels): void
+    public static function render(string $url, array $state, array $labels): void
     {
-        if ($instance === null) {
-            return;
-        }
-        $record = null;
-        try {
-            $record = AF_AGE_RuntimePlacement::record(new AF_AGE_GuardStorage(), $instance);
-        } catch (Throwable) {
-            AF_AGE_View::notice($labels['PLACEMENT_STATE_INVALID']);
-            return;
-        }
-        $current = $placement['effective'];
-        echo '<h2>'.self::label($labels, 'protection_heading').'</h2>';
-        if ($placement['status'] === 'INCOMPATIBLE') {
-            echo '<p>'.self::label($labels, 'placement_incompatible_note').'</p>';
-        } elseif ($admission['status'] === 'VERIFIED') {
-            echo '<p><strong>'.self::label($labels, 'protection_verified_note').'</strong></p>';
-        } else {
-            echo '<p>'.self::label($labels, empty($current['available']) ? 'placement_manual_note' : 'protection_pending_note').'</p>';
-        }
-        echo '<p>'.self::label($labels, 'protection_runtime_absent').'</p>';
-        if (!empty($current['prepared'])) {
-            echo '<p>'.self::label($labels, 'protection_directory_prepared').'</p>';
-        }
-        if (isset($record['apache_rule'])) {
-            echo '<p>'.self::label($labels, 'protection_rule_pending').'</p>';
-        }
-        if (isset($record['protection']['isolation'])) {
-            echo '<p>'.self::label($labels, 'protection_isolation_'.$record['protection']['isolation']).'</p>';
-        }
-        if (is_string($current['path'] ?? null)) {
-            $reason = $labels[$admission['reason']] ?? $labels['guard_'.$admission['reason']] ?? $labels['protection_pending_note'];
-            echo '<p><strong>'.self::label($labels, $current['profile']).'</strong> · <code>'
-                .htmlspecialchars_uni($current['path']).'</code> · '.htmlspecialchars_uni($reason).'</p>';
-            if ($admission['status'] !== 'VERIFIED') {
-                echo '<details><summary>'.self::label($labels, 'protection_hoster_heading').'</summary><p>'
-                    .htmlspecialchars_uni(sprintf($labels[$current['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME
-                        ? 'protection_hoster_private' : 'protection_hoster_embedded'], $current['path'], $reason)).'</p></details>';
+        $record = $state['record'] ?? [];
+        $current = $state['candidate'];
+        if (empty($current['prepared'])) {
+            $pending = $record['protection_journal'] ?? [];
+            if (is_string($pending['path'] ?? null)) {
+                echo '<p><code>'.htmlspecialchars_uni($pending['path']).'</code></p>';
             }
-        }
-        if (!AF_AGE_Acl::allows('engine.configure')) {
-            return;
-        }
-        if (!empty($record['protection_journal'])) {
-            AF_AGE_View::notice($labels['PROTECTION_CLEANUP']);
-            echo '<p><code>'.htmlspecialchars_uni($record['protection_journal']['path']).'</code></p>';
-            self::form($url, 'recover', $record, [], $labels);
-            self::end('recover', $labels);
-            return;
-        }
-        if (!empty($record['journal'])) {
-            AF_AGE_View::notice($labels['PLACEMENT_CLEANUP_REQUIRED']);
             return;
         }
 
-        $diagnostics = 'index.php?module=advancedfunctionality&af_view=advancedgameengine&do=diagnostics';
-        if (empty($current['prepared'])) {
-            echo '<p><a href="'.htmlspecialchars_uni($diagnostics).'">'.self::label($labels, 'protection_write_link').'</a></p>';
-            foreach ($placement['candidates'] as $candidate) {
-                if (empty($candidate['available']) || $candidate['exists'] || $current === null
-                    || !AF_AGE_RuntimeProtection::probeValid($record['results'][$candidate['profile']] ?? [], $candidate)) {
-                    continue;
-                }
-                self::form($url, 'prepare', $record ?? [], $candidate, $labels);
-                echo '<p>'.self::label($labels, $candidate['profile']).'</p>';
-                self::end('prepare', $labels);
-            }
-            return;
-        }
-        if ($current['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
-            if (AF_AGE_RuntimeProtection::probeValid($record['results'][$current['profile']] ?? [], $current)) {
-                self::form($url, 'private_evidence', $record, $current, $labels);
-                self::evidence($labels);
-                foreach (AF_AGE_RuntimeProtection::SCOPES as $scope) {
-                    echo '<p><label><input type="checkbox" value="absent" required name="protection_scope_'.$scope.'"> '
-                        .self::label($labels, 'protection_scope_'.$scope).'</label></p>';
-                }
-                echo '<p><label>'.self::label($labels, 'protection_worker').' <input name="protection_worker" maxlength="10"></label></p>'
-                    .'<p><label><input type="checkbox" value="confirmed" name="protection_separation"> '
-                    .self::label($labels, 'protection_separation').'</label></p>';
-                self::end('private_evidence', $labels);
-            } else {
-                echo '<p><a href="'.htmlspecialchars_uni($diagnostics).'">'.self::label($labels, 'protection_write_link').'</a></p>';
-            }
-        } elseif ($admission['status'] !== 'VERIFIED' && empty($record['apache_rule'])) {
-            self::form($url, 'apache_rule', $record, $current, $labels);
+        $private = $current['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME;
+        $change = AF_AGE_Acl::allows('engine.configure') && empty($record['journal'])
+            && empty($record['protection_journal']) && ($state['guard']['record']['cleanup'] ?? null) !== 'PENDING';
+        if ($private && $change && $state['step'] === 'private_evidence') {
+            self::form($url, 'private_evidence', $record, $current, $labels);
+            echo '<p>'.self::label($labels, 'workflow_evidence_help').'</p>';
             self::evidence($labels);
-            echo '<p><label><input type="checkbox" name="protection_apache" value="confirmed" required> '
-                .self::label($labels, 'protection_apache_confirm').'</label></p>';
-            self::end('apache_rule', $labels);
+            foreach (AF_AGE_RuntimeProtection::SCOPES as $scope) {
+                echo '<p><label><input type="checkbox" value="absent" required name="protection_scope_'.$scope.'"> '
+                    .self::label($labels, 'protection_scope_'.$scope).'</label></p>';
+            }
+            echo '<details><summary>'.self::label($labels, 'workflow_advanced').'</summary><p><label>'
+                .self::label($labels, 'protection_worker').' <input name="protection_worker" maxlength="10"></label></p>'
+                .'<p><label><input type="checkbox" value="confirmed" name="protection_separation"> '
+                .self::label($labels, 'protection_separation').'</label></p></details>';
+            self::end('private_evidence', $labels);
         }
-        $actions = $current['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME
-            ? ['revoke', 'exposure', 'release'] : ['revoke', 'release'];
-        foreach ($actions as $action) {
-            self::form($url, $action, $record, $current, $labels);
-            self::end($action, $labels);
+
+        echo '<details><summary>'.self::label($labels, 'workflow_advanced').'</summary>';
+        $proof = $record['protection'] ?? [];
+        $last = $record['results'][$current['profile']] ?? [];
+        foreach ([
+            'instance_id' => $record['instance'] ?? null,
+            'placement_context_uid' => $current['owner']['uid'] ?? null,
+            'placement_context_gid' => $current['owner']['gid'] ?? null,
+            'workflow_mode_bits' => isset($record['prepared']['identity']['mode'])
+                ? decoct($record['prepared']['identity']['mode'] & 07777) : null,
+            'workflow_fingerprint' => $current['fingerprint'],
+            'guard_source' => $proof['source'] ?? null,
+            'guard_reference' => $proof['reference'] ?? null,
+            'guard_expires_at' => isset($proof['expires']) ? gmdate('Y-m-d H:i:s', $proof['expires']).' UTC' : null,
+            'placement_probe' => isset($last['checked']) ? gmdate('Y-m-d H:i:s', $last['checked']).' UTC' : null,
+        ] as $key => $value) {
+            if ($value !== null) {
+                echo '<p>'.self::label($labels, $key).' · <code>'.htmlspecialchars_uni((string)$value).'</code></p>';
+            }
         }
+        if ($proof) {
+            echo '<ul>';
+            foreach ($proof['scope'] ?? [] as $scope) {
+                echo '<li>'.self::label($labels, 'protection_scope_'.$scope).'</li>';
+            }
+            echo '</ul>';
+            echo '<p>'.self::label($labels, 'protection_isolation_'.($proof['isolation'] ?? 'NOT_VERIFIED')).'</p>';
+        }
+
+        if ($change) {
+            if (!$private && $state['step'] === 'routes' && empty($record['apache_rule'])
+                && ($state['guard']['record']['evidence']['profile'] ?? null) !== 'nginx'
+                && in_array($state['guard']['record']['evidence']['profile'] ?? null, ['apache', 'combined'], true)) {
+                self::form($url, 'apache_rule', $record, $current, $labels);
+                self::evidence($labels);
+                echo '<p><label><input type="checkbox" name="protection_apache" value="confirmed" required> '
+                    .self::label($labels, 'protection_apache_confirm').'</label></p>';
+                self::end('apache_rule', $labels);
+            }
+            $actions = ['release'];
+            if ($private) {
+                $actions[] = 'exposure';
+            }
+            if ($proof || (!$private && ($state['guard']['record']['status'] ?? null) === 'VERIFIED')) {
+                $actions[] = 'revoke';
+            }
+            foreach ($actions as $action) {
+                self::form($url, $action, $record, $current, $labels);
+                self::end($action, $labels);
+            }
+        }
+        echo '</details>';
     }
 
     private static function evidence(array $labels): void

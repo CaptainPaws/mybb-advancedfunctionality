@@ -5,6 +5,7 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
 }
 
 require_once __DIR__.'/protection_admin.php';
+require_once __DIR__.'/workflow_admin.php';
 
 final class AF_AGE_GuardAdmin
 {
@@ -15,7 +16,11 @@ final class AF_AGE_GuardAdmin
         global $mybb;
 
         $error = null;
-        if ($mybb->request_method === 'post' && isset($_POST['protection_action'])) {
+        $actor = (int)($mybb->user['uid'] ?? 0);
+        $run = ['left' => 0, 'previous' => null];
+        if ($mybb->request_method === 'post' && isset($_POST['workflow_action'])) {
+            $run = AF_AGE_WorkflowAdmin::handle($instance, $actor, $labels);
+        } elseif ($mybb->request_method === 'post' && isset($_POST['protection_action'])) {
             AF_AGE_ProtectionAdmin::handle($instance, $labels);
         } elseif ($mybb->request_method === 'post') {
             $action = $_POST['guard_action'] ?? null;
@@ -41,10 +46,24 @@ final class AF_AGE_GuardAdmin
             }
         }
 
-        $current = AF_AGE_SecurityGuard::status($instance);
-        $placement = AF_AGE_RuntimePlacement::discover($instance);
-        $admission = AF_AGE_SecurityGuard::placementStatus($instance, $placement);
-        AF_AGE_ProtectionAdmin::render($url, $instance, $placement, $admission, $labels);
+        if ($error !== null) {
+            AF_AGE_View::notice($error);
+        }
+        $state = AF_AGE_GuardWorkflow::inspect($instance, $actor);
+        AF_AGE_WorkflowAdmin::render($url, $state, $labels, $run);
+        AF_AGE_ProtectionAdmin::render($url, $state, $labels);
+        $profile = $state['candidate']['profile'] ?? null;
+        if ($profile !== AF_AGE_RuntimePaths::EMBEDDED_RUNTIME) {
+            return;
+        }
+        echo '<details id="afe-guard-advanced"'.($state['step'] === 'routes' ? ' open' : '').'><summary>'
+            .self::text($labels, 'workflow_advanced').'</summary>';
+        self::embedded($url, $state['guard'], $state['admission'], $instance, $labels, $state['step']);
+        echo '</details>';
+    }
+
+    private static function embedded(string $url, array $current, array $admission, ?string $instance, array $labels, string $step): void
+    {
         $record = $current['record'];
         $primary = null;
         try {
@@ -54,9 +73,6 @@ final class AF_AGE_GuardAdmin
         }
 
         echo '<h2>'.self::text($labels, 'security').'</h2><p>'.self::text($labels, 'placement_guard_scope').'</p>';
-        if ($error !== null) {
-            AF_AGE_View::notice($error);
-        }
         $table = new Table;
         foreach ([
             ['status', self::statusLabel($labels, $current['status'])],
@@ -69,6 +85,7 @@ final class AF_AGE_GuardAdmin
                 .' · '.self::statusLabel($labels, $admission['reason'])],
             ['guard_verified_at', !empty($record['verified']) ? gmdate('Y-m-d H:i:s', $record['verified']).' UTC' : '—'],
             ['guard_expires_at', !empty($record['expires']) ? gmdate('Y-m-d H:i:s', $record['expires']).' UTC' : '—'],
+            ['workflow_external_until', !empty($record['evidence_until']) ? gmdate('Y-m-d H:i:s', $record['evidence_until']).' UTC' : '—'],
             ['guard_cleanup_state', self::statusLabel($labels, $record['cleanup'] ?? 'NOT_APPLICABLE')],
         ] as [$label, $value]) {
             $table->construct_cell(self::text($labels, $label));
@@ -97,17 +114,17 @@ final class AF_AGE_GuardAdmin
             self::form($url, $revision);
             echo '<p>'.self::text($labels, 'guard_observation_help').'</p>';
             self::textarea('observations', self::text($labels, 'guard_observations'), 2500);
-            self::buttons($labels, ['probe', 'finish', 'exposure', 'cleanup']);
+            self::buttons($labels, ['finish', 'exposure', 'cleanup']);
         } elseif (($record['cleanup'] ?? '') === 'PENDING') {
             self::form($url, $revision);
             self::buttons($labels, ['cleanup', 'exposure']);
         } else {
             if ($record !== null) {
                 self::form($url, $revision);
-                self::buttons($labels, ['invalidate', 'exposure']);
+                self::buttons($labels, $record['status'] === 'VERIFIED' ? ['invalidate', 'exposure'] : ['exposure']);
             }
-            if ($primary !== null && $instance !== null) {
-                self::configuration($url, $revision, $primary, $labels);
+            if ($primary !== null && $instance !== null && in_array($step, ['routes', 'hosting'], true)) {
+                self::configuration($url, $revision, $primary, $labels, $record['evidence']['routes'] ?? []);
             }
         }
     }
@@ -154,7 +171,7 @@ final class AF_AGE_GuardAdmin
             .' · '.self::escape($record['evidence']['reference']).'</p>';
     }
 
-    private static function configuration(string $url, string $revision, string $primary, array $labels): void
+    private static function configuration(string $url, string $revision, string $primary, array $labels, array $previous): void
     {
         echo '<h3>'.self::text($labels, 'guard_configuration').'</h3><p>'.self::text($labels, 'guard_route_help').'</p>';
         self::form($url, $revision);
@@ -168,9 +185,14 @@ final class AF_AGE_GuardAdmin
         }
         echo '<p><label>'.self::text($labels, 'guard_reference').' <input type="text" name="reference" maxlength="80" required></label></p>';
         $other = str_starts_with($primary, 'https://') ? 'http://'.substr($primary, 8) : 'https://'.substr($primary, 7);
-        self::textarea('routes', self::text($labels, 'guard_routes'), 4800,
-            "nginx|primary|".$primary.'|'.$primary.AF_AGE_RuntimePaths::EMBEDDED_URL."|manual\n"
-            ."nginx|primary|".$other.'|'.$other.AF_AGE_RuntimePaths::EMBEDDED_URL.'|manual');
+        $routes = "|primary|".$primary.'|'.$primary.AF_AGE_RuntimePaths::EMBEDDED_URL."|manual\n"
+            ."|primary|".$other.'|'.$other.AF_AGE_RuntimePaths::EMBEDDED_URL.'|manual';
+        if ($previous) {
+            $routes = implode("\n", array_map(static fn ($route) => implode('|', [
+                $route['layer'], $route['role'], $route['control'], $route['protected'], $route['method'],
+            ]), $previous));
+        }
+        self::textarea('routes', self::text($labels, 'guard_routes'), 4800, $routes);
         echo '<p><label><input type="checkbox" name="coverage" value="1" required> '.self::text($labels, 'guard_coverage').'</label></p>';
         self::buttons($labels, ['start']);
     }

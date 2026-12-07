@@ -40,6 +40,10 @@ final class AF_AGE_View
 
     public static function overview(string $version, array $state, array $checks, array $labels): void
     {
+        echo '<h2>'.self::label($labels, 'overview').'</h2>';
+        self::preparationSummary($state, $labels, 'workflow_overview_note');
+        echo '<p>'.self::label($labels, 'protection_future_modes').'</p><details><summary>'
+            .self::label($labels, 'workflow_advanced').'</summary>';
         $summary = [
             'age_version' => self::escape($version),
             'instance_id' => $state['instance_id'] === null ? self::label($labels, 'UNKNOWN') : '<code>'.self::escape($state['instance_id']).'</code>',
@@ -70,16 +74,47 @@ final class AF_AGE_View
         if ($checks['runtime_root']['kind'] === 'UNSAFE') {
             self::notice($labels['detail_path_unsafe'].' '.$labels['recommend_check_paths']);
         }
+        echo '</details>';
     }
 
     public static function installation(array $state, array $labels): void
     {
-        self::summary($labels, 'installation', [
-            'rust_status' => self::label($labels, $state['rust']),
-            'HTTP_GUARD' => self::label($labels, 'guard_'.($state['guard'] ?? 'NOT_VERIFIED')),
-            'ENGINE_ADMISSION' => self::label($labels, ($state['guard'] ?? null) === 'VERIFIED' ? 'PASS' : 'BLOCKED'),
-        ]);
-        echo '<p>'.self::label($labels, 'installation_pending').'</p>';
+        echo '<h2>'.self::label($labels, 'installation').'</h2>';
+        self::preparationSummary($state, $labels, $state['guard'] === 'VERIFIED'
+            ? 'workflow_installer_future' : 'workflow_installer_pending');
+    }
+
+    public static function preparationSummary(array $state, array $labels, string $note): void
+    {
+        $workflow = $state['workflow'];
+        $step = $workflow['step'];
+        echo '<p>'.self::label($labels, $note).'</p><p><strong>'.self::label($labels, 'workflow_title_'.$step)
+            .'</strong> · '.self::label($labels, 'workflow_desc_'.$step).'</p>';
+        if (isset($workflow['candidate']['profile'])) {
+            echo '<p>'.self::label($labels, $workflow['candidate']['profile']).' · <code>'
+                .self::escape($workflow['candidate']['path']).'</code></p>';
+        }
+        if ($note !== 'workflow_diagnostics_note') {
+            echo '<p>'.self::label($labels, $state['rust'] === 'NOT_INSTALLED' ? 'NOT_INSTALLED' : 'workflow_install_unknown')
+                .' · '.self::label($labels, 'effective_mode').' · '.self::label($labels, $state['mode']['effective']).'</p>';
+        }
+        if ($step !== 'verified' && AF_AGE_Acl::allows('engine.diagnostics')) {
+            echo '<p><a href="index.php?module=advancedfunctionality&amp;af_view=advancedgameengine&amp;do=security">'
+                .self::label($labels, 'workflow_open_security').'</a></p>';
+        }
+    }
+
+    public static function diagnosticBlockers(array $groups, array $labels): void
+    {
+        $shown = ['PLATFORM', 'INSTANCE_ID', 'OWNER_MODEL', 'PHP_EUID', 'AF_ROOT', 'HTTP_GUARD'];
+        foreach ($groups as $rows) {
+            foreach ($rows as $row) {
+                if ($row['status'] === 'BLOCKED' && in_array($row['code'], $shown, true)) {
+                    echo '<p>'.self::label($labels, $row['code']).' · '.self::label($labels, 'detail_'.$row['detail'])
+                        .($row['recommendation'] === null ? '' : ' '.self::label($labels, 'recommend_'.$row['recommendation'])).'</p>';
+                }
+            }
+        }
     }
 
     private static function summary(array $labels, string $heading, array $items): void

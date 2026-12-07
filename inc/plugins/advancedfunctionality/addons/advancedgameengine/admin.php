@@ -59,29 +59,32 @@ final class AF_Admin_Advancedgameengine
             return;
         }
 
-        $placement = null;
-        if (in_array($tab, ['diagnostics', 'installation'], true)) {
-            require_once __DIR__.'/modules/security_guard.php';
-            $instance = AF_AGE_Configuration::instanceId();
-            if ($tab === 'diagnostics') {
-                require_once __DIR__.'/modules/placement_admin.php';
-                AF_AGE_PlacementAdmin::handle($instance, $labels);
-            }
-            $placement = AF_AGE_RuntimePlacement::discover($instance);
+        require_once __DIR__.'/modules/security_guard.php';
+        require_once __DIR__.'/modules/guard_workflow.php';
+        $instance = AF_AGE_Configuration::instanceId();
+        if ($tab === 'diagnostics') {
+            require_once __DIR__.'/modules/placement_admin.php';
+            AF_AGE_PlacementAdmin::handle($instance, $labels);
         }
+        $workflow = AF_AGE_GuardWorkflow::inspect($instance, (int)($mybb->user['uid'] ?? 0));
+        $placement = $workflow['placement'];
         $paths = AF_AGE_State::paths($placement);
         $checks = AF_AGE_State::pathInfo($paths, $placement);
         $state = AF_AGE_State::snapshot($checks);
-        if (in_array($tab, ['diagnostics', 'installation'], true)) {
-            if (AF_AGE_RuntimeProtection::preparedOnly($state['instance_id'], $placement['effective'] ?? [])) {
-                $state['rust'] = 'NOT_INSTALLED';
-            }
-            $state['guard'] = AF_AGE_SecurityGuard::placementStatus($state['instance_id'], $placement)['status'];
+        if (AF_AGE_RuntimeProtection::preparedOnly($state['instance_id'], $placement['effective'] ?? [])) {
+            $state['rust'] = 'NOT_INSTALLED';
         }
+        $state['guard'] = $workflow['admission']['status'];
+        $state['workflow'] = $workflow;
         if ($tab === 'diagnostics') {
-            AF_AGE_PlacementAdmin::render(self::BASE_URL.'&do=diagnostics', $placement, $state['instance_id'], $labels);
             require_once __DIR__.'/modules/diagnostics.php';
-            AF_AGE_View::diagnostics(AF_AGE_Diagnostics::collect($paths, $checks, $state), $labels);
+            $checksByGroup = AF_AGE_Diagnostics::collect($paths, $checks, $state);
+            AF_AGE_View::preparationSummary($state, $labels, 'workflow_diagnostics_note');
+            AF_AGE_View::diagnosticBlockers($checksByGroup, $labels);
+            echo '<details><summary>'.htmlspecialchars_uni($labels['workflow_advanced']).'</summary>';
+            AF_AGE_PlacementAdmin::render(self::BASE_URL.'&do=diagnostics', $placement, $state['instance_id'], $labels);
+            AF_AGE_View::diagnostics($checksByGroup, $labels);
+            echo '</details>';
         } elseif ($tab === 'installation') {
             AF_AGE_View::installation($state, $labels);
         } else {
