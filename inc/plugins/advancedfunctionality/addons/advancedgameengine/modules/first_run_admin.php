@@ -57,6 +57,9 @@ final class AF_AGE_FirstRunAdmin
         if (!$ready) {
             AF_AGE_View::notice($labels[$preflight['code']] ?? $labels['TRANSPORT_FAILURE']);
             echo '<p>'.self::label($labels, self::nextStep($preflight['code'])).'</p>';
+            if (in_array($preflight['code'], ['PROCESS_UNAVAILABLE', 'RELEASE_SODIUM_REQUIRED'], true)) {
+                echo AF_AGE_AdminUI::link($url.'#age-environment-help', $labels['env_fix']);
+            }
         }
 
         $display = $preflight['release'] ?? [];

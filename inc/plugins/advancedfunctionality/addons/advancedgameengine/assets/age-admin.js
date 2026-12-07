@@ -1,6 +1,13 @@
 'use strict';
 
 document.querySelectorAll('.af-age-root').forEach((root) => {
+    const openHelp = () => {
+        if (!/^#age-env-[a-z]+$/.test(window.location.hash)) return;
+        const section = root.querySelector(window.location.hash);
+        if (section) section.open = true;
+    };
+    window.addEventListener('hashchange', openHelp);
+    openHelp();
     root.addEventListener('submit', (event) => event.target.setAttribute('aria-busy', 'true'));
     window.addEventListener('pageshow', () => root.querySelectorAll('form[aria-busy]').forEach((form) => form.removeAttribute('aria-busy')));
     root.addEventListener('click', async (event) => {

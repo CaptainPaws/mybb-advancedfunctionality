@@ -80,16 +80,24 @@ final class AF_Admin_Advancedgameengine
             $state['workflow'] = $workflow;
             if ($tab === 'diagnostics') {
                 require_once __DIR__.'/modules/diagnostics.php';
-                $checksByGroup = AF_AGE_Diagnostics::collect($paths, $checks, $state);
+                $checksByGroup = AF_AGE_Diagnostics::collect($paths, $checks, $state, true);
                 require_once __DIR__.'/modules/maintenance_view.php';
                 AF_AGE_View::diagnosticDashboard($state, $checksByGroup, self::BASE_URL, $labels);
                 AF_AGE_View::diagnosticBlockers($checksByGroup, $labels);
+                require_once __DIR__.'/modules/environment_help.php';
+                AF_AGE_EnvironmentHelp::render($checksByGroup, $instance, self::BASE_URL, $labels);
                 echo '<details><summary>'.htmlspecialchars_uni($labels['workflow_advanced']).'</summary>';
                 AF_AGE_PlacementAdmin::render(self::BASE_URL.'&do=diagnostics', $placement, $state['instance_id'], $labels);
                 AF_AGE_View::diagnostics(array_diff_key($checksByGroup, ['platform' => true]), $labels);
                 echo '</details>';
             } elseif ($tab === 'installation') {
                 AF_AGE_View::installation($state, $labels);
+                if (AF_AGE_Acl::allows('engine.diagnostics')) {
+                    require_once __DIR__.'/modules/diagnostics.php';
+                    require_once __DIR__.'/modules/environment_help.php';
+                    $requirements = AF_AGE_Diagnostics::collect($paths, $checks, $state, true);
+                    AF_AGE_EnvironmentHelp::render($requirements, $instance, self::BASE_URL, $labels, true);
+                }
                 echo '<div class="af-age-columns"><div class="af-age-stack">';
                 AF_AGE_View::placement($workflow, $labels);
                 AF_AGE_AdminUI::panel($labels, 'ui_release_source', 'installation');

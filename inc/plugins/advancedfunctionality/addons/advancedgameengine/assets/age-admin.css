@@ -113,3 +113,8 @@
 @media (max-width: 520px) {
     .af-age-root .af-age-security-cards { grid-template-columns:minmax(0,1fr); }
 }
+.af-age-root .af-age-diagnostic-table tr > :nth-child(3) { width:1%; text-align:center; white-space:nowrap; }
+.af-age-root .af-age-diagnostic-table .af-age-badge { white-space:nowrap; overflow-wrap:normal; word-break:normal; }
+.af-age-root .af-age-diagnostic-table td :is(code,strong) { overflow-wrap:anywhere; }
+.af-age-root .af-age-env-copy pre { white-space:pre-wrap; min-width:0; margin:0; overflow-wrap:anywhere; }
+.af-age-root #age-environment-help details:target { border-color:var(--age-highlight); }

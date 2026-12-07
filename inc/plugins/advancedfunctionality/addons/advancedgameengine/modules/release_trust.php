@@ -28,7 +28,8 @@ final class AF_AGE_ReleaseTrust
         try {
             return $available = function_exists('sodium_crypto_sign_verify_detached')
                 && sodium_crypto_sign_verify_detached($signature, '', $key)
-                && !sodium_crypto_sign_verify_detached($signature, "\0", $key);
+                && !sodium_crypto_sign_verify_detached($signature, "\0", $key)
+                && !sodium_crypto_sign_verify_detached(($signature[0] ^ "\x01").substr($signature, 1), '', $key);
         } catch (Throwable) {
             return $available = false;
         }
