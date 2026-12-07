@@ -28,10 +28,10 @@ final class AF_AGE_ReleaseManifest
         return is_string($value) && preg_match('~\A'.$pattern.'\z~D', $value) === 1;
     }
 
-    public static function json(string $bytes, string $code): stdClass
+    public static function json(string $bytes, string $code, int $depth = 15): stdClass
     {
         self::require(strlen($bytes) <= self::MAX_JSON, $code);
-        $document = json_decode($bytes, false, 16);
+        $document = json_decode($bytes, false, $depth + 1);
         self::require($document instanceof stdClass && json_last_error() === JSON_ERROR_NONE, $code);
 
         // JSON decoding establishes syntax first. Walk strings and structure to
