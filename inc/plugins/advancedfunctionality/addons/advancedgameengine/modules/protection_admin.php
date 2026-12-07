@@ -146,7 +146,9 @@ final class AF_AGE_ProtectionAdmin
 
     private static function end(string $action, array $labels): void
     {
-        echo '<p><button type="submit" class="button">'.self::label($labels, 'protection_button_'.$action).'</button></p></form>';
+        echo '<p><button type="submit" class="af-age-button'
+            .(in_array($action, ['revoke', 'exposure', 'release'], true) ? ' af-age-danger' : '').'">'
+            .self::label($labels, 'protection_button_'.$action).'</button></p></form>';
     }
 
     private static function label(array $labels, string $key): string

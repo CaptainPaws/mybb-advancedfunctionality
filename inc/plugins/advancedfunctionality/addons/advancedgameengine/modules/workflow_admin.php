@@ -44,48 +44,19 @@ final class AF_AGE_WorkflowAdmin
     {
         $step = $state['step'];
         $candidate = $state['candidate'];
-        $record = $state['record'] ?? [];
-        echo '<h2>'.self::label($labels, 'workflow_heading').'</h2><p><strong>'
-            .self::label($labels, 'workflow_title_'.$step).'</strong> · '
+        AF_AGE_AdminUI::panel($labels, 'maintenance_stages', 'security');
+        AF_AGE_AdminUI::stepper($state, $labels);
+        echo '<div class="af-age-panel af-age-next"><h3>'.self::label($labels, 'ui_next').'</h3><p>'
             .self::label($labels, 'workflow_desc_'.$step).'</p>';
-        if (!empty($candidate['path'])) {
-            echo '<p>'.self::label($labels, $candidate['profile']).' · <code>'.htmlspecialchars_uni($candidate['path']).'</code></p>';
+        if ($step === 'private_evidence') {
+            echo '<p>'.self::label($labels, 'ui_private_gap').'</p>';
         }
-        if (in_array($step, ['hosting', 'incompatible'], true)) {
-            echo '<p>'.self::label($labels, $state['placement']['reason']).'</p>';
-        }
-        $prepared = !empty($candidate['prepared']);
-        $write = !empty($candidate['profile'])
-            && AF_AGE_RuntimeProtection::probeValid($record['results'][$candidate['profile']] ?? [], $candidate);
-        $progress = new Table;
-        $progress->construct_header(self::label($labels, 'maintenance_stages'));
-        $progress->construct_header(self::label($labels, 'maintenance_state'));
-        $currentMarked = false;
-        foreach ([
-            'environment' => !in_array($step, ['hosting', 'incompatible'], true),
-            'location' => !empty($candidate['available']),
-            'directory' => $prepared,
-            'write' => $write,
-            'protection' => $step === 'verified',
-        ] as $stage => $done) {
-            $current = !$done && !$currentMarked;
-            $currentMarked = $currentMarked || $current;
-            $progress->construct_cell($current
-                ? '<strong aria-current="step">'.self::label($labels, 'workflow_stage_'.$stage).'</strong>'
-                : self::label($labels, 'workflow_stage_'.$stage));
-            $progress->construct_cell(self::label($labels, $done ? 'workflow_done' : ($current ? 'maintenance_current_step' : 'workflow_waiting')));
-            $progress->construct_row();
-        }
-        $progress->output(self::label($labels, 'maintenance_stages'));
         $automatic = AF_AGE_GuardWorkflow::canCheckAutomatically($state);
         if ($automatic && AF_AGE_Acl::allows('engine.configure')) {
             self::form($url, $state, $labels, 'automatic');
         }
         if (isset($run['evidence_result'])) {
             echo '<p role="status">'.self::label($labels, 'evidence_result_'.$run['evidence_result']).'</p>';
-        }
-        if ($prepared) {
-            self::evidence($state, $labels);
         }
         if (AF_AGE_Acl::allows('engine.configure') && in_array($step, self::ACTIONS, true)
             && (!$automatic || !in_array($step, ['write_prepared', 'probe_http'], true))
@@ -99,6 +70,10 @@ final class AF_AGE_WorkflowAdmin
             if ($run['previous'] === $step && in_array($step, ['write', 'write_prepared'], true)) {
                 AF_AGE_View::notice($labels['workflow_write_retry']);
             }
+        }
+        echo '</div></section>';
+        if (!empty($candidate['prepared'])) {
+            self::evidence($state, $labels);
         }
         if ($step !== 'verified' && !empty($candidate['path'])) {
             $reason = $state['admission']['reason'];
@@ -129,16 +104,23 @@ final class AF_AGE_WorkflowAdmin
     private static function evidence(array $state, array $labels): void
     {
         $evidence = AF_AGE_SecurityEvidence::inventory($state);
-        echo '<h3>'.self::label($labels, 'evidence_heading').'</h3><ul>';
+        echo '<details><summary>'.self::label($labels, 'evidence_sources').'</summary><ul class="af-age-history">';
         foreach ($evidence as $item) {
             echo '<li>'.self::label($labels, 'evidence_'.$item['condition']).' · '
                 .self::label($labels, $item['status'] === 'PASS' ? 'workflow_done' : 'evidence_missing').'</li>';
         }
-        echo '</ul><details><summary>'.self::label($labels, 'evidence_sources').'</summary><ul>';
+        echo '</ul><ul class="af-age-history">';
         foreach ($evidence as $item) {
             echo '<li>'.self::label($labels, 'evidence_'.$item['condition']).' · '.self::label($labels, 'evidence_source_'.$item['source']);
+            if (is_int($item['obtained'] ?? null)) {
+                echo ' · '.self::label($labels, 'ui_obtained').' '.htmlspecialchars_uni(gmdate('Y-m-d H:i', $item['obtained']).' UTC');
+            }
             if (is_int($item['until']) && $item['until'] > 0) {
                 echo ' · '.htmlspecialchars_uni(gmdate('Y-m-d H:i', $item['until']).' UTC');
+            }
+            echo ' · '.self::label($labels, 'ui_limit_'.$item['limitation']);
+            if ($item['status'] !== 'PASS') {
+                echo ' · '.self::label($labels, 'evidence_missing');
             }
             echo '</li>';
         }
@@ -158,7 +140,7 @@ final class AF_AGE_WorkflowAdmin
             'workflow_action' => $action, 'workflow_budget' => (string)$budget] as $name => $value) {
             echo '<input type="hidden" name="'.$name.'" value="'.htmlspecialchars_uni($value).'">';
         }
-        echo '<p><button class="button" type="submit">'.self::label($labels,
+        echo '<p><button class="af-age-button'.($action === 'fallback' ? '' : ' af-age-primary').'" type="submit">'.self::label($labels,
             match ($action) {
                 'fallback' => 'workflow_fallback',
                 'automatic' => 'evidence_check',
