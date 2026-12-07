@@ -60,23 +60,23 @@ final class AF_AGE_ReleaseTrust
         });
     }
 
-    public static function verifyInstalled(string $manifest, string $signature, string $binary): array
+    public static function verifyInstalled(string $manifest, string $signature, string $binary, bool $remember = true): array
     {
         return self::verifyCandidate(static fn (): array => [$manifest, $signature, static function (array $document) use ($binary): string {
             $file = $document['files'][0];
             self::check(strlen($binary) === $file['size']
                 && hash_equals($file['sha256'], hash('sha256', $binary)), 'RELEASE_BINARY_MISMATCH');
             return $binary;
-        }]);
+        }], $remember);
     }
 
-    private static function verifyCandidate(callable $receive): array
+    private static function verifyCandidate(callable $receive, bool $remember = true): array
     {
         try {
             self::check(self::sodiumAvailable(), 'RELEASE_SODIUM_REQUIRED');
             $now = time();
             $policy = self::policy($now);
-            self::rememberPolicy($policy);
+            self::checkPolicyHistory($policy, $remember);
             [$bytes, $signature, $binaryFor] = $receive();
             self::check(strlen($signature) === 64, 'RELEASE_PACKAGE_INVALID');
             $manifest = AF_AGE_ReleaseManifest::parse($bytes);
@@ -95,7 +95,7 @@ final class AF_AGE_ReleaseTrust
             AF_AGE_ReleaseElf::verify($binary, $manifest['abi']);
             $until = min($policy['end'], $key['end'], $issued + AF_AGE_ReleaseManifest::OFFLINE);
             self::check(time() >= $now && time() <= $until, 'RELEASE_ARTIFACT_STALE');
-            self::rememberPolicy($policy);
+            self::checkPolicyHistory($policy, $remember);
 
             return ['status' => 'VERIFIED', 'code' => 'RELEASE_VERIFIED', 'manifest' => $manifest, 'binary' => $binary,
                 'valid_until' => $until, 'policy_sha256' => $policy['digest'], 'installed_abi' => 'NOT_VERIFIED'];
@@ -105,6 +105,11 @@ final class AF_AGE_ReleaseTrust
         } catch (Throwable) {
             return ['status' => 'BLOCKED', 'code' => 'RELEASE_UNAVAILABLE'];
         }
+    }
+
+    public static function isErrorCode(string $code): bool
+    {
+        return $code === 'RELEASE_UNAVAILABLE' || in_array($code, self::ERRORS, true);
     }
 
     private const ERRORS = [
@@ -156,10 +161,10 @@ final class AF_AGE_ReleaseTrust
             'minimum' => $data['minimum_engine_version'], 'keys' => $keys, 'revoked' => $revoked];
     }
 
-    private static function rememberPolicy(array $policy): void
+    private static function checkPolicyHistory(array $policy, bool $remember): void
     {
         $storage = new AF_AGE_GuardStorage();
-        $storage->locked(static function () use ($storage, $policy): array {
+        $storage->locked(static function () use ($storage, $policy, $remember): array {
             $prior = $storage->readReleasePolicy();
             if ($prior !== null) {
                 self::check(($prior['version'] ?? null) === 1 && is_int($prior['issued'] ?? null)
@@ -169,10 +174,12 @@ final class AF_AGE_ReleaseTrust
                 if ($policy['start'] === $prior['issued']) {
                     return [];
                 }
-            } else {
+            } elseif ($remember) {
                 $storage->initialize();
             }
-            $storage->saveReleasePolicy(['version' => 1, 'issued' => $policy['start'], 'sha256' => $policy['digest']]);
+            if ($remember) {
+                $storage->saveReleasePolicy(['version' => 1, 'issued' => $policy['start'], 'sha256' => $policy['digest']]);
+            }
             return [];
         });
     }

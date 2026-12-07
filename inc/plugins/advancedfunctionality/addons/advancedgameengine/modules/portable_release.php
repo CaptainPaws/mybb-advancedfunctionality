@@ -8,7 +8,7 @@ require_once __DIR__.'/release_trust.php';
 
 final class AF_AGE_PortableRelease
 {
-    public static function open(string $root, int $uid, int $gid): array
+    public static function open(string $root, int $uid, int $gid, bool $remember = true): array
     {
         $nodes = [];
         self::node($root, $uid, $gid, [0500, 0700], $nodes);
@@ -33,18 +33,27 @@ final class AF_AGE_PortableRelease
         }
         $release = $root.'/releases/'.$parts[1];
         foreach ([$root.'/releases', $release, $release.'/bin'] as $path) {
+            if (AF_AGE_RuntimePaths::stat($path) === false && AF_AGE_RuntimePaths::missing(dirname($path), basename($path))) {
+                throw new RuntimeException('ENGINE_NOT_INSTALLED');
+            }
             self::node($path, $uid, $gid, [0500, 0700], $nodes);
         }
         $program = $release.'/bin/af-engine';
+        if (AF_AGE_RuntimePaths::stat($program) === false && AF_AGE_RuntimePaths::missing($release.'/bin', 'af-engine')) {
+            throw new RuntimeException('ENGINE_NOT_INSTALLED');
+        }
         $manifest = self::read($release.'/manifest.json', AF_AGE_ReleaseManifest::MAX_JSON, $uid, $gid, [0400, 0600], $nodes);
         $signature = self::read($release.'/manifest.sig', 64, $uid, $gid, [0400, 0600], $nodes);
         $binary = self::read($program, AF_AGE_ReleaseManifest::MAX_BINARY, $uid, $gid, [0500], $nodes);
-        $trust = AF_AGE_ReleaseTrust::verifyInstalled($manifest, $signature, $binary);
-        if ($trust['status'] !== 'VERIFIED' || $trust['manifest']['release_id'] !== $parts[1]) {
+        $trust = AF_AGE_ReleaseTrust::verifyInstalled($manifest, $signature, $binary, $remember);
+        if ($trust['status'] !== 'VERIFIED') {
+            throw new RuntimeException($trust['code']);
+        }
+        if ($trust['manifest']['release_id'] !== $parts[1]) {
             throw new RuntimeException('ENGINE_NOT_TRUSTED');
         }
         return ['directory' => $release, 'program' => $program, 'manifest' => $trust['manifest'],
-            'valid_until' => $trust['valid_until'], 'nodes' => $nodes, 'state' => $state];
+            'valid_until' => $trust['valid_until'], 'identity' => hash('sha256', serialize([$root, $nodes[$root], $nodes[$program], $manifest, $signature])), 'nodes' => $nodes, 'state' => $state];
     }
 
     public static function recheck(array $release): void

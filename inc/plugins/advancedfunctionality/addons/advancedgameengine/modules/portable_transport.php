@@ -39,38 +39,18 @@ final class AF_AGE_PortableTransport
         return self::dispatch('execute', $postKey, $message);
     }
 
-    private static function dispatch(string $command, string $postKey, ?string $message = null): array
+    private static function dispatch(string $command, string $postKey, ?string $message = null, ?string $expected = null): array
     {
         $delivery = 'NOT_STARTED';
         try {
             $instance = self::authorize($postKey);
-            if (!self::available() || !function_exists('posix_geteuid') || !function_exists('posix_getegid') || !function_exists('php_uname')) {
-                return self::failure('PROCESS_UNAVAILABLE', $delivery);
-            }
             $request = $message === null ? null : AF_AGE_PortableProtocol::request($message);
             $storage = new AF_AGE_GuardStorage();
-            return $storage->locked(static function () use ($storage, $instance, $command, $request, $postKey, &$delivery): array {
-                $slot = $storage->readPortableSlot();
-                if ($slot !== null && $slot !== ['state' => 'IDLE']) {
-                    return self::failure('UNKNOWN_DELIVERY_OUTCOME', 'UNKNOWN');
+            return $storage->locked(static function () use ($storage, $instance, $command, $request, $postKey, $expected, &$delivery): array {
+                [$admission, $release] = self::candidate($storage, true);
+                if ($expected !== null && !hash_equals($expected, $release['identity'])) {
+                    return self::failure('ENGINE_NOT_TRUSTED', $delivery);
                 }
-                $admission = AF_AGE_SecurityGuard::admission();
-                if (!$admission['launch'] || !is_string($admission['path'])) {
-                    return self::failure('SECURITY_ADMISSION_DENIED', $delivery);
-                }
-                $uid = posix_geteuid();
-                $gid = posix_getegid();
-                if ($uid <= 0 || $gid < 0) {
-                    return self::failure('SECURITY_ADMISSION_DENIED', $delivery);
-                }
-                clearstatcache(true, AF_AGE_ReleaseManifest::LOADER);
-                if (PHP_OS_FAMILY !== 'Linux' || PHP_INT_SIZE !== 8
-                    || !in_array(strtolower(php_uname('m')), ['x86_64', 'amd64'], true)
-                    || !is_file(AF_AGE_ReleaseManifest::LOADER) || !is_readable(AF_AGE_ReleaseManifest::LOADER)
-                    || !is_executable(AF_AGE_ReleaseManifest::LOADER)) {
-                    return self::failure('ABI_INCOMPATIBLE', $delivery);
-                }
-                $release = AF_AGE_PortableRelease::open($admission['path'], $uid, $gid);
 
                 // Persist the single slot before spawning. A fatal interruption or
                 // unconfirmed termination cannot silently open another slot.
@@ -107,20 +87,133 @@ final class AF_AGE_PortableTransport
                 }
             });
         } catch (Throwable $error) {
-            $code = $error->getMessage();
-            if ($code === 'GUARD_BUSY') {
-                $code = 'SECURITY_ADMISSION_DENIED';
-            }
-            return self::failure(in_array($code, self::ERRORS, true) ? $code : 'TRANSPORT_FAILURE', $delivery);
+            $code = self::errorCode($error);
+            return self::failure($code, $code === 'UNKNOWN_DELIVERY_OUTCOME' ? 'UNKNOWN' : $delivery);
         }
+    }
+
+    public static function preflight(): array
+    {
+        try {
+            self::checkAccess();
+            $storage = new AF_AGE_GuardStorage();
+            return $storage->locked(static function () use ($storage): array {
+                [, $release] = self::candidate($storage, false);
+                return ['status' => 'READY', 'release' => self::identity($release)];
+            });
+        } catch (Throwable $error) {
+            $code = self::errorCode($error);
+            return self::failure($code, $code === 'UNKNOWN_DELIVERY_OUTCOME' ? 'UNKNOWN' : 'NOT_STARTED');
+        }
+    }
+
+    public static function firstDiagnostics(string $postKey): array
+    {
+        try {
+            $instance = self::authorize($postKey);
+            $storage = new AF_AGE_GuardStorage();
+            return $storage->locked(static function () use ($storage, $postKey, $instance): array {
+                [, $release] = self::candidate($storage, false);
+                $start = hrtime(true);
+                $steps = [];
+                $result = [];
+                foreach (['version', 'capabilities', 'diagnostics', 'execute'] as $command) {
+                    $before = hrtime(true);
+                    $result = self::dispatch($command, $postKey, $command === 'execute' ? 'AFE diagnostic' : null, $release['identity']);
+                    if ($command === 'diagnostics' && $result['status'] === 'OK'
+                        && (!$result['data']->dispatcher_available || !$result['data']->engine_ready)) {
+                        $result['status'] = 'ENGINE_ERROR';
+                        $result['code'] = 'first_engine_not_ready';
+                    }
+                    $result['elapsed_ms'] = intdiv(hrtime(true) - $before, 1000000);
+                    $steps[$command] = $result;
+                    if ($result['status'] !== 'OK') {
+                        break;
+                    }
+                }
+                $record = ['status' => $result['status'], 'code' => $result['code'], 'delivery' => $result['delivery'],
+                    'instance' => $instance, 'release' => self::identity($release), 'steps' => $steps,
+                    'checked' => time(), 'elapsed_ms' => intdiv(hrtime(true) - $start, 1000000)];
+                // The result is historical evidence, never an input to admission.
+                try {
+                    $storage->saveFirstRun($record);
+                } catch (Throwable) {
+                    $record['saved'] = false;
+                }
+                return $record;
+            });
+        } catch (Throwable $error) {
+            $code = self::errorCode($error);
+            return self::failure($code, $code === 'UNKNOWN_DELIVERY_OUTCOME' ? 'UNKNOWN' : 'NOT_STARTED');
+        }
+    }
+
+    private static function identity(array $release): array
+    {
+        $manifest = $release['manifest'];
+        return ['release_id' => $manifest['release_id'], 'engine_version' => $manifest['engine_version'],
+            'protocol_version' => 1, 'target' => $manifest['target'], 'source_revision' => $manifest['source_commit'],
+            'max_glibc' => $manifest['abi']['max_glibc'], 'fingerprint' => $release['identity']];
+    }
+
+    private static function candidate(AF_AGE_GuardStorage $storage, bool $remember): array
+    {
+        if (!self::available() || !function_exists('posix_geteuid') || !function_exists('posix_getegid') || !function_exists('php_uname')) {
+            throw new RuntimeException('PROCESS_UNAVAILABLE');
+        }
+        $uid = posix_geteuid();
+        $gid = posix_getegid();
+        if ($uid <= 0 || $gid < 0) {
+            throw new RuntimeException('SECURITY_ADMISSION_DENIED');
+        }
+        clearstatcache(true, AF_AGE_ReleaseManifest::LOADER);
+        if (PHP_OS_FAMILY !== 'Linux' || PHP_INT_SIZE !== 8 || !in_array(strtolower(php_uname('m')), ['x86_64', 'amd64'], true)
+            || !is_file(AF_AGE_ReleaseManifest::LOADER) || !is_readable(AF_AGE_ReleaseManifest::LOADER)
+            || !is_executable(AF_AGE_ReleaseManifest::LOADER)) {
+            throw new RuntimeException('ABI_INCOMPATIBLE');
+        }
+        $slot = $storage->readPortableSlot();
+        if ($slot !== null && $slot !== ['state' => 'IDLE']) {
+            throw new RuntimeException('UNKNOWN_DELIVERY_OUTCOME');
+        }
+        $admission = AF_AGE_SecurityGuard::admission();
+        if (!$admission['launch'] || !is_string($admission['path'])) {
+            throw new RuntimeException('SECURITY_ADMISSION_DENIED');
+        }
+        $backend = AF_AGE_ReleaseTrust::backendStatus();
+        if ($backend !== 'RELEASE_NOT_CHECKED') {
+            throw new RuntimeException($backend);
+        }
+        $release = AF_AGE_PortableRelease::open($admission['path'], $uid, $gid, $remember);
+        if (!is_executable($release['program']) || time() > $release['valid_until']) {
+            throw new RuntimeException('ENGINE_NOT_TRUSTED');
+        }
+        return [$admission, $release];
+    }
+
+    private static function errorCode(Throwable $error): string
+    {
+        $code = $error->getMessage();
+        if ($code === 'GUARD_BUSY') {
+            return 'SECURITY_ADMISSION_DENIED';
+        }
+        return in_array($code, self::ERRORS, true) || AF_AGE_ReleaseTrust::isErrorCode($code) ? $code : 'TRANSPORT_FAILURE';
     }
 
     private static function authorize(string $postKey): string
     {
         global $mybb;
 
-        if ($mybb->request_method !== 'post' || !AF_AGE_Acl::allows('engine.view') || !AF_AGE_Acl::allows('engine.diagnostics')
-            || !verify_post_check($postKey, true) || !AF_AGE_State::afActive() || !af_is_addon_enabled('advancedgameengine')
+        if ($mybb->request_method !== 'post' || !verify_post_check($postKey, true)) {
+            throw new RuntimeException('SECURITY_ADMISSION_DENIED');
+        }
+        return self::checkAccess();
+    }
+
+    private static function checkAccess(): string
+    {
+        if (!AF_AGE_Acl::allows('engine.view') || !AF_AGE_Acl::allows('engine.diagnostics')
+            || !AF_AGE_State::afActive() || !af_is_addon_enabled('advancedgameengine')
             || ($instance = AF_AGE_Configuration::instanceId()) === null) {
             throw new RuntimeException('SECURITY_ADMISSION_DENIED');
         }
