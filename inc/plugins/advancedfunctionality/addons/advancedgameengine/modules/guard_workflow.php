@@ -130,12 +130,15 @@ final class AF_AGE_GuardWorkflow
             if (!hash_equals($state['token'], $token) || !self::canCheckAutomatically($state)) {
                 throw new RuntimeException('STATE_CHANGED');
             }
-            $hosting = null;
-            if ($state['candidate']['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
-                $hosting = self::refreshHosting($state, $storage);
-                if ($state['step'] === 'write_prepared') {
-                    self::advance($instance, $actor, self::inspect($instance, $actor)['token'], false);
+            // The same authorized transitions, at most one attempt each.
+            foreach (['write', 'prepare', 'write_prepared'] as $localStep) {
+                if ($state['step'] === $localStep) {
+                    self::advance($instance, $actor, $state['token'], false);
+                    $state = self::inspect($instance, $actor);
                 }
+            }
+            if (($state['candidate']['profile'] ?? null) === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
+                self::refreshPrivate($state, $storage);
             } else {
                 if ($state['step'] === 'refresh_http' && self::hasAutomaticRoute($state)) {
                     self::advance($instance, $actor, $state['token'], false);
@@ -149,9 +152,10 @@ final class AF_AGE_GuardWorkflow
             if ($after['admission']['status'] === 'VERIFIED') {
                 return ['result' => 'verified'];
             }
-            return ['result' => match ($after['step'] === 'private_evidence' ? $hosting : null) {
-                'UNKNOWN' => 'host_missing',
-                'NOT_VERIFIED' => 'host_invalid',
+            return ['result' => match ($after['admission']['reason']) {
+                'HTTP_EXPOSURE' => 'exposure',
+                'PROTECTION_PRIVATE_EVIDENCE', 'WORKFLOW_EVIDENCE_EXPIRED' =>
+                    $after['step'] === 'private_evidence' ? 'boundary_required' : 'review',
                 default => 'review',
             }];
         });
@@ -160,9 +164,10 @@ final class AF_AGE_GuardWorkflow
 
     public static function canCheckAutomatically(array $state): bool
     {
-        return !empty($state['candidate']['prepared'])
+        return !empty($state['candidate']['available'])
+            && (!empty($state['candidate']['prepared']) || in_array($state['step'], ['write', 'prepare'], true))
             && $state['admission']['reason'] !== 'HTTP_EXPOSURE'
-            && in_array($state['step'], ['private_evidence', 'write_prepared', 'verified', 'routes',
+            && in_array($state['step'], ['write', 'prepare', 'private_evidence', 'write_prepared', 'verified', 'routes',
                 'probe_http', 'refresh_http'], true);
     }
 
@@ -176,14 +181,14 @@ final class AF_AGE_GuardWorkflow
         return false;
     }
 
-    private static function refreshHosting(array $state, AF_AGE_GuardStorage $storage): string
+    private static function refreshPrivate(array $state, AF_AGE_GuardStorage $storage): void
     {
         $candidate = $state['candidate'];
         if (($candidate['profile'] ?? null) === AF_AGE_RuntimePaths::PRIVATE_RUNTIME
-            && self::canCheckAutomatically($state) && ($state['guard']['record']['cleanup'] ?? null) !== 'PENDING') {
-            return AF_AGE_RuntimeProtection::acceptHostingEvidence($state['record'] ?? [], $candidate, $storage);
+            && !empty($candidate['prepared']) && self::canCheckAutomatically($state)
+            && ($state['guard']['record']['cleanup'] ?? null) !== 'PENDING') {
+            AF_AGE_RuntimeProtection::refreshPrivateEvidence($state['record'] ?? [], $candidate, $storage);
         }
-        return 'UNKNOWN';
     }
 
     // Neither branch can prepare a directory or submit administrative evidence.
@@ -201,7 +206,7 @@ final class AF_AGE_GuardWorkflow
             $storage = new AF_AGE_GuardStorage();
             $storage->locked(static function () use ($instance, $system, $storage): array {
                 if ($system->permits($instance)) {
-                    self::refreshHosting(self::inspect($instance, 0), $storage);
+                    self::refreshPrivate(self::inspect($instance, 0), $storage);
                 }
                 return [];
             });

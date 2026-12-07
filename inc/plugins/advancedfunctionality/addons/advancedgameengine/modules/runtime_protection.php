@@ -6,6 +6,7 @@ if (!defined('IN_MYBB')) {
 
 require_once __DIR__.'/runtime_placement.php';
 require_once __DIR__.'/security_evidence.php';
+require_once __DIR__.'/admission_policy.php';
 
 final class AF_AGE_RuntimeProtection
 {
@@ -60,8 +61,9 @@ final class AF_AGE_RuntimeProtection
                 }
                 self::apacheRule($record, $candidate, $storage, $input, $actor);
             } elseif (in_array($action, ['revoke', 'exposure'], true)) {
+                AF_AGE_AdmissionPolicy::recordChange($record, $action, $record['protection']['source'] ?? null);
                 unset($record['protection']);
-                $record['private_exposure'] = $action === 'exposure';
+                $record['private_exposure'] = $action === 'exposure' || !empty($record['private_exposure']);
                 // Prior embedded observations depend on this token.
                 $record['prepared']['generation'] = bin2hex(random_bytes(16));
             } elseif ($action === 'release') {
@@ -128,6 +130,11 @@ final class AF_AGE_RuntimeProtection
     private static function privateEvidence(array &$record, array $candidate, array $input, int $actor): void
     {
         $reference = self::reference($input);
+        if (!in_array($input['layers'] ?? null, AF_AGE_AdmissionPolicy::LAYERS, true)
+            || ($input['change_control'] ?? null) !== 'confirmed'
+            || (!empty($record['private_exposure']) && ($input['remediated'] ?? null) !== 'confirmed')) {
+            throw new RuntimeException('ADMISSION_CONFIGURATION_INCOMPLETE');
+        }
         if (($candidate['outside_document_root'] ?? null) !== true
             || !self::probeValid($record['results'][$candidate['profile']] ?? [], $candidate)
             || array_diff(self::SCOPES, array_keys(array_filter($input['scope'], static fn ($value) => $value === 'absent')))) {
@@ -143,9 +150,11 @@ final class AF_AGE_RuntimeProtection
             $isolation = (int)$worker === $candidate['owner']['uid'] ? 'SAME_UID' : 'SEPARATION_ATTESTED';
         }
         $now = time();
+        AF_AGE_AdmissionPolicy::recordChange($record, 'accepted', $input['source']);
         unset($record['private_exposure']);
         $record['protection'] = ['version' => self::VERSION, 'actor' => $actor, 'source' => $input['source'],
-            'reference' => $reference, 'scope' => self::SCOPES, 'isolation' => $isolation, 'worker' => $worker,
+            'reference' => $reference, 'scope' => self::SCOPES, 'layers' => $input['layers'], 'change_control' => 'confirmed',
+            'policy_version' => AF_AGE_AdmissionPolicy::VERSION, 'isolation' => $isolation, 'worker' => $worker,
             'mechanisms' => ['directory_mode', 'unmapped_scope'], 'verified' => $now, 'expires' => $now + self::EVIDENCE_TTL,
             'fingerprint' => self::fingerprint($record, $candidate)];
     }
@@ -172,39 +181,53 @@ final class AF_AGE_RuntimeProtection
             'record' => null];
     }
 
-    public static function acceptHostingEvidence(array $record, array $candidate, AF_AGE_GuardStorage $storage): string
+    public static function refreshPrivateEvidence(array $record, array $candidate, AF_AGE_GuardStorage $storage): void
     {
-        if (!empty($record['private_exposure']) || !empty($record['journal']) || !empty($record['protection_journal'])
+        if (empty($candidate['prepared']) || !empty($record['private_exposure'])
+            || !empty($record['journal']) || !empty($record['protection_journal'])
             || ($candidate['outside_document_root'] ?? null) !== true) {
-            return 'UNKNOWN';
-        }
-        $claim = AF_AGE_SecurityEvidence::hosting($record, $candidate);
-        if ($claim['status'] !== 'PASS') {
-            return $claim['status'];
+            return;
         }
         $previous = $record['protection'] ?? [];
-        if (self::privateEvidenceCurrent($record, $candidate)
-            && ($claim['expires'] <= $previous['expires']
-                || (($previous['source'] ?? null) === 'signed_hosting' && $claim['issued'] <= $previous['verified']))) {
-            return 'PASS';
+        $current = self::privateEvidenceCurrent($record, $candidate);
+        if ($current && in_array($previous['source'], ['configuration', 'hoster'], true)) {
+            return;
         }
+
+        $claim = AF_AGE_SecurityEvidence::localBoundary($record, $candidate);
+        if ($claim['status'] !== 'PASS' || ($current && $previous['source'] === 'signed_hosting')) {
+            $claim = AF_AGE_SecurityEvidence::hosting($record, $candidate);
+        }
+        if ($claim['status'] !== 'PASS' || (($previous['source'] ?? null) === $claim['source']
+            && $claim['issued'] <= ($previous['verified'] ?? 0))) {
+            return;
+        }
+
         $record['protection_revision'] = bin2hex(random_bytes(16));
-        $record['protection'] = ['version' => self::VERSION, 'source' => 'signed_hosting', 'scope' => self::SCOPES,
-            'reference' => $claim['reference'], 'issuer' => $claim['issuer'], 'isolation' => 'NOT_VERIFIED',
+        AF_AGE_AdmissionPolicy::recordChange($record, 'accepted', $claim['source']);
+        $record['protection'] = ['version' => self::VERSION, 'source' => $claim['source'], 'scope' => self::SCOPES,
+            'policy_version' => AF_AGE_AdmissionPolicy::VERSION, 'reference' => $claim['reference'], 'isolation' => 'NOT_VERIFIED',
             'mechanisms' => ['directory_mode', 'unmapped_scope'], 'verified' => $claim['issued'], 'expires' => $claim['expires'],
-            'fingerprint' => self::fingerprint($record, $candidate)];
+            'fingerprint' => self::fingerprint($record, $candidate)]
+            + array_intersect_key($claim, array_flip(['digest', 'layers', 'issuer']));
         $storage->savePlacement($record);
-        return 'PASS';
     }
 
     public static function privateEvidenceCurrent(array $record, array $candidate): bool
     {
         $proof = $record['protection'] ?? [];
-        if (!empty($record['private_exposure']) || empty($candidate['prepared']) || ($proof['version'] ?? null) !== self::VERSION
+        if (!empty($record['private_exposure']) || empty($candidate['prepared']) || ($candidate['outside_document_root'] ?? null) !== true
+            || ($proof['version'] ?? null) !== self::VERSION
+            || ($proof['policy_version'] ?? AF_AGE_AdmissionPolicy::VERSION) !== AF_AGE_AdmissionPolicy::VERSION
             || !is_int($proof['verified'] ?? null) || $proof['verified'] > time() || !is_int($proof['expires'] ?? null)
             || $proof['expires'] <= time() || ($proof['scope'] ?? null) !== self::SCOPES
             || ($proof['fingerprint'] ?? null) !== self::fingerprint($record, $candidate)) {
             return false;
+        }
+        if (($proof['source'] ?? null) === 'local_boundary') {
+            $claim = AF_AGE_SecurityEvidence::localBoundary($record, $candidate);
+            return $claim['status'] === 'PASS' && ($proof['digest'] ?? null) === $claim['digest']
+                && $proof['verified'] === $claim['issued'] && $proof['expires'] === $claim['expires'];
         }
         if (($proof['source'] ?? null) === 'signed_hosting') {
             $issuer = AF_AGE_SecurityEvidence::issuer();
@@ -212,6 +235,8 @@ final class AF_AGE_RuntimeProtection
                 && $proof['expires'] <= $proof['verified'] + self::EVIDENCE_TTL;
         }
         return in_array($proof['source'] ?? null, ['configuration', 'hoster'], true)
+            && (!isset($proof['policy_version']) || (in_array($proof['layers'] ?? null, AF_AGE_AdmissionPolicy::LAYERS, true)
+                && ($proof['change_control'] ?? null) === 'confirmed'))
             && $proof['expires'] === $proof['verified'] + self::EVIDENCE_TTL;
     }
 

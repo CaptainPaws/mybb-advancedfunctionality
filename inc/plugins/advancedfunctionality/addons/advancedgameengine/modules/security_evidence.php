@@ -31,6 +31,29 @@ final class AF_AGE_SecurityEvidence
         return $key === null ? null : hash('sha256', $key);
     }
 
+    public static function localBoundary(array $record, array $candidate): array
+    {
+        // Only deployment-controlled process configuration is an authority;
+        // server variables, HTTP headers and ACP input cannot populate it.
+        $raw = function_exists('getenv') ? getenv('AF_AGE_PRIVATE_BOUNDARY', true) : false;
+        if (!is_string($raw) || $raw === '') {
+            return ['status' => 'UNKNOWN'];
+        }
+        if (strlen($raw) > 4096) {
+            return ['status' => 'NOT_VERIFIED'];
+        }
+        $claim = json_decode($raw, true, 8);
+        $fields = ['version', 'binding', 'scope', 'reference', 'issued', 'expires', 'layers', 'change_control'];
+        if (!is_array($claim) || count($claim) !== count($fields) || array_diff($fields, array_keys($claim))
+            || !in_array($claim['layers'], AF_AGE_AdmissionPolicy::LAYERS, true) || $claim['change_control'] !== 'confirmed'
+            || !self::validClaim($claim, self::challenge($record, $candidate))) {
+            return ['status' => 'NOT_VERIFIED'];
+        }
+        return ['status' => 'PASS', 'source' => 'local_boundary', 'reference' => $claim['reference'],
+            'issued' => $claim['issued'], 'expires' => $claim['expires'], 'layers' => $claim['layers'],
+            'digest' => hash('sha256', $raw)];
+    }
+
     public static function hosting(array $record, array $candidate): array
     {
         $challenge = self::challenge($record, $candidate);
@@ -52,19 +75,25 @@ final class AF_AGE_SecurityEvidence
         }
 
         $claim = json_decode($payload, true, 8);
-        $now = time();
-        if (!is_array($claim) || ($claim['version'] ?? null) !== 1 || ($claim['binding'] ?? null) !== $challenge
-            || !is_array($claim['scope'] ?? null) || !array_is_list($claim['scope'])
-            || array_diff(AF_AGE_RuntimeProtection::SCOPES, array_filter($claim['scope'], 'is_string'))
-            || count($claim['scope']) !== count(AF_AGE_RuntimeProtection::SCOPES)
-            || !is_string($claim['reference'] ?? null) || !preg_match('/\A[A-Za-z0-9][A-Za-z0-9._#-]{0,79}\z/D', $claim['reference'])
-            || !is_int($claim['issued'] ?? null) || !is_int($claim['expires'] ?? null)
-            || $claim['issued'] <= 0 || $claim['issued'] > $now || $claim['expires'] <= $now
-            || $claim['expires'] > $claim['issued'] + AF_AGE_RuntimeProtection::EVIDENCE_TTL) {
+        if (!self::validClaim($claim, $challenge)) {
             return ['status' => 'NOT_VERIFIED'];
         }
-        return ['status' => 'PASS', 'issuer' => hash('sha256', $key), 'reference' => $claim['reference'],
-            'issued' => $claim['issued'], 'expires' => $claim['expires']];
+        return ['status' => 'PASS', 'source' => 'signed_hosting', 'issuer' => hash('sha256', $key),
+            'reference' => $claim['reference'], 'issued' => $claim['issued'], 'expires' => $claim['expires']];
+    }
+
+    private static function validClaim(mixed $claim, ?string $challenge): bool
+    {
+        $now = time();
+        return $challenge !== null && is_array($claim) && ($claim['version'] ?? null) === 1
+            && ($claim['binding'] ?? null) === $challenge
+            && is_array($claim['scope'] ?? null) && array_is_list($claim['scope'])
+            && !array_diff(AF_AGE_RuntimeProtection::SCOPES, array_filter($claim['scope'], 'is_string'))
+            && count($claim['scope']) === count(AF_AGE_RuntimeProtection::SCOPES)
+            && is_string($claim['reference'] ?? null) && preg_match('/\A[A-Za-z0-9][A-Za-z0-9._#-]{0,79}\z/D', $claim['reference']) === 1
+            && is_int($claim['issued'] ?? null) && is_int($claim['expires'] ?? null)
+            && $claim['issued'] > 0 && $claim['issued'] <= $now && $claim['expires'] > $now
+            && $claim['expires'] <= $claim['issued'] + AF_AGE_RuntimeProtection::EVIDENCE_TTL;
     }
 
     public static function inventory(array $state): array

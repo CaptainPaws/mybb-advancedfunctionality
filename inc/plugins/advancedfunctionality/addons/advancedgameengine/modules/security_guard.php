@@ -212,13 +212,14 @@ final class AF_AGE_SecurityGuard
             return ['status' => 'BLOCKED', 'reason' => 'PLACEMENT_STATE_INVALID', 'record' => null];
         }
         if ($candidate['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
-            return AF_AGE_RuntimeProtection::privateStatus($record ?? [], $candidate);
+            return AF_AGE_AdmissionPolicy::describe(AF_AGE_RuntimeProtection::privateStatus($record ?? [], $candidate),
+                $candidate, $record);
         }
         $embedded = self::status($instance);
         if ($embedded['status'] === 'VERIFIED' && empty($candidate['prepared'])) {
             return ['status' => 'NOT_VERIFIED', 'reason' => 'PROTECTION_EXISTING_UNBOUND', 'record' => null];
         }
-        return $embedded;
+        return AF_AGE_AdmissionPolicy::describe($embedded, $candidate, $record);
     }
 
     // Future consumers must also enforce their own ABI, release, identity and transport requirements.
@@ -237,6 +238,8 @@ final class AF_AGE_SecurityGuard
         $allowed = $state['status'] === 'VERIFIED';
         return [
             'guard' => $state['status'], 'reason' => $state['reason'],
+            'policy_version' => AF_AGE_AdmissionPolicy::VERSION,
+            'evidence_profile' => $allowed ? ($state['evidence_profile'] ?? null) : null,
             'profile' => $placement['effective']['profile'] ?? null,
             'path' => $allowed ? ($placement['effective']['canonical'] ?? null) : null, 'install' => $allowed,
             'activate' => $allowed, 'launch' => $allowed, 'revoke_service_permit' => !$allowed,
