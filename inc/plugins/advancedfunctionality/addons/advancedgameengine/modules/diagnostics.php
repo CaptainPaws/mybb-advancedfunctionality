@@ -4,6 +4,8 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
     exit;
 }
 
+require_once __DIR__.'/environment_requirements.php';
+
 final class AF_AGE_Diagnostics
 {
     // Request metadata can suggest a layer but cannot establish publication coverage.
@@ -22,7 +24,7 @@ final class AF_AGE_Diagnostics
         };
     }
 
-    public static function collect(array $paths, array $checks, array $state): array
+    public static function collect(array $paths, array $checks, array $state, bool $activeCrypto = false): array
     {
         global $mybb;
 
@@ -37,7 +39,8 @@ final class AF_AGE_Diagnostics
         $version = isset($mybb->version) ? (string)$mybb->version : null;
         $php = [
             self::row('MYBB_VERSION', $version, $version === null ? 'UNKNOWN' : 'PASS', 'observed'),
-            self::row('PHP_VERSION', PHP_VERSION, 'PASS', 'observed'),
+            self::row('PHP_VERSION', PHP_VERSION, PHP_VERSION_ID >= 80500 ? 'PASS' : 'WARNING',
+                PHP_VERSION_ID >= 80500 ? 'observed' : 'env_php_version'),
             self::row('PHP_SAPI', PHP_SAPI, 'PASS', 'sapi'),
             self::row('PLATFORM', implode(' / ', array_filter([PHP_OS_FAMILY, $machine, $bits])), $platformStatus,
                 'platform', $platformStatus === 'PASS' ? null : 'use_target'),
@@ -48,20 +51,35 @@ final class AF_AGE_Diagnostics
         ];
 
         $extensions = [];
-        foreach (['posix', 'sodium', 'openssl', 'json', 'hash', 'zlib', 'curl'] as $extension) {
-            $extensions[] = self::row('EXT_'.strtoupper($extension), $extension, extension_loaded($extension) ? 'PASS' : 'WARNING', 'extension');
-        }
-        foreach (['sodium_crypto_sign_verify_detached', 'openssl_verify', 'json_decode', 'hash_file', 'gzopen',
-            'curl_init', 'fopen', 'lstat', 'realpath', 'rename'] as $function) {
-            $extensions[] = self::functionRow($function);
-        }
-        $extensions[] = self::row('ED25519_OPERATION', null, 'NOT_VERIFIED', 'ed25519');
-
         $process = [];
-        foreach (['proc_open', 'proc_get_status', 'proc_terminate', 'proc_close', 'stream_select',
-            'stream_set_blocking', 'fread', 'fwrite', 'fclose'] as $function) {
-            $process[] = self::functionRow($function, true);
+        foreach (AF_AGE_EnvironmentRequirements::COMPONENTS as $name => [$operation, $functions]) {
+            $applicable = $name !== 'mysqli' || ($GLOBALS['db']->type ?? null) === 'mysqli';
+            if (!in_array($name, ['php', 'process', 'files', 'dns'], true)) {
+                $extensions[] = self::row('EXT_'.strtoupper($name), $name,
+                    !$applicable ? 'NOT_APPLICABLE' : (extension_loaded($name) ? 'PASS' : 'WARNING'),
+                    'extension');
+            }
+            foreach ($functions as $function) {
+                if ($name === 'process') {
+                    $process[] = self::functionRow($function, true);
+                } elseif ($applicable) {
+                    $extensions[] = self::functionRow($function);
+                }
+            }
         }
+        $crypto = self::row('ED25519_OPERATION', null, 'NOT_VERIFIED', 'ed25519');
+        if ($activeCrypto) {
+            if (!extension_loaded('sodium') || self::functionRow('sodium_crypto_sign_verify_detached')['status'] !== 'PASS') {
+                $crypto = self::row('ED25519_OPERATION', null, 'BLOCKED', 'env_crypto_unavailable');
+            } else {
+                require_once __DIR__.'/release_trust.php';
+                $ok = AF_AGE_ReleaseTrust::sodiumAvailable();
+                $crypto = self::row('ED25519_OPERATION', null, $ok ? 'PASS' : 'ERROR',
+                    $ok ? 'env_crypto_pass' : 'env_crypto_failed');
+            }
+        }
+        $extensions[] = $crypto;
+
         $process[] = self::row('PROCESS_EXECUTION', null, 'NOT_VERIFIED', 'process');
 
         $guard = $state['guard'] ?? 'NOT_VERIFIED';

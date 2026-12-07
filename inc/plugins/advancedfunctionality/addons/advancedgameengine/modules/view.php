@@ -29,8 +29,8 @@ final class AF_AGE_View
         global $mybb;
 
         $asset = rtrim((string)$mybb->settings['bburl'], '/').'/inc/plugins/advancedfunctionality/addons/advancedgameengine/assets/';
-        echo '<link rel="stylesheet" href="'.self::escape($asset.'age-admin.css?v=2').'">'
-            .'<script defer src="'.self::escape($asset.'age-admin.js?v=2').'"></script>'
+        echo '<link rel="stylesheet" href="'.self::escape($asset.'age-admin.css?v=3').'">'
+            .'<script defer src="'.self::escape($asset.'age-admin.js?v=3').'"></script>'
             .'<div class="af-age-root" data-copied="'.self::label($labels, 'ui_copied')
             .'" data-copy-manually="'.self::label($labels, 'ui_copy_manually').'">';
     }
@@ -192,15 +192,16 @@ final class AF_AGE_View
         self::heading('diagnostics', 'diagnostics_intro', $labels);
         $rows = array_column(array_merge(...array_values($groups)), null, 'code');
         $platform = $rows['PLATFORM'];
-        $sodium = $rows['EXT_SODIUM'];
+        $crypto = $rows['ED25519_OPERATION'];
         $process = $rows['FN_PROC_OPEN'];
         $filesystem = $rows['RUNTIME_ROOT'];
         $guard = $rows['ENGINE_ADMISSION'];
         echo '<div class="af-age-grid af-age-grid-six">';
         AF_AGE_AdminUI::card($labels, 'platform', 'ui_platform', (string)$platform['value'], $platform['status'], $labels['detail_abi']);
-        AF_AGE_AdminUI::card($labels, 'php', 'ui_php', $rows['PHP_VERSION']['value'].' ('.$rows['PHP_SAPI']['value'].')', 'PASS', $labels['detail_sapi']);
-        AF_AGE_AdminUI::card($labels, 'security', 'ui_crypto', $labels[$sodium['status'] === 'PASS' ? 'ui_sodium_loaded' : 'ui_sodium_missing'],
-            $sodium['status'] === 'PASS' ? 'NOT_VERIFIED' : 'WARNING', $labels['detail_ed25519']);
+        AF_AGE_AdminUI::card($labels, 'php', 'ui_php', $rows['PHP_VERSION']['value'].' ('.$rows['PHP_SAPI']['value'].')', $rows['PHP_VERSION']['status'],
+            $labels['detail_'.$rows['PHP_VERSION']['detail']]);
+        AF_AGE_AdminUI::card($labels, 'security', 'ui_crypto', 'Ed25519', $crypto['status'],
+            $labels['detail_'.$crypto['detail']]);
         AF_AGE_AdminUI::card($labels, 'filesystem', 'group_filesystem', $labels[$filesystem['status']], $filesystem['status'], $labels['detail_writable']);
         AF_AGE_AdminUI::card($labels, 'process', 'group_process', $labels[$process['status']], $process['status'] === 'PASS' ? 'NOT_VERIFIED' : $process['status'], $labels['detail_process']);
         AF_AGE_AdminUI::card($labels, 'security', 'security', $labels[$state['guard']], $guard['status'], $labels['detail_'.$guard['detail']]);
@@ -237,7 +238,7 @@ final class AF_AGE_View
                 echo '<details><summary>'.self::label($labels, 'group_'.$group)
                     .($blocked ? ' · '.self::label($labels, 'BLOCKED') : '').'</summary>';
             }
-            echo '<div class="af-age-table-wrap">';
+            echo '<div class="af-age-table-wrap af-age-diagnostic-table">';
             $table = new Table;
             foreach (['check', 'value', 'status', 'explanation'] as $column) {
                 $table->construct_header(self::label($labels, $column));
@@ -252,8 +253,17 @@ final class AF_AGE_View
                     is_bool($value) => self::label($labels, $value ? 'yes' : 'no'),
                     default => self::escape((string)$value),
                 });
-                $table->construct_cell(AF_AGE_AdminUI::badge($labels, $row['status']));
-                $detail = self::label($labels, 'detail_'.$row['detail']);
+                $badge = $code === 'ED25519_OPERATION' && in_array($row['status'], ['BLOCKED', 'ERROR'], true)
+                    ? $row['detail'] : null;
+                $table->construct_cell(AF_AGE_AdminUI::badge($labels, $row['status'], $badge));
+                $detail = self::label($labels, str_starts_with($code, 'EXT_') && $row['status'] === 'WARNING'
+                    ? 'env_unloaded' : 'detail_'.$row['detail']);
+                if (in_array($row['status'], ['WARNING', 'BLOCKED', 'ERROR'], true)) {
+                    $component = AF_AGE_EnvironmentRequirements::component($code);
+                    if ($component !== null) {
+                        $detail .= ' <a href="#age-env-'.$component.'">'.self::label($labels, 'env_fix').'</a>';
+                    }
+                }
                 if ($row['recommendation'] !== null) {
                     $detail .= '<br><strong>'.self::label($labels, 'recommend_'.$row['recommendation']).'</strong>';
                 }

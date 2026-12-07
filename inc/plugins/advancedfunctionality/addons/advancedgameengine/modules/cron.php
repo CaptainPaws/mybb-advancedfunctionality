@@ -126,7 +126,7 @@ final class AF_AGE_Cron
             }
             $command = self::command($tid, $identity['path']);
             return $command === null ? ['error' => 'AGE_CRON_UNAVAILABLE', 'account' => $account]
-                : ['command' => $command, 'account' => $account];
+                : ['command' => $command, 'account' => $account, 'php_path' => $identity['path']];
         } catch (Throwable) {
             return ['error' => 'AGE_CRON_UNAVAILABLE'];
         }
