@@ -59,7 +59,7 @@ final class AF_AGE_WorkflowAdmin
             echo '<p role="status">'.self::label($labels, 'evidence_result_'.$run['evidence_result']).'</p>';
         }
         if (AF_AGE_Acl::allows('engine.configure') && in_array($step, self::ACTIONS, true)
-            && (!$automatic || !in_array($step, ['write_prepared', 'probe_http'], true))
+            && (!$automatic || !in_array($step, ['write', 'prepare', 'write_prepared', 'probe_http'], true))
             && !($automatic && $step === 'refresh_http' && AF_AGE_GuardWorkflow::hasAutomaticRoute($state))) {
             $autocontinue = $run['left'] > 0 && $run['previous'] !== $step && in_array($step, self::CHAIN, true);
             self::form($url, $state, $labels, 'advance', $autocontinue ? $run['left'] : 3);
@@ -72,6 +72,15 @@ final class AF_AGE_WorkflowAdmin
             }
         }
         echo '</div></section>';
+        $admission = $state['admission'];
+        AF_AGE_AdminUI::panel($labels, 'admission_basis', 'security');
+        AF_AGE_AdminUI::values($labels, [
+            'admission_rule_version' => htmlspecialchars_uni((string)AF_AGE_AdmissionPolicy::VERSION),
+            'admission_basis' => self::label($labels, 'admission_profile_'.($admission['evidence_profile'] ?? 'UNKNOWN'))
+                .' · '.AF_AGE_AdminUI::badge($labels, $admission['status']),
+            'admission_isolation' => self::label($labels, 'admission_isolation_additional'),
+        ]);
+        echo '</section>';
         if (!empty($candidate['prepared'])) {
             self::evidence($state, $labels);
         }
