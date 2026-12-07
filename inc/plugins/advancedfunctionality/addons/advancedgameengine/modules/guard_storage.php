@@ -155,6 +155,16 @@ final class AF_AGE_GuardStorage
         $this->saveRow(5, $slot);
     }
 
+    public function readFirstRun(): ?array
+    {
+        return $this->readRow(6);
+    }
+
+    public function saveFirstRun(array $result): void
+    {
+        $this->saveRow(6, $result);
+    }
+
     private function saveRow(int $id, array $record): void
     {
         $state = json_encode($record, JSON_THROW_ON_ERROR);

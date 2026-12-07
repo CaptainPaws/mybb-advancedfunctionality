@@ -35,7 +35,7 @@ final class AF_Admin_Advancedgameengine
         $tab = $mybb->get_input('do');
         $tab = $tab === '' ? 'overview' : $tab;
         if (!in_array($tab, ['overview', 'diagnostics', 'installation', 'security'], true)
-            || ($mybb->request_method !== 'get' && !(in_array($tab, ['security', 'diagnostics'], true) && $mybb->request_method === 'post'))) {
+            || ($mybb->request_method !== 'get' && !(in_array($tab, ['security', 'diagnostics', 'installation'], true) && $mybb->request_method === 'post'))) {
             AF_AGE_View::notice($labels['invalid_request']);
             return;
         }
@@ -87,6 +87,12 @@ final class AF_Admin_Advancedgameengine
             echo '</details>';
         } elseif ($tab === 'installation') {
             AF_AGE_View::installation($state, $labels);
+            if (AF_AGE_Acl::allows('engine.diagnostics')) {
+                require_once __DIR__.'/modules/first_run_admin.php';
+                AF_AGE_FirstRunAdmin::render(self::BASE_URL.'&do=installation', $state, $labels);
+            } elseif ($mybb->request_method === 'post') {
+                AF_AGE_View::notice($labels['access_denied']);
+            }
         } else {
             require_once __DIR__.'/modules/maintenance_view.php';
             AF_AGE_View::overview($manifest['version'], $state, $checks, $labels);
