@@ -1,5 +1,7 @@
 # AdvancedFunctionality Engine — спецификация развёртывания
 
+Production workflow AFE-2.06B.2 создаёт draft через ручной dispatch защищённого тега. Бинарный комплект и PHP ZIP выпускаются раздельно. [Руководство production-выпуска](AFE_PRODUCTION_RELEASE_GUIDE.md)
+
 Production-доверие к подписи поставляется с PHP-аддоном AGE. Общесистемная настройка окружения для production не требуется. [Production Trust Policy](AFE_PRODUCTION_TRUST_POLICY.md)
 
 Действующие сроки и повторное использование доказательств описаны в [контракте переаттестации](AFE_GUARD_REATTESTATION.md).
