@@ -119,7 +119,7 @@ final class AF_AGE_SecurityEvidence
                 $freshWrite ? $probe['checked'] + AF_AGE_RuntimeProtection::TTL : null,
                 $freshWrite ? $probe['checked'] : ($initialWrite ? $record['prepared']['write_checked'] : null)],
             'external' => [$private ? ($proof['source'] ?? 'external_attestation') : ($guard['evidence']['source'] ?? 'external_attestation'),
-                $external, null, $external ? ($private ? $proof['expires'] : $guard['evidence_until']) : null,
+                $external, null, $external ? ($private ? ($proof['expires'] ?? null) : $guard['evidence_until']) : null,
                 $private ? ($proof['verified'] ?? null) : ($guard['evidence_since'] ?? null)],
         ];
         if (!$private) {

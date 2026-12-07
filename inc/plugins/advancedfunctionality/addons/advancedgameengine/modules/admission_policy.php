@@ -7,12 +7,15 @@ if (!defined('IN_MYBB')) {
 final class AF_AGE_AdmissionPolicy
 {
     public const VERSION = 1;
+    public const PERSISTENT_VERSION = 1;
+    public const PERSISTENT_SOURCE = 'persistent_configuration';
     public const LAYERS = ['apache', 'nginx', 'combined', 'other_verified'];
 
     public static function privateProfile(mixed $source): ?string
     {
         return match ($source) {
             'local_boundary' => 'PRIVATE_BOUNDARY',
+            self::PERSISTENT_SOURCE => 'PERSISTENT_PRIVATE_BOUNDARY',
             'configuration' => 'ADMINISTRATOR_ATTESTATION',
             'hoster', 'signed_hosting' => 'HOSTING_ATTESTATION',
             default => null,

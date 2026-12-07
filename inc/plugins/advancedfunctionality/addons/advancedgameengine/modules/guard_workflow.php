@@ -127,7 +127,13 @@ final class AF_AGE_GuardWorkflow
         $storage = new AF_AGE_GuardStorage();
         $result = $storage->locked(static function () use ($instance, $actor, $token, $storage): array {
             $state = self::inspect($instance, $actor);
-            if (!hash_equals($state['token'], $token) || !self::canCheckAutomatically($state)) {
+            if (!hash_equals($state['token'], $token)) {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+            if (AF_AGE_RuntimeProtection::observePersistentBoundary($state, $storage)) {
+                return ['result' => 'context_changed'];
+            }
+            if (!self::canCheckAutomatically($state)) {
                 throw new RuntimeException('STATE_CHANGED');
             }
             // The same authorized transitions, at most one attempt each.
@@ -154,6 +160,7 @@ final class AF_AGE_GuardWorkflow
             }
             return ['result' => match ($after['admission']['reason']) {
                 'HTTP_EXPOSURE' => 'exposure',
+                'PERSISTENT_BOUNDARY_CHANGED' => 'context_changed',
                 'PROTECTION_PRIVATE_EVIDENCE', 'WORKFLOW_EVIDENCE_EXPIRED' =>
                     $after['step'] === 'private_evidence' ? 'boundary_required' : 'review',
                 default => 'review',

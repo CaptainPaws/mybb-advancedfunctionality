@@ -48,10 +48,11 @@ final class AF_AGE_AdminUI
         return '<span class="af-age-badge af-age-'.$tone.'">'.self::t($labels, $key ?? $status).'</span>';
     }
 
-    public static function card(array $labels, string $icon, string $title, string $value, string $status, string $note = '', string $action = ''): void
+    public static function card(array $labels, string $icon, string $title, string $value, string $status, string $note = '', string $action = '', bool $showBadge = true): void
     {
         echo '<article class="af-age-card"><span class="af-age-iconbox">'.self::icon($icon).'</span><div><h3>'
-            .self::t($labels, $title).'</h3><strong>'.self::e($value).'</strong>'.self::badge($labels, $status)
+            .self::t($labels, $title).'</h3>'.($value === '' ? '' : '<strong>'.self::e($value).'</strong>')
+            .($showBadge ? self::badge($labels, $status) : '')
             .($note === '' ? '' : '<p>'.self::e($note).'</p>').$action.'</div></article>';
     }
 
