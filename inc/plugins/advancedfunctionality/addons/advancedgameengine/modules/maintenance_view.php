@@ -39,7 +39,11 @@ final class AF_AGE_MaintenanceView
             return;
         }
         try {
-            AF_AGE_Cron::configure($instance);
+            $path = $_POST['cron_php_path'] ?? null;
+            if ($path !== null && (!is_string($path) || strlen($path) > 1024 || trim($path) === '')) {
+                throw new RuntimeException('AGE_CRON_PHP_UNTRUSTED');
+            }
+            AF_AGE_Cron::configure($instance, $path === null ? null : trim($path));
         } catch (Throwable $error) {
             $code = $error->getMessage();
             AF_AGE_View::notice($labels[$code] ?? $labels['AGE_CRON_UNAVAILABLE']);
@@ -77,11 +81,11 @@ final class AF_AGE_MaintenanceView
                 .self::label($labels, 'maintenance_register').'</button></p></form>';
         }
         if ($url !== null && AF_AGE_Acl::allows('engine.configure')) {
-            self::cron($url, $summary, $labels);
+            self::cron($instance, $url, $summary, $labels);
         }
     }
 
-    private static function cron(string $url, array $summary, array $labels): void
+    private static function cron(?string $instance, string $url, array $summary, array $labels): void
     {
         global $mybb;
 
@@ -96,7 +100,7 @@ final class AF_AGE_MaintenanceView
             ($cli['count'] ?? 0) >= 3 => 'regular',
             default => 'observed',
         };
-        echo '<details><summary>'.self::label($labels, 'cron_heading').'</summary><p>'
+        echo '<details'.(isset($_POST['cron_configure']) ? ' open' : '').'><summary>'.self::label($labels, 'cron_heading').'</summary><p>'
             .self::label($labels, 'cron_intro').'</p><p>'.self::label($labels, 'cron_'.$status).' · '
             .self::date($labels, $observed).'</p>';
         $entry = $summary['record'] ?? [];
@@ -116,35 +120,58 @@ final class AF_AGE_MaintenanceView
         if (($config['tid'] ?? $tid) !== $tid) {
             echo '<p>'.self::label($labels, 'cron_id_changed').'</p>';
         }
-        $uid = $config['snapshot']['context']['uid'] ?? null;
-        $account = is_int($uid) && function_exists('posix_getpwuid') ? @posix_getpwuid($uid) : null;
-        if (is_array($account) && ($account['uid'] ?? null) === $uid && is_string($account['name'] ?? null)) {
-            echo '<p>'.self::label($labels, 'cron_account').' · <code>'.htmlspecialchars_uni($account['name']).'</code></p>';
+        $setup = AF_AGE_Cron::setup($instance, $tid, $config);
+        if (isset($setup['account'])) {
+            echo '<p>'.self::label($labels, 'cron_account').' · <code>'.htmlspecialchars_uni($setup['account']).'</code></p>';
         }
-
-        echo '<form method="post" action="'.htmlspecialchars_uni($url).'"><input type="hidden" name="my_post_key" value="'
-            .htmlspecialchars_uni($mybb->post_code).'"><p><button class="button" name="cron_configure" value="1">'
-            .self::label($labels, 'cron_configure').'</button></p></form>';
-        $command = AF_AGE_Cron::command($tid, $cli['binary'] ?? null);
-        if ($command === null) {
-            echo '<p>'.self::label($labels, 'AGE_CRON_UNAVAILABLE').'</p></details>';
-            return;
-        }
-
-        echo '<p>'.self::label($labels, 'cron_requirements').'</p>';
-        if (empty($cli['binary'])) {
-            echo '<p>'.self::label($labels, 'cron_php_unknown').'</p>';
-        }
-        echo '<p>'.self::label($labels, 'cron_panel_help').' <code>'.AF_AGE_Cron::SCHEDULE.'</code></p>';
-        foreach (['cron_command' => $command, 'cron_crontab' => AF_AGE_Cron::SCHEDULE.' '.$command] as $key => $value) {
-            echo '<p><label>'.self::label($labels, $key).' <input type="text" size="72" readonly id="'.$key.'" value="'
-                .htmlspecialchars_uni($value).'"></label> <button class="button" type="button" data-age-copy="'.$key.'">'
-                .self::label($labels, 'workflow_copy').'</button></p>';
+        if (isset($setup['command'])) {
+            echo '<p>'.self::label($labels, 'cron_ready').'</p>';
+            self::instructions($setup['command'], $setup['account'], $labels);
+        } else {
+            echo '<p>'.self::label($labels, $setup['error']).'</p>';
+            self::setupForm($url, $labels);
         }
         echo '<p>'.self::label($labels, 'cron_verify').'</p></details>';
-        echo '<script>document.querySelectorAll("[data-age-copy]").forEach(function(button){'
+    }
+
+    private static function setupForm(string $url, array $labels): void
+    {
+        global $mybb;
+
+        $start = '<form method="post" action="'.htmlspecialchars_uni($url).'"><input type="hidden" name="my_post_key" value="'
+            .htmlspecialchars_uni($mybb->post_code).'">';
+        $button = '<button class="button" name="cron_configure" value="1">';
+        echo $start.'<p>'.$button.self::label($labels, 'cron_configure').'</button></p></form>'
+            .'<details><summary>'.self::label($labels, 'cron_manual').'</summary><p>'.self::label($labels, 'cron_php_unknown').'</p>'
+            .$start.'<p><label>'.self::label($labels, 'cron_php_path')
+            .' <input type="text" name="cron_php_path" maxlength="1024" required></label> '
+            .$button.self::label($labels, 'cron_check_path').'</button></p></form></details>';
+    }
+
+    private static function instructions(string $command, string $account, array $labels): void
+    {
+        echo '<h4>'.self::label($labels, 'cron_classic').'</h4><p>'.self::label($labels, 'cron_classic_help').'</p>';
+        self::commandField('cron_crontab', AF_AGE_Cron::SCHEDULE.' '.$command, 'cron_copy_crontab', $labels);
+        echo '<h4>'.self::label($labels, 'cron_visual').'</h4><p>'.self::label($labels, 'cron_visual_help').'</p>';
+        self::commandField('cron_command', $command, 'cron_copy_command', $labels);
+
+        $schedule = array_combine(['cron_minute', 'cron_hour', 'cron_day', 'cron_month', 'cron_weekday'], explode(' ', AF_AGE_Cron::SCHEDULE));
+        $fields = $schedule + ['cron_account' => $account, 'cron_comment_label' => $labels['cron_comment']];
+        echo '<dl>';
+        foreach ($fields as $key => $value) {
+            echo '<dt>'.self::label($labels, $key).'</dt><dd><code>'.htmlspecialchars_uni($value).'</code>'
+                .($value === '*' ? ' · '.self::label($labels, 'cron_any') : '').'</dd>';
+        }
+        echo '</dl><script>document.querySelectorAll("[data-age-copy]").forEach(function(button){'
             .'button.addEventListener("click",function(){const field=document.getElementById(button.dataset.ageCopy);'
             .'field.select();if(navigator.clipboard){navigator.clipboard.writeText(field.value).catch(function(){field.select();});}});});</script>';
+    }
+
+    private static function commandField(string $id, string $command, string $copy, array $labels): void
+    {
+        echo '<p><label for="'.$id.'">'.self::label($labels, $id).'</label></p>'
+            .'<textarea id="'.$id.'" rows="3" cols="80" style="max-width:100%" readonly>'.htmlspecialchars_uni($command).'</textarea>'
+            .'<p><button class="button" type="button" data-age-copy="'.$id.'">'.self::label($labels, $copy).'</button></p>';
     }
 
     private static function date(array $labels, mixed $time): string
