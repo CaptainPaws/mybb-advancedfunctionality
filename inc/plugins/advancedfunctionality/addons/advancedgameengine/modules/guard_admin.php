@@ -19,7 +19,9 @@ final class AF_AGE_GuardAdmin
         $error = null;
         $actor = (int)($mybb->user['uid'] ?? 0);
         $run = ['left' => 0, 'previous' => null];
-        if ($mybb->request_method === 'post' && isset($_POST['maintenance_register'])) {
+        if ($mybb->request_method === 'post' && isset($_POST['cron_configure'])) {
+            AF_AGE_MaintenanceView::configureCron($instance, $labels);
+        } elseif ($mybb->request_method === 'post' && isset($_POST['maintenance_register'])) {
             AF_AGE_MaintenanceView::register($labels);
         } elseif ($mybb->request_method === 'post' && isset($_POST['workflow_action'])) {
             $run = AF_AGE_WorkflowAdmin::handle($instance, $actor, $labels);
