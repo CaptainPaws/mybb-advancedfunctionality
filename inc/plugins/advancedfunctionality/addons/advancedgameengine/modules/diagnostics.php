@@ -6,6 +6,22 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
 
 final class AF_AGE_Diagnostics
 {
+    // Request metadata can suggest a layer but cannot establish publication coverage.
+    public static function webServerHint(array $server): ?string
+    {
+        $software = $server['SERVER_SOFTWARE'] ?? '';
+        $software = is_string($software) ? substr($software, 0, 256) : '';
+        $apache = function_exists('apache_get_version') || preg_match('/\bapache\b/i', $software) === 1;
+        $nginx = preg_match('/\bnginx\b/i', $software) === 1;
+        return match (true) {
+            $apache && $nginx => 'combined',
+            $apache => 'apache',
+            $nginx => 'nginx',
+            preg_match('/\b(?:litespeed|openlitespeed|caddy|iis|lighttpd)\b/i', $software) === 1 => 'other_verified',
+            default => null,
+        };
+    }
+
     public static function collect(array $paths, array $checks, array $state): array
     {
         global $mybb;
