@@ -145,6 +145,16 @@ final class AF_AGE_GuardStorage
         $this->saveRow(4, $policy);
     }
 
+    public function readPortableSlot(): ?array
+    {
+        return $this->readRow(5);
+    }
+
+    public function savePortableSlot(array $slot): void
+    {
+        $this->saveRow(5, $slot);
+    }
+
     private function saveRow(int $id, array $record): void
     {
         $state = json_encode($record, JSON_THROW_ON_ERROR);

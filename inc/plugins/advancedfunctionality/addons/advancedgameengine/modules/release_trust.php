@@ -48,21 +48,37 @@ final class AF_AGE_ReleaseTrust
         return $policy === '' ? false : $policy;
     }
 
-    // Consumers pass the three bounded file contents, never policy bytes or a
-    // caller-selected filesystem path. Success authorizes no runtime operation.
+    // Consumers pass bounded bytes. Verification authorizes no runtime operation.
     public static function verify(array $package): array
+    {
+        return self::verifyCandidate(function () use ($package): array {
+            self::check(count($package) === 3 && is_string($package['manifest.json'] ?? null)
+                && is_string($package['manifest.sig'] ?? null) && is_string($package['payload.tar.gz'] ?? null)
+                && strlen($package['payload.tar.gz']) <= AF_AGE_ReleaseManifest::MAX_PAYLOAD, 'RELEASE_PACKAGE_INVALID');
+            return [$package['manifest.json'], $package['manifest.sig'],
+                static fn (array $manifest): string => AF_AGE_ReleasePayload::binary($package['payload.tar.gz'], $manifest)];
+        });
+    }
+
+    public static function verifyInstalled(string $manifest, string $signature, string $binary): array
+    {
+        return self::verifyCandidate(static fn (): array => [$manifest, $signature, static function (array $document) use ($binary): string {
+            $file = $document['files'][0];
+            self::check(strlen($binary) === $file['size']
+                && hash_equals($file['sha256'], hash('sha256', $binary)), 'RELEASE_BINARY_MISMATCH');
+            return $binary;
+        }]);
+    }
+
+    private static function verifyCandidate(callable $receive): array
     {
         try {
             self::check(self::sodiumAvailable(), 'RELEASE_SODIUM_REQUIRED');
             $now = time();
             $policy = self::policy($now);
             self::rememberPolicy($policy);
-            self::check(count($package) === 3 && is_string($package['manifest.json'] ?? null)
-                && is_string($package['manifest.sig'] ?? null) && is_string($package['payload.tar.gz'] ?? null)
-                && strlen($package['manifest.sig']) === 64 && strlen($package['payload.tar.gz']) <= AF_AGE_ReleaseManifest::MAX_PAYLOAD,
-                'RELEASE_PACKAGE_INVALID');
-
-            $bytes = $package['manifest.json'];
+            [$bytes, $signature, $binaryFor] = $receive();
+            self::check(strlen($signature) === 64, 'RELEASE_PACKAGE_INVALID');
             $manifest = AF_AGE_ReleaseManifest::parse($bytes);
             $keyId = $manifest['key_id'];
             self::check(!isset($policy['revoked'][$keyId]), 'RELEASE_KEY_REVOKED');
@@ -73,9 +89,9 @@ final class AF_AGE_ReleaseTrust
             self::check($key['start'] <= $issued && $now <= $key['end'], 'RELEASE_KEY_EXPIRED');
             self::check(AF_AGE_ReleaseManifest::compareVersions($manifest['engine_version'], $policy['minimum']) >= 0,
                 'RELEASE_VERSION_TOO_OLD');
-            self::check(sodium_crypto_sign_verify_detached($package['manifest.sig'], $bytes, $key['raw']), 'RELEASE_SIGNATURE_INVALID');
+            self::check(sodium_crypto_sign_verify_detached($signature, $bytes, $key['raw']), 'RELEASE_SIGNATURE_INVALID');
 
-            $binary = AF_AGE_ReleasePayload::binary($package['payload.tar.gz'], $manifest);
+            $binary = $binaryFor($manifest);
             AF_AGE_ReleaseElf::verify($binary, $manifest['abi']);
             $until = min($policy['end'], $key['end'], $issued + AF_AGE_ReleaseManifest::OFFLINE);
             self::check(time() >= $now && time() <= $until, 'RELEASE_ARTIFACT_STALE');
