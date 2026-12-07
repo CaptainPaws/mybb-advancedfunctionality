@@ -130,7 +130,7 @@ final class AF_AGE_RuntimeProtection
     private static function privateEvidence(array &$record, array $candidate, array $input, int $actor): void
     {
         $persistent = ($input['source'] ?? null) === AF_AGE_AdmissionPolicy::PERSISTENT_SOURCE;
-        $reference = self::reference($persistent ? array_replace($input, ['source' => 'configuration']) : $input);
+        $reference = $persistent ? null : self::reference($input);
         if (($persistent && ($input['operator'] ?? null) !== 'confirmed')
             || !in_array($input['layers'] ?? null, AF_AGE_AdmissionPolicy::LAYERS, true)
             || ($input['change_control'] ?? null) !== 'confirmed'
@@ -161,8 +161,12 @@ final class AF_AGE_RuntimeProtection
             'expires' => $persistent ? null : $now + self::EVIDENCE_TTL,
             'fingerprint' => self::fingerprint($record, $candidate)];
         if ($persistent) {
+            $record['protection']['record_id'] = 'AGE-'.gmdate('Ymd', $now).'-'.bin2hex(random_bytes(16));
             $record['protection']['persistent_version'] = AF_AGE_AdmissionPolicy::PERSISTENT_VERSION;
             $record['protection']['operator'] = 'confirmed';
+            $record['protection']['instance'] = $record['instance'];
+            $record['protection']['profile'] = $candidate['profile'];
+            $record['protection']['path'] = $candidate['path'];
         }
     }
 
