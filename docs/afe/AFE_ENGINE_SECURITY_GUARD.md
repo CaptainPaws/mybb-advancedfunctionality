@@ -1,6 +1,6 @@
 # AFE — Engine Security Guard
 
-Этап AFE-2.04 проверяет весь `AF_BASE/engine/` профиля EMBEDDED_RUNTIME. AFE-2.04.1 вводит привязку к профилю и пути через Runtime Path Resolver. Приватный профиль требует отдельного подтверждения в AFE-2.04.2. [Размещение runtime](AFE_RUNTIME_PLACEMENT.md) Проверяются URL без слеша и со слешем, обычные и вложенные статические пути. Установка релиза, проверка подписи, исполнение и доступность Service имеют отдельные условия. На AFE-2.04 эффективный режим остаётся Disabled. [AFE-D09](AFE_DESIGN_DECISIONS.md#afe-d09--http-защита) · [Политика HTTP-защиты](AFE_SECURITY_SPECIFICATION.md#2-engine-security-guard)
+Этап AFE-2.04 проверяет весь `AF_BASE/engine/` профиля EMBEDDED_RUNTIME. AFE-2.04.1 вводит привязку к профилю и пути через Runtime Path Resolver. AFE-2.04.2 добавляет отдельное подтверждение приватного профиля и безопасную подготовку. [Автоматическая защита](AFE_AUTOMATIC_RUNTIME_PROTECTION.md) [Размещение runtime](AFE_RUNTIME_PLACEMENT.md) Проверяются URL без слеша и со слешем, обычные и вложенные статические пути. Установка релиза, проверка подписи, исполнение и доступность Service имеют отдельные условия. На AFE-2.04 эффективный режим остаётся Disabled. [AFE-D09](AFE_DESIGN_DECISIONS.md#afe-d09--http-защита) · [Политика HTTP-защиты](AFE_SECURITY_SPECIFICATION.md#2-engine-security-guard)
 
 ## Ответственность модулей
 

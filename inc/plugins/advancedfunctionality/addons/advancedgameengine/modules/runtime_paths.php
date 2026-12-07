@@ -105,7 +105,7 @@ final class AF_AGE_RuntimePaths
     }
 
     private static function candidate(
-        string $profile, string $path, int $uid, int $gid, string $restriction, array $context
+        string $profile, string $path, int $uid, int $gid, string $restriction, array $context, ?array $binding
     ): array {
         $candidate = self::unavailable($profile, $path, 'PLACEMENT_SCOPE');
         $parent = dirname($path);
@@ -118,6 +118,7 @@ final class AF_AGE_RuntimePaths
             $candidate['reason'] = 'PLACEMENT_OWNER_OR_PATH';
             return $candidate;
         }
+        $candidate['parent_identity'] = $anchors[$parent];
         $stat = self::stat($path);
         if ($stat !== false) {
             $candidate['exists'] = true;
@@ -144,8 +145,11 @@ final class AF_AGE_RuntimePaths
         $candidate['traversable'] = @is_executable($directory);
         $free = function_exists('disk_free_space') ? @disk_free_space($directory) : false;
         $candidate['free'] = $free === false ? null : $free;
-        // An existing private directory needs a future installation binding.
-        if ($stat && $profile === self::PRIVATE_RUNTIME) {
+        $candidate['prepared'] = $stat && ($stat['mode'] & 07777) === 0700
+            && ($binding['profile'] ?? null) === $profile && ($binding['path'] ?? null) === $path
+            && ($binding['root'] ?? null) === $context['root'] && ($binding['instance'] ?? null) === $context['instance']
+            && ($binding['identity'] ?? null) === self::identity($stat);
+        if ($stat && $profile === self::PRIVATE_RUNTIME && !$candidate['prepared']) {
             return $candidate;
         }
         $candidate['parent'] = $directory;
@@ -169,7 +173,7 @@ final class AF_AGE_RuntimePaths
             'available' => false, 'presence' => 'UNKNOWN', 'reason' => $reason, 'outside_document_root' => null];
     }
 
-    public static function discover(?string $instance): array
+    public static function discover(?string $instance, ?array $binding = null): array
     {
         $embedded = self::unavailable(self::EMBEDDED_RUNTIME, self::embedded(), 'PLACEMENT_SCOPE');
         $private = self::unavailable(self::PRIVATE_RUNTIME, null, 'PLACEMENT_SCOPE');
@@ -207,14 +211,14 @@ final class AF_AGE_RuntimePaths
                 if ($site) {
                     global $mybb;
                     $context['site'] = hash('sha256', (string)($mybb->settings['bburl'] ?? ''));
-                    $embedded = self::candidate(self::EMBEDDED_RUNTIME, self::embedded(), $uid, $gid, $restriction, $context);
+                    $embedded = self::candidate(self::EMBEDDED_RUNTIME, self::embedded(), $uid, $gid, $restriction, $context, $binding);
                     // Use only a dedicated child of the account home. The home
                     // must contain the detected public root as a strict descendant.
                     if ($home !== null && self::absolute($home) && $home !== '/' && $document !== null
                         && $home !== $document && self::within($document, $home) && self::within($root, $document)
                         && !array_filter(['/tmp', '/var/tmp', '/dev/shm', '/run', '/proc', '/sys', '/dev'],
                             static fn ($shared) => self::within($home, $shared))) {
-                        $private = self::candidate(self::PRIVATE_RUNTIME, $home.'/.afe-'.$instance, $uid, $gid, $restriction, $context);
+                        $private = self::candidate(self::PRIVATE_RUNTIME, $home.'/.afe-'.$instance, $uid, $gid, $restriction, $context, $binding);
                         $private['outside_document_root'] = true;
                     }
                 }
@@ -230,6 +234,20 @@ final class AF_AGE_RuntimePaths
             $reason = 'PLACEMENT_COLLISION';
         }
         $recommended = ($candidate['available'] ?? false) ? $candidate : null;
+        if ($binding !== null) {
+            $selected = match ($binding['profile'] ?? null) {
+                self::PRIVATE_RUNTIME => $private,
+                self::EMBEDDED_RUNTIME => $embedded,
+                default => [],
+            };
+            if (($selected['prepared'] ?? false) && $candidate !== null && $candidate['profile'] === $selected['profile']) {
+                $candidate = $selected;
+            } else {
+                $candidate = null;
+                $recommended = null;
+                $reason = 'PROTECTION_BINDING_CHANGED';
+            }
+        }
         if ($candidate !== null && $context !== []) {
             $reason = $candidate['reason'];
         }

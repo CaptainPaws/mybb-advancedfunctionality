@@ -6,7 +6,7 @@ if (!defined('IN_MYBB')) {
 
 require_once __DIR__.'/configuration.php';
 require_once __DIR__.'/state.php';
-require_once __DIR__.'/runtime_placement.php';
+require_once __DIR__.'/runtime_protection.php';
 require_once __DIR__.'/guard_markers.php';
 require_once __DIR__.'/guard_probes.php';
 
@@ -144,8 +144,11 @@ final class AF_AGE_SecurityGuard
 
     private static function fingerprint(string $instance, string $primary, array $context, array $evidence): string
     {
-        $placement = AF_AGE_RuntimePaths::discover($instance);
-        return hash('sha256', serialize([self::VERSION, AF_AGE_RuntimePaths::VERSION, $instance,
+        $prepared = AF_AGE_RuntimePlacement::record(new AF_AGE_GuardStorage(), $instance) ?? [];
+        $placement = AF_AGE_RuntimePaths::discover($instance, $prepared['prepared'] ?? null);
+        $rule = AF_AGE_RuntimeProtection::ruleFingerprint($prepared, AF_AGE_RuntimePaths::embedded());
+        return hash('sha256', serialize([self::VERSION, AF_AGE_RuntimePaths::VERSION, AF_AGE_RuntimeProtection::VERSION, $instance,
+            $prepared['prepared'] ?? null, $rule,
             $placement['context'], $placement['candidates'][AF_AGE_RuntimePaths::EMBEDDED_RUNTIME]['fingerprint'] ?? null,
             AF_AGE_RuntimePaths::EMBEDDED_RUNTIME, AF_AGE_RuntimePaths::embedded(), $primary, $context, $evidence]));
     }
@@ -195,11 +198,11 @@ final class AF_AGE_SecurityGuard
         }
         try {
             $record = AF_AGE_RuntimePlacement::record(new AF_AGE_GuardStorage(), $instance);
-            if (($record['journal'] ?? null) !== null) {
+            if (($record['journal'] ?? null) !== null || ($record['protection_journal'] ?? null) !== null) {
                 return ['status' => 'BLOCKED', 'reason' => 'PLACEMENT_CLEANUP_REQUIRED', 'record' => null];
             }
             $result = $record['results'][$candidate['profile']] ?? null;
-            if ($result !== null && ($result['fingerprint'] ?? null) !== $candidate['fingerprint']) {
+            if ($result !== null && empty($candidate['prepared']) && ($result['fingerprint'] ?? null) !== $candidate['fingerprint']) {
                 return ['status' => 'STALE', 'reason' => 'PLACEMENT_CHANGED', 'record' => null];
             }
             if ($result !== null && ($result['status'] ?? null) !== 'PASS') {
@@ -209,25 +212,33 @@ final class AF_AGE_SecurityGuard
             return ['status' => 'BLOCKED', 'reason' => 'PLACEMENT_STATE_INVALID', 'record' => null];
         }
         if ($candidate['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
-            return ['status' => 'NOT_VERIFIED', 'reason' => 'PLACEMENT_PRIVATE_PENDING', 'record' => null];
+            return AF_AGE_RuntimeProtection::privateStatus($record ?? [], $candidate);
         }
-        return self::status($instance);
+        $embedded = self::status($instance);
+        if ($embedded['status'] === 'VERIFIED' && empty($candidate['prepared'])) {
+            return ['status' => 'NOT_VERIFIED', 'reason' => 'PROTECTION_EXISTING_UNBOUND', 'record' => null];
+        }
+        return $embedded;
     }
 
     // Future consumers must also enforce their own ABI, release, identity and transport requirements.
     public static function admission(): array
     {
+        $placement = null;
         try {
             $active = AF_AGE_State::afActive() && af_is_addon_enabled('advancedgameengine');
             $instance = $active ? AF_AGE_Configuration::instanceId() : null;
-            $state = $active ? self::placementStatus($instance, AF_AGE_RuntimePaths::discover($instance))
+            $placement = $active ? AF_AGE_RuntimePlacement::discover($instance) : null;
+            $state = $active ? self::placementStatus($instance, $placement)
                 : ['status' => 'BLOCKED', 'reason' => 'ADDON_INACTIVE'];
         } catch (Throwable) {
             $state = ['status' => 'BLOCKED', 'reason' => 'STORAGE_OR_CONTEXT'];
         }
         $allowed = $state['status'] === 'VERIFIED';
         return [
-            'guard' => $state['status'], 'reason' => $state['reason'], 'install' => $allowed,
+            'guard' => $state['status'], 'reason' => $state['reason'],
+            'profile' => $placement['effective']['profile'] ?? null,
+            'path' => $allowed ? ($placement['effective']['canonical'] ?? null) : null, 'install' => $allowed,
             'activate' => $allowed, 'launch' => $allowed, 'revoke_service_permit' => !$allowed,
         ];
     }
@@ -256,12 +267,20 @@ final class AF_AGE_SecurityGuard
                     throw new RuntimeException('CLEANUP_REQUIRED');
                 }
                 $placement = AF_AGE_RuntimePlacement::record($storage, $instance);
-                if (($placement['journal'] ?? null) !== null) {
+                if (($placement['journal'] ?? null) !== null || ($placement['protection_journal'] ?? null) !== null) {
                     throw new RuntimeException('PLACEMENT_CLEANUP_REQUIRED');
+                }
+                $binding = $placement['prepared'] ?? null;
+                if ($binding !== null && ($binding['profile'] !== AF_AGE_RuntimePaths::EMBEDDED_RUNTIME
+                    || empty(AF_AGE_RuntimePaths::discover($instance, $binding)['effective']['prepared']))) {
+                    throw new RuntimeException('PROTECTION_BINDING_CHANGED');
                 }
                 $primary = self::primary();
                 $context = AF_AGE_GuardMarkers::context();
                 $evidence = self::evidence($input, $primary);
+                if (isset($placement['apache_rule']) && $evidence['apache_rule'] !== 'htaccess') {
+                    throw new RuntimeException('PROTECTION_APACHE_EVIDENCE');
+                }
                 $record = [
                     'version' => self::VERSION, 'instance' => $instance, 'actor' => $actor, 'primary' => $primary,
                     'id' => bin2hex(random_bytes(16)), 'revision' => bin2hex(random_bytes(16)),

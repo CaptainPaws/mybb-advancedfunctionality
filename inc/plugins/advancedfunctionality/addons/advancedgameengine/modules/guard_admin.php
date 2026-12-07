@@ -4,6 +4,8 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
     exit;
 }
 
+require_once __DIR__.'/protection_admin.php';
+
 final class AF_AGE_GuardAdmin
 {
     private const ACTIONS = ['start', 'probe', 'finish', 'cleanup', 'invalidate', 'exposure'];
@@ -13,7 +15,9 @@ final class AF_AGE_GuardAdmin
         global $mybb;
 
         $error = null;
-        if ($mybb->request_method === 'post') {
+        if ($mybb->request_method === 'post' && isset($_POST['protection_action'])) {
+            AF_AGE_ProtectionAdmin::handle($instance, $labels);
+        } elseif ($mybb->request_method === 'post') {
             $action = $_POST['guard_action'] ?? null;
             $revision = $_POST['guard_revision'] ?? null;
             $csrf = $_POST['my_post_key'] ?? null;
@@ -38,8 +42,9 @@ final class AF_AGE_GuardAdmin
         }
 
         $current = AF_AGE_SecurityGuard::status($instance);
-        $placement = AF_AGE_RuntimePaths::discover($instance);
+        $placement = AF_AGE_RuntimePlacement::discover($instance);
         $admission = AF_AGE_SecurityGuard::placementStatus($instance, $placement);
+        AF_AGE_ProtectionAdmin::render($url, $instance, $placement, $admission, $labels);
         $record = $current['record'];
         $primary = null;
         try {
