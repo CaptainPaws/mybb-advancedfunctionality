@@ -1,0 +1,370 @@
+<?php
+
+if (!defined('IN_MYBB')) {
+    exit;
+}
+
+require_once __DIR__.'/runtime_placement.php';
+
+final class AF_AGE_RuntimeProtection
+{
+    public const VERSION = 1;
+    public const TTL = 86400;
+    public const SCOPES = ['vhosts', 'aliases', 'links', 'proxy', 'other'];
+    private const RULE = "Require all denied\n";
+
+    public static function change(string $instance, int $actor, array $input): void
+    {
+        if ($actor <= 0) {
+            throw new RuntimeException('OWNER_UNVERIFIED');
+        }
+        $storage = new AF_AGE_GuardStorage();
+        $storage->locked(static function (?array $guard) use ($storage, $instance, $actor, $input): array {
+            if (($guard['cleanup'] ?? null) === 'PENDING' || !empty($guard['objects'])) {
+                throw new RuntimeException('PLACEMENT_GUARD_BUSY');
+            }
+            $record = AF_AGE_RuntimePlacement::record($storage, $instance);
+            if ($record === null || ($record['journal'] ?? null) !== null) {
+                throw new RuntimeException('PROTECTION_WRITE_FIRST');
+            }
+            if (($input['revision'] ?? '') !== ($record['protection_revision'] ?? 'new')) {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+            $record['protection_revision'] = bin2hex(random_bytes(16));
+            $binding = $record['prepared'] ?? null;
+            $placement = AF_AGE_RuntimePaths::discover($instance, $binding);
+            $action = $input['action'];
+            if (($record['protection_journal'] ?? null) !== null) {
+                if ($action !== 'recover') {
+                    throw new RuntimeException('PROTECTION_CLEANUP');
+                }
+                self::recover($record, $placement, $storage);
+                return $record;
+            }
+            if ($action === 'prepare') {
+                self::prepare($record, $placement, $storage, $input);
+                return $record;
+            }
+            if (empty($placement['effective']['prepared'])
+                || !hash_equals($placement['effective']['fingerprint'], $input['fingerprint'])) {
+                throw new RuntimeException('PROTECTION_BINDING_CHANGED');
+            }
+            $candidate = $placement['effective'];
+            if ($action === 'private_evidence' && $candidate['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME) {
+                self::privateEvidence($record, $candidate, $input, $actor);
+            } elseif ($action === 'apache_rule' && $candidate['profile'] === AF_AGE_RuntimePaths::EMBEDDED_RUNTIME) {
+                if (AF_AGE_SecurityGuard::status($instance)['status'] === 'VERIFIED') {
+                    throw new RuntimeException('PROTECTION_ALREADY_VERIFIED');
+                }
+                self::apacheRule($record, $candidate, $storage, $input, $actor);
+            } elseif (in_array($action, ['revoke', 'exposure'], true)) {
+                unset($record['protection']);
+                $record['private_exposure'] = $action === 'exposure';
+                // Prior embedded observations depend on this token.
+                $record['prepared']['generation'] = bin2hex(random_bytes(16));
+            } elseif ($action === 'release') {
+                self::release($record, $candidate, $storage);
+            } else {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+            $storage->savePlacement($record);
+            return $record;
+        });
+    }
+
+    private static function prepare(array &$record, array $placement, AF_AGE_GuardStorage $storage, array $input): void
+    {
+        $profile = $input['profile'];
+        $candidate = $placement['candidates'][$profile] ?? [];
+        $probe = $record['results'][$profile] ?? [];
+        if (isset($record['prepared']) || empty($candidate['available']) || $candidate['presence'] !== 'MISSING'
+            || $placement['effective'] === null || array_filter($placement['candidates'], static fn ($item) => $item['exists'])
+            || !hash_equals($candidate['fingerprint'], $input['fingerprint'])
+            || !self::probeValid($probe, $candidate)) {
+            throw new RuntimeException('PROTECTION_WRITE_FIRST');
+        }
+        $path = $candidate['path'];
+        $record['protection_journal'] = ['type' => 'directory', 'profile' => $profile, 'path' => $path, 'identity' => null,
+            'root' => $placement['context']['root'], 'parent' => $candidate['parent_identity']];
+        $storage->savePlacement($record);
+        $parent = AF_AGE_RuntimePaths::stat(dirname($path));
+        if (!$parent || AF_AGE_RuntimePaths::identity($parent) !== $candidate['parent_identity'] || !@mkdir($path, 0700)) {
+            throw new RuntimeException('PROTECTION_CLEANUP');
+        }
+        $stat = AF_AGE_RuntimePaths::stat($path);
+        if (!$stat || @realpath($path) !== $path || ($stat['mode'] & 0177777) !== 0040700
+            || $stat['uid'] !== $candidate['owner']['uid'] || $stat['gid'] !== $candidate['owner']['gid']) {
+            throw new RuntimeException('PROTECTION_CLEANUP');
+        }
+        $record['protection_journal']['identity'] = AF_AGE_RuntimePaths::identity($stat);
+        $storage->savePlacement($record);
+        $record['prepared'] = [
+            'profile' => $profile, 'path' => $path, 'instance' => $record['instance'], 'root' => $placement['context']['root'],
+            'identity' => AF_AGE_RuntimePaths::identity($stat), 'generation' => bin2hex(random_bytes(16)),
+            'write_checked' => $probe['checked'],
+        ];
+        $record['protection_journal'] = null;
+        unset($record['protection']);
+        $storage->savePlacement($record);
+    }
+
+    public static function probeValid(array $probe, array $candidate): bool
+    {
+        return ($probe['status'] ?? null) === 'PASS' && ($probe['fingerprint'] ?? null) === ($candidate['fingerprint'] ?? null)
+            && is_int($probe['checked'] ?? null) && $probe['checked'] <= time() && time() < $probe['checked'] + self::TTL;
+    }
+
+    private static function reference(array $input): string
+    {
+        if (!in_array($input['source'], ['configuration', 'hoster'], true)
+            || !preg_match('/\A[A-Za-z0-9][A-Za-z0-9._#-]{0,79}\z/D', $input['reference'])) {
+            throw new RuntimeException('EVIDENCE_INCOMPLETE');
+        }
+        return $input['reference'];
+    }
+
+    private static function privateEvidence(array &$record, array $candidate, array $input, int $actor): void
+    {
+        $reference = self::reference($input);
+        if (($candidate['outside_document_root'] ?? null) !== true
+            || !self::probeValid($record['results'][$candidate['profile']] ?? [], $candidate)
+            || array_diff(self::SCOPES, array_keys(array_filter($input['scope'], static fn ($value) => $value === 'absent')))) {
+            throw new RuntimeException('PROTECTION_PRIVATE_EVIDENCE');
+        }
+        $worker = $input['worker'];
+        $isolation = 'NOT_VERIFIED';
+        if ($worker !== '') {
+            if (!preg_match('/\A[1-9][0-9]{0,9}\z/D', $worker) || (int)$worker > 4294967294
+                || $input['separation'] !== 'confirmed') {
+                throw new RuntimeException('PROTECTION_ISOLATION');
+            }
+            $isolation = (int)$worker === $candidate['owner']['uid'] ? 'SAME_UID' : 'SEPARATION_ATTESTED';
+        }
+        $now = time();
+        unset($record['private_exposure']);
+        $record['protection'] = ['version' => self::VERSION, 'actor' => $actor, 'source' => $input['source'],
+            'reference' => $reference, 'scope' => self::SCOPES, 'isolation' => $isolation, 'worker' => $worker,
+            'mechanisms' => ['directory_mode', 'unmapped_scope'], 'verified' => $now, 'expires' => $now + self::TTL,
+            'fingerprint' => self::fingerprint($record, $candidate)];
+    }
+
+    private static function fingerprint(array $record, array $candidate): string
+    {
+        return hash('sha256', serialize([self::VERSION, $record['prepared'], $candidate['fingerprint'],
+            $record['results'][$candidate['profile']] ?? null]));
+    }
+
+    public static function privateStatus(array $record, array $candidate): array
+    {
+        if (!empty($record['private_exposure'])) {
+            return ['status' => 'BLOCKED', 'reason' => 'HTTP_EXPOSURE', 'record' => null];
+        }
+        $proof = $record['protection'] ?? null;
+        if (empty($candidate['prepared']) || $proof === null) {
+            return ['status' => 'NOT_VERIFIED', 'reason' => 'PROTECTION_PRIVATE_EVIDENCE', 'record' => null];
+        }
+        $valid = ($proof['version'] ?? null) === self::VERSION && ($proof['expires'] ?? 0) > time()
+            && ($proof['scope'] ?? null) === self::SCOPES && self::probeValid($record['results'][$candidate['profile']] ?? [], $candidate)
+            && ($proof['fingerprint'] ?? null) === self::fingerprint($record, $candidate);
+        return ['status' => $valid ? 'VERIFIED' : 'STALE', 'reason' => $valid ? 'HTTP_VERIFIED' : 'ATTESTATION_STALE', 'record' => null];
+    }
+
+    private static function apacheRule(array &$record, array $candidate, AF_AGE_GuardStorage $storage, array $input, int $actor): void
+    {
+        $reference = self::reference($input);
+        if ($input['apache'] !== 'confirmed' || isset($record['apache_rule'])) {
+            throw new RuntimeException('PROTECTION_APACHE_EVIDENCE');
+        }
+        $path = $candidate['path'].'/.htaccess';
+        if (!AF_AGE_RuntimePaths::missing($candidate['path'], '.htaccess')) {
+            throw new RuntimeException('PROTECTION_APACHE_CONFLICT');
+        }
+        $record['protection_journal'] = ['type' => 'rule', 'path' => $path, 'identity' => null];
+        $record['prepared']['generation'] = bin2hex(random_bytes(16));
+        $storage->savePlacement($record);
+        $stat = AF_AGE_RuntimePaths::stat($candidate['path']);
+        if (!$stat || AF_AGE_RuntimePaths::identity($stat) !== $record['prepared']['identity']) {
+            throw new RuntimeException('PROTECTION_CLEANUP');
+        }
+        $mask = umask(0077);
+        try {
+            $file = @fopen($path, 'xb');
+        } finally {
+            umask($mask);
+        }
+        if (!$file) {
+            throw new RuntimeException('PROTECTION_CLEANUP');
+        }
+        try {
+            $stat = fstat($file);
+            if (!$stat || ($stat['mode'] & 0177777) !== 0100600 || $stat['nlink'] !== 1
+                || $stat['uid'] !== $candidate['owner']['uid'] || $stat['gid'] !== $candidate['owner']['gid']) {
+                throw new RuntimeException('PROTECTION_CLEANUP');
+            }
+            $record['protection_journal']['identity'] = AF_AGE_RuntimePaths::identity($stat);
+            $storage->savePlacement($record);
+            if (fwrite($file, self::RULE) !== strlen(self::RULE) || !fflush($file)) {
+                throw new RuntimeException('PROTECTION_CLEANUP');
+            }
+        } finally {
+            fclose($file);
+        }
+        $record['apache_rule'] = ['identity' => AF_AGE_RuntimePaths::identity($stat), 'actor' => $actor,
+            'source' => $input['source'], 'reference' => $reference, 'created' => time()];
+        $record['protection_journal'] = null;
+    }
+
+    public static function ruleFingerprint(array $record, string $path): ?array
+    {
+        $expected = $record['apache_rule']['identity'] ?? null;
+        if ($expected === null) {
+            return null;
+        }
+        $file = $path.'/.htaccess';
+        $stat = AF_AGE_RuntimePaths::stat($file);
+        if (!$stat || $stat['nlink'] !== 1 || AF_AGE_RuntimePaths::identity($stat) !== $expected
+            || !self::matchesRule($file, $expected, false)) {
+            throw new RuntimeException('PROTECTION_APACHE_CONFLICT');
+        }
+        return $expected;
+    }
+
+    private static function matchesRule(string $path, array $identity, bool $partial): bool
+    {
+        $file = @fopen($path, 'rb');
+        if (!$file) {
+            return false;
+        }
+        try {
+            $stat = fstat($file);
+            if (!$stat || AF_AGE_RuntimePaths::identity($stat) !== $identity || $stat['nlink'] !== 1) {
+                return false;
+            }
+            $bytes = fread($file, 64);
+            return is_string($bytes) && ($partial ? str_starts_with(self::RULE, $bytes) : $bytes === self::RULE);
+        } finally {
+            fclose($file);
+        }
+    }
+
+    private static function release(array &$record, array $candidate, AF_AGE_GuardStorage $storage): void
+    {
+        self::requireEmpty($record, $candidate);
+        unset($record['protection']);
+        $record['prepared']['generation'] = bin2hex(random_bytes(16));
+        $record['protection_journal'] = ['type' => 'release', 'path' => $candidate['path'],
+            'identity' => $record['prepared']['identity']];
+        $storage->savePlacement($record);
+        self::removePrepared($record, $candidate, $storage);
+    }
+
+    public static function preparedOnly(?string $instance, array $candidate): bool
+    {
+        if ($instance === null || empty($candidate['prepared'])) {
+            return false;
+        }
+        try {
+            $record = AF_AGE_RuntimePlacement::record(new AF_AGE_GuardStorage(), $instance);
+            if ($record === null || ($record['prepared']['path'] ?? null) !== $candidate['path']
+                || !empty($record['protection_journal']) || !empty($record['journal'])) {
+                return false;
+            }
+            $stat = AF_AGE_RuntimePaths::stat($candidate['path']);
+            if (!$stat || AF_AGE_RuntimePaths::identity($stat) !== $record['prepared']['identity']) {
+                return false;
+            }
+            self::requireEmpty($record, $candidate);
+            self::ruleFingerprint($record, $candidate['path']);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private static function requireEmpty(array $record, array $candidate): void
+    {
+        // Never delete an installed tree. Remove only the known rule and empty root.
+        $directory = @opendir($candidate['path']);
+        if ($directory === false) {
+            throw new RuntimeException('PROTECTION_CLEANUP');
+        }
+        try {
+            while (($entry = readdir($directory)) !== false) {
+                if (!in_array($entry, ['.', '..'], true) && ($entry !== '.htaccess' || !isset($record['apache_rule']))) {
+                    throw new RuntimeException('PROTECTION_NOT_EMPTY');
+                }
+            }
+        } finally {
+            closedir($directory);
+        }
+    }
+
+    private static function removePrepared(array &$record, array $candidate, AF_AGE_GuardStorage $storage): void
+    {
+        if (empty($candidate['prepared']) || $candidate['path'] !== $record['protection_journal']['path']) {
+            throw new RuntimeException('PROTECTION_CLEANUP');
+        }
+        self::requireEmpty($record, $candidate);
+        if (isset($record['apache_rule'])) {
+            $file = $candidate['path'].'/.htaccess';
+            if (AF_AGE_RuntimePaths::stat($file)) {
+                self::ruleFingerprint($record, $candidate['path']);
+                if (!@unlink($file) || AF_AGE_RuntimePaths::stat($file)) {
+                    throw new RuntimeException('PROTECTION_CLEANUP');
+                }
+            } elseif (!AF_AGE_RuntimePaths::missing($candidate['path'], '.htaccess')) {
+                throw new RuntimeException('PROTECTION_CLEANUP');
+            }
+        }
+        if (!@rmdir($candidate['path']) || AF_AGE_RuntimePaths::stat($candidate['path'])) {
+            throw new RuntimeException('PROTECTION_CLEANUP');
+        }
+        unset($record['prepared'], $record['apache_rule'], $record['protection'], $record['private_exposure']);
+        $record['protection_journal'] = null;
+        $storage->savePlacement($record);
+    }
+
+    private static function recover(array &$record, array $placement, AF_AGE_GuardStorage $storage): void
+    {
+        $journal = $record['protection_journal'];
+        if ($journal['type'] === 'release') {
+            $profile = $record['prepared']['profile'];
+            $candidate = $placement['candidates'][$profile] ?? [];
+            if (($candidate['path'] ?? null) === $journal['path'] && $candidate['presence'] === 'MISSING') {
+                unset($record['prepared'], $record['apache_rule'], $record['protection'], $record['private_exposure']);
+                $record['protection_journal'] = null;
+                $storage->savePlacement($record);
+                return;
+            }
+            self::removePrepared($record, $candidate, $storage);
+            return;
+        }
+        if ($journal['type'] === 'rule') {
+            $candidate = $placement['effective'];
+            if (empty($candidate['prepared']) || $candidate['path'].'/.htaccess' !== $journal['path']) {
+                throw new RuntimeException('PROTECTION_CLEANUP');
+            }
+            $stat = AF_AGE_RuntimePaths::stat($journal['path']);
+            if ($stat && (!$journal['identity'] || AF_AGE_RuntimePaths::identity($stat) !== $journal['identity']
+                || !self::matchesRule($journal['path'], $journal['identity'], true) || !@unlink($journal['path']))) {
+                throw new RuntimeException('PROTECTION_CLEANUP');
+            }
+        } else {
+            $candidate = $placement['candidates'][$journal['profile']] ?? [];
+            if (($candidate['path'] ?? null) !== $journal['path'] || ($placement['context']['root'] ?? null) !== $journal['root']
+                || ($candidate['parent_identity'] ?? null) !== $journal['parent']) {
+                throw new RuntimeException('PROTECTION_CLEANUP');
+            }
+            $stat = AF_AGE_RuntimePaths::stat($journal['path']);
+            if ($stat && (!$journal['identity'] || AF_AGE_RuntimePaths::identity($stat) !== $journal['identity']
+                || !@rmdir($journal['path']))) {
+                throw new RuntimeException('PROTECTION_CLEANUP');
+            }
+        }
+        if (!AF_AGE_RuntimePaths::missing(dirname($journal['path']), basename($journal['path']))) {
+            throw new RuntimeException('PROTECTION_CLEANUP');
+        }
+        $record['protection_journal'] = null;
+        $storage->savePlacement($record);
+    }
+}

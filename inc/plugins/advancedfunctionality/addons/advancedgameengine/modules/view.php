@@ -57,6 +57,10 @@ final class AF_AGE_View
         }
         self::summary($labels, 'overview', $summary);
         echo '<p>'.self::label($labels, 'guard_overview_note').'</p>';
+        if ($state['rust'] === 'NOT_INSTALLED') {
+            echo '<p>'.self::label($labels, 'protection_runtime_absent').'</p>';
+        }
+        echo '<p>'.self::label($labels, 'protection_future_modes').'</p>';
         if ($state['instance_id'] === null) {
             self::notice($labels['recommend_check_identity']);
         }

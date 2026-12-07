@@ -67,12 +67,15 @@ final class AF_Admin_Advancedgameengine
                 require_once __DIR__.'/modules/placement_admin.php';
                 AF_AGE_PlacementAdmin::handle($instance, $labels);
             }
-            $placement = AF_AGE_RuntimePaths::discover($instance);
+            $placement = AF_AGE_RuntimePlacement::discover($instance);
         }
         $paths = AF_AGE_State::paths($placement);
         $checks = AF_AGE_State::pathInfo($paths, $placement);
         $state = AF_AGE_State::snapshot($checks);
         if (in_array($tab, ['diagnostics', 'installation'], true)) {
+            if (AF_AGE_RuntimeProtection::preparedOnly($state['instance_id'], $placement['effective'] ?? [])) {
+                $state['rust'] = 'NOT_INSTALLED';
+            }
             $state['guard'] = AF_AGE_SecurityGuard::placementStatus($state['instance_id'], $placement)['status'];
         }
         if ($tab === 'diagnostics') {

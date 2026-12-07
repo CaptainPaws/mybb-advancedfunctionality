@@ -62,6 +62,10 @@ final class AF_AGE_PlacementAdmin
         echo '</dl></details>';
 
         $journal = $record['journal'] ?? null;
+        if (($record['protection_journal'] ?? null) !== null) {
+            $storageAvailable = false;
+            AF_AGE_View::notice($labels['PROTECTION_CLEANUP']);
+        }
         if ($journal !== null) {
             AF_AGE_View::notice($labels['PLACEMENT_CLEANUP_REQUIRED']);
             if (is_array($journal) && is_string($journal['directory'] ?? null)

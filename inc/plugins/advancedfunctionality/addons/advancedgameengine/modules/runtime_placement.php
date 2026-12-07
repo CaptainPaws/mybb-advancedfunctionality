@@ -20,6 +20,23 @@ final class AF_AGE_RuntimePlacement
         return $record;
     }
 
+    public static function discover(?string $instance): array
+    {
+        $placement = AF_AGE_RuntimePaths::discover($instance);
+        if ($instance === null) {
+            return $placement;
+        }
+        try {
+            $record = self::record(new AF_AGE_GuardStorage(), $instance);
+            return empty($record['prepared']) ? $placement : AF_AGE_RuntimePaths::discover($instance, $record['prepared']);
+        } catch (Throwable) {
+            $placement['effective'] = null;
+            $placement['status'] = 'BLOCKED';
+            $placement['reason'] = 'PLACEMENT_STATE_INVALID';
+            return $placement;
+        }
+    }
+
     public static function probe(string $instance, string $profile, string $fingerprint, string $action): void
     {
         $storage = new AF_AGE_GuardStorage();
@@ -27,11 +44,15 @@ final class AF_AGE_RuntimePlacement
             if (($guard['cleanup'] ?? null) === 'PENDING' || !empty($guard['objects'])) {
                 throw new RuntimeException('PLACEMENT_GUARD_BUSY');
             }
-            $placement = AF_AGE_RuntimePaths::discover($instance);
             $record = self::record($storage, $instance) ?? [
                 'version' => AF_AGE_RuntimePaths::VERSION, 'instance' => $instance,
                 'saved_path' => null, 'journal' => null, 'results' => [],
             ];
+            if (($record['protection_journal'] ?? null) !== null) {
+                throw new RuntimeException('PROTECTION_CLEANUP');
+            }
+            $binding = $record['prepared'] ?? null;
+            $placement = AF_AGE_RuntimePaths::discover($instance, $binding);
             if ($action === 'recover') {
                 if ($record['journal'] === null || !self::cleanup($record, $placement, $storage, false)) {
                     throw new RuntimeException('PLACEMENT_CLEANUP_REQUIRED');
@@ -59,7 +80,7 @@ final class AF_AGE_RuntimePlacement
             try {
                 $verified = self::write($record, $storage, $candidate, $instance);
             } finally {
-                if (!self::cleanup($record, AF_AGE_RuntimePaths::discover($instance), $storage, $verified)) {
+                if (!self::cleanup($record, AF_AGE_RuntimePaths::discover($instance, $binding), $storage, $verified)) {
                     throw new RuntimeException('PLACEMENT_CLEANUP_REQUIRED');
                 }
             }
@@ -70,7 +91,7 @@ final class AF_AGE_RuntimePlacement
     private static function write(array &$record, AF_AGE_GuardStorage $storage, array $candidate, string $instance): bool
     {
         $journal = $record['journal'];
-        $current = AF_AGE_RuntimePaths::discover($instance)['candidates'][$journal['profile']];
+        $current = AF_AGE_RuntimePaths::discover($instance, $record['prepared'] ?? null)['candidates'][$journal['profile']];
         if (($current['fingerprint'] ?? null) !== $journal['fingerprint']) {
             return false;
         }
