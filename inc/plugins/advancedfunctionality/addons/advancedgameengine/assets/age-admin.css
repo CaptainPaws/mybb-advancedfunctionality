@@ -102,3 +102,14 @@
 .af-age-root .af-age-stepper li.af-age-step-current { border-bottom-color:#8d723d; background:#29251f; }
 .af-age-root .af-age-copy-feedback:not(:empty) { color:var(--age-success); margin-top:8px; }
 .af-age-root form[aria-busy=true] button[type=submit],.af-age-root form[aria-busy=true] button:not([type]) { cursor:progress; }
+.af-age-root .af-age-security-cards { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.af-age-root .af-age-security-cards :is(h3,strong,.af-age-badge) { overflow-wrap:normal; word-break:normal; }
+.af-age-root .af-age-security-cards h3 { border:0; padding-bottom:0; margin-bottom:4px; }
+.af-age-root .af-age-security-columns:not(:has(> aside)) { grid-template-columns:minmax(0,1fr); }
+.af-age-root :is(#afe-confirm-server,#afe-hosting-help):target > summary { outline:2px solid var(--age-highlight); }
+@media (max-width: 1080px) {
+    .af-age-root .af-age-security-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 520px) {
+    .af-age-root .af-age-security-cards { grid-template-columns:minmax(0,1fr); }
+}

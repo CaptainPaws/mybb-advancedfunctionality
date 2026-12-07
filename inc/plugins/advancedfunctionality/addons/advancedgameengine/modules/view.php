@@ -29,8 +29,8 @@ final class AF_AGE_View
         global $mybb;
 
         $asset = rtrim((string)$mybb->settings['bburl'], '/').'/inc/plugins/advancedfunctionality/addons/advancedgameengine/assets/';
-        echo '<link rel="stylesheet" href="'.self::escape($asset.'age-admin.css?v=1').'">'
-            .'<script defer src="'.self::escape($asset.'age-admin.js?v=1').'"></script>'
+        echo '<link rel="stylesheet" href="'.self::escape($asset.'age-admin.css?v=2').'">'
+            .'<script defer src="'.self::escape($asset.'age-admin.js?v=2').'"></script>'
             .'<div class="af-age-root" data-copied="'.self::label($labels, 'ui_copied')
             .'" data-copy-manually="'.self::label($labels, 'ui_copy_manually').'">';
     }
@@ -179,7 +179,9 @@ final class AF_AGE_View
         AF_AGE_AdminUI::values($labels, [
             'guard_admission' => AF_AGE_AdminUI::badge($labels, $workflow['admission']['status']),
             'ui_placement_profile' => self::label($labels, $workflow['candidate']['profile'] ?? 'UNKNOWN'),
-            'workflow_external_until' => $proof ? self::escape(gmdate('Y-m-d H:i', $proof).' UTC') : self::label($labels, 'empty_value'),
+            'workflow_external_until' => $proof ? self::escape(gmdate('Y-m-d H:i', $proof).' UTC')
+                : self::label($labels, ($workflow['admission']['evidence_source'] ?? null) === AF_AGE_AdmissionPolicy::PERSISTENT_SOURCE
+                    ? 'persistent_until_event' : 'empty_value'),
             'effective_mode' => self::label($labels, AF_AGE_Configuration::mode()['effective']),
         ]);
         echo '<p>'.self::escape($labels['guard_'.$reason] ?? $labels[$reason] ?? $labels['workflow_desc_'.$workflow['step']]).'</p></section>';

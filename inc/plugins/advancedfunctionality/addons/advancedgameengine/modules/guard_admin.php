@@ -60,17 +60,17 @@ final class AF_AGE_GuardAdmin
         $status = $state['admission']['status'];
         $prepared = !empty($candidate['prepared']);
         $write = AF_AGE_RuntimeProtection::probeValid($state['record']['results'][$candidate['profile'] ?? ''] ?? [], $candidate);
-        echo '<div class="af-age-columns"><div class="af-age-stack"><div class="af-age-grid">';
+        echo '<div class="af-age-grid af-age-security-cards">';
         AF_AGE_AdminUI::card($labels, 'filesystem', 'ui_placement', $labels[$candidate['profile'] ?? 'UNKNOWN'],
-            $prepared ? 'VERIFIED' : 'PENDING');
+            $prepared ? 'VERIFIED' : 'PENDING', '', '', false);
         AF_AGE_AdminUI::card($labels, 'installation', 'ui_file_protection', $labels[$prepared ? 'workflow_done' : 'workflow_waiting'],
-            $prepared ? 'PASS' : 'PENDING', $write ? $labels['ui_write_complete'] : '');
+            $prepared ? 'PASS' : 'PENDING', $write ? $labels['ui_write_complete'] : '', '', false);
         $inventory = AF_AGE_SecurityEvidence::inventory($state);
         $http = ($state['admission']['reason'] ?? null) === 'HTTP_EXPOSURE'
             ? 'BLOCKED' : ($prepared ? ($inventory['http']['status'] ?? $inventory['external']['status']) : 'NOT_VERIFIED');
-        AF_AGE_AdminUI::card($labels, 'security', 'ui_http', $labels[$http], $http);
-        AF_AGE_AdminUI::card($labels, 'security', 'guard_admission', $labels[$status], $status);
-        echo '</div>';
+        AF_AGE_AdminUI::card($labels, 'security', 'ui_http', '', $http);
+        AF_AGE_AdminUI::card($labels, 'security', 'guard_admission', '', $status);
+        echo '</div><div class="af-age-columns af-age-security-columns"><div class="af-age-stack">';
         AF_AGE_WorkflowAdmin::render($url, $state, $labels, $run);
         AF_AGE_ProtectionAdmin::render($url, $state, $labels);
         $embedded = ($state['candidate']['profile'] ?? null) === AF_AGE_RuntimePaths::EMBEDDED_RUNTIME;

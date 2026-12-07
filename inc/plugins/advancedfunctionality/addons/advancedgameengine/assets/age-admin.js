@@ -4,6 +4,11 @@ document.querySelectorAll('.af-age-root').forEach((root) => {
     root.addEventListener('submit', (event) => event.target.setAttribute('aria-busy', 'true'));
     window.addEventListener('pageshow', () => root.querySelectorAll('form[aria-busy]').forEach((form) => form.removeAttribute('aria-busy')));
     root.addEventListener('click', async (event) => {
+        const link = event.target.closest('a[href="#afe-confirm-server"], a[href="#afe-hosting-help"]');
+        if (link) {
+            const section = root.querySelector(link.hash);
+            if (section) section.open = true;
+        }
         const button = event.target.closest('button[data-af-age-copy]');
         if (!button) return;
 

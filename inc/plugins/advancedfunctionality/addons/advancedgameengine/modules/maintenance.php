@@ -72,6 +72,9 @@ final class AF_AGE_Maintenance
                 $storage->saveMaintenance($entry);
                 try {
                     $state = AF_AGE_GuardWorkflow::inspect($instance, 0);
+                    if (AF_AGE_RuntimeProtection::observePersistentBoundary($state, $storage)) {
+                        $state = AF_AGE_GuardWorkflow::inspect($instance, 0);
+                    }
                     $result = self::outcome($instance, $actor, $state, $entry);
                     $after = AF_AGE_GuardWorkflow::inspect($instance, 0);
                 } catch (Throwable) {
@@ -127,6 +130,9 @@ final class AF_AGE_Maintenance
         }
         if ($state['admission']['reason'] === 'HTTP_EXPOSURE') {
             return 'EXPOSURE';
+        }
+        if ($state['admission']['reason'] === 'PERSISTENT_BOUNDARY_CHANGED') {
+            return 'CONTEXT';
         }
         if ($entry['retry_at'] > time()) {
             return 'COOLDOWN';

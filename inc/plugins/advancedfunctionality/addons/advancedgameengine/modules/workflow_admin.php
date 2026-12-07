@@ -44,18 +44,33 @@ final class AF_AGE_WorkflowAdmin
     {
         $step = $state['step'];
         $candidate = $state['candidate'];
+        $record = $state['record'] ?? [];
+        $reason = $state['admission']['reason'];
         AF_AGE_AdminUI::panel($labels, 'maintenance_stages', 'security');
         AF_AGE_AdminUI::stepper($state, $labels);
         echo '<div class="af-age-panel af-age-next"><h3>'.self::label($labels, 'ui_next').'</h3><p>'
-            .self::label($labels, 'workflow_desc_'.$step).'</p>';
-        if ($step === 'private_evidence') {
-            echo '<p>'.self::label($labels, 'ui_private_gap').'</p>';
+            .self::label($labels, match (true) {
+                $reason === 'HTTP_EXPOSURE' => 'evidence_result_exposure',
+                $reason === 'PERSISTENT_BOUNDARY_CHANGED' => 'evidence_result_context_changed',
+                $step === 'private_evidence' => 'persistent_needs_operator',
+                $step === 'verified' => 'persistent_continue_install',
+                default => 'workflow_desc_'.$step,
+            }).'</p>';
+        if ($reason === 'PLACEMENT_SCOPE' && !empty($record['persistent_invalidated'])) {
+            echo '<p>'.self::label($labels, $state['placement']['reason']).'</p>';
+        }
+        if ($step === 'private_evidence' && AF_AGE_Acl::allows('engine.configure')) {
+            echo AF_AGE_AdminUI::link('#afe-confirm-server', $labels['persistent_confirm_server'], true);
+            echo ' '.AF_AGE_AdminUI::link('#afe-hosting-help', $labels['persistent_hosting_help']);
+        } elseif ($step === 'verified') {
+            echo AF_AGE_AdminUI::link('index.php?module=advancedfunctionality&af_view=advancedgameengine&do=installation',
+                $labels['installation'], true);
         }
         $automatic = AF_AGE_GuardWorkflow::canCheckAutomatically($state);
         if ($automatic && AF_AGE_Acl::allows('engine.configure')) {
             self::form($url, $state, $labels, 'automatic');
         }
-        if (isset($run['evidence_result'])) {
+        if (isset($run['evidence_result']) && in_array($run['evidence_result'], ['verified', 'review'], true)) {
             echo '<p role="status">'.self::label($labels, 'evidence_result_'.$run['evidence_result']).'</p>';
         }
         if (AF_AGE_Acl::allows('engine.configure') && in_array($step, self::ACTIONS, true)
@@ -94,7 +109,7 @@ final class AF_AGE_WorkflowAdmin
             if ($challenge !== null) {
                 $request .= "\n".$labels['evidence_challenge'].' '.$challenge;
             }
-            echo '<details><summary>'.self::label($labels, 'protection_hoster_heading').'</summary><p>'
+            echo '<details id="afe-hosting-help"><summary>'.self::label($labels, 'persistent_hosting_help').'</summary><p>'
                 .self::label($labels, 'workflow_hoster_help').'</p><textarea id="afe-hoster-request" readonly rows="5" cols="72">'
                 .htmlspecialchars_uni($request).'</textarea>'
                 .'<p><button class="button" type="button" id="afe-hoster-copy">'.self::label($labels, 'workflow_copy').'</button></p></details>';
@@ -149,7 +164,7 @@ final class AF_AGE_WorkflowAdmin
             'workflow_action' => $action, 'workflow_budget' => (string)$budget] as $name => $value) {
             echo '<input type="hidden" name="'.$name.'" value="'.htmlspecialchars_uni($value).'">';
         }
-        echo '<p><button class="af-age-button'.($action === 'fallback' ? '' : ' af-age-primary').'" type="submit">'.self::label($labels,
+        echo '<p><button class="af-age-button'.($action === 'fallback' || ($action === 'automatic' && $state['step'] === 'private_evidence') ? '' : ' af-age-primary').'" type="submit">'.self::label($labels,
             match ($action) {
                 'fallback' => 'workflow_fallback',
                 'automatic' => 'evidence_check',

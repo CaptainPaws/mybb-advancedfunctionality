@@ -129,8 +129,10 @@ final class AF_AGE_RuntimeProtection
 
     private static function privateEvidence(array &$record, array $candidate, array $input, int $actor): void
     {
-        $reference = self::reference($input);
-        if (!in_array($input['layers'] ?? null, AF_AGE_AdmissionPolicy::LAYERS, true)
+        $persistent = ($input['source'] ?? null) === AF_AGE_AdmissionPolicy::PERSISTENT_SOURCE;
+        $reference = self::reference($persistent ? array_replace($input, ['source' => 'configuration']) : $input);
+        if (($persistent && ($input['operator'] ?? null) !== 'confirmed')
+            || !in_array($input['layers'] ?? null, AF_AGE_AdmissionPolicy::LAYERS, true)
             || ($input['change_control'] ?? null) !== 'confirmed'
             || (!empty($record['private_exposure']) && ($input['remediated'] ?? null) !== 'confirmed')) {
             throw new RuntimeException('ADMISSION_CONFIGURATION_INCOMPLETE');
@@ -151,12 +153,17 @@ final class AF_AGE_RuntimeProtection
         }
         $now = time();
         AF_AGE_AdmissionPolicy::recordChange($record, 'accepted', $input['source']);
-        unset($record['private_exposure']);
+        unset($record['private_exposure'], $record['persistent_invalidated']);
         $record['protection'] = ['version' => self::VERSION, 'actor' => $actor, 'source' => $input['source'],
             'reference' => $reference, 'scope' => self::SCOPES, 'layers' => $input['layers'], 'change_control' => 'confirmed',
             'policy_version' => AF_AGE_AdmissionPolicy::VERSION, 'isolation' => $isolation, 'worker' => $worker,
-            'mechanisms' => ['directory_mode', 'unmapped_scope'], 'verified' => $now, 'expires' => $now + self::EVIDENCE_TTL,
+            'mechanisms' => ['directory_mode', 'unmapped_scope'], 'verified' => $now,
+            'expires' => $persistent ? null : $now + self::EVIDENCE_TTL,
             'fingerprint' => self::fingerprint($record, $candidate)];
+        if ($persistent) {
+            $record['protection']['persistent_version'] = AF_AGE_AdmissionPolicy::PERSISTENT_VERSION;
+            $record['protection']['operator'] = 'confirmed';
+        }
     }
 
     private static function fingerprint(array $record, array $candidate): string
@@ -174,7 +181,8 @@ final class AF_AGE_RuntimeProtection
             return ['status' => 'NOT_VERIFIED', 'reason' => 'PROTECTION_PRIVATE_EVIDENCE', 'record' => null];
         }
         if (!self::privateEvidenceCurrent($record, $candidate)) {
-            return ['status' => 'STALE', 'reason' => 'WORKFLOW_EVIDENCE_EXPIRED', 'record' => null];
+            return ['status' => 'STALE', 'reason' => self::isPersistent($proof)
+                ? 'PERSISTENT_BOUNDARY_CHANGED' : 'WORKFLOW_EVIDENCE_EXPIRED', 'record' => null];
         }
         $local = self::probeValid($record['results'][$candidate['profile']] ?? [], $candidate);
         return ['status' => $local ? 'VERIFIED' : 'STALE', 'reason' => $local ? 'HTTP_VERIFIED' : 'WORKFLOW_LOCAL_EXPIRED',
@@ -190,7 +198,7 @@ final class AF_AGE_RuntimeProtection
         }
         $previous = $record['protection'] ?? [];
         $current = self::privateEvidenceCurrent($record, $candidate);
-        if ($current && in_array($previous['source'], ['configuration', 'hoster'], true)) {
+        if (self::isPersistent($previous) || ($current && in_array($previous['source'], ['configuration', 'hoster'], true))) {
             return;
         }
 
@@ -219,9 +227,22 @@ final class AF_AGE_RuntimeProtection
         if (!empty($record['private_exposure']) || empty($candidate['prepared']) || ($candidate['outside_document_root'] ?? null) !== true
             || ($proof['version'] ?? null) !== self::VERSION
             || ($proof['policy_version'] ?? AF_AGE_AdmissionPolicy::VERSION) !== AF_AGE_AdmissionPolicy::VERSION
-            || !is_int($proof['verified'] ?? null) || $proof['verified'] > time() || !is_int($proof['expires'] ?? null)
-            || $proof['expires'] <= time() || ($proof['scope'] ?? null) !== self::SCOPES
+            || !is_int($proof['verified'] ?? null) || $proof['verified'] <= 0 || $proof['verified'] > time()
+            || ($proof['scope'] ?? null) !== self::SCOPES
             || ($proof['fingerprint'] ?? null) !== self::fingerprint($record, $candidate)) {
+            return false;
+        }
+        if (self::isPersistent($proof)) {
+            return empty($record['persistent_invalidated'])
+                && $candidate['profile'] === AF_AGE_RuntimePaths::PRIVATE_RUNTIME
+                && ($proof['persistent_version'] ?? null) === AF_AGE_AdmissionPolicy::PERSISTENT_VERSION
+                && ($proof['policy_version'] ?? null) === AF_AGE_AdmissionPolicy::VERSION
+                && is_int($proof['actor'] ?? null) && $proof['actor'] > 0
+                && array_key_exists('expires', $proof) && $proof['expires'] === null
+                && ($proof['operator'] ?? null) === 'confirmed' && ($proof['change_control'] ?? null) === 'confirmed'
+                && in_array($proof['layers'] ?? null, AF_AGE_AdmissionPolicy::LAYERS, true);
+        }
+        if (!is_int($proof['expires'] ?? null) || $proof['expires'] <= time()) {
             return false;
         }
         if (($proof['source'] ?? null) === 'local_boundary') {
@@ -238,6 +259,32 @@ final class AF_AGE_RuntimeProtection
             && (!isset($proof['policy_version']) || (in_array($proof['layers'] ?? null, AF_AGE_AdmissionPolicy::LAYERS, true)
                 && ($proof['change_control'] ?? null) === 'confirmed'))
             && $proof['expires'] === $proof['verified'] + self::EVIDENCE_TTL;
+    }
+
+    public static function isPersistent(array $proof): bool
+    {
+        return ($proof['source'] ?? null) === AF_AGE_AdmissionPolicy::PERSISTENT_SOURCE;
+    }
+
+    // Called only by an authorized ACP action or a maintenance actor under the Guard lock.
+    public static function observePersistentBoundary(array $state, AF_AGE_GuardStorage $storage): bool
+    {
+        $record = $state['record'] ?? [];
+        $proof = $record['protection'] ?? [];
+        if (!self::isPersistent($proof) || !empty($record['persistent_invalidated']) || !empty($record['private_exposure'])
+            || !empty($record['journal']) || !empty($record['protection_journal'])
+            || empty($state['placement']['context']['root'])) {
+            return false;
+        }
+        $candidate = $state['candidate'];
+        if (self::privateEvidenceCurrent($record, $candidate)) {
+            return false;
+        }
+        $record['persistent_invalidated'] = time();
+        $record['protection_revision'] = bin2hex(random_bytes(16));
+        AF_AGE_AdmissionPolicy::recordChange($record, 'context_changed', $proof['source']);
+        $storage->savePlacement($record);
+        return true;
     }
 
     private static function apacheRule(array &$record, array $candidate, AF_AGE_GuardStorage $storage, array $input, int $actor): void
