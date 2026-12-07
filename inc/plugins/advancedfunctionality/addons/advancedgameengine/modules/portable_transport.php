@@ -98,7 +98,7 @@ final class AF_AGE_PortableTransport
             self::checkAccess();
             $storage = new AF_AGE_GuardStorage();
             return $storage->locked(static function () use ($storage): array {
-                [, $release] = self::candidate($storage, false);
+                [, $release] = self::candidate($storage, true);
                 return ['status' => 'READY', 'release' => self::identity($release)];
             });
         } catch (Throwable $error) {
@@ -113,7 +113,7 @@ final class AF_AGE_PortableTransport
             $instance = self::authorize($postKey);
             $storage = new AF_AGE_GuardStorage();
             return $storage->locked(static function () use ($storage, $postKey, $instance): array {
-                [, $release] = self::candidate($storage, false);
+                [, $release] = self::candidate($storage, true);
                 $start = hrtime(true);
                 $steps = [];
                 $result = [];
@@ -179,10 +179,6 @@ final class AF_AGE_PortableTransport
         $admission = AF_AGE_SecurityGuard::admission();
         if (!$admission['launch'] || !is_string($admission['path'])) {
             throw new RuntimeException('SECURITY_ADMISSION_DENIED');
-        }
-        $backend = AF_AGE_ReleaseTrust::backendStatus();
-        if ($backend !== 'RELEASE_NOT_CHECKED') {
-            throw new RuntimeException($backend);
         }
         $release = AF_AGE_PortableRelease::open($admission['path'], $uid, $gid, $remember);
         if (!is_executable($release['program']) || time() > $release['valid_until']) {

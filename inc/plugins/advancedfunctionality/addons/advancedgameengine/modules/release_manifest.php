@@ -95,24 +95,34 @@ final class AF_AGE_ReleaseManifest
         return self::matches($value, self::VERSION);
     }
 
-    public static function parse(string $bytes): array
+    public static function releaseIdPattern(string $channel): string
+    {
+        self::require(in_array($channel, ['dev', 'production'], true));
+        return $channel.'-[0-9a-f]{40}-[1-9][0-9]*\.[1-9][0-9]*';
+    }
+
+    public static function parse(string $bytes, string $channel = 'dev'): array
     {
         $manifest = self::fields(self::json($bytes, 'RELEASE_MANIFEST_INVALID'), [
             'manifest_version', 'product', 'channel', 'engine_version', 'source_commit', 'release_id',
             'platform', 'target', 'issued_at', 'build', 'abi', 'compatibility', 'payload', 'files', 'key_id',
         ]);
-        self::require($manifest['manifest_version'] === 1 && $manifest['product'] === 'afe' && $manifest['channel'] === 'dev'
+        $idPattern = self::releaseIdPattern($channel);
+        self::require($manifest['channel'] === $channel, 'RELEASE_CHANNEL_MISMATCH');
+        self::require($manifest['manifest_version'] === 1 && $manifest['product'] === 'afe'
             && $manifest['platform'] === 'linux-x86_64-gnu' && $manifest['target'] === 'x86_64-unknown-linux-gnu'
             && self::engineVersion($manifest['engine_version']) && self::matches($manifest['source_commit'], '[0-9a-f]{40}')
             && self::matches($manifest['key_id'], self::KEY_ID));
         self::time($manifest['issued_at']);
         $build = self::fields($manifest['build'], ['repository', 'ref', 'run_id', 'run_attempt', 'rust_toolchain', 'build_image', 'runtime_image']);
-        self::require($build['repository'] === 'CaptainPaws/mybb-advancedfunctionality' && $build['ref'] === 'refs/heads/main'
+        self::require($build['repository'] === 'CaptainPaws/mybb-advancedfunctionality' && ($channel === 'dev' ? $build['ref'] === 'refs/heads/main'
+                : $build['ref'] === 'refs/tags/v'.$manifest['engine_version'])
             && $build['rust_toolchain'] === '1.85.1' && self::matches($build['run_id'], '[1-9][0-9]*')
             && self::matches($build['run_attempt'], '[1-9][0-9]*')
             && self::matches($build['build_image'], 'docker\.io/library/rust:1\.85\.1-bullseye@sha256:[0-9a-f]{64}')
             && self::matches($build['runtime_image'], 'docker\.io/library/ubuntu:22\.04@sha256:[0-9a-f]{64}')
-            && $manifest['release_id'] === 'dev-'.$manifest['source_commit'].'-'.$build['run_id'].'.'.$build['run_attempt']);
+            && self::matches($manifest['release_id'], $idPattern) && strlen($manifest['release_id']) <= 255
+            && $manifest['release_id'] === $channel.'-'.$manifest['source_commit'].'-'.$build['run_id'].'.'.$build['run_attempt']);
         $compatibility = self::fields($manifest['compatibility'], ['protocol_versions', 'scope', 'integration_stage']);
         self::require($compatibility['protocol_versions'] === [1] && $compatibility['scope'] === 'infrastructure_diagnostics'
             && $compatibility['integration_stage'] === 'AFE-2.05', 'RELEASE_INCOMPATIBLE');

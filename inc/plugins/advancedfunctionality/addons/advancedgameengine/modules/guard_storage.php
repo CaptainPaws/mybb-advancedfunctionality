@@ -145,6 +145,16 @@ final class AF_AGE_GuardStorage
         $this->saveRow(4, $policy);
     }
 
+    public function readProductionPolicy(): ?array
+    {
+        return $this->readRow(7);
+    }
+
+    public function saveProductionPolicy(array $policy): void
+    {
+        $this->saveRow(7, $policy);
+    }
+
     public function readPortableSlot(): ?array
     {
         return $this->readRow(5);

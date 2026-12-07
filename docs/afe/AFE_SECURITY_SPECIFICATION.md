@@ -1,5 +1,7 @@
 # AdvancedFunctionality Engine — спецификация безопасности
 
+Контракт закреплённых production-ключей, давности снимка отзывов и раздельной истории каналов определён в [Production Trust Policy](AFE_PRODUCTION_TRUST_POLICY.md).
+
 Действующие сроки и повторное использование доказательств описаны в [контракте переаттестации](AFE_GUARD_REATTESTATION.md).
 
 [Утверждённые решения AFE-1.5](AFE_DESIGN_DECISIONS.md). Процедуры установки и обновления определены в [спецификации развёртывания](AFE_DEPLOYMENT_SPECIFICATION.md).
