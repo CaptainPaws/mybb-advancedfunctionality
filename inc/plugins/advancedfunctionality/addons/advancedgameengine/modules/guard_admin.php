@@ -55,8 +55,23 @@ final class AF_AGE_GuardAdmin
             AF_AGE_View::notice($error);
         }
         $state = AF_AGE_GuardWorkflow::inspect($instance, $actor);
+        AF_AGE_View::heading('security', 'ui_security_intro', $labels);
+        $candidate = $state['candidate'];
+        $status = $state['admission']['status'];
+        $prepared = !empty($candidate['prepared']);
+        $write = AF_AGE_RuntimeProtection::probeValid($state['record']['results'][$candidate['profile'] ?? ''] ?? [], $candidate);
+        echo '<div class="af-age-columns"><div class="af-age-stack"><div class="af-age-grid">';
+        AF_AGE_AdminUI::card($labels, 'filesystem', 'ui_placement', $labels[$candidate['profile'] ?? 'UNKNOWN'],
+            $prepared ? 'VERIFIED' : 'PENDING');
+        AF_AGE_AdminUI::card($labels, 'installation', 'ui_file_protection', $labels[$prepared ? 'workflow_done' : 'workflow_waiting'],
+            $prepared ? 'PASS' : 'PENDING', $write ? $labels['ui_write_complete'] : '');
+        $inventory = AF_AGE_SecurityEvidence::inventory($state);
+        $http = ($state['admission']['reason'] ?? null) === 'HTTP_EXPOSURE'
+            ? 'BLOCKED' : ($prepared ? ($inventory['http']['status'] ?? $inventory['external']['status']) : 'NOT_VERIFIED');
+        AF_AGE_AdminUI::card($labels, 'security', 'ui_http', $labels[$http], $http);
+        AF_AGE_AdminUI::card($labels, 'security', 'guard_admission', $labels[$status], $status);
+        echo '</div>';
         AF_AGE_WorkflowAdmin::render($url, $state, $labels, $run);
-        AF_AGE_MaintenanceView::render($instance, $labels, $url);
         AF_AGE_ProtectionAdmin::render($url, $state, $labels);
         $embedded = ($state['candidate']['profile'] ?? null) === AF_AGE_RuntimePaths::EMBEDDED_RUNTIME;
         echo '<details id="afe-guard-advanced"'.($state['step'] === 'routes' ? ' open' : '').'><summary>'
@@ -65,7 +80,36 @@ final class AF_AGE_GuardAdmin
         if ($embedded) {
             self::embedded($url, $state['guard'], $state['admission'], $instance, $labels, $state['step']);
         }
-        echo '</details>';
+        echo '</details></div><aside class="af-age-stack">';
+        AF_AGE_View::guardCard($state, $labels);
+        AF_AGE_View::placement($state, $labels);
+        AF_AGE_AdminUI::panel($labels, 'ui_keys_releases', 'installation');
+        require_once __DIR__.'/release_trust.php';
+        echo '<p>'.self::text($labels, AF_AGE_ReleaseTrust::backendStatus()).'</p>';
+        $observed = AF_AGE_FirstRunSummary::read($instance);
+        if ($observed !== null) {
+            AF_AGE_AdminUI::values($labels, ['ui_last_observed' => self::escape($observed['release']['engine_version'])]);
+        }
+        echo '</section>';
+        AF_AGE_MaintenanceView::render($instance, $labels, $url);
+        $record = $state['record'] ?? [];
+        $verified = match ($candidate['profile'] ?? null) {
+            AF_AGE_RuntimePaths::PRIVATE_RUNTIME => $record['protection']['verified'] ?? null,
+            AF_AGE_RuntimePaths::EMBEDDED_RUNTIME => $state['guard']['record']['verified'] ?? null,
+            default => null,
+        };
+        $events = array_filter([
+            'workflow_stage_protection' => $verified,
+            'workflow_stage_write' => $record['results'][$candidate['profile'] ?? '']['checked'] ?? null,
+        ], 'is_int');
+        if ($events !== []) {
+            arsort($events);
+            AF_AGE_AdminUI::panel($labels, 'ui_recent_checks', 'diagnostics');
+            $dates = array_map(static fn (int $time): string => AF_AGE_AdminUI::e(gmdate('Y-m-d H:i', $time).' UTC'), $events);
+            AF_AGE_AdminUI::values($labels, $dates);
+            echo '</section>';
+        }
+        echo '</aside></div>';
     }
 
     private static function embedded(string $url, array $current, array $admission, ?string $instance, array $labels, string $step): void

@@ -17,12 +17,13 @@ final class AF_AGE_FirstRunAdmin
         if (!AF_AGE_Acl::allows('engine.view') || !AF_AGE_Acl::allows('engine.diagnostics')) {
             return;
         }
-        echo '<h3>'.self::label($labels, 'first_heading').'</h3>';
+        AF_AGE_AdminUI::panel($labels, 'first_heading', 'installation');
         $result = null;
         if ($mybb->request_method === 'post') {
             $key = $_POST['my_post_key'] ?? null;
             if (($_POST['age_first_run'] ?? null) !== '1' || !is_string($key) || !verify_post_check($key, true)) {
                 AF_AGE_View::notice($labels['invalid_request']);
+                echo '</section>';
                 return;
             }
             $result = AF_AGE_PortableTransport::firstDiagnostics($key);
@@ -73,20 +74,17 @@ final class AF_AGE_FirstRunAdmin
             'effective_mode' => $state['mode']['effective'],
             'first_gameplay' => 'first_gameplay_closed',
         ];
-        $table = new Table;
+        $values = [];
         foreach ($rows as $label => $value) {
-            $table->construct_cell(self::label($labels, $label));
-            $table->construct_cell(self::label($labels, $value));
-            $table->construct_row();
+            $values[$label] = AF_AGE_AdminUI::badge($labels,
+                $value === 'first_verified' || $value === 'first_infrastructure_ready' ? 'PASS' : 'UNKNOWN', $value);
         }
         foreach (['release_id', 'engine_version', 'protocol_version', 'max_glibc'] as $field) {
             if (is_string($display[$field] ?? null) || is_int($display[$field] ?? null)) {
-                $table->construct_cell(self::label($labels, 'first_'.$field));
-                $table->construct_cell('<code>'.htmlspecialchars_uni((string)$display[$field]).'</code>');
-                $table->construct_row();
+                $values['first_'.$field] = '<code>'.htmlspecialchars_uni((string)$display[$field]).'</code>';
             }
         }
-        $table->output(self::label($labels, 'first_heading'));
+        AF_AGE_AdminUI::values($labels, $values);
 
         if ($ready) {
             echo '<form method="post" action="'.htmlspecialchars_uni($url).'"><input type="hidden" name="my_post_key" value="'
@@ -96,6 +94,7 @@ final class AF_AGE_FirstRunAdmin
         if ($run !== null) {
             self::report($run, $current, $labels);
         }
+        echo '</section>';
     }
 
     private static function nextStep(string $code): string
@@ -116,7 +115,7 @@ final class AF_AGE_FirstRunAdmin
         }
         echo '<h4>'.self::label($labels, $current ? 'first_last_check' : 'first_previous_check').'</h4><p>'
             .htmlspecialchars_uni(gmdate('Y-m-d H:i:s', $run['checked']).' UTC').' · '
-            .htmlspecialchars_uni((string)$run['elapsed_ms']).' '.self::label($labels, 'first_ms').'</p><ul>';
+            .htmlspecialchars_uni((string)$run['elapsed_ms']).' '.self::label($labels, 'first_ms').'</p><ul class="af-age-history">';
         foreach (self::COMMANDS as $command) {
             $step = $run['steps'][$command] ?? [];
             $status = match ($step['status'] ?? null) {

@@ -56,21 +56,14 @@ final class AF_AGE_MaintenanceView
 
         $summary = AF_AGE_Maintenance::summary($instance);
         $record = $summary['record'] ?? [];
-        $table = new Table;
-        $table->construct_header(self::label($labels, 'maintenance_heading'));
-        $table->construct_header(self::label($labels, 'maintenance_state'));
-        foreach ([
-            'maintenance_schedule' => self::label($labels, 'maintenance_'.$summary['status']),
+        AF_AGE_AdminUI::panel($labels, 'maintenance_heading', 'maintenance');
+        AF_AGE_AdminUI::values($labels, [
+            'maintenance_schedule' => AF_AGE_AdminUI::badge($labels, $summary['status'], 'maintenance_'.$summary['status']),
+            'ui_cli' => self::label($labels, 'cron_'.self::cliStatus($summary)),
             'cron_last_run' => self::date($labels, $record['last_run'] ?? null),
             'maintenance_last_success' => self::date($labels, $record['last_success'] ?? null),
             'maintenance_next' => self::date($labels, $summary['next'] ?? null),
-        ] as $key => $value) {
-            $table->construct_cell(self::label($labels, $key));
-            $table->construct_cell($value);
-            $table->construct_row();
-        }
-        $table->output(self::label($labels, 'maintenance_heading'));
-
+        ]);
         $notice = $record['notice'] ?? null;
         if (is_string($notice) && isset($labels['maintenance_notice_'.$notice])) {
             echo '<p class="notice">'.self::label($labels, 'maintenance_notice_'.$notice).'</p>';
@@ -83,6 +76,20 @@ final class AF_AGE_MaintenanceView
         if ($url !== null && AF_AGE_Acl::allows('engine.configure')) {
             self::cron($instance, $url, $summary, $labels);
         }
+        echo '</section>';
+    }
+
+    public static function cliStatus(array $summary): string
+    {
+        $observed = $summary['cli']['seen'] ?? null;
+        $config = $summary['cron'] ?? [];
+        $expected = $observed ?? (($config['tid'] ?? null) === ($summary['tid'] ?? null) ? ($config['configured'] ?? null) : null);
+        return match (true) {
+            is_int($expected) && time() - $expected > 135 * 60 => 'late',
+            !is_int($observed) => 'unverified',
+            ($summary['cli']['count'] ?? 0) >= 3 => 'regular',
+            default => 'observed',
+        };
     }
 
     private static function cron(?string $instance, string $url, array $summary, array $labels): void
@@ -93,13 +100,7 @@ final class AF_AGE_MaintenanceView
         $config = $summary['cron'] ?? [];
         $tid = $summary['tid'] ?? null;
         $observed = $cli['seen'] ?? null;
-        $expectedSince = $observed ?? (($config['tid'] ?? null) === $tid ? ($config['configured'] ?? null) : null);
-        $status = match (true) {
-            is_int($expectedSince) && time() - $expectedSince > 135 * 60 => 'late',
-            !is_int($observed) => 'unverified',
-            ($cli['count'] ?? 0) >= 3 => 'regular',
-            default => 'observed',
-        };
+        $status = self::cliStatus($summary);
         echo '<details'.(isset($_POST['cron_configure']) ? ' open' : '').'><summary>'.self::label($labels, 'cron_heading').'</summary><p>'
             .self::label($labels, 'cron_intro').'</p><p>'.self::label($labels, 'cron_'.$status).' · '
             .self::date($labels, $observed).'</p>';
