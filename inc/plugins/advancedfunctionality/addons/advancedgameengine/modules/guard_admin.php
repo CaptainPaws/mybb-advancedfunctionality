@@ -33,11 +33,13 @@ final class AF_AGE_GuardAdmin
                 AF_AGE_SecurityGuard::change($action, $revision, $instance, (int)$mybb->user['uid'], $input);
             } catch (Throwable $failure) {
                 $code = $failure instanceof RuntimeException ? $failure->getMessage() : '';
-                $error = $labels['guard_'.$code] ?? $labels['guard_OPERATION_FAILED'];
+                $error = $labels['guard_'.$code] ?? $labels[$code] ?? $labels['guard_OPERATION_FAILED'];
             }
         }
 
         $current = AF_AGE_SecurityGuard::status($instance);
+        $placement = AF_AGE_RuntimePaths::discover($instance);
+        $admission = AF_AGE_SecurityGuard::placementStatus($instance, $placement);
         $record = $current['record'];
         $primary = null;
         try {
@@ -46,7 +48,7 @@ final class AF_AGE_GuardAdmin
             // Display unknown primary without attempting discovery over the network.
         }
 
-        echo '<h2>'.self::text($labels, 'security').'</h2><p>'.self::text($labels, 'guard_intro').'</p>';
+        echo '<h2>'.self::text($labels, 'security').'</h2><p>'.self::text($labels, 'placement_guard_scope').'</p>';
         if ($error !== null) {
             AF_AGE_View::notice($error);
         }
@@ -54,11 +56,12 @@ final class AF_AGE_GuardAdmin
         foreach ([
             ['status', self::statusLabel($labels, $current['status'])],
             ['explanation', self::text($labels, 'guard_'.$current['reason'])],
-            ['RUNTIME_ROOT', self::escape(AF_BASE.'engine/')],
+            ['RUNTIME_ROOT', self::escape(AF_AGE_RuntimePaths::embedded().'/')],
             ['guard_primary', self::escape($primary ?? '')],
-            ['guard_runtime_url', self::escape($primary !== null ? $primary.AF_AGE_SecurityGuard::RUNTIME_URL : '')],
+            ['guard_runtime_url', self::escape($primary !== null ? $primary.AF_AGE_RuntimePaths::EMBEDDED_URL : '')],
             ['guard_profile', self::statusLabel($labels, $record['evidence']['profile'] ?? 'UNKNOWN')],
-            ['guard_admission', self::statusLabel($labels, $current['status'] === 'VERIFIED' ? 'PASS' : 'BLOCKED')],
+            ['guard_admission', self::statusLabel($labels, $admission['status'] === 'VERIFIED' ? 'PASS' : 'BLOCKED')
+                .' · '.self::statusLabel($labels, $admission['reason'])],
             ['guard_verified_at', !empty($record['verified']) ? gmdate('Y-m-d H:i:s', $record['verified']).' UTC' : '—'],
             ['guard_expires_at', !empty($record['expires']) ? gmdate('Y-m-d H:i:s', $record['expires']).' UTC' : '—'],
             ['guard_cleanup_state', self::statusLabel($labels, $record['cleanup'] ?? 'NOT_APPLICABLE')],
@@ -161,8 +164,8 @@ final class AF_AGE_GuardAdmin
         echo '<p><label>'.self::text($labels, 'guard_reference').' <input type="text" name="reference" maxlength="80" required></label></p>';
         $other = str_starts_with($primary, 'https://') ? 'http://'.substr($primary, 8) : 'https://'.substr($primary, 7);
         self::textarea('routes', self::text($labels, 'guard_routes'), 4800,
-            "nginx|primary|".$primary.'|'.$primary.AF_AGE_SecurityGuard::RUNTIME_URL."|manual\n"
-            ."nginx|primary|".$other.'|'.$other.AF_AGE_SecurityGuard::RUNTIME_URL.'|manual');
+            "nginx|primary|".$primary.'|'.$primary.AF_AGE_RuntimePaths::EMBEDDED_URL."|manual\n"
+            ."nginx|primary|".$other.'|'.$other.AF_AGE_RuntimePaths::EMBEDDED_URL.'|manual');
         echo '<p><label><input type="checkbox" name="coverage" value="1" required> '.self::text($labels, 'guard_coverage').'</label></p>';
         self::buttons($labels, ['start']);
     }
