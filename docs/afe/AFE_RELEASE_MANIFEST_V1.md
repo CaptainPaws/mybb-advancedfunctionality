@@ -1,5 +1,7 @@
 # AFE — Release Manifest v1 для раннего dev-канала
 
+Production Manifest v1 использует те же поля, Protocol v1, ограничения пакета и ABI. Отличия production и правила подписи закреплены в [Production Trust Policy](AFE_PRODUCTION_TRUST_POLICY.md).
+
 Комплект выпускается для инфраструктурной диагностики AFE и контролируемой интеграции AFE-2.05. Политика распространяется на `linux-x86_64-gnu` и Protocol v1. [Развёртывание](AFE_DEPLOYMENT_SPECIFICATION.md#2-github-actions-и-артефакты) · [Безопасность](AFE_SECURITY_SPECIFICATION.md#3-доверие-к-релизам-и-файлам)
 
 ## Форматы комплекта

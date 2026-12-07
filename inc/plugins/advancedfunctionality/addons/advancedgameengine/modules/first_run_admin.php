@@ -30,6 +30,7 @@ final class AF_AGE_FirstRunAdmin
         }
         $preflight = AF_AGE_PortableTransport::preflight();
         $ready = $preflight['status'] === 'READY';
+        $releaseStatus = self::trustDetails($state, $labels);
         $history = null;
         try {
             $saved = (new AF_AGE_GuardStorage())->readFirstRun();
@@ -54,7 +55,8 @@ final class AF_AGE_FirstRunAdmin
             }
         }
 
-        if (!$ready) {
+        if (!$ready && $preflight['code'] !== 'ENGINE_NOT_INSTALLED'
+            && !in_array($releaseStatus, ['ENGINE_NOT_INSTALLED', 'RELEASE_STAGED'], true)) {
             AF_AGE_View::notice($labels[$preflight['code']] ?? $labels['TRANSPORT_FAILURE']);
             echo '<p>'.self::label($labels, self::nextStep($preflight['code'])).'</p>';
             if (in_array($preflight['code'], ['PROCESS_UNAVAILABLE', 'RELEASE_SODIUM_REQUIRED'], true)) {
@@ -100,13 +102,39 @@ final class AF_AGE_FirstRunAdmin
         echo '</section>';
     }
 
+    private static function trustDetails(array $state, array $labels): string
+    {
+        $candidate = $state['workflow']['placement']['effective'] ?? [];
+        $inventory = AF_AGE_PortableRelease::inventory($candidate, $state['guard'] === 'VERIFIED');
+        $values = [
+            'release_policy_installed' => self::label($labels, AF_AGE_ReleaseTrust::productionStatus()),
+            'release_policy_install' => self::label($labels, AF_AGE_ReleaseTrust::productionStatus(false)),
+        ];
+        $values['release_crypto_backend'] = AF_AGE_ReleaseTrust::sodiumAvailable()
+            ? '<code>Sodium</code> '.AF_AGE_AdminUI::badge($labels, 'PASS')
+            : self::label($labels, 'RELEASE_SODIUM_REQUIRED');
+        foreach ($inventory['checks'] as $stage => $status) {
+            $values['release_inventory_'.$stage] = AF_AGE_AdminUI::badge($labels, $status);
+        }
+        $values['release_inventory_detected'] = $inventory['ids']
+            ? '<code>'.htmlspecialchars_uni(implode(', ', $inventory['ids'])).'</code>'
+            : self::label($labels, 'empty_value');
+        AF_AGE_AdminUI::values($labels, $values);
+        echo '<p>'.self::label($labels, $inventory['code']).'</p>';
+        if ($inventory['limited']) {
+            echo '<p>'.self::label($labels, 'release_inventory_limited').'</p>';
+        }
+        return $inventory['code'];
+    }
+
     private static function nextStep(string $code): string
     {
         return match ($code) {
             'SECURITY_ADMISSION_DENIED' => 'first_next_guard',
             'PROCESS_UNAVAILABLE', 'ABI_INCOMPATIBLE', 'RELEASE_SODIUM_REQUIRED' => 'first_next_host',
+            'RELEASE_POLICY_STALE', 'RELEASE_POLICY_INVALID', 'RELEASE_POLICY_ROLLBACK' => 'release_refresh_age',
             'UNKNOWN_DELIVERY_OUTCOME' => 'first_next_reconcile',
-            'RELEASE_POLICY_MISSING', 'RELEASE_POLICY_INVALID', 'RELEASE_POLICY_STALE', 'RELEASE_POLICY_ROLLBACK' => 'first_next_policy',
+            'RELEASE_POLICY_MISSING' => 'release_refresh_age',
             default => 'first_next_release',
         };
     }

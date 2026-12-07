@@ -1,5 +1,7 @@
 # AdvancedFunctionality Engine — спецификация развёртывания
 
+Production-доверие к подписи поставляется с PHP-аддоном AGE. Общесистемная настройка окружения для production не требуется. [Production Trust Policy](AFE_PRODUCTION_TRUST_POLICY.md)
+
 Действующие сроки и повторное использование доказательств описаны в [контракте переаттестации](AFE_GUARD_REATTESTATION.md).
 
 Спецификация развёртывания для MyBB 1.8.41 и PHP 8.5.0. [Утверждённые решения AFE-1.5](AFE_DESIGN_DECISIONS.md). Основание — [архитектура AFE-1.2](AFE_TECHNICAL_ARCHITECTURE.md). Политики проверки и границы доверия определены в [спецификации безопасности](AFE_SECURITY_SPECIFICATION.md).
