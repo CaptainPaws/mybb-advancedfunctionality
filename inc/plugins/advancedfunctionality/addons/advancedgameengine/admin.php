@@ -88,7 +88,9 @@ final class AF_Admin_Advancedgameengine
         } elseif ($tab === 'installation') {
             AF_AGE_View::installation($state, $labels);
         } else {
+            require_once __DIR__.'/modules/maintenance_view.php';
             AF_AGE_View::overview($manifest['version'], $state, $checks, $labels);
+            AF_AGE_MaintenanceView::render($instance, $labels);
         }
     }
 }

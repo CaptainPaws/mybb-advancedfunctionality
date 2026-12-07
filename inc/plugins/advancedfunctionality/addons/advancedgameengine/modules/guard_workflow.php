@@ -41,7 +41,7 @@ final class AF_AGE_GuardWorkflow
         }
         $observations = $guard['record'] ?? [];
         if (($observations['cleanup'] ?? null) === 'PENDING') {
-            if ($guard['status'] !== 'INCOMPLETE' || ($observations['evidence_until'] ?? 0) <= time()
+            if (($observations['source'] ?? null) === 'mybb_task' || $guard['status'] !== 'INCOMPLETE' || ($observations['evidence_until'] ?? 0) <= time()
                 || ($observations['actor'] ?? null) !== $actor
                 || ($candidate['profile'] ?? null) !== AF_AGE_RuntimePaths::EMBEDDED_RUNTIME) {
                 return 'recover_http';
@@ -117,25 +117,35 @@ final class AF_AGE_GuardWorkflow
         return $step;
     }
 
-    // Future scheduler callers must establish their own authorized instance and actor.
-    // This entry point cannot create an initial directory or submit human evidence.
-    public static function recheck(string $instance, int $actor): string
+    // Neither branch can prepare a directory or submit administrative evidence.
+    public static function recheck(string $instance, int|AF_AGE_MaintenanceActor $actor): string
     {
-        if ($actor <= 0 || !AF_AGE_State::afActive() || !af_is_addon_enabled('advancedgameengine')
+        $system = $actor instanceof AF_AGE_MaintenanceActor ? $actor : null;
+        if (($system !== null ? !$system->permits($instance) : $actor <= 0)
+            || !AF_AGE_State::afActive() || !af_is_addon_enabled('advancedgameengine')
             || AF_AGE_Configuration::instanceId() !== $instance) {
             throw new RuntimeException('OWNER_UNVERIFIED');
         }
-        $state = self::inspect($instance, $actor);
+        $state = self::inspect($instance, $system !== null ? 0 : $actor);
         $record = $state['record'] ?? [];
         $candidate = $state['candidate'];
         if (in_array($state['step'], ['write_prepared', 'verified'], true)
             && ($candidate['profile'] ?? null) === AF_AGE_RuntimePaths::PRIVATE_RUNTIME
             && AF_AGE_RuntimeProtection::privateEvidenceCurrent($record, $candidate)) {
             $checked = $record['results'][$candidate['profile']]['checked'] ?? 0;
-            if ($checked + AF_AGE_RuntimeProtection::TTL <= time() + 3600) {
-                AF_AGE_RuntimePlacement::probe($instance, $candidate['profile'], $candidate['fingerprint'], 'probe');
+            if ($checked + AF_AGE_RuntimeProtection::TTL <= time() + ($system !== null ? AF_AGE_Maintenance::LEAD : 3600)) {
+                AF_AGE_RuntimePlacement::probe($instance, $candidate['profile'], $candidate['fingerprint'], 'probe', $system);
+                if ($system !== null) {
+                    $result = AF_AGE_RuntimePlacement::record(new AF_AGE_GuardStorage(), $instance)['results'][$candidate['profile']] ?? [];
+                    return ($result['status'] ?? null) === 'PASS' && ($result['checked'] ?? 0) > $checked
+                        ? 'LOCAL_RENEWED' : 'TEMPORARY';
+                }
                 return self::inspect($instance, $actor)['step'];
             }
+        }
+        if ($system !== null && ($candidate['profile'] ?? null) === AF_AGE_RuntimePaths::EMBEDDED_RUNTIME
+            && !empty($candidate['prepared']) && in_array($state['step'], ['verified', 'refresh_http'], true)) {
+            return AF_AGE_SecurityGuard::revalidateHttp($instance, $system);
         }
         return $state['step'];
     }

@@ -125,6 +125,16 @@ final class AF_AGE_GuardStorage
         $this->saveRow(2, $record);
     }
 
+    public function readMaintenance(): ?array
+    {
+        return $this->readRow(3);
+    }
+
+    public function saveMaintenance(array $record): void
+    {
+        $this->saveRow(3, $record);
+    }
+
     private function saveRow(int $id, array $record): void
     {
         $state = json_encode($record, JSON_THROW_ON_ERROR);

@@ -13,9 +13,23 @@ function af_advancedgameengine_install(): void
 
     require_once __DIR__.'/modules/configuration.php';
     AF_AGE_Configuration::install();
+    require_once __DIR__.'/modules/guard_storage.php';
+    require_once __DIR__.'/modules/maintenance_task.php';
+    try {
+        AF_AGE_MaintenanceTask::register();
+    } catch (Throwable) {
+        // The regular AGE lifecycle remains usable. ACP shows registration status.
+    }
 }
 
-// AF persists the addon flag before this callback. AGE has no running work to release.
+// AF persists the disabled flag before this callback.
 function af_advancedgameengine_deactivate(): void
 {
+    require_once __DIR__.'/modules/guard_storage.php';
+    require_once __DIR__.'/modules/maintenance_task.php';
+    try {
+        AF_AGE_MaintenanceTask::deactivate();
+    } catch (Throwable) {
+        // The task also checks both enabled flags on entry.
+    }
 }
