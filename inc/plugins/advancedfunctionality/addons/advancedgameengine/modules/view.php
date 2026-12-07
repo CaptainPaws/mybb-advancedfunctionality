@@ -82,6 +82,13 @@ final class AF_AGE_View
         echo '<h2>'.self::label($labels, 'installation').'</h2>';
         self::preparationSummary($state, $labels, $state['guard'] === 'VERIFIED'
             ? 'workflow_installer_future' : 'workflow_installer_pending');
+        require_once __DIR__.'/release_trust.php';
+        $status = AF_AGE_ReleaseTrust::backendStatus();
+        if ($status === 'RELEASE_NOT_CHECKED') {
+            echo '<p>'.self::label($labels, $status).'</p>';
+        } else {
+            self::notice($labels[$status]);
+        }
     }
 
     public static function preparationSummary(array $state, array $labels, string $note): void
