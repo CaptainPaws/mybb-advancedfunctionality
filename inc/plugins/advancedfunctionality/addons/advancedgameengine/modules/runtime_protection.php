@@ -5,6 +5,7 @@ if (!defined('IN_MYBB')) {
 }
 
 require_once __DIR__.'/runtime_placement.php';
+require_once __DIR__.'/security_evidence.php';
 
 final class AF_AGE_RuntimeProtection
 {
@@ -171,14 +172,47 @@ final class AF_AGE_RuntimeProtection
             'record' => null];
     }
 
+    public static function acceptHostingEvidence(array $record, array $candidate, AF_AGE_GuardStorage $storage): string
+    {
+        if (!empty($record['private_exposure']) || !empty($record['journal']) || !empty($record['protection_journal'])
+            || ($candidate['outside_document_root'] ?? null) !== true) {
+            return 'UNKNOWN';
+        }
+        $claim = AF_AGE_SecurityEvidence::hosting($record, $candidate);
+        if ($claim['status'] !== 'PASS') {
+            return $claim['status'];
+        }
+        $previous = $record['protection'] ?? [];
+        if (self::privateEvidenceCurrent($record, $candidate)
+            && ($claim['expires'] <= $previous['expires']
+                || (($previous['source'] ?? null) === 'signed_hosting' && $claim['issued'] <= $previous['verified']))) {
+            return 'PASS';
+        }
+        $record['protection_revision'] = bin2hex(random_bytes(16));
+        $record['protection'] = ['version' => self::VERSION, 'source' => 'signed_hosting', 'scope' => self::SCOPES,
+            'reference' => $claim['reference'], 'issuer' => $claim['issuer'], 'isolation' => 'NOT_VERIFIED',
+            'mechanisms' => ['directory_mode', 'unmapped_scope'], 'verified' => $claim['issued'], 'expires' => $claim['expires'],
+            'fingerprint' => self::fingerprint($record, $candidate)];
+        $storage->savePlacement($record);
+        return 'PASS';
+    }
+
     public static function privateEvidenceCurrent(array $record, array $candidate): bool
     {
         $proof = $record['protection'] ?? [];
-        return !empty($candidate['prepared']) && ($proof['version'] ?? null) === self::VERSION
-            && is_int($proof['verified'] ?? null) && $proof['verified'] <= time()
-            && ($proof['expires'] ?? 0) === $proof['verified'] + self::EVIDENCE_TTL && $proof['expires'] > time()
-            && ($proof['scope'] ?? null) === self::SCOPES
-            && ($proof['fingerprint'] ?? null) === self::fingerprint($record, $candidate);
+        if (!empty($record['private_exposure']) || empty($candidate['prepared']) || ($proof['version'] ?? null) !== self::VERSION
+            || !is_int($proof['verified'] ?? null) || $proof['verified'] > time() || !is_int($proof['expires'] ?? null)
+            || $proof['expires'] <= time() || ($proof['scope'] ?? null) !== self::SCOPES
+            || ($proof['fingerprint'] ?? null) !== self::fingerprint($record, $candidate)) {
+            return false;
+        }
+        if (($proof['source'] ?? null) === 'signed_hosting') {
+            $issuer = AF_AGE_SecurityEvidence::issuer();
+            return $issuer !== null && $issuer === ($proof['issuer'] ?? null)
+                && $proof['expires'] <= $proof['verified'] + self::EVIDENCE_TTL;
+        }
+        return in_array($proof['source'] ?? null, ['configuration', 'hoster'], true)
+            && $proof['expires'] === $proof['verified'] + self::EVIDENCE_TTL;
     }
 
     private static function apacheRule(array &$record, array $candidate, AF_AGE_GuardStorage $storage, array $input, int $actor): void

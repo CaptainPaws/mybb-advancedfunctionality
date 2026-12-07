@@ -57,10 +57,6 @@ final class AF_AGE_ProtectionAdmin
                 echo '<p><label><input type="checkbox" value="absent" required name="protection_scope_'.$scope.'"> '
                     .self::label($labels, 'protection_scope_'.$scope).'</label></p>';
             }
-            echo '<details><summary>'.self::label($labels, 'maintenance_isolation_details').'</summary><p><label>'
-                .self::label($labels, 'protection_worker').' <input name="protection_worker" maxlength="10"></label></p>'
-                .'<p><label><input type="checkbox" value="confirmed" name="protection_separation"> '
-                .self::label($labels, 'protection_separation').'</label></p></details>';
             self::end('private_evidence', $labels);
             echo '</details>';
         }
