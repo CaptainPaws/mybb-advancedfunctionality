@@ -8,7 +8,8 @@ require_once __DIR__.'/runtime_placement.php';
 
 final class AF_AGE_RuntimeProtection
 {
-    public const VERSION = 1;
+    public const VERSION = 2;
+    public const EVIDENCE_TTL = 30 * 86400;
     public const TTL = 86400;
     public const SCOPES = ['vhosts', 'aliases', 'links', 'proxy', 'other'];
     private const RULE = "Require all denied\n";
@@ -63,7 +64,7 @@ final class AF_AGE_RuntimeProtection
                 // Prior embedded observations depend on this token.
                 $record['prepared']['generation'] = bin2hex(random_bytes(16));
             } elseif ($action === 'release') {
-                self::release($record, $candidate, $storage);
+                self::release($record, $candidate, $storage, ($input['fallback'] ?? false) === true);
             } else {
                 throw new RuntimeException('STATE_CHANGED');
             }
@@ -144,14 +145,13 @@ final class AF_AGE_RuntimeProtection
         unset($record['private_exposure']);
         $record['protection'] = ['version' => self::VERSION, 'actor' => $actor, 'source' => $input['source'],
             'reference' => $reference, 'scope' => self::SCOPES, 'isolation' => $isolation, 'worker' => $worker,
-            'mechanisms' => ['directory_mode', 'unmapped_scope'], 'verified' => $now, 'expires' => $now + self::TTL,
+            'mechanisms' => ['directory_mode', 'unmapped_scope'], 'verified' => $now, 'expires' => $now + self::EVIDENCE_TTL,
             'fingerprint' => self::fingerprint($record, $candidate)];
     }
 
     private static function fingerprint(array $record, array $candidate): string
     {
-        return hash('sha256', serialize([self::VERSION, $record['prepared'], $candidate['fingerprint'],
-            $record['results'][$candidate['profile']] ?? null]));
+        return hash('sha256', serialize([self::VERSION, $record['prepared'], $candidate['fingerprint']]));
     }
 
     public static function privateStatus(array $record, array $candidate): array
@@ -163,10 +163,22 @@ final class AF_AGE_RuntimeProtection
         if (empty($candidate['prepared']) || $proof === null) {
             return ['status' => 'NOT_VERIFIED', 'reason' => 'PROTECTION_PRIVATE_EVIDENCE', 'record' => null];
         }
-        $valid = ($proof['version'] ?? null) === self::VERSION && ($proof['expires'] ?? 0) > time()
-            && ($proof['scope'] ?? null) === self::SCOPES && self::probeValid($record['results'][$candidate['profile']] ?? [], $candidate)
+        if (!self::privateEvidenceCurrent($record, $candidate)) {
+            return ['status' => 'STALE', 'reason' => 'WORKFLOW_EVIDENCE_EXPIRED', 'record' => null];
+        }
+        $local = self::probeValid($record['results'][$candidate['profile']] ?? [], $candidate);
+        return ['status' => $local ? 'VERIFIED' : 'STALE', 'reason' => $local ? 'HTTP_VERIFIED' : 'WORKFLOW_LOCAL_EXPIRED',
+            'record' => null];
+    }
+
+    public static function privateEvidenceCurrent(array $record, array $candidate): bool
+    {
+        $proof = $record['protection'] ?? [];
+        return !empty($candidate['prepared']) && ($proof['version'] ?? null) === self::VERSION
+            && is_int($proof['verified'] ?? null) && $proof['verified'] <= time()
+            && ($proof['expires'] ?? 0) === $proof['verified'] + self::EVIDENCE_TTL && $proof['expires'] > time()
+            && ($proof['scope'] ?? null) === self::SCOPES
             && ($proof['fingerprint'] ?? null) === self::fingerprint($record, $candidate);
-        return ['status' => $valid ? 'VERIFIED' : 'STALE', 'reason' => $valid ? 'HTTP_VERIFIED' : 'ATTESTATION_STALE', 'record' => null];
     }
 
     private static function apacheRule(array &$record, array $candidate, AF_AGE_GuardStorage $storage, array $input, int $actor): void
@@ -247,13 +259,13 @@ final class AF_AGE_RuntimeProtection
         }
     }
 
-    private static function release(array &$record, array $candidate, AF_AGE_GuardStorage $storage): void
+    private static function release(array &$record, array $candidate, AF_AGE_GuardStorage $storage, bool $fallback): void
     {
         self::requireEmpty($record, $candidate);
         unset($record['protection']);
         $record['prepared']['generation'] = bin2hex(random_bytes(16));
         $record['protection_journal'] = ['type' => 'release', 'path' => $candidate['path'],
-            'identity' => $record['prepared']['identity']];
+            'identity' => $record['prepared']['identity'], 'fallback' => $fallback];
         $storage->savePlacement($record);
         self::removePrepared($record, $candidate, $storage);
     }
@@ -319,6 +331,14 @@ final class AF_AGE_RuntimeProtection
         if (!@rmdir($candidate['path']) || AF_AGE_RuntimePaths::stat($candidate['path'])) {
             throw new RuntimeException('PROTECTION_CLEANUP');
         }
+        self::completeRelease($record, $storage);
+    }
+
+    private static function completeRelease(array &$record, AF_AGE_GuardStorage $storage): void
+    {
+        if (!empty($record['protection_journal']['fallback'])) {
+            $record['requested_profile'] = AF_AGE_RuntimePaths::EMBEDDED_RUNTIME;
+        }
         unset($record['prepared'], $record['apache_rule'], $record['protection'], $record['private_exposure']);
         $record['protection_journal'] = null;
         $storage->savePlacement($record);
@@ -331,9 +351,7 @@ final class AF_AGE_RuntimeProtection
             $profile = $record['prepared']['profile'];
             $candidate = $placement['candidates'][$profile] ?? [];
             if (($candidate['path'] ?? null) === $journal['path'] && $candidate['presence'] === 'MISSING') {
-                unset($record['prepared'], $record['apache_rule'], $record['protection'], $record['private_exposure']);
-                $record['protection_journal'] = null;
-                $storage->savePlacement($record);
+                self::completeRelease($record, $storage);
                 return;
             }
             self::removePrepared($record, $candidate, $storage);

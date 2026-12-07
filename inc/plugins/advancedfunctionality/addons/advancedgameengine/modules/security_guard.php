@@ -252,6 +252,26 @@ final class AF_AGE_SecurityGuard
                 self::fingerprint($instance, self::primary(), AF_AGE_GuardMarkers::context(), $record['evidence']));
     }
 
+    public static function evidenceReusable(?array $record, string $instance): bool
+    {
+        $reusable = ($record['status'] ?? null) === 'VERIFIED'
+            || (($record['status'] ?? null) === 'BLOCKED'
+                && in_array($record['reason'] ?? null, ['CHECK_CANCELLED', 'MARKER_CREATE_FAILED'], true));
+        if (!$reusable || ($record['instance'] ?? null) !== $instance
+            || ($record['cleanup'] ?? null) !== 'COMPLETE' || !empty($record['objects'])
+            || !is_int($record['evidence_since'] ?? null) || $record['evidence_since'] > time()
+            || ($record['evidence_until'] ?? 0) !== $record['evidence_since'] + AF_AGE_RuntimeProtection::EVIDENCE_TTL
+            || $record['evidence_until'] <= time() || !is_string($record['evidence_fingerprint'] ?? null)) {
+            return false;
+        }
+        try {
+            return hash_equals($record['evidence_fingerprint'],
+                self::fingerprint($instance, self::primary(), AF_AGE_GuardMarkers::context(), $record['evidence']));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     public static function change(string $action, string $revision, ?string $instance, int $actor, array $input): array
     {
         if ($instance === null || $actor <= 0) {
@@ -262,7 +282,7 @@ final class AF_AGE_SecurityGuard
             if ($revision !== ($record['revision'] ?? 'new')) {
                 throw new RuntimeException('STATE_CHANGED');
             }
-            if ($action === 'start') {
+            if (in_array($action, ['start', 'refresh'], true)) {
                 if (!empty($record['objects']) || ($record['cleanup'] ?? '') === 'PENDING') {
                     throw new RuntimeException('CLEANUP_REQUIRED');
                 }
@@ -277,7 +297,11 @@ final class AF_AGE_SecurityGuard
                 }
                 $primary = self::primary();
                 $context = AF_AGE_GuardMarkers::context();
-                $evidence = self::evidence($input, $primary);
+                if ($action === 'refresh' && ($binding === null || !self::evidenceReusable($record, $instance))) {
+                    throw new RuntimeException('WORKFLOW_EVIDENCE_EXPIRED');
+                }
+                $evidence = $action === 'refresh' ? $record['evidence'] : self::evidence($input, $primary);
+                $since = $action === 'refresh' ? $record['evidence_since'] : time();
                 if (isset($placement['apache_rule']) && $evidence['apache_rule'] !== 'htaccess') {
                     throw new RuntimeException('PROTECTION_APACHE_EVIDENCE');
                 }
@@ -288,7 +312,10 @@ final class AF_AGE_SecurityGuard
                     'cleanup' => 'PENDING', 'context' => $context,
                     'placement' => ['version' => AF_AGE_RuntimePaths::VERSION,
                         'profile' => AF_AGE_RuntimePaths::EMBEDDED_RUNTIME, 'path' => AF_AGE_RuntimePaths::embedded()],
-                    'evidence' => $evidence, 'objects' => [], 'results' => [],
+                    'evidence' => $evidence, 'evidence_since' => $since,
+                    'evidence_until' => $since + AF_AGE_RuntimeProtection::EVIDENCE_TTL,
+                    'evidence_fingerprint' => self::fingerprint($instance, $primary, $context, $evidence),
+                    'objects' => [], 'results' => [],
                 ];
                 if ($revision === 'new') {
                     $storage->initialize();
@@ -311,7 +338,8 @@ final class AF_AGE_SecurityGuard
                 $record['reason'] = match ($action) {
                     'invalidate' => 'INVALIDATED',
                     'exposure' => 'HTTP_EXPOSURE',
-                    default => 'CHECK_CANCELLED',
+                    default => in_array($record['reason'], ['HTTP_EXPOSURE', 'INVALIDATED'], true)
+                        ? $record['reason'] : 'CHECK_CANCELLED',
                 };
                 self::close($record, $storage);
                 return $record;
@@ -340,7 +368,7 @@ final class AF_AGE_SecurityGuard
                 throw new RuntimeException('STATE_CHANGED');
             }
 
-            if ($action !== 'finish') {
+            if ($action !== 'finish' || ($record['evidence_until'] ?? 0) <= time()) {
                 throw new RuntimeException('STATE_CHANGED');
             }
             self::manual($record, $input['observations']);
@@ -364,7 +392,7 @@ final class AF_AGE_SecurityGuard
                 $record['status'] = 'VERIFIED';
                 $record['reason'] = 'HTTP_VERIFIED';
                 $record['verified'] = time();
-                $record['expires'] = $record['verified'] + self::TTL;
+                $record['expires'] = min($record['verified'] + self::TTL, $record['evidence_until'] ?? 0);
                 $record['fingerprint'] = self::fingerprint($instance, $record['primary'], $context, $record['evidence']);
                 $storage->save($record);
             }

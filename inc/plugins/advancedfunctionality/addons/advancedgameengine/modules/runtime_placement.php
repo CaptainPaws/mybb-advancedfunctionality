@@ -28,13 +28,43 @@ final class AF_AGE_RuntimePlacement
         }
         try {
             $record = self::record(new AF_AGE_GuardStorage(), $instance);
-            return empty($record['prepared']) ? $placement : AF_AGE_RuntimePaths::discover($instance, $record['prepared']);
+            if (!empty($record['prepared'])) {
+                return AF_AGE_RuntimePaths::discover($instance, $record['prepared']);
+            }
+            if (($record['requested_profile'] ?? null) === AF_AGE_RuntimePaths::EMBEDDED_RUNTIME
+                && $placement['effective'] !== null && empty($placement['effective']['exists'])) {
+                $placement['effective'] = $placement['candidates'][AF_AGE_RuntimePaths::EMBEDDED_RUNTIME];
+            }
+            return $placement;
         } catch (Throwable) {
             $placement['effective'] = null;
             $placement['status'] = 'BLOCKED';
             $placement['reason'] = 'PLACEMENT_STATE_INVALID';
             return $placement;
         }
+    }
+
+    public static function chooseEmbedded(string $instance, string $fingerprint): void
+    {
+        $storage = new AF_AGE_GuardStorage();
+        $storage->locked(static function (?array $guard) use ($storage, $instance, $fingerprint): array {
+            $record = self::record($storage, $instance) ?? [
+                'version' => AF_AGE_RuntimePaths::VERSION, 'instance' => $instance,
+                'saved_path' => null, 'journal' => null, 'results' => [],
+            ];
+            $placement = AF_AGE_RuntimePaths::discover($instance);
+            $embedded = $placement['candidates'][AF_AGE_RuntimePaths::EMBEDDED_RUNTIME];
+            if (($guard['cleanup'] ?? null) === 'PENDING' || !empty($record['journal']) || !empty($record['protection_journal'])
+                || !empty($record['prepared']) || $placement['effective'] === null
+                || !empty($placement['effective']['exists']) || empty($embedded['available'])
+                || !hash_equals($embedded['fingerprint'], $fingerprint)) {
+                throw new RuntimeException('STATE_CHANGED');
+            }
+            $storage->initialize();
+            $record['requested_profile'] = AF_AGE_RuntimePaths::EMBEDDED_RUNTIME;
+            $storage->savePlacement($record);
+            return $record;
+        });
     }
 
     public static function probe(string $instance, string $profile, string $fingerprint, string $action): void
