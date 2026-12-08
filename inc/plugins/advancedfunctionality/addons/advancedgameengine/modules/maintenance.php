@@ -122,6 +122,10 @@ final class AF_AGE_Maintenance
                 }
                 return $entry;
             });
+            if ($actor->permits($instance)) {
+                require_once __DIR__.'/updater.php';
+                AF_AGE_Updater::check($storage, $instance);
+            }
         } catch (Throwable) {
             // A busy advisory lock is retried by MyBB. Storage failure cannot grant admission.
         }

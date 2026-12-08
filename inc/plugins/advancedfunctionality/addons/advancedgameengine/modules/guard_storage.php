@@ -201,6 +201,27 @@ final class AF_AGE_GuardStorage
         return $record !== null && !in_array($record['stage'] ?? null, ['INSTALLED', 'CANCELLED', 'REMOVED'], true);
     }
 
+    public function installationBlocksLaunch(): bool
+    {
+        $record = $this->readInstallation();
+        if ($record === null || in_array($record['stage'] ?? null, ['INSTALLED', 'CANCELLED', 'REMOVED'], true)) {
+            return false;
+        }
+        return ($record['instance'] ?? null) !== AF_AGE_Configuration::instanceId()
+            || ($record['kind'] ?? null) !== 'update'
+            || !in_array($record['stage'] ?? null, ['RESERVED', 'ACQUIRING', 'STAGED', 'VERIFIED', 'PLACING', 'PLACED'], true);
+    }
+
+    public function readUpdateCheck(): ?array
+    {
+        return $this->readRow(11);
+    }
+
+    public function saveUpdateCheck(array $result): void
+    {
+        $this->saveRow(11, $result);
+    }
+
     public function installationLock(callable $operation): array
     {
         $name = hash('sha256', $this->lock.':installer');

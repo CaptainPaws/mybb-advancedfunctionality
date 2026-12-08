@@ -53,7 +53,7 @@ document.querySelectorAll('.af-age-root').forEach((root) => {
         panel.querySelectorAll('form').forEach((form) => {
             if (!locked) form.removeAttribute('aria-busy');
         });
-        panel.querySelectorAll('button, input[type=file]').forEach((element) => {
+        (panel.closest('[data-installer-management]') || panel).querySelectorAll('button, input[type=file]').forEach((element) => {
             element.disabled = locked;
         });
     }
@@ -74,9 +74,16 @@ document.querySelectorAll('.af-age-root').forEach((root) => {
             const document = new DOMParser().parseFromString(await response.text(), 'text/html');
             const next = document.querySelector('.af-age-root [data-af-age-installer]');
             const nextFirstRun = document.querySelector('.af-age-root #age-first-run');
-            if (!next || !nextFirstRun) throw new Error('installer fragment');
-            panel.replaceWith(next);
-            root.querySelector('#age-first-run').replaceWith(nextFirstRun);
+            const management = panel.closest('[data-installer-management]');
+            if (management) {
+                const nextManagement = document.querySelector('.af-age-root [data-installer-management]');
+                if (!next || !nextManagement) throw new Error('updater fragment');
+                management.replaceWith(nextManagement);
+            } else {
+                if (!next || !nextFirstRun) throw new Error('installer fragment');
+                panel.replaceWith(next);
+                root.querySelector('#age-first-run').replaceWith(nextFirstRun);
+            }
             lock(next, true);
             root.querySelector('[data-installer-announcement]').textContent = next.querySelector('[data-installer-feedback]').textContent;
             return next;
@@ -89,7 +96,7 @@ document.querySelectorAll('.af-age-root').forEach((root) => {
         const data = new FormData();
         for (const element of form.elements) {
             if (!element.name) continue;
-            if (element.type === 'hidden') data.append(element.name, element.value);
+            if (element.type === 'hidden' || (element.type === 'checkbox' && element.checked)) data.append(element.name, element.value);
             if (element.type === 'file' && element.files[0]) data.append(element.name, element.files[0]);
         }
         data.set('installer_action', action);
@@ -150,7 +157,7 @@ document.querySelectorAll('.af-age-root').forEach((root) => {
             busy = false;
             lock(wizard(), false);
             if (initialStage !== 'INSTALLED' && wizard().dataset.stage === 'INSTALLED') {
-                root.querySelector('#age-first-run').focus();
+                (root.querySelector('#age-first-run') || wizard()).focus();
             } else {
                 wizard().focus();
             }

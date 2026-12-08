@@ -143,9 +143,9 @@ final class AF_AGE_PortableRelease
                 $code = 'SECURITY_ADMISSION_DENIED';
                 if ($verify) {
                     $storage = new AF_AGE_GuardStorage();
-                    $storage->locked(static function () use ($root, $uid, $gid, &$checks): array {
+                    $storage->locked(static function () use ($storage, $root, $uid, $gid, &$checks): array {
                         $admission = AF_AGE_SecurityGuard::admission();
-                        if ((new AF_AGE_GuardStorage())->installationPending()
+                        if ($storage->installationBlocksLaunch() || $storage->managementPending()
                             || !$admission['launch'] || $admission['path'] !== $root) {
                             throw new RuntimeException('SECURITY_ADMISSION_DENIED');
                         }
