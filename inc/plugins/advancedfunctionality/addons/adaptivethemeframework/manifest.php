@@ -6,7 +6,7 @@ return [
     'id' => 'adaptivethemeframework',
     'name' => 'Adaptive Theme Framework',
     'description' => 'Presentation framework for adaptive AF component-slot layouts.',
-    'version' => '0.33.0',
+    'version' => '0.34.0',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'adaptivethemeframework.php',
     'admin' => [
@@ -88,6 +88,12 @@ return [
             'id' => 'surface_forum',
             'file' => 'assets/surfaces/forum.css',
             'attach' => [['file' => 'index.php'], ['file' => 'forumdisplay.php']],
+            'enabled_setting' => 'af_adaptivethemeframework_enabled',
+        ],
+        [
+            'id' => 'surface_index',
+            'file' => 'assets/surfaces/index.css',
+            'attach' => [['file' => 'index.php']],
             'enabled_setting' => 'af_adaptivethemeframework_enabled',
         ],
         [

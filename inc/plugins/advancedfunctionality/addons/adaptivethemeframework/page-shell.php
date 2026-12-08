@@ -120,6 +120,71 @@ body.atf-active.af-rwd-enabled #content.pun.atf-page-shell {
   body.atf-active[data-atf-page-settings] .atf-button { width: 100%; }
 }
 CSS;
+    if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php') {
+        $css .= <<<CSS
+@media (max-width: {$tablet}px) {
+  body.atf-active.atf-index-page {
+    --atf-index-forum-cols: 2;
+    --atf-index-panel-cols: 2;
+    --atf-index-stat-cols: 3;
+    --atf-index-ornate-corner: 37px;
+    --atf-index-ornate-crest: 83px;
+  }
+}
+@media (max-width: {$mobile}px) {
+  body.atf-active.atf-index-page {
+    --atf-index-shell-top: 17px;
+    --atf-index-forum-cols: 1;
+    --atf-index-panel-cols: 1;
+    --atf-index-stat-cols: 2;
+    --atf-index-last-stat: 1 / -1;
+    --atf-index-hero-direction: column;
+    --atf-index-hero-align: flex-start;
+    --atf-index-hero-padding: 1.3rem 1.45rem;
+    --atf-index-hero-gap: .6rem;
+    --atf-index-hero-shade: linear-gradient(90deg, #060c15f0, #060c15b3 41%, #060c150d 100%);
+    --atf-index-banner-position: 57% center;
+    --atf-index-card-height: 96px;
+    --atf-index-card-padding: 1.1rem .7rem .55rem;
+    --atf-index-medallion: 39px;
+    --atf-index-rail-position: relative;
+    --atf-index-rail-inset: auto;
+    --atf-index-rail-width: var(--atf-page-content-width);
+    --atf-index-rail-height: auto;
+    --atf-index-rail-scroll-max: 45dvh;
+    --atf-index-rail-margin: 0 auto;
+    --atf-index-rail-display: grid;
+    --atf-index-nav-size: 100%;
+    --atf-index-nav-height: auto;
+    --atf-index-mobile-head: flex;
+    --atf-index-rail-padding: .45rem .65rem;
+    --atf-index-guest-actions: row;
+    --atf-index-guest-width: auto;
+    --atf-index-guest-pad: .35rem;
+    --atf-index-guest-label: static;
+    --atf-index-guest-label-width: auto;
+    --atf-index-guest-label-clip: none;
+  }
+  body.atf-active.atf-index-page.af-advancedmenu-layout { padding-inline-start: 0; }
+  body.atf-active.atf-index-page .af-am-navigation { margin-block-start: 10px; }
+  body.atf-active.atf-index-page .af-am-rail-scroll[data-atf-menu="closed"] > :not(.atf-index__mobile-head, .af-am-guest-account) { display: none; }
+  body.atf-active.atf-index-page .af-am-rail .af-am-avatar-control { grid-row: 2; margin: 0; justify-self: start; }
+  body.atf-active.atf-index-page .af-am-rail .atf-frame--navigation { --atf-svg-crest: 33px; }
+  body.atf-active.atf-index-page .af-am-rail-scroll > :is(.af-am-main, .af-am-secondary, .af-am-user-controls, .af-am-logout) { grid-column: 1 / -1; width: 100%; }
+  body.atf-active.atf-index-page .af-am-rail .af-am-list { flex-direction: row; flex-wrap: wrap; }
+  body.atf-active.atf-index-page .af-am-rail .af-am-list > li { width: auto; }
+  body.atf-active.atf-index-page .af-am-drawer { top: 10px; bottom: auto; left: max(8px, var(--af-am-safe-left)); }
+}
+@media (max-width: {$narrow}px) {
+  body.atf-active.atf-index-page {
+    --atf-index-ornate-corner: 29px;
+    --atf-index-ornate-crest: 57px;
+    --atf-index-hero-padding: 1.05rem 1rem;
+  }
+  body.atf-active.atf-index-page .af-am-guest-action :is(i, svg) { display:none; }
+}
+CSS;
+    }
     // Stock MyBB headerinclude has no viewport meta. Inject it server-side when
     // absent so the CSS-only responsive contract works on every ATF page; this
     // is a static tag, not JS viewport/UA detection.
