@@ -208,3 +208,11 @@ body.atf-active .drop_go_page .atf-page-jump-close { position: absolute; inset-i
 body.atf-active .drop_go_page input[type="submit"]:hover { filter: brightness(1.1); }
 body.atf-active .drop_go_page :focus-visible { outline: 2px solid var(--atf-color-accent); outline-offset: 2px; }
 body.atf-active .drop_go_page .atf-page-jump-close:hover { background: var(--atf-color-surface-raised) !important; border-color: var(--atf-color-border); }
+
+/* Mobile: breadcrumbs scroll horizontally instead of wrapping the page. */
+@media (max-width: 48rem) {
+  body.atf-active .atf-breadcrumbs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  body.atf-active .atf-breadcrumbs__list { flex-wrap: nowrap; width: max-content; min-width: 100%; }
+  body.atf-active .atf-breadcrumbs__item { white-space: nowrap; }
+  body.atf-active .atf-breadcrumbs__current { overflow: visible; text-overflow: clip; }
+}

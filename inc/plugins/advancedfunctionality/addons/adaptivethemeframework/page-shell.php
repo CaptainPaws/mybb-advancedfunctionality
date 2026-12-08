@@ -108,14 +108,24 @@ body.atf-active.af-rwd-enabled #content.pun.atf-page-shell {
   }
   body.atf-active[data-atf-page-settings] .pun.atf-page-shell,
   body.atf-active[data-atf-page-settings] #content.pun.atf-page-shell { width: var(--atf-page-content-width); }
-  body.atf-active[data-atf-page-settings] .atf-grid, body.atf-active[data-atf-page-settings] .atf-options-grid { grid-template-columns: minmax(0, 1fr); }
+  body.atf-active[data-atf-page-settings] .atf-grid, body.atf-active[data-atf-page-settings] .atf-options-grid, body.atf-active[data-atf-page-settings] .atf-stat-grid { grid-template-columns: minmax(0, 1fr); }
   body.atf-active[data-atf-page-settings] .atf-card { padding: var(--atf-space-4); }
+  body.atf-active[data-atf-page-settings] .atf-form-actions { align-items: stretch; flex-direction: column; }
+  body.atf-active[data-atf-page-settings] .atf-button,
+  body.atf-active[data-atf-page-settings] .atf-page form :is(input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="search"], select) { min-height: 2.75rem; }
+  body.atf-active[data-atf-page-settings] .atf-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 }
 @media (max-width: {$narrow}px) {
   body.atf-active[data-atf-page-settings] { --atf-component-gap: var(--atf-space-2); }
   body.atf-active[data-atf-page-settings] .atf-button { width: 100%; }
 }
 CSS;
+    // Stock MyBB headerinclude has no viewport meta. Inject it server-side when
+    // absent so the CSS-only responsive contract works on every ATF page; this
+    // is a static tag, not JS viewport/UA detection.
+    if (stripos($page, 'name="viewport"') === false && stripos($page, "name='viewport'") === false) {
+        $page = (string)preg_replace_callback('~</head>~i', static fn() => '<meta name="viewport" content="width=device-width, initial-scale=1"></head>', $page, 1);
+    }
     $page = (string)preg_replace('~<body\b~i', '<body data-atf-page-settings="1"', $page, 1);
     $page = (string)preg_replace_callback('~</head>~i', static fn() => '<style data-atf-page-settings-css>' . $css . '</style></head>', $page, 1);
 }

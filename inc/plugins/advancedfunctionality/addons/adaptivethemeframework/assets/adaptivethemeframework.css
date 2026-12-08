@@ -291,3 +291,8 @@ body.atf-active .atf-empty-state{padding:var(--atf-space-5);text-align:center;co
 body.atf-active .atf-stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:var(--atf-space-3);margin:0}
 body.atf-active .atf-stat-grid>div{padding:var(--atf-space-3);border:1px solid var(--atf-color-border);border-radius:var(--atf-radius)}
 body.atf-active .atf-stat-grid :is(dt,dd){margin:0}body.atf-active .atf-stat-grid dt{color:var(--atf-color-text-muted);font-size:var(--atf-font-size-sm)}
+
+/* Local scroll container for wide tables inside any shell: the page itself
+   never scrolls horizontally (pattern shared with .atf-modcp__content). */
+body.atf-active .atf-table-scroll{min-width:0;max-width:100%;overflow-x:auto}
+body.atf-active .atf-table-scroll>table{margin:0}
