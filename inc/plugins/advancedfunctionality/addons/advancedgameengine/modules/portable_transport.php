@@ -17,7 +17,7 @@ final class AF_AGE_PortableTransport
     private const ERRORS = ['PROCESS_UNAVAILABLE', 'ENGINE_NOT_INSTALLED', 'ENGINE_NOT_TRUSTED',
         'SECURITY_ADMISSION_DENIED', 'ABI_INCOMPATIBLE', 'PROCESS_START_FAILED', 'PROCESS_TIMEOUT',
         'OUTPUT_LIMIT_EXCEEDED', 'INVALID_REQUEST', 'INVALID_RESPONSE', 'PROTOCOL_MISMATCH',
-        'REQUEST_ID_MISMATCH', 'TRANSPORT_FAILURE', 'UNKNOWN_DELIVERY_OUTCOME'];
+        'REQUEST_ID_MISMATCH', 'TRANSPORT_FAILURE', 'UNKNOWN_DELIVERY_OUTCOME', 'MANAGEMENT_MODE_UNAVAILABLE', 'MANAGEMENT_RUN_REQUIRED'];
 
     public static function version(string $postKey): array
     {
@@ -39,15 +39,23 @@ final class AF_AGE_PortableTransport
         return self::dispatch('execute', $postKey, $message);
     }
 
-    private static function dispatch(string $command, string $postKey, ?string $message = null, ?string $expected = null): array
+    private static function dispatch(string $command, string $postKey, ?string $message = null, ?string $expected = null, bool $diagnostic = false): array
     {
         $delivery = 'NOT_STARTED';
         try {
             $instance = self::authorize($postKey);
             $request = $message === null ? null : AF_AGE_PortableProtocol::request($message);
             $storage = new AF_AGE_GuardStorage();
-            return $storage->locked(static function () use ($storage, $instance, $command, $request, $postKey, $expected, &$delivery): array {
+            return $storage->locked(static function () use ($storage, $instance, $command, $request, $postKey, $expected, $diagnostic, &$delivery): array {
+                if (!$diagnostic && AF_AGE_Configuration::requestedMode() !== AF_AGE_Configuration::PORTABLE) {
+                    throw new RuntimeException('MANAGEMENT_MODE_UNAVAILABLE');
+                }
                 [$admission, $release] = self::candidate($storage, true);
+                if (!$diagnostic) {
+                    AF_AGE_ReleaseManifest::require(self::diagnosticStatus($storage->readFirstRun(), $instance,
+                        self::identity($release), self::context($storage, $admission)) === 'MANAGEMENT_RUN_OK',
+                        'MANAGEMENT_RUN_REQUIRED');
+                }
                 if ($expected !== null && !hash_equals($expected, $release['identity'])) {
                     return self::failure('ENGINE_NOT_TRUSTED', $delivery);
                 }
@@ -59,7 +67,8 @@ final class AF_AGE_PortableTransport
                     $storage->savePortableSlot(['state' => 'RESERVED', 'instance' => $instance,
                         'release' => $release['manifest']['release_id'], 'reserved_at' => time()]);
                     try {
-                        if (self::authorize($postKey) !== $instance || AF_AGE_SecurityGuard::admission() !== $admission) {
+                        if (self::authorize($postKey) !== $instance || AF_AGE_SecurityGuard::admission() !== $admission
+                            || (!$diagnostic && AF_AGE_Configuration::requestedMode() !== AF_AGE_Configuration::PORTABLE)) {
                             return self::failure('SECURITY_ADMISSION_DENIED', $delivery);
                         }
                         AF_AGE_PortableRelease::recheck($release);
@@ -98,8 +107,8 @@ final class AF_AGE_PortableTransport
             self::checkAccess();
             $storage = new AF_AGE_GuardStorage();
             return $storage->locked(static function () use ($storage): array {
-                [, $release] = self::candidate($storage, true);
-                return ['status' => 'READY', 'release' => self::identity($release)];
+                [$admission, $release] = self::candidate($storage, false);
+                return ['status' => 'READY', 'release' => self::identity($release), 'context' => self::context($storage, $admission)];
             });
         } catch (Throwable $error) {
             $code = self::errorCode($error);
@@ -113,13 +122,13 @@ final class AF_AGE_PortableTransport
             $instance = self::authorize($postKey);
             $storage = new AF_AGE_GuardStorage();
             return $storage->locked(static function () use ($storage, $postKey, $instance): array {
-                [, $release] = self::candidate($storage, true);
+                [$admission, $release] = self::candidate($storage, true);
                 $start = hrtime(true);
                 $steps = [];
                 $result = [];
                 foreach (['version', 'capabilities', 'diagnostics', 'execute'] as $command) {
                     $before = hrtime(true);
-                    $result = self::dispatch($command, $postKey, $command === 'execute' ? 'AFE diagnostic' : null, $release['identity']);
+                    $result = self::dispatch($command, $postKey, $command === 'execute' ? 'AFE diagnostic' : null, $release['identity'], true);
                     if ($command === 'diagnostics' && $result['status'] === 'OK'
                         && (!$result['data']->dispatcher_available || !$result['data']->engine_ready)) {
                         $result['status'] = 'ENGINE_ERROR';
@@ -133,6 +142,7 @@ final class AF_AGE_PortableTransport
                 }
                 $record = ['status' => $result['status'], 'code' => $result['code'], 'delivery' => $result['delivery'],
                     'instance' => $instance, 'release' => self::identity($release), 'steps' => $steps,
+                    'admission_context' => self::context($storage, $admission),
                     'checked' => time(), 'elapsed_ms' => intdiv(hrtime(true) - $start, 1000000)];
                 // The result is historical evidence, never an input to admission.
                 try {
@@ -146,6 +156,47 @@ final class AF_AGE_PortableTransport
             $code = self::errorCode($error);
             return self::failure($code, $code === 'UNKNOWN_DELIVERY_OUTCOME' ? 'UNKNOWN' : 'NOT_STARTED');
         }
+    }
+
+    public static function readiness(): array
+    {
+        $ready = self::preflight();
+        if ($ready['status'] !== 'READY') {
+            return $ready;
+        }
+        try {
+            $run = (new AF_AGE_GuardStorage())->readFirstRun();
+            $status = self::diagnosticStatus($run, AF_AGE_Configuration::instanceId(), $ready['release'], $ready['context']);
+            return $status === 'MANAGEMENT_RUN_OK' ? $ready
+                : self::failure($status, 'NOT_STARTED') + ['release' => $ready['release'], 'context' => $ready['context']];
+        } catch (Throwable) {
+            return self::failure('MANAGEMENT_RUN_REQUIRED', 'NOT_STARTED');
+        }
+    }
+
+    public static function diagnosticStatus(?array $run, ?string $instance, ?array $release, ?string $context): string
+    {
+        if ($run === null || $instance === null || ($run['instance'] ?? null) !== $instance) {
+            return 'MANAGEMENT_RUN_REQUIRED';
+        }
+        if ($release !== null && ($run['release']['release_id'] ?? null) !== $release['release_id']) {
+            return 'MANAGEMENT_RUN_PREVIOUS';
+        }
+        if ($release === null || ($run['release']['fingerprint'] ?? null) !== $release['fingerprint']
+            || $context === null || ($run['admission_context'] ?? null) !== $context) {
+            return 'MANAGEMENT_RUN_HISTORICAL';
+        }
+        return ($run['status'] ?? null) === 'OK' ? 'MANAGEMENT_RUN_OK' : 'MANAGEMENT_RUN_FAILED';
+    }
+
+    private static function context(AF_AGE_GuardStorage $storage, array $admission): string
+    {
+        $placement = $storage->readPlacement() ?? [];
+        $binding = $placement['prepared'] ?? null;
+        $proof = $placement['protection'] ?? [];
+        $route = $storage->read() ?? [];
+        return hash('sha256', serialize([$admission, $binding, $proof['fingerprint'] ?? null,
+            $route['fingerprint'] ?? null, PHP_VERSION_ID, PHP_SAPI]));
     }
 
     private static function identity(array $release): array
@@ -172,7 +223,7 @@ final class AF_AGE_PortableTransport
             || !is_executable(AF_AGE_ReleaseManifest::LOADER)) {
             throw new RuntimeException('ABI_INCOMPATIBLE');
         }
-        if ($storage->installationPending()) {
+        if ($storage->installationPending() || $storage->managementPending()) {
             throw new RuntimeException('SECURITY_ADMISSION_DENIED');
         }
         $slot = $storage->readPortableSlot();

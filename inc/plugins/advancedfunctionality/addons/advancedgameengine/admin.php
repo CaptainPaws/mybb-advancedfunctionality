@@ -35,7 +35,7 @@ final class AF_Admin_Advancedgameengine
         $tab = $mybb->get_input('do');
         $tab = $tab === '' ? 'overview' : $tab;
         if (!in_array($tab, ['overview', 'diagnostics', 'installation', 'security'], true)
-            || ($mybb->request_method !== 'get' && !(in_array($tab, ['security', 'diagnostics', 'installation'], true) && $mybb->request_method === 'post'))) {
+            || ($mybb->request_method !== 'get' && !(in_array($tab, ['security', 'diagnostics', 'installation', 'overview'], true) && $mybb->request_method === 'post'))) {
             AF_AGE_View::notice($labels['invalid_request']);
             return;
         }
@@ -98,17 +98,22 @@ final class AF_Admin_Advancedgameengine
                 $uploadOverflow = $mybb->request_method === 'post' && $_POST === [] && $postLimit > 0
                     && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $postLimit;
                 $installerPost = $mybb->request_method === 'post' && (isset($_POST['installer_action']) || $uploadOverflow);
+                $firstRun = null;
+                if (!$installerPost && isset($_POST['age_first_run']) && AF_AGE_Acl::allows('engine.diagnostics')) {
+                    require_once __DIR__.'/modules/first_run_admin.php';
+                    $firstRun = AF_AGE_FirstRunAdmin::handle();
+                }
                 require_once __DIR__.'/modules/installer_admin.php';
                 $installation = AF_AGE_InstallerAdmin::render(self::BASE_URL.'&do=installation', $labels, $installerPost);
                 echo '<div id="age-first-run" class="af-age-installer-first-run" tabindex="-1">';
                 if ($installation['active'] && AF_AGE_Acl::allows('engine.diagnostics')) {
                     require_once __DIR__.'/modules/first_run_admin.php';
-                    AF_AGE_FirstRunAdmin::render(self::BASE_URL.'&do=installation', $state, $labels, !$installerPost);
+                    AF_AGE_FirstRunAdmin::render(self::BASE_URL.'&do=installation', $state, $labels, $firstRun);
                 }
                 echo '</div>';
             } else {
-                require_once __DIR__.'/modules/maintenance_view.php';
-                AF_AGE_View::overview($manifest['version'], $state, $checks, $labels);
+                require_once __DIR__.'/modules/engine_management_admin.php';
+                AF_AGE_EngineManagementAdmin::render(self::BASE_URL, $state, $labels);
             }
         } finally {
             AF_AGE_View::close();

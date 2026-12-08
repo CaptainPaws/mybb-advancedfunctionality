@@ -198,7 +198,7 @@ final class AF_AGE_GuardStorage
     public function installationPending(): bool
     {
         $record = $this->readInstallation();
-        return $record !== null && !in_array($record['stage'] ?? null, ['INSTALLED', 'CANCELLED'], true);
+        return $record !== null && !in_array($record['stage'] ?? null, ['INSTALLED', 'CANCELLED', 'REMOVED'], true);
     }
 
     public function installationLock(callable $operation): array
@@ -212,6 +212,29 @@ final class AF_AGE_GuardStorage
         } finally {
             $this->query('SELECT RELEASE_LOCK(?)', [$name]);
         }
+    }
+
+    public function readManagement(): array
+    {
+        $record = $this->readRow(10);
+        if ($record === null) {
+            return ['journal' => null, 'history' => []];
+        }
+        if (!array_key_exists('journal', $record) || ($record['journal'] !== null && !is_array($record['journal']))
+            || !is_array($record['history'] ?? null)) {
+            throw new RuntimeException('MANAGEMENT_RECOVERY');
+        }
+        return $record;
+    }
+
+    public function saveManagement(array $record): void
+    {
+        $this->saveRow(10, $record);
+    }
+
+    public function managementPending(): bool
+    {
+        return $this->readManagement()['journal'] !== null;
     }
 
     private function saveRow(int $id, array $record): void

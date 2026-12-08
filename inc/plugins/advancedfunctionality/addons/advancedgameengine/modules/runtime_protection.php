@@ -37,7 +37,7 @@ final class AF_AGE_RuntimeProtection
             $binding = $record['prepared'] ?? null;
             $placement = AF_AGE_RuntimePaths::discover($instance, $binding);
             $action = $input['action'];
-            if (in_array($action, ['prepare', 'release', 'recover'], true) && $storage->installationPending()) {
+            if (in_array($action, ['prepare', 'release', 'recover'], true) && ($storage->installationPending() || $storage->managementPending())) {
                 throw new RuntimeException('INSTALL_BUSY');
             }
             if (($record['protection_journal'] ?? null) !== null) {
