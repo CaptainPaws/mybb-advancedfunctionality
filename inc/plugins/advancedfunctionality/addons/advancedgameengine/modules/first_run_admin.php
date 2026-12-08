@@ -10,7 +10,7 @@ final class AF_AGE_FirstRunAdmin
 {
     private const COMMANDS = ['version', 'capabilities', 'diagnostics', 'execute'];
 
-    public static function render(string $url, array $state, array $labels): void
+    public static function render(string $url, array $state, array $labels, bool $allowAction = true): void
     {
         global $mybb;
 
@@ -19,7 +19,7 @@ final class AF_AGE_FirstRunAdmin
         }
         AF_AGE_AdminUI::panel($labels, 'first_heading', 'installation');
         $result = null;
-        if ($mybb->request_method === 'post') {
+        if ($allowAction && $mybb->request_method === 'post' && isset($_POST['age_first_run'])) {
             $key = $_POST['my_post_key'] ?? null;
             if (($_POST['age_first_run'] ?? null) !== '1' || !is_string($key) || !verify_post_check($key, true)) {
                 AF_AGE_View::notice($labels['invalid_request']);
@@ -30,7 +30,9 @@ final class AF_AGE_FirstRunAdmin
         }
         $preflight = AF_AGE_PortableTransport::preflight();
         $ready = $preflight['status'] === 'READY';
+        ob_start();
         $releaseStatus = self::trustDetails($state, $labels);
+        $trustDetails = ob_get_clean();
         $history = null;
         try {
             $saved = (new AF_AGE_GuardStorage())->readFirstRun();
@@ -60,7 +62,7 @@ final class AF_AGE_FirstRunAdmin
             AF_AGE_View::notice($labels[$preflight['code']] ?? $labels['TRANSPORT_FAILURE']);
             echo '<p>'.self::label($labels, self::nextStep($preflight['code'])).'</p>';
             if (in_array($preflight['code'], ['PROCESS_UNAVAILABLE', 'RELEASE_SODIUM_REQUIRED'], true)) {
-                echo AF_AGE_AdminUI::link($url.'#age-environment-help', $labels['env_fix']);
+                echo AF_AGE_AdminUI::link(str_replace('do=installation', 'do=diagnostics', $url).'#age-environment-help', $labels['env_fix']);
             }
         }
 
@@ -84,11 +86,6 @@ final class AF_AGE_FirstRunAdmin
             $values[$label] = AF_AGE_AdminUI::badge($labels,
                 $value === 'first_verified' || $value === 'first_infrastructure_ready' ? 'PASS' : 'UNKNOWN', $value);
         }
-        foreach (['release_id', 'engine_version', 'protocol_version', 'max_glibc'] as $field) {
-            if (is_string($display[$field] ?? null) || is_int($display[$field] ?? null)) {
-                $values['first_'.$field] = '<code>'.htmlspecialchars_uni((string)$display[$field]).'</code>';
-            }
-        }
         AF_AGE_AdminUI::values($labels, $values);
 
         if ($ready) {
@@ -96,6 +93,15 @@ final class AF_AGE_FirstRunAdmin
                 .htmlspecialchars_uni($mybb->post_code).'"><p><button class="button" name="age_first_run" value="1">'
                 .self::label($labels, 'first_run').'</button></p></form>';
         }
+        echo '<details><summary>'.self::label($labels, 'workflow_advanced').'</summary>'.$trustDetails;
+        $technical = [];
+        foreach (['release_id', 'engine_version', 'protocol_version', 'max_glibc'] as $field) {
+            if (is_string($display[$field] ?? null) || is_int($display[$field] ?? null)) {
+                $technical['first_'.$field] = '<code>'.htmlspecialchars_uni((string)$display[$field]).'</code>';
+            }
+        }
+        AF_AGE_AdminUI::values($labels, $technical);
+        echo '</details>';
         if ($run !== null) {
             self::report($run, $current, $labels);
         }

@@ -91,32 +91,21 @@ final class AF_Admin_Advancedgameengine
                 AF_AGE_View::diagnostics(array_diff_key($checksByGroup, ['platform' => true]), $labels);
                 echo '</details>';
             } elseif ($tab === 'installation') {
-                AF_AGE_View::installation($state, $labels);
-                if (AF_AGE_Acl::allows('engine.diagnostics')) {
-                    require_once __DIR__.'/modules/diagnostics.php';
-                    require_once __DIR__.'/modules/environment_help.php';
-                    $requirements = AF_AGE_Diagnostics::collect($paths, $checks, $state, true);
-                    AF_AGE_EnvironmentHelp::render($requirements, $instance, self::BASE_URL, $labels, true);
-                }
-                echo '<div class="af-age-columns"><div class="af-age-stack">';
-                AF_AGE_View::placement($workflow, $labels);
+                AF_AGE_View::heading('installation', 'ui_installation_intro', $labels, 'installer_tab_installation');
+                echo '<p class="af-age-installer-announcement" data-installer-announcement role="status" aria-live="polite"></p>';
                 $postLimit = function_exists('ini_parse_quantity') && function_exists('ini_get')
                     ? ini_parse_quantity((string)ini_get('post_max_size')) : 0;
                 $uploadOverflow = $mybb->request_method === 'post' && $_POST === [] && $postLimit > 0
                     && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $postLimit;
                 $installerPost = $mybb->request_method === 'post' && (isset($_POST['installer_action']) || $uploadOverflow);
                 require_once __DIR__.'/modules/installer_admin.php';
-                AF_AGE_InstallerAdmin::render(self::BASE_URL.'&do=installation', $labels, $installerPost);
-                require_once __DIR__.'/modules/maintenance_view.php';
-                AF_AGE_MaintenanceView::render($instance, $labels);
-                echo '</div><div class="af-age-stack">';
-                if (!$installerPost && AF_AGE_Acl::allows('engine.diagnostics')) {
+                $installation = AF_AGE_InstallerAdmin::render(self::BASE_URL.'&do=installation', $labels, $installerPost);
+                echo '<div id="age-first-run" class="af-age-installer-first-run" tabindex="-1">';
+                if ($installation['active'] && AF_AGE_Acl::allows('engine.diagnostics')) {
                     require_once __DIR__.'/modules/first_run_admin.php';
-                    AF_AGE_FirstRunAdmin::render(self::BASE_URL.'&do=installation', $state, $labels);
-                } elseif (!$installerPost && $mybb->request_method === 'post') {
-                    AF_AGE_View::notice($labels['access_denied']);
+                    AF_AGE_FirstRunAdmin::render(self::BASE_URL.'&do=installation', $state, $labels, !$installerPost);
                 }
-                echo '</div></div>';
+                echo '</div>';
             } else {
                 require_once __DIR__.'/modules/maintenance_view.php';
                 AF_AGE_View::overview($manifest['version'], $state, $checks, $labels);

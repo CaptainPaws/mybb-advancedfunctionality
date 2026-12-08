@@ -118,3 +118,9 @@
 .af-age-root .af-age-diagnostic-table td :is(code,strong) { overflow-wrap:anywhere; }
 .af-age-root .af-age-env-copy pre { white-space:pre-wrap; min-width:0; margin:0; overflow-wrap:anywhere; }
 .af-age-root #age-environment-help details:target { border-color:var(--age-highlight); }
+.af-age-root .af-age-installer { margin-block-end:var(--age-gap); }
+.af-age-root .af-age-installer [data-installer-file-info] { display:block; overflow-wrap:anywhere; margin-block:6px; }
+.af-age-root .af-age-installer form { margin-block:8px; min-width:0; }
+.af-age-root .af-age-installer .af-age-stepper-compact { margin-block:10px; }
+.af-age-root .af-age-installer-first-run:empty { display:none; }
+.af-age-root .af-age-installer-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }

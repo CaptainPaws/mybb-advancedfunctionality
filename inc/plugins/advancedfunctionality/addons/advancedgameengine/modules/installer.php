@@ -30,6 +30,10 @@ final class AF_AGE_Installer
                     AF_AGE_ReleaseManifest::require($input['operation'] === ($op['id'] ?? null), 'INSTALL_OPERATION');
                 }
                 $result = self::status($op);
+                $candidate = AF_AGE_RuntimePlacement::discover($instance)['effective'] ?? [];
+                $root = $candidate['canonical'] ?? null;
+                $result['active_present'] = is_string($root) && !empty($candidate['prepared'])
+                    && AF_AGE_RuntimePaths::stat($root.'/state/active-release') !== false;
                 if ($result['active_selected']) {
                     $run = $storage->readFirstRun();
                     $result['diagnostic_run'] = ($run['instance'] ?? null) === $instance
@@ -39,6 +43,20 @@ final class AF_AGE_Installer
             }
             AF_AGE_ReleaseManifest::require(AF_AGE_Acl::allows('engine.install'), 'INSTALL_DENIED');
             $source = $input['source'] ?? null;
+            if ($action === 'preflight' && $source === null) {
+                $checks = [];
+                $current = 'environment';
+                try {
+                    AF_AGE_ReleaseManifest::require(!$storage->installationPending(), 'INSTALL_BUSY');
+                    self::preflight($instance, null, null, $checks, $current);
+                } catch (Throwable $error) {
+                    $checks[$current] = self::errorCode($error);
+                    return ['code' => $checks[$current], 'checks' => $checks, 'sources' => []];
+                }
+                return ['code' => 'INSTALL_READY', 'checks' => $checks, 'sources' => [
+                    'online' => self::sourceRequirement('online'), 'offline' => self::sourceRequirement('offline'),
+                ]];
+            }
             if ($action === 'preflight') {
                 AF_AGE_ReleaseManifest::require(in_array($source, ['online', 'offline'], true), 'INSTALL_SOURCE');
                 AF_AGE_ReleaseManifest::require(!$storage->installationPending(), 'INSTALL_BUSY');
@@ -112,14 +130,15 @@ final class AF_AGE_Installer
         $installed = $stage === 'INSTALLED';
         return ['code' => $code ?? ($op['error'] ?? 'INSTALL_'.$stage), 'stage' => $stage,
             'operation' => $op['id'] ?? null, 'source' => $op['source'] ?? null, 'tag' => $op['tag'] ?? null,
-            'release_id' => $op['release'] ?? null, 'received' => count($op['received'] ?? []),
+            'release_id' => $op['release'] ?? null, 'engine_version' => $op['engine_version'] ?? null, 'received' => count($op['received'] ?? []),
             'binary_placed' => $installed || in_array($stage, ['PLACED', 'ACTIVATION_PENDING'], true),
             'active_selected' => $installed, 'trust_confirmed' => $installed || in_array($stage, ['VERIFIED', 'PLACED', 'ACTIVATION_PENDING'], true),
             'recovery_required' => $stage === 'RESERVED' || ($op['error'] ?? null) === 'INSTALL_RECOVERY',
             'trust_scope' => 'INSTALLATION_CHECKPOINT', 'diagnostic_run' => false, 'gameplay' => false, 'effective_mode' => AF_AGE_Configuration::DISABLED];
     }
 
-    private static function preflight(string $instance, string $source, ?array $op = null): array
+    private static function preflight(string $instance, ?string $source, ?array $op = null,
+        ?array &$checks = null, ?string &$current = null): array
     {
         AF_AGE_ReleaseManifest::require(AF_AGE_Configuration::mode()['effective'] === AF_AGE_Configuration::DISABLED
             && AF_AGE_Configuration::instanceId() === $instance, 'INSTALL_DENIED');
@@ -131,13 +150,6 @@ final class AF_AGE_Installer
             'ftruncate', 'rewind', 'fflush', 'umask', 'hash_equals'] as $function) {
             AF_AGE_ReleaseManifest::require(function_exists($function), 'INSTALL_PHP');
         }
-        if ($source === 'offline') {
-            AF_AGE_ReleaseManifest::require(class_exists(ZipArchive::class) && method_exists(ZipArchive::class, 'getStream')
-                && function_exists('is_uploaded_file'), 'INSTALL_ZIP_REQUIRED');
-        } else {
-            $configuration = AF_AGE_TrustHttp::configuration();
-            AF_AGE_ReleaseManifest::require(isset($configuration['options']), $configuration['code'] ?? 'INSTALL_ONLINE_PHP');
-        }
         $uid = posix_geteuid();
         $gid = posix_getegid();
         AF_AGE_ReleaseManifest::require($uid > 0 && $gid >= 0, 'INSTALL_OWNER');
@@ -145,13 +157,21 @@ final class AF_AGE_Installer
         AF_AGE_ReleaseManifest::require(PHP_OS_FAMILY === 'Linux' && PHP_INT_SIZE === 8
             && in_array(strtolower(php_uname('m')), ['x86_64', 'amd64'], true) && is_file($loader)
             && is_readable($loader) && is_executable($loader), 'INSTALL_PLATFORM');
+        $checks['environment'] = 'INSTALL_READY';
+        $current = 'crypto';
         AF_AGE_ReleaseManifest::require(AF_AGE_ReleaseTrust::sodiumAvailable(), 'RELEASE_SODIUM_REQUIRED');
+        $checks['crypto'] = 'INSTALL_READY';
+        $current = 'policy';
         $trust = AF_AGE_ReleaseTrust::productionStatus(false);
         AF_AGE_ReleaseManifest::require($trust === 'RELEASE_PRODUCTION_POLICY_CURRENT', $trust);
+        $checks['policy'] = 'INSTALL_READY';
+        $current = 'guard';
         $admission = AF_AGE_SecurityGuard::admission();
         $root = $admission['path'];
         AF_AGE_ReleaseManifest::require($admission['install'] && $admission['activate'] && is_string($root),
             'SECURITY_ADMISSION_DENIED');
+        $checks['guard'] = 'INSTALL_READY';
+        $current = 'runtime';
         $files = new AF_AGE_InstallerFiles($uid, $gid);
         $identity = AF_AGE_RuntimePaths::identity($files->directory($root));
         if ($op !== null) {
@@ -174,7 +194,22 @@ final class AF_AGE_Installer
                 && ($files->missing($root.'/releases') || is_writable($root.'/releases')), 'INSTALL_IO');
             AF_AGE_ReleaseManifest::require($space !== false && $space >= self::SPACE, 'INSTALL_SPACE');
         }
+        $checks['runtime'] = 'INSTALL_READY';
+        if ($source !== null) {
+            $requirement = self::sourceRequirement($source);
+            AF_AGE_ReleaseManifest::require($requirement === 'INSTALL_READY', $requirement);
+        }
         return [$files, $root, $identity, $uid, $gid];
+    }
+
+    private static function sourceRequirement(string $source): string
+    {
+        if ($source === 'offline') {
+            return class_exists(ZipArchive::class) && method_exists(ZipArchive::class, 'getStream')
+                && function_exists('is_uploaded_file') ? 'INSTALL_READY' : 'INSTALL_ZIP_REQUIRED';
+        }
+        $configuration = AF_AGE_TrustHttp::configuration();
+        return isset($configuration['options']) ? 'INSTALL_READY' : ($configuration['code'] ?? 'INSTALL_ONLINE_PHP');
     }
 
     private static function reserve(AF_AGE_GuardStorage $storage, string $instance, string $source, string $expected,
@@ -300,6 +335,7 @@ final class AF_AGE_Installer
             $digest = hash('sha256', $package['manifest.json']);
             if ($op['stage'] === 'STAGED') {
                 $op['release'] = $release;
+                $op['engine_version'] = $manifest['engine_version'];
                 $op['manifest_sha256'] = $digest;
                 $op['stage'] = 'VERIFIED';
             } else {

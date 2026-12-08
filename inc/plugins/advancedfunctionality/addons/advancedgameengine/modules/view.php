@@ -29,8 +29,8 @@ final class AF_AGE_View
         global $mybb;
 
         $asset = rtrim((string)$mybb->settings['bburl'], '/').'/inc/plugins/advancedfunctionality/addons/advancedgameengine/assets/';
-        echo '<link rel="stylesheet" href="'.self::escape($asset.'age-admin.css?v=3').'">'
-            .'<script defer src="'.self::escape($asset.'age-admin.js?v=3').'"></script>'
+        echo '<link rel="stylesheet" href="'.self::escape($asset.'age-admin.css?v=4').'">'
+            .'<script defer src="'.self::escape($asset.'age-admin.js?v=4').'"></script>'
             .'<div class="af-age-root" data-copied="'.self::label($labels, 'ui_copied')
             .'" data-copy-manually="'.self::label($labels, 'ui_copy_manually').'">';
     }
@@ -49,16 +49,20 @@ final class AF_AGE_View
             }
             echo '<a'.($active === $tab ? ' aria-current="page"' : '').' href="'
                 .self::escape($base.($tab === 'overview' ? '' : '&do='.$tab)).'">'
-                .AF_AGE_AdminUI::icon($tab).self::label($labels, $tab).'</a>';
+                .AF_AGE_AdminUI::icon($tab).self::label($labels, match ($tab) {
+                    'overview' => 'installer_tab_management',
+                    'installation' => 'installer_tab_installation',
+                    default => $tab,
+                }).'</a>';
         }
         echo '<span class="af-age-brand"><strong>AdvancedGameEngine</strong><code>'.self::escape($version).'</code>'
             .AF_AGE_AdminUI::badge($labels, 'ENABLED').'</span></nav>';
     }
 
-    public static function heading(string $tab, string $subtitle, array $labels): void
+    public static function heading(string $tab, string $subtitle, array $labels, ?string $title = null): void
     {
         echo '<header class="af-age-pagehead"><span class="af-age-iconbox">'.AF_AGE_AdminUI::icon($tab).'</span><div><h2>'
-            .self::label($labels, $tab).'</h2><p>'.self::label($labels, $subtitle).'</p></div></header>';
+            .self::label($labels, $title ?? $tab).'</h2><p>'.self::label($labels, $subtitle).'</p></div></header>';
     }
 
     public static function overview(string $version, array $state, array $checks, array $labels): void
@@ -120,34 +124,6 @@ final class AF_AGE_View
             self::notice($labels['detail_path_unsafe'].' '.$labels['recommend_check_paths']);
         }
         echo '</details>';
-    }
-
-    public static function installation(array $state, array $labels): void
-    {
-        self::heading('installation', 'ui_installation_intro', $labels);
-        $workflow = $state['workflow'];
-        $release = AF_AGE_FirstRunSummary::read($state['instance_id']);
-        $version = $release['release']['engine_version'] ?? null;
-        $profile = $workflow['candidate']['profile'] ?? 'UNKNOWN';
-        echo '<div class="af-age-grid">';
-        AF_AGE_AdminUI::card($labels, 'installation', 'first_engine_version', $version ?? $labels[$state['rust']],
-            $state['rust'], $version === null ? '' : $labels['ui_last_observed']);
-        AF_AGE_AdminUI::card($labels, 'platform', 'ui_preparation', $labels['workflow_title_'.$workflow['step']],
-            $workflow['step'] === 'verified' ? 'PASS' : 'PENDING');
-        AF_AGE_AdminUI::card($labels, 'security', 'security', $labels[$state['guard']], $state['guard']);
-        AF_AGE_AdminUI::card($labels, 'filesystem', 'ui_placement_profile', $labels[$profile],
-            empty($workflow['candidate']['prepared']) ? 'PENDING' : 'VERIFIED');
-        echo '</div>';
-
-        AF_AGE_AdminUI::panel($labels, 'ui_preparation', 'installation');
-        AF_AGE_AdminUI::stepper($state['workflow'], $labels, true);
-        echo '<div class="af-age-actions"><p>'.self::label($labels, $state['guard'] === 'VERIFIED'
-            ? 'workflow_installer_future' : 'workflow_installer_pending').'</p>';
-        if ($state['guard'] !== 'VERIFIED' && AF_AGE_Acl::allows('engine.diagnostics')) {
-            echo AF_AGE_AdminUI::link('index.php?module=advancedfunctionality&af_view=advancedgameengine&do=security',
-                $labels['workflow_open_security'], true);
-        }
-        echo '</div></section>';
     }
 
     public static function placement(array $workflow, array $labels): void
