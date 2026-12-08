@@ -48,6 +48,9 @@ final class AF_AGE_RuntimePlacement
     {
         $storage = new AF_AGE_GuardStorage();
         $storage->locked(static function (?array $guard) use ($storage, $instance, $fingerprint): array {
+            if ($storage->installationPending()) {
+                throw new RuntimeException('INSTALL_BUSY');
+            }
             $record = self::record($storage, $instance) ?? [
                 'version' => AF_AGE_RuntimePaths::VERSION, 'instance' => $instance,
                 'saved_path' => null, 'journal' => null, 'results' => [],
