@@ -1,5 +1,7 @@
 # AdvancedFunctionality Engine — спецификация безопасности
 
+Ревизии production-политики применяются через [отдельный подписанный канал доверия](AFE_AUTOMATIC_PRODUCTION_TRUST_RENEWAL.md). Обновление не заменяет проверку конкретного релиза и Guard.
+
 Контракт закреплённых production-ключей, давности снимка отзывов и раздельной истории каналов определён в [Production Trust Policy](AFE_PRODUCTION_TRUST_POLICY.md).
 
 Действующие сроки и повторное использование доказательств описаны в [контракте переаттестации](AFE_GUARD_REATTESTATION.md).

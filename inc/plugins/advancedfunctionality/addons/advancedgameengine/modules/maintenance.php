@@ -57,6 +57,13 @@ final class AF_AGE_Maintenance
                     return [];
                 }
 
+                try {
+                    require_once __DIR__.'/trust_refresh.php';
+                    AF_AGE_TrustRefresh::update($storage);
+                } catch (Throwable) {
+                    // Availability of the remote trust source does not determine Guard maintenance.
+                }
+
                 $prior = $storage->readMaintenance() ?? [];
                 if (($prior['instance'] ?? null) !== $instance) {
                     $prior = [];
