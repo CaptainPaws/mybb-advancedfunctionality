@@ -1,5 +1,7 @@
 # AFE — backend первичной production-установки
 
+Вызов `preflight` без source возвращает результаты общих требований и независимую доступность online/offline. [Мастер ACP](AFE_INSTALLER_UI.md) опирается на эти результаты.
+
 ## Права и API
 
 `AF_AGE_Installer::dispatch(action, input, upload)` вызывается из ACP. `status` требует `engine.view`. Предварительная проверка и остальные операции требуют также `engine.install`, которое действующий ACL ограничивает superadmin. `list`, `begin`, `advance` и `cancel` требуют POST и MyBB `csrf`. GET не выполняет сетевых или файловых мутаций. Источник, тег и ID операции ограничены контрактом. Путь, URL и instance ID не принимаются от клиента.
