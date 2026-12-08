@@ -45,11 +45,12 @@ final class AF_AGE_TrustRefreshAdmin
         AF_AGE_AdminUI::panel($labels, 'trust_heading', 'security');
         $ready = AF_AGE_ProductionPolicy::ready();
         echo '<p>'.AF_AGE_AdminUI::t($labels, $ready ? 'trust_scheduled' : 'TRUST_REFRESH_NOT_READY').'</p>';
+        $attempt = [];
         try {
             $storage = new AF_AGE_GuardStorage();
             $now = time();
-            $policy = AF_AGE_ReleaseTrust::currentProductionPolicy($storage, $now);
             $attempt = $storage->readTrustRefresh() ?? [];
+            $policy = AF_AGE_ReleaseTrust::currentProductionPolicy($storage, $now);
             $install = min($policy['expires'], $policy['start'] + AF_AGE_ProductionTrust::INSTALL_WINDOW);
             $run = min($policy['expires'], $policy['start'] + AF_AGE_ProductionTrust::INSTALLED_WINDOW);
             $date = static fn ($value): string => is_int($value) ? gmdate('Y-m-d H:i', $value).' UTC' : '—';
@@ -66,7 +67,6 @@ final class AF_AGE_TrustRefreshAdmin
                 'trust_next' => $date($attempt['next'] ?? null),
                 'trust_install_until' => $date($install),
                 'trust_run_until' => $date($run),
-                'trust_last_result' => AF_AGE_AdminUI::t($labels, $attempt['code'] ?? 'NOT_VERIFIED'),
             ]);
             if ($autonomous) {
                 echo '<details><summary>'.AF_AGE_AdminUI::t($labels, 'workflow_advanced').'</summary>';
@@ -85,6 +85,7 @@ final class AF_AGE_TrustRefreshAdmin
         } catch (Throwable) {
             echo '<p>'.AF_AGE_AdminUI::t($labels, 'RELEASE_POLICY_INVALID').'</p>';
         }
+        self::attempt($attempt, $labels);
         if ($ready && AF_AGE_Acl::allows('engine.configure')) {
             echo '<form method="post" enctype="multipart/form-data" action="'.AF_AGE_AdminUI::e($url).'">'
                 .'<input type="hidden" name="my_post_key" value="'.AF_AGE_AdminUI::e($mybb->post_code).'">'
@@ -98,4 +99,41 @@ final class AF_AGE_TrustRefreshAdmin
         }
         echo '</section>';
     }
+    private static function attempt(array $attempt, array $labels): void
+    {
+        $code = is_string($attempt['code'] ?? null) && isset($labels[$attempt['code']])
+            ? $attempt['code'] : 'NOT_VERIFIED';
+        AF_AGE_AdminUI::values($labels, ['trust_last_result' => AF_AGE_AdminUI::t($labels, $code)]);
+        $help = match ($code) {
+            'TRUST_HTTP_CURL_MISSING', 'TRUST_HTTP_FUNCTION', 'TRUST_HTTP_CONSTANT', 'TRUST_HTTP_LIBCURL',
+            'RELEASE_SODIUM_REQUIRED' => 'trust_help_php',
+            'TRUST_HTTP_DNS', 'TRUST_HTTP_NO_ADDRESS', 'TRUST_HTTP_DNS_SECURITY', 'TRUST_HTTP_CONNECT',
+            'TRUST_HTTP_TIMEOUT', 'TRUST_HTTP_TRANSFER', 'TRUST_REFRESH_NETWORK' => 'trust_help_network',
+            'TRUST_HTTP_TLS' => 'trust_help_tls',
+            'TRUST_HTTP_403', 'TRUST_HTTP_404', 'TRUST_HTTP_STATUS', 'TRUST_HTTP_HEADERS',
+            'TRUST_HTTP_BODY', 'TRUST_HTTP_CONTENT' => 'trust_help_source',
+            'TRUST_REFRESH_SIGNATURE', 'RELEASE_POLICY_ROLLBACK', 'RELEASE_POLICY_STALE',
+            'RELEASE_POLICY_INVALID' => 'trust_help_policy',
+            default => null,
+        };
+        if ($help !== null) {
+            echo '<p>'.AF_AGE_AdminUI::t($labels, $help).'</p>';
+        }
+        if ($code === 'NOT_VERIFIED') {
+            return;
+        }
+        $details = ['trust_technical_code' => AF_AGE_AdminUI::e($code)];
+        foreach (['errno', 'http'] as $key) {
+            if (is_int($attempt[$key] ?? null) && ($key !== 'http' || $attempt[$key] > 0)) {
+                $details['trust_technical_'.$key] = (string)$attempt[$key];
+            }
+        }
+        if (is_string($attempt['component'] ?? null)) {
+            $details['trust_technical_component'] = AF_AGE_AdminUI::e($attempt['component']);
+        }
+        echo '<details><summary>'.AF_AGE_AdminUI::t($labels, 'trust_technical_attempt').'</summary>';
+        AF_AGE_AdminUI::values($labels, $details);
+        echo '</details>';
+    }
+
 }
