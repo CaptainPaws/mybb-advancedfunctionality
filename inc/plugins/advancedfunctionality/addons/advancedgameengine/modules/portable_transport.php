@@ -39,18 +39,18 @@ final class AF_AGE_PortableTransport
         return self::dispatch('execute', $postKey, $message);
     }
 
-    private static function dispatch(string $command, string $postKey, ?string $message = null, ?string $expected = null, bool $diagnostic = false): array
+    private static function dispatch(string $command, string $postKey, ?string $message = null, ?string $expected = null, bool $diagnostic = false, ?string $operation = null): array
     {
         $delivery = 'NOT_STARTED';
         try {
             $instance = self::authorize($postKey);
             $request = $message === null ? null : AF_AGE_PortableProtocol::request($message);
             $storage = new AF_AGE_GuardStorage();
-            return $storage->locked(static function () use ($storage, $instance, $command, $request, $postKey, $expected, $diagnostic, &$delivery): array {
+            return $storage->locked(static function () use ($storage, $instance, $command, $request, $postKey, $expected, $diagnostic, $operation, &$delivery): array {
                 if (!$diagnostic && AF_AGE_Configuration::requestedMode() !== AF_AGE_Configuration::PORTABLE) {
                     throw new RuntimeException('MANAGEMENT_MODE_UNAVAILABLE');
                 }
-                [$admission, $release] = self::candidate($storage, true);
+                [$admission, $release] = self::candidate($storage, true, $operation);
                 if (!$diagnostic) {
                     AF_AGE_ReleaseManifest::require(self::diagnosticStatus($storage->readFirstRun(), $instance,
                         self::identity($release), self::context($storage, $admission)) === 'MANAGEMENT_RUN_OK',
@@ -116,19 +116,19 @@ final class AF_AGE_PortableTransport
         }
     }
 
-    public static function firstDiagnostics(string $postKey): array
+    public static function firstDiagnostics(string $postKey, ?string $operation = null): array
     {
         try {
             $instance = self::authorize($postKey);
             $storage = new AF_AGE_GuardStorage();
-            return $storage->locked(static function () use ($storage, $postKey, $instance): array {
-                [$admission, $release] = self::candidate($storage, true);
+            return $storage->locked(static function () use ($storage, $postKey, $instance, $operation): array {
+                [$admission, $release] = self::candidate($storage, true, $operation);
                 $start = hrtime(true);
                 $steps = [];
                 $result = [];
                 foreach (['version', 'capabilities', 'diagnostics', 'execute'] as $command) {
                     $before = hrtime(true);
-                    $result = self::dispatch($command, $postKey, $command === 'execute' ? 'AFE diagnostic' : null, $release['identity'], true);
+                    $result = self::dispatch($command, $postKey, $command === 'execute' ? 'AFE diagnostic' : null, $release['identity'], true, $operation);
                     if ($command === 'diagnostics' && $result['status'] === 'OK'
                         && (!$result['data']->dispatcher_available || !$result['data']->engine_ready)) {
                         $result['status'] = 'ENGINE_ERROR';
@@ -207,7 +207,7 @@ final class AF_AGE_PortableTransport
             'max_glibc' => $manifest['abi']['max_glibc'], 'fingerprint' => $release['identity']];
     }
 
-    private static function candidate(AF_AGE_GuardStorage $storage, bool $remember): array
+    private static function candidate(AF_AGE_GuardStorage $storage, bool $remember, ?string $operation = null): array
     {
         if (!self::available() || !function_exists('posix_geteuid') || !function_exists('posix_getegid') || !function_exists('php_uname')) {
             throw new RuntimeException('PROCESS_UNAVAILABLE');
@@ -223,7 +223,16 @@ final class AF_AGE_PortableTransport
             || !is_executable(AF_AGE_ReleaseManifest::LOADER)) {
             throw new RuntimeException('ABI_INCOMPATIBLE');
         }
-        if ($storage->installationPending() || $storage->managementPending()) {
+        $transition = null;
+        if ($operation !== null) {
+            $transition = $storage->readInstallation();
+            $right = ($transition['kind'] ?? null) === 'rollback' ? 'engine.rollback' : 'engine.update';
+            AF_AGE_ReleaseManifest::require(AF_AGE_Acl::allows($right) && ($transition['id'] ?? null) === $operation
+                && ($transition['instance'] ?? null) === AF_AGE_Configuration::instanceId()
+                && in_array($transition['kind'] ?? null, ['update', 'rollback'], true)
+                && ($transition['stage'] ?? null) === 'DIAGNOSTIC', 'SECURITY_ADMISSION_DENIED');
+        }
+        if (($transition === null && $storage->installationBlocksLaunch()) || $storage->managementPending()) {
             throw new RuntimeException('SECURITY_ADMISSION_DENIED');
         }
         $slot = $storage->readPortableSlot();
@@ -235,6 +244,18 @@ final class AF_AGE_PortableTransport
             throw new RuntimeException('SECURITY_ADMISSION_DENIED');
         }
         $release = AF_AGE_PortableRelease::open($admission['path'], $uid, $gid, $remember);
+        if ($transition !== null) {
+            require_once __DIR__.'/managed_releases.php';
+            $files = new AF_AGE_InstallerFiles($uid, $gid);
+            $root = $admission['path'];
+            AF_AGE_ReleaseManifest::require($root === $transition['root']
+                && $release['manifest']['release_id'] === $transition['release']
+                && AF_AGE_RuntimePaths::identity($files->directory($root)) === $transition['root_identity']
+                && AF_AGE_RuntimePaths::identity($files->directory($root.'/state')) === $transition['state_identity']
+                && AF_AGE_ManagedReleases::active($files, $root) === $transition['switched']
+                && AF_AGE_ManagedReleases::snapshot($files, $root, $transition['release']) === $transition['target_tree'],
+                'SECURITY_ADMISSION_DENIED');
+        }
         if (!is_executable($release['program']) || time() > $release['valid_until']) {
             throw new RuntimeException('ENGINE_NOT_TRUSTED');
         }

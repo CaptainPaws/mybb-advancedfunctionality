@@ -5,7 +5,7 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) {
 }
 
 require_once __DIR__.'/portable_transport.php';
-require_once __DIR__.'/managed_releases.php';
+require_once __DIR__.'/updater.php';
 
 final class AF_AGE_EngineManagement
 {
@@ -32,7 +32,7 @@ final class AF_AGE_EngineManagement
         $slot = $storage->readPortableSlot();
         $mode = AF_AGE_Configuration::requestedMode();
         $revision = hash('sha256', serialize([$instance, $state, $installation, $slot, $mode]));
-        return $state + compact('revision', 'mode', 'slot', 'installation');
+        return $state + compact('revision', 'mode', 'slot', 'installation', 'instance');
     }
 
     public static function inspect(string $instance, int $page = 0): array
@@ -50,14 +50,26 @@ final class AF_AGE_EngineManagement
         $snapshot['page'] = 0;
         $snapshot['pages'] = 1;
         $snapshot['active'] = null;
+        $snapshot['active_version'] = $snapshot['ready']['release']['engine_version'] ?? null;
         $snapshot['inventory_error'] = null;
         $snapshot['runtime'] = false;
-        $snapshot['can_remove'] = !$storage->installationPending() && !$storage->managementPending()
-            && in_array($snapshot['slot'], [null, ['state' => 'IDLE']], true);
+        $snapshot['can_configure'] = !$storage->installationPending() && !$storage->managementPending();
+        $snapshot['retained_count'] = 0;
+        $snapshot['can_remove'] = $snapshot['can_configure'] && in_array($snapshot['slot'], [null, ['state' => 'IDLE']], true);
         try {
             [$files, $root] = self::context();
             $snapshot['runtime'] = true;
             $snapshot['active'] = AF_AGE_ManagedReleases::active($files, $root);
+            if ($snapshot['active_version'] === null && $snapshot['active'] !== null && $snapshot['can_configure']) {
+                try {
+                    $snapshot['active_version'] = AF_AGE_Updater::incumbentVersion($storage, $files, $root, $snapshot['active']['id']);
+                } catch (Throwable) {
+                    // Keep the inventory visible when the incumbent cannot be identified.
+                }
+            }
+            $retained = array_filter($snapshot['retained'] ?? [], static fn (array $entry): bool => ($entry['instance'] ?? null) === $instance);
+            unset($retained[$snapshot['active']['id'] ?? '']);
+            $snapshot['retained_count'] = count($retained);
             $inventory = self::inventory($files, $root, $snapshot, $page);
             $snapshot = array_replace($snapshot, $inventory);
         } catch (Throwable $error) {
@@ -113,6 +125,8 @@ final class AF_AGE_EngineManagement
                             posix_getegid(), remember: false, channel: $entry['channel']);
                         $entry['version'] = $trusted['manifest']['engine_version'];
                         $entry['trust'] = 'RELEASE_VERIFIED';
+                        $entry['rollback'] = !$active && $entry['channel'] === 'production' && $state['can_remove']
+                            && AF_AGE_Updater::retained($state, $state['instance'], $root, $id, $tree);
                     } catch (Throwable $error) {
                         $entry['trust'] = self::code($error);
                     }
@@ -162,8 +176,8 @@ final class AF_AGE_EngineManagement
 
     private static function mode(AF_AGE_GuardStorage $storage, array $state, string $instance, int $actor, string $action): string
     {
+        AF_AGE_ReleaseManifest::require(!$storage->installationPending() && !$storage->managementPending(), 'MANAGEMENT_RECOVERY');
         if ($action === 'portable') {
-            AF_AGE_ReleaseManifest::require(!$storage->installationPending() && !$storage->managementPending(), 'MANAGEMENT_RECOVERY');
             $ready = AF_AGE_PortableTransport::readiness();
             AF_AGE_ReleaseManifest::require($ready['status'] === 'READY', $ready['code'] ?? 'MANAGEMENT_MODE_UNAVAILABLE');
         }
@@ -236,6 +250,7 @@ final class AF_AGE_EngineManagement
                 $storage->saveInstallation($installation);
             }
             $state['journal'] = null;
+            unset($state['retained'][$journal['release']]);
             self::event($storage, $state, $instance, $actor, $action, 'MANAGEMENT_REMOVED', $journal['release'],
                 $journal['id'], $journal['previous_installation'] ?? null);
             return 'MANAGEMENT_REMOVED';
@@ -250,7 +265,7 @@ final class AF_AGE_EngineManagement
     private static function save(AF_AGE_GuardStorage $storage, array $state): void
     {
         $storage->initialize();
-        $storage->saveManagement(['journal' => $state['journal'], 'history' => $state['history']]);
+        $storage->saveManagement(['journal' => $state['journal'], 'history' => $state['history'], 'retained' => $state['retained'] ?? []]);
     }
 
     private static function event(AF_AGE_GuardStorage $storage, array $state, string $instance, int $actor, string $action,

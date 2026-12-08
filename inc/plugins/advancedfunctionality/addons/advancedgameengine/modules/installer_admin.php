@@ -9,7 +9,7 @@ require_once __DIR__.'/installer.php';
 final class AF_AGE_InstallerAdmin
 {
     private const POINTS = ['RESERVED' => 0, 'ACQUIRING' => 1, 'STAGED' => 2, 'VERIFIED' => 3,
-        'PLACING' => 3, 'PLACED' => 4, 'ACTIVATION_PENDING' => 4, 'INSTALLED' => 6];
+        'PLACING' => 3, 'PLACED' => 4, 'ACTIVATION_PENDING' => 4, 'SWITCH_PENDING' => 4, 'DIAGNOSTIC' => 5, 'INSTALLED' => 6];
     private const CANCELLABLE = ['RESERVED', 'ACQUIRING', 'STAGED', 'VERIFIED'];
 
     public static function render(string $url, array $labels, bool $post): array
@@ -18,9 +18,11 @@ final class AF_AGE_InstallerAdmin
         $state = AF_AGE_Installer::dispatch('status');
         $stage = $state['stage'] ?? null;
         $code = $result['code'] ?? $state['code'];
-        $installed = $stage === 'INSTALLED';
+        $installed = $stage === 'INSTALLED' && !empty($state['active_present']);
         $active = $installed || (!empty($state['active_present']) && in_array($stage, ['IDLE', 'CANCELLED'], true));
-        $pending = $stage !== null && !$active && !in_array($stage, ['IDLE', 'CANCELLED'], true);
+        $otherOperation = ($state['kind'] ?? 'install') !== 'install' && !$active
+            && $stage !== null && !in_array($stage, ['IDLE', 'CANCELLED'], true);
+        $pending = !$otherOperation && $stage !== null && !$active && !in_array($stage, ['IDLE', 'CANCELLED'], true);
         $recovery = $code === 'INSTALL_RECOVERY' || !empty($state['recovery_required']);
         $canInstall = AF_AGE_Acl::allows('engine.install');
 
@@ -48,6 +50,8 @@ final class AF_AGE_InstallerAdmin
             if ($canInstall) {
                 self::resume($url, $labels, $state, $recovery);
             }
+        } elseif ($otherOperation) {
+            echo AF_AGE_AdminUI::link(str_replace('&do=installation', '', $url), $labels['installer_tab_management']);
         } elseif ($canInstall && $stage !== null) {
             self::sources($url, $labels, $result);
         }
@@ -64,14 +68,137 @@ final class AF_AGE_InstallerAdmin
         return ['active' => $active];
     }
 
-    private static function handle(): array
+    public static function renderUpdate(string $url, array $labels, array $snapshot, string $instance, array $result): void
+    {
+        $storage = new AF_AGE_GuardStorage();
+        $state = AF_AGE_Installer::dispatch('status');
+        $stage = $state['stage'] ?? '';
+        $kind = $state['kind'] ?? 'install';
+        $pending = $kind !== 'install' && $stage !== '' && !in_array($stage, ['IDLE', 'CANCELLED', 'INSTALLED'], true);
+        $active = $snapshot['active'];
+        $check = $storage->readUpdateCheck() ?? [];
+        if (($check['instance'] ?? null) !== $instance || ($check['release'] ?? null) !== ($active['id'] ?? null)) {
+            $check = [];
+        }
+        $code = $result['code'] ?? ($pending ? $state['code'] : ($check['code'] ?? null));
+        if (($result['code'] ?? null) === 'INSTALL_INSTALLED'
+            || ($result === [] && $kind !== 'install' && $stage === 'INSTALLED')) {
+            $code = 'updater_completed';
+        }
+        echo '<p class="af-age-installer-announcement" data-installer-announcement role="status" aria-live="polite"></p>';
+        echo '<div class="af-age-installer" data-af-age-installer data-url="'.AF_AGE_AdminUI::e($url)
+            .'" data-stage="'.AF_AGE_AdminUI::e($stage).'" data-operation="'.AF_AGE_AdminUI::e($state['operation'] ?? '')
+            .'" data-result-operation="'.AF_AGE_AdminUI::e($result['operation'] ?? '')
+            .'" data-code="'.AF_AGE_AdminUI::e($code ?? '').'" data-received="'.(int)($state['received'] ?? 0)
+            .'" data-lost="'.self::text($labels, 'installer_connection_lost').'" data-paused="'.self::text($labels, 'installer_paused')
+            .'" data-busy="'.self::text($labels, 'installer_working').'" tabindex="-1">';
+        AF_AGE_AdminUI::panel($labels, 'updater_heading', 'installation');
+        echo '<p data-installer-feedback role="status">'.($code === null ? '' : self::message($labels, $code)).'</p>';
+        if ($pending) {
+            if (isset($state['previous_version'])) {
+                AF_AGE_AdminUI::values($labels, ['updater_previous' => AF_AGE_AdminUI::e($state['previous_version'])]);
+            }
+            self::progress($state, $labels);
+            if ($state['recovery_required']) {
+                echo '<p class="af-age-alert">'.self::text($labels, 'installer_recovery_help').'</p>';
+            }
+            $canAct = AF_AGE_Acl::allows($kind === 'rollback' ? 'engine.rollback' : 'engine.update');
+            if ($canAct) {
+                $fields = ['installer_operation' => $state['operation']];
+                if (in_array($stage, ['PLACED', 'SWITCH_PENDING'], true)) {
+                    echo self::form($url, $fields).self::button($labels, 'activate', 'updater_switch', true).'</form>';
+                } elseif ($stage === 'DIAGNOSTIC' && AF_AGE_Acl::allows('engine.diagnostics')) {
+                    echo self::form($url, $fields).self::button($labels, 'diagnose', 'updater_diagnose', true).'</form>';
+                } elseif ($kind === 'update') {
+                    self::resume($url, $labels, $state, !empty($state['recovery_required']));
+                }
+                if (($stage === 'PLACED' && empty($state['restoring'])) || !empty($state['can_cancel_switch'])) {
+                    echo self::form($url, $fields).self::button($labels, 'cancel', 'installer_cancel').'</form>';
+                }
+                if (!empty($state['can_restore'])
+                    && AF_AGE_Acl::allows('engine.rollback')) {
+                    echo '<details><summary>'.self::text($labels, 'updater_restore').'</summary>'
+                        .'<p>'.self::text($labels, 'updater_restore_help').'</p>'.self::form($url, $fields)
+                        .self::confirm($labels).self::button($labels, 'restore', 'updater_restore').'</form></details>';
+                }
+            }
+            echo '<details><summary>'.self::text($labels, 'workflow_advanced').'</summary>';
+            AF_AGE_AdminUI::values($labels, [
+                'installer_server_code' => AF_AGE_AdminUI::e($state['diagnostic_code'] ?? $code ?? ''),
+                'first_release_id' => AF_AGE_AdminUI::e($state['release_id'] ?? ''),
+                'updater_previous_release' => AF_AGE_AdminUI::e($state['previous_release'] ?? ''),
+                'installer_operation_label' => AF_AGE_AdminUI::e($state['operation'] ?? ''),
+            ]);
+            echo '</details>';
+        } elseif ($active !== null) {
+            $tags = $check['tags'] ?? [];
+            $latest = $tags[0] ?? null;
+            if ($check !== []) {
+                AF_AGE_AdminUI::values($labels, [
+                    'updater_latest' => AF_AGE_AdminUI::e($latest ?? $labels['NOT_VERIFIED']),
+                    'updater_last' => AF_AGE_AdminUI::e(gmdate('Y-m-d H:i:s', $check['checked']).' UTC'),
+                    'updater_next' => AF_AGE_AdminUI::e(gmdate('Y-m-d H:i:s', $check['next']).' UTC'),
+                ]);
+            }
+            $prior = $snapshot['installation'];
+            $busy = is_array($prior) && !in_array($prior['stage'] ?? '', ['INSTALLED', 'CANCELLED', 'REMOVED'], true);
+            if (!$busy && $snapshot['journal'] === null && AF_AGE_Acl::allows('engine.update')) {
+                $fields = ['installer_expected' => AF_AGE_Updater::revision($instance, $active)];
+                echo self::form($url, $fields).self::button($labels, 'check', 'updater_check').'</form>';
+                $online = AF_AGE_Installer::dispatch('preflight', ['kind' => 'update', 'source' => 'online']);
+                $offline = AF_AGE_Installer::dispatch('preflight', ['kind' => 'update', 'source' => 'offline']);
+                if ($online['code'] !== 'INSTALL_READY') {
+                    echo '<p class="af-age-alert">'.self::message($labels, $online['code']).'</p>';
+                }
+                if ($latest !== null && $online['code'] === 'INSTALL_READY') {
+                    echo '<p>'.self::text($labels, 'updater_metadata').'</p>'
+                        .AF_AGE_AdminUI::link('https://github.com/CaptainPaws/mybb-advancedfunctionality/releases/tag/'.rawurlencode($latest),
+                            $labels['updater_notes']);
+                    echo self::form($url, $fields + ['installer_source' => 'online', 'installer_tag' => $latest])
+                        .self::button($labels, 'begin', 'updater_begin', true, false, $latest).'</form>';
+                }
+                echo '<details><summary>'.self::text($labels, 'installer_local').'</summary>'
+                    .'<p>'.self::text($labels, 'installer_zip_help').'</p>'
+                    .self::form($url, $fields + ['installer_source' => 'offline']);
+                if ($offline['code'] === 'INSTALL_READY') {
+                    self::upload($labels);
+                    echo self::button($labels, 'begin', 'updater_begin');
+                } else {
+                    echo '<p>'.self::message($labels, $offline['code']).'</p>';
+                }
+                echo '</form></details>';
+            }
+        }
+        echo '</section></div>';
+    }
+
+    public static function rollbackForm(string $url, array $labels, string $instance, array $active, array $entry, string $version): void
+    {
+        echo '<p>'.AF_AGE_AdminUI::e(sprintf($labels['updater_rollback_pair'], $version, $entry['version'])).'</p>'
+            .self::form($url, ['installer_release' => $entry['id'], 'installer_expected' => AF_AGE_Updater::revision($instance, $active)])
+            .self::confirm($labels).self::button($labels, 'rollback', 'updater_rollback').'</form>';
+    }
+
+    private static function confirm(array $labels): string
+    {
+        return '<label><input type="checkbox" name="installer_confirm" value="1" required> '
+            .self::text($labels, 'management_confirm').'</label> ';
+    }
+
+    public static function handle(bool $management = false): array
     {
         $action = $_POST['installer_action'] ?? null;
         $upload = $_FILES['installer_zip'] ?? null;
-        if (!is_string($action) || !in_array($action, ['list', 'begin', 'advance', 'cancel'], true)) {
+        $allowed = $management ? ['check', 'begin', 'advance', 'cancel', 'activate', 'diagnose', 'rollback', 'restore']
+            : ['list', 'begin', 'advance', 'cancel'];
+        if (!is_string($action) || !in_array($action, $allowed, true)) {
             return ['code' => 'INSTALL_UPLOAD'];
         }
         return AF_AGE_Installer::dispatch($action, [
+            'kind' => $management ? 'update' : 'install',
+            'scope' => $management ? 'management' : 'installation',
+            'expected' => $_POST['installer_expected'] ?? null, 'release' => $_POST['installer_release'] ?? null,
+            'confirm' => $_POST['installer_confirm'] ?? null,
             'csrf' => $_POST['my_post_key'] ?? null, 'operation' => $_POST['installer_operation'] ?? null,
             'source' => $_POST['installer_source'] ?? null, 'tag' => $_POST['installer_tag'] ?? null,
         ], is_array($upload) ? $upload : []);
@@ -152,14 +279,20 @@ final class AF_AGE_InstallerAdmin
         if (is_string($version)) {
             echo '<p>'.self::text($labels, 'first_engine_version').' · '.AF_AGE_AdminUI::e($version).'</p>';
         }
-        echo '<p>'.self::text($labels, $state['source'] === 'offline' ? 'installer_local' : 'installer_source_online').'</p>';
+        $source = match ($state['source']) {
+            'offline' => 'installer_local',
+            'retained' => 'updater_rollback',
+            default => 'installer_source_online',
+        };
+        echo '<p>'.self::text($labels, $source).'</p>';
         if ($state['stage'] === 'ACQUIRING') {
             echo '<p>'.AF_AGE_AdminUI::e(sprintf($labels['installer_files_received'], $state['received'])).'</p>';
         }
         echo '<ol class="af-age-stepper af-age-stepper-compact">';
         foreach (['prepare', 'receive', 'verify', 'place', 'activate', 'finish'] as $index => $step) {
             echo '<li'.($index === $done ? ' class="af-age-step-current" aria-current="step"' : '').'><span>'
-                .($index + 1).'</span><strong>'.self::text($labels, 'installer_step_'.$step).'</strong>'
+                .($index + 1).'</span><strong>'.self::text($labels,
+                    $step === 'finish' && ($state['kind'] ?? 'install') !== 'install' ? 'updater_diagnose' : 'installer_step_'.$step).'</strong>'
                 .AF_AGE_AdminUI::badge($labels, $index < $done ? 'PASS' : ($index === $done ? 'PENDING' : 'NOT_VERIFIED')).'</li>';
         }
         echo '</ol>';
@@ -203,12 +336,16 @@ final class AF_AGE_InstallerAdmin
             .self::button($labels, 'begin', 'installer_install', $primary, false, $tag).'</form>';
     }
 
-    private static function form(string $url): string
+    private static function form(string $url, array $fields = []): string
     {
         global $mybb;
 
-        return '<form data-installer-form method="post" enctype="multipart/form-data" action="'.AF_AGE_AdminUI::e($url).'">'
+        $html = '<form data-installer-form method="post" enctype="multipart/form-data" action="'.AF_AGE_AdminUI::e($url).'">'
             .'<input type="hidden" name="my_post_key" value="'.AF_AGE_AdminUI::e($mybb->post_code).'">';
+        foreach ($fields as $name => $value) {
+            $html .= '<input type="hidden" name="'.AF_AGE_AdminUI::e($name).'" value="'.AF_AGE_AdminUI::e($value).'">';
+        }
+        return $html;
     }
 
     private static function button(array $labels, string $action, string $label, bool $primary = false,
