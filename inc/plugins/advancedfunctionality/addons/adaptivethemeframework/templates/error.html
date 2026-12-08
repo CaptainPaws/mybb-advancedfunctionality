@@ -1,0 +1,21 @@
+<html>
+<head>
+<title>{$title}</title>
+{$headerinclude}
+</head>
+<body class="atf-active" data-atf-owned="1">
+{$header}
+<main class="pun atf-page-shell atf-page atf-error" id="content">
+<div class="atf-error-page">
+<section class="atf-card atf-error-card">
+<div class="atf-error-card__icon" aria-hidden="true">!</div>
+<h1 class="atf-error-card__title">{$title}</h1>
+<div class="atf-error-card__message">{$error}</div>
+<div class="atf-error-card__actions"><a class="button atf-button" href="{$mybb->settings['bburl']}/index.php">{$mybb->settings['bbname']}</a></div>
+</section>
+</div>
+</main>
+{$footer}
+<atf-footer-placement></atf-footer-placement>
+</body>
+</html>

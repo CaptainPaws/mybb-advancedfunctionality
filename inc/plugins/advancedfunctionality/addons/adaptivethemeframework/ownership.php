@@ -306,6 +306,15 @@ function af_adaptivethemeframework_template_seeds(): array
         'misc_helpresults' => __DIR__ . '/templates/misc_helpresults.html',
         'misc_helpresults_bit' => __DIR__ . '/templates/misc_helpresults_bit.html',
         'misc_helpresults_noresults' => __DIR__ . '/templates/misc_helpresults_noresults.html',
+        // Error/redirect presentation. error() and redirect() run from any
+        // script; error_inline stays a shell-less alert component. The guest
+        // login form uses the native member.php do_login contract
+        // (username/password/remember=yes, url, my_post_key).
+        'error' => __DIR__ . '/templates/error.html',
+        'error_nopermission' => __DIR__ . '/templates/error_nopermission.html',
+        'error_nopermission_loggedin' => __DIR__ . '/templates/error_nopermission_loggedin.html',
+        'error_inline' => __DIR__ . '/templates/error_inline.html',
+        'redirect' => __DIR__ . '/templates/redirect.html',
         'postbit_classic' => __DIR__ . '/templates/postbit_classic.html',
         'private' => __DIR__ . '/templates/private.html',
         'private_messagebit' => __DIR__ . '/templates/private_messagebit.html',
