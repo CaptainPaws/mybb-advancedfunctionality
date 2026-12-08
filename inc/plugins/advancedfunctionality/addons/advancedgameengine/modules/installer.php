@@ -29,13 +29,17 @@ final class AF_AGE_Installer
                 if (isset($input['operation'])) {
                     AF_AGE_ReleaseManifest::require($input['operation'] === ($op['id'] ?? null), 'INSTALL_OPERATION');
                 }
-                $result = self::status($op);
+                $result = ($op['stage'] ?? null) === 'REMOVED' ? self::status([]) : self::status($op);
                 $candidate = AF_AGE_RuntimePlacement::discover($instance)['effective'] ?? [];
                 $root = $candidate['canonical'] ?? null;
                 $result['active_present'] = is_string($root) && !empty($candidate['prepared'])
                     && AF_AGE_RuntimePaths::stat($root.'/state/active-release') !== false;
-                if ($result['active_selected']) {
+                if ($result['active_selected'] && AF_AGE_Acl::allows('engine.diagnostics')) {
+                    require_once __DIR__.'/portable_transport.php';
                     $run = $storage->readFirstRun();
+                    $preflight = AF_AGE_PortableTransport::preflight();
+                    $result['diagnostic_status'] = AF_AGE_PortableTransport::diagnosticStatus($run, $instance,
+                        $preflight['release'] ?? null, $preflight['context'] ?? null);
                     $result['diagnostic_run'] = ($run['instance'] ?? null) === $instance
                         && ($run['release']['release_id'] ?? null) === $result['release_id'];
                 }
@@ -43,6 +47,9 @@ final class AF_AGE_Installer
             }
             AF_AGE_ReleaseManifest::require(AF_AGE_Acl::allows('engine.install'), 'INSTALL_DENIED');
             $source = $input['source'] ?? null;
+            if ($action !== 'status' && $storage->managementPending()) {
+                throw new RuntimeException('INSTALL_BUSY');
+            }
             if ($action === 'preflight' && $source === null) {
                 $checks = [];
                 $current = 'environment';
@@ -78,6 +85,7 @@ final class AF_AGE_Installer
             }
 
             return $storage->installationLock(static function () use ($storage, $instance, $action, $source, $input, $upload): array {
+                AF_AGE_ReleaseManifest::require(!$storage->managementPending(), 'INSTALL_BUSY');
                 if ($action === 'begin') {
                     AF_AGE_ReleaseManifest::require(in_array($source, ['online', 'offline'], true), 'INSTALL_SOURCE');
                     if ($storage->installationPending()) {
@@ -106,7 +114,7 @@ final class AF_AGE_Installer
                 AF_AGE_ReleaseManifest::require(in_array($action, ['advance', 'cancel'], true)
                     && ($op['instance'] ?? null) === $instance && is_string($input['operation'] ?? null)
                     && $input['operation'] === ($op['id'] ?? null), 'INSTALL_OPERATION');
-                if (in_array($op['stage'], ['INSTALLED', 'CANCELLED'], true)) {
+                if (in_array($op['stage'], ['INSTALLED', 'CANCELLED', 'REMOVED'], true)) {
                     return self::status($op);
                 }
                 return $action === 'cancel' ? self::cancel($storage, $op) : self::advance($storage, $op, $upload);

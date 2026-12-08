@@ -1,5 +1,7 @@
 # AdvancedFunctionality Engine — спецификация развёртывания
 
+Отключение, инвентаризация и удаление через ACP описаны в [контракте управления ядром](AFE_ENGINE_MANAGEMENT.md).
+
 Первичная установка реализована отдельным [backend AFE-2.07.1](AFE_INSTALLER_BACKEND.md) для GitHub и offline ZIP.
 
 Production workflow AFE-2.06B.2 создаёт draft через ручной dispatch защищённого тега. Бинарный комплект и PHP ZIP выпускаются раздельно. [Руководство production-выпуска](AFE_PRODUCTION_RELEASE_GUIDE.md)

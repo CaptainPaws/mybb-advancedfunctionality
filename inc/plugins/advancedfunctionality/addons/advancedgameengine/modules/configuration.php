@@ -63,15 +63,42 @@ final class AF_AGE_Configuration
         return is_string($id) && preg_match('/\A[0-9a-f]{32}\z/', $id) === 1 ? $id : null;
     }
 
+    public static function requestedMode(): string
+    {
+        global $db;
+
+        $query = $db->simple_select('settings', 'value', "name='".self::MODE."'", ['limit' => 2]);
+        $stored = $db->num_rows($query) === 1 ? $db->fetch_field($query, 'value') : null;
+        return in_array($stored, [self::DISABLED, self::PORTABLE, self::SERVICE], true) ? $stored : 'UNKNOWN';
+    }
+
+    // Called by authorized lifecycle actions while holding the Guard lock.
+    public static function saveMode(string $mode): void
+    {
+        global $db;
+
+        if (!in_array($mode, [self::DISABLED, self::PORTABLE], true) || self::requestedMode() === 'UNKNOWN') {
+            throw new RuntimeException('MANAGEMENT_MODE_UNAVAILABLE');
+        }
+        $db->update_query('settings', ['value' => $mode], "name='".self::MODE."'");
+        if (self::requestedMode() !== $mode) {
+            throw new RuntimeException('MANAGEMENT_MODE_UNAVAILABLE');
+        }
+        if (function_exists('rebuild_settings')) {
+            rebuild_settings();
+        }
+    }
+
     public static function mode(): array
     {
-        global $mybb;
-
-        $stored = $mybb->settings[self::MODE] ?? self::DISABLED;
-        return [
-            'selected' => in_array($stored, [self::DISABLED, self::PORTABLE, self::SERVICE], true)
-                ? $stored : 'UNKNOWN',
-            'effective' => self::DISABLED,
-        ];
+        $selected = self::requestedMode();
+        $effective = self::DISABLED;
+        if ($selected === self::PORTABLE && defined('IN_ADMINCP') && IN_ADMINCP) {
+            require_once __DIR__.'/portable_transport.php';
+            if (AF_AGE_PortableTransport::readiness()['status'] === 'READY') {
+                $effective = self::PORTABLE;
+            }
+        }
+        return compact('selected', 'effective');
     }
 }

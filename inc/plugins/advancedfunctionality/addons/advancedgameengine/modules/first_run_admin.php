@@ -10,7 +10,21 @@ final class AF_AGE_FirstRunAdmin
 {
     private const COMMANDS = ['version', 'capabilities', 'diagnostics', 'execute'];
 
-    public static function render(string $url, array $state, array $labels, bool $allowAction = true): void
+    public static function handle(): ?array
+    {
+        global $mybb;
+
+        if ($mybb->request_method !== 'post' || !isset($_POST['age_first_run'])) {
+            return null;
+        }
+        $key = $_POST['my_post_key'] ?? null;
+        if (($_POST['age_first_run'] ?? null) !== '1' || !is_string($key) || !verify_post_check($key, true)) {
+            return ['status' => 'BLOCKED', 'code' => 'invalid_request'];
+        }
+        return AF_AGE_PortableTransport::firstDiagnostics($key);
+    }
+
+    public static function render(string $url, array $state, array $labels, ?array $result = null): void
     {
         global $mybb;
 
@@ -18,16 +32,6 @@ final class AF_AGE_FirstRunAdmin
             return;
         }
         AF_AGE_AdminUI::panel($labels, 'first_heading', 'installation');
-        $result = null;
-        if ($allowAction && $mybb->request_method === 'post' && isset($_POST['age_first_run'])) {
-            $key = $_POST['my_post_key'] ?? null;
-            if (($_POST['age_first_run'] ?? null) !== '1' || !is_string($key) || !verify_post_check($key, true)) {
-                AF_AGE_View::notice($labels['invalid_request']);
-                echo '</section>';
-                return;
-            }
-            $result = AF_AGE_PortableTransport::firstDiagnostics($key);
-        }
         $preflight = AF_AGE_PortableTransport::preflight();
         $ready = $preflight['status'] === 'READY';
         ob_start();
@@ -44,8 +48,9 @@ final class AF_AGE_FirstRunAdmin
         }
 
         $run = isset($result['steps']) ? $result : $history;
-        $current = $ready && $run !== null
-            && ($run['release']['fingerprint'] ?? null) === $preflight['release']['fingerprint'];
+        $status = AF_AGE_PortableTransport::diagnosticStatus($run, $state['instance_id'],
+            $preflight['release'] ?? null, $preflight['context'] ?? null);
+        $current = in_array($status, ['MANAGEMENT_RUN_OK', 'MANAGEMENT_RUN_FAILED'], true);
         if ($result !== null) {
             if ($result['status'] !== 'OK') {
                 AF_AGE_View::notice($labels[$result['code']] ?? $labels['first_engine_error']);
@@ -78,7 +83,7 @@ final class AF_AGE_FirstRunAdmin
             'first_release_trust' => $ready ? 'first_verified' : 'first_not_verified',
             'first_process' => $process ? 'first_verified' : 'first_not_verified',
             'first_compatibility' => $compatible ? 'first_infrastructure_ready' : 'first_not_verified',
-            'effective_mode' => $state['mode']['effective'],
+            'effective_mode' => AF_AGE_Configuration::mode()['effective'],
             'first_gameplay' => 'first_gameplay_closed',
         ];
         $values = [];

@@ -191,7 +191,7 @@ final class AF_AGE_InstallerAdmin
             }
             echo '<p>'.self::text($labels, $state['source'] === 'offline' ? 'installer_local' : 'installer_source_online').'</p>'
                 .'<p>'.self::text($labels, 'installer_checkpoint').'</p>'
-                .'<p>'.self::text($labels, $state['diagnostic_run'] ? 'installer_run_recorded' : 'installer_run_needed').'</p>';
+                .'<p>'.self::text($labels, $state['diagnostic_status'] ?? 'MANAGEMENT_RUN_REQUIRED').'</p>';
         }
         echo '<p>'.self::text($labels, 'installer_installed_admission').'</p>';
     }
