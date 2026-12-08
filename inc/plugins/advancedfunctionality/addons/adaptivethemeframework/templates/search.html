@@ -1,0 +1,142 @@
+<html>
+<head>
+<title>{$mybb->settings['bbname']} - {$lang->search}</title>
+{$headerinclude}
+</head>
+<body class="atf-active" data-atf-owned="1">
+{$header}
+<main class="pun atf-page-shell atf-page atf-search" id="content">
+<form action="search.php" class="atf-search-form atf-stack">
+<input type="hidden" name="action" value="do_search" />
+<header class="atf-search__header"><h1 class="atf-search__title">{$lang->search}</h1></header>
+<div class="atf-search-form__columns">
+<section class="atf-card atf-form-section">
+<h2>{$lang->search_keyword}</h2>
+<div class="atf-form-row">
+<input type="text" class="textbox" name="keywords" size="35" maxlength="250" aria-label="{$lang->search_keyword}" />
+<div class="atf-form-row__choices atf-form-row__choices--stack">
+<label class="atf-form-choice"><input type="radio" class="radio" name="postthread" value="1" checked="checked" /><span>{$lang->search_entire_post}</span></label>
+<label class="atf-form-choice"><input type="radio" class="radio" name="postthread" value="2" /><span>{$lang->search_titles_only}</span></label>
+</div>
+</div>
+</section>
+<section class="atf-card atf-form-section">
+<h2>{$lang->search_username}</h2>
+<div class="atf-form-row">
+<input type="text" class="textbox" id="author" name="author" size="35" maxlength="{$mybb->settings['maxnamelength']}" aria-label="{$lang->search_username}" />
+<label class="atf-form-choice"><input type="checkbox" class="checkbox" name="matchusername" value="1" checked="checked" /><span>{$lang->match_username}</span></label>
+</div>
+</section>
+</div>
+<div class="atf-search-form__columns">
+<section class="atf-card atf-form-section">
+<h2>{$lang->search_forums}</h2>
+<div class="atf-form-row">{$srchlist}</div>
+</section>
+<section class="atf-card atf-form-section">
+<h2>{$lang->search_options}</h2>
+<div class="atf-form-row">
+<div class="atf-search-form__inline">
+<select name="findthreadst" aria-label="{$lang->search_options}">
+<option value="1">{$lang->threads_at_least}</option>
+<option value="2">{$lang->threads_at_most}</option>
+</select>
+<input type="text" class="textbox" name="numreplies" size="2" maxlength="4" aria-label="{$lang->replies2}" />
+<span>{$lang->replies2}</span>
+</div>
+</div>
+<div class="atf-form-row">
+<div class="atf-search-form__inline">
+<select name="postdate" aria-label="{$lang->search_options}">
+<option value="0">{$lang->find_anydate}</option>
+<option value="1">{$lang->find_yesterday}</option>
+<option value="7">{$lang->find_lastweek}</option>
+<option value="14">{$lang->find_2weeks}</option>
+<option value="30">{$lang->find_month}</option>
+<option value="90">{$lang->find_3months}</option>
+<option value="180">{$lang->find_6months}</option>
+<option value="365">{$lang->find_year}</option>
+</select>
+</div>
+<div class="atf-form-row__choices">
+<label class="atf-form-choice"><input type="radio" class="radio" name="pddir" value="1" checked="checked" /><span>{$lang->and_newer}</span></label>
+<label class="atf-form-choice"><input type="radio" class="radio" name="pddir" value="0" /><span>{$lang->and_older}</span></label>
+</div>
+</div>
+<div class="atf-form-row">{$prefixselect}</div>
+</section>
+</div>
+<section class="atf-card atf-form-section">
+<h2>{$lang->sorting_options}</h2>
+<div class="atf-form-row">
+<div class="atf-search-form__inline">
+<select name="sortby" aria-label="{$lang->sorting_options}">
+<option value="lastpost">{$lang->sort_lastpost}</option>
+<option value="starter">{$lang->sort_author}</option>
+<option value="forum">{$lang->sort_forum}</option>
+<option value="views">{$lang->sort_views}</option>
+<option value="replies">{$lang->sort_replies}</option>
+</select>
+<span>{$lang->sort_in}</span>
+<label class="atf-form-choice"><input type="radio" class="radio" name="sortordr" value="asc" /><span>{$lang->sort_asc}</span></label>
+<label class="atf-form-choice"><input type="radio" class="radio" name="sortordr" value="desc" checked="checked" /><span>{$lang->sort_desc}</span></label>
+<span>{$lang->sort_order}</span>
+</div>
+</div>
+</section>
+<section class="atf-card atf-form-section">
+<h2>{$lang->display_options}</h2>
+<div class="atf-form-row">
+<span>{$lang->show_results_as}</span>
+<div class="atf-form-row__choices">
+<label class="atf-form-choice"><input type="radio" class="radio" name="showresults" value="threads" checked="checked" /><span>{$lang->show_results_threads}</span></label>
+<label class="atf-form-choice"><input type="radio" class="radio" name="showresults" value="posts" /><span>{$lang->show_results_posts}</span></label>
+</div>
+</div>
+</section>
+{$moderator_options}
+<div class="atf-form-actions"><input type="submit" class="button atf-button" name="submit" value="{$lang->search}" /></div>
+</form>
+</main>
+{$footer}
+<atf-footer-placement></atf-footer-placement>
+<link rel="stylesheet" href="{$mybb->asset_url}/jscripts/select2/select2.css?ver=1807">
+<script type="text/javascript" src="{$mybb->asset_url}/jscripts/select2/select2.min.js?ver=1806"></script>
+<script type="text/javascript">
+<!--
+if(use_xmlhttprequest == "1")
+{
+	MyBB.select2();
+	$("#author").select2({
+		placeholder: "{$lang->search_user}",
+		minimumInputLength: 2,
+		multiple: false,
+		allowClear: true,
+		ajax: { // instead of writing the function to execute the request we use Select2's convenient helper
+			url: "xmlhttp.php?action=get_users",
+			dataType: 'json',
+			data: function (term, page) {
+				return {
+					query: term, // search term
+				};
+			},
+			results: function (data, page) { // parse the results into the format expected by Select2.
+				// since we are using custom formatting functions we do not need to alter remote JSON data
+				return {results: data};
+			}
+		},
+		initSelection: function(element, callback) {
+			var value = $(element).val();
+			if (value !== "") {
+				callback({
+					id: value,
+					text: value
+				});
+			}
+		},
+	});
+}
+// -->
+</script>
+</body>
+</html>

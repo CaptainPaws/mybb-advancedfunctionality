@@ -1,0 +1,23 @@
+<article class="atf-search-result atf-card inline_row {$bgcolor} atf-search-result--{$folder}" data-thread-id="{$thread['tid']}">
+<div class="atf-search-result__status atf-status" role="img" aria-label="{$folder_label}" title="{$folder_label}">
+<span class="thread_status {$folder}" aria-hidden="true">&nbsp;</span>
+<span class="atf-search-result__icon">{$icon}</span>
+</div>
+<div class="atf-search-result__main">
+{$attachment_count}
+<div class="atf-search-result__heading">
+<h3 class="atf-search-result__title atf-card__title">{$prefix} {$gotounread}{$thread['threadprefix']}<a href="{$thread_link}{$highlight}" class="{$inline_edit_class} {$new_class}" id="tid_{$inline_edit_tid}">{$thread['subject']}</a></h3>
+<div class="atf-search-result__pages">{$thread['multipage']}</div>
+</div>
+<div class="atf-search-result__byline atf-meta"><span class="author">{$thread['profilelink']}</span><span class="atf-search-result__forum">{$thread['forumlink']}</span></div>
+</div>
+<dl class="atf-search-result__stats atf-meta">
+<div><dt>{$lang->replies}</dt><dd><a href="{$mybb->settings['bburl']}/misc.php?action=whoposted&amp;tid={$thread['tid']}" onclick="MyBB.whoPosted({$thread['tid']}); return false;">{$thread['replies']}</a></dd></div>
+<div><dt>{$lang->views}</dt><dd>{$thread['views']}</dd></div>
+</dl>
+<div class="atf-search-result__lastpost atf-meta">
+<span>{$lastpostdate}</span>
+<span><a href="{$thread['lastpostlink']}">{$lang->lastpost}</a>: {$lastposterlink}</span>
+</div>
+{$inline_mod_checkbox}
+</article>
