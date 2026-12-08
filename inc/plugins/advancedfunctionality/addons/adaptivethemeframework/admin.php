@@ -48,5 +48,39 @@ class AF_Admin_Adaptivethemeframework
             . '<option value="1"' . ($pinFirstPost === '1' ? ' selected' : '') . '>Да</option>'
             . '</select></label></p>';
         echo '<button type="submit">Сохранить</button></form>';
+        self::renderFrameSamples();
+    }
+
+    /** Existing ACP route hosts the actual production sprite and frame styles. */
+    private static function renderFrameSamples(): void
+    {
+        global $mybb;
+        $src = rtrim((string)$mybb->settings['bburl'], '/')
+            .'/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/ornaments.css';
+        echo '<link rel="stylesheet" href="'.htmlspecialchars_uni($src).'?v='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION).'">';
+        echo af_adaptivethemeframework_frame_library();
+        echo <<<'HTML'
+<style>
+  .atf-frame-samples { display:grid; gap:16px; margin-block:20px; }
+  .atf-frame-samples article { position:relative; box-sizing:border-box; width:min(100%,var(--sample-width, 640px));
+    min-height:var(--sample-height, 90px); display:grid; place-items:center; padding:8px;
+    background:#0b1422; color:#dfe2ea; }
+</style>
+<details><summary>Образцы SVG-рамок WARP</summary><div class="atf-frame-samples">
+HTML;
+        foreach ([
+            ['ornate', 640, 118, '#a56ae0'],
+            ['standard', 410, 82, '#39d5df'],
+            ['compact', 220, 45, '#b78567'],
+            ['category', 500, 34, '#a56ae0'],
+            ['navigation', 70, 156, '#39d5df'],
+            ['icon', 48, 48, '#a56ae0'],
+            ['separator', 285, 32, '#b78567'],
+        ] as [$variant, $width, $height, $accent]) {
+            echo '<div><p><code>'.$variant.'</code></p><article style="--sample-width:'.$width.'px;--sample-height:'
+                .$height.'px;--atf-color-accent:'.$accent.'">'.af_adaptivethemeframework_frame($variant)
+                .($variant === 'icon' ? af_adaptivethemeframework_frame_icon('star') : '').'</article></div>';
+        }
+        echo '</div></details>';
     }
 }

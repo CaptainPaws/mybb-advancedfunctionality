@@ -1,5 +1,7 @@
 <article class="atf-card atf-forum-card" data-forum-id="{$forum['fid']}">
+  <!--atf-index-card-frame-->
   <div class="atf-forum-card__status atf-card__status atf-status" aria-label="{$lightbulb['altonoff']}">
+    <!--atf-index-forum-icon-->
     <span class="forum_status forum_{$lightbulb['folder']} ajax_mark_read" title="{$lightbulb['altonoff']}" id="mark_read_{$forum['fid']}"></span>
   </div>
   <div class="atf-forum-card__identity atf-card__identity">
@@ -9,8 +11,8 @@
     <div class="atf-forum-card__subforums">{$modlist}{$subforums}</div>
   </div>
   <dl class="atf-forum-card__stats atf-card__metadata atf-meta">
-    <div class="atf-forum-card__stat"><dt>{$lang->forumbit_threads}</dt><dd>{$threads}{$unapproved['unapproved_threads']}</dd></div>
-    <div class="atf-forum-card__stat"><dt>{$lang->forumbit_posts}</dt><dd>{$posts}{$unapproved['unapproved_posts']}</dd></div>
+    <div class="atf-forum-card__stat"><dt><!--atf-index-thread-icon-->{$lang->forumbit_threads}</dt><dd>{$threads}{$unapproved['unapproved_threads']}</dd></div>
+    <div class="atf-forum-card__stat"><dt><!--atf-index-post-icon-->{$lang->forumbit_posts}</dt><dd>{$posts}{$unapproved['unapproved_posts']}</dd></div>
   </dl>
-  <div class="atf-forum-card__lastpost">{$lastpost}</div>
+  <div class="atf-forum-card__lastpost"><!--atf-index-lastpost-separator-->{$lastpost}</div>
 </article>

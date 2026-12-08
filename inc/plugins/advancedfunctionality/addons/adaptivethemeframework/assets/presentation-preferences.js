@@ -255,3 +255,49 @@ document.addEventListener('toggle', function (event) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, {once:true}); else ready();
 })();
+
+/* Keep MyBB's collapse handler and cookie; supply keyboard and expanded state. */
+(() => {
+  function initializeIndex() {
+    const index = document.getElementById('atf-index');
+    if (!index) return;
+
+    index.querySelectorAll('.atf-forum-category__collapse .expander').forEach(expander => {
+      const sync = () => {
+        expander.setAttribute('aria-expanded', String(!expander.src.endsWith('collapse_collapsed.png')));
+        expander.setAttribute('aria-label', expander.alt);
+      };
+      expander.tabIndex = 0;
+      expander.setAttribute('role', 'button');
+      expander.setAttribute('aria-controls', expander.id.replace(/_img$/, '_e'));
+      expander.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          expander.click();
+        }
+      });
+      expander.addEventListener('click', () => queueMicrotask(sync));
+      sync();
+    });
+
+    const menu = document.getElementById('atf-index-menu');
+    const toggle = menu?.querySelector('.atf-index__menu-toggle');
+    if (!toggle) return;
+    function setMenu(open) {
+      menu.dataset.atfMenu = open ? 'open' : 'closed';
+      toggle.setAttribute('aria-expanded', String(open));
+    }
+    toggle.hidden = false;
+    setMenu(false);
+    toggle.addEventListener('click', () => setMenu(menu.dataset.atfMenu === 'closed'));
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && menu.dataset.atfMenu === 'open' && toggle.getClientRects().length) {
+        event.preventDefault();
+        setMenu(false);
+        toggle.focus();
+      }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeIndex, {once:true});
+  else initializeIndex();
+})();

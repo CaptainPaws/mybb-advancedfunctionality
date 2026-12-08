@@ -90,3 +90,73 @@ body.atf-active .atf-ornate > .atf-gothic-frame .atf-gothic-corner::after {
 }
 
 body.atf-active .atf-quick-reply.atf-ornate { position: relative; }
+
+/* ATF SVG surfaces. Keep corners and crests square to their viewBox; only
+   the four rails and separators span the available length. */
+.atf-frame-library { position:absolute; width:0; height:0; overflow:hidden; }
+.atf-frame {
+  --atf-svg-corner: 24px;
+  --atf-svg-rail: 7px;
+  --atf-svg-crest: 76px;
+  color: var(--aa-gem-color, var(--atf-color-accent, #a56ae0));
+  display: block;
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+.atf-frame__piece { display:block; position:absolute; width:100%; height:100%; overflow:visible; }
+.atf-frame__corner {
+  width: var(--atf-svg-corner);
+  height: var(--atf-svg-corner);
+}
+.atf-frame__tl { top:0; left:0; }
+.atf-frame__tr { top:0; right:0; transform:scaleX(-1); }
+.atf-frame__bl { bottom:0; left:0; transform:scaleY(-1); }
+.atf-frame__br { bottom:0; right:0; transform:scale(-1); }
+.atf-frame__edge {
+  inset-inline: calc(var(--atf-svg-corner) - 2px);
+  width: calc(100% - 2 * (var(--atf-svg-corner) - 2px));
+  height: var(--atf-svg-rail);
+}
+.atf-frame__vertical {
+  inset-block: calc(var(--atf-svg-corner) - 2px);
+  height: calc(100% - 2 * (var(--atf-svg-corner) - 2px));
+  width: var(--atf-svg-rail);
+}
+.atf-frame__top { top:0; }
+.atf-frame__bottom { bottom:0; transform:scaleY(-1); }
+.atf-frame__left { left:0; }
+.atf-frame__right { right:0; transform:scaleX(-1); }
+.atf-frame__crest {
+  inset-inline: auto;
+  left: 50%;
+  width: var(--atf-svg-crest);
+  height: auto;
+  aspect-ratio: 104 / 66;
+  transform: translate(-50%, -41%);
+}
+.atf-frame__crest.atf-frame__bottom { transform:translate(-50%,41%) scaleY(-1); }
+.atf-frame__gem {
+  inset: 50% auto auto 12px;
+  width: 13px;
+  height: 17px;
+  transform: translateY(-50%);
+}
+.atf-frame--ornate { --atf-svg-corner:var(--atf-ornate-corner, 49px); --atf-svg-rail:10px; --atf-svg-crest:var(--atf-ornate-crest, 104px); }
+.atf-frame--compact { --atf-svg-corner:15px; --atf-svg-rail:4px; }
+.atf-frame--category { --atf-svg-corner:14px; --atf-svg-rail:5px; }
+.atf-frame--navigation { --atf-svg-corner:23px; --atf-svg-rail:6px; --atf-svg-crest:55px; }
+.atf-frame--icon { z-index:0; }
+.atf-frame--separator { height:3px; bottom:auto; }
+.atf-frame-icon {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

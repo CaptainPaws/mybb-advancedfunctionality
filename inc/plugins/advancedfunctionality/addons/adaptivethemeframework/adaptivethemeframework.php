@@ -15,6 +15,8 @@ if (!defined('AF_ADDONS')) {
 
 require_once __DIR__ . '/ownership.php';
 require_once __DIR__ . '/page-shell.php';
+require_once __DIR__ . '/frames.php';
+require_once __DIR__ . '/index-surface.php';
 require_once __DIR__ . '/postbit-signature.php';
 require_once __DIR__ . '/avatar-editor.php';
 
@@ -22,7 +24,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.33.0');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.34.0');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -212,6 +214,7 @@ function af_adaptivethemeframework_init(): void
     if (is_object($plugins) && method_exists($plugins, 'add_hook')) {
         $plugins->add_hook('pre_output_page', 'af_adaptivethemeframework_mark_page', 100);
         $plugins->add_hook('index_start', 'af_adaptivethemeframework_resolve_index_preferences', 100);
+        $plugins->add_hook('index_end', 'af_adaptivethemeframework_compose_index', 100);
         $plugins->add_hook('misc_start', 'af_adaptivethemeframework_save_presentation_preference', 10);
         // MyBB has finished deriving every forumdisplay value at this point.
         // Compose provider slots here rather than teaching providers about the
@@ -318,7 +321,8 @@ function af_adaptivethemeframework_preferences_available(): bool
 function af_adaptivethemeframework_presentation_preferences(): array
 {
     global $db, $mybb;
-    $defaults = ['forum_layout'=>'full', 'postbit_sidebar_hidden'=>false];
+    $isIndex = defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php';
+    $defaults = ['forum_layout'=>$isIndex ? 'grid' : 'full', 'postbit_sidebar_hidden'=>false];
     $uid = (int)($mybb->user['uid'] ?? 0);
     if ($uid <= 0 || !af_adaptivethemeframework_preferences_available()) return $defaults;
     if (isset($GLOBALS['atf_presentation_preferences'][$uid])) return $GLOBALS['atf_presentation_preferences'][$uid];
@@ -2017,6 +2021,7 @@ function af_adaptivethemeframework_mark_page(string &$page): void
         $page = preg_replace('~<body\b(?![^>]*data-atf-postbit-sidebar)~i', '<body data-atf-postbit-sidebar="'.$state.'"', $page, 1);
     }
     $script = defined('THIS_SCRIPT') ? (string)THIS_SCRIPT : '';
+    if ($script === 'index.php') af_adaptivethemeframework_decorate_index($page);
     if (in_array($script, ['index.php', 'forumdisplay.php'], true) && strpos($page, '<atf-forum-avatar') !== false) {
         $page = (string)preg_replace_callback(
         '~<atf-forum-avatar\s+fid="(\d+)"\s+uid="(\d+)"></atf-forum-avatar>~',
