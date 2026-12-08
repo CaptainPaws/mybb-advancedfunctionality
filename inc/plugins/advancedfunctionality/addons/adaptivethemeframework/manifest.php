@@ -6,7 +6,7 @@ return [
     'id' => 'adaptivethemeframework',
     'name' => 'Adaptive Theme Framework',
     'description' => 'Presentation framework for adaptive AF component-slot layouts.',
-    'version' => '0.32.13',
+    'version' => '0.33.0',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'adaptivethemeframework.php',
     'admin' => [
@@ -111,7 +111,7 @@ return [
         [
             'id' => 'surface_compose',
             'file' => 'assets/surfaces/compose.css',
-            'attach' => [['file' => 'showthread.php'], ['file' => 'newreply.php'], ['file' => 'newthread.php'], ['file' => 'editpost.php'], ['file' => 'private.php'], ['file' => 'usercp.php'], ['file' => 'modcp.php'], ['file' => 'member.php'], ['file' => 'memberlist.php'], ['file' => 'userlist.php'], ['file' => 'polls.php'], ['file' => 'moderation.php']],
+            'attach' => [['file' => 'showthread.php'], ['file' => 'newreply.php'], ['file' => 'newthread.php'], ['file' => 'editpost.php'], ['file' => 'private.php'], ['file' => 'usercp.php'], ['file' => 'modcp.php'], ['file' => 'member.php'], ['file' => 'memberlist.php'], ['file' => 'userlist.php'], ['file' => 'polls.php'], ['file' => 'moderation.php'], ['file' => 'search.php'], ['file' => 'misc.php']],
             'enabled_setting' => 'af_adaptivethemeframework_enabled',
         ],
         [
@@ -148,6 +148,31 @@ return [
             'id' => 'surface_moderation',
             'file' => 'assets/surfaces/moderation.css',
             'attach' => [['file' => 'moderation.php']],
+            'enabled_setting' => 'af_adaptivethemeframework_enabled',
+        ],
+        [
+            'id' => 'surface_search',
+            'file' => 'assets/surfaces/search.css',
+            'attach' => [['file' => 'search.php']],
+            'enabled_setting' => 'af_adaptivethemeframework_enabled',
+        ],
+        [
+            'id' => 'surface_help',
+            'file' => 'assets/surfaces/help.css',
+            'attach' => [['file' => 'misc.php', 'action' => 'help'], ['file' => 'misc.php', 'action' => 'do_helpsearch']],
+            'enabled_setting' => 'af_adaptivethemeframework_enabled',
+        ],
+        [
+            'id' => 'surface_rules',
+            'file' => 'assets/surfaces/rules.css',
+            'attach' => [['file' => 'misc.php', 'action' => 'advancedrules']],
+            'enabled_setting' => 'af_adaptivethemeframework_enabled',
+        ],
+        [
+            // error()/redirect() run from any script, so the surface is global.
+            'id' => 'surface_error',
+            'file' => 'assets/surfaces/error.css',
+            'attach' => [['file' => 'global']],
             'enabled_setting' => 'af_adaptivethemeframework_enabled',
         ],
         [
