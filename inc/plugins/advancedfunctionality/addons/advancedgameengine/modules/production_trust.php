@@ -8,6 +8,7 @@ if (!defined('IN_MYBB')) {
 final class AF_AGE_ProductionTrust
 {
     public const REVISION = 1;
+    public const POLICY_ROOT = null; // Replace with the independently verified public key during owner bootstrap.
     public const REVOCATIONS_CHECKED_AT = '2026-12-07T00:00:00Z';
     public const INSTALL_WINDOW = 30 * 86400;
     public const INSTALLED_WINDOW = 180 * 86400;

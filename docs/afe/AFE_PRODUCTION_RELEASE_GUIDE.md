@@ -1,5 +1,7 @@
 # AFE — выпуск production-релиза
 
+Автоматическое обновление установленного AGE использует отдельные ключи и workflow. Для новой сборочной подписи этот release pipeline по-прежнему проверяет политику из доверенного checkout. [Обновление production-доверия](AFE_AUTOMATIC_PRODUCTION_TRUST_RENEWAL.md)
+
 Workflow создаёт черновик GitHub Release из защищённого тега, который вручную выбирает CaptainPaws. Первая версия ядра в workspace — 0.1.0. Версии PHP-аддона, Protocol v1, Release Manifest v1 и ревизия production-политики имеют собственные контракты. Приёмка запуска на WarpRift ожидает AFE-2.07.3.
 
 ## 1. Production-ключ и резервная копия

@@ -1,0 +1,94 @@
+name: AFE Production Trust Metadata
+
+on:
+  schedule:
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: afe-production-trust-metadata
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: >-
+      github.repository == 'CaptainPaws/mybb-advancedfunctionality' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      (github.event_name == 'schedule' || (github.actor == 'CaptainPaws' && github.triggering_actor == 'CaptainPaws')) &&
+      vars.AFE_POLICY_SIGNING_CONFIGURED == 'true'
+    environment: afe-production-policy-signing
+    timeout-minutes: 5
+    runs-on: ubuntu-22.04
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate offline root approval
+        run: php .github/scripts/afe-policy-check.php source .github/afe-trust/policy.json .github/afe-trust/root-signature.b64
+      - name: Sign exact approved bytes
+        env:
+          AFE_POLICY_SIGNING_PRIVATE_KEY: ${{ secrets.AFE_POLICY_SIGNING_PRIVATE_KEY }}
+        run: |
+          python3 .github/scripts/afe-policy-sign.py .github/afe-trust/policy.json \
+            .github/afe-trust/root-signature.b64 "$RUNNER_TEMP/production-policy.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          name: production-trust-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/production-policy.json
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 3
+
+  publish:
+    needs: sign
+    if: vars.AFE_POLICY_SIGNING_CONFIGURED == 'true'
+    timeout-minutes: 5
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact_id }}
+          path: ${{ runner.temp }}/trust
+      - name: Verify and atomically publish metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          policy="$RUNNER_TEMP/trust/production-policy.json"
+          endpoint="repos/$GITHUB_REPOSITORY/contents/production-policy.json"
+          revision="afe-trust-metadata"
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/contents?ref=$revision" \
+            --jq '.[] | select(.name == "production-policy.json") | .sha')
+          args=()
+          previous=()
+          if [[ -n "$sha" ]]; then
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$sha" --jq .content | base64 --decode > "$RUNNER_TEMP/prior.json"
+            args+=(-f "sha=$sha")
+            previous+=("$RUNNER_TEMP/prior.json")
+          fi
+          jq -r .policy "$policy" | base64 --decode | cmp - .github/afe-trust/policy.json
+          result=$(php .github/scripts/afe-policy-check.php publish "$policy" "${previous[@]}")
+          if [[ "$result" == unchanged ]]; then
+            echo "This signed revision is already published."
+            exit 0
+          fi
+          test "$result" = new
+          gh api --method PUT "$endpoint" -f "branch=$revision" -f "message=Publish signed AGE production trust policy" \
+            -f "content=$(base64 -w0 "$policy")" "${args[@]}" --silent

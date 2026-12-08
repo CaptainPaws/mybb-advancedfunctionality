@@ -155,6 +155,16 @@ final class AF_AGE_GuardStorage
         $this->saveRow(7, $policy);
     }
 
+    public function readTrustRefresh(): ?array
+    {
+        return $this->readRow(8);
+    }
+
+    public function saveTrustRefresh(array $attempt): void
+    {
+        $this->saveRow(8, $attempt);
+    }
+
     public function readPortableSlot(): ?array
     {
         return $this->readRow(5);

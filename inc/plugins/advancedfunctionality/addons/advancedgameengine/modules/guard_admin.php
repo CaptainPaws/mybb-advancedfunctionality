@@ -16,10 +16,13 @@ final class AF_AGE_GuardAdmin
     {
         global $mybb;
 
+        require_once __DIR__.'/trust_refresh_admin.php';
         $error = null;
         $actor = (int)($mybb->user['uid'] ?? 0);
         $run = ['left' => 0, 'previous' => null];
-        if ($mybb->request_method === 'post' && isset($_POST['cron_configure'])) {
+        if ($mybb->request_method === 'post' && isset($_POST['trust_refresh'])) {
+            AF_AGE_TrustRefreshAdmin::handle($labels);
+        } elseif ($mybb->request_method === 'post' && isset($_POST['cron_configure'])) {
             AF_AGE_MaintenanceView::configureCron($instance, $labels);
         } elseif ($mybb->request_method === 'post' && isset($_POST['maintenance_register'])) {
             AF_AGE_MaintenanceView::register($labels);
@@ -91,6 +94,7 @@ final class AF_AGE_GuardAdmin
             AF_AGE_AdminUI::values($labels, ['ui_last_observed' => self::escape($observed['release']['engine_version'])]);
         }
         echo '</section>';
+        AF_AGE_TrustRefreshAdmin::render($url, $labels);
         AF_AGE_MaintenanceView::render($instance, $labels, $url);
         $record = $state['record'] ?? [];
         $verified = match ($candidate['profile'] ?? null) {

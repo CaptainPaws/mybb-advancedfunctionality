@@ -5,7 +5,7 @@ if (!defined('IN_MYBB')) {
 }
 
 require_once __DIR__.'/release_manifest.php';
-require_once __DIR__.'/production_trust.php';
+require_once __DIR__.'/production_policy.php';
 require_once __DIR__.'/release_payload.php';
 require_once __DIR__.'/release_elf.php';
 require_once __DIR__.'/guard_storage.php';
@@ -122,7 +122,7 @@ final class AF_AGE_ReleaseTrust
     private const ERRORS = [
         'RELEASE_SODIUM_REQUIRED', 'RELEASE_ZLIB_REQUIRED', 'RELEASE_POLICY_MISSING', 'RELEASE_POLICY_INVALID',
         'RELEASE_POLICY_STALE', 'RELEASE_POLICY_ROLLBACK', 'RELEASE_KEY_REVOKED', 'RELEASE_KEY_UNKNOWN',
-        'RELEASE_KEY_EXPIRED', 'RELEASE_ARTIFACT_STALE', 'RELEASE_VERSION_TOO_OLD', 'RELEASE_SIGNATURE_INVALID',
+        'RELEASE_KEY_EXPIRED', 'RELEASE_ARTIFACT_STALE', 'TRUST_REFRESH_SIGNATURE', 'TRUST_REFRESH_NOT_READY', 'RELEASE_VERSION_TOO_OLD', 'RELEASE_SIGNATURE_INVALID',
         'RELEASE_PACKAGE_INVALID', 'RELEASE_MANIFEST_INVALID', 'RELEASE_CHANNEL_MISMATCH', 'RELEASE_INCOMPATIBLE', 'RELEASE_PAYLOAD_MISMATCH',
         'RELEASE_ARCHIVE_INVALID', 'RELEASE_BINARY_MISMATCH', 'RELEASE_ELF_INCOMPATIBLE', 'RELEASE_ACTIVE_FILES_MISSING',
     ];
@@ -179,12 +179,10 @@ final class AF_AGE_ReleaseTrust
         }
     }
 
-    private static function productionPolicy(int $now, bool $installed): array
+    public static function bundledProductionPolicy(): array
     {
         $invalid = 'RELEASE_POLICY_INVALID';
         $start = AF_AGE_ReleaseManifest::time(AF_AGE_ProductionTrust::REVOCATIONS_CHECKED_AT, $invalid);
-        $end = $start + ($installed ? AF_AGE_ProductionTrust::INSTALLED_WINDOW : AF_AGE_ProductionTrust::INSTALL_WINDOW);
-        self::check($start <= $now && $now <= $end, 'RELEASE_POLICY_STALE');
         self::check(AF_AGE_ProductionTrust::REVISION > 0 && AF_AGE_ReleaseManifest::engineVersion(AF_AGE_ProductionTrust::MINIMUM), $invalid);
         $revoked = [];
         foreach (AF_AGE_ProductionTrust::REVOKED as $id) {
@@ -206,8 +204,36 @@ final class AF_AGE_ReleaseTrust
         $digest = hash('sha256', serialize([AF_AGE_ProductionTrust::REVISION, $start, AF_AGE_ProductionTrust::MINIMUM,
             AF_AGE_ProductionTrust::INSTALL_WINDOW, AF_AGE_ProductionTrust::INSTALLED_WINDOW,
             AF_AGE_ProductionTrust::KEYS, AF_AGE_ProductionTrust::REVOKED]));
-        return ['revision' => AF_AGE_ProductionTrust::REVISION, 'start' => $start, 'end' => $end,
+        return ['revision' => AF_AGE_ProductionTrust::REVISION, 'start' => $start,
             'digest' => $digest, 'minimum' => AF_AGE_ProductionTrust::MINIMUM, 'keys' => $keys, 'revoked' => $revoked];
+    }
+
+    public static function currentProductionPolicy(AF_AGE_GuardStorage $storage, int $now): array
+    {
+        $bundled = self::bundledProductionPolicy();
+        $row = $storage->readProductionPolicy();
+        if ($row === null) {
+            return $bundled + ['source' => 'bundled', 'expires' => PHP_INT_MAX];
+        }
+        $prior = AF_AGE_ProductionPolicy::history($row);
+        if (!array_key_exists('envelope', $row)) {
+            AF_AGE_ProductionPolicy::after($bundled, $prior);
+            return $bundled + ['source' => 'bundled', 'expires' => PHP_INT_MAX];
+        }
+        self::check(is_string($row['envelope']), 'RELEASE_POLICY_INVALID');
+        $signed = AF_AGE_ProductionPolicy::verify($row['envelope'], $now);
+        self::check(AF_AGE_ProductionPolicy::row($signed) === AF_AGE_ProductionPolicy::row($prior), 'RELEASE_POLICY_INVALID');
+        AF_AGE_ProductionPolicy::after($signed, $bundled);
+        return $signed + ['keys' => $bundled['keys'], 'source' => 'signed'];
+    }
+
+    private static function productionPolicy(int $now, bool $installed): array
+    {
+        $policy = self::currentProductionPolicy(new AF_AGE_GuardStorage(), $now);
+        $policy['end'] = min($policy['expires'], $policy['start']
+            + ($installed ? AF_AGE_ProductionTrust::INSTALLED_WINDOW : AF_AGE_ProductionTrust::INSTALL_WINDOW));
+        self::check($policy['start'] <= $now && $now <= $policy['end'], 'RELEASE_POLICY_STALE');
+        return $policy;
     }
 
     private static function checkPolicyHistory(array $policy, bool $production, bool $remember): void
@@ -215,22 +241,13 @@ final class AF_AGE_ReleaseTrust
         $storage = new AF_AGE_GuardStorage();
         $storage->locked(static function () use ($storage, $policy, $production, $remember): array {
             if ($production) {
-                $prior = $storage->readProductionPolicy();
-                if ($prior !== null) {
-                    self::check(($prior['version'] ?? null) === 1 && is_int($prior['revision'] ?? null)
-                        && is_int($prior['checked'] ?? null) && AF_AGE_ReleaseManifest::engineVersion($prior['minimum'] ?? null)
-                        && is_array($prior['revoked'] ?? null)
-                        && AF_AGE_ReleaseManifest::matches($prior['sha256'] ?? null, '[0-9a-f]{64}'), 'RELEASE_POLICY_INVALID');
-                    self::check($policy['revision'] >= $prior['revision'] && $policy['start'] >= $prior['checked']
-                        && AF_AGE_ReleaseManifest::compareVersions($policy['minimum'], $prior['minimum']) >= 0
-                        && !array_diff_key($prior['revoked'], $policy['revoked'])
-                        && ($policy['revision'] > $prior['revision'] || hash_equals($prior['sha256'], $policy['digest'])),
-                        'RELEASE_POLICY_ROLLBACK');
+                $row = $storage->readProductionPolicy();
+                if ($row !== null) {
+                    AF_AGE_ProductionPolicy::after($policy, AF_AGE_ProductionPolicy::history($row));
                 }
-                if ($remember && ($prior['revision'] ?? null) !== $policy['revision']) {
+                if ($remember && ($row['revision'] ?? null) !== $policy['revision']) {
                     $storage->initialize();
-                    $storage->saveProductionPolicy(['version' => 1, 'revision' => $policy['revision'], 'checked' => $policy['start'],
-                        'sha256' => $policy['digest'], 'minimum' => $policy['minimum'], 'revoked' => $policy['revoked']]);
+                    $storage->saveProductionPolicy(AF_AGE_ProductionPolicy::row($policy));
                 }
                 return [];
             }
