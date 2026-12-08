@@ -13,11 +13,17 @@ try {
         return $bytes;
     };
     $now = time();
-    if (($argv[1] ?? '') === 'source' && $argc === 4) {
-        $source = $read($argv[2]);
-        $signature = base64_decode(trim($read($argv[3])), true);
-        AF_AGE_ReleaseManifest::require(is_string($signature));
-        $policy = AF_AGE_ProductionPolicy::validateSource($source, $signature, $now);
+    if (($argv[1] ?? '') === 'source' && $argc === 6) {
+        $signature = static function (string $value): string {
+            $raw = base64_decode(trim($value), true);
+            AF_AGE_ReleaseManifest::require(is_string($raw));
+            return $raw;
+        };
+        $policy = AF_AGE_ProductionRenewal::source($read($argv[2]), $signature($read($argv[3])),
+            $read($argv[4]), $signature($read($argv[5])), $now);
+        $policy['revision'] = $policy['start'] = $now;
+        $policy['expires'] = min($policy['authority_expires'], $now + AF_AGE_ProductionTrust::INSTALLED_WINDOW);
+        $policy['digest'] = '';
     } elseif (($argv[1] ?? '') === 'publish' && ($argc === 3 || $argc === 4)) {
         $policy = AF_AGE_ProductionPolicy::verify($read($argv[2]), $now);
         if ($argc === 4) {
@@ -30,7 +36,8 @@ try {
     AF_AGE_ProductionPolicy::after($policy, AF_AGE_ReleaseTrust::bundledProductionPolicy());
     AF_AGE_ReleaseManifest::require($policy['expires'] >= $now, 'RELEASE_POLICY_STALE');
     if ($argv[1] === 'source') {
-        echo $policy['signer'], PHP_EOL;
+        unset($policy['delegate']);
+        echo json_encode($policy, JSON_THROW_ON_ERROR), PHP_EOL;
     } else {
         echo isset($prior) && $prior['revision'] === $policy['revision'] ? 'unchanged' : 'new';
     }
