@@ -37,7 +37,17 @@ final class AF_AGE_PortableRelease
             }
             throw new RuntimeException('ENGINE_NOT_TRUSTED');
         }
-        $release = $root.'/releases/'.$parts[1];
+        return self::verifyDirectory($root, $parts[1], $uid, $gid, $nodes, $remember, $channel, $checks);
+    }
+
+    public static function verifyDirectory(string $root, string $id, int $uid, int $gid, array $nodes = [],
+        bool $remember = true, string $channel = 'production', ?array &$checks = null, bool $installation = false): array
+    {
+        AF_AGE_ReleaseManifest::require(strlen($id) <= 255
+            && AF_AGE_ReleaseManifest::matches($id, AF_AGE_ReleaseManifest::releaseIdPattern($channel)), 'ENGINE_NOT_TRUSTED');
+        self::node($root, $uid, $gid, [0500, 0700], $nodes);
+        $state = $root.'/state';
+        $release = $root.'/releases/'.$id;
         foreach ([$root.'/releases', $release, $release.'/bin'] as $path) {
             if (AF_AGE_RuntimePaths::stat($path) === false && AF_AGE_RuntimePaths::missing(dirname($path), basename($path))) {
                 throw new RuntimeException('RELEASE_ACTIVE_FILES_MISSING');
@@ -57,7 +67,7 @@ final class AF_AGE_PortableRelease
         $signature = self::read($release.'/manifest.sig', 64, $uid, $gid, [0400, 0600], $nodes);
         $binary = self::read($program, AF_AGE_ReleaseManifest::MAX_BINARY, $uid, $gid, [0500], $nodes);
         $checks['files'] = 'PASS';
-        $trust = AF_AGE_ReleaseTrust::verifyInstalled($manifest, $signature, $binary, $remember, $channel);
+        $trust = AF_AGE_ReleaseTrust::verifyInstalled($manifest, $signature, $binary, $remember, $channel, $installation);
         if ($trust['status'] === 'VERIFIED' || !empty($trust['signature_verified'])) {
             $checks['signature'] = 'PASS';
         } elseif ($trust['code'] === 'RELEASE_SIGNATURE_INVALID') {
@@ -70,7 +80,7 @@ final class AF_AGE_PortableRelease
             throw new RuntimeException($trust['code']);
         }
         $checks['binary'] = 'PASS';
-        if ($trust['manifest']['release_id'] !== $parts[1]) {
+        if ($trust['manifest']['release_id'] !== $id) {
             throw new RuntimeException('ENGINE_NOT_TRUSTED');
         }
         return ['directory' => $release, 'program' => $program, 'manifest' => $trust['manifest'],
@@ -135,7 +145,8 @@ final class AF_AGE_PortableRelease
                     $storage = new AF_AGE_GuardStorage();
                     $storage->locked(static function () use ($root, $uid, $gid, &$checks): array {
                         $admission = AF_AGE_SecurityGuard::admission();
-                        if (!$admission['launch'] || $admission['path'] !== $root) {
+                        if ((new AF_AGE_GuardStorage())->installationPending()
+                            || !$admission['launch'] || $admission['path'] !== $root) {
                             throw new RuntimeException('SECURITY_ADMISSION_DENIED');
                         }
                         return self::open($root, $uid, $gid, false, 'production', $checks);

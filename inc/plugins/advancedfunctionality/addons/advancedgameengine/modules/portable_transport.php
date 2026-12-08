@@ -172,6 +172,9 @@ final class AF_AGE_PortableTransport
             || !is_executable(AF_AGE_ReleaseManifest::LOADER)) {
             throw new RuntimeException('ABI_INCOMPATIBLE');
         }
+        if ($storage->installationPending()) {
+            throw new RuntimeException('SECURITY_ADMISSION_DENIED');
+        }
         $slot = $storage->readPortableSlot();
         if ($slot !== null && $slot !== ['state' => 'IDLE']) {
             throw new RuntimeException('UNKNOWN_DELIVERY_OUTCOME');

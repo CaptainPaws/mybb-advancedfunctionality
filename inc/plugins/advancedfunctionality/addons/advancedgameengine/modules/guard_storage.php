@@ -185,6 +185,35 @@ final class AF_AGE_GuardStorage
         $this->saveRow(6, $result);
     }
 
+    public function readInstallation(): ?array
+    {
+        return $this->readRow(9);
+    }
+
+    public function saveInstallation(array $operation): void
+    {
+        $this->saveRow(9, $operation);
+    }
+
+    public function installationPending(): bool
+    {
+        $record = $this->readInstallation();
+        return $record !== null && !in_array($record['stage'] ?? null, ['INSTALLED', 'CANCELLED'], true);
+    }
+
+    public function installationLock(callable $operation): array
+    {
+        $name = hash('sha256', $this->lock.':installer');
+        if ((int)$this->query('SELECT GET_LOCK(?, 0)', [$name])->fetch_row()[0] !== 1) {
+            throw new RuntimeException('INSTALL_BUSY');
+        }
+        try {
+            return $operation();
+        } finally {
+            $this->query('SELECT RELEASE_LOCK(?)', [$name]);
+        }
+    }
+
     private function saveRow(int $id, array $record): void
     {
         $state = json_encode($record, JSON_THROW_ON_ERROR);

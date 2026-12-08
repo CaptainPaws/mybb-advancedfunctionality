@@ -62,14 +62,14 @@ final class AF_AGE_ReleaseTrust
         }, $channel, false, true);
     }
 
-    public static function verifyInstalled(string $manifest, string $signature, string $binary, bool $remember = true, string $channel = 'production'): array
+    public static function verifyInstalled(string $manifest, string $signature, string $binary, bool $remember = true, string $channel = 'production', bool $installation = false): array
     {
         return self::verifyCandidate(static fn (): array => [$manifest, $signature, static function (array $document) use ($binary): string {
             $file = $document['files'][0];
             self::check(strlen($binary) === $file['size']
                 && hash_equals($file['sha256'], hash('sha256', $binary)), 'RELEASE_BINARY_MISMATCH');
             return $binary;
-        }], $channel, true, $remember);
+        }], $channel, !$installation, $remember);
     }
 
     private static function verifyCandidate(callable $receive, string $channel, bool $installed, bool $remember): array
