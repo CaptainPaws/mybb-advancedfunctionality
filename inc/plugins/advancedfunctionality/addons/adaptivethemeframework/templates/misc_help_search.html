@@ -1,0 +1,12 @@
+<section class="atf-card atf-help-search">
+<h2 class="atf-help-search__title">{$lang->search}</h2>
+<form action="misc.php" method="post" class="atf-help-search__form">
+<input type="text" name="keywords" value="{$lang->enter_keywords}" onfocus="if(this.value == '{$lang->enter_keywords}') { this.value = ''; }" onblur="if(this.value=='') { this.value='{$lang->enter_keywords}'; }" class="textbox" size="25" aria-label="{$lang->search}" />
+<span class="atf-help-search__options smalltext">
+<label class="atf-form-choice"><input name="name" checked="checked" value="1" type="checkbox"> <span>{$lang->search_by_name}</span></label>
+<label class="atf-form-choice"><input name="document" checked="checked" value="1" type="checkbox"> <span>{$lang->search_by_document}</span></label>
+</span>
+<input type="hidden" name="action" value="do_helpsearch" />
+<input type="submit" class="button atf-button" name="submit" value="{$lang->search_help_documents}" />
+</form>
+</section>

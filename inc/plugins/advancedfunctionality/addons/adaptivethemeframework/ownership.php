@@ -296,6 +296,16 @@ function af_adaptivethemeframework_template_seeds(): array
         'search_results_posts_inlinemoderation' => __DIR__ . '/templates/search_results_posts_inlinemoderation.html',
         'search_results_posts_inlinemoderation_custom' => __DIR__ . '/templates/search_results_posts_inlinemoderation_custom.html',
         'search_results_posts_inlinemoderation_custom_tool' => __DIR__ . '/templates/search_results_posts_inlinemoderation_custom_tool.html',
+        // misc.php help documents. Sections keep the native general.js collapse
+        // contract (.expcolimage .expander#sid_X_img toggles #sid_X_e).
+        'misc_help' => __DIR__ . '/templates/misc_help.html',
+        'misc_help_section' => __DIR__ . '/templates/misc_help_section.html',
+        'misc_help_section_bit' => __DIR__ . '/templates/misc_help_section_bit.html',
+        'misc_help_helpdoc' => __DIR__ . '/templates/misc_help_helpdoc.html',
+        'misc_help_search' => __DIR__ . '/templates/misc_help_search.html',
+        'misc_helpresults' => __DIR__ . '/templates/misc_helpresults.html',
+        'misc_helpresults_bit' => __DIR__ . '/templates/misc_helpresults_bit.html',
+        'misc_helpresults_noresults' => __DIR__ . '/templates/misc_helpresults_noresults.html',
         'postbit_classic' => __DIR__ . '/templates/postbit_classic.html',
         'private' => __DIR__ . '/templates/private.html',
         'private_messagebit' => __DIR__ . '/templates/private_messagebit.html',
