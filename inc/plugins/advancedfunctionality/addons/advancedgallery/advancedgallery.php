@@ -871,6 +871,8 @@ function af_ag_templates_install_or_update(): void
         return;
     }
 
+    $seeds = [];
+
     for ($i = 1; $i < count($parts); $i += 2) {
         $name = trim((string)$parts[$i]);
         $tpl  = (string)$parts[$i + 1];
@@ -896,7 +898,153 @@ function af_ag_templates_install_or_update(): void
         } else {
             $db->insert_query('templates', $row);
         }
+
+        $seeds[$name] = $tpl;
     }
+
+    af_ag_resync_per_set_templates($seeds);
+}
+
+/**
+ * Checksum-guarded resync of per-set gallery template copies (sid>0).
+ * A copy is refreshed only when its exact bytes match a known historical seed
+ * checksum; customized copies are never overwritten and are reported instead.
+ */
+function af_ag_resync_per_set_templates(array $seeds): array
+{
+    global $db;
+
+    $known = af_ag_known_template_checksums();
+    $conflicts = [];
+    $now = defined('TIME_NOW') ? TIME_NOW : time();
+
+    foreach ($seeds as $name => $content) {
+        $seedChecksum = hash('sha256', (string)$content);
+        $title = $db->escape_string((string)$name);
+        $query = $db->simple_select('templates', 'tid,sid,template', "title='{$title}' AND sid>0");
+        while ($row = $db->fetch_array($query)) {
+            $checksum = hash('sha256', (string)$row['template']);
+            if (hash_equals($seedChecksum, $checksum)) {
+                continue;
+            }
+            if (in_array($checksum, $known[$name] ?? [], true)) {
+                $db->update_query('templates', [
+                    'template' => $db->escape_string((string)$content),
+                    'dateline' => $now,
+                ], "tid='" . (int)$row['tid'] . "'");
+                continue;
+            }
+            $conflicts[] = [
+                'template' => (string)$name,
+                'sid' => (int)$row['sid'],
+                'checksum' => $checksum,
+            ];
+        }
+    }
+
+    if ($conflicts !== []) {
+        error_log('[advancedgallery] per-set template resync left customized copies untouched: ' . json_encode($conflicts));
+    }
+
+    return $conflicts;
+}
+
+/** Known historical gallery seed checksums (sha256), raw and trimmed variants. */
+function af_ag_known_template_checksums(): array
+{
+    return [
+        'advancedgallery_page' => [
+            'b8f6db071fba7b5daad23539660350167f6db42e9a441b92c03d6ec957d1a15f',
+            '984d9323c746ade44ac1f16b01e72e60baa3cb536ba21fe1cb76dc6d2f668a7b',
+            'ef55faf063391302069700a3b541e5ddb6889db9235f610a03d0332ab55b240e',
+            '884d49b00a76ba7c6a7dd9a39e5a228c430f8bc238c205591b5668b4db49abb6',
+        ],
+        'advancedgallery_index' => [
+            '22d88bc91233f6de03097d7232af0fe5546047280125d56f770bae4be7087dd0',
+            'ae9663e2c005f97cf34f11f4635206026b23abecff5261a1d7182ff54da97297',
+            '71082c56d2caa557eb56d5195ceb2b3252c4751a71c2316b73b9e392a0c32fc0',
+            '4a335750016f941a4d4e855d06b41bd543fa01d8264662b94a3fcaf4dda7a3aa',
+            'cf91af2af609bd35f06ff8c6117623c30ea56d2ff6ad6e803d658188cfb9ff75',
+            'ad031bd50c78e2ebe614910609a31ef82c28797dc707f56df6d5705b538f1c4e',
+            '71e5be8a59b4c66b8f48fa7c527f42bcd1a44e6a5fc0c37a3c5f93b95cecc1a5',
+            '04e8644ee95dec8f1b6e2cbe12d70cebd286ff77b7028bad0f4d9ea0ac3f8834',
+            '11080e1b7baa2881145451ea0f64baebfcf6fd63f33614841537ea5f428d3bbc',
+            '794001bc5b396a6462c91fbcfb996ab43e683739d9ce0320337f08653a4e0208',
+        ],
+        'advancedgallery_tile' => [
+            'ca2d5b31d3dd52e6a398aecdd774a8896aea48a805ef15130e4e2d5fe515fd8b',
+            'd7279c402a11cf6f6e91ac34f39288e1e8b03c3a2bc422893bcb24c3bdd1d2d7',
+            'a21396dfe8208fdc28c0a1fab60481a34152ec3a068ca2df53cd9b6591234c28',
+            'b95afe750bda1886cadcada8c86ce7249aa334b55f60b1bf95a71fe6bb972f26',
+            'adae89e42632e367330074261cf79800e0b38f86e7544144844385417203d5c3',
+            '286fc9f6fe8819b2787bf0ac2aa56c588f82444094cfca3a9cd40da5638f5b46',
+        ],
+        'advancedgallery_view' => [
+            'c5d05babff6faafc1203d8e6ea592c11122b2b982bf4148b7aabb2688330b675',
+            '72e419f88fc99f9633eb05cf89e5b9d2dfde4df88c141226447dc70f147d3175',
+            '805c7d6eda3e4f7fcbfbd8de9a09df58e55efd20d4c2e449a5470e7adf0f20e3',
+            'b49054569623e6f3ee583feaa76f4739d736e0d345a50f7f45b6b67ce057d885',
+            '8aeeb68c404ef7258dba67a7291310b2edbea850f724107670cce6d619ae4485',
+            '79a9008a22bc8ba5534e8e3b7ae27b1b121dea08e163e949094e479579bdb446',
+            '69a577b726d6ddfb0a9d5e714019ee149fa038f01c1d4f82f4fa8df4b997d4c2',
+            'd9b1546e4eebbd51322b6641b3e78f574e2c6e045049bf9305b8e951bb9406f9',
+            'e91745df22e9c41ffd580f438042cecfae397fbfe0d0f5cb2b9546ac409fa935',
+            '2ff427577da1263735dc3feff73db0b14f4474fffd6c6527da6f726899444fd8',
+        ],
+        'advancedgallery_remote_add' => [
+            'e353438d80817a4f070e5ee347dd5b4bf4e36984bd27a9e64146250ef9111e8f',
+            'af6de79c69214cfdd867c38430a880b04888b9a02557e71ed32e70e383ac86d8',
+            '44ae2e72126b49255bcd499b7f7ddd9ca47f589cd4d736344026ce93f2b08449',
+            '8d5f46203106df099b4d0b6ced95b69a06cc2951999aa332216ee803b1633d35',
+        ],
+        'advancedgallery_picker_modal' => [
+            '21f77909e1fbd592091d4eb73b419bdd4cfdbd9d90a2ebccdc78eeb7edc00e78',
+            '2d90e8c63fdb115e0f137464053f4a99e5089e2323a8789a3c86d15415102c3c',
+            '035c5c2354577b6ad1fcd1a0225fba6569cc2a8b0c1ac25cadae3fe6d6ad4a8a',
+            '4a40c96195fa0443246ad52d7475cfcdb5232fc045991620abe9d8e39f940f96',
+            'fc9ff27004f47f531ffe73f2a98c66ce4686343e890b6cbf838df735df05fc4f',
+            '0395ac2cd98624b40880f36dff0df005f6be64cfc0a065f2b35538a4b37db357',
+            'c26cf5d49ea0d16ac4d72505e6b9016c50b1cf6851334491372fe59acf616bcb',
+            '6e8316192d1f75abda7063c44d57e5108d4599b1dba3da2b3a405fb23f92fa11',
+            'd5e62ba7c52a802ef1db5f9eb1151311dc1130d5034090a95d7fac303ed9f4ad',
+            '27568b378837e3e1990905f7f4f21a8b0de557c3041dfe3946d42fb7d5a153be',
+            '569442b9a41abdb1813f2cf21e630bfcaf1c362d4fb2b10d15874024ca34ac23',
+            '305eb9941011871ff294df47261cb1c5b3e3ca717c0d9140d911af1df30375bf',
+        ],
+        'advancedgallery_upload' => [
+            '50466f2a2ef01079084aedff59c803fa1137b029747ef67af8c1a1cc7f3da693',
+            '19bebc8990d32384e8c0943b6b95372eed7ba14af5b7d9d3079333ed7ef4cc37',
+            'deb3df85433bde3230aff2462e36038bc58a24e084853f7cda34fc82cdc4f4a6',
+            '8b9f9d67c424418dbba336bb9f819074710fe2530677808f0196fb340e4138e3',
+            '8ab4f17b16c3d8a9da176bd5afbab2e1173286357ecdb9fb165018e8ef7a9374',
+            '9f7cb3d8b4c47edc37da303e821a2d5f211b538d5b11952ca6dd03853ffab2c6',
+            '6af18c61f45871289b693aa68418922235db47430b2c144d752aa62181d7deff',
+            'af32e2cd8ca7f84fb61b9c2e0093d7e235b4758d729d24e867cc1dd0e8d8f5d5',
+            '0e31964f588114be71862045a65618b50bb5945685da8febfa1378c8ca6e00d9',
+        ],
+        'advancedgallery_albums' => [
+            'f104b8a00d937d681e034954a5e200ab2f0a4fc4501da552269e25cb4efedef9',
+            '746b7b30696cf6ecae805a75fc501e039de74783f22ee72a20d172409122a7c9',
+        ],
+        'advancedgallery_album_tile' => [
+            '1c0c22d05ff454e8c3ddcc57cfdc12a853c61c855b5de8c58b79bceebbe469e1',
+            '7a744b38c1a4807011fda4269b6ac7c0a8e769608d52fb9dfd250be5d24bd6b3',
+            'a90230c001f6cc1e60968ae001349924ec64d8fc168968839444cf6b05c7a5de',
+            '043a5f3daea2de290ee0c95b594fde7f374009c0c36c7299f6f8ca77f648a518',
+            '8fcc650fbb73d9979dd9b6ee62820c1a80e5784661d8d47e195bf11f6bd5a902',
+            '6c67b1358a4476f068ae9b5d61dace679e8df1579a0196420b9f60f415b6fc7b',
+        ],
+        'advancedgallery_album_view' => [
+            '4980df170a395b58026039f0439c9f2851064f665763372ec6076ace6a5ff38c',
+            'd37d9302fc6b0612f9543087bb3e79e3a22993c1c7ce0005dafce2c78f32f401',
+            '8383cd3eb68cb022e89146cbfd08105bf98f102d1864d137b1928b47456d5c21',
+            'e5e49f7825a427b102ab0acb1ecd5bd6c00da0be886e80f01f008c9d999fc55e',
+        ],
+        'advancedgallery_album_form' => [
+            'ff33d5f10cfbbd863a50a99bda6eacd15ca04c0d766f6b8f5a2d6fb12c45760d',
+            '027b0d02710f07241e69a5b5872cbc3d6e026d95916deba39e5cb6bd2f4145db',
+        ],
+    ];
 }
 
 /* -------------------- RENDER / ROUTES -------------------- */
