@@ -83,8 +83,8 @@ function af_advancedrules_install()
 
     // === templates (sid = -2) — точные копии из эталона ===
     $templates = [
-        'rules_index' => '<html><head><title>{$lang->rules_title}</title>{$headerinclude}</head><body>{$header}<div class="pun atf-page-shell rules"><h1>{$lang->rules_title}</h1><div class="rules-categories">{$rules_categories}</div></div><script type="text/javascript">document.addEventListener("DOMContentLoaded",function(){var headers=document.querySelectorAll(".rules-cat-header");for(var i=0;i<headers.length;i++){headers[i].addEventListener("click",function(){var id=this.getAttribute("data-id");var el=document.getElementById("rules-paragraphs-"+id);var cat=document.getElementById("rules-cat-"+id);if(el){var open=el.style.display==="none";el.style.display=open?"":"none";if(cat){if(open){cat.classList.add("open");}else{cat.classList.remove("open");}}}});}});</script>{$footer}</body></html>',
-        'rules_category' => '<div class="rules-category" id="rules-cat-{$category[\'id\']}"><div class="rules-cat-header" data-id="{$category[\'id\']}"><div class="rules-cat-icon">✼</div><div class="rules-cat-title">{$category[\'name\']}</div><div class="rules-cat-arrow">&#9660;</div></div><p class="rules-cat-desc rules-muted">{$category[\'description\']}</p><div class="rules-paragraphs" id="rules-paragraphs-{$category[\'id\']}" style="display:none;">{$rules_paragraphs}</div></div>',
+        'rules_index' => '<html><head><title>{$lang->rules_title}</title>{$headerinclude}</head><body>{$header}<div class="pun atf-page-shell atf-page atf-rules rules"><h1 class="atf-rules__title">{$lang->rules_title}</h1><div class="rules-categories">{$rules_categories}</div></div><script type="text/javascript">document.addEventListener("DOMContentLoaded",function(){function toggle(header){var id=header.getAttribute("data-id");var el=document.getElementById("rules-paragraphs-"+id);var cat=document.getElementById("rules-cat-"+id);if(!el){return;}var open=el.style.display==="none";el.style.display=open?"":"none";header.setAttribute("aria-expanded",open?"true":"false");if(cat){if(open){cat.classList.add("open");}else{cat.classList.remove("open");}}}var headers=document.querySelectorAll(".rules-cat-header");for(var i=0;i<headers.length;i++){headers[i].addEventListener("click",function(){toggle(this);});headers[i].addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "||e.key==="Spacebar"){e.preventDefault();toggle(this);}});}});</script>{$footer}</body></html>',
+        'rules_category' => '<div class="rules-category" id="rules-cat-{$category[\'id\']}"><div class="rules-cat-header" data-id="{$category[\'id\']}" role="button" tabindex="0" aria-expanded="false" aria-controls="rules-paragraphs-{$category[\'id\']}"><div class="rules-cat-icon" aria-hidden="true">✼</div><div class="rules-cat-title">{$category[\'name\']}</div><div class="rules-cat-arrow" aria-hidden="true">&#9660;</div></div><p class="rules-cat-desc rules-muted">{$category[\'description\']}</p><div class="rules-paragraphs" id="rules-paragraphs-{$category[\'id\']}" style="display:none;">{$rules_paragraphs}</div></div>',
         'rules_paragraph' => '<div class="rules-paragraph"><h3>{$paragraph[\'display_title\']}</h3><div class="rules-body">{$paragraph[\'body\']}</div></div>',
     ];
 
@@ -239,8 +239,33 @@ function af_advancedrules_misc_route()
     if (function_exists('af_adaptivethemeframework_wrap_page_content')) {
         $page = af_adaptivethemeframework_wrap_page_content($page, 'rules');
     }
+    $page = af_advancedrules_normalize_root_classes($page);
     output_page($page);
     exit;
+}
+
+/**
+ * В памяти добавляет atf-page/atf-rules к первому корню с atf-page-shell.
+ * Старые/кастомные установленные rules_index получают классы поверхности
+ * без перезаписи БД; wrap_page_content пропускает их, т.к. shell уже есть.
+ */
+function af_advancedrules_normalize_root_classes(string $page): string
+{
+    if (!preg_match('~\bclass="([^"]*\batf-page-shell\b[^"]*)"~i', $page, $m, PREG_OFFSET_CAPTURE)) {
+        return $page;
+    }
+    $classes = preg_split('~\s+~', trim($m[1][0]), -1, PREG_SPLIT_NO_EMPTY);
+    $changed = false;
+    foreach (['atf-page', 'atf-rules'] as $required) {
+        if (!in_array($required, $classes, true)) {
+            $classes[] = $required;
+            $changed = true;
+        }
+    }
+    if (!$changed) {
+        return $page;
+    }
+    return substr_replace($page, 'class="' . implode(' ', $classes) . '"', $m[0][1], strlen($m[0][0]));
 }
 
 

@@ -2,7 +2,7 @@
 return [
     'id'          => 'advancedrules',
     'name'        => 'Advanced Rules',
-    'version'     => '1.0.0',
+    'version'     => '1.1.0',
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Страница правил форума с категориями. Управление: Админка → Расширенный функционал → Правила.',
