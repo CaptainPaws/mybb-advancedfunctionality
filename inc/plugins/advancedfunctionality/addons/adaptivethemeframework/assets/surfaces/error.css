@@ -1,0 +1,88 @@
+/* ATF error surface. Ownership and routes: manifest.php (global; error()/redirect()
+   can run from any script). Friendly full-page card + inline alert component. */
+
+body.atf-active .atf-error-page,
+body.atf-active .atf-redirect-page {
+  display: grid;
+  justify-items: center;
+  padding-block: var(--atf-space-6);
+}
+body.atf-active .atf-error-card,
+body.atf-active .atf-redirect-card {
+  width: min(100%, 40rem);
+  box-sizing: border-box;
+  text-align: center;
+}
+body.atf-active .atf-error-card__icon,
+body.atf-active .atf-redirect-card__icon {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: 0 auto var(--atf-space-4);
+  color: var(--atf-frame-edge);
+  font-size: 1.75rem;
+  line-height: 1;
+  background: color-mix(in srgb, var(--atf-frame-edge) 14%, var(--atf-color-page-subtle));
+  border: 1px solid var(--atf-color-border-strong);
+  border-radius: var(--atf-radius-pill);
+}
+body.atf-active .atf-error-card__title,
+body.atf-active .atf-redirect-card__title { margin: 0 0 var(--atf-space-3); font-size: var(--atf-font-size-lg); overflow-wrap: anywhere; }
+body.atf-active .atf-error-card__message,
+body.atf-active .atf-redirect-card__message { text-align: start; overflow-wrap: anywhere; }
+body.atf-active .atf-error-card__message:empty,
+body.atf-active .atf-redirect-card__message:empty { display: none; }
+body.atf-active .atf-error-card__actions,
+body.atf-active .atf-redirect-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--atf-space-2);
+  margin-block-start: var(--atf-space-5);
+}
+
+/* Guest no-permission component: reasons list + native login form. */
+body.atf-active .atf-error-nopermission ol { margin: var(--atf-space-3) 0; padding-inline-start: var(--atf-space-5); }
+body.atf-active .atf-error-nopermission li { margin-block: var(--atf-space-2); }
+body.atf-active .atf-error-login { display: grid; gap: var(--atf-space-3); margin-block-start: var(--atf-space-4); text-align: start; }
+body.atf-active .atf-error-login .atf-form-row { display: grid; gap: var(--atf-space-2); }
+body.atf-active .atf-error-login .atf-form-row__label { font-weight: var(--atf-font-weight-medium); }
+body.atf-active .atf-error-login :is(input[type="text"], input[type="password"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--atf-control-height);
+  padding: var(--atf-space-2) var(--atf-space-3);
+  color: var(--atf-color-text);
+  font: inherit;
+  background: var(--atf-color-page-subtle);
+  border: 1px solid var(--atf-color-border);
+  border-radius: var(--atf-radius-md);
+}
+body.atf-active .atf-error-login :is(input[type="text"], input[type="password"]):focus-visible { outline: 0; border-color: var(--atf-color-accent); box-shadow: var(--atf-focus-ring); }
+body.atf-active .atf-error-login__remember { display: inline-flex; align-items: center; gap: var(--atf-space-2); }
+body.atf-active .atf-error-login__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--atf-space-2); }
+
+/* Inline alert component (no shell): used inside forms on many pages. */
+body.atf-active div.error {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: var(--atf-space-4);
+  color: var(--atf-color-text);
+  background: color-mix(in srgb, #b33a3a 16%, var(--atf-color-surface));
+  border: 1px solid color-mix(in srgb, #b33a3a 55%, var(--atf-color-border));
+  border-radius: var(--atf-radius-md);
+  overflow-wrap: anywhere;
+}
+body.atf-active div.error p { margin: 0 0 var(--atf-space-2); }
+body.atf-active div.error ul { margin: 0; padding-inline-start: var(--atf-space-5); }
+
+@media (max-width: 48rem) {
+  body.atf-active .atf-error-page,
+  body.atf-active .atf-redirect-page { padding-block: var(--atf-space-4); }
+}
+@media (max-width: 30rem) {
+  body.atf-active .atf-error-card__actions .atf-button,
+  body.atf-active .atf-redirect-card__actions .atf-button { width: 100%; }
+  body.atf-active .atf-error-login__actions { align-items: stretch; flex-direction: column; }
+}

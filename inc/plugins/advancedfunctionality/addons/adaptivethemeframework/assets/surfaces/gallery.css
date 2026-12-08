@@ -2,7 +2,7 @@
 
 body.atf-active .af-advancedgallery {
   box-sizing: border-box;
-  min-
+  min-width: 0;
   color: var(--atf-color-text);
   font-family: var(--atf-font-family);
   font-size: var(--atf-font-size-md);

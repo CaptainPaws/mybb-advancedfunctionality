@@ -273,6 +273,48 @@ function af_adaptivethemeframework_template_seeds(): array
         'moderation_getip' => __DIR__ . '/templates/moderation_getip.html',
         'moderation_threadnotes' => __DIR__ . '/templates/moderation_threadnotes.html',
         'multipage' => __DIR__ . '/templates/multipage.html',
+        // search.php form/results presentation. getnew/getdaily redirect into
+        // the same results templates. Core keeps queries, sorting, flood checks
+        // and the inline-moderation POST contract; selectall rows and the
+        // forums/prefix selects remain core-owned fragments styled by CSS.
+        'search' => __DIR__ . '/templates/search.html',
+        'search_results_threads' => __DIR__ . '/templates/search_results_threads.html',
+        'search_results_threads_thread' => __DIR__ . '/templates/search_results_threads_thread.html',
+        'search_results_posts' => __DIR__ . '/templates/search_results_posts.html',
+        'search_results_posts_post' => __DIR__ . '/templates/search_results_posts_post.html',
+        'search_orderarrow' => __DIR__ . '/templates/search_orderarrow.html',
+        'search_moderator_options' => __DIR__ . '/templates/search_moderator_options.html',
+        'search_results_inlinemodcol' => __DIR__ . '/templates/search_results_inlinemodcol.html',
+        'search_results_inlinemodcol_empty' => __DIR__ . '/templates/search_results_inlinemodcol_empty.html',
+        'search_results_threads_inlinecheck' => __DIR__ . '/templates/search_results_threads_inlinecheck.html',
+        'search_results_threads_nocheck' => __DIR__ . '/templates/search_results_threads_nocheck.html',
+        'search_results_posts_inlinecheck' => __DIR__ . '/templates/search_results_posts_inlinecheck.html',
+        'search_results_posts_nocheck' => __DIR__ . '/templates/search_results_posts_nocheck.html',
+        'search_results_threads_inlinemoderation' => __DIR__ . '/templates/search_results_threads_inlinemoderation.html',
+        'search_results_threads_inlinemoderation_custom' => __DIR__ . '/templates/search_results_threads_inlinemoderation_custom.html',
+        'search_results_threads_inlinemoderation_custom_tool' => __DIR__ . '/templates/search_results_threads_inlinemoderation_custom_tool.html',
+        'search_results_posts_inlinemoderation' => __DIR__ . '/templates/search_results_posts_inlinemoderation.html',
+        'search_results_posts_inlinemoderation_custom' => __DIR__ . '/templates/search_results_posts_inlinemoderation_custom.html',
+        'search_results_posts_inlinemoderation_custom_tool' => __DIR__ . '/templates/search_results_posts_inlinemoderation_custom_tool.html',
+        // misc.php help documents. Sections keep the native general.js collapse
+        // contract (.expcolimage .expander#sid_X_img toggles #sid_X_e).
+        'misc_help' => __DIR__ . '/templates/misc_help.html',
+        'misc_help_section' => __DIR__ . '/templates/misc_help_section.html',
+        'misc_help_section_bit' => __DIR__ . '/templates/misc_help_section_bit.html',
+        'misc_help_helpdoc' => __DIR__ . '/templates/misc_help_helpdoc.html',
+        'misc_help_search' => __DIR__ . '/templates/misc_help_search.html',
+        'misc_helpresults' => __DIR__ . '/templates/misc_helpresults.html',
+        'misc_helpresults_bit' => __DIR__ . '/templates/misc_helpresults_bit.html',
+        'misc_helpresults_noresults' => __DIR__ . '/templates/misc_helpresults_noresults.html',
+        // Error/redirect presentation. error() and redirect() run from any
+        // script; error_inline stays a shell-less alert component. The guest
+        // login form uses the native member.php do_login contract
+        // (username/password/remember=yes, url, my_post_key).
+        'error' => __DIR__ . '/templates/error.html',
+        'error_nopermission' => __DIR__ . '/templates/error_nopermission.html',
+        'error_nopermission_loggedin' => __DIR__ . '/templates/error_nopermission_loggedin.html',
+        'error_inline' => __DIR__ . '/templates/error_inline.html',
+        'redirect' => __DIR__ . '/templates/redirect.html',
         'postbit_classic' => __DIR__ . '/templates/postbit_classic.html',
         'private' => __DIR__ . '/templates/private.html',
         'private_messagebit' => __DIR__ . '/templates/private_messagebit.html',

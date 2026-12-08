@@ -1,0 +1,63 @@
+/* ATF rules surface. Ownership and routes: manifest.php (misc.php?action=advancedrules).
+   Markup owner: advancedrules addon (rules_* master seeds); ATF styles only. */
+
+body.atf-active .atf-rules__header { margin-block-end: var(--atf-component-gap); }
+body.atf-active .atf-rules__title { margin: 0; font-size: var(--atf-font-size-lg); }
+
+body.atf-active .rules-categories { display: grid; gap: var(--atf-component-gap); min-width: 0; }
+body.atf-active .rules-category {
+  min-width: 0;
+  background: var(--atf-color-surface);
+  border: 1px solid var(--atf-color-border);
+  border-radius: var(--atf-radius-lg);
+  overflow: hidden;
+}
+body.atf-active .rules-cat-header {
+  display: flex;
+  align-items: center;
+  gap: var(--atf-space-3);
+  width: 100%;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: var(--atf-space-4) var(--atf-space-5);
+  color: var(--atf-color-text);
+  text-align: start;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--atf-frame-edge) 14%, var(--atf-color-page-subtle)), var(--atf-color-page-subtle) 60%);
+  border: 0;
+  border-block-end: 1px solid transparent;
+  cursor: pointer;
+}
+body.atf-active .rules-cat-header:hover { background: linear-gradient(125deg, color-mix(in srgb, var(--atf-frame-edge) 22%, var(--atf-color-page-subtle)), var(--atf-color-page-subtle) 65%); }
+body.atf-active .rules-cat-header:focus-visible { outline: 0; box-shadow: var(--atf-focus-ring); }
+body.atf-active .rules-category.open .rules-cat-header { border-block-end-color: var(--atf-color-border); }
+body.atf-active .rules-cat-icon { flex: 0 0 auto; color: var(--atf-frame-edge); font-size: var(--atf-font-size-lg); line-height: 1; }
+body.atf-active .rules-cat-title { flex: 1 1 auto; min-width: 0; font-weight: var(--atf-font-weight-bold); overflow-wrap: anywhere; }
+body.atf-active .rules-cat-arrow {
+  flex: 0 0 auto;
+  color: var(--atf-color-text-muted);
+  font-size: var(--atf-font-size-sm);
+  transition: transform .2s ease;
+}
+body.atf-active .rules-category.open .rules-cat-arrow { transform: rotate(180deg); }
+body.atf-active .rules-cat-desc { margin: 0; padding: var(--atf-space-3) var(--atf-space-5) 0; }
+body.atf-active .rules-muted { color: var(--atf-color-text-muted); font-size: var(--atf-font-size-sm); }
+body.atf-active .rules-paragraphs { display: grid; gap: var(--atf-space-3); padding: var(--atf-space-4) var(--atf-space-5); }
+body.atf-active .rules-paragraph {
+  min-width: 0;
+  padding: var(--atf-space-4);
+  background: var(--atf-color-surface-raised);
+  border: 1px solid var(--atf-color-border);
+  border-radius: var(--atf-radius-md);
+}
+body.atf-active .rules-paragraph h3 { margin: 0 0 var(--atf-space-2); font-size: var(--atf-font-size-md); overflow-wrap: anywhere; }
+body.atf-active .rules-body { min-width: 0; overflow-wrap: anywhere; }
+body.atf-active .rules-body img { max-width: 100%; height: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  body.atf-active .rules-cat-arrow { transition: none; }
+}
+@media (max-width: 48rem) {
+  body.atf-active .rules-cat-header { padding-inline: var(--atf-space-4); }
+  body.atf-active .rules-cat-desc { padding-inline: var(--atf-space-4); }
+  body.atf-active .rules-paragraphs { padding: var(--atf-space-3) var(--atf-space-4); }
+}

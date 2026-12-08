@@ -1,0 +1,24 @@
+<div class="atf-error-nopermission">
+{$lang->error_nopermission_guest_1}
+<ol>
+<li>{$lang->error_nopermission_guest_2} <a href="member.php?action=login">{$lang->login}</a> | <a href="member.php?action=register">{$lang->need_reg}</a></li>
+<li>{$lang->error_nopermission_guest_3}</li>
+<li>{$lang->error_nopermission_guest_4}</li>
+<li>{$lang->error_nopermission_guest_5}</li>
+</ol>
+<form action="member.php" method="post" class="atf-error-login">
+<input type="hidden" name="action" value="do_login" />
+<input type="hidden" name="url" value="{$redirect_url}" />
+<input type="hidden" name="my_post_key" value="{$mybb->post_code}" />
+<div class="atf-form-row">
+<label class="atf-form-row__label" for="atf_error_login_username">{$lang_username}</label>
+<input type="text" class="textbox" id="atf_error_login_username" name="username" size="25" />
+</div>
+<div class="atf-form-row">
+<label class="atf-form-row__label" for="atf_error_login_password">{$lang->password}</label>
+<input type="password" class="textbox" id="atf_error_login_password" name="password" size="25" />
+</div>
+<label class="atf-error-login__remember" title="{$lang->remember_me_desc}"><input type="checkbox" class="checkbox" name="remember" checked="checked" value="yes" /> <span>{$lang->remember_me}</span></label>
+<div class="atf-error-login__actions"><input type="submit" class="button atf-button" name="submit" value="{$lang->login}" /></div>
+</form>
+</div>
