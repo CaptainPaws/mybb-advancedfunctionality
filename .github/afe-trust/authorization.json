@@ -1,0 +1,16 @@
+{
+  "kind": "afe-root-authorization",
+  "schema": 2,
+  "channel": "production",
+  "revision": 1,
+  "issued_at": "2026-12-08T00:00:00Z",
+  "expires_at": "2031-12-08T00:00:00Z",
+  "delegate_key_id": "ed25519-4b6e107795c39326e23ad6c91010e1383e846ad34fa11b73abbb1f9460acb850",
+  "delegate_public_key_base64": "rXhQEwISPhwFBmeIx6p0I4OdmvwKovXwfTQE2S95G8w=",
+  "release_key_ids": ["ed25519-86490b3c081b4b8463d9d26e239b9b67099dff0ee2baa69aaebc3a0912c4e704"],
+  "minimum_engine_version": "0.1.0",
+  "install_window": 2592000,
+  "installed_window": 15552000,
+  "manifest_version": 1,
+  "protocol_versions": [1]
+}

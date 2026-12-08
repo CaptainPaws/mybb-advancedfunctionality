@@ -53,8 +53,14 @@ final class AF_AGE_TrustRefreshAdmin
             $install = min($policy['expires'], $policy['start'] + AF_AGE_ProductionTrust::INSTALL_WINDOW);
             $run = min($policy['expires'], $policy['start'] + AF_AGE_ProductionTrust::INSTALLED_WINDOW);
             $date = static fn ($value): string => is_int($value) ? gmdate('Y-m-d H:i', $value).' UTC' : '—';
+            $autonomous = isset($policy['authority_revision']);
             AF_AGE_AdminUI::values($labels, [
-                'trust_revision' => (string)$policy['revision'],
+                'trust_root' => AF_AGE_AdminUI::t($labels, $ready ? 'trust_root_pinned' : 'NOT_VERIFIED'),
+                'trust_delegate' => AF_AGE_AdminUI::t($labels, !$autonomous ? 'NOT_VERIFIED'
+                    : ($policy['authority_expires'] < $now ? 'RELEASE_POLICY_STALE' : 'PASS')),
+                'trust_registry_current' => AF_AGE_AdminUI::t($labels, !$autonomous ? 'NOT_VERIFIED'
+                    : ($now > $install ? 'RELEASE_POLICY_STALE' : 'PASS')),
+                'trust_checked' => $date($policy['start']),
                 'guard_source' => AF_AGE_AdminUI::t($labels, 'trust_source_'.$policy['source']),
                 'trust_last_success' => $date($attempt['success'] ?? null),
                 'trust_next' => $date($attempt['next'] ?? null),
@@ -62,6 +68,16 @@ final class AF_AGE_TrustRefreshAdmin
                 'trust_run_until' => $date($run),
                 'trust_last_result' => AF_AGE_AdminUI::t($labels, $attempt['code'] ?? 'NOT_VERIFIED'),
             ]);
+            if ($autonomous) {
+                echo '<details><summary>'.AF_AGE_AdminUI::t($labels, 'workflow_advanced').'</summary>';
+                AF_AGE_AdminUI::values($labels, [
+                    'trust_revision' => (string)$policy['revision'],
+                    'trust_authority_revision' => (string)$policy['authority_revision'],
+                    'trust_registry_revision' => (string)$policy['registry_revision'],
+                    'trust_registry_changed' => $date($policy['registry_changed']),
+                ]);
+                echo '</details>';
+            }
             if ($now >= min($install, $run) - 14 * 86400) {
                 echo '<p>'.AF_AGE_AdminUI::t($labels, $now > $run ? 'trust_run_expired'
                     : ($now > $install ? 'trust_install_expired' : 'trust_expiring')).'</p>';

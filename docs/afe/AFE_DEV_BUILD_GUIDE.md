@@ -19,7 +19,7 @@ openssl pkey -in afe-dev-private.pem -pubout -out afe-dev-public.pem
 Получите ID и Base64 открытого ключа из публичного PEM проверенной копией скрипта из рассмотренной ревизии `main`. Копируйте скрипт из репозитория отдельно от артефакта.
 
 ```sh
-python3 /path/to/afe-dev-artifact.py public-info afe-dev-public.pem
+python3 /path/to/afe-release-artifact.py public-info afe-dev-public.pem
 ```
 
 ## 2. Закрепите независимый dev-keyring
@@ -69,7 +69,7 @@ python3 /path/to/afe-dev-artifact.py public-info afe-dev-public.pem
 Скачайте ZIP в закрытый каталог вне сайта. Для внешнего ZIP ожидается не более 17 МиБ и ровно три файла верхнего уровня без ссылок и вложенных путей. Извлеките в новый закрытый каталог только `manifest.json`, `manifest.sig` и `payload.tar.gz`. Подпись и payload сохраняйте без преобразований. Для проверки используйте независимо полученные скрипт и политику.
 
 ```sh
-python3 /path/to/afe-dev-artifact.py verify /path/to/bundle /path/to/afe-dev-keyring.json
+python3 /path/to/afe-release-artifact.py verify /path/to/bundle /path/to/afe-dev-keyring.json
 ```
 
 Скрипт сверяет подпись Ed25519, срок действия и отзыв ключа, SHA-256, размер архива и точный состав USTAR с хэшем бинарника. Успех выводится как `Verified <release-id>`. Сверьте release ID и payload SHA-256 с GitHub Actions Summary, а `source_commit` и `build` из manifest — с выбранным запуском. При ошибке или устаревшей политике остановитесь. Эта процедура не запускает бинарник. Размещение и запуск в контуре форума относятся к этапу после Engine Security Guard.

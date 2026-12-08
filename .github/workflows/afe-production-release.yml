@@ -88,7 +88,7 @@ jobs:
           AFE_ENGINE_VERSION: ${{ needs.build.outputs.engine_version }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 .github/scripts/afe-dev-artifact.py package --channel production \
+          python3 .github/scripts/afe-release-artifact.py package --channel production \
             "$RUNNER_TEMP/afe-binary" "$RUNNER_TEMP/afe-candidate"
           cat "$RUNNER_TEMP/afe-candidate/manifest.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -130,13 +130,13 @@ jobs:
           AFE_PRODUCTION_SIGNING_KEY_ID: ${{ vars.AFE_PRODUCTION_SIGNING_KEY_ID }}
         run: |
           bash .github/scripts/afe-production-source.sh
-          python3 .github/scripts/afe-dev-artifact.py prepare --channel production \
+          python3 .github/scripts/afe-release-artifact.py prepare --channel production \
             "$RUNNER_TEMP/afe-candidate" "$RUNNER_TEMP/afe-delivery"
       - name: Sign and verify exact manifest bytes
         env:
           AFE_PRODUCTION_SIGNING_PRIVATE_KEY: ${{ secrets.AFE_PRODUCTION_SIGNING_PRIVATE_KEY }}
           AFE_SIGNABLE_MANIFEST_SHA256: ${{ steps.prepare.outputs.manifest_sha256 }}
-        run: python3 .github/scripts/afe-dev-artifact.py sign --channel production "$RUNNER_TEMP/afe-delivery"
+        run: python3 .github/scripts/afe-release-artifact.py sign --channel production "$RUNNER_TEMP/afe-delivery"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         id: upload
         with:
@@ -167,7 +167,7 @@ jobs:
           AFE_BINARY_SHA256: ${{ needs.build.outputs.binary_sha256 }}
           AFE_ENGINE_VERSION: ${{ needs.build.outputs.engine_version }}
           AFE_SIGNABLE_MANIFEST_SHA256: ${{ needs.sign.outputs.manifest_sha256 }}
-        run: python3 .github/scripts/afe-dev-artifact.py verify-production "$RUNNER_TEMP/afe-delivery"
+        run: python3 .github/scripts/afe-release-artifact.py verify-production "$RUNNER_TEMP/afe-delivery"
       - name: Package AGE for the existing AF installation
         env:
           AFE_ENGINE_VERSION: ${{ needs.build.outputs.engine_version }}

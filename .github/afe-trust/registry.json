@@ -1,0 +1,11 @@
+{
+  "kind": "afe-revocation-registry",
+  "schema": 2,
+  "channel": "production",
+  "revision": 1,
+  "changed_at": "2026-12-08T00:00:00Z",
+  "authorization_sha256": "07a9e45c8d82e390bbb4125e305423fddee5964b8c19d681df28a2fa3077aac7",
+  "revoked_key_ids": [],
+  "revoked_delegate_ids": [],
+  "minimum_engine_version": "0.1.0"
+}

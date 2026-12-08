@@ -63,7 +63,7 @@ jobs:
           AFE_ENGINE_VERSION: ${{ needs.build.outputs.engine_version }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 .github/scripts/afe-dev-artifact.py package \
+          python3 .github/scripts/afe-release-artifact.py package \
             "$RUNNER_TEMP/afe-binary" "$RUNNER_TEMP/afe-candidate"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
@@ -108,14 +108,14 @@ jobs:
           AFE_DEV_SIGNING_KEY_ID: ${{ vars.AFE_DEV_SIGNING_KEY_ID }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 .github/scripts/afe-dev-artifact.py prepare \
+          python3 .github/scripts/afe-release-artifact.py prepare \
             "$RUNNER_TEMP/afe-candidate" "$RUNNER_TEMP/afe-delivery"
       - name: Sign exact manifest bytes and verify Ed25519
         env:
           AFE_DEV_SIGNING_PRIVATE_KEY: ${{ secrets.AFE_DEV_SIGNING_PRIVATE_KEY }}
           AFE_SIGNABLE_MANIFEST_SHA256: ${{ steps.prepare.outputs.manifest_sha256 }}
         run: |
-          python3 .github/scripts/afe-dev-artifact.py sign "$RUNNER_TEMP/afe-delivery"
+          python3 .github/scripts/afe-release-artifact.py sign "$RUNNER_TEMP/afe-delivery"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: delivery
         with:
@@ -128,4 +128,4 @@ jobs:
         env:
           AFE_ARTIFACT_URL: ${{ steps.delivery.outputs.artifact-url }}
         run: |
-          python3 .github/scripts/afe-dev-artifact.py summary "$RUNNER_TEMP/afe-delivery"
+          python3 .github/scripts/afe-release-artifact.py summary "$RUNNER_TEMP/afe-delivery"

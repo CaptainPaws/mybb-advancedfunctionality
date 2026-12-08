@@ -6,6 +6,7 @@ if (!defined('IN_MYBB')) {
 
 require_once __DIR__.'/production_trust.php';
 require_once __DIR__.'/release_manifest.php';
+require_once __DIR__.'/production_renewal.php';
 
 final class AF_AGE_ProductionPolicy
 {
@@ -39,7 +40,11 @@ final class AF_AGE_ProductionPolicy
     {
         self::check(self::ready(), 'TRUST_REFRESH_NOT_READY');
         self::check(AF_AGE_ReleaseTrust::sodiumAvailable(), 'RELEASE_SODIUM_REQUIRED');
-        $data = AF_AGE_ReleaseManifest::fields(AF_AGE_ReleaseManifest::json($envelope, self::INVALID),
+        $parsed = AF_AGE_ReleaseManifest::json($envelope, self::INVALID);
+        if (property_exists($parsed, 'renewal')) {
+            return AF_AGE_ProductionRenewal::verify($envelope, $now);
+        }
+        $data = AF_AGE_ReleaseManifest::fields($parsed,
             ['policy', 'root_signature', 'signature'], self::INVALID);
         $bytes = self::decode($data['policy'], 12000);
         $rootSignature = self::decode($data['root_signature'], 64);
@@ -90,6 +95,15 @@ final class AF_AGE_ProductionPolicy
 
     public static function after(array $next, array $prior): void
     {
+        if (isset($prior['authority_revision'])) {
+            foreach (['authority', 'registry'] as $level) {
+                self::check(isset($next[$level.'_revision']) && $next[$level.'_revision'] >= $prior[$level.'_revision']
+                    && ($next[$level.'_revision'] > $prior[$level.'_revision']
+                        || hash_equals($prior[$level.'_digest'], $next[$level.'_digest'])), 'RELEASE_POLICY_ROLLBACK');
+            }
+            self::check($next['registry_changed'] >= $prior['registry_changed']
+                && !array_diff_key($prior['revoked_delegates'], $next['revoked_delegates']), 'RELEASE_POLICY_ROLLBACK');
+        }
         self::check($next['revision'] >= $prior['revision'] && $next['start'] >= $prior['start']
             && AF_AGE_ReleaseManifest::compareVersions($next['minimum'], $prior['minimum']) >= 0
             && !array_diff_key($prior['revoked'], $next['revoked'])
@@ -103,12 +117,27 @@ final class AF_AGE_ProductionPolicy
             && is_int($row['checked'] ?? null) && AF_AGE_ReleaseManifest::engineVersion($row['minimum'] ?? null)
             && is_array($row['revoked'] ?? null) && AF_AGE_ReleaseManifest::matches($row['sha256'] ?? null, '[0-9a-f]{64}'));
         return ['revision' => $row['revision'], 'start' => $row['checked'], 'minimum' => $row['minimum'],
-            'revoked' => $row['revoked'], 'digest' => $row['sha256']];
+            'revoked' => $row['revoked'], 'digest' => $row['sha256']] + self::levels($row);
     }
 
     public static function row(array $policy): array
     {
         return ['version' => 1, 'revision' => $policy['revision'], 'checked' => $policy['start'],
-            'minimum' => $policy['minimum'], 'revoked' => $policy['revoked'], 'sha256' => $policy['digest']];
+            'minimum' => $policy['minimum'], 'revoked' => $policy['revoked'], 'sha256' => $policy['digest']] + self::levels($policy);
     }
+    private static function levels(array $record): array
+    {
+        $fields = ['authority_revision', 'authority_digest', 'registry_revision', 'registry_digest',
+            'registry_changed', 'revoked_delegates'];
+        $levels = array_intersect_key($record, array_flip($fields));
+        if ($levels !== []) {
+            self::check(count($levels) === count($fields) && is_int($levels['authority_revision'])
+                && is_int($levels['registry_revision']) && is_int($levels['registry_changed'])
+                && is_array($levels['revoked_delegates'])
+                && AF_AGE_ReleaseManifest::matches($levels['authority_digest'], '[0-9a-f]{64}')
+                && AF_AGE_ReleaseManifest::matches($levels['registry_digest'], '[0-9a-f]{64}'));
+        }
+        return $levels;
+    }
+
 }

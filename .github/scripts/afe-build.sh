@@ -19,5 +19,5 @@ docker run --rm --platform linux/amd64 \
   '
 install -m 0755 "$staging/target/x86_64-unknown-linux-gnu/release/af-engine" \
   "$RUNNER_TEMP/afe-binary/af-engine"
-python3 .github/scripts/afe-dev-artifact.py build-outputs \
+python3 .github/scripts/afe-release-artifact.py build-outputs \
   "$staging/cargo-metadata.json" "$RUNNER_TEMP/afe-binary/af-engine"

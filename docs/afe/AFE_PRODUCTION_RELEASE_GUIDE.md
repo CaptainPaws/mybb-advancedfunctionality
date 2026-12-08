@@ -1,5 +1,7 @@
 # AFE — выпуск production-релиза
 
+Выпуск Rust и автономное подтверждение актуальности имеют отдельные workflows. [Однократная настройка канала политики](AFE_AUTOMATIC_PRODUCTION_TRUST_RENEWAL.md).
+
 Автоматическое обновление установленного AGE использует отдельные ключи и workflow. Для новой сборочной подписи этот release pipeline по-прежнему проверяет политику из доверенного checkout. [Обновление production-доверия](AFE_AUTOMATIC_PRODUCTION_TRUST_RENEWAL.md)
 
 Workflow создаёт черновик GitHub Release из защищённого тега, который вручную выбирает CaptainPaws. Первая версия ядра в workspace — 0.1.0. Версии PHP-аддона, Protocol v1, Release Manifest v1 и ревизия production-политики имеют собственные контракты. Приёмка запуска на WarpRift ожидает AFE-2.07.3.
@@ -11,7 +13,7 @@ Workflow создаёт черновик GitHub Release из защищённо�
 ```powershell
 openssl genpkey -algorithm ED25519 -out afe-production-private.pem
 openssl pkey -in afe-production-private.pem -pubout -out afe-production-public.pem
-py -3 .github/scripts/afe-dev-artifact.py public-info C:\path\to\afe-production-public.pem
+py -3 .github/scripts/afe-release-artifact.py public-info C:\path\to\afe-production-public.pem
 ```
 
 Последнюю команду запускайте из доверенного checkout, подставив фактический путь публичного PEM. Храните зашифрованную резервную копию приватного PEM в офлайн-хранилище владельца и проверьте возможность восстановления. В GitHub добавляйте приватный PEM только как секрет Environment. Не сохраняйте его на сервере MyBB, в Git или в артефактах. При ротации сначала обновите закреплённую PHP-политику, затем назначьте новый ключ в GitHub. Подтвердите снимок отзывов и согласуйте интервалы политики перед публичным выпуском. [Production Trust Policy](AFE_PRODUCTION_TRUST_POLICY.md)
@@ -42,8 +44,8 @@ gh workflow run afe-production-release.yml --ref v0.1.0
 После одобрения скачайте три файла из подписанного артефакта этого запуска или из черновика. Файлы из internal unsigned артефактов предназначены только для сверки. В один локальный каталог положите ровно `manifest.json`, `manifest.sig` и `payload.tar.gz`, а доверенный production public PEM возьмите отдельно из архива владельца. Проверка в PowerShell использует Python 3 и OpenSSL из PATH:
 
 ```powershell
-py -3 .github/scripts/afe-dev-artifact.py public-info C:\path\to\afe-production-public.pem
-py -3 .github/scripts/afe-dev-artifact.py verify-production C:\path\to\bundle C:\path\to\afe-production-public.pem
+py -3 .github/scripts/afe-release-artifact.py public-info C:\path\to\afe-production-public.pem
+py -3 .github/scripts/afe-release-artifact.py verify-production C:\path\to\bundle C:\path\to\afe-production-public.pem
 Get-FileHash C:\path\to\bundle\payload.tar.gz -Algorithm SHA256
 ```
 
