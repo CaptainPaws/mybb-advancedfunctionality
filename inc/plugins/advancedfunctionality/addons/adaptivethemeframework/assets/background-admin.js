@@ -11,8 +11,9 @@ if (backgroundForm) {
   let localImage = '';
   let paletteKeys = [];
 
-  const field = key => backgroundForm.elements['atf_background_data[effects][' + key + ']'];
-  const value = key => field(key).value;
+  const prefix = backgroundForm.dataset.atfEffectPrefix || 'atf_background_data[effects]';
+  const field = key => backgroundForm.elements[prefix + '[' + key + ']'];
+  const value = key => field(key)?.value ?? defaults[key];
   const set = (key, value) => preview.style.setProperty(key, value);
 
   function render() {
@@ -57,7 +58,7 @@ if (backgroundForm) {
     localImage = source;
     render();
   });
-  preset.addEventListener('change', showPalette);
+  preset?.addEventListener('change', showPalette);
   backgroundForm.addEventListener('input', event => {
     if (event.target.hasAttribute('data-atf-effect')) render();
   });
@@ -68,13 +69,13 @@ if (backgroundForm) {
       field('x').value = x;
       field('y').value = y;
     } else if (event.target.hasAttribute('data-atf-reset-all')) {
-      Object.entries(defaults).forEach(([key, value]) => { field(key).value = value; });
+      Object.entries(defaults).forEach(([key, value]) => { const input = field(key); if (input) input.value = value; });
     } else if (event.target.hasAttribute('data-atf-reset-effect')) {
       const key = event.target.dataset.atfResetEffect;
       field(key).value = defaults[key];
     } else return;
     render();
   });
-  showPalette();
+  if (preset) showPalette();
   render();
 }

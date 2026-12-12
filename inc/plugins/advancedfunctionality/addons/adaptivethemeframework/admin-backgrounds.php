@@ -1,6 +1,6 @@
 <?php
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
-require_once __DIR__.'/background-upload.php';
+require_once __DIR__.'/admin-background-effects.php';
 
 class AF_ATF_Admin_Backgrounds
 {
@@ -239,60 +239,10 @@ class AF_ATF_Admin_Backgrounds
             .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_background_data[order]" value="'.$entry['order'].'"></label>'
             .'<label><input type="checkbox" name="atf_background_data[enabled]" value="1"'.($entry['enabled'] ? ' checked' : '').'> Доступен пользователям</label></div></fieldset>';
 
-        $groups = [
-            'Изображение'=>['x','y','scale'],
-            'Цветокоррекция'=>['brightness','contrast','saturation','blur'],
-            'Затемнение и фильтры'=>['shade','tint_alpha','vignette'],
-            'Текстура'=>['grain','grain_size'],
-        ];
-        $ranges = af_atf_background_ranges();
-        foreach ($groups as $label => $keys) {
-            echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.$label.'</legend>';
-            if ($label === 'Изображение') {
-                self::positionGrid($entry['effects']);
-            }
-            foreach ($keys as $key) {
-                [$caption,$min,$max,, $suffix] = $ranges[$key];
-                $value = $entry['effects'][$key];
-                echo af_atf_image_admin_range('atf_background_data[effects]['.$key.']', $caption, $min, $max, $value,
-                    $value.$suffix, ['data-atf-effect'=>$key, 'data-atf-unit'=>$suffix], self::reset($key));
-            }
-            if ($label === 'Изображение') {
-                foreach (af_atf_background_options() as $key => [$caption,$options]) {
-                    echo '<div class="atf-acp-bg-control"><label>'.$caption.' <select name="atf_background_data[effects]['.$key.']" data-atf-effect="'.$key.'">';
-                    foreach ($options as $value => $text) {
-                        echo '<option value="'.$value.'"'.($entry['effects'][$key] === $value ? ' selected' : '').'>'.$text.'</option>';
-                    }
-                    echo '</select></label>'.self::reset($key).'</div>';
-                }
-            } elseif ($label === 'Затемнение и фильтры') {
-                foreach (af_atf_background_colors() as $key => [$caption]) {
-                    echo '<div class="atf-acp-bg-control"><label>'.$caption.' <input type="color" name="atf_background_data[effects]['.$key.']"'
-                        .' data-atf-effect="'.$key.'" value="'.$e($entry['effects'][$key]).'"></label>'.self::reset($key).'</div>';
-                }
-            }
-            echo '</fieldset>';
-        }
+        af_atf_background_admin_controls('atf_background_data[effects]', $entry['effects']);
         echo '<div class="atf-acp-actions"><button class="af-acp-primary" type="submit">Сохранить фон</button>'
             .'<button type="button" data-atf-reset-all>Сбросить все эффекты</button>'
             .'<a href="'.$base.'">Отменить изменения</a></div></div></div></form>';
-    }
-
-    private static function reset(string $key): string
-    {
-        return '<button type="button" data-atf-reset-effect="'.$key.'">Сбросить</button>';
-    }
-
-    private static function positionGrid(array $effects): void
-    {
-        echo '<div class="atf-acp-bg-position" role="group" aria-label="Положение изображения">';
-        foreach ([0=>'Сверху', 50=>'Посередине', 100=>'Снизу'] as $y => $vertical) {
-            foreach ([0=>'слева', 50=>'по центру', 100=>'справа'] as $x => $horizontal) {
-                echo '<button type="button" data-atf-position="'.$x.','.$y.'" aria-label="'.$vertical.' '.$horizontal.'" aria-pressed="'
-                    .($effects['x'] === $x && $effects['y'] === $y ? 'true' : 'false').'"><span aria-hidden="true">•</span></button>';
-            }
-        }
-        echo '</div>';
     }
 
     private static function preview(string $tokens, bool $empty): void
