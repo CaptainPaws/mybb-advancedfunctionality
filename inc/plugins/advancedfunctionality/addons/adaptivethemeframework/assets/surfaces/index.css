@@ -5,7 +5,6 @@ body.atf-active.atf-index-page {
   --atf-color-surface: #101d2d;
   --atf-color-text: #dfe2ea;
   --atf-color-text-muted: #aab2c0;
-  --atf-color-accent: var(--atf-theme-accent);
   --atf-index-link: #39d5df;
   --atf-index-heading: Georgia, "Times New Roman", serif;
   --atf-index-panel: linear-gradient(180deg, #15253a, var(--atf-color-page-subtle) 44%, #080f1b);

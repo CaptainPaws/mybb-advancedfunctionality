@@ -1299,7 +1299,39 @@ function af_advancedmenu_render_theme_widget(array $item = []): string
             $content .= (string)$provider($item);
         }
     }
-    return $content;
+    return $content.af_advancedmenu_render_style_editor();
+}
+
+/** ATF supplies the allowed choices and the persistence contract. */
+function af_advancedmenu_render_style_editor(): string
+{
+    $model = function_exists('af_atf_style_editor_model') ? af_atf_style_editor_model() : [];
+    if (!$model) return '';
+
+    $e = static fn(string $value): string => htmlspecialchars_uni($value);
+    $en = $model['english'];
+    $html = '<form class="af-am-style-editor" data-atf-style-editor method="post" action="'.$e($model['action']).'">'
+        .'<input type="hidden" name="my_post_key" value="'.$e($model['post_key']).'">'
+        .'<h3>'.($en ? 'Style editor' : 'Редактор стиля').'</h3>'
+        .'<div class="af-am-style-preview" aria-hidden="true">'.$model['preview'].'</div>';
+    foreach (['accent' => 'accents', 'background' => 'backgrounds'] as $key => $group) {
+        if (!$model[$group]) continue;
+        $label = $key === 'accent' ? ($en ? 'Accent color' : 'Цветовой акцент')
+            : ($en ? 'Background image' : 'Фоновое изображение');
+        $selected = $model['state'][$key] ?: ($key === 'accent' ? $model['defaults']['accent'] : 'default');
+        $html .= '<fieldset><legend>'.$label.'</legend><div class="af-am-style-options">';
+        foreach ($model[$group] as $id => $choice) {
+            $swatch = $key === 'accent' ? '<span class="af-am-style-swatch" style="background:'.$e($choice['gradient']).'"></span>'
+                : '<span class="af-am-style-swatch">'.($choice['image'] === '' ? ''
+                    : '<img src="'.$e($choice['image']).'" loading="lazy" decoding="async" alt="">').'</span>';
+            $html .= '<label class="af-am-style-option"><input type="radio" name="'.$key.'" value="'.$e($id).'"'
+                .($id === $selected ? ' checked' : '').'>'.$swatch.'<span>'.$e($choice['label']).'</span></label>';
+        }
+        $html .= '</div></fieldset>';
+    }
+    return $html.'<button type="button" data-atf-style-reset>'
+        .($en ? 'Restore default style' : 'Восстановить оформление по умолчанию')
+        .'</button><p role="status" aria-live="polite"></p></form>';
 }
 
 /** Read section placement from the same persisted setting used by ACP.

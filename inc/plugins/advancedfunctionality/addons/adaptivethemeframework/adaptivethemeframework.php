@@ -16,6 +16,7 @@ if (!defined('AF_ADDONS')) {
 require_once __DIR__ . '/ownership.php';
 require_once __DIR__ . '/page-shell.php';
 require_once __DIR__ . '/frames.php';
+require_once __DIR__ . '/forum-style.php';
 require_once __DIR__ . '/index-surface.php';
 require_once __DIR__ . '/postbit-signature.php';
 require_once __DIR__ . '/avatar-editor.php';
@@ -24,7 +25,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.35.0');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.36.0');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -322,15 +323,16 @@ function af_adaptivethemeframework_presentation_preferences(): array
 {
     global $db, $mybb;
     $isIndex = defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php';
-    $defaults = ['forum_layout'=>$isIndex ? 'grid' : 'full', 'postbit_sidebar_hidden'=>false];
+    $defaults = ['forum_layout'=>$isIndex ? 'grid' : 'full', 'postbit_sidebar_hidden'=>false, 'forum_style'=>['accent'=>'', 'background'=>'']];
     $uid = (int)($mybb->user['uid'] ?? 0);
     if ($uid <= 0 || !af_adaptivethemeframework_preferences_available()) return $defaults;
     if (isset($GLOBALS['atf_presentation_preferences'][$uid])) return $GLOBALS['atf_presentation_preferences'][$uid];
     $query = $db->simple_select(AF_PRESENTATION_PREFERENCES_TABLE_NAME, 'preference_key, preference_value',
-        "uid='{$uid}' AND preference_key IN ('forum_layout','postbit_sidebar_hidden')");
+        "uid='{$uid}' AND preference_key IN ('forum_layout','postbit_sidebar_hidden','forum_style')");
     while ($row = $db->fetch_array($query)) {
         if ($row['preference_key'] === 'forum_layout' && in_array($row['preference_value'], ['full','grid'], true)) $defaults['forum_layout'] = $row['preference_value'];
         if ($row['preference_key'] === 'postbit_sidebar_hidden') $defaults['postbit_sidebar_hidden'] = $row['preference_value'] === '1';
+        if ($row['preference_key'] === 'forum_style') $defaults['forum_style'] = af_atf_style_decode($row['preference_value']);
     }
     return $GLOBALS['atf_presentation_preferences'][$uid] = $defaults;
 }
@@ -350,7 +352,19 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
 {
     $base = rtrim((string)($GLOBALS['mybb']->settings['bburl'] ?? ''), '/');
     $src = $base.'/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/presentation-preferences.js?v='.(string)filemtime(__DIR__.'/assets/presentation-preferences.js');
-    return '<script src="'.htmlspecialchars($src, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'" data-atf-preferences-uid="'.(int)($GLOBALS['mybb']->user['uid'] ?? 0).'" data-atf-preferences-layout="'.af_adaptivethemeframework_forum_layout().'" data-atf-preferences-sidebar="'.(af_adaptivethemeframework_presentation_preferences()['postbit_sidebar_hidden'] ? 'hidden' : 'visible').'"'.($early ? ' data-atf-preferences-bootstrap' : ' defer').'></script>';
+    $style = '';
+    if ($early) {
+        $policy = af_atf_style_policy();
+        $config = [
+            'state' => af_adaptivethemeframework_presentation_preferences()['forum_style'],
+            'defaults' => $policy['defaults'],
+            'accents' => array_keys($policy['accents']),
+            'backgrounds' => array_keys($policy['backgrounds']),
+            'english' => $policy['english'],
+        ];
+        $style = ' data-atf-forum-style-config="'.htmlspecialchars_uni(json_encode($config)).'"';
+    }
+    return '<script src="'.htmlspecialchars($src, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'" data-atf-preferences-uid="'.(int)($GLOBALS['mybb']->user['uid'] ?? 0).'" data-atf-preferences-layout="'.af_adaptivethemeframework_forum_layout().'" data-atf-preferences-sidebar="'.(af_adaptivethemeframework_presentation_preferences()['postbit_sidebar_hidden'] ? 'hidden' : 'visible').'"'.($early ? ' data-atf-preferences-bootstrap'.$style : ' defer').'></script>';
 }
 
 function af_adaptivethemeframework_render_theme_preferences(array $item = []): string
@@ -379,19 +393,28 @@ function af_adaptivethemeframework_presentation_save_request(string $key): array
     $uid = (int)($mybb->user['uid'] ?? 0);
     if ($uid <= 0) return [403, ['error'=>'Войдите в аккаунт.']];
     if (!verify_post_check($mybb->get_input('my_post_key'), true)) return [403, ['error'=>'Сессия устарела. Обновите страницу.']];
-    if (!in_array($key, ['postbit_sidebar_hidden','forum_layout'], true)) return [422, ['error'=>'Недопустимая настройка.']];
+    if (!in_array($key, ['postbit_sidebar_hidden','forum_layout','forum_style'], true)) return [422, ['error'=>'Недопустимая настройка.']];
     $value = $mybb->get_input($key);
-    if (!in_array($value, $key === 'forum_layout' ? ['full','grid'] : ['0','1'], true)) return [422, ['error'=>'Недопустимое значение настройки.']];
+    if ($key === 'forum_style') {
+        $policy = af_atf_style_policy();
+        if (!$policy['accents'] && count($policy['backgrounds']) <= 1) return [403, ['error'=>'Редактор стиля недоступен.']];
+        $state = strlen($value) <= 255 ? af_atf_style_decode($value, true) : null;
+        if ($state === null) return [422, ['error'=>'Недопустимые настройки оформления.']];
+        $value = json_encode($state);
+    } else {
+        if (!in_array($value, $key === 'forum_layout' ? ['full','grid'] : ['0','1'], true)) return [422, ['error'=>'Недопустимое значение настройки.']];
+        $state = $key === 'forum_layout' ? $value : $value === '1';
+    }
     if (!af_adaptivethemeframework_preferences_available()) return [503, ['error'=>'Хранилище настроек недоступно. Выполните upgrade ATF.']];
     try {
-        $result = $db->replace_query(AF_PRESENTATION_PREFERENCES_TABLE_NAME, ['uid'=>$uid, 'preference_key'=>$key, 'preference_value'=>$value, 'updated_at'=>TIME_NOW]);
+        $result = $db->replace_query(AF_PRESENTATION_PREFERENCES_TABLE_NAME, ['uid'=>$uid, 'preference_key'=>$key, 'preference_value'=>$db->escape_string($value), 'updated_at'=>TIME_NOW]);
         if ($result === false) throw new RuntimeException('Preference write failed');
     } catch (Throwable $error) {
         error_log('[ATF] presentation preference save failed');
         return [500, ['error'=>'Не удалось сохранить настройку. Повторите попытку.']];
     }
     unset($GLOBALS['atf_presentation_preferences'][$uid]);
-    return [200, [$key=>$key === 'forum_layout' ? $value : $value === '1']];
+    return [200, [$key=>$state]];
 }
 
 function af_adaptivethemeframework_sidebar_save_request(): array
@@ -2015,6 +2038,7 @@ function af_adaptivethemeframework_mark_page(string &$page): void
     // Blocking head bootstrap resolves guest storage before any postbit is parsed.
     // Server state is also carried directly by the body for JS-disabled accounts.
     if (stripos($page, '</head>') !== false && strpos($page, 'data-atf-preferences-bootstrap') === false) {
+        af_atf_inject_forum_style($page);
         $bootstrap = af_adaptivethemeframework_preferences_asset(true);
         $page = preg_replace_callback('~</head>~i', static fn() => $bootstrap.'</head>', $page, 1);
         $state = af_adaptivethemeframework_presentation_preferences()['postbit_sidebar_hidden'] ? 'hidden' : 'visible';
@@ -2023,6 +2047,12 @@ function af_adaptivethemeframework_mark_page(string &$page): void
     $script = defined('THIS_SCRIPT') ? (string)THIS_SCRIPT : '';
     if ($script === 'index.php') af_adaptivethemeframework_decorate_index($page);
     af_adaptivethemeframework_decorate_pun($page);
+    $stylePolicy = af_atf_style_policy();
+    if (($stylePolicy['accents'] || count($stylePolicy['backgrounds']) > 1)
+        && !str_contains($page, 'class="atf-frame-library"')) {
+        $page = (string)preg_replace_callback('~<body\b[^>]*>~i',
+            static fn(array $match): string => $match[0].af_adaptivethemeframework_frame_library(), $page, 1);
+    }
     if (in_array($script, ['index.php', 'forumdisplay.php'], true) && strpos($page, '<atf-forum-avatar') !== false) {
         $page = (string)preg_replace_callback(
         '~<atf-forum-avatar\s+fid="(\d+)"\s+uid="(\d+)"></atf-forum-avatar>~',
