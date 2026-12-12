@@ -58,6 +58,9 @@ function af_adaptivethemeframework_ensure_page_settings(): void
     foreach (af_atf_style_setting_definitions() as $key => [$title, $description, $type, $default]) {
         af_ensure_setting($group, $key, $title, $description, $type, $default, $order++);
     }
+    af_ensure_setting($group, 'af_atf_header_config', 'Шапка форума',
+        'Настройте содержимое в разделе AdvancedFunctionality → Adaptive Theme Framework → Шапка форума.',
+        'textarea', '', 29);
     if (function_exists('rebuild_settings')) rebuild_settings();
 }
 
@@ -146,6 +149,7 @@ CSS;
     --atf-index-stat-cols: 2;
     --atf-index-last-stat: 1 / -1;
     --atf-index-hero-direction: column;
+    --atf-index-hero-welcome-margin: 0;
     --atf-index-hero-align: flex-start;
     --atf-index-hero-padding: 1.3rem 1.45rem;
     --atf-index-hero-gap: .6rem;

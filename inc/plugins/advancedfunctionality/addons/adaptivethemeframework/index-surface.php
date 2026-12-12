@@ -18,15 +18,15 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     $marker = '<!--atf-index-frame-library-->';
     if (!str_contains($page, $marker)) return;
 
-    $assetBase = rtrim((string)$mybb->settings['bburl'], '/')
-        .'/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/';
-    $banner = '<img class="atf-index__banner-art" src="'.htmlspecialchars_uni($assetBase.'warp-city.svg')
-        .'" width="1440" height="300" alt="" fetchpriority="high">';
-    $page = str_replace(
-        [$marker, '<!--atf-index-banner-art-->'],
-        [af_adaptivethemeframework_frame_library(), $banner],
-        $page
-    );
+    $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
+    $header = af_atf_header_settings();
+    $page = strtr($page, [
+        $marker => af_adaptivethemeframework_frame_library(),
+        '<!--atf-index-hero-->' => af_atf_render_header($header, $audience),
+        // Customized templates may still use individual R2/R3 decoration markers.
+        '<!--atf-index-banner-art-->' => af_atf_header_art($header),
+        '<!--atf-index-hero-frame-->' => af_adaptivethemeframework_frame('ornate'),
+    ]);
 
     // Forumbits already reflect MyBB's permissions, sort order and visibility.
     $page = (string)preg_replace_callback(
@@ -51,7 +51,6 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     );
 
     $decorations = [
-        '<!--atf-index-hero-frame-->' => af_adaptivethemeframework_frame('ornate'),
         '<!--atf-index-category-frame-->' => af_adaptivethemeframework_frame('category'),
         '<!--atf-index-pun-frame-->' => af_adaptivethemeframework_frame('pun'),
         '<!--atf-index-statistics-frame-->' => af_adaptivethemeframework_frame('statistics'),
