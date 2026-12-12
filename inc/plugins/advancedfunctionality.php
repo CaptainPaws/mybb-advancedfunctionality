@@ -1901,7 +1901,7 @@ function af_ensure_settinggroup(string $name, string $title, string $desc): int
     return (int)$db->insert_id();
 }
 
-function af_ensure_setting(string $group_name, string $name, string $title, string $desc, string $type, string $value, int $disporder): void
+function af_ensure_setting(string $group_name, string $name, string $title, string $desc, string $type, string $value, int $disporder, bool $preserveExistingValue = false): void
 {
     global $db;
 
@@ -1950,10 +1950,10 @@ function af_ensure_setting(string $group_name, string $name, string $title, stri
         'title'       => $db->escape_string($title),
         'description' => $db->escape_string($desc),
         'optionscode' => $db->escape_string($type),
-        'value'       => $db->escape_string($value),
         'disporder'   => (int)$disporder,
         'gid'         => (int)$gid,
     ];
+    if (!$preserveExistingValue) $row['value'] = $db->escape_string($value);
     $db->update_query('settings', $row, "sid=".(int)$keep_sid);
 }
 

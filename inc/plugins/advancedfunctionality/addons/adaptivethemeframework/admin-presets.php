@@ -7,8 +7,12 @@ class AF_ATF_Admin_Presets
     {
         global $mybb, $db;
         $settings = $mybb->settings;
-        $query = $db->simple_select('settings', 'value', "name='af_atf_preset_library'", ['limit'=>1]);
-        $raw = (string)$db->fetch_field($query, 'value');
+        $row = $db->fetch_array($db->simple_select('settings', 'sid,value', "name='af_atf_preset_library'", ['limit'=>1]));
+        if (!$row) {
+            echo '<p class="error">Хранилище цветовых пресетов недоступно.</p>';
+            return;
+        }
+        $raw = (string)$row['value'];
         $settings['af_atf_preset_library'] = $raw;
         $library = af_atf_preset_library($settings);
         $id = $mybb->get_input('atf_preset');
@@ -17,10 +21,16 @@ class AF_ATF_Admin_Presets
         $record = $library['records'][$id] ?? ($new ? af_atf_preset_custom_seed() : null);
         $revision = hash('sha256', $raw);
         $error = '';
+        $draft = [];
         if ($mybb->request_method === 'post') {
-            verify_post_check($mybb->get_input('my_post_key'));
             $action = $mybb->get_input('atf_preset_action');
-            if (!hash_equals($revision, $mybb->get_input('atf_revision'))) {
+            if ($action === 'save') {
+                $draft = $mybb->get_input('atf_preset_data', MyBB::INPUT_ARRAY);
+                $draft['enabled'] = $draft['enabled'] ?? '0';
+            }
+            if (!verify_post_check($mybb->get_input('my_post_key'), true)) {
+                $error = 'Проверка сеанса не пройдена. Войдите в ACP и повторите действие.';
+            } elseif (!hash_equals($revision, $mybb->get_input('atf_revision'))) {
                 $error = 'Библиотека изменилась. Обновите страницу и повторите действие.';
             } elseif ($record === null) {
                 $error = 'Пресет недоступен.';
@@ -29,9 +39,14 @@ class AF_ATF_Admin_Presets
                 if ($error === '') {
                     $json = af_atf_preset_storage($library, $settings);
                     if ($json !== $raw) {
-                        $where = "name='af_atf_preset_library' AND value='".$db->escape_string($raw)."'";
-                        $db->update_query('settings', ['value'=>$db->escape_string($json)], $where);
-                        if ($db->affected_rows() !== 1) $error = 'Библиотека изменилась. Обновите страницу и повторите действие.';
+                        $where = 'sid='.(int)$row['sid']." AND name='af_atf_preset_library' AND value='".$db->escape_string($raw)."'";
+                        if (strlen($json) > 63000) {
+                            $error = 'Библиотека превышает допустимый объём настроек.';
+                        } elseif (!$db->update_query('settings', ['value'=>$db->escape_string($json)], $where)) {
+                            $error = 'Не удалось записать библиотеку цветовых пресетов.';
+                        } elseif ($db->affected_rows() !== 1) {
+                            $error = 'Библиотека изменилась. Обновите страницу и повторите действие.';
+                        }
                     }
                     if ($error === '') {
                         af_rebuild_and_reload_settings();
@@ -40,15 +55,15 @@ class AF_ATF_Admin_Presets
                         return;
                     }
                 }
-                if ($action === 'save') {
-                    $input = $mybb->get_input('atf_preset_data', MyBB::INPUT_ARRAY);
-                    $record = af_atf_preset_validate($input, $record) ?? $record;
-                }
             }
         }
         if ($error !== '') echo '<p class="error">'.af_atf_header_escape($error).'</p>';
         if ($record !== null && ($new || $mybb->request_method !== 'post' || $mybb->get_input('atf_preset_action') === 'save')) {
-            self::editor($record, $id, $new, $revision);
+            if ($draft) {
+                $record = af_atf_preset_validate(array_diff_key($draft, ['name'=>true]), $record) ?? $record;
+                $revision = $mybb->get_input('atf_revision');
+            }
+            self::editor($record, $id, $new, $revision, $draft);
         } else {
             self::library($library, $revision);
         }
@@ -71,7 +86,7 @@ class AF_ATF_Admin_Presets
                     $id = 'custom-'.bin2hex(random_bytes(6));
                 }
                 $library['records'][$id] = $updated;
-                $edit = $id;
+                $edit = $new ? '' : $id;
                 break;
             case 'duplicate':
                 if ($new) return ['Сначала сохраните пресет.', ''];
@@ -154,18 +169,18 @@ class AF_ATF_Admin_Presets
         echo '<div class="atf-acp-color" data-atf-color data-fallback="'.$e($fallback).'">'
             .'<label>'.$label.'<input class="textbox" type="text" name="'.$e($name).'" value="'.$e($value)
             .'" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="Авто"'.($required ? ' required' : '').'></label>'
-            .'<input type="color" value="'.$e($value ?: $fallback).'" aria-label="'.$e($label).'">'
+            .'<input type="color" value="'.$e(af_atf_preset_hex($value) ? $value : $fallback).'" aria-label="'.$e($label).'">'
             .'<button type="button" class="button" data-atf-reset-color>Сбросить</button></div>';
     }
 
-    private static function editor(array $record, string $id, bool $new, string $revision): void
+    private static function editor(array $record, string $id, bool $new, string $revision, array $draft = []): void
     {
         global $mybb;
         $e = 'af_atf_header_escape';
         $base = AF_Admin_Adaptivethemeframework::url('presets');
         $action = AF_Admin_Adaptivethemeframework::url('presets', $new ? ['atf_new'=>'1'] : ['atf_preset'=>$id]);
         $preset = af_atf_preset_theme($record, false);
-        $name = $new ? $record['name'] : $preset['label'];
+        $name = is_string($draft['name'] ?? null) ? $draft['name'] : ($new ? $record['name'] : $preset['label']);
         $meta = [
             'seed' => $record['seed_main'], 'recipes' => af_atf_preset_recipes($record),
             'zones' => array_merge(...array_values(af_atf_preset_zones())), 'levels' => af_atf_preset_levels(),
@@ -174,14 +189,14 @@ class AF_ATF_Admin_Presets
         echo '<p><a href="'.$e($base).'">К библиотеке</a></p><form method="post" class="atf-acp-constructor" action="'.$e($action).'"'
             .' data-atf-constructor="'.$e(json_encode($meta, JSON_UNESCAPED_UNICODE)).'">'
             .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
-            .'<input type="hidden" name="atf_revision" value="'.$revision.'"><input type="hidden" name="atf_preset_action" value="save">'
+            .'<input type="hidden" name="atf_revision" value="'.$e($revision).'"><input type="hidden" name="atf_preset_action" value="save">'
             .'<div class="atf-acp-constructor-grid"><div><fieldset class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый пресет' : 'Редактирование пресета').'</legend>'
             .'<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_preset_data[name]" value="'.$e($name).'" required></label>'
             .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_preset_data[order]" value="'.$record['order'].'"></label>'
             .'<label><input type="checkbox" name="atf_preset_data[enabled]" value="1"'.($record['enabled'] ? ' checked' : '').'> Доступен пользователям</label>'
             .'<label>Режим<select name="atf_preset_data[mode]"><option value="simple"'.($record['mode'] === 'simple' ? ' selected' : '').'>Упрощённый</option>'
             .'<option value="advanced"'.($record['mode'] === 'advanced' ? ' selected' : '').'>Расширенный</option></select></label></div>';
-        self::colorField('atf_preset_data[main]', 'Основной акцент', $record['main'], $record['seed_main'], true);
+        self::colorField('atf_preset_data[main]', 'Основной акцент', is_string($draft['main'] ?? null) ? $draft['main'] : $record['main'], $record['seed_main'], true);
         self::levelField('glow', af_atf_preset_levels()['glow'], $record);
         echo '</fieldset><div data-atf-advanced>';
         foreach (af_atf_preset_zones() as $group => $zones) {
@@ -190,7 +205,7 @@ class AF_ATF_Admin_Presets
                 $seed = $fallback ?? match ($key) {
                     'light' => $record['seed_light'], 'dark' => $record['seed_dark'], default => $record['main'],
                 };
-                self::colorField('atf_preset_data[colors]['.$key.']', $label, $record['colors'][$key] ?? '', $seed);
+                self::colorField('atf_preset_data[colors]['.$key.']', $label, is_string($draft['colors'][$key] ?? null) ? $draft['colors'][$key] : ($record['colors'][$key] ?? ''), $seed);
             }
             echo '</div></fieldset>';
         }
