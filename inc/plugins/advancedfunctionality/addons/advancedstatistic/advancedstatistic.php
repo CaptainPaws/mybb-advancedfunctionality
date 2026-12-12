@@ -246,6 +246,7 @@ function af_advancedstatistic_asset_url(string $relative): string
 function af_advancedstatistic_build_block_html(bool $atf = false): string
 {
     global $mybb, $lang, $templates;
+    $atf = $atf && function_exists('af_atf_render_index_statistics');
 
     $recent_limit = (int)($mybb->settings['af_advancedstatistic_recent_limit'] ?? 5);
     if ($recent_limit <= 0) $recent_limit = 5;
@@ -341,14 +342,8 @@ function af_advancedstatistic_build_block_html(bool $atf = false): string
 
     $todayCount = '<span class="af_as_today_count">' . my_number_format($vis_total) . '</span>';
     $todayBreakdown = '<span class="af_as_today_breakdown">' . htmlspecialchars_uni($today_break) . '</span>';
-    if ($atf) {
-        $online_today_title = htmlspecialchars_uni($online_today_title_text);
-        $online_today = '<div class="atf-index__today-counts">' . $todayCount . $todayBreakdown . '</div>'
-            . '<div class="atf-index__today-users">' . $online_today . '</div>';
-    } else {
-        $online_today_title = '<span class="af_as_title_row"><span class="af_as_title_text">'
-            . $todayCount . ' ' . htmlspecialchars_uni($online_today_title_text) . $todayBreakdown . '</span></span>';
-    }
+    $online_today_title = '<span class="af_as_title_row"><span class="af_as_title_text">'
+        . $todayCount . ' ' . htmlspecialchars_uni($online_today_title_text) . $todayBreakdown . '</span></span>';
 
     // ---- лейблы нижних карточек ----
     $lbl_messages = (string)($lang->af_advancedstatistic_stat_messages ?? 'messages');
@@ -362,15 +357,28 @@ function af_advancedstatistic_build_block_html(bool $atf = false): string
     // messages -> threads -> APC -> members -> newest
     // -------------------------
     $stat_cards  = '';
-    $stat_cards .= af_advancedstatistic_render_stat_card($messages, $lbl_messages, false, 'chat');
-    $stat_cards .= af_advancedstatistic_render_stat_card($threads,  $lbl_threads, false, 'file');
+    $stat_cards .= af_advancedstatistic_render_stat_card($messages, $lbl_messages, false, 'chat', $atf);
+    $stat_cards .= af_advancedstatistic_render_stat_card($threads,  $lbl_threads, false, 'file', $atf);
 
     if ($apc_posts_fmt !== null) {
-        $stat_cards .= af_advancedstatistic_render_stat_card($apc_posts_fmt, $lbl_apc, false, 'pen');
+        $stat_cards .= af_advancedstatistic_render_stat_card($apc_posts_fmt, $lbl_apc, false, 'pen', $atf);
     }
 
-    $stat_cards .= af_advancedstatistic_render_stat_card($members,  $lbl_members, false, 'user');
-    $stat_cards .= af_advancedstatistic_render_stat_card($newest_html, $lbl_newest, true, 'cup');
+    $stat_cards .= af_advancedstatistic_render_stat_card($members,  $lbl_members, false, 'user', $atf);
+    $stat_cards .= af_advancedstatistic_render_stat_card($newest_html, $lbl_newest, true, 'cup', $atf);
+
+    if ($atf) {
+        $total = (string)($lang->af_advancedstatistic_atf_total ?? 'Total');
+        $staff = (string)($lang->af_advancedstatistic_atf_staff ?? 'Staff');
+        $players = (string)($lang->af_advancedstatistic_atf_players ?? 'Players');
+        $guests = (string)($lang->af_advancedstatistic_atf_guests ?? 'Guests');
+        return af_atf_render_index_statistics(
+            $title, $recent_title, $recent_html, $online_now_title, $online_now,
+            [[$total, $now_total], [$staff, $now_staff], [$players, $now_users], [$guests, $now_guests]],
+            $online_today_title_text, $online_today,
+            [[$total, $vis_total], [$players, $vis_users], [$guests, $vis_guests]], $stat_cards
+        );
+    }
 
     // ---- рендер через шаблон ----
     if (isset($templates) && is_object($templates)) {
@@ -401,12 +409,13 @@ function af_advancedstatistic_build_block_html(bool $atf = false): string
     return '<!--af_advancedstatistic--><div class="af_as_wrap">' . htmlspecialchars_uni($title) . '</div>';
 }
 
-function af_advancedstatistic_render_stat_card(string $value, string $label, bool $valueIsHtml = false, string $icon = ''): string
+function af_advancedstatistic_render_stat_card(string $value, string $label, bool $valueIsHtml = false, string $icon = '', bool $atf = false): string
 {
     $v = $valueIsHtml ? $value : htmlspecialchars_uni($value);
     $l = htmlspecialchars_uni($label);
 
     return '<div class="af_as_stat"' . ($icon !== '' ? ' data-af-as-icon="' . htmlspecialchars_uni($icon) . '"' : '') . '>'
+         . ($atf && $icon !== '' ? af_adaptivethemeframework_frame('metric').af_adaptivethemeframework_frame_icon($icon) : '')
          . '  <div class="af_as_stat_num">' . $v . '</div>'
          . '  <div class="af_as_stat_lbl">' . $l . '</div>'
          . '</div>';

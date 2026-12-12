@@ -47,7 +47,7 @@ function af_adaptivethemeframework_compose_index(): void
 
 function af_adaptivethemeframework_decorate_index(string &$page): void
 {
-    global $mybb, $lang, $recordcount;
+    global $mybb;
     $marker = '<!--atf-index-frame-library-->';
     if (!str_contains($page, $marker)) return;
 
@@ -112,41 +112,36 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
             .'<div class="af-am-rail-scroll" id="atf-index-menu">'.$mobileHead, $page);
     }
 
-    // The provider owns the statistics and their visibility. Add ornaments to
-    // its server-rendered components after AF has applied the optional addon.
-    $statistics = '<div class="af_as_section" data-af-as="1">';
-    if (str_contains($page, $statistics)) {
-        $compact = af_adaptivethemeframework_frame('compact');
-        $separator = af_adaptivethemeframework_frame('separator');
-        $panel = af_adaptivethemeframework_frame('card');
-        $page = strtr($page, [
-            '<div class="af_as_col af_as_left">' => '<div class="af_as_col af_as_left">'.$panel,
-            '<div class="af_as_panel">' => '<div class="af_as_panel">'.$panel,
-            '<div class="af_as_panel af_as_panel_today">' => '<div class="af_as_panel af_as_panel_today">'.$panel,
-            '<div class="af_as_panel_title">' => '<div class="af_as_panel_title">'.$separator,
-            '<div class="af_as_online_grid">' => '<div class="af_as_online_grid" tabindex="0" role="group" aria-label="'
-                .htmlspecialchars_uni((string)($lang->af_advancedstatistic_online_now ?? 'Online now')).'">',
-        ]);
-        $page = (string)preg_replace_callback(
-            '~<div class="af_as_stat" data-af-as-icon="(chat|file|pen|user|cup)">~',
-            static fn(array $match): string => $match[0].$compact.af_adaptivethemeframework_frame_icon($match[1]),
-            $page
-        );
-        $page = (string)preg_replace_callback(
-            '~<div class="af_as_recent_item"[^>]*>~',
-            static fn(array $match): string => $match[0].$separator,
-            $page
-        );
-        if (isset($recordcount, $lang->stats_mostonline)) {
-            // MyBB supplies the all-time record. Today's visitor count is a separate metric.
-            $record = '<div class="atf-index__record">'.$separator
-                .af_adaptivethemeframework_frame_icon('chart').htmlspecialchars_uni(strip_tags($lang->stats_mostonline)).'</div>';
-            $today = '<div class="af_as_panel af_as_panel_today">'.$panel;
-            $page = str_replace($today, $today.$record, $page);
-        }
-    }
 }
 
+/** Render the provider's prepared values in the WARP index layout. */
+function af_atf_render_index_statistics(
+    string $title, string $recentTitle, string $recent, string $onlineTitle, string $avatars,
+    array $nowCounts, string $todayTitle, string $todayUsers, array $todayCounts, string $cards
+): string {
+    global $lang, $recordcount;
+    $frame = 'af_adaptivethemeframework_frame';
+    $separator = $frame('separator');
+    $recent = (string)preg_replace(
+        '~<div class="af_as_recent_item"[^>]*>~',
+        '$0'.$separator,
+        $recent
+    );
+    $record = isset($recordcount, $lang->stats_mostonline)
+        ? htmlspecialchars_uni(strip_tags($lang->stats_mostonline)) : '';
+    ob_start();
+    require __DIR__.'/templates/index-statistics.php';
+    return (string)ob_get_clean();
+}
+
+function af_atf_index_statistics_chip(array $counts): string
+{
+    $items = '';
+    foreach ($counts as [$label, $count]) {
+        $items .= '<span>'.htmlspecialchars_uni($label).': <b>'.my_number_format($count).'</b></span>';
+    }
+    return '<div class="atf-stat-chip">'.$items.'</div>';
+}
 
 /** Use the same active forum tree and effective permissions that MyBB used for the index. */
 function af_adaptivethemeframework_index_subforums(int $fid): string

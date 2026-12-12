@@ -384,10 +384,11 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
 .atf-index :is(a, button):active { color:var(--atf-color-accent); }
 .atf-index :is(button:disabled,[aria-disabled="true"]) { opacity:.5; }
 
-.atf-index__statistics {
+.atf-index > :is(.atf-index__forums,.atf-index__statistics) {
   --atf-panel-paint:var(--atf-index-panel);
+}
+.atf-index__statistics {
   --atf-stat-gap:.55rem;
-  --atf-stat-surface:linear-gradient(180deg, var(--atf-color-surface), var(--atf-color-page-subtle));
   --atf-stat-glow:color-mix(in srgb, var(--atf-theme-accent-glow, var(--atf-theme-accent))
     clamp(0%, calc(14% * var(--atf-theme-glow-strength, 1)), 26%), transparent);
   position:relative;
@@ -403,7 +404,13 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   background:none;
   box-shadow:none;
 }
-.atf-index__statistics > .af_as_section { padding:0; overflow:visible; }
+/* The active MyBB theme sets the provider margin with !important. */
+.atf-index__statistics > .atf-statistics {
+  margin:0 !important;
+  max-width:none;
+  padding:0;
+  overflow:visible;
+}
 .atf-index__statistics .af_as_head { padding:.1rem .55rem .55rem; border:0; }
 .atf-index__statistics .af_as_head_title { color:var(--atf-color-text); opacity:1; }
 .atf-index__statistics .af_as_grid {
@@ -412,8 +419,15 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   grid-template-columns:repeat(var(--atf-index-panel-cols, 3), minmax(0,1fr));
   gap:var(--atf-stat-gap);
   padding:0;
+  color:inherit;
+  border:0;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+  backdrop-filter:none;
 }
-.atf-index__statistics .af_as_right { display:contents; }
+.atf-index__statistics .af_as_grid::before,
+.atf-index__statistics .af_as_grid::after { content:none; }
 .atf-index__statistics .af_as_stats {
   grid-column:1 / -1;
   grid-row:1;
@@ -430,7 +444,7 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   grid-column:var(--atf-index-last-stat, auto);
   text-align:start;
 }
-.atf-index__statistics :is(.af_as_stat,.af_as_left,.af_as_panel) {
+.atf-index__statistics :is(.af_as_stat,.af_as_panel) {
   position:relative;
   isolation:isolate;
   min-width:0;
@@ -441,7 +455,7 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   background:none;
   box-shadow:none;
 }
-.atf-index__statistics :is(.af_as_stat,.af_as_left,.af_as_panel)::before {
+.atf-index__statistics :is(.af_as_stat,.af_as_panel)::before {
   content:"";
   position:absolute;
   z-index:-1;
@@ -451,9 +465,13 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   clip-path:polygon(var(--atf-stat-cut) 0, calc(100% - var(--atf-stat-cut)) 0, 100% var(--atf-stat-cut),
     100% calc(100% - var(--atf-stat-cut)), calc(100% - var(--atf-stat-cut)) 100%, var(--atf-stat-cut) 100%,
     0 calc(100% - var(--atf-stat-cut)), 0 var(--atf-stat-cut));
-  background:radial-gradient(ellipse at 55% 0, var(--atf-stat-glow), transparent 72%), var(--atf-stat-surface);
+  background:radial-gradient(ellipse at 55% 0, var(--atf-stat-glow), transparent 72%), var(--atf-index-panel);
 }
-.atf-index__statistics .af_as_stat::before { --atf-stat-cut:4px; }
+.atf-index__statistics .af_as_stat::before {
+  inset:2px;
+  clip-path:none;
+  border-radius:6px;
+}
 .atf-index__statistics .af_as_stat {
   display:grid;
   grid-template-columns:1.35rem minmax(0,1fr);
@@ -484,10 +502,12 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   text-transform:uppercase;
 }
 .atf-index__statistics .af_as_stat:last-child .af_as_stat_num a { color:var(--atf-index-link); }
-.atf-index__statistics :is(.af_as_left,.af_as_panel) {
+.atf-index__statistics .af_as_panel {
   display:flex;
   flex-direction:column;
+  align-self:stretch;
   gap:.4rem;
+  min-height:0;
 }
 .atf-index__statistics .af_as_panel_title {
   position:relative;
@@ -547,13 +567,14 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
 .atf-index__statistics .af_as_recent_time { display:inline-block; margin-inline-start:.45rem; }
 /* Keep the avatar links focusable and let the viewport scroll in one row. */
 .atf-index__statistics .af_as_online_grid {
-  order:1;
   --af-as-avatar-size:2.25rem;
   grid-template-columns:none;
   grid-auto-flow:column;
   grid-auto-columns:var(--af-as-avatar-size);
   gap:.26rem;
   min-width:0;
+  min-height:0;
+  max-height:none;
   padding:.18rem .16rem;
   overflow-x:auto;
   scrollbar-width:thin;
@@ -567,44 +588,41 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   border-radius:.24rem;
   scroll-snap-align:start;
 }
-.atf-index__statistics .af_as_online_meta {
-  order:2;
-  gap:.25rem;
-  margin:0;
-  opacity:1;
-}
-.atf-index__statistics .af_as_online_meta_sep { display:none; }
-.atf-index__statistics :is(.af_as_online_meta_item,.atf-index__today-counts .af_as_today_breakdown) {
-  padding:.16rem .38rem;
+.atf-stat-chip {
+  align-self:flex-start;
+  display:flex;
+  flex-wrap:wrap;
+  row-gap:.15rem;
+  max-width:100%;
+  padding:.22rem .1rem;
   border:1px solid var(--atf-color-border);
-  border-radius:var(--atf-radius-pill);
+  border-radius:.35rem;
   background:var(--atf-color-page-subtle);
   color:var(--atf-color-text-muted);
-  font-size:.69rem;
-  font-variant:normal;
+  font-size:.72rem;
+  line-height:1.25;
 }
-.atf-index__statistics .af_as_online_meta_item b { color:var(--atf-color-text); }
-.atf-index__statistics .af_as_today_list {
-  display:grid;
-  gap:.35rem;
-  opacity:1;
-  font-size:.78rem;
-  overflow-wrap:anywhere;
+.atf-stat-chip > span {
+  padding-inline:.35rem;
+  white-space:nowrap;
+}
+.atf-stat-chip > span + span { border-inline-start:1px solid var(--atf-color-border); }
+.atf-stat-chip b { color:var(--atf-color-text); }
+.atf-index__statistics .atf-index__today-users {
+  min-height:0;
+  max-height:9rem;
+  text-transform:none;
   word-break:normal;
+  overflow:auto;
+  overflow-wrap:anywhere;
+  font-size:.78rem;
 }
-.atf-index__today-counts { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; }
-.atf-index__today-counts .af_as_today_count {
-  margin:0;
-  color:var(--atf-color-text);
-  font:400 1rem/1 var(--atf-index-heading);
-}
-.atf-index__today-users { max-block-size:9rem; overflow:auto; }
 .atf-index__record {
   position:relative;
-  order:3;
   display:flex;
   gap:.35rem;
   align-items:baseline;
+  margin-top:auto;
   padding-top:.45rem;
   color:var(--atf-color-text-muted);
   font-size:.72rem;
