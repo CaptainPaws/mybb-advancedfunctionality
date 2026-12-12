@@ -20,7 +20,7 @@ function af_adaptivethemeframework_frame(string $variant): string
     if (isset($frames[$variant])) return $frames[$variant];
 
     $parts = '';
-    if (in_array($variant, ['ornate', 'pun', 'statistics', 'navigation'], true)) {
+    if (in_array($variant, ['ornate', 'pun', 'statistics', 'navigation', 'metric'], true)) {
         foreach (['top', 'bottom'] as $side) {
             $parts .= af_adaptivethemeframework_frame_piece('edge', $side);
             if ($variant === 'ornate') {
@@ -30,8 +30,8 @@ function af_adaptivethemeframework_frame(string $variant): string
             }
         }
         foreach (['left', 'right'] as $side) {
-            $parts .= af_adaptivethemeframework_frame_piece('vertical', $side)
-                .af_adaptivethemeframework_frame_piece('side-insert', $side);
+            $parts .= af_adaptivethemeframework_frame_piece('vertical', $side);
+            if ($variant !== 'metric') $parts .= af_adaptivethemeframework_frame_piece('side-insert', $side);
         }
         foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('corner', $corner);
 

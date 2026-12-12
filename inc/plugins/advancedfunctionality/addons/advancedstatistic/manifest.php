@@ -5,7 +5,7 @@
 return [
     'id'        => 'advancedstatistic',
     'name'      => 'Advanced Statistic',
-    'version'   => '1.0.0',
+    'version'   => '1.0.1',
     'author'    => 'CaptainPaws',
     'website'   => 'https://github.com/CaptainPaws',
     'bootstrap' => 'advancedstatistic.php',
@@ -45,6 +45,10 @@ return [
                 'af_advancedstatistic_meta_staff'      => 'персонал',
                 'af_advancedstatistic_meta_users'      => 'пользователей',
                 'af_advancedstatistic_meta_guests'     => 'гостей',
+                'af_advancedstatistic_atf_total' => 'Всего',
+                'af_advancedstatistic_atf_staff' => 'АМС',
+                'af_advancedstatistic_atf_players' => 'Игроков',
+                'af_advancedstatistic_atf_guests' => 'Гостей',
                 'af_advancedstatistic_today_breakdown' => '{1} пользователей | {2} гостей',
             ],
             'admin' => [
@@ -87,6 +91,10 @@ return [
                 'af_advancedstatistic_meta_staff'      => 'staff',
                 'af_advancedstatistic_meta_users'      => 'users',
                 'af_advancedstatistic_meta_guests'     => 'guests',
+                'af_advancedstatistic_atf_total' => 'Total',
+                'af_advancedstatistic_atf_staff' => 'Staff',
+                'af_advancedstatistic_atf_players' => 'Players',
+                'af_advancedstatistic_atf_guests' => 'Guests',
                 'af_advancedstatistic_today_breakdown' => '{1} users | {2} guests',
             ],
             'admin' => [
