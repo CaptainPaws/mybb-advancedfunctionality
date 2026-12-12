@@ -9,24 +9,34 @@ if (backgroundForm) {
   const ranges = backgroundForm.querySelectorAll('input[type="range"][data-atf-effect]');
   const savedImage = backgroundForm.dataset.atfImage;
   let localImage = '';
+  let themeImage = '';
   let paletteKeys = [];
 
-  const prefix = backgroundForm.dataset.atfEffectPrefix || 'atf_background_data[effects]';
-  const field = key => backgroundForm.elements[prefix + '[' + key + ']'];
-  const value = key => field(key)?.value ?? defaults[key];
+  const field = key => backgroundForm.querySelector('[data-atf-effect="' + key + '"]');
+  const value = key => {
+    const input = field(key);
+    return input?.type === 'checkbox' ? Number(input.checked) : (input?.value ?? defaults[key]);
+  };
+  const reset = key => {
+    const input = field(key);
+    if (!input) return;
+    if (input.type === 'checkbox') input.checked = Boolean(defaults[key]);
+    else input.value = defaults[key];
+  };
   const set = (key, value) => preview.style.setProperty(key, value);
 
   function render() {
     const source = localImage || savedImage;
-    preview.toggleAttribute('data-atf-bg-empty', !source);
-    placeholder.hidden = Boolean(source);
-    if (source) set('--atf-style-background-image', 'url(' + JSON.stringify(source) + ')');
+    const image = source ? 'url(' + JSON.stringify(source) + ')' : themeImage;
+    preview.toggleAttribute('data-atf-bg-empty', !image);
+    if (placeholder) placeholder.hidden = Boolean(image);
+    if (image) set('--atf-style-background-image', image);
     else preview.style.removeProperty('--atf-style-background-image');
     set('--atf-bg-filter', 'brightness(' + value('brightness') + '%) contrast(' + value('contrast')
       + '%) saturate(' + value('saturation') + '%) blur(' + value('blur') + 'px)');
     set('--atf-bg-shade-color', value('shade_color'));
     set('--atf-bg-vignette', value('vignette') + '%');
-    set('--atf-bg-grain', Number(value('grain')) / 100);
+    set('--atf-bg-grain', Number(value('grain_enabled')) ? Number(value('grain')) / 100 : 0);
     set('--atf-bg-grain-size', value('grain_size') + 'px');
     backgroundForm.querySelectorAll('[data-atf-position]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.atfPosition === value('x') + ',' + value('y')));
@@ -62,6 +72,9 @@ if (backgroundForm) {
   backgroundForm.addEventListener('input', event => {
     if (event.target.hasAttribute('data-atf-effect')) render();
   });
+  backgroundForm.addEventListener('change', event => {
+    if (event.target.hasAttribute('data-atf-effect')) render();
+  });
   backgroundForm.addEventListener('click', event => {
     const position = event.target.closest('[data-atf-position]');
     if (position) {
@@ -69,13 +82,66 @@ if (backgroundForm) {
       field('x').value = x;
       field('y').value = y;
     } else if (event.target.hasAttribute('data-atf-reset-all')) {
-      Object.entries(defaults).forEach(([key, value]) => { const input = field(key); if (input) input.value = value; });
+      Object.keys(defaults).forEach(reset);
     } else if (event.target.hasAttribute('data-atf-reset-effect')) {
       const key = event.target.dataset.atfResetEffect;
-      field(key).value = defaults[key];
+      reset(key);
     } else return;
     render();
   });
+  const stockSource = backgroundForm.querySelector('[data-atf-stock-source]');
+  if (stockSource) {
+    const fallback = 'Тема не предоставила изображение для предпросмотра. Можно загрузить замену.';
+    placeholder.textContent = 'Загрузка штатного фона…';
+    stockSource.addEventListener('load', () => {
+      placeholder.textContent = fallback;
+      const page = stockSource.contentDocument;
+      if (!page?.body) return;
+      page.documentElement.dataset.atfStyleBackground = 'default';
+      delete page.documentElement.dataset.atfStockBackground;
+      const image = stockSource.contentWindow.getComputedStyle(page.body).backgroundImage;
+      if (image !== 'none') themeImage = image;
+      render();
+    }, {once:true});
+    stockSource.src = stockSource.dataset.atfStockSource;
+  }
+
+  if (backgroundForm.hasAttribute('data-atf-bg-save')) {
+    const button = backgroundForm.querySelector('[data-atf-save-button]');
+    const status = backgroundForm.querySelector('[data-atf-bg-save-status]');
+    const progress = backgroundForm.querySelector('[data-atf-drop] progress');
+    const fileStatus = backgroundForm.querySelector('[data-atf-file-status]');
+
+    backgroundForm.addEventListener('submit', async event => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (button.disabled) return;
+      const data = new FormData(backgroundForm);
+      data.set('atf_background_async', '1');
+      button.disabled = true;
+      status.hidden = false;
+      status.textContent = 'Сохранение фона…';
+
+      try {
+        const response = await fetch(backgroundForm.action, {method:'POST', body:data});
+        const result = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const saved = result.querySelector('[data-atf-bg-saved]');
+        if (response.ok && saved) {
+          window.location.assign(saved.dataset.atfBgSaved);
+          return;
+        }
+        status.textContent = result.querySelector('[data-atf-bg-save-error]')?.textContent
+          || (response.status === 413 ? 'Сервер отклонил размер запроса. Выберите файл меньшего размера.'
+            : 'Сохранение не подтверждено. Проверьте сеанс ACP и повторите попытку.');
+      } catch {
+        status.textContent = 'Связь с сервером прервана. Сохранение не подтверждено.';
+      }
+      button.disabled = false;
+      if (progress) progress.hidden = true;
+      if (fileStatus && localImage) fileStatus.textContent = 'Выбранное изображение сохранено в форме.';
+    });
+  }
+
   if (preset) showPalette();
   render();
 }

@@ -171,7 +171,24 @@
   gap:8px 16px;
 }
 .atf-acp .atf-acp-bg-add { margin-block:10px; }
-.atf-acp .atf-acp-bg-add > summary { color:var(--age-highlight); }
+.atf-acp-bg-source {
+  position:fixed;
+  inset:0 auto auto 0;
+  width:1280px;
+  height:720px;
+  visibility:hidden;
+  pointer-events:none;
+  border:0;
+}
+.atf-acp .atf-acp-bg-actions {
+  position:sticky;
+  inset-block-end:0;
+  z-index:3;
+  margin-block-start:12px;
+  padding:8px 12px;
+  background:var(--age-panel, var(--age-bg));
+}
+.atf-acp .atf-acp-bg-actions .atf-acp-actions { flex-wrap:wrap; }
 .atf-acp .atf-acp-bg-thumb--symbol {
   display:grid;
   place-items:center;

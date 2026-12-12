@@ -10,13 +10,18 @@ function af_atf_background_admin_controls(string $prefix, array $effects, bool $
         'Изображение'=>['x','y','scale'],
         'Цветокоррекция'=>['brightness','contrast','saturation','blur'],
         'Затемнение и фильтры'=>['shade','tint_alpha','vignette'],
-        'Текстура'=>['grain','grain_size'],
+        'Текстурные эффекты'=>['grain','grain_size'],
     ];
     $ranges = af_atf_background_ranges();
     foreach ($groups as $label => $keys) {
         echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.$label.'</legend>';
         if ($label === 'Изображение') {
             af_atf_background_admin_position($effects);
+        }
+        if ($label === 'Текстурные эффекты') {
+            echo '<label><input type="hidden" name="'.$e($prefix).'[grain_enabled]" value="0">'
+                .'<input type="checkbox" name="'.$e($prefix).'[grain_enabled]" value="1" data-atf-effect="grain_enabled"'
+                .($effects['grain_enabled'] ? ' checked' : '').'> Включить зернистость</label>';
         }
         foreach ($keys as $key) {
             [$caption,$min,$max,, $suffix] = $ranges[$key];

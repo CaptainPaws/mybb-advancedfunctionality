@@ -1,8 +1,11 @@
 /* The filtered image and overlays paint below the forum. */
-html[data-atf-style-background]:not([data-atf-style-background="default"]) body.atf-active:not([data-af-layout="content-only"]) {
+html[data-atf-style-background]:not([data-atf-style-background="default"]) body.atf-active:not([data-af-layout="content-only"]),
+html[data-atf-style-background="default"][data-atf-stock-background="image"] body.atf-active:not([data-af-layout="content-only"]) {
+  background-image:none;
+}
+html:is([data-atf-style-background]:not([data-atf-style-background="default"]), [data-atf-style-background="default"][data-atf-stock-background]) body.atf-active:not([data-af-layout="content-only"]) {
   position:relative;
   isolation:isolate;
-  background-image:none;
 }
 .atf-background-layer {
   position:absolute;
@@ -13,14 +16,15 @@ html[data-atf-style-background]:not([data-atf-style-background="default"]) body.
   pointer-events:none;
 }
 .atf-background-layer--page { display:none; }
-html[data-atf-style-background]:not([data-atf-style-background="default"],[data-atf-style-background="none"]) body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page {
+html[data-atf-style-background]:not([data-atf-style-background="default"],[data-atf-style-background="none"]) body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page,
+html[data-atf-style-background="default"][data-atf-stock-background] body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page {
   display:block;
   position:var(--atf-bg-placement, fixed);
   inset:0 0 auto;
   height:100vh;
   height:var(--atf-bg-page-height, 100dvh);
 }
-html:is([data-atf-style-background="default"],[data-atf-style-background="none"]) .af-am-style-preview > .atf-background-layer {
+html:is([data-atf-style-background="default"]:not([data-atf-stock-background="image"]),[data-atf-style-background="none"]) .af-am-style-preview > .atf-background-layer {
   display:none;
 }
 .atf-background-layer::before, .atf-background-layer::after {
@@ -37,14 +41,36 @@ html:is([data-atf-style-background="default"],[data-atf-style-background="none"]
   transform:scale(var(--atf-bg-scale, 1));
   filter:var(--atf-bg-filter, none);
 }
+/* Retain the theme's computed image for the dedicated layer without painting it twice. */
+html[data-atf-style-background="default"][data-atf-stock-background="theme"] body.atf-active:not([data-af-layout="content-only"]) {
+  background-size:0 0;
+  background-repeat:no-repeat;
+}
+html[data-atf-style-background="default"][data-atf-stock-background="theme"] .atf-background-layer--page {
+  background-image:inherit;
+  background-size:0 0;
+  background-repeat:no-repeat;
+}
+html[data-atf-style-background="default"][data-atf-stock-background="theme"] .atf-background-layer--page::before {
+  background-image:inherit;
+}
+/* Each overlay paints independently of the filtered image and the other overlays. */
+.atf-background-layer__shade, .atf-background-layer__tint {
+  position:absolute;
+  inset:0;
+}
+.atf-background-layer__shade {
+  background:var(--atf-bg-shade-color, #060c15);
+  mask-image:linear-gradient(rgb(0 0 0 / 72%), #000);
+  opacity:var(--atf-bg-shade, .65);
+}
+.atf-background-layer__tint {
+  background:var(--atf-bg-tint, #000);
+  opacity:var(--atf-bg-tint-alpha, 0%);
+}
 .atf-background-layer::after {
-  background:
-    radial-gradient(ellipse at center, transparent 30%, color-mix(in srgb, #000 var(--atf-bg-vignette, 0%), transparent)),
-    linear-gradient(0deg, var(--atf-bg-tint-overlay), var(--atf-bg-tint-overlay)),
-    linear-gradient(var(--atf-bg-shade-overlay-top), var(--atf-bg-shade-overlay));
-  --atf-bg-tint-overlay:color-mix(in srgb, var(--atf-bg-tint, #000) var(--atf-bg-tint-alpha, 0%), transparent);
-  --atf-bg-shade-overlay-top:color-mix(in srgb, var(--atf-bg-shade-color, #060c15) calc(var(--atf-bg-shade, .65) * 72%), transparent);
-  --atf-bg-shade-overlay:color-mix(in srgb, var(--atf-bg-shade-color, #060c15) calc(var(--atf-bg-shade, .65) * 100%), transparent);
+  background:radial-gradient(ellipse at center, transparent 30%, #000);
+  opacity:var(--atf-bg-vignette, 0%);
 }
 .atf-background-layer__grain {
   position:absolute;

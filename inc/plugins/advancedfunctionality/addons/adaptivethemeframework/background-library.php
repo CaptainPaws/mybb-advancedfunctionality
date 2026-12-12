@@ -11,9 +11,9 @@ function af_atf_background_ranges(): array
         'saturation'=>['Насыщенность',0,160,100,'%'],
         'blur'=>['Размытие',0,8,0,' px'],
         'vignette'=>['Интенсивность виньетки',0,80,0,'%'],
-        'grain'=>['Интенсивность зерна',0,30,0,'%'],
+        'grain'=>['Интенсивность зерна',0,100,0,'%'],
         'grain_size'=>['Размер зерна',32,128,64,' px'],
-        'tint_alpha'=>['Прозрачность цветового фильтра (0% — прозрачный)',0,65,0,'%'],
+        'tint_alpha'=>['Интенсивность цветового фильтра (0% — отключён)',0,65,0,'%'],
         'x'=>['Положение по горизонтали',0,100,50,'%'],
         'y'=>['Положение по вертикали',0,100,50,'%'],
         'scale'=>['Масштаб',100,175,100,'%'],
@@ -60,6 +60,12 @@ function af_atf_background_effects(array $input, bool $strict = false): ?array
         if (!$valid && $strict) return null;
         $effects[$key] = $valid ? strtoupper($color) : $default;
     }
+    $grainEnabled = $input['grain_enabled'] ?? ($effects['grain'] > 0 ? '1' : '0');
+    if (!in_array($grainEnabled, ['0','1',0,1], true)) {
+        if ($strict) return null;
+        $grainEnabled = '0';
+    }
+    $effects['grain_enabled'] = (int)$grainEnabled;
     return $effects;
 }
 
@@ -120,7 +126,14 @@ function af_atf_background_library(array $settings): array
     }
     uasort($records, static fn(array $a, array $b): int => $a['order'] <=> $b['order']);
     $default = $stored['default'] ?? $settings['af_atf_style_default_background'] ?? 'default';
+    $stock = is_array($stored['stock'] ?? null) ? $stored['stock'] : [];
+    $stock = $stock ? [
+        'image'=>is_string($stock['image'] ?? null) && af_atf_background_path($stock['image']) ? $stock['image'] : '',
+        'thumbnail'=>is_string($stock['thumbnail'] ?? null) && af_atf_background_path($stock['thumbnail']) ? $stock['thumbnail'] : '',
+        'effects'=>af_atf_background_effects((array)($stock['effects'] ?? [])),
+    ] : [];
     return [
+        'stock'=>$stock,
         'records'=>$records, 'default'=>is_string($default) ? $default : 'default',
         'enabled'=>in_array($stored['enabled'] ?? $settings['af_atf_style_backgrounds'] ?? '1', [true,1,'1'], true),
         'allow_none'=>in_array($stored['allow_none'] ?? $settings['af_atf_style_no_background'] ?? '1', [true,1,'1'], true),
@@ -151,12 +164,12 @@ function af_atf_background_css_url(string $url): string
 
 function af_atf_background_tokens(array $effects, string $image): string
 {
-    $css = '--atf-style-background-image:'.af_atf_background_css_url($image).';';
+    $css = $image !== '' ? '--atf-style-background-image:'.af_atf_background_css_url($image).';' : '';
     $css .= '--atf-bg-filter:brightness('.$effects['brightness'].'%) contrast('.$effects['contrast'].'%) saturate('
         .$effects['saturation'].'%) blur('.$effects['blur'].'px);';
     $css .= '--atf-bg-shade:'.($effects['shade'] / 100).';--atf-bg-tint:'.$effects['tint'].';--atf-bg-tint-alpha:'.$effects['tint_alpha'].'%;';
     $css .= '--atf-bg-shade-color:'.$effects['shade_color'].';--atf-bg-vignette:'.$effects['vignette'].'%;';
-    $css .= '--atf-bg-grain:'.($effects['grain'] / 100).';--atf-bg-grain-size:'.$effects['grain_size'].'px;';
+    $css .= '--atf-bg-grain:'.(($effects['grain_enabled'] ? $effects['grain'] : 0) / 100).';--atf-bg-grain-size:'.$effects['grain_size'].'px;';
     $css .= '--atf-bg-position:'.$effects['x'].'% '.$effects['y'].'%;--atf-bg-scale:'.($effects['scale'] / 100).';';
     $css .= '--atf-bg-size:'.$effects['fit'].';--atf-bg-repeat:'.$effects['repeat'].';';
     $css .= '--atf-bg-placement:'.($effects['attachment'] === 'fixed' ? 'fixed' : 'absolute').';';
@@ -166,5 +179,5 @@ function af_atf_background_tokens(array $effects, string $image): string
 
 function af_atf_background_layer(string $class = ''): string
 {
-    return '<div class="atf-background-layer'.($class !== '' ? ' '.$class : '').'" aria-hidden="true"><span class="atf-background-layer__grain"></span></div>';
+    return '<div class="atf-background-layer'.($class !== '' ? ' '.$class : '').'" aria-hidden="true"><span class="atf-background-layer__shade"></span><span class="atf-background-layer__tint"></span><span class="atf-background-layer__grain"></span></div>';
 }
