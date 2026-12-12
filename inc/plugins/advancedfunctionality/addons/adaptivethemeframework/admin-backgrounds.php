@@ -20,19 +20,22 @@ class AF_ATF_Admin_Backgrounds
         $new = $mybb->get_input('atf_new') === '1';
         if ($new) $id = '';
         $entry = $new ? self::newEntry($library) : ($library['records'][$id] ?? null);
+        if ($id === 'default') $entry = $library['stock'] + ['customized'=>(bool)$library['stock']] + self::newEntry($library);
         $error = '';
 
         if ($mybb->request_method === 'post') {
             $postLimit = ini_parse_quantity((string)ini_get('post_max_size'));
             if (!$mybb->get_input('my_post_key') && $postLimit > 0 && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $postLimit) {
                 $error = 'Сервер отклонил размер запроса. Выберите файл меньшего размера.';
+            } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
+                $error = 'Проверка сеанса не пройдена. Войдите в ACP и повторите действие.';
             } else {
-                verify_post_check($mybb->get_input('my_post_key'));
                 $error = self::save($library, $raw, $revision, $id, $entry, $new);
             }
         }
 
-        if ($error !== '') echo '<p class="error">'.af_atf_header_escape($error).'</p>';
+        if ($mybb->request_method === 'post' && $mybb->get_input('atf_background_async') === '1' && $error === '') return;
+        if ($error !== '') echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($error).'</p>';
         if ($entry !== null) self::editor($entry, $id, $new, $revision);
         else self::library($library, $revision);
     }
@@ -53,6 +56,7 @@ class AF_ATF_Admin_Backgrounds
         }
 
         $action = $mybb->get_input('atf_background_action');
+        $stock = $id === 'default';
         $isDefault = $library['default'] === $id;
         $edit = '';
         $notice = 'Библиотека фоновых изображений обновлена.';
@@ -74,18 +78,23 @@ class AF_ATF_Admin_Backgrounds
                     $library['default'] = $id;
                     break;
                 case 'toggle':
-                    if (!$entry || $new) return 'Фон недоступен.';
+                    if (!$entry || $new || $stock) return 'Фон недоступен.';
                     if ($isDefault && $entry['enabled']) return 'Сначала назначьте другой фон по умолчанию.';
                     $library['records'][$id]['enabled'] = !$entry['enabled'];
                     break;
                 case 'delete':
-                    if (!$entry || $new || $mybb->get_input('atf_confirm_delete') !== '1') return 'Подтвердите удаление.';
+                    if (!$entry || $new || $stock || $mybb->get_input('atf_confirm_delete') !== '1') return 'Подтвердите удаление.';
                     if ($isDefault) return 'Сначала назначьте другой фон по умолчанию.';
                     $referenced = self::hasReferences($library['records'], $id, $entry);
                     unset($library['records'][$id]);
                     $notice = $referenced
                         ? 'Запись удалена. Изображение сохранено, поскольку есть ссылки или пользовательские предпочтения.'
                         : 'Запись удалена из библиотеки. Файлы сохранены для совместимости с внешними ссылками.';
+                    break;
+                case 'restore_stock':
+                    if (!$stock) return 'Действие недоступно.';
+                    $library['stock'] = [];
+                    $notice = 'Восстановлен исходный фон темы MyBB.';
                     break;
                 case 'save':
                     if (!$entry) return 'Фон недоступен.';
@@ -94,13 +103,14 @@ class AF_ATF_Admin_Backgrounds
                     $order = $input['order'] ?? null;
                     $effects = is_array($input['effects'] ?? null) ? af_atf_background_effects($input['effects'], true) : null;
                     $enabled = ($input['enabled'] ?? '') === '1';
-                    if ($label === '' || strlen($label) > 180 || !is_string($order)
-                        || !preg_match('/^\d{1,4}$/D', $order) || $effects === null) {
+                    if ($effects === null || (!$stock && ($label === '' || strlen($label) > 180
+                        || !is_string($order) || !preg_match('/^\d{1,4}$/D', $order)))) {
                         return 'Проверьте название, порядок и диапазоны эффектов.';
                     }
-                    if ($isDefault && !$enabled) return 'Сначала назначьте другой фон по умолчанию.';
+                    if ($isDefault && !$enabled && !$stock) return 'Сначала назначьте другой фон по умолчанию.';
                     if ($new && count($library['records']) >= 36) return 'В библиотеке может быть до 36 фонов.';
-                    $entry = array_replace($entry, ['label'=>$label,'order'=>(int)$order,'enabled'=>$enabled,'effects'=>$effects]);
+                    $entry['effects'] = $effects;
+                    if (!$stock) $entry = array_replace($entry, ['label'=>$label,'order'=>(int)$order,'enabled'=>$enabled]);
                     $upload = $_FILES['atf_background_file'] ?? [];
                     if ($new || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
                         $files = af_atf_background_upload($upload);
@@ -111,8 +121,17 @@ class AF_ATF_Admin_Backgrounds
                     if ($new) {
                         do { $id = 'bg-'.bin2hex(random_bytes(9)); } while (isset($library['records'][$id]));
                     }
-                    $library['records'][$id] = array_replace($entry, $files);
-                    $edit = $id;
+                    if ($stock) {
+                        $library['stock'] = [
+                            'image'=>$files['image'] ?? $entry['image'],
+                            'thumbnail'=>$files['thumbnail'] ?? $entry['thumbnail'],
+                            'effects'=>$effects,
+                        ];
+                    } else {
+                        $library['records'][$id] = array_replace($entry, $files);
+                    }
+                    $edit = $new ? '' : $id;
+                    $notice = $new ? 'Фон добавлен в библиотеку.' : 'Изменения фона сохранены.';
                     break;
                 default:
                     return 'Действие недоступно.';
@@ -128,7 +147,12 @@ class AF_ATF_Admin_Backgrounds
             $committed = true;
             af_rebuild_and_reload_settings();
             flash_message($notice, 'success');
-            admin_redirect(self::url($edit === '' ? [] : ['atf_background'=>$edit]));
+            $destination = self::url($edit === '' ? [] : ['atf_background'=>$edit]);
+            if ($mybb->get_input('atf_background_async') === '1') {
+                echo '<span hidden data-atf-bg-saved="'.af_atf_header_escape($destination).'"></span>';
+            } else {
+                admin_redirect($destination);
+            }
             return '';
         } catch (RuntimeException $exception) {
             return $exception->getMessage();
@@ -167,16 +191,22 @@ class AF_ATF_Admin_Backgrounds
             .'<label><input type="checkbox" name="atf_background_enabled" value="1"'.($library['enabled'] ? ' checked' : '').'> Выбор фона в AdvancedMenu</label>'
             .'<label><input type="checkbox" name="atf_background_allow_none" value="1"'.($library['allow_none'] ? ' checked' : '').'> Разрешить «Без изображения»</label>'
             .'<button type="submit">Сохранить доступность</button></form>'
-            .'<details class="atf-acp-bg-add"><summary>Добавить фон</summary>';
-        self::editor(self::newEntry($library), '', true, $revision, true);
-        echo '</details>';
+            .'<div class="atf-acp-bg-add">'.AF_Admin_UI::link(self::url(['atf_new'=>'1']), 'Добавить фон', true).'</div>';
         $effectiveDefault = af_atf_style_policy()['defaults']['background'];
         echo '<div class="atf-acp-preset-grid">';
         $special = ['default'=>'Штатный фон форума'] + ($library['allow_none'] ? ['none'=>'Без изображения'] : []);
         foreach ($special as $id => $label) {
-            echo '<article class="af-acp-panel atf-acp-card atf-acp-library-card">'
-                .'<div class="atf-acp-bg-thumb atf-acp-bg-thumb--symbol" aria-hidden="true">'.AF_Admin_UI::icon($id === 'none' ? 'overview' : 'platform').'</div>'
-                .'<h3>'.$label.'</h3>';
+            $stockImage = $id === 'default' ? ($library['stock']['image'] ?? '') : '';
+            echo '<article class="af-acp-panel atf-acp-card atf-acp-library-card">';
+            if (af_atf_background_file($stockImage)) {
+                $thumbnail = $library['stock']['thumbnail'] ?? '';
+                $thumbnail = af_atf_background_file($thumbnail) ? $thumbnail : $stockImage;
+                echo '<img class="atf-acp-bg-thumb" src="'.$e(af_atf_style_url($thumbnail)).'" alt="" loading="lazy">';
+            } else {
+                echo '<div class="atf-acp-bg-thumb atf-acp-bg-thumb--symbol" aria-hidden="true">'.AF_Admin_UI::icon($id === 'none' ? 'overview' : 'platform').'</div>';
+            }
+            echo '<h3>'.$label.'</h3>';
+            if ($id === 'default') echo AF_Admin_UI::link(self::url(['atf_background'=>$id]), 'Редактировать');
             if ($effectiveDefault === $id) echo '<div class="atf-acp-status">'.AF_Admin_UI::badge('По умолчанию', 'pending').'</div>';
             else echo '<form method="post" action="'.$e(self::url(['atf_background'=>$id])).'">'.self::hidden($revision)
                 .'<button class="button" name="atf_background_action" value="default">Назначить по умолчанию</button></form>';
@@ -216,33 +246,47 @@ class AF_ATF_Admin_Backgrounds
         echo '</div>';
     }
 
-    private static function editor(array $entry, string $id, bool $new, string $revision, bool $inline = false): void
+    private static function editor(array $entry, string $id, bool $new, string $revision): void
     {
         $e = 'af_atf_header_escape';
         $image = af_atf_background_file($entry['image']) ? af_atf_style_url($entry['image']) : '';
         $base = $e(self::url());
         $action = $e(self::url($new ? ['atf_new'=>'1'] : ['atf_background'=>$id]));
-        $tokens = $image === '' ? '' : af_atf_background_tokens($entry['effects'], $image);
+        $tokens = af_atf_background_tokens($entry['effects'], $image);
         $defaults = $e(json_encode(af_atf_background_effects([])));
         AF_Admin_Adaptivethemeframework::asset('background-upload.js');
         AF_Admin_Adaptivethemeframework::asset('background-admin.js');
-        if (!$inline) echo '<p><a href="'.$base.'">К библиотеке</a></p>';
+        $stock = $id === 'default';
+        echo '<p><a href="'.$base.'">К библиотеке</a></p>';
         echo '<form class="atf-acp-bg-editor" method="post" enctype="multipart/form-data" action="'.$action.'"'
-            .' data-atf-background-editor="'.$defaults.'" data-atf-image="'.$e($image).'"'
+            .' data-atf-bg-save data-atf-background-editor="'.$defaults.'" data-atf-image="'.$e($image).'"'
             .'>'.self::hidden($revision)
             .'<input type="hidden" name="atf_background_action" value="save">'
             .'<div class="atf-acp-bg-layout">';
         self::preview($tokens, $image === '');
+        if ($stock && $image === '') {
+            echo '<iframe class="atf-acp-bg-source" aria-hidden="true" tabindex="-1" title="Исходный фон темы" sandbox="allow-same-origin" data-atf-stock-source="'.$e(af_atf_style_url('index.php')).'"></iframe>';
+        }
         echo '<div class="atf-acp-bg-controls"><fieldset id="atf-bg-upload" class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>'
-            .af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new)
-            .'<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_background_data[label]" value="'.$e($entry['label']).'" required></label>'
-            .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_background_data[order]" value="'.$entry['order'].'"></label>'
-            .'<label><input type="checkbox" name="atf_background_data[enabled]" value="1"'.($entry['enabled'] ? ' checked' : '').'> Доступен пользователям</label></div></fieldset>';
+            .af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new);
+        if ($stock) {
+            echo '<p>Штатный фон используется, когда фон по умолчанию не выбран из коллекции. Здесь можно настроить исходное изображение темы или загрузить замену.</p></fieldset>';
+        } else {
+            echo '<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_background_data[label]" value="'.$e($entry['label']).'" required></label>'
+                .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_background_data[order]" value="'.$entry['order'].'"></label>'
+                .'<label><input type="checkbox" name="atf_background_data[enabled]" value="1"'.($entry['enabled'] ? ' checked' : '').'> Доступен пользователям</label></div></fieldset>';
+        }
 
         af_atf_background_admin_controls('atf_background_data[effects]', $entry['effects']);
-        echo '<div class="atf-acp-actions"><button class="af-acp-primary" type="submit">Сохранить фон</button>'
-            .'<button type="button" data-atf-reset-all>Сбросить все эффекты</button>'
-            .'<a href="'.$base.'">Отменить изменения</a></div></div></div></form>';
+        echo '</div></div><div class="af-acp-panel atf-acp-bg-actions">'
+            .'<p data-atf-bg-save-status role="status" hidden></p><div class="atf-acp-actions">'
+            .'<button class="af-acp-primary" type="submit" data-atf-save-button>'.($new ? 'Сохранить фон' : 'Сохранить изменения').'</button>'
+            .'<button type="button" data-atf-reset-all>Сбросить эффекты</button>'
+            .AF_Admin_UI::link(self::url(), 'Отмена');
+        if ($stock && $entry['customized']) echo '<button form="atf-restore-stock" type="submit">Восстановить исходное оформление</button>';
+        echo '</div></div></form>';
+        if ($stock) echo '<form id="atf-restore-stock" method="post" action="'.$action.'">'.self::hidden($revision)
+            .'<input type="hidden" name="atf_background_action" value="restore_stock"></form>';
     }
 
     private static function preview(string $tokens, bool $empty): void

@@ -61,6 +61,11 @@ function af_atf_style_policy(): array
         if (!af_atf_background_file($record['thumbnail'])) $record['thumbnail'] = $record['image'];
         $images[$id] = $record;
     }
+    $stock = $backgroundLibrary['stock'];
+    if ($stock) {
+        if (!af_atf_background_file($stock['image'])) $stock['image'] = '';
+        if (!af_atf_background_file($stock['thumbnail'])) $stock['thumbnail'] = $stock['image'];
+    }
     $none = $backgroundLibrary['allow_none'];
     $defaultBackground = $backgroundLibrary['default'];
     if (!isset($images[$defaultBackground]) && !($none && $defaultBackground === 'none')) $defaultBackground = 'default';
@@ -69,10 +74,11 @@ function af_atf_style_policy(): array
         'english' => $english,
         'presets' => $presets,
         'images' => $images,
+        'stock' => $stock,
         'defaults' => ['accent' => $defaultAccent, 'background' => $defaultBackground],
         'accents' => $editor && $settings['af_atf_style_accents'] === '1' ? $available : [],
         'backgrounds' => $editor && $backgroundLibrary['enabled']
-            ? ['default' => ['label' => $english ? 'Default' : 'По умолчанию', 'image' => $images[$defaultBackground]['thumbnail'] ?? '']]
+            ? ['default' => ['label' => $english ? 'Default' : 'По умолчанию', 'image' => $images[$defaultBackground]['thumbnail'] ?? ($defaultBackground === 'default' ? ($stock['thumbnail'] ?? '') : '')]]
                 + $images + ($none ? ['none' => ['label' => $english ? 'No image' : 'Без изображения', 'image' => '']] : [])
             : [],
     ];
@@ -143,14 +149,20 @@ function af_atf_inject_forum_style(string &$page): void
     $state = af_adaptivethemeframework_presentation_preferences()['forum_style'];
     $accent = $state['accent'] ?: $policy['defaults']['accent'];
     $background = $state['background'] ?: $policy['defaults']['background'];
+    $stock = $policy['stock'];
+    $stockAttribute = $stock ? ' data-atf-stock-background="'.($stock['image'] === '' ? 'theme' : 'image').'"' : '';
     $page = (string)preg_replace('~<html(?=[\s>])~i', '<html data-atf-style-accent="'.$accent
-        .'" data-atf-style-background="'.$background.'"', $page, 1);
+        .'" data-atf-style-background="'.$background.'"'.$stockAttribute, $page, 1);
 
     $css = '';
     foreach ($policy['accents'] + [$accent => $policy['presets'][$accent], $policy['defaults']['accent'] => $policy['presets'][$policy['defaults']['accent']]] as $id => $preset) {
         $css .= 'html[data-atf-style-accent="'.$id.'"]{'.af_atf_style_tokens($preset).'}';
     }
-    $hasImages = false;
+    $hasImages = (bool)$stock;
+    if ($stock) {
+        $css .= 'html[data-atf-style-background="default"]{'
+            .af_atf_background_tokens($stock['effects'], $stock['image'] !== '' ? af_atf_style_url($stock['image']) : '').'}';
+    }
     foreach ($policy['images'] as $id => $entry) {
         if ($id !== $policy['defaults']['background'] && !isset($policy['backgrounds'][$id])) continue;
         $hasImages = true;
