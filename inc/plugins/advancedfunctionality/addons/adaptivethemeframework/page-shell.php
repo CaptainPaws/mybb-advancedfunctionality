@@ -21,9 +21,33 @@ function af_adaptivethemeframework_validate_page_settings(array $settings): arra
 {
     $values = [];
     foreach (af_adaptivethemeframework_page_setting_definitions() as $key => $definition) {
-        [$title, $default, $min, $max] = $definition;
+        [, $default, $min, $max] = $definition;
+        $raw = (string)($settings[$key] ?? $default);
+        $value = preg_match('/^\d+$/D', $raw) ? (int)$raw : $default;
+        $values[$key] = max($min, min($max, $value));
+    }
+    // Invalid ordering falls back as a unit; never emit contradictory media ranges.
+    if ($values['af_atf_breakpoint_narrow'] >= $values['af_atf_breakpoint_mobile']
+        || $values['af_atf_breakpoint_mobile'] >= $values['af_atf_breakpoint_tablet']) {
+        foreach (['tablet', 'mobile', 'narrow'] as $name) {
+            $key = 'af_atf_breakpoint_' . $name;
+            $values[$key] = af_adaptivethemeframework_page_setting_definitions()[$key][1];
+        }
+    }
+    return $values;
+}
+
+/** Lifecycle-only registration. Preserve saved values, including the enabled switch. */
+function af_adaptivethemeframework_ensure_page_settings(): void
+{
+    global $db;
+    if (!is_object($db)) return;
+    $group = 'af_adaptivethemeframework';
+    af_ensure_settinggroup($group, 'AF: Adaptive Theme Framework', 'Единая рамка страниц и адаптивность. Значения в px; narrow < mobile < tablet.');
+    $order = 10;
+    foreach (af_adaptivethemeframework_page_setting_definitions() as $key => [$title, $default, $min, $max]) {
         af_ensure_setting($group, $key, $title, "{$min}–{$max}px. narrow < mobile < tablet. Некорректный порядок возвращает breakpoints к 480/768/1024px.",
-            'numeric', (string)$default, 10 + array_search($key, array_keys(af_adaptivethemeframework_page_setting_definitions()), true), true);
+            'numeric', (string)$default, $order++, true);
     }
     af_ensure_setting($group, 'af_atf_pin_first_post', 'Закреплять первый пост на всех страницах темы',
         'Показывает первое сообщение над ответами на последующих страницах обычной темы.', 'yesno', '0', 16, true);
@@ -36,34 +60,6 @@ function af_adaptivethemeframework_validate_page_settings(array $settings): arra
     af_ensure_setting($group, 'af_atf_background_library', 'Библиотека фоновых изображений',
         'Управление во вкладке «Фоновые изображения» ATF.', 'textarea', '', 31, true);
     if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
-}
-
-/** Lifecycle-only registration. Preserve saved values, including the enabled switch. */
-function af_adaptivethemeframework_ensure_page_settings(): void
-{
-    global $db;
-    if (!is_object($db)) return;
-    $group = 'af_adaptivethemeframework';
-    af_ensure_settinggroup($group, 'AF: Adaptive Theme Framework', 'Единая рамка страниц и адаптивность. Значения в px; narrow < mobile < tablet.');
-    foreach (af_adaptivethemeframework_page_setting_definitions() as $key => $definition) {
-        [$title, $default, $min, $max] = $definition;
-        $existing = $db->fetch_array($db->simple_select('settings', 'value', "name='" . $db->escape_string($key) . "'", ['limit' => 1]));
-        $value = $existing ? (string)$existing['value'] : (string)$default;
-        af_ensure_setting($group, $key, $title, "{$min}–{$max}px. narrow < mobile < tablet. Некорректный порядок возвращает breakpoints к 480/768/1024px.", 'numeric', $value, 10 + array_search($key, array_keys(af_adaptivethemeframework_page_setting_definitions()), true));
-    }
-    $pinFirstPost = $db->fetch_field($db->simple_select('settings', 'value', "name='af_atf_pin_first_post'", ['limit' => 1]), 'value');
-    af_ensure_setting($group, 'af_atf_pin_first_post', 'Закреплять первый пост на всех страницах темы',
-        'Показывает первое сообщение над ответами на последующих страницах обычной темы.', 'yesno',
-        (string)$pinFirstPost === '1' ? '1' : '0', 16);
-    $order = 20;
-    foreach (af_atf_style_setting_definitions() as $key => [$title, $description, $type, $default]) {
-        af_ensure_setting($group, $key, $title, $description, $type, $default, $order++);
-    }
-    af_ensure_setting($group, 'af_atf_preset_library', 'Библиотека цветовых пресетов',
-        'Управление в разделе Adaptive Theme Framework → Цветовые пресеты.', 'textarea', '', 30);
-    af_ensure_setting($group, 'af_atf_background_library', 'Библиотека фоновых изображений',
-        'Управление во вкладке «Фоновые изображения» ATF.', 'textarea', '', 31);
-    if (function_exists('rebuild_settings')) rebuild_settings();
 }
 
 /** Promote an existing full-page semantic root, without touching children or DB ownership. */

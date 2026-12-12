@@ -5,18 +5,27 @@ class AF_ATF_Admin_Presets
 {
     public static function dispatch(): void
     {
-        global $mybb, $db;
+        global $mybb;
         $settings = $mybb->settings;
-        $row = $db->fetch_array($db->simple_select('settings', 'sid,value', "name='af_atf_preset_library'", ['limit'=>1]));
-        if (!$row) {
-            echo '<p class="error">Хранилище цветовых пресетов недоступно.</p>';
+        $new = $mybb->get_input('atf_new') === '1';
+        $trace = new AF_ATF_Admin_Save_Trace('Цветовые пресеты', $new);
+        $trace->add('Обработчик', 'Достигнут');
+        try {
+            $rows = AF_ATF_Admin_Library_Storage::rows(AF_ATF_Admin_Library_Storage::PRESETS);
+            $readError = AF_ATF_Admin_Library_Storage::readError(AF_ATF_Admin_Library_Storage::PRESETS, $rows);
+        } catch (Throwable) {
+            $readError = 'Не удалось прочитать реестр из БД.';
+        }
+        if ($readError !== '') {
+            echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($readError).'</p>';
+            $trace->output('Чтение БД: '.$readError);
             return;
         }
+        $row = $rows[0];
         $raw = (string)$row['value'];
         $settings['af_atf_preset_library'] = $raw;
         $library = af_atf_preset_library($settings);
         $id = $mybb->get_input('atf_preset');
-        $new = $mybb->get_input('atf_new') === '1';
         if ($new) $id = '';
         $record = $library['records'][$id] ?? ($new ? af_atf_preset_custom_seed() : null);
         $revision = hash('sha256', $raw);
@@ -28,6 +37,9 @@ class AF_ATF_Admin_Presets
                 $draft = $mybb->get_input('atf_preset_data', MyBB::INPUT_ARRAY);
                 $draft['enabled'] = $draft['enabled'] ?? '0';
             }
+            $trace->add('Параметры', ['действие сохранения'=>$action === 'save',
+                'форма'=>$draft !== [], 'ревизия'=>$mybb->get_input('atf_revision') !== '',
+                'целевой объект'=>$record !== null]);
             if (!verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $error = 'Проверка сеанса не пройдена. Войдите в ACP и повторите действие.';
             } elseif (!hash_equals($revision, $mybb->get_input('atf_revision'))) {
@@ -36,28 +48,34 @@ class AF_ATF_Admin_Presets
                 $error = 'Пресет недоступен.';
             } else {
                 [$error, $edit] = self::change($library, $settings, $id, $record, $new, $action);
+                $trace->add('Валидация', $error === '' ? 'OK' : $error);
                 if ($error === '') {
-                    $json = af_atf_preset_storage($library, $settings);
-                    if ($json !== $raw) {
-                        $where = 'sid='.(int)$row['sid']." AND name='af_atf_preset_library' AND value='".$db->escape_string($raw)."'";
-                        if (strlen($json) > 63000) {
-                            $error = 'Библиотека превышает допустимый объём настроек.';
-                        } elseif (!$db->update_query('settings', ['value'=>$db->escape_string($json)], $where)) {
-                            $error = 'Не удалось записать библиотеку цветовых пресетов.';
-                        } elseif ($db->affected_rows() !== 1) {
-                            $error = 'Библиотека изменилась. Обновите страницу и повторите действие.';
-                        }
-                    }
+                    $result = AF_ATF_Admin_Library_Storage::write(AF_ATF_Admin_Library_Storage::PRESETS, $row,
+                        af_atf_preset_storage($library, $settings), $trace);
+                    $error = $result['error'];
                     if ($error === '') {
-                        af_rebuild_and_reload_settings();
-                        flash_message('Библиотека пресетов обновлена.', 'success');
-                        admin_redirect(AF_Admin_Adaptivethemeframework::url('presets', $edit === '' ? [] : ['atf_preset'=>$edit]));
+                        $notice = $result['cache'] ? 'Библиотека пресетов обновлена.'
+                            : 'Пресеты записаны в БД, но обновление кеша настроек не подтверждено.';
+                        $destination = AF_Admin_Adaptivethemeframework::url('presets', $edit === '' ? [] : ['atf_preset'=>$edit]);
+                        flash_message($notice, $result['cache'] ? 'success' : 'error');
+                        if ($mybb->get_input('atf_registry_async') === '1') {
+                            $trace->output($notice);
+                            echo '<span hidden data-atf-bg-saved="'.af_atf_header_escape($destination).'"></span>';
+                        } elseif ($trace->output($notice)) {
+                            echo AF_Admin_UI::link($destination, 'К сохранённым значениям');
+                        } else {
+                            admin_redirect($destination);
+                            return;
+                        }
                         return;
                     }
                 }
             }
         }
-        if ($error !== '') echo '<p class="error">'.af_atf_header_escape($error).'</p>';
+        if ($error !== '') {
+            echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($error).'</p>';
+            $trace->output($error);
+        }
         if ($record !== null && ($new || $mybb->request_method !== 'post' || $mybb->get_input('atf_preset_action') === 'save')) {
             if ($draft) {
                 $record = af_atf_preset_validate(array_diff_key($draft, ['name'=>true]), $record) ?? $record;
@@ -211,7 +229,8 @@ class AF_ATF_Admin_Presets
         }
         echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Интенсивность карточек</legend>';
         foreach (array_slice(af_atf_preset_levels(), 1) as $key => $definition) self::levelField($key, $definition, $record);
-        echo '</fieldset></div><button class="af-acp-primary" type="submit">Сохранить пресет</button></div>';
+        echo '</fieldset></div><button class="af-acp-primary" type="submit">Сохранить пресет</button>'.AF_ATF_Admin_Save_Trace::control()
+            .'<p role="status" data-atf-registry-status hidden></p></div>';
         self::preview($preset);
         echo '</div></form>';
     }

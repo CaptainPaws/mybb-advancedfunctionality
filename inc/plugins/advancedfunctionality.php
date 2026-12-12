@@ -1941,7 +1941,7 @@ function af_ensure_setting(string $group_name, string $name, string $title, stri
 
     // 4) Если нашлась хотя бы одна — оставим первую как «каноническую», остальные удалим
     $keep_sid = array_shift($sids); // первая найденная
-    if (!empty($sids)) {
+    if (!$preserveExistingValue && !empty($sids)) {
         $db->delete_query('settings', "sid IN (".implode(',', array_map('intval',$sids)).")");
     }
 
