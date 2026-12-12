@@ -1286,10 +1286,11 @@ function af_advancedmenu_render_theme_widget(array $item = []): string
 {
     global $theme_select;
     $content = trim((string)($theme_select ?? ''));
-    if ($content === '') $content = '<p class="af-am-preference-notice">Выбор темы недоступен: он ограничен настройками форума.</p>';
     // MyBB's theme selector already saves on change; its submit button is redundant.
     if (preg_match('~<select\b~i', $content)) {
         $content = preg_replace('~<input\b(?=[^>]*\btype=["\']submit["\'])[^>]*>|<button\b(?=[^>]*\btype=["\']submit["\'])[^>]*>.*?</button>~is', '', $content);
+    } else {
+        $content = '';
     }
     // AdvancedMenu is only the widget host. Presentation owners may append
     // independent controls without teaching navigation how they are stored.

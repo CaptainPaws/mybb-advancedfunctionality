@@ -3,7 +3,7 @@
 return [
     'id' => 'advancedcombatsystem',
     'name' => 'AdvancedCombatSystem',
-    'version' => '0.19.0',
+    'version' => '0.19.1',
     'author' => 'CaptainPaws',
     'description' => 'Combat mechanics, lifecycle, archive and statistics implemented; UI in development. Installed acceptance is not certified; production publication remains gated.',
     'bootstrap' => 'advancedcombatsystem.php',
@@ -20,6 +20,28 @@ return [
         'response_rules' => [],
         'resources' => ['standalone'=>['mode'=>'contextual','routes'=>[],'response_rules'=>[['has_acs_standalone'=>true]],'directory_fallback'=>false],'runtime'=>['mode'=>'contextual','routes'=>[],'response_rules'=>[['has_acs_runtime'=>true]],'directory_fallback'=>false],'ambush'=>['mode'=>'contextual','routes'=>[],'response_rules'=>[['has_acs_ambush'=>true]],'directory_fallback'=>false],'thread_panel'=>['mode'=>'contextual','routes'=>[],'response_rules'=>[['has_acs_panel'=>true]],'directory_fallback'=>false],'presentation'=>['mode'=>'contextual','routes'=>[],'response_rules'=>[['has_acs_card'=>true],['has_acs_recovery'=>true],['has_acs_completion'=>true],['has_acs_archive'=>true],['has_acs_panel'=>true]],'directory_fallback'=>false],'publication'=>['mode'=>'contextual','routes'=>[],'response_rules'=>[['has_acs_publication'=>true]],'directory_fallback'=>false],'builder'=>['mode'=>'contextual','routes'=>[],'response_rules'=>[['has_acs_builder'=>true]],'directory_fallback'=>false]],
         'directory_fallback' => false,
+    ],
+    // These styles are emitted by the authorized presentation and modal
+    // providers. Keep sibling image URLs relative to the addon directory.
+    'theme_stylesheets' => [
+        [
+            'id' => 'assets__presentation',
+            'file' => 'assets/presentation.css',
+            'conditional' => true,
+            'disable_theme_integration' => true,
+        ],
+        [
+            'id' => 'assets__modal-gm',
+            'file' => 'assets/modal-gm.css',
+            'conditional' => true,
+            'disable_theme_integration' => true,
+        ],
+        [
+            'id' => 'assets__side-accents',
+            'file' => 'assets/side-accents.css',
+            'conditional' => true,
+            'disable_theme_integration' => true,
+        ],
     ],
     'lang' => [
         'russian' => [
