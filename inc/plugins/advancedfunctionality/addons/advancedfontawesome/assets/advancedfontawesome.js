@@ -212,13 +212,26 @@
 
     targets.forEach(function (el) {
       if (el.getAttribute('data-af-fa') === '1') return;
-      var fid = findForumId(el);
+      var status = el.parentElement.closest('.atf-forum-card__status');
+      var card = status && status.closest('.atf-forum-card[data-forum-id]');
+      var fid = card ? card.dataset.forumId : findForumId(el);
       if (!fid || !icons[fid]) return;
 
+      var icon = document.createElement('i');
+      icon.className = icons[fid];
+      icon.setAttribute('aria-hidden', 'true');
+      el.replaceChildren(icon);
+      if (card) {
+        // An obsolete icon class may have no glyph in the bundled Font Awesome.
+        var glyph = getComputedStyle(icon, '::before').content;
+        if (glyph === 'none' || glyph === 'normal' || glyph === '""') {
+          icon.remove();
+          return;
+        }
+      }
       el.setAttribute('data-af-fa', '1');
       el.classList.add('af-fa-forum-icon');
       el.style.backgroundImage = 'none';
-      el.innerHTML = '<i class="' + icons[fid] + '"></i>';
     });
   }
 

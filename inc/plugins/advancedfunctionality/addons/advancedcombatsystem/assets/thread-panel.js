@@ -51,7 +51,7 @@
     const forum = new URL('showthread.php', document.baseURI);
     const assets = new Map();
     const scripts = new Set(['runtime.js', 'builder.js', 'ambush.js']);
-    const styles = new Set(['modal-gm.css', 'builder.css']);
+    const styles = new Set(['side-accents.css', 'modal-gm.css', 'builder.css']);
     let dialog, content, feedback, closeButton, retryButton, refreshButton, opener, current, activeTool, flight, pending, rejectedForm;
 
     function nativeUrl(href) {

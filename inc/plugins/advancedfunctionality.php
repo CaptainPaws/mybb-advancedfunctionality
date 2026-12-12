@@ -7989,7 +7989,7 @@ function af_collect_enabled_addon_assets(): array
             $file = ltrim(str_replace('\\', '/', (string)($source['file'] ?? '')), '/');
             if ($file === '') continue;
             $delivery = af_theme_stylesheet_delivery_decision((string)$id, $file);
-            if (empty($delivery['include_file'])) continue;
+            if (empty($delivery['include_file']) || !is_file($meta['path'].'/'.$file)) continue;
             af_add_css_once('/inc/plugins/' . AF_PLUGIN_ID . '/addons/' . $id . '/' . $file,
                 ['scope' => 'front', 'version' => (string)($meta['version'] ?? '')]);
         }

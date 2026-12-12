@@ -6,7 +6,7 @@ return [
     'id' => 'adaptivethemeframework',
     'name' => 'Adaptive Theme Framework',
     'description' => 'Presentation framework for adaptive AF component-slot layouts.',
-    'version' => '0.34.0',
+    'version' => '0.34.1',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'adaptivethemeframework.php',
     'admin' => [
@@ -177,7 +177,7 @@ return [
         [
             // error()/redirect() run from any script, so the surface is global.
             'id' => 'surface_error',
-            'file' => 'assets/surfaces/error.css',
+            'file' => 'assets/surfaces/error-surface.css',
             'attach' => [['file' => 'global']],
             'enabled_setting' => 'af_adaptivethemeframework_enabled',
         ],
