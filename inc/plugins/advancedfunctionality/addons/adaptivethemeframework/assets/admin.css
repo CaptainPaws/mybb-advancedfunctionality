@@ -259,3 +259,31 @@
 .atf-acp-forum-row small { display:block; }
 .atf-acp-forum-image .atf-acp-forum-preview { min-width:0; }
 .atf-acp-forum-image .atf-acp-constructor-grid > fieldset { min-width:0; }
+
+.atf-acp-frame-profiles h4 { margin-block:.8rem .4rem; }
+.atf-acp-frame-sheet {
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap:1rem;
+  background:#0e1724;
+  color:#d8e2ee;
+  padding:1.1rem;
+  border-radius:.4rem;
+}
+.atf-acp-frame-sheet-light .atf-acp-frame-sheet { background:#d8dfe6; color:#172336; }
+.atf-acp-frame-sheet figure { min-width:0; margin:0; }
+.atf-acp-frame-sheet figcaption { margin-block:.4rem 0; }
+.atf-acp-frame-sample {
+  position:relative;
+  margin:1rem .2rem .2rem;
+  min-height:4.7rem;
+}
+figure:not(.atf-acp-frame-sample--wide) .atf-acp-frame-sample .atf-frame__vertical { inset-block-end:0; height:auto; }
+.atf-acp-frame-sample--wide { grid-column:1 / -1; }
+.atf-acp-frame-sample--wide .atf-acp-frame-sample { min-height:8rem; }
+.atf-acp-frame-sheet .atf-forum-category__header {
+  display:flex;
+  margin-block:1rem 0;
+  color:#e5edf6;
+  --atf-color-text-muted:#c1cedc;
+}

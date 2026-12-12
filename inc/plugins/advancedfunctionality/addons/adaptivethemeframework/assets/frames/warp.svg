@@ -1,12 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="atf-frame-library" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
-    <linearGradient id="atf-warp-steel" x2="0%" y2="100%">
-      <stop stop-color="#222832"/><stop offset=".12" style="stop-color:var(--atf-frame-metal-light,#c2c8ce)"/>
-      <stop offset=".23" style="stop-color:var(--atf-frame-metal,#6b747f)"/><stop offset=".34" style="stop-color:var(--atf-frame-metal-dark,#303841)"/>
-      <stop offset=".46" style="stop-color:var(--atf-frame-metal-shadow,#121922)"/><stop offset=".68" stop-color="#4d5761"/>
-      <stop offset=".76" stop-color="#868f98"/><stop offset=".86" stop-color="#3f4851"/>
-      <stop offset="1" stop-color="#151c24"/>
-    </linearGradient>
     <linearGradient id="atf-warp-bevel" x2="100%" y2="100%">
       <stop style="stop-color:var(--atf-frame-metal-shadow,#1a222b)"/><stop offset=".17" style="stop-color:var(--atf-frame-metal-light,#b9c2ca)"/>
       <stop offset=".32" style="stop-color:var(--atf-frame-metal,#515c68)"/><stop offset=".49" style="stop-color:var(--atf-frame-metal-dark,#242c35)"/>
@@ -28,38 +21,49 @@
     </radialGradient>
   </defs>
 
+  <!-- Full-width nested bands share the same offsets at both tangents and on the rail. -->
   <symbol id="atf-warp-corner" viewBox="0 0 64 64">
-    <path fill="url(#atf-warp-bevel)" d="M64 0v14H40C24 14 14 24 14 40v24H0V39c0-12 4-22 13-30C20 3 29 0 39 0h25Z"/>
-    <path fill="url(#atf-warp-recess)" d="M64 4v5H40C21 9 9 21 9 40v24H4V39C4 19 19 4 39 4Z"/>
-    <path fill="none" stroke="#bfc9d3" stroke-width="1" d="M64 1.4H39C17 1.4 1.4 17 1.4 39v25m62.6-51H40C24 13 13 24 13 40v24"/>
-    <path fill="url(#atf-warp-spine)" d="M8 34C8 21 14 15 24 9 20 10 16 8 13 5c1 6-1 10-6 15 1 4 2 8 1 14Zm23-25c8-4 12-5 15-8l-5 7Z"/>
-    <path fill="none" stroke="#c3ced9" stroke-width=".7" d="M9 28c2-10 8-15 14-19"/>
-    <path class="atf-spark" style="fill:var(--atf-frame-detail,currentColor)" d="M13 20c3-4 6-6 11-8l-4 5-5 3-3 5Z"/>
-    <path class="atf-facet-light" d="m14 19 6-5-5 6-2 4Z"/>
+    <path fill="var(--atf-profile-shadow)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-lip)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-face)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-dark)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-groove)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-return)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-rim)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-inner)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-warp-spine)" d="M3.1 24C7 12 15 6 27 3c-3 2-5 4-6 7-7 4-11 8-14 15l-1 7Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip)" stroke-width=".7" d="M4 25C8 14 16 8 25 4"/>
+    <path class="atf-spark" fill="none" stroke="var(--atf-frame-detail,currentColor)" stroke-width="1.25" d="M8 25c3-6 7-10 13-14"/>
+    <path fill="none" stroke="var(--atf-frame-accent-light)" stroke-width=".45" d="M9 23c2-4 6-8 10-11"/>
   </symbol>
 
-  <symbol id="atf-warp-edge" viewBox="0 0 200 12" preserveAspectRatio="none">
-    <path fill="url(#atf-warp-steel)" d="M0 0h200v12H0Z"/>
-    <path fill="#151c26" d="M0 4h200v3H0Z"/>
-    <path fill="#b6c0c9" d="M0 1h200v.75H0Z"/>
-    <path fill="#0e141b" d="M0 10h200v1H0Z"/>
-    <path fill="#697681" d="M0 8h200v.7H0Z"/>
+  <symbol id="atf-warp-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow)" d="M0 0h200V14H0Z"/>
+    <path fill="var(--atf-profile-lip)" d="M0 0.68h200V14H0Z"/>
+    <path fill="var(--atf-profile-face)" d="M0 1.65h200V14H0Z"/>
+    <path fill="var(--atf-profile-dark)" d="M0 3.55h200V14H0Z"/>
+    <path fill="var(--atf-profile-groove)" d="M0 4.8h200V14H0Z"/>
+    <path fill="var(--atf-profile-return)" d="M0 8.55h200V14H0Z"/>
+    <path fill="var(--atf-profile-rim)" d="M0 11.05h200V14H0Z"/>
+    <path fill="var(--atf-profile-inner)" d="M0 12.15h200V14H0Z"/>
   </symbol>
-  <symbol id="atf-warp-vertical" viewBox="0 0 12 200" preserveAspectRatio="none">
-    <use href="#atf-warp-edge" width="200" height="12" transform="matrix(0 1 1 0 0 0)"/>
+  <symbol id="atf-warp-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
+    <use href="#atf-warp-edge" width="200" height="14" transform="matrix(0 1 1 0 0 0)"/>
   </symbol>
 
   <symbol id="atf-warp-insert" viewBox="0 0 64 12">
-    <path fill="#121922" stroke="#33404e" stroke-width=".7" d="M0 3h8l5-3h38l5 3h8l-6 4h-6l-6 5H17l-5-5H6Z"/>
-    <path fill="url(#atf-warp-bevel)" stroke="#7d8997" stroke-width=".55" d="M1 3h9l5-2h35l5 2h8l-7 3h-5l-6 5H18l-6-5H7Z"/>
-    <path fill="#101623" d="m12 4 5-2h30l-5 7H20Z"/>
-    <path fill="none" stroke="#b1bac4" stroke-width=".55" d="m2 3 9 1 6-2m1 7h26l6-5h11"/>
-    <path class="atf-spark" style="fill:var(--atf-frame-insert,currentColor)" d="M17 4h3l2 3h-3Zm5 0h3l2 3h-3Zm5 0h3l2 3h-3Zm5 0h3l2 3h-3Zm5 0h3l2 3h-3Z"/>
-    <path class="atf-facet-light" d="M19 4h1l2 3h-1Zm5 0h1l2 3h-1Zm5 0h1l2 3h-1Zm5 0h1l2 3h-1Zm5 0h1l2 3h-1Z"/>
+    <path fill="var(--atf-profile-shadow)" d="M0 6h6l8-5h36l8 5h6l-8 1-8 5H16L8 7Z"/>
+    <path fill="url(#atf-warp-bevel)" d="M2 6h5l7-5h36l7 5h5l-7 1-7 4H16L9 7Z"/>
+    <path fill="url(#atf-warp-recess)" d="m10 5 5-3h34l5 3-7 5H17Z"/>
+    <path fill="var(--atf-profile-shadow)" d="m14 5 3-2h30l3 2-4 4H18Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip)" stroke-width=".48" d="M7 6l8-5m3 9h29l9-5"/>
+    <path class="atf-spark" fill="var(--atf-frame-insert,currentColor)" d="M17 4h4l2 4h-4Zm6 0h4l2 4h-4Zm6 0h4l2 4h-4Zm6 0h4l2 4h-4Zm6 0h4l2 4h-4Z"/>
+    <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".68" d="M18 4h3l.5 1h-3Zm6 0h3l.5 1h-3Zm6 0h3l.5 1h-3Zm6 0h3l.5 1h-3Zm6 0h3l.5 1h-3Z"/>
+    <path fill="none" stroke="var(--atf-frame-insert,currentColor)" stroke-width=".5" opacity=".6" d="M21 10h22"/>
   </symbol>
 
   <symbol id="atf-warp-gem" viewBox="0 0 24 32">
-    <path d="m12 0 11 16-11 16L1 16Z" fill="url(#atf-warp-bevel)" stroke="#aeb8c3" stroke-width=".65"/>
+    <path d="m12 0 11 16-11 16L1 16Z" fill="url(#atf-warp-bevel)" stroke="var(--atf-profile-lip)" stroke-width=".65"/>
     <path d="m12 2.8 9.2 13.2L12 29.2 2.8 16Z" fill="url(#atf-warp-recess)"/>
     <g class="atf-spark">
       <path d="m12 4.7 7.8 11.3L12 27.3 4.2 16Z" fill="currentColor"/>
@@ -73,37 +77,59 @@
 
   <symbol id="atf-warp-crest" viewBox="0 0 104 66">
     <defs>
-      <linearGradient id="atf-warp-crest-wing" x1="0" y1="15" x2="0" y2="36" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#a5b0bc"/><stop offset=".36" stop-color="#394654"/>
-        <stop offset=".51" stop-color="#11202d"/><stop offset=".68" stop-color="#8c98a5"/>
-        <stop offset="1" stop-color="#222b38"/>
+      <linearGradient id="atf-warp-crest-wing" x1="0" y1="17" x2="0" y2="33" gradientUnits="userSpaceOnUse">
+        <stop style="stop-color:var(--atf-frame-metal-light,#c2c8ce)"/>
+        <stop offset=".23" style="stop-color:var(--atf-frame-metal,#6b747f)"/>
+        <stop offset=".52" style="stop-color:var(--atf-frame-metal-shadow,#121922)"/>
+        <stop offset=".72" style="stop-color:var(--atf-frame-metal,#6b747f)"/>
+        <stop offset="1" style="stop-color:var(--atf-frame-metal-dark,#303841)"/>
       </linearGradient>
-      <linearGradient id="atf-warp-crest-facet" x1="31" y1="0" x2="45" y2="0" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#242d3a"/><stop offset=".42" stop-color="#c7d2dd"/>
-        <stop offset=".56" stop-color="#657483"/><stop offset="1" stop-color="#172430"/>
+      <linearGradient id="atf-warp-crest-ridge" x1="28" y1="20" x2="44" y2="24" gradientUnits="userSpaceOnUse">
+        <stop style="stop-color:var(--atf-frame-metal-dark,#303841)"/>
+        <stop offset=".39" style="stop-color:var(--atf-frame-metal-light,#c2c8ce)"/>
+        <stop offset=".52" style="stop-color:var(--atf-frame-metal,#6b747f)"/>
+        <stop offset=".74" style="stop-color:var(--atf-frame-metal-dark,#303841)"/>
+        <stop offset="1" style="stop-color:var(--atf-frame-metal-shadow,#121922)"/>
+      </linearGradient>
+      <linearGradient id="atf-warp-crest-stone" x2="35%" y2="100%">
+        <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
+        <stop offset=".42" style="stop-color:var(--atf-theme-accent,#9b65dc)"/>
+        <stop offset="1" style="stop-color:var(--atf-theme-accent-dark,#463076)"/>
       </linearGradient>
     </defs>
+
     <g id="atf-warp-crest-half">
-      <!-- Scarf joint, outer ridge and a recessed lower web. -->
-      <path fill="url(#atf-warp-crest-wing)" d="M0 23h13l7-3h8c5 0 8-3 11-8l7 4-2 17-8 7c-4-6-9-9-16-9H9l-5-3H0Z"/>
-      <path fill="#273543" d="M1 26h11l8-3h7c6 0 10-4 14-9l2 3c-4 7-9 11-16 11h-8l-5 2H9l-5-2H1Z"/>
-      <path fill="none" stroke="#adb9c7" stroke-width=".65" d="M0 24h13l7-3h8c5 0 9-3 12-8M9 30h11c7 0 12 3 16 8"/>
-      <!-- The curved blade has a lit ridge, an inner face and a cast shadow. -->
-      <path fill="url(#atf-warp-recess)" d="M24 31c7-3 11-7 13-15 2 6 4 9 8 12l-3 13c-3-6-6-10-9-12-3 2-6 3-9 2Z"/>
-      <path fill="url(#atf-warp-crest-facet)" d="M24 27c7-1 10-5 12-11 1-4 2-9 2-15 1 9 2 15 4 20l3 6c-4 4-6 8-6 18-2-6-3-11-3-18-3 2-7 3-12 0Z"/>
-      <path fill="url(#atf-warp-bevel)" d="M38 9c0 8-1 13-3 17l2-2c1 6 1 10 2 14 0-5 2-9 4-11-3-5-4-10-5-18Z"/>
-      <path fill="none" stroke="#d1dce5" stroke-width=".7" d="M25 27c8-2 11-7 13-24m0 23c0 6 0 12 1 16"/>
-      <path class="atf-facet-light" opacity=".42" d="M42 22l2 5-4 6 1-7Z"/>
+      <!-- The rail enters the shoulder through a tapered joint under the raised blade. -->
+      <path fill="var(--atf-profile-shadow)" d="M0 25h10l7-4h8c6 0 11-3 14-10l7 8-1 14-6 10c-4-9-9-13-17-13H13l-5-2Z"/>
+      <path fill="url(#atf-warp-crest-wing)" d="M0 25h10l8-4h7c7 0 12-4 14-10l6 8-3 15-4 5c-4-8-9-11-16-11h-9l-5-1Z"/>
+      <path fill="var(--atf-profile-dark)" d="M11 25l7-3h7c7 0 11-3 14-7l2 4c-4 5-9 7-15 7H14Z"/>
+      <path fill="none" stroke="var(--atf-profile-lip)" stroke-width=".65" d="M3 25h7l8-4h7c7 0 11-3 14-9m-25 15h9c6 0 11 2 15 8"/>
+
+      <path fill="var(--atf-profile-shadow)" d="M24 29c7-3 11-9 12-17l2-10c2 14 5 18 9 24l-5 8c-2 5-2 9-2 14-4-5-6-12-6-18-3 1-6 1-10-1Z"/>
+      <path fill="url(#atf-warp-crest-ridge)" d="M22 27c6-1 10-4 13-11 2-4 2-9 3-16 1 12 3 18 8 24-5 5-7 11-7 21-2-6-3-11-3-17-4 2-8 2-14-1Z"/>
+      <path fill="url(#atf-warp-crest-wing)" d="M25 27c7-1 12-6 13-17 0 6 1 11 3 14l-4 4-1-3c-3 2-7 3-11 2Z"/>
+      <path fill="url(#atf-warp-bevel)" d="M38 17c1 4 3 6 6 8-3 4-5 10-5 15l-1-9 2-6Z"/>
+      <path fill="none" stroke="var(--atf-profile-lip)" stroke-width=".62" d="M24 27c9-2 12-8 14-24m1 36c0-6 1-10 4-13"/>
+      <path fill="none" stroke="var(--atf-frame-detail,currentColor)" stroke-width=".66" opacity=".58" d="M43 23l2 2-4 7"/>
     </g>
     <use href="#atf-warp-crest-half" transform="translate(104 0) scale(-1 1)"/>
-    <!-- Crown and elongated setting, with separate planes around the stone. -->
-    <path fill="url(#atf-warp-spine)" d="M52 0c2 7 6 10 11 13l3 9c-2 8-7 12-9 18l-5 26-5-26c-2-6-7-10-9-18l3-9c5-3 9-6 11-13Z"/>
-    <path fill="url(#atf-warp-bevel)" d="M52 6c2 5 5 7 9 9l3 7c-2 6-6 11-8 16l-4 20-4-20c-2-5-6-10-8-16l3-7c4-2 7-4 9-9Z"/>
-    <path fill="url(#atf-warp-recess)" d="M52 11c4 4 8 6 10 11-2 6-6 10-8 17l-2 12-2-12c-2-7-6-11-8-17 2-5 6-7 10-11Z"/>
-    <path fill="none" stroke="#d0dae5" stroke-width=".75" d="M39 22l3-8c5-3 8-6 10-12m-9 25c3 5 6 8 7 15l2 15"/>
-    <path class="atf-facet-dark" opacity=".75" d="M61 25c-3 7-7 9-8 16l-1 13 4-15c1-5 4-8 5-14Z"/>
-    <use href="#atf-warp-gem" x="42" y="10" width="20" height="29"/>
-    <path class="atf-facet-light" opacity=".66" d="M45 29l4 5 2 9-3-7Zm14 0-3 4-2 7 1-8Z"/>
+
+    <!-- Crown, recessed setting and the elongated lower tongue. -->
+    <path fill="var(--atf-profile-shadow)" d="M52 0c2 7 5 10 11 13l4 9c-1 7-6 13-8 20l-7 24-7-24c-2-7-7-13-8-20l4-9C47 10 50 7 52 0Z"/>
+    <path fill="url(#atf-warp-spine)" d="M52 1c2 7 5 10 11 13l3 8c-2 7-6 12-8 19l-6 24-6-24c-2-7-6-12-8-19l3-8c6-3 9-6 11-13Z"/>
+    <path fill="url(#atf-warp-bevel)" d="M52 6c2 5 6 8 10 10l2 6c-2 7-7 12-8 18l-4 18-4-18c-1-6-6-11-8-18l2-6c4-2 8-5 10-10Z"/>
+    <path fill="var(--atf-profile-shadow)" d="M52 9l9 8 2 5-5 10-4 8-2 11-2-11-4-8-5-10 2-5Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip)" stroke-width=".72" d="M39 21l3-7c5-3 8-6 10-12m-9 27c4 5 6 10 7 16l2 13"/>
+    <path fill="none" stroke="var(--atf-frame-accent-light)" opacity=".55" stroke-width=".68" d="M43 23l3 7 4 5 2 12m8-24-3 7-3 5"/>
+
+    <g class="atf-spark">
+      <path fill="url(#atf-warp-crest-stone)" d="m52 11 7 6 2 5-3 6-6 8-6-8-3-6 2-5Z"/>
+      <path class="atf-facet-light" opacity=".76" d="m52 11-1 7-5 4-3 0 2-5Zm-1 7 5 3-4 8-6-7Z"/>
+      <path fill="currentColor" d="m52 11 7 6-3 4-5-3Zm4 10 5 1-3 6-6 8 4-8Z"/>
+      <path class="atf-facet-dark" d="m59 17 2 5-5-1Zm-16 5 3 0 6 7v7l-6-8Zm9 7 4-8v7l-4 8Z"/>
+      <path fill="none" stroke="var(--atf-frame-crystal-glint,#f8f7ff)" stroke-width=".6" stroke-linecap="round" d="m45 19 1-2 5-3m-4 7 4-3 3 2"/>
+      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".85" d="m50 16 2-.7 1.1 1.4-2.3 1Z"/>
+    </g>
   </symbol>
 
   <symbol id="atf-warp-clasp" viewBox="0 0 64 34">
@@ -114,29 +140,39 @@
     <use href="#atf-warp-gem" x="23" y="8" width="18" height="24"/>
   </symbol>
 
-  <symbol id="atf-warp-side-insert" viewBox="0 0 12 80">
-    <path fill="url(#atf-warp-bevel)" stroke="#53606e" stroke-width=".65" d="M5 0h3v9l4 9v43l-4 10v9H5v-10L1 61V18l4-9Z"/>
-    <path fill="#121523" d="m5 14 4 5v41l-4 6-2-6V20Z"/>
-    <g class="atf-spark">
-      <path style="fill:var(--atf-frame-insert,currentColor)" d="m5 19 2 3v35l-2 3Z"/>
-      <path class="atf-facet-light" d="M5 22h1v33H5Z"/>
-    </g>
-    <path fill="#a2acb8" d="M8 24h1v2H8zm0 8h1v2H8zm0 8h1v2H8zm0 8h1v2H8zm0 8h1v2H8z"/>
+  <symbol id="atf-warp-side-insert" viewBox="0 0 12 64">
+    <use href="#atf-warp-insert" width="64" height="12" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <symbol id="atf-warp-category-end" viewBox="0 0 12 30" preserveAspectRatio="none">
+    <path fill="url(#atf-warp-bevel)" d="M7 0h5v1.3H8L1.7 15l6.5 13H12v2H7L0 15Z"/>
+    <path fill="var(--atf-profile-shadow)" d="M8 1.3h4L5 15l7 13H8.2L1.7 15Z"/>
+    <path fill="none" stroke="var(--atf-profile-face)" stroke-width=".7" d="M8 3 3 15l5 11"/>
   </symbol>
 
   <symbol id="atf-warp-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
-    <path fill="#576573" d="M0 0h200v2H0Z"/>
-    <path fill="#bfc8d1" d="M0 .32h200v.48H0Z"/>
-    <path fill="#202a36" d="M0 1.48h200v.52H0Z"/>
+    <path fill="var(--atf-profile-shadow)" d="M0 0h200V2H0Z"/>
+    <path fill="var(--atf-profile-lip)" d="M0 0.1h200V2H0Z"/>
+    <path fill="var(--atf-profile-face)" d="M0 0.23h200V2H0Z"/>
+    <path fill="var(--atf-profile-dark)" d="M0 0.48h200V2H0Z"/>
+    <path fill="var(--atf-profile-groove)" d="M0 0.73h200V2H0Z"/>
+    <path fill="var(--atf-profile-return)" d="M0 1.21h200V2H0Z"/>
+    <path fill="var(--atf-profile-rim)" d="M0 1.57h200V2H0Z"/>
+    <path fill="var(--atf-profile-inner)" d="M0 1.8h200V2H0Z"/>
   </symbol>
   <symbol id="atf-warp-card-vertical" viewBox="0 0 2 200" preserveAspectRatio="none">
     <use href="#atf-warp-card-edge" width="200" height="2" transform="matrix(0 1 1 0 0 0)"/>
   </symbol>
   <symbol id="atf-warp-card-corner" viewBox="0 0 14 14">
-    <path fill="#576573" d="M0 14V7L7 0h7v2H7.83L2 7.83V14Z"/>
-    <path fill="#bfc8d1" d="M.32 14V7.13L7.13 .32H14v.48H7.33L.8 7.33V14Z"/>
-    <path fill="#202a36" d="M1.48 14V7.61L7.61 1.48H14V2H7.83L2 7.83V14Z"/>
-    <path fill="currentColor" opacity=".75" d="m2.1 5.35 3.25-3.25.34.34-3.25 3.25Z"/>
+    <path fill="var(--atf-profile-shadow)" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-lip)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-face)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-dark)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-groove)" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-return)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-rim)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-inner)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
+    <path fill="none" stroke="var(--atf-frame-detail,currentColor)" stroke-width=".38" stroke-linecap="round" d="m2.45 5.65 3.2-3.2"/>
   </symbol>
   <symbol id="atf-warp-medallion" viewBox="0 0 48 48">
     <path fill="url(#atf-warp-bevel)" stroke="#ada7bb" stroke-width=".7" d="m24 0 3 3 11 5 4 1 1 5 3 7 2 3-2 3-3 7-1 5-4 1-11 5-3 3-3-3-11-5-4-1-1-5-3-7-2-3 2-3 3-7 1-5 4-1 11-5Z"/>

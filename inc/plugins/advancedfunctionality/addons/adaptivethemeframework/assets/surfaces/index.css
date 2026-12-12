@@ -135,9 +135,12 @@ body.atf-active.atf-index-page .atf-index__forums {
   z-index:-1;
   inset:0;
   clip-path:polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%);
-  background:linear-gradient(155deg, #344154 0, transparent 14px) left / 25px 100% no-repeat,
-    linear-gradient(205deg, #344154 0, transparent 14px) right / 25px 100% no-repeat,
-    var(--atf-index-panel);
+  background:linear-gradient(180deg,
+    color-mix(in srgb, var(--atf-frame-metal-light, #c2c8ce) 45%, var(--atf-frame-metal-dark, #303841)),
+    var(--atf-frame-metal-dark, #303841) 2px,
+    color-mix(in srgb, var(--atf-frame-metal, #6b747f) 35%, var(--atf-color-page-subtle, #171d26)) 23%,
+    var(--atf-color-page-subtle, #171d26) 64%,
+    var(--atf-frame-metal-shadow, #121922));
   pointer-events:none;
 }
 .atf-index .atf-forum-category__identity { flex:1; }

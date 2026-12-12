@@ -49,7 +49,9 @@ function af_adaptivethemeframework_frame(string $variant): string
         foreach (['left', 'right'] as $side) $parts .= af_adaptivethemeframework_frame_piece('card-vertical', $side);
         foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('card-corner', $corner);
     } elseif ($variant === 'category') {
-        $parts = af_adaptivethemeframework_frame_piece('gem');
+        $parts = af_adaptivethemeframework_frame_piece('category-end', 'left')
+            .af_adaptivethemeframework_frame_piece('category-end', 'right')
+            .af_adaptivethemeframework_frame_piece('gem');
     } elseif (in_array($variant, ['icon', 'gem', 'insert'], true)) {
         $parts = af_adaptivethemeframework_frame_piece($variant === 'icon' ? 'medallion' : $variant);
     } elseif ($variant !== 'separator') {
