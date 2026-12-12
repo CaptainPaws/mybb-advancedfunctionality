@@ -22,7 +22,7 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     $header = af_atf_header_settings();
     $page = strtr($page, [
         $marker => af_adaptivethemeframework_frame_library(),
-        '<!--atf-index-hero-->' => af_atf_render_header($header, $audience),
+        '<!--atf-index-hero-->' => af_atf_render_header_panel($header, $audience),
         // Customized templates may still use individual R2/R3 decoration markers.
         '<!--atf-index-banner-art-->' => af_atf_header_art($header),
         '<!--atf-index-hero-frame-->' => af_adaptivethemeframework_frame('ornate'),

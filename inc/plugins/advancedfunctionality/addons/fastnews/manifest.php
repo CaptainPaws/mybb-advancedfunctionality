@@ -5,7 +5,7 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Блок коротких новостей/объявлений. Вставка в шаблоны: {$fastnews}.',
-    'version'     => '1.3.0',
+    'version'     => '1.4.0',
     'bootstrap'   => 'fastnews.php',
 
     'lang' => [
