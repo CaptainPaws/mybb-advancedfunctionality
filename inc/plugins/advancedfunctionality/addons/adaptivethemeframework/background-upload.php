@@ -152,12 +152,19 @@ function af_atf_background_upload_control(string $label, bool $required = false)
     $e = 'af_atf_header_escape';
     $caps = af_atf_background_codecs();
     $limit = af_atf_background_upload_limit();
-    return '<div class="atf-acp-bg-drop" data-atf-drop data-atf-upload-limit="'.$limit.'"><label>'.$e($label)
+    $unavailable = match (true) {
+        !filter_var(ini_get('file_uploads'), FILTER_VALIDATE_BOOLEAN) => 'PHP отключает загрузку файлов (file_uploads).',
+        !class_exists('finfo') => 'Для проверки формата изображений на сервере требуется Fileinfo.',
+        !$caps => 'Серверу требуется GD с поддержкой JPEG, PNG, WebP или AVIF.',
+        default => '',
+    };
+    $formats = array_map(static fn(array $codec): string => $codec[0] === 'jpg' ? 'JPEG' : strtoupper($codec[0]), $caps);
+    return '<div class="atf-acp-bg-drop" data-atf-drop data-atf-upload-limit="'.$limit.'"><label><strong>'.$e($label).'</strong>'
         .'<input type="file" name="atf_background_file" accept="'.$e(implode(',', array_keys($caps))).'"'
-        .($required ? ' required' : '').(!$caps ? ' disabled' : '').'></label>'
+        .($required ? ' required' : '').($unavailable !== '' ? ' disabled' : '').'></label>'
         .'<small>До '.number_format($limit / 1024 / 1024, 1, ',', ' ').' МБ, 4096 px по стороне и 12 Мп'
-        .(isset($caps['image/avif']) ? ' · JPEG, PNG, WebP, AVIF' : ' · JPEG, PNG, WebP').'</small>'
-        .(!$caps ? '<p class="error">Загрузка новых файлов требует GD с поддержкой растровых форматов.</p>' : '')
+        .($formats ? ' · '.implode(', ', $formats) : '').'</small>'
+        .($unavailable !== '' ? '<p class="error" role="alert">'.$e($unavailable).'</p>' : '')
         .'<button class="button" type="button" data-atf-cancel-file hidden>Отменить выбор файла</button>'
         .'<p role="status" aria-live="polite" data-atf-file-status></p><progress aria-label="Загрузка изображения" hidden></progress></div>';
 }

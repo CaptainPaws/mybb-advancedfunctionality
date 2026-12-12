@@ -56,7 +56,7 @@ function afAtfBindBackgroundUpload(form, onChange) {
       }
       pendingImage = '';
       localImage = url;
-      status.textContent = width + ' × ' + height + ' px · ' + (selected.size / 1024).toFixed(1) + ' КБ';
+      status.textContent = selected.name + ' · ' + width + ' × ' + height + ' px · ' + (selected.size / 1024).toFixed(1) + ' КБ';
       onChange(localImage);
     };
     image.onerror = () => {
@@ -82,7 +82,12 @@ function afAtfBindBackgroundUpload(form, onChange) {
       rejectFile('Перетащите один файл.');
       return;
     }
-    file.files = files;
+    try {
+      file.files = files;
+    } catch {
+      rejectFile('Перетаскивание недоступно в этом браузере. Выберите файл с компьютера.');
+      return;
+    }
     selectFile();
   });
   form.addEventListener('submit', event => {

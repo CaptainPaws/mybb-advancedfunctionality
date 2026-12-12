@@ -19,10 +19,7 @@ class AF_ATF_Admin_Backgrounds
         $id = $mybb->get_input('atf_background');
         $new = $mybb->get_input('atf_new') === '1';
         if ($new) $id = '';
-        $entry = $new ? [
-            'label'=>'', 'image'=>'', 'thumbnail'=>'', 'original'=>'', 'enabled'=>true,
-            'order'=>count($library['records']) * 10, 'effects'=>af_atf_background_effects([]),
-        ] : ($library['records'][$id] ?? null);
+        $entry = $new ? self::newEntry($library) : ($library['records'][$id] ?? null);
         $error = '';
 
         if ($mybb->request_method === 'post') {
@@ -38,6 +35,14 @@ class AF_ATF_Admin_Backgrounds
         if ($error !== '') echo '<p class="error">'.af_atf_header_escape($error).'</p>';
         if ($entry !== null) self::editor($entry, $id, $new, $revision);
         else self::library($library, $revision);
+    }
+
+    private static function newEntry(array $library): array
+    {
+        return [
+            'label'=>'', 'image'=>'', 'thumbnail'=>'', 'original'=>'', 'enabled'=>true,
+            'order'=>count($library['records']) * 10, 'effects'=>af_atf_background_effects([]),
+        ];
     }
 
     private static function save(array $library, string $raw, string $revision, string $id, ?array &$entry, bool $new): string
@@ -157,26 +162,22 @@ class AF_ATF_Admin_Backgrounds
     private static function library(array $library, string $revision): void
     {
         $e = 'af_atf_header_escape';
-        $form = new Form(self::url(), 'post');
-        echo self::hidden($revision).$form->generate_hidden_field('atf_background_action', 'policy');
-        echo '<div class="atf-acp-native">';
-        $settings = new FormContainer('Выбор фона на форуме');
-        $settings->output_row('Выбор фона', 'Доступность в пользовательском редакторе.',
-            $form->generate_yes_no_radio('atf_background_enabled', $library['enabled'] ? 1 : 0));
-        $settings->output_row('Без изображения', 'Разрешить отключение изображения.',
-            $form->generate_yes_no_radio('atf_background_allow_none', $library['allow_none'] ? 1 : 0));
-        $settings->end();
-        echo '</div><div class="atf-acp-save">';
-        $form->output_submit_wrapper([$form->generate_submit_button('Сохранить доступность')]);
-        echo '</div>';
-        $form->end();
-
-        echo '<div class="af-acp-actions">'.AF_Admin_UI::link(self::url(['atf_new'=>'1']), 'Загрузить фон', true).'</div>';
+        echo '<form class="af-acp-panel atf-acp-card atf-acp-bg-policy" method="post" action="'.$e(self::url()).'">'
+            .self::hidden($revision).'<input type="hidden" name="atf_background_action" value="policy">'
+            .'<label><input type="checkbox" name="atf_background_enabled" value="1"'.($library['enabled'] ? ' checked' : '').'> Выбор фона в AdvancedMenu</label>'
+            .'<label><input type="checkbox" name="atf_background_allow_none" value="1"'.($library['allow_none'] ? ' checked' : '').'> Разрешить «Без изображения»</label>'
+            .'<button type="submit">Сохранить доступность</button></form>'
+            .'<details class="atf-acp-bg-add"><summary>Добавить фон</summary>';
+        self::editor(self::newEntry($library), '', true, $revision, true);
+        echo '</details>';
+        $effectiveDefault = af_atf_style_policy()['defaults']['background'];
         echo '<div class="atf-acp-preset-grid">';
         $special = ['default'=>'Штатный фон форума'] + ($library['allow_none'] ? ['none'=>'Без изображения'] : []);
         foreach ($special as $id => $label) {
-            echo '<article class="af-acp-panel atf-acp-card atf-acp-library-card"><h3>'.$label.'</h3>';
-            if ($library['default'] === $id) echo '<div class="atf-acp-status">'.AF_Admin_UI::badge('По умолчанию', 'pending').'</div>';
+            echo '<article class="af-acp-panel atf-acp-card atf-acp-library-card">'
+                .'<div class="atf-acp-bg-thumb atf-acp-bg-thumb--symbol" aria-hidden="true">'.AF_Admin_UI::icon($id === 'none' ? 'overview' : 'platform').'</div>'
+                .'<h3>'.$label.'</h3>';
+            if ($effectiveDefault === $id) echo '<div class="atf-acp-status">'.AF_Admin_UI::badge('По умолчанию', 'pending').'</div>';
             else echo '<form method="post" action="'.$e(self::url(['atf_background'=>$id])).'">'.self::hidden($revision)
                 .'<button class="button" name="atf_background_action" value="default">Назначить по умолчанию</button></form>';
             echo '</article>';
@@ -198,8 +199,9 @@ class AF_ATF_Admin_Backgrounds
             $status = !$file ? AF_Admin_UI::badge('Файл недоступен', 'error')
                 : ($entry['enabled'] ? AF_Admin_UI::badge('Доступен', 'success') : AF_Admin_UI::badge('Отключён'));
             echo '<h3>'.$e($entry['label']).'</h3><div class="atf-acp-status">'.$status
-                .($default ? AF_Admin_UI::badge('По умолчанию', 'pending') : '').'</div><p>Порядок '.$entry['order'].'</p>'
-                .'<a class="button" href="'.$edit.'">Редактировать</a>'
+                .($effectiveDefault === $id ? AF_Admin_UI::badge('По умолчанию', 'pending') : '').'</div><p>Порядок '.$entry['order'].'</p>'
+                .'<div class="atf-acp-actions"><a class="button" href="'.$edit.'">Редактировать</a>'
+                .'<a class="button" href="'.$edit.'#atf-bg-upload">Заменить</a></div>'
                 .'<details><summary>Действия</summary><form class="atf-acp-actions" method="post" action="'.$edit.'">'.self::hidden($revision);
             if (!$default) {
                 echo '<button class="button" name="atf_background_action" value="toggle">'.($entry['enabled'] ? 'Отключить' : 'Включить').'</button>';
@@ -214,7 +216,7 @@ class AF_ATF_Admin_Backgrounds
         echo '</div>';
     }
 
-    private static function editor(array $entry, string $id, bool $new, string $revision): void
+    private static function editor(array $entry, string $id, bool $new, string $revision, bool $inline = false): void
     {
         $e = 'af_atf_header_escape';
         $image = af_atf_background_file($entry['image']) ? af_atf_style_url($entry['image']) : '';
@@ -224,40 +226,74 @@ class AF_ATF_Admin_Backgrounds
         $defaults = $e(json_encode(af_atf_background_effects([])));
         AF_Admin_Adaptivethemeframework::asset('background-upload.js');
         AF_Admin_Adaptivethemeframework::asset('background-admin.js');
-        echo '<p><a href="'.$base.'">К библиотеке</a></p>'
-            .'<form class="atf-acp-bg-editor" method="post" enctype="multipart/form-data" action="'.$action.'"'
+        if (!$inline) echo '<p><a href="'.$base.'">К библиотеке</a></p>';
+        echo '<form class="atf-acp-bg-editor" method="post" enctype="multipart/form-data" action="'.$action.'"'
             .' data-atf-background-editor="'.$defaults.'" data-atf-image="'.$e($image).'"'
             .'>'.self::hidden($revision)
             .'<input type="hidden" name="atf_background_action" value="save">'
-            .'<div class="atf-acp-constructor-grid"><div><fieldset class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>'
+            .'<div class="atf-acp-bg-layout">';
+        self::preview($tokens, $image === '');
+        echo '<div class="atf-acp-bg-controls"><fieldset id="atf-bg-upload" class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>'
+            .af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new)
             .'<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_background_data[label]" value="'.$e($entry['label']).'" required></label>'
             .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_background_data[order]" value="'.$entry['order'].'"></label>'
-            .'<label><input type="checkbox" name="atf_background_data[enabled]" value="1"'.($entry['enabled'] ? ' checked' : '').'> Доступен пользователям</label></div>'
-            .af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new).'</fieldset>';
+            .'<label><input type="checkbox" name="atf_background_data[enabled]" value="1"'.($entry['enabled'] ? ' checked' : '').'> Доступен пользователям</label></div></fieldset>';
 
-        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Эффекты и положение</legend>';
-        foreach (af_atf_background_ranges() as $key => [$label,$min,$max,, $suffix]) {
-            $value = $entry['effects'][$key];
-            echo '<div class="atf-acp-bg-control"><label class="atf-acp-range">'.$label.' <output>'.$value.$suffix.'</output>'
-                .'<input type="range" min="'.$min.'" max="'.$max.'" name="atf_background_data[effects]['.$key.']" value="'.$value.'"'
-                .' data-atf-effect="'.$key.'" data-atf-unit="'.$suffix.'"></label>'
-                .'<button class="button" type="button" data-atf-reset-effect="'.$key.'">Сбросить</button></div>';
-        }
-        echo '<div class="atf-acp-bg-control"><label>Цвет фильтра <input type="color" name="atf_background_data[effects][tint]" data-atf-effect="tint"'
-            .' value="'.$e($entry['effects']['tint']).'"></label><button class="button" type="button" data-atf-reset-effect="tint">Сбросить</button></div>';
-        foreach (af_atf_background_options() as $key => [$label,$options]) {
-            echo '<div class="atf-acp-bg-control"><fieldset><legend>'.$label.'</legend>';
-            foreach ($options as $value => $text) {
-                echo '<label><input type="radio" name="atf_background_data[effects]['.$key.']" value="'.$value.'"'
-                    .' data-atf-effect="'.$key.'"'.($entry['effects'][$key] === $value ? ' checked' : '').'> '.$text.'</label> ';
+        $groups = [
+            'Изображение'=>['x','y','scale'],
+            'Цветокоррекция'=>['brightness','contrast','saturation','blur'],
+            'Затемнение и фильтры'=>['shade','tint_alpha','vignette'],
+            'Текстура'=>['grain','grain_size'],
+        ];
+        $ranges = af_atf_background_ranges();
+        foreach ($groups as $label => $keys) {
+            echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.$label.'</legend>';
+            if ($label === 'Изображение') {
+                self::positionGrid($entry['effects']);
             }
-            echo '</fieldset><button class="button" type="button" data-atf-reset-effect="'.$key.'">Сбросить</button></div>';
+            foreach ($keys as $key) {
+                [$caption,$min,$max,, $suffix] = $ranges[$key];
+                $value = $entry['effects'][$key];
+                echo '<div class="atf-acp-bg-control"><label class="atf-acp-range">'.$caption.' <output>'.$value.$suffix.'</output>'
+                    .'<input type="range" min="'.$min.'" max="'.$max.'" name="atf_background_data[effects]['.$key.']" value="'.$value.'"'
+                    .' data-atf-effect="'.$key.'" data-atf-unit="'.$suffix.'"></label>'.self::reset($key).'</div>';
+            }
+            if ($label === 'Изображение') {
+                foreach (af_atf_background_options() as $key => [$caption,$options]) {
+                    echo '<div class="atf-acp-bg-control"><label>'.$caption.' <select name="atf_background_data[effects]['.$key.']" data-atf-effect="'.$key.'">';
+                    foreach ($options as $value => $text) {
+                        echo '<option value="'.$value.'"'.($entry['effects'][$key] === $value ? ' selected' : '').'>'.$text.'</option>';
+                    }
+                    echo '</select></label>'.self::reset($key).'</div>';
+                }
+            } elseif ($label === 'Затемнение и фильтры') {
+                foreach (af_atf_background_colors() as $key => [$caption]) {
+                    echo '<div class="atf-acp-bg-control"><label>'.$caption.' <input type="color" name="atf_background_data[effects]['.$key.']"'
+                        .' data-atf-effect="'.$key.'" value="'.$e($entry['effects'][$key]).'"></label>'.self::reset($key).'</div>';
+                }
+            }
+            echo '</fieldset>';
         }
-        echo '<button class="button" type="button" data-atf-reset-all>Сбросить все эффекты</button></fieldset>'
-            .'<div class="atf-acp-actions"><button class="af-acp-primary" type="submit">Сохранить фон</button>'
-            .'<a href="'.$base.'">Отменить изменения</a></div></div>';
-        self::preview($tokens, $image === '');
-        echo '</div></form>';
+        echo '<div class="atf-acp-actions"><button class="af-acp-primary" type="submit">Сохранить фон</button>'
+            .'<button type="button" data-atf-reset-all>Сбросить все эффекты</button>'
+            .'<a href="'.$base.'">Отменить изменения</a></div></div></div></form>';
+    }
+
+    private static function reset(string $key): string
+    {
+        return '<button type="button" data-atf-reset-effect="'.$key.'">Сбросить</button>';
+    }
+
+    private static function positionGrid(array $effects): void
+    {
+        echo '<div class="atf-acp-bg-position" role="group" aria-label="Положение изображения">';
+        foreach ([0=>'Сверху', 50=>'Посередине', 100=>'Снизу'] as $y => $vertical) {
+            foreach ([0=>'слева', 50=>'по центру', 100=>'справа'] as $x => $horizontal) {
+                echo '<button type="button" data-atf-position="'.$x.','.$y.'" aria-label="'.$vertical.' '.$horizontal.'" aria-pressed="'
+                    .($effects['x'] === $x && $effects['y'] === $y ? 'true' : 'false').'"><span aria-hidden="true">•</span></button>';
+            }
+        }
+        echo '</div>';
     }
 
     private static function preview(string $tokens, bool $empty): void
@@ -276,8 +312,8 @@ class AF_ATF_Admin_Backgrounds
             .af_adaptivethemeframework_frame_library()
             .af_atf_background_layer()
             .'<p data-atf-preview-placeholder'.($empty ? '' : ' hidden').'>Выберите изображение для предпросмотра.</p>'
-            .'<div class="af-acp-preview-surface atf-index__hero">'.af_adaptivethemeframework_frame('ornate')
-            .'<div class="af-acp-preview-surface atf-index__branding"><h1>WARP</h1><p class="atf-index__subtitle">Пример текста шапки</p></div></div>'
+            .'<div class="atf-index__hero">'.af_adaptivethemeframework_frame('ornate')
+            .'<div class="atf-index__branding"><h1>WARP</h1><p class="atf-index__subtitle">Пример текста шапки</p></div></div>'
             .'<article class="atf-forum-card">'.af_adaptivethemeframework_frame('card')
             .'<div class="atf-forum-card__status">'.af_adaptivethemeframework_frame('icon')
             .af_adaptivethemeframework_frame_icon('chat').'</div>'

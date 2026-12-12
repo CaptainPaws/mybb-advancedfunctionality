@@ -23,6 +23,13 @@ if (backgroundForm) {
     else preview.style.removeProperty('--atf-style-background-image');
     set('--atf-bg-filter', 'brightness(' + value('brightness') + '%) contrast(' + value('contrast')
       + '%) saturate(' + value('saturation') + '%) blur(' + value('blur') + 'px)');
+    set('--atf-bg-shade-color', value('shade_color'));
+    set('--atf-bg-vignette', value('vignette') + '%');
+    set('--atf-bg-grain', Number(value('grain')) / 100);
+    set('--atf-bg-grain-size', value('grain_size') + 'px');
+    backgroundForm.querySelectorAll('[data-atf-position]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.atfPosition === value('x') + ',' + value('y')));
+    });
     set('--atf-bg-shade', Number(value('shade')) / 100);
     set('--atf-bg-tint', value('tint'));
     set('--atf-bg-tint-alpha', value('tint_alpha') + '%');
@@ -55,7 +62,12 @@ if (backgroundForm) {
     if (event.target.hasAttribute('data-atf-effect')) render();
   });
   backgroundForm.addEventListener('click', event => {
-    if (event.target.hasAttribute('data-atf-reset-all')) {
+    const position = event.target.closest('[data-atf-position]');
+    if (position) {
+      const [x, y] = position.dataset.atfPosition.split(',');
+      field('x').value = x;
+      field('y').value = y;
+    } else if (event.target.hasAttribute('data-atf-reset-all')) {
       Object.entries(defaults).forEach(([key, value]) => { field(key).value = value; });
     } else if (event.target.hasAttribute('data-atf-reset-effect')) {
       const key = event.target.dataset.atfResetEffect;
