@@ -1,7 +1,7 @@
 <?php
 if (!defined('IN_MYBB')) die('No direct access');
 
-require_once dirname(__DIR__, 2).'/forum-header.php';
+require_once __DIR__.'/header-panel.php';
 
 /** The AF upgrade adopts the original settings row without rewriting its value. */
 function af_fastnews_header_migrate(): void
@@ -32,5 +32,6 @@ function af_fastnews_header_content(): array
 {
     global $mybb;
     $stored = json_decode((string)($mybb->settings['af_fastnews_header_config'] ?? $mybb->settings['af_atf_header_config'] ?? ''), true);
-    return af_forum_header_validate(is_array($stored) ? $stored : [])[0];
+    return af_forum_header_validate(is_array($stored) ? $stored : [])[0]
+        + ['panel'=>af_fastnews_panel_config($stored['panel'] ?? null)];
 }

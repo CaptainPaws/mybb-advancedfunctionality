@@ -32,7 +32,8 @@ final class AF_Fastnews_Header_Admin
         }
 
         $raw = (string)$row['value'];
-        $draft = $preview = af_forum_header_validate((array)json_decode($raw, true))[0];
+        $stored = (array)json_decode($raw, true);
+        $draft = $preview = af_forum_header_validate($stored)[0];
         $errors = [];
         $audience = 'member';
         $action = $mybb->get_input('atf_header_action');
@@ -59,7 +60,7 @@ final class AF_Fastnews_Header_Admin
                     if (!hash_equals(hash('sha256', $raw), $mybb->get_input('af_fastnews_header_revision'))) {
                         $errors[] = 'Шапка уже изменена в другой сессии. Обновите страницу перед сохранением.';
                     } else {
-                        $error = self::save((int)$row['sid'], $raw, $preview, $hasEffects);
+                        $error = self::save((int)$row['sid'], $raw, $preview + array_intersect_key($stored, ['panel'=>true]), $hasEffects);
                         if ($error !== '') $errors[] = $error;
                     }
                 }
@@ -153,7 +154,7 @@ final class AF_Fastnews_Header_Admin
             echo '<details class="atf-acp-link"'.($new && $errors ? ' open' : '').'><summary>'
                 .($new ? 'Добавить ссылку' : $e($title).' · Редактировать').'</summary><div class="atf-acp-fields">';
 
-            foreach (['label' => 'Название', 'url' => 'URL', 'icon' => 'Font Awesome'] as $key => $label) {
+            foreach (['label' => 'Название', 'url' => 'URL', 'icon' => 'Font Awesome', 'description' => 'Описание для быстрых ссылок'] as $key => $label) {
                 echo '<label>'.$label.' <input class="textbox" type="text" name="'.$prefix.'['.$key.']" value="'.$e($value($row, $key)).'"'
                     .($key === 'icon' ? ' placeholder="fa-solid fa-link"' : '').'></label> ';
             }

@@ -280,6 +280,14 @@ function af_fastnews_build_block()
 
     if (empty($mybb->settings['af_fastnews_enabled'])) return '';
 
+    $panel = defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php' ? af_fastnews_header_content()['panel'] : null;
+    if (!empty($panel['news']) && !in_array('news', array_column($panel['blocks'], 'type'), true)) {
+        require_once __DIR__.'/header-panel-render.php';
+        $entries = array_filter($panel['news'], 'af_fastnews_panel_visible');
+        $html = af_fastnews_panel_news($entries, af_fastnews_panel_data([], $entries, []), false);
+        return $html === '' ? '' : '<!--af_fastnews--><div class="af_fastnews">'.$html.'</div>';
+    }
+
     // Проверка групп
     $list = trim((string)($mybb->settings['af_fastnews_visible_for'] ?? ''));
     if ($list !== '') {

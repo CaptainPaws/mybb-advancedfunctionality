@@ -123,6 +123,7 @@ function af_forum_header_validate(array $input): array
         }
         $data['links'][] = [
             'label' => $label, 'url' => $url, 'icon' => $icon, 'order' => (int)$order, 'audience' => $audience,
+            'description' => is_string($row['description'] ?? null) && strlen(trim($row['description'])) <= 360 ? trim($row['description']) : '',
             'active' => in_array($row['active'] ?? false, [true, '1', 1], true),
             'new_tab' => in_array($row['new_tab'] ?? false, [true, '1', 1], true),
         ];

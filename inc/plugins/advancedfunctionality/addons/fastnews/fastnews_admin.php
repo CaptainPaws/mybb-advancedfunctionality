@@ -34,6 +34,7 @@ class AF_Admin_Fastnews
         $tabs = [
             ''=>[$lang->af_fastnews_admin_quickedit ?? 'Контент', 'platform'],
             'settings'=>[$lang->af_fastnews_admin_settings_tab ?? 'Настройки', 'process'],
+            'layout'=>['Конструктор шапки', 'platform'],
             'header'=>[$lang->af_fastnews_admin_header ?? 'Шапка форума', 'overview'],
         ];
         if (!isset($tabs[$action])) $action = '';
@@ -43,7 +44,14 @@ class AF_Admin_Fastnews
             echo AF_Admin_UI::tab($base_url.($id === '' ? '' : '&action='.$id), $label, $icon, $action === $id);
         }
         echo '</nav>';
-        if ($action === 'header') {
+        if ($action === 'layout') {
+            require_once __DIR__.'/header-panel-render.php';
+            require_once __DIR__.'/header-panel-admin.php';
+            AF_Admin_UI::heading('platform', 'Конструктор шапки', 'Состав и взаимное расположение информационных блоков.');
+            echo '<div class="atf-acp">';
+            AF_Fastnews_Panel_Admin::dispatch();
+            echo '</div>';
+        } elseif ($action === 'header') {
             require_once __DIR__.'/header-admin.php';
             AF_Admin_UI::heading('overview', $tabs['header'][0], $lang->af_fastnews_admin_header_help ?? 'Содержимое и изображение шапки форума.');
             AF_Fastnews_Header_Admin::dispatch();

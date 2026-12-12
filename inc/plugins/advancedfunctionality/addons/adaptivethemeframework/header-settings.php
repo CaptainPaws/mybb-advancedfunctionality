@@ -56,7 +56,7 @@ function af_atf_header_art(array $data, bool $preview = false): string
 }
 
 /** Shared frontend and ACP renderer. Only validated configuration reaches this boundary. */
-function af_atf_render_header(array $data, string $audience, bool $preview = false): string
+function af_atf_render_header(array $data, string $audience, bool $preview = false, bool $framed = true): string
 {
     $e = 'af_atf_header_escape';
     $title = $data['show_title'] ? $data['title'] : '';
@@ -66,7 +66,7 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
         $branding .= '<img class="atf-index__logo" src="'.$e(af_atf_header_absolute_url($logo))
             .'" alt="'.$e($title === '' ? (string)($GLOBALS['mybb']->settings['bbname'] ?? '') : '').'">';
     }
-    if ($title !== '') $branding .= '<h1 id="atf-index-title">'.$e($title).'</h1>';
+    if ($title !== '') $branding .= $framed ? '<h1 id="atf-index-title">'.$e($title).'</h1>' : '<h1>'.$e($title).'</h1>';
     if ($data['show_subtitle'] && $data['subtitle'] !== '') $branding .= '<p class="atf-index__subtitle">'.$e($data['subtitle']).'</p>';
     if ($data['show_description'] && $data['description'] !== '') $branding .= '<p class="atf-index__tagline">'.$e($data['description']).'</p>';
 
@@ -104,8 +104,35 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
     }
 
     $class = 'atf-index__hero'.($branding === '' ? ' atf-index__hero--no-branding' : '');
-    return '<section class="'.$class.'"'.($title !== '' ? ' aria-labelledby="atf-index-title"' : ' aria-label="Шапка форума"')
-        .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.af_adaptivethemeframework_frame('ornate')
+    return '<section class="'.$class.'"'.($title !== '' && $framed ? ' aria-labelledby="atf-index-title"' : ' aria-label="Шапка форума"')
+        .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.($framed ? af_adaptivethemeframework_frame('ornate') : '')
         .($branding === '' ? '' : '<div class="atf-index__branding">'.$branding.'</div>')
         .($welcome === '' ? '' : '<div class="atf-index__welcome">'.$welcome.'</div>').'</section>';
+}
+
+
+/** The provider prepares content; only ATF places it inside the shared frame. */
+function af_atf_render_header_panel(array $header, string $audience, bool $preview = false): string
+{
+    $panel = $header['panel'] ?? null;
+    $provider = dirname(__DIR__).'/fastnews/header-panel-render.php';
+    if ($panel === null || !is_file($provider)) return af_atf_render_header($header, $audience, $preview);
+    require_once $provider;
+
+    $modules = af_fastnews_header_modules($header, $panel);
+    $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
+    $e = 'af_atf_header_escape';
+    $html = '';
+    foreach ($modules as $id => $module) {
+        $isBanner = $module['type'] === 'banner';
+        $content = $isBanner ? af_atf_render_header($banner, $audience, $preview, false) : $module['html'];
+        if ($content === '') continue;
+        $title = !$isBanner && $module['title'] !== '' ? '<h2>'.$e($module['title']).'</h2>'
+            .af_adaptivethemeframework_frame('separator') : '';
+        if ($module['position'] === 'row') $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
+        $html .= '<section id="atf-header-'.$e($id).'" class="atf-hero-panel__block'.($isBanner ? ' atf-hero-panel__banner' : '').'"'
+            .' style="--atf-hero-span:'.(int)$module['width'].'">'.$title.$content.'</section>';
+    }
+    return $html === '' ? '' : '<section class="atf-hero-panel" aria-label="Информационная шапка">'
+        .af_adaptivethemeframework_frame('ornate').'<div class="atf-hero-panel__grid">'.$html.'</div></section>';
 }
