@@ -231,6 +231,35 @@ class AF_ATF_Admin_Presets
             .'<span class="atf-forum-lastpost__thread">Последняя тема</span></div></div></article>'
             .'<div class="atf-acp-preview-links"><div class="af-am-rail"><button type="button" class="af-am-link is-active"'
             .' aria-label="Активный пункт">'.$icon('star').'</button></div>'
-            .'<a class="atf-forum-lastpost__thread" href="#atf-preset-preview">Акцентная ссылка</a></div></div></section>';
+            .'<a class="atf-forum-lastpost__thread" href="#atf-preset-preview">Акцентная ссылка</a></div></div>';
+        self::previewFrameProfiles();
+        echo '</section>';
+    }
+
+    private static function previewFrameProfiles(): void
+    {
+        $piece = 'af_adaptivethemeframework_frame_piece';
+        $frame = 'af_adaptivethemeframework_frame';
+        $sample = '<div class="atf-index atf-acp-frame-sheet">'
+            .'<figure><div class="atf-acp-frame-sample"><span class="atf-frame" aria-hidden="true">'
+            .$piece('edge', 'top').'</span></div><figcaption>Прямой профиль</figcaption></figure>'
+            .'<figure><div class="atf-acp-frame-sample"><span class="atf-frame" aria-hidden="true">'
+            .$piece('corner', 'tl').'</span></div><figcaption>Угловой профиль</figcaption></figure>'
+            .'<figure><div class="atf-acp-frame-sample"><span class="atf-frame" aria-hidden="true">'
+            .$piece('edge', 'top').$piece('vertical', 'left').$piece('corner', 'tl')
+            .'</span></div><figcaption>Стыки с горизонтальной и вертикальной рейками</figcaption></figure>'
+            .'<figure><div class="atf-acp-frame-sample"><span class="atf-frame" aria-hidden="true">'
+            .$piece('crest', 'top').'</span></div><figcaption>Главный кристалл</figcaption></figure>'
+            .'<figure><div class="atf-acp-frame-sample">'.$frame('insert').'</div><figcaption>Световая вставка</figcaption></figure>'
+            .'<figure><div class="atf-forum-category__header">'.$frame('category')
+            .'<span class="atf-forum-category__title atf-forum-category__identity">Категория</span>'
+            .'<span class="atf-forum-category__count">3 форума</span><span aria-hidden="true">⌃</span></div>'
+            .'<figcaption>Заголовок категории</figcaption></figure>'
+            .'<figure class="atf-acp-frame-sample--wide"><div class="atf-acp-frame-sample">'.$frame('ornate')
+            .'</div><figcaption>Полная рамка</figcaption></figure></div>';
+
+        echo '<details class="atf-acp-frame-profiles"><summary>Металлические профили и украшения</summary>'
+            .'<h4>Тёмный фон</h4>'.$sample.'<h4>Светлый фон</h4>'
+            .'<div class="atf-acp-frame-sheet-light">'.$sample.'</div></details>';
     }
 }
