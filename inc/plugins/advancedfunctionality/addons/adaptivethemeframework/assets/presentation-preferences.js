@@ -245,7 +245,7 @@ document.addEventListener('toggle', function (event) {
   else initializeModeration();
 })();
 
-/* Enhance native MyBB page-jump popups without replacing their form or plugin. */
+/* Share viewport placement between the page jump and index subforum popovers. */
 (() => {
   let active = null;
   const owners = new WeakMap();
@@ -256,10 +256,8 @@ document.addEventListener('toggle', function (event) {
     if (owner) { owner.setAttribute('aria-expanded', 'false'); if (restoreFocus) owner.focus(); }
     if (active === popup) active = null;
   }
-  function position() {
-    if (!active) return;
-    const popup = active, owner = owners.get(popup);
-    if (!owner?.isConnected) { close(popup, false); return; }
+  let subforums = null;
+  function place(popup, owner) {
     const rect = owner.getBoundingClientRect(), view = window.visualViewport;
     const left = view?.offsetLeft || 0, top = view?.offsetTop || 0;
     const width = view?.width || document.documentElement.clientWidth, height = view?.height || innerHeight;
@@ -268,6 +266,38 @@ document.addEventListener('toggle', function (event) {
     const y = rect.bottom + popup.offsetHeight + 6 > top + height ? rect.top - popup.offsetHeight - 6 : rect.bottom + 6;
     popup.style.top = Math.max(top + 8, Math.min(y, top + height - popup.offsetHeight - 8)) + 'px';
   }
+  function position() {
+    if (active) {
+      const owner = owners.get(active);
+      if (owner?.isConnected) place(active, owner);
+      else close(active, false);
+    }
+    if (subforums) {
+      const {popup, owner} = subforums;
+      if (owner.getClientRects().length) place(popup, owner);
+      else popup.hidePopover();
+    }
+  }
+  function initializeSubforums() {
+    document.querySelectorAll('.atf-subforums-chip[popovertarget]').forEach(owner => {
+      const popup = document.getElementById(owner.getAttribute('popovertarget'));
+      if (!popup?.showPopover) return;
+      owner.setAttribute('aria-expanded', 'false');
+      popup.addEventListener('toggle', event => {
+        const open = event.newState === 'open';
+        owner.setAttribute('aria-expanded', String(open));
+        if (open) {
+          if (active) close(active, false);
+          subforums = {popup, owner};
+          place(popup, owner);
+        } else if (subforums?.popup === popup) {
+          subforums = null;
+        }
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeSubforums, {once:true});
+  else initializeSubforums();
   document.addEventListener('click', event => {
     const owner = event.target.closest('.go_page');
     if (!owner || !document.body.classList.contains('atf-active')) return;
@@ -276,6 +306,7 @@ document.addEventListener('toggle', function (event) {
     // The native jQuery handler has already decided whether to open or close.
     if (popup.style.display === 'none') { close(popup, false); return; }
     if (active && active !== popup) close(active, false);
+    if (subforums?.popup.matches(':popover-open')) subforums.popup.hidePopover();
     if (!owners.has(popup)) {
       owners.set(popup, owner);
       const button = document.createElement('button');

@@ -102,8 +102,35 @@ body.atf-active .atf-pun-frame {
   min-width: 0;
   border: 0;
   border-radius: 0;
-  background: linear-gradient(180deg, #101b2a, #0a111e 15rem);
+  background: none;
   box-shadow: none;
+}
+
+/* Clip only the paint layer to the inner curve of the 64-unit corner.
+   The frame and contents retain their own geometry and overflow. */
+.atf-pun-frame { --atf-panel-corner:31px; }
+.atf-index__statistics { --atf-panel-corner:39px; }
+body.atf-active .atf-pun-frame::before,
+.atf-index__statistics::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  --atf-panel-inset:calc(var(--atf-panel-corner) * .20);
+  --atf-panel-shoulder:calc(var(--atf-panel-corner) * .63);
+  --atf-panel-middle:calc(var(--atf-panel-corner) * .34);
+  --atf-panel-tangent:calc(var(--atf-panel-corner) * .25);
+  clip-path:polygon(
+    var(--atf-panel-shoulder) var(--atf-panel-inset), calc(100% - var(--atf-panel-shoulder)) var(--atf-panel-inset),
+    calc(100% - var(--atf-panel-middle)) var(--atf-panel-tangent), calc(100% - var(--atf-panel-tangent)) var(--atf-panel-middle),
+    calc(100% - var(--atf-panel-inset)) var(--atf-panel-shoulder), calc(100% - var(--atf-panel-inset)) calc(100% - var(--atf-panel-shoulder)),
+    calc(100% - var(--atf-panel-tangent)) calc(100% - var(--atf-panel-middle)), calc(100% - var(--atf-panel-middle)) calc(100% - var(--atf-panel-tangent)),
+    calc(100% - var(--atf-panel-shoulder)) calc(100% - var(--atf-panel-inset)), var(--atf-panel-shoulder) calc(100% - var(--atf-panel-inset)),
+    var(--atf-panel-middle) calc(100% - var(--atf-panel-tangent)), var(--atf-panel-tangent) calc(100% - var(--atf-panel-middle)),
+    var(--atf-panel-inset) calc(100% - var(--atf-panel-shoulder)), var(--atf-panel-inset) var(--atf-panel-shoulder),
+    var(--atf-panel-tangent) var(--atf-panel-middle), var(--atf-panel-middle) var(--atf-panel-tangent));
+  background:var(--atf-panel-paint, linear-gradient(180deg, #101b2a, #0a111e 15rem));
 }
 
 .atf-frame-library { position:absolute; width:0; height:0; overflow:hidden; }
@@ -209,18 +236,17 @@ body.atf-active .atf-pun-frame {
   height:17px;
   transform:translateY(-50%);
 }
-.atf-frame--category .atf-frame__separator { height:5px; }
 .atf-frame--ornate {
   --atf-svg-corner:min(var(--atf-ornate-corner, 54px), 48cqi);
   --atf-svg-crest:var(--atf-ornate-crest, 136px);
   --atf-svg-clasp:70px;
 }
 .atf-frame--pun {
-  --atf-svg-corner:min(31px, 48cqi);
+  --atf-svg-corner:min(var(--atf-panel-corner, 31px), 48cqi);
   --atf-svg-side-insert:6px;
 }
 .atf-frame--statistics {
-  --atf-svg-corner:min(39px, 48cqi);
+  --atf-svg-corner:min(var(--atf-panel-corner, 39px), 48cqi);
   --atf-svg-clasp:60px;
 }
 .atf-frame--navigation {
@@ -230,23 +256,25 @@ body.atf-active .atf-pun-frame {
 }
 .atf-frame--card, .atf-frame--standard, .atf-frame--compact {
   --atf-card-corner:14px;
-  --atf-card-joint:calc(var(--atf-card-corner) - 1px);
+  --atf-card-joint:calc(var(--atf-card-corner) - .25px);
   --atf-card-rail:calc(var(--atf-card-corner) / 7);
 }
 .atf-frame--compact { --atf-card-corner:9px; }
 .atf-frame__card-corner { width:var(--atf-card-corner); height:var(--atf-card-corner); }
 .atf-frame--icon { z-index:0; }
-.atf-frame--separator {
+.atf-frame--separator, .atf-frame--category::after {
   height:1px;
-  bottom:auto;
-  background:linear-gradient(90deg, transparent, #65758782 26%, var(--atf-separator-color, var(--atf-theme-accent-light, var(--atf-theme-accent))) 50%, #65758782 74%, transparent);
+  background:linear-gradient(90deg, transparent, #65758782 26%,
+    color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent-light, var(--atf-theme-accent)))
+      clamp(0%, calc(68% * var(--atf-theme-glow-strength, 1)), 100%), #8a96a6)
+    50%, #65758782 74%, transparent);
 }
-.atf-frame--separator::before {
+.atf-frame--separator { bottom:auto; }
+.atf-frame--category::after {
   content:"";
   position:absolute;
-  inset:-2px 0;
-  opacity:clamp(0, calc(.38 * var(--atf-theme-glow-strength, 1)), .55);
-  background:radial-gradient(ellipse at center, var(--atf-separator-glow, var(--atf-theme-accent-glow, var(--atf-theme-accent))), transparent 66%);
+  inset:auto 6px 0;
+  height:2px;
 }
 .atf-frame--gem, .atf-frame--insert { display:grid; place-items:center; }
 .atf-frame--gem .atf-frame__gem, .atf-frame--insert .atf-frame__insert { position:relative; }

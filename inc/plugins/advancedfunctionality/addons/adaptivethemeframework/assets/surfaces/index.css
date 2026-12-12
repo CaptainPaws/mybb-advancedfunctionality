@@ -131,8 +131,10 @@ body.atf-active.atf-index-page .atf-index__forums {
   position:absolute;
   z-index:-1;
   inset:0;
-  clip-path:polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
-  background:linear-gradient(180deg, #949eaa 0, #3f4b5c 1px, #172332 3px, #0b1422 55%, #192636);
+  clip-path:polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%);
+  background:linear-gradient(155deg, #344154 0, transparent 14px) left / 25px 100% no-repeat,
+    linear-gradient(205deg, #344154 0, transparent 14px) right / 25px 100% no-repeat,
+    var(--atf-index-panel);
   pointer-events:none;
 }
 .atf-index .atf-forum-category__identity { flex:1; }
@@ -297,6 +299,7 @@ body.atf-active.atf-index-page .atf-forum-card__status {
 .atf-index .atf-forum-card__title { font-size:.95rem; margin:0; overflow-wrap:anywhere; }
 .atf-index .atf-forum-card__description,
 .atf-index .atf-forum-card__subforums { font-size:.78rem; }
+.atf-index .atf-forum-card__subforums:empty { display:none; }
 body.atf-active.atf-index-page .atf-index .atf-forum-card__stats {
   grid-area:stats;
   display:flex;
@@ -330,7 +333,26 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   width:30px;
   height:30px;
   flex-basis:30px;
-  border-radius:4px;
+  border-radius:3px;
+}
+.atf-index .atf-forum-lastpost__avatar:not(:has(
+  .af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame, .atf-gothic-frame
+)) {
+  overflow:hidden;
+}
+.atf-index .atf-forum-lastpost__avatar:not(:has(
+  .af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame, .atf-gothic-frame
+)) :is(a, img, .apa_inline, .apa_avatar, .af-avatar, .af-avatar__image) {
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  padding:0;
+  border-radius:3px;
+  object-fit:cover;
+  object-position:center;
 }
 .atf-index .atf-forum-lastpost__avatar:not(:empty):not(:has(
   .af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame, .atf-gothic-frame
@@ -360,7 +382,8 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   position:relative;
   isolation:isolate;
   padding:.9rem .8rem;
-  background:var(--atf-index-panel);
+  --atf-panel-paint:var(--atf-index-panel);
+  background:none;
 }
 .atf-index__statistics:not(:has(> :not(.atf-frame))) { display:none; }
 .atf-index .af_as_section {
@@ -472,3 +495,56 @@ body.atf-active.atf-index-page .af-am-rail .af-am-guest-action .af-am-title {
   clip-path:var(--atf-index-guest-label-clip, inset(50%));
   font-size:.69rem;
 }
+
+.atf-index .atf-subforums-chip {
+  display:inline-flex;
+  align-items:center;
+  gap:.32rem;
+  margin-block-start:.22rem;
+  padding:.13rem .45rem;
+  border:1px solid var(--atf-color-border, #465569);
+  border-radius:1rem;
+  background:var(--atf-color-page-subtle);
+  color:var(--atf-color-text-muted);
+  font:inherit;
+  cursor:pointer;
+}
+.atf-subforums-chip__arrow {
+  width:.36em;
+  height:.36em;
+  border-inline-end:1px solid;
+  border-block-end:1px solid;
+  transform:translateY(-.1em) rotate(45deg);
+}
+.atf-index .atf-subforums-chip:hover,
+.atf-index .atf-subforums-chip[aria-expanded="true"] { color:var(--atf-index-link); }
+.atf-index .atf-subforums-chip:focus-visible { outline:2px solid var(--atf-index-link); outline-offset:2px; }
+.atf-index .atf-subforums-popover {
+  position:fixed;
+  inset:auto;
+  margin:0;
+  width:max-content;
+  min-width:min(12rem, calc(100vw - 16px));
+  max-width:min(23rem, calc(100vw - 16px));
+  max-height:min(17rem, calc(100dvh - 16px));
+  padding:.32rem;
+  overflow:auto;
+  overscroll-behavior:contain;
+  border:1px solid var(--atf-color-border, #465569);
+  border-radius:.35rem;
+  background:var(--atf-color-page-subtle);
+  color:var(--atf-color-text);
+  box-shadow:0 .45rem 1.2rem #04080ed0;
+}
+.atf-index .atf-subforums-popover ul { list-style:none; margin:0; padding:0; }
+.atf-index .atf-subforums-popover a {
+  display:flex;
+  align-items:baseline;
+  gap:.5rem;
+  padding:.28rem .45rem;
+  border-radius:.2rem;
+  color:inherit;
+  overflow-wrap:anywhere;
+}
+.atf-index .atf-subforums-popover a:hover,
+.atf-index .atf-subforums-popover a:focus-visible { background:var(--atf-color-surface); color:var(--atf-index-link); }

@@ -8,7 +8,7 @@
     <h2 class="atf-forum-card__title atf-card__title"><a href="{$forum_url}">{$forum['name']}</a></h2>
     {$forum_viewers_text}
     <div class="atf-forum-card__description atf-card__body">{$forum['description']}</div>
-    <div class="atf-forum-card__subforums">{$modlist}{$subforums}</div>
+    <div class="atf-forum-card__subforums">{$modlist}<!--atf-subforums:{$forum['fid']}-->{$subforums}<!--/atf-subforums--></div>
   </div>
   <dl class="atf-forum-card__stats atf-card__metadata atf-meta">
     <div class="atf-forum-card__stat"><dt><!--atf-index-thread-icon-->{$lang->forumbit_threads}</dt><dd>{$threads}{$unapproved['unapproved_threads']}</dd></div>
