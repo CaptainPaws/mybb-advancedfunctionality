@@ -1,0 +1,100 @@
+/* Shared public ATF scrollbars. Only the root styles the viewport scrollbar. */
+html:is([data-atf-style-accent], :has(> body.atf-active)),
+body.atf-active {
+  --atf-scrollbar-track: #151e2a;
+  --atf-scrollbar-thumb: #8793a5;
+  --atf-scrollbar-edge: #aeb9c7;
+  --atf-scrollbar-active: #c3b2d5;
+  --atf-scrollbar-width: 13px;
+  --atf-scrollbar-width-compact: 10px;
+  --atf-scrollbar-native-colors: var(--atf-scrollbar-thumb) var(--atf-scrollbar-track);
+  --atf-scrollbar-native-compact: auto;
+  scrollbar-color: var(--atf-scrollbar-native-colors);
+  scrollbar-width: auto;
+}
+
+@supports (color: color-mix(in srgb, black, white)) {
+  html:is([data-atf-style-accent], :has(> body.atf-active)),
+  body.atf-active {
+    --atf-scrollbar-thumb: color-mix(in srgb, #b0bac8 64%, var(--atf-theme-accent, #a76af2));
+    --atf-scrollbar-edge: color-mix(in srgb, var(--atf-scrollbar-thumb), #e0e6f0 42%);
+    --atf-scrollbar-active: color-mix(in srgb, var(--atf-scrollbar-thumb), var(--atf-theme-accent-light, #e2b7ff) 44%);
+    --atf-scrollbar-bevel-accent: color-mix(in srgb, var(--atf-scrollbar-thumb), var(--atf-theme-accent, #a76af2) 22%);
+  }
+}
+
+/* Known dense surfaces share a compact size. Other AF surfaces inherit the colors. */
+html body.atf-active *:is(
+  .atf-scrollbar-compact, .atf-modal-body,
+  #af_aam_modal .af-aam-scroll, #af_aam_prefs_inline, #af_aas_modal .af-aas-account-list,
+  .af-aas-add-view, .af-aas-dropdown, .af-am-rail-scroll, .af-am-drawer-body,
+  .atf-subforums-popover, .atf-index__statistics .af_as_recent_list,
+  .atf-index__statistics .af_as_online_grid, .atf-index__today-users,
+  .atf-breadcrumbs, .atf-breadcrumbs__list, .atf-pm-navigation__group,
+  .atf-ucp-navigation, .atf-modcp-navigation, .atf-avatar-editor__recent,
+  .af-apui-character-about__body, .af-apui-profile-stats
+) {
+  --atf-scrollbar-size: var(--atf-scrollbar-width-compact);
+  scrollbar-color: var(--atf-scrollbar-native-colors);
+  scrollbar-width: var(--atf-scrollbar-native-compact);
+}
+
+/* Ignore the legacy hidden rail scrollbar, including cached menu CSS. */
+body.atf-active .af-am-rail-scroll::-webkit-scrollbar { display: revert; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-contrast: no-preference) {
+  body.atf-active { --atf-scrollbar-native-compact: thin; }
+
+  /* Non-auto CSS Scrollbars values take precedence over WebKit parts.
+     Reset those values only on engines using the decorative desktop branch. */
+  @supports selector(::-webkit-scrollbar) {
+    @media not all and (forced-colors: active) {
+      html:is([data-atf-style-accent], :has(> body.atf-active)),
+      body.atf-active {
+        --atf-scrollbar-native-colors: auto;
+        --atf-scrollbar-native-compact: auto;
+      }
+
+      :is(html[data-atf-style-accent], html:has(> body.atf-active), body.atf-active, html body.atf-active *)::-webkit-scrollbar {
+        width: var(--atf-scrollbar-size, var(--atf-scrollbar-width));
+        height: var(--atf-scrollbar-size, var(--atf-scrollbar-width));
+      }
+
+      :is(html[data-atf-style-accent], html:has(> body.atf-active), body.atf-active, html body.atf-active *)::-webkit-scrollbar-track,
+      :is(html[data-atf-style-accent], html:has(> body.atf-active), body.atf-active, html body.atf-active *)::-webkit-scrollbar-corner {
+        background-color: var(--atf-scrollbar-track);
+      }
+
+      :is(html[data-atf-style-accent], html:has(> body.atf-active), body.atf-active, html body.atf-active *)::-webkit-scrollbar-thumb {
+        background-color: var(--atf-scrollbar-thumb);
+        background-image: linear-gradient(to right, var(--atf-scrollbar-edge), var(--atf-scrollbar-thumb) 42%,
+          var(--atf-scrollbar-bevel-accent, var(--atf-scrollbar-thumb)));
+        border: 2px solid var(--atf-scrollbar-track);
+        border-radius: 6px;
+      }
+
+      :is(html[data-atf-style-accent], html:has(> body.atf-active), body.atf-active, html body.atf-active *)::-webkit-scrollbar-thumb:horizontal {
+        background-image: linear-gradient(to bottom, var(--atf-scrollbar-edge), var(--atf-scrollbar-thumb) 42%,
+          var(--atf-scrollbar-bevel-accent, var(--atf-scrollbar-thumb)));
+      }
+
+      :is(html[data-atf-style-accent], html:has(> body.atf-active), body.atf-active, html body.atf-active *)::-webkit-scrollbar-thumb:hover {
+        background-image: none;
+        background-color: var(--atf-scrollbar-edge);
+      }
+
+      :is(html[data-atf-style-accent], html:has(> body.atf-active), body.atf-active, html body.atf-active *)::-webkit-scrollbar-thumb:active {
+        background-image: none;
+        background-color: var(--atf-scrollbar-active);
+      }
+    }
+  }
+}
+
+@media (forced-colors: active), (prefers-contrast: more), (prefers-contrast: custom) {
+  html:is([data-atf-style-accent], :has(> body.atf-active)),
+  body.atf-active {
+    --atf-scrollbar-native-colors: auto;
+    --atf-scrollbar-native-compact: auto;
+  }
+}

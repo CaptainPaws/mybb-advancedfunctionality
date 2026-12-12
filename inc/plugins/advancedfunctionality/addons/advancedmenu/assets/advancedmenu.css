@@ -209,7 +209,7 @@ body.af-am-drawer-open .af-am-rail { z-index: 1200; }
 }
 
 /* One rail surface; groups have separators rather than their own cards. */
-.af-am-rail-scroll::-webkit-scrollbar { display: none; }
+body:not(.atf-active) .af-am-rail-scroll::-webkit-scrollbar { display: none; }
 .af-am-rail .af-am-bar, .af-am-rail .af-am-user-controls, .af-am-rail .af-am-list, .af-am-rail .af-am-guest-account { background: transparent; box-shadow: none; border-radius: 0; padding-bottom: 0; }
 .af-am-rail .af-am-bar { flex: 0 0 auto; margin: 0; padding-inline: 0; }
 .af-am-drawer .atf-theme-preferences { margin: 12px 0; }

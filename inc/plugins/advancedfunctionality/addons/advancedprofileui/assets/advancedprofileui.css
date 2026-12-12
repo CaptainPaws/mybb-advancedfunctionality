@@ -424,8 +424,8 @@ body.af-apui-thread-page .pun.af-apui-thread-pun {
 .af-apui-character-card, .af-apui-character-portrait { min-width: 0; margin: 0; padding: 10px; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; background: rgba(12,16,24,.72); }
 .af-apui-character-card h2 { margin: 0 0 8px; font-size: 16px; line-height: 1.2; }
 .af-apui-character-about__body { max-height: 280px; padding-right: 5px; overflow-x: hidden; overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.3) transparent; }
-.af-apui-character-about__body::-webkit-scrollbar { width: 6px; }
-.af-apui-character-about__body::-webkit-scrollbar-thumb { background: rgba(255,255,255,.3); border-radius: 999px; }
+body:not(.atf-active) .af-apui-character-about__body::-webkit-scrollbar { width: 6px; }
+body:not(.atf-active) .af-apui-character-about__body::-webkit-scrollbar-thumb { background: rgba(255,255,255,.3); border-radius: 999px; }
 .af-apui-character-portrait { width: min(100%,320px); max-width: 320px; max-height: 320px; padding: 6px; aspect-ratio: 1; justify-self: center; overflow: hidden; }
 .af-apui-character-portrait__image { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center center; border-radius: 6px; }
 .af-apui-character-infobox dl { display: grid; gap: 2px; margin: 0; }
