@@ -12,8 +12,12 @@ class AF_ATF_Admin_Backgrounds
     public static function dispatch(): void
     {
         global $mybb, $db;
-        $row = $db->fetch_array($db->simple_select('settings', 'value', "name='af_atf_background_library'", ['limit'=>1]));
-        $raw = (string)($row['value'] ?? '');
+        $row = $db->fetch_array($db->simple_select('settings', 'sid,value', "name='af_atf_background_library'", ['limit'=>1]));
+        if (!$row) {
+            echo '<p class="error" data-atf-bg-save-error>Хранилище фоновых изображений недоступно.</p>';
+            return;
+        }
+        $raw = (string)$row['value'];
         $library = af_atf_background_library(['af_atf_background_library'=>$raw] + $mybb->settings);
         $revision = hash('sha256', $raw);
         $id = $mybb->get_input('atf_background');
@@ -30,12 +34,23 @@ class AF_ATF_Admin_Backgrounds
             } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $error = 'Проверка сеанса не пройдена. Войдите в ACP и повторите действие.';
             } else {
-                $error = self::save($library, $raw, $revision, $id, $entry, $new);
+                $error = self::save($library, (int)$row['sid'], $raw, $revision, $id, $entry, $new);
             }
         }
 
         if ($mybb->request_method === 'post' && $mybb->get_input('atf_background_async') === '1' && $error === '') return;
         if ($error !== '') echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($error).'</p>';
+        if ($error !== '' && $entry !== null && $mybb->request_method === 'post'
+            && $mybb->get_input('atf_background_action') === 'save') {
+            $draft = $mybb->get_input('atf_background_data', MyBB::INPUT_ARRAY);
+            if (is_string($draft['label'] ?? null)) $entry['label'] = $draft['label'];
+            if (is_string($draft['order'] ?? null) && preg_match('/^\d{1,4}$/D', $draft['order'])) {
+                $entry['order'] = (int)$draft['order'];
+            }
+            if ($id !== 'default') $entry['enabled'] = ($draft['enabled'] ?? '') === '1';
+            if (is_array($draft['effects'] ?? null)) $entry['effects'] = af_atf_background_effects($draft['effects']);
+            $revision = $mybb->get_input('atf_revision');
+        }
         if ($entry !== null) self::editor($entry, $id, $new, $revision);
         else self::library($library, $revision);
     }
@@ -48,7 +63,7 @@ class AF_ATF_Admin_Backgrounds
         ];
     }
 
-    private static function save(array $library, string $raw, string $revision, string $id, ?array &$entry, bool $new): string
+    private static function save(array $library, int $sid, string $raw, string $revision, string $id, ?array &$entry, bool $new): string
     {
         global $mybb, $db;
         if (!hash_equals($revision, $mybb->get_input('atf_revision'))) {
@@ -114,7 +129,7 @@ class AF_ATF_Admin_Backgrounds
                     $upload = $_FILES['atf_background_file'] ?? [];
                     if ($new || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
                         $files = af_atf_background_upload($upload);
-                        register_shutdown_function(static function () use (&$committed, $files): void {
+                        register_shutdown_function(static function () use (&$committed, &$files): void {
                             if (!$committed) af_atf_background_discard_upload($files);
                         });
                     }
@@ -140,8 +155,10 @@ class AF_ATF_Admin_Backgrounds
             $json = af_atf_background_json($library);
             if (strlen($json) > 63000) return 'Коллекция превышает допустимый объём настроек.';
             if ($json !== $raw) {
-                $db->update_query('settings', ['value'=>$db->escape_string($json)],
-                    "name='af_atf_background_library' AND value='".$db->escape_string($raw)."'");
+                $where = "sid={$sid} AND name='af_atf_background_library' AND value='".$db->escape_string($raw)."'";
+                if (!$db->update_query('settings', ['value'=>$db->escape_string($json)], $where)) {
+                    return 'Не удалось записать библиотеку фоновых изображений.';
+                }
                 if ($db->affected_rows() !== 1) return 'Библиотека изменилась. Обновите страницу и повторите действие.';
             }
             $committed = true;
@@ -156,6 +173,11 @@ class AF_ATF_Admin_Backgrounds
             return '';
         } catch (RuntimeException $exception) {
             return $exception->getMessage();
+        } finally {
+            if (!$committed && $files) {
+                af_atf_background_discard_upload($files);
+                $files = [];
+            }
         }
     }
 
@@ -180,7 +202,7 @@ class AF_ATF_Admin_Backgrounds
     {
         global $mybb;
         return '<input type="hidden" name="my_post_key" value="'.af_atf_header_escape($mybb->post_code).'">'
-            .'<input type="hidden" name="atf_revision" value="'.$revision.'">';
+            .'<input type="hidden" name="atf_revision" value="'.af_atf_header_escape($revision).'">';
     }
 
     private static function library(array $library, string $revision): void

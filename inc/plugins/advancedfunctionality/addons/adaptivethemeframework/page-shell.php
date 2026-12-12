@@ -21,20 +21,21 @@ function af_adaptivethemeframework_validate_page_settings(array $settings): arra
 {
     $values = [];
     foreach (af_adaptivethemeframework_page_setting_definitions() as $key => $definition) {
-        [, $default, $min, $max] = $definition;
-        $raw = (string)($settings[$key] ?? $default);
-        $value = preg_match('/^\d+$/D', $raw) ? (int)$raw : $default;
-        $values[$key] = max($min, min($max, $value));
+        [$title, $default, $min, $max] = $definition;
+        af_ensure_setting($group, $key, $title, "{$min}–{$max}px. narrow < mobile < tablet. Некорректный порядок возвращает breakpoints к 480/768/1024px.",
+            'numeric', (string)$default, 10 + array_search($key, array_keys(af_adaptivethemeframework_page_setting_definitions()), true), true);
     }
-    // Invalid ordering falls back as a unit; never emit contradictory media ranges.
-    if ($values['af_atf_breakpoint_narrow'] >= $values['af_atf_breakpoint_mobile']
-        || $values['af_atf_breakpoint_mobile'] >= $values['af_atf_breakpoint_tablet']) {
-        foreach (['tablet', 'mobile', 'narrow'] as $name) {
-            $key = 'af_atf_breakpoint_' . $name;
-            $values[$key] = af_adaptivethemeframework_page_setting_definitions()[$key][1];
-        }
+    af_ensure_setting($group, 'af_atf_pin_first_post', 'Закреплять первый пост на всех страницах темы',
+        'Показывает первое сообщение над ответами на последующих страницах обычной темы.', 'yesno', '0', 16, true);
+    $order = 20;
+    foreach (af_atf_style_setting_definitions() as $key => [$title, $description, $type, $default]) {
+        af_ensure_setting($group, $key, $title, $description, $type, $default, $order++, true);
     }
-    return $values;
+    af_ensure_setting($group, 'af_atf_preset_library', 'Библиотека цветовых пресетов',
+        'Управление в разделе Adaptive Theme Framework → Цветовые пресеты.', 'textarea', '', 30, true);
+    af_ensure_setting($group, 'af_atf_background_library', 'Библиотека фоновых изображений',
+        'Управление во вкладке «Фоновые изображения» ATF.', 'textarea', '', 31, true);
+    if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
 }
 
 /** Lifecycle-only registration. Preserve saved values, including the enabled switch. */
