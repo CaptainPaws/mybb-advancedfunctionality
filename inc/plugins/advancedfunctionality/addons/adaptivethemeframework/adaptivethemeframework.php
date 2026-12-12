@@ -29,7 +29,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.44.0');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.45.0');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -2187,10 +2187,10 @@ function af_adaptivethemeframework_mark_page(string &$page): void
 function af_adaptivethemeframework_has_modal_surface(string $html): bool
 {
     if ($html === '' || (strpos($html, 'data-') === false
-        && strpos($html, 'af-') === false && strpos($html, 'af_') === false)) return false;
+        && strpos($html, 'af-') === false && strpos($html, 'af_') === false && strpos($html, 'atf-modal-') === false)) return false;
     // One guarded presence check, no transformation. An alternation avoids
     // scanning a large post body separately for each lazy provider marker.
-    return (bool)preg_match('~data-(?:afcs-(?:open|sheet|application)|af-(?:apui-modal|shop-modal|balance-modal|kb-status-(?:modal|open))|atf-modal-trigger)|af_(?:aas|aam)_modal|af-(?:wanted-modal-(?:host|backdrop)|kb-(?:modal-host|chip|insert)|character-sheet-modal-host|atf-kb-modal-backdrop|inv-support-modal|buy-now|checkout)~', $html);
+    return (bool)preg_match('~data-(?:afcs-(?:open|sheet|application)|af-(?:apui-modal|shop-modal|balance-modal|kb-status-(?:modal|open))|atf-modal-trigger)|atf-modal-(?:dialog|overlay)|af-am-(?:drawer-shell|navigation)|af_(?:aas|aam)_modal|af-(?:wanted-modal-(?:host|backdrop)|kb-(?:modal-host|chip|insert)|character-sheet-modal-host|atf-kb-modal-backdrop|inv-support-modal|buy-now|checkout)~', $html);
 }
 
 /** Single canonical footer, shared by owned seeds and the legacy fallback. */
@@ -2208,7 +2208,12 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
     $version = '?v=' . rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
     $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $scripts = strpos($page, 'presentation-preferences.js') === false ? af_adaptivethemeframework_preferences_asset() : '';
+    $modalFrame = '';
     if ($hasModalRuntime) {
+        if (!str_contains($page, 'class="atf-frame-library"')) {
+            $modalFrame = af_adaptivethemeframework_frame_library();
+        }
+        $modalFrame .= '<template id="atf-modal-frame-template">'.af_adaptivethemeframework_frame('modal').'</template>';
         static $manifest = null;
         if ($manifest === null) $manifest = require __DIR__ . '/manifest.php';
         foreach ($manifest['theme_stylesheets'] as $source) {
@@ -2233,7 +2238,7 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
     return "\n<div id=\"atf-footer-composition\" class=\"atf-footer-composition\" data-atf-footer-components>"
         . $components . "</div>\n"
         . '<div id="atf-global-modal-host" class="atf-global-modal-host" data-atf-modal-host aria-live="polite">'
-        . $modals . "</div>\n" . $scripts;
+        . $modals . "</div>\n" . $modalFrame . $scripts;
 }
 
 /** The core ModCP entry gate; section predicates deliberately build on it. */
