@@ -2381,19 +2381,8 @@ $plugins->add_hook('postbit_pm', 'advancedfunctionality_apf_postbit_provider', 2
 
 // XMLHTTP роутинг (аналог MyAlerts)
 $plugins->add_hook('xmlhttp', 'af_xmlhttp_router', -1);
-$plugins->add_hook('admin_forum_management_edit', 'advancedfunctionality_atf_forum_editor');
 $plugins->add_hook('admin_style_themes_edit_stylesheet_simple_commit', 'af_theme_stylesheet_acp_resign', 100);
 $plugins->add_hook('admin_style_themes_edit_stylesheet_advanced_commit', 'af_theme_stylesheet_acp_resign', 100);
-
-/** MyBB ACP does not run the public global_start addon bootstrap. */
-function advancedfunctionality_atf_forum_editor(): void
-{
-    if (!defined('IN_ADMINCP') || !af_is_addon_enabled('adaptivethemeframework')) return;
-    $editor = AF_ADDONS.'adaptivethemeframework/admin-forum-images.php';
-    if (!is_file($editor)) return;
-    require_once $editor;
-    af_atf_forum_image_admin_prepare();
-}
 
 /** A stale ACS combat form must never fall through to ordinary MyBB insertion when disabled. */
 function advancedfunctionality_combat_reply_guard(): void

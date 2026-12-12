@@ -214,3 +214,31 @@
   .atf-acp .atf-acp-bg-layout { grid-template-columns:minmax(0, 1fr); }
   .atf-acp .atf-acp-bg-preview { position:static; }
 }
+
+.atf-acp .atf-acp-forum-tree {
+  list-style:none;
+  display:grid;
+  gap:6px;
+  margin:0;
+  padding:0;
+}
+.atf-acp-forum-tree .atf-acp-forum-tree { padding-inline-start:clamp(6px, 1vw, 14px); }
+.atf-acp-forum-tree :is(details, .af-acp-panel) { margin:0; }
+.atf-acp-forum-tree small { color:var(--age-muted); }
+.atf-acp .atf-acp-forum-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 10px;
+  padding:6px 9px;
+}
+.atf-acp-forum-row > img, .atf-acp-forum-row > .af-acp-iconbox {
+  width:64px;
+  height:40px;
+  object-fit:cover;
+  border-radius:5px;
+}
+.atf-acp-forum-row > div { flex:1 1 10rem; }
+.atf-acp-forum-row small { display:block; }
+.atf-acp-forum-image .atf-acp-forum-preview { min-width:0; }
+.atf-acp-forum-image .atf-acp-constructor-grid > fieldset { min-width:0; }
