@@ -14,8 +14,99 @@
       if (sidebar === '0' || sidebar === '1') initial.postbit_sidebar_hidden = sidebar === '1';
     } catch (_) { /* Defaults remain usable if storage cannot be read. */ }
   }
+  const styleConfig = seed.dataset.atfForumStyleConfig ? JSON.parse(seed.dataset.atfForumStyleConfig) : null;
+  storage.forum_style = 'af-presentation-preferences:v1:forum_style';
+
+  function normalizeStyle(value) {
+    return {
+      accent: styleConfig.accents.includes(value?.accent) ? value.accent : '',
+      background: value?.background !== 'default' && styleConfig.backgrounds.includes(value?.background) ? value.background : ''
+    };
+  }
+  function applyStyle(style) {
+    document.documentElement.dataset.atfStyleAccent = style.accent || styleConfig.defaults.accent;
+    document.documentElement.dataset.atfStyleBackground = style.background || styleConfig.defaults.background;
+  }
+
+  let initialStyle;
+  if (styleConfig) {
+    initialStyle = normalizeStyle(styleConfig.state);
+    if (guest) {
+      try {
+        initialStyle = normalizeStyle(JSON.parse(localStorage.getItem(storage.forum_style)));
+      } catch (_) { /* Defaults remain available if storage cannot be read. */ }
+    }
+    applyStyle(initialStyle);
+  }
+
+  function initializeStyleEditor() {
+    const editors = Array.from(document.querySelectorAll('[data-atf-style-editor]'));
+    if (!styleConfig || !editors.length) return;
+    let saved = initialStyle, current = initialStyle, busy = false;
+    const en = styleConfig.english;
+
+    function render() {
+      applyStyle(current);
+      editors.forEach(form => {
+        const selections = {accent: current.accent || styleConfig.defaults.accent, background: current.background || 'default'};
+        form.querySelectorAll('input[type="radio"]').forEach(input => {
+          input.checked = input.value === selections[input.name];
+          input.disabled = busy;
+        });
+        form.querySelector('[data-atf-style-reset]').disabled = busy;
+        form.setAttribute('aria-busy', String(busy));
+      });
+    }
+
+    async function save(form, choices) {
+      if (busy) return;
+      current = normalizeStyle(choices);
+      busy = !guest;
+      render();
+      const status = form.querySelector('[role="status"]');
+      status.textContent = busy ? (en ? 'Saving…' : 'Сохранение…') : '';
+      try {
+        const value = JSON.stringify(current);
+        if (guest) {
+          localStorage.setItem(storage.forum_style, value);
+          saved = current;
+        } else {
+          const body = new URLSearchParams({
+            preference_key:'forum_style', forum_style:value, my_post_key:form.elements.my_post_key.value
+          });
+          const response = await fetch(form.action, {
+            method:'POST', credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}, body
+          });
+          const result = await response.json();
+          if (!response.ok || typeof result.forum_style?.accent !== 'string'
+              || typeof result.forum_style?.background !== 'string') throw new Error('Style save failed');
+          saved = normalizeStyle(result.forum_style);
+        }
+        status.textContent = en ? 'Saved' : 'Сохранено';
+      } catch (_) {
+        status.textContent = en ? 'Could not save the style. Your previous choices were restored.'
+          : 'Не удалось сохранить оформление. Предыдущий выбор восстановлен.';
+      } finally {
+        current = saved;
+        busy = false;
+        render();
+      }
+    }
+
+    render();
+    editors.forEach(form => {
+      form.addEventListener('change', event => {
+        const key = event.target.name;
+        if (key === 'accent' || key === 'background') save(form, {...current, [key]: event.target.value});
+      });
+      form.querySelector('[data-atf-style-reset]').addEventListener('click', () => save(form, {accent:'', background:''}));
+      form.addEventListener('submit', event => event.preventDefault());
+    });
+  }
+
   document.documentElement.dataset.atfPostbitSidebar = initial.postbit_sidebar_hidden ? 'hidden' : 'visible';
   function initialize() {
+    initializeStyleEditor();
     const forms = Array.from(document.querySelectorAll('[data-atf-layout-preferences]'));
     let saved = {...initial}, current = {...initial}, busy = false;
     function render() {

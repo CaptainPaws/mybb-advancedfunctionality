@@ -54,6 +54,10 @@ function af_adaptivethemeframework_ensure_page_settings(): void
     af_ensure_setting($group, 'af_atf_pin_first_post', 'Закреплять первый пост на всех страницах темы',
         'Показывает первое сообщение над ответами на последующих страницах обычной темы.', 'yesno',
         (string)$pinFirstPost === '1' ? '1' : '0', 16);
+    $order = 20;
+    foreach (af_atf_style_setting_definitions() as $key => [$title, $description, $type, $default]) {
+        af_ensure_setting($group, $key, $title, $description, $type, $default, $order++);
+    }
     if (function_exists('rebuild_settings')) rebuild_settings();
 }
 

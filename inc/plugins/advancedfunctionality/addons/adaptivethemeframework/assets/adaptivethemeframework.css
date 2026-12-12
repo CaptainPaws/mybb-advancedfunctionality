@@ -8,7 +8,7 @@ body.atf-active {
   --atf-color-surface-raised: #293545;
   --atf-color-text: #edf2f7;
   --atf-color-text-muted: #aeb9c7;
-  --atf-color-accent: #8fb7ff;
+  --atf-color-accent: var(--atf-theme-accent, #8fb7ff);
   --atf-color-accent-contrast: #101722;
   --atf-color-border: #3a485b;
   --atf-color-border-strong: #607089;
@@ -56,7 +56,7 @@ body.atf-active {
   --atf-control-height: 2.5rem;
   --atf-control-padding-inline: 1rem;
   --atf-control-border-width: 1px;
-  --atf-focus-ring: 0 0 0 3px rgb(143 183 255 / 35%);
+  --atf-focus-ring: 0 0 0 3px color-mix(in srgb, var(--atf-color-accent) 35%, transparent);
 
   /* Named responsive contract (media queries below mirror these values). */
   --atf-breakpoint-desktop: 75rem;
@@ -248,7 +248,7 @@ body.atf-active .atf-button {
   font-weight: var(--atf-font-weight-medium);
   text-decoration: none;
   cursor: pointer;
-  background: var(--atf-color-accent);
+  background: var(--atf-theme-accent-light, var(--atf-color-accent));
   border: var(--atf-control-border-width) solid transparent;
   border-radius: var(--atf-radius-md);
 }
@@ -257,7 +257,7 @@ body.atf-active .atf-button:hover { filter: brightness(1.08); }
 body.atf-active .atf-button:focus-visible { outline: 0; box-shadow: var(--atf-focus-ring); }
 body.atf-active .atf-button--secondary { color: var(--atf-color-text); background: var(--atf-color-surface-raised); border-color: var(--atf-color-border); }
 body.atf-active .atf-button--danger { color: #fff; background: #b33a3a; border-color: transparent; }
-body.atf-active .atf-button--link { min-height: auto; padding: 0; color: var(--atf-color-accent); background: transparent; border: 0; }
+body.atf-active .atf-button--link { min-height: auto; padding: 0; color: var(--atf-theme-accent-light, var(--atf-color-accent)); background: transparent; border: 0; }
 body.atf-active .atf-button[disabled],
 body.atf-active .atf-button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.55; }
 
