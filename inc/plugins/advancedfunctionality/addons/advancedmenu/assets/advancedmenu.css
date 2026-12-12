@@ -9,7 +9,7 @@ body.af-advancedmenu-layout {
   --af-am-text: var(--atf-color-text, #edf3fc);
   --af-am-muted: var(--atf-color-text-muted, #b5c6df);
   --af-am-border: var(--atf-color-border, #3a4d68);
-  --af-am-highlight: var(--atf-color-accent, #85a9de);
+  --af-am-highlight: var(--atf-interface-nav, var(--atf-color-accent, #85a9de));
   --af-am-safe-left: env(safe-area-inset-left, 0px);
   --af-am-safe-bottom: env(safe-area-inset-bottom, 0px);
   box-sizing: border-box;

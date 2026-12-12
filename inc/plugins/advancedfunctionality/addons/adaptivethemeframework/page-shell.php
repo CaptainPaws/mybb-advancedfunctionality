@@ -61,6 +61,8 @@ function af_adaptivethemeframework_ensure_page_settings(): void
     af_ensure_setting($group, 'af_atf_header_config', 'Шапка форума',
         'Настройте содержимое в разделе AdvancedFunctionality → Adaptive Theme Framework → Шапка форума.',
         'textarea', '', 29);
+    af_ensure_setting($group, 'af_atf_preset_library', 'Библиотека цветовых пресетов',
+        'Управление в разделе Adaptive Theme Framework → Цветовые пресеты.', 'textarea', '', 30);
     if (function_exists('rebuild_settings')) rebuild_settings();
 }
 

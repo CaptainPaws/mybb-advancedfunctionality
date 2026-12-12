@@ -1,0 +1,67 @@
+/* Use the current ACP theme for form colors and native button chrome. */
+.atf-acp { max-inline-size: 94rem; }
+.atf-acp .textbox, .atf-acp .textarea, .atf-acp select {
+  box-sizing:border-box;
+  min-block-size:2.25rem;
+  max-inline-size:100%;
+  font:inherit;
+}
+.atf-acp .textarea { min-inline-size:min(28rem,100%); resize:vertical; }
+.atf-acp .button { min-block-size:2rem; cursor:pointer; }
+.atf-acp-card { box-sizing:border-box; margin:0 0 1rem; padding: .8rem; min-inline-size:0; }
+.atf-acp-card h3 { margin:.35rem 0; overflow-wrap:anywhere; }
+.atf-acp-card legend { font-weight:700; padding-inline:.35rem; }
+.atf-acp-header p, .atf-acp-actions { display:flex; flex-wrap:wrap; gap:.45rem .85rem; align-items:center; }
+.atf-acp-header input[type="text"], .atf-acp-header textarea { inline-size:min(34rem,100%); }
+.atf-acp-header label { min-inline-size:0; }
+.atf-acp-preset-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap:1rem; }
+.atf-acp-swatch { block-size:3.7rem; border-radius:.3rem; }
+.atf-acp-palette { display:flex; gap:.3rem; }
+.atf-acp-palette span { width:1.5rem; height:1rem; border-radius:.2rem; }
+.atf-acp details summary { cursor:pointer; padding:.4rem 0; }
+.atf-acp-link { margin-block:.45rem; padding:.25rem .65rem .55rem; }
+.atf-acp-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr)); gap:.65rem 1rem; align-items:end; }
+.atf-acp-fields input:not([type="checkbox"]), .atf-acp-fields select { display:block; width:100%; }
+.atf-acp-constructor-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(26rem,100%),1fr)); gap:1rem; align-items:start; }
+.atf-acp-color { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:end; gap:.35rem; margin-block:.35rem; }
+.atf-acp-color input[type="text"] { display:block; inline-size:100%; }
+.atf-acp-color input[type="color"] { inline-size:2.15rem; block-size:2.15rem; cursor:pointer; }
+.atf-acp-range { display:grid; grid-template-columns:1fr auto; gap:.2rem .65rem; margin:.6rem 0; }
+.atf-acp-range input { grid-column:1 / -1; inline-size:100%; }
+.atf-acp-preview { position:sticky; top:.75rem; }
+.atf-acp-preview .atf-index {
+  --atf-color-page-subtle:#0b1422;
+  --atf-color-text:#dfe2ea;
+  --atf-color-text-muted:#aab2c0;
+  --atf-color-border:#3a485b;
+  --atf-index-panel:linear-gradient(#142135,#0a1220);
+  --atf-index-link:var(--atf-interface-link,#39d5df);
+  --atf-index-heading:Georgia,serif;
+  --atf-index-ornate-corner:30px;
+  --atf-index-ornate-crest:70px;
+  background:#08101c;
+  color:var(--atf-color-text);
+  padding:1.25rem .7rem .55rem;
+}
+.atf-acp-preview .atf-index__hero { --atf-index-hero-height:82px; margin-bottom:1rem; }
+.atf-acp-preview .atf-forum-card__lastpost { grid-area:lastpost; position:relative; padding:.4rem 0 0; }
+.atf-acp-preview .atf-forum-lastpost { display:flex; align-items:center; }
+.atf-acp-preview .atf-forum-lastpost__avatar { display:block; overflow:hidden; flex-shrink:0; }
+.atf-acp-preview .atf-forum-lastpost__avatar img { display:block; width:100%; height:100%; object-fit:cover; }
+.atf-acp-link--removed > summary { text-decoration:line-through; }
+.atf-acp-preview-links { display:flex; align-items:center; gap:.65rem; margin-top:.6rem; }
+.atf-acp-preview-links .af-am-rail {
+  --af-am-control-size:38px;
+  --af-am-surface:var(--atf-color-page-subtle);
+  --af-am-text:var(--atf-color-text);
+  --af-am-border:var(--atf-color-border);
+  --af-am-highlight:var(--atf-interface-nav,var(--atf-theme-accent));
+  position:static;
+  display:inline-flex;
+  padding:0;
+  border:0;
+  width:auto;
+  height:auto;
+  background:none;
+}
+.atf-acp-preview-links a { color:var(--atf-index-link); }
