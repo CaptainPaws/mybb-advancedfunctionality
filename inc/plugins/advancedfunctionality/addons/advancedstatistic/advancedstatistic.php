@@ -76,7 +76,7 @@ function af_advancedstatistic_pre_output(&$page = ''): void
     af_advancedstatistic_lang();
     af_advancedstatistic_inject_assets($page);
 
-    $block = af_advancedstatistic_build_block_html();
+    $block = af_advancedstatistic_build_block_html(str_contains($page, 'atf-index__statistics'));
     if (!is_string($block) || $block === '') {
         return;
     }
@@ -243,7 +243,7 @@ function af_advancedstatistic_asset_url(string $relative): string
 }
 
 /* -------------------- Main block builder -------------------- */
-function af_advancedstatistic_build_block_html(): string
+function af_advancedstatistic_build_block_html(bool $atf = false): string
 {
     global $mybb, $lang, $templates;
 
@@ -275,7 +275,7 @@ function af_advancedstatistic_build_block_html(): string
     $newest_html = af_advancedstatistic_get_newest_member_html($stats);
 
     // ---- левый блок: последние темы ----
-    $recent_html = af_advancedstatistic_build_recent_threads($recent_limit);
+    $recent_html = af_advancedstatistic_build_recent_threads($recent_limit, $atf);
 
     // ---- правый верх: online now аватары ----
     $online_now = af_advancedstatistic_build_online_avatars($online_limit, $avatar_size);
@@ -339,14 +339,16 @@ function af_advancedstatistic_build_block_html(): string
         $today_break_tpl
     );
 
-    $online_today_title =
-        '<span class="af_as_title_row">' .
-        '  <span class="af_as_title_text">' .
-        '    <span class="af_as_today_count">' . my_number_format($vis_total) . '</span> ' .
-             htmlspecialchars_uni($online_today_title_text) .
-        '    <span class="af_as_today_breakdown">' . htmlspecialchars_uni($today_break) . '</span>' .
-        '  </span>' .
-        '</span>';
+    $todayCount = '<span class="af_as_today_count">' . my_number_format($vis_total) . '</span>';
+    $todayBreakdown = '<span class="af_as_today_breakdown">' . htmlspecialchars_uni($today_break) . '</span>';
+    if ($atf) {
+        $online_today_title = htmlspecialchars_uni($online_today_title_text);
+        $online_today = '<div class="atf-index__today-counts">' . $todayCount . $todayBreakdown . '</div>'
+            . '<div class="atf-index__today-users">' . $online_today . '</div>';
+    } else {
+        $online_today_title = '<span class="af_as_title_row"><span class="af_as_title_text">'
+            . $todayCount . ' ' . htmlspecialchars_uni($online_today_title_text) . $todayBreakdown . '</span></span>';
+    }
 
     // ---- лейблы нижних карточек ----
     $lbl_messages = (string)($lang->af_advancedstatistic_stat_messages ?? 'messages');
@@ -360,15 +362,15 @@ function af_advancedstatistic_build_block_html(): string
     // messages -> threads -> APC -> members -> newest
     // -------------------------
     $stat_cards  = '';
-    $stat_cards .= af_advancedstatistic_render_stat_card($messages, $lbl_messages);
-    $stat_cards .= af_advancedstatistic_render_stat_card($threads,  $lbl_threads);
+    $stat_cards .= af_advancedstatistic_render_stat_card($messages, $lbl_messages, false, 'chat');
+    $stat_cards .= af_advancedstatistic_render_stat_card($threads,  $lbl_threads, false, 'file');
 
     if ($apc_posts_fmt !== null) {
-        $stat_cards .= af_advancedstatistic_render_stat_card($apc_posts_fmt, $lbl_apc);
+        $stat_cards .= af_advancedstatistic_render_stat_card($apc_posts_fmt, $lbl_apc, false, 'pen');
     }
 
-    $stat_cards .= af_advancedstatistic_render_stat_card($members,  $lbl_members);
-    $stat_cards .= af_advancedstatistic_render_stat_card($newest_html, $lbl_newest, true);
+    $stat_cards .= af_advancedstatistic_render_stat_card($members,  $lbl_members, false, 'user');
+    $stat_cards .= af_advancedstatistic_render_stat_card($newest_html, $lbl_newest, true, 'cup');
 
     // ---- рендер через шаблон ----
     if (isset($templates) && is_object($templates)) {
@@ -399,12 +401,12 @@ function af_advancedstatistic_build_block_html(): string
     return '<!--af_advancedstatistic--><div class="af_as_wrap">' . htmlspecialchars_uni($title) . '</div>';
 }
 
-function af_advancedstatistic_render_stat_card(string $value, string $label, bool $valueIsHtml = false): string
+function af_advancedstatistic_render_stat_card(string $value, string $label, bool $valueIsHtml = false, string $icon = ''): string
 {
     $v = $valueIsHtml ? $value : htmlspecialchars_uni($value);
     $l = htmlspecialchars_uni($label);
 
-    return '<div class="af_as_stat">'
+    return '<div class="af_as_stat"' . ($icon !== '' ? ' data-af-as-icon="' . htmlspecialchars_uni($icon) . '"' : '') . '>'
          . '  <div class="af_as_stat_num">' . $v . '</div>'
          . '  <div class="af_as_stat_lbl">' . $l . '</div>'
          . '</div>';
@@ -822,7 +824,7 @@ function af_advancedstatistic_build_online_today_links(int $limit): string
     return implode(', ', $users);
 }
 
-function af_advancedstatistic_build_recent_threads(int $limit): string
+function af_advancedstatistic_build_recent_threads(int $limit, bool $atf = false): string
 {
     global $db, $mybb, $lang;
 
@@ -893,8 +895,16 @@ function af_advancedstatistic_build_recent_threads(int $limit): string
 
         // укоротим заголовок безопасно
         $subjectShort = htmlspecialchars_uni($subject);
-        if (function_exists('my_substr')) {
+        if (!$atf && function_exists('my_substr')) {
             $subjectShort = htmlspecialchars_uni(my_substr($subject, 0, 44));
+        }
+
+        $postedAt = '';
+        if ($atf && !empty($r['lastpost'])) {
+            $timestamp = (int)$r['lastpost'];
+            $postedAt = '<time class="af_as_recent_time" datetime="' . gmdate('Y-m-d\TH:i:s\Z', $timestamp) . '">'
+                . htmlspecialchars_uni(my_date($mybb->settings['dateformat'], $timestamp) . ' '
+                    . my_date($mybb->settings['timeformat'], $timestamp)) . '</time>';
         }
 
         $rows[] =
@@ -904,7 +914,7 @@ function af_advancedstatistic_build_recent_threads(int $limit): string
             '  </a>' .
             '  <div class="af_as_recent_text">' .
             '    <a class="af_as_recent_title" href="' . htmlspecialchars_uni($threadUrl) . '">' . $subjectShort . '</a>' .
-            '    <div class="af_as_recent_meta">' . htmlspecialchars_uni($postedBy) . ' ' . $lpHtml . '</div>' .
+            '    <div class="af_as_recent_meta">' . htmlspecialchars_uni($postedBy) . ' ' . $lpHtml . $postedAt . '</div>' .
             '  </div>' .
             '</div>';
     }

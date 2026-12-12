@@ -82,23 +82,34 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     // its server-rendered components after AF has applied the optional addon.
     $statistics = '<div class="af_as_section" data-af-as="1">';
     if (str_contains($page, $statistics)) {
-        $record = '';
+        $compact = af_adaptivethemeframework_frame('compact');
+        $separator = af_adaptivethemeframework_frame('separator');
+        $panel = af_adaptivethemeframework_frame('card');
+        $page = strtr($page, [
+            '<div class="af_as_col af_as_left">' => '<div class="af_as_col af_as_left">'.$panel,
+            '<div class="af_as_panel">' => '<div class="af_as_panel">'.$panel,
+            '<div class="af_as_panel af_as_panel_today">' => '<div class="af_as_panel af_as_panel_today">'.$panel,
+            '<div class="af_as_panel_title">' => '<div class="af_as_panel_title">'.$separator,
+            '<div class="af_as_online_grid">' => '<div class="af_as_online_grid" tabindex="0" role="group" aria-label="'
+                .htmlspecialchars_uni((string)($lang->af_advancedstatistic_online_now ?? 'Online now')).'">',
+        ]);
+        $page = (string)preg_replace_callback(
+            '~<div class="af_as_stat" data-af-as-icon="(chat|file|pen|user|cup)">~',
+            static fn(array $match): string => $match[0].$compact.af_adaptivethemeframework_frame_icon($match[1]),
+            $page
+        );
+        $page = (string)preg_replace_callback(
+            '~<div class="af_as_recent_item"[^>]*>~',
+            static fn(array $match): string => $match[0].$separator,
+            $page
+        );
         if (isset($recordcount, $lang->stats_mostonline)) {
-            $record = '<div class="atf-index__record">'.af_adaptivethemeframework_frame('separator')
+            // MyBB supplies the all-time record. Today's visitor count is a separate metric.
+            $record = '<div class="atf-index__record">'.$separator
                 .af_adaptivethemeframework_frame_icon('chart').htmlspecialchars_uni(strip_tags($lang->stats_mostonline)).'</div>';
+            $today = '<div class="af_as_panel af_as_panel_today">'.$panel;
+            $page = str_replace($today, $today.$record, $page);
         }
-        $today = '<div class="af_as_panel af_as_panel_today">';
-        $page = str_replace($today, $today.$record, $page);
-        $icons = ['chat', 'file', 'pen', 'user', 'cup'];
-        $statCount = substr_count($page, '<div class="af_as_stat">');
-        if ($statCount === 4) unset($icons[2]);
-        $icons = array_values($icons);
-        $index = 0;
-        $metricFrame = af_adaptivethemeframework_frame('compact');
-        $page = (string)preg_replace_callback('~<div class="af_as_stat">~', static function (array $match) use (&$index, $icons, $metricFrame): string {
-            $icon = $icons[$index++] ?? 'file';
-            return $match[0].$metricFrame.af_adaptivethemeframework_frame_icon($icon);
-        }, $page);
     }
 }
 
