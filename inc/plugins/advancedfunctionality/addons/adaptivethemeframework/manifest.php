@@ -6,7 +6,7 @@ return [
     'id' => 'adaptivethemeframework',
     'name' => 'Adaptive Theme Framework',
     'description' => 'Presentation framework for adaptive AF component-slot layouts.',
-    'version' => '0.38.0',
+    'version' => '0.39.0',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'adaptivethemeframework.php',
     'admin' => [
@@ -26,6 +26,12 @@ return [
     // scoped to the routes that use that surface.
     'assets' => ['front' => ['css' => ['assets/adaptivethemeframework.css'], 'js' => []]],
     'theme_stylesheets' => [
+        [
+            'id' => 'background_layer',
+            'file' => 'assets/background-layer.css',
+            'attach' => [['file' => 'global']],
+            'enabled_setting' => 'af_adaptivethemeframework_enabled',
+        ],
         [
             'id' => 'gothic_ornaments',
             'file' => 'assets/ornaments.css',

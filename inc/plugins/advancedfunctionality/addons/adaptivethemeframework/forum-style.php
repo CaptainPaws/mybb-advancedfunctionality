@@ -40,34 +40,6 @@ function af_atf_style_setting_definitions(): array
     ];
 }
 
-/** The same parser serves ACP validation and runtime fallback for removed files. */
-function af_atf_style_backgrounds(string $source): array
-{
-    $items = $errors = [];
-    $root = realpath(MYBB_ROOT) ?: rtrim(MYBB_ROOT, '/\\');
-    $lines = preg_split('/\R/', trim($source));
-    foreach ($lines as $index => $line) {
-        if (trim($line) === '') continue;
-        [$id, $title, $path] = array_pad(array_map('trim', explode('|', $line, 3)), 3, '');
-        if (!preg_match('/^[a-z][a-z0-9-]{0,23}$/D', $id) || in_array($id, ['default', 'none'], true)
-            || isset($items[$id]) || count($items) >= 24
-            || $title === '' || strlen($title) > 180
-            || !preg_match('~^(images|uploads)/(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\.(?:avif|gif|jpe?g|png|webp)$~iD', $path, $directory)) {
-            $errors[] = $index + 1;
-            continue;
-        }
-        $file = realpath($root.'/'.$path);
-        $base = realpath($root.'/'.$directory[1]);
-        if ($file === false || $base !== $root.DIRECTORY_SEPARATOR.$directory[1]
-            || !str_starts_with($file, $base.DIRECTORY_SEPARATOR) || !is_file($file)) {
-            $errors[] = $index + 1;
-            continue;
-        }
-        $items[$id] = ['label' => $title, 'image' => $path];
-    }
-    return [$items, $errors];
-}
-
 function af_atf_style_policy(): array
 {
     static $policy;
@@ -82,9 +54,15 @@ function af_atf_style_policy(): array
     $presets = array_map(static fn(array $record): array => af_atf_preset_theme($record, $english), $library['records']);
     $available = array_filter($presets, static fn(array $preset): bool => $preset['enabled']);
     $defaultAccent = $library['default'];
-    [$images] = af_atf_style_backgrounds($settings['af_atf_style_collection']);
-    $none = $settings['af_atf_style_no_background'] === '1';
-    $defaultBackground = $settings['af_atf_style_default_background'];
+    $backgroundLibrary = af_atf_background_library($settings);
+    $images = [];
+    foreach ($backgroundLibrary['records'] as $id => $record) {
+        if (!$record['enabled'] || !af_atf_background_file($record['image'])) continue;
+        if (!af_atf_background_file($record['thumbnail'])) $record['thumbnail'] = $record['image'];
+        $images[$id] = $record;
+    }
+    $none = $backgroundLibrary['allow_none'];
+    $defaultBackground = $backgroundLibrary['default'];
     if (!isset($images[$defaultBackground]) && !($none && $defaultBackground === 'none')) $defaultBackground = 'default';
     $editor = $settings['af_atf_style_editor'] === '1';
     return $policy = [
@@ -93,8 +71,8 @@ function af_atf_style_policy(): array
         'images' => $images,
         'defaults' => ['accent' => $defaultAccent, 'background' => $defaultBackground],
         'accents' => $editor && $settings['af_atf_style_accents'] === '1' ? $available : [],
-        'backgrounds' => $editor && $settings['af_atf_style_backgrounds'] === '1'
-            ? ['default' => ['label' => $english ? 'Default' : 'По умолчанию', 'image' => $images[$defaultBackground]['image'] ?? '']]
+        'backgrounds' => $editor && $backgroundLibrary['enabled']
+            ? ['default' => ['label' => $english ? 'Default' : 'По умолчанию', 'image' => $images[$defaultBackground]['thumbnail'] ?? '']]
                 + $images + ($none ? ['none' => ['label' => $english ? 'No image' : 'Без изображения', 'image' => '']] : [])
             : [],
     ];
@@ -141,7 +119,8 @@ function af_atf_style_editor_model(): array
     if (!$policy['accents'] && count($policy['backgrounds']) <= 1) return [];
     $backgrounds = $policy['backgrounds'];
     foreach ($backgrounds as &$entry) {
-        if ($entry['image'] !== '') $entry['image'] = af_atf_style_url($entry['image']);
+        $image = $entry['thumbnail'] ?? $entry['image'];
+        $entry = ['label'=>$entry['label'], 'image'=>$image === '' ? '' : af_atf_style_url($image)];
     }
     unset($entry);
     return [
@@ -150,7 +129,7 @@ function af_atf_style_editor_model(): array
         'backgrounds' => count($backgrounds) > 1 ? $backgrounds : [],
         'state' => af_adaptivethemeframework_presentation_preferences()['forum_style'],
         'defaults' => $policy['defaults'],
-        'preview' => af_adaptivethemeframework_frame('card').af_adaptivethemeframework_frame('gem'),
+        'preview' => af_atf_background_layer().af_adaptivethemeframework_frame('card').af_adaptivethemeframework_frame('gem'),
         'action' => af_atf_style_url('misc.php?action=atf_presentation_preference'),
         'post_key' => (string)$mybb->post_code,
     ];
@@ -171,17 +150,16 @@ function af_atf_inject_forum_style(string &$page): void
     foreach ($policy['accents'] + [$accent => $policy['presets'][$accent], $policy['defaults']['accent'] => $policy['presets'][$policy['defaults']['accent']]] as $id => $preset) {
         $css .= 'html[data-atf-style-accent="'.$id.'"]{'.af_atf_style_tokens($preset).'}';
     }
-    $images = $policy['images'];
-    foreach ($images as $id => $entry) {
+    $hasImages = false;
+    foreach ($policy['images'] as $id => $entry) {
         if ($id !== $policy['defaults']['background'] && !isset($policy['backgrounds'][$id])) continue;
-        // JSON quoting also escapes angle brackets before the value enters <style>.
-        $url = json_encode(af_atf_style_url($entry['image']), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_QUOT);
-        $css .= 'html[data-atf-style-background="'.$id.'"]'
-            .'{--atf-style-background-image:linear-gradient(#060c1580,#060c15dd),url('.$url.');}';
+        $hasImages = true;
+        $css .= 'html[data-atf-style-background="'.$id.'"]{'
+            .af_atf_background_tokens($entry['effects'], af_atf_style_url($entry['image'])).'}';
     }
-    $css .= 'html[data-atf-style-background]:not([data-atf-style-background="default"])'
-        .' body.atf-active:not([data-af-layout="content-only"]){'
-        .'background-image:var(--atf-style-background-image,none);background-size:cover;'
-        .'background-position:center;background-repeat:no-repeat;background-attachment:fixed;}';
+    if ($hasImages) {
+        $page = (string)preg_replace_callback('~<body\b[^>]*>~i',
+            static fn(array $match): string => $match[0].af_atf_background_layer('atf-background-layer--page'), $page, 1);
+    }
     $page = (string)preg_replace_callback('~</head>~i', static fn() => '<style data-atf-forum-style>'.$css.'</style></head>', $page, 1);
 }

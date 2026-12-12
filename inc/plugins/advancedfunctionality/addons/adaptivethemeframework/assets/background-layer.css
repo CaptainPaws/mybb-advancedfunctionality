@@ -1,0 +1,44 @@
+/* The filtered image and overlays paint below the forum. */
+html[data-atf-style-background]:not([data-atf-style-background="default"]) body.atf-active:not([data-af-layout="content-only"]) {
+  position:relative;
+  isolation:isolate;
+  background-image:none;
+}
+.atf-background-layer {
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  overflow:hidden;
+  isolation:isolate;
+  pointer-events:none;
+}
+.atf-background-layer--page { display:none; }
+html[data-atf-style-background]:not([data-atf-style-background="default"],[data-atf-style-background="none"]) body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page {
+  display:block;
+  position:var(--atf-bg-placement, fixed);
+  inset:0 0 auto;
+  height:100vh;
+  height:var(--atf-bg-page-height, 100dvh);
+}
+html:is([data-atf-style-background="default"],[data-atf-style-background="none"]) .af-am-style-preview > .atf-background-layer {
+  display:none;
+}
+.atf-background-layer::before, .atf-background-layer::after {
+  content:"";
+  position:absolute;
+  inset:0;
+}
+.atf-background-layer::before {
+  background-image:var(--atf-style-background-image, none);
+  background-position:var(--atf-bg-position, 50% 50%);
+  background-repeat:var(--atf-bg-repeat, no-repeat);
+  background-size:var(--atf-bg-size, cover);
+  transform-origin:var(--atf-bg-position, 50% 50%);
+  transform:scale(var(--atf-bg-scale, 1));
+  filter:var(--atf-bg-filter, none);
+}
+.atf-background-layer::after {
+  background:
+    linear-gradient(color-mix(in srgb,var(--atf-bg-tint,#000) var(--atf-bg-tint-alpha,0%),transparent),color-mix(in srgb,var(--atf-bg-tint,#000) var(--atf-bg-tint-alpha,0%),transparent)),
+    linear-gradient(rgb(6 12 21 / calc(var(--atf-bg-shade,.65) * .72)),rgb(6 12 21 / var(--atf-bg-shade,.65)));
+}

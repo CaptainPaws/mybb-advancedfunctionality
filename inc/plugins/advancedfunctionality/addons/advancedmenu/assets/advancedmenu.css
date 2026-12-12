@@ -342,8 +342,8 @@ body.af-am-drawer-open .af-am-rail { z-index: 1200; }
 .af-am-style-editor fieldset { min-width:0; margin:0; padding:0; border:0; }
 .af-am-style-editor legend { margin-block-end:.4rem; }
 .af-am-style-preview {
-  position:relative; min-height:44px;
-  background:var(--atf-style-background-image, none) center / cover var(--af-am-surface-alt);
+  position:relative; isolation:isolate; min-height:44px;
+  background:var(--af-am-surface-alt);
 }
 .af-am-style-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(60px,1fr)); gap:.4rem; }
 .af-am-style-option {

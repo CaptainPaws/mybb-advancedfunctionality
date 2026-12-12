@@ -63,6 +63,8 @@ function af_adaptivethemeframework_ensure_page_settings(): void
         'textarea', '', 29);
     af_ensure_setting($group, 'af_atf_preset_library', 'Библиотека цветовых пресетов',
         'Управление в разделе Adaptive Theme Framework → Цветовые пресеты.', 'textarea', '', 30);
+    af_ensure_setting($group, 'af_atf_background_library', 'Библиотека фоновых изображений',
+        'Управление во вкладке «Фоновые изображения» ATF.', 'textarea', '', 31);
     if (function_exists('rebuild_settings')) rebuild_settings();
 }
 

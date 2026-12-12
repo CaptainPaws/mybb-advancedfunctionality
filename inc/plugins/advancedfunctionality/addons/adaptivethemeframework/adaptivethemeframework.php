@@ -18,6 +18,7 @@ require_once __DIR__ . '/page-shell.php';
 require_once __DIR__ . '/frames.php';
 require_once __DIR__ . '/forum-style.php';
 require_once __DIR__ . '/preset-library.php';
+require_once __DIR__ . '/background-library.php';
 require_once __DIR__ . '/header-settings.php';
 require_once __DIR__ . '/index-surface.php';
 require_once __DIR__ . '/postbit-signature.php';
@@ -27,7 +28,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.38.0');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.39.0');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -2927,6 +2928,7 @@ function af_adaptivethemeframework_thread_card_context(array $thread, int $fid):
 function af_adaptivethemeframework_install(): bool
 {
     af_adaptivethemeframework_ensure_page_settings();
+    af_atf_background_migrate();
     return af_adaptivethemeframework_schema_readiness();
 }
 
@@ -2942,12 +2944,14 @@ function af_adaptivethemeframework_is_installed(): bool
 function af_adaptivethemeframework_activate(): bool
 {
     af_adaptivethemeframework_ensure_page_settings();
+    af_atf_background_migrate();
     return af_adaptivethemeframework_acquire_templates();
 }
 
 function af_adaptivethemeframework_upgrade(): bool
 {
     af_adaptivethemeframework_ensure_page_settings();
+    af_atf_background_migrate();
     return af_adaptivethemeframework_acquire_templates();
 }
 

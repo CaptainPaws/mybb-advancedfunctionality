@@ -1,0 +1,154 @@
+<?php
+/** Managed forum-wide backgrounds, independent of banner and character media. */
+if (!defined('IN_MYBB')) die('No direct access');
+
+function af_atf_background_ranges(): array
+{
+    return [
+        'shade'=>['Затемнение',0,100,65,'%'],
+        'brightness'=>['Яркость',40,150,100,'%'],
+        'contrast'=>['Контрастность',50,150,100,'%'],
+        'saturation'=>['Насыщенность',0,160,100,'%'],
+        'blur'=>['Размытие',0,8,0,' px'],
+        'tint_alpha'=>['Прозрачность цветового фильтра (0% — прозрачный)',0,65,0,'%'],
+        'x'=>['Положение по горизонтали',0,100,50,'%'],
+        'y'=>['Положение по вертикали',0,100,50,'%'],
+        'scale'=>['Масштаб',100,175,100,'%'],
+    ];
+}
+
+function af_atf_background_options(): array
+{
+    return [
+        'fit'=>['Заполнение', ['cover'=>'Заполнить','contain'=>'Вписать','auto'=>'Исходный размер']],
+        'repeat'=>['Повторение', ['no-repeat'=>'Без повторения','repeat'=>'Повторять']],
+        'attachment'=>['Прокрутка', ['fixed'=>'Закрепить на экране','scroll'=>'Прокручивать со страницей']],
+    ];
+}
+
+function af_atf_background_effects(array $input, bool $strict = false): ?array
+{
+    $effects = [];
+    foreach (af_atf_background_ranges() as $key => [, $min, $max, $default]) {
+        $value = $input[$key] ?? $default;
+        $valid = (is_int($value) || (is_string($value) && ctype_digit($value)))
+            && (int)$value >= $min && (int)$value <= $max;
+        if (!$valid && $strict) return null;
+        $effects[$key] = $valid ? (int)$value : $default;
+    }
+    foreach (af_atf_background_options() as $key => [, $options]) {
+        $default = array_key_first($options);
+        $value = $input[$key] ?? $default;
+        $valid = is_string($value) && isset($options[$value]);
+        if (!$valid && $strict) return null;
+        $effects[$key] = $valid ? $value : $default;
+    }
+    $tint = $input['tint'] ?? '#000000';
+    if (!af_atf_preset_hex($tint) && $strict) return null;
+    $effects['tint'] = af_atf_preset_hex($tint) ? strtoupper($tint) : '#000000';
+    return $effects;
+}
+
+function af_atf_background_id(string $id): bool
+{
+    return !in_array($id, ['default','none'], true) && preg_match('/^[a-z][a-z0-9-]{0,23}$/D', $id) === 1;
+}
+
+function af_atf_background_path(string $path): bool
+{
+    return preg_match('~^(images|uploads)/(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\.(?:avif|gif|jpe?g|png|webp)$~iD', $path) === 1;
+}
+
+function af_atf_background_file(string $path): ?string
+{
+    if (!af_atf_background_path($path)) return null;
+    $root = realpath(MYBB_ROOT);
+    if ($root === false) return null;
+    $directory = explode('/', $path, 2)[0];
+    $base = $root.DIRECTORY_SEPARATOR.$directory;
+    $file = realpath($root.'/'.$path);
+    return realpath($base) === $base && $file !== false && str_starts_with($file, $base.DIRECTORY_SEPARATOR)
+        && is_file($file) ? $file : null;
+}
+
+function af_atf_background_library(array $settings): array
+{
+    $raw = (string)($settings['af_atf_background_library'] ?? '');
+    $stored = json_decode($raw, true);
+    if (is_array($stored['records'] ?? null)) {
+        $source = $stored['records'];
+    } else {
+        $source = [];
+        $lines = preg_split('/\R/', (string)($settings['af_atf_style_collection'] ?? ''));
+        foreach ($lines as $line) {
+            [$id, $title, $path] = array_pad(array_map('trim', explode('|', $line, 3)), 3, '');
+            if (!af_atf_background_id($id) || isset($source[$id]) || !af_atf_background_path($path)) continue;
+            $source[$id] = ['label'=>$title, 'image'=>$path, 'order'=>count($source) * 10];
+        }
+    }
+
+    $records = [];
+    foreach ($source as $id => $record) {
+        if (!is_string($id) || !af_atf_background_id($id) || !is_array($record)) continue;
+        $label = $record['label'] ?? '';
+        $image = $record['image'] ?? '';
+        if (!is_string($label) || trim($label) === '' || strlen($label) > 180 || !is_string($image) || !af_atf_background_path($image)) continue;
+        $thumbnail = $record['thumbnail'] ?? '';
+        $original = $record['original'] ?? '';
+        $records[$id] = [
+            'label'=>$label, 'image'=>$image,
+            'thumbnail'=>is_string($thumbnail) && af_atf_background_path($thumbnail) ? $thumbnail : '',
+            'original'=>is_string($original) && preg_match('~^uploads/af_atf_backgrounds/(?:\.originals/)?[a-f0-9]{32}\.original$~D', $original) ? $original : '',
+            'enabled'=>in_array($record['enabled'] ?? true, [true,1,'1'], true),
+            'order'=>max(0, min(9999, (int)($record['order'] ?? 0))),
+            'effects'=>af_atf_background_effects((array)($record['effects'] ?? [])),
+        ];
+    }
+    uasort($records, static fn(array $a, array $b): int => $a['order'] <=> $b['order']);
+    $default = $stored['default'] ?? $settings['af_atf_style_default_background'] ?? 'default';
+    return [
+        'records'=>$records, 'default'=>is_string($default) ? $default : 'default',
+        'enabled'=>in_array($stored['enabled'] ?? $settings['af_atf_style_backgrounds'] ?? '1', [true,1,'1'], true),
+        'allow_none'=>in_array($stored['allow_none'] ?? $settings['af_atf_style_no_background'] ?? '1', [true,1,'1'], true),
+    ];
+}
+
+/** One-way initialization; keep the old setting and all its files for recovery. */
+function af_atf_background_migrate(): void
+{
+    global $db, $mybb;
+    $row = $db->fetch_array($db->simple_select('settings', 'value', "name='af_atf_background_library'", ['limit'=>1]));
+    if (!$row || $row['value'] !== '') return;
+    $json = af_atf_background_json(af_atf_background_library(['af_atf_background_library'=>''] + $mybb->settings));
+    if (strlen($json) > 63000) return;
+    $db->update_query('settings', ['value'=>$db->escape_string($json)], "name='af_atf_background_library' AND value=''");
+    if ($db->affected_rows() > 0) af_rebuild_and_reload_settings();
+}
+
+function af_atf_background_json(array $library): string
+{
+    return json_encode($library, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+}
+
+function af_atf_background_css_url(string $url): string
+{
+    return 'url("'.str_replace(['\\','"','<','>',"\r","\n"], ['\5C ','\22 ','\3C ','\3E ','\D ','\A '], $url).'")';
+}
+
+function af_atf_background_tokens(array $effects, string $image): string
+{
+    $css = '--atf-style-background-image:'.af_atf_background_css_url($image).';';
+    $css .= '--atf-bg-filter:brightness('.$effects['brightness'].'%) contrast('.$effects['contrast'].'%) saturate('
+        .$effects['saturation'].'%) blur('.$effects['blur'].'px);';
+    $css .= '--atf-bg-shade:'.($effects['shade'] / 100).';--atf-bg-tint:'.$effects['tint'].';--atf-bg-tint-alpha:'.$effects['tint_alpha'].'%;';
+    $css .= '--atf-bg-position:'.$effects['x'].'% '.$effects['y'].'%;--atf-bg-scale:'.($effects['scale'] / 100).';';
+    $css .= '--atf-bg-size:'.$effects['fit'].';--atf-bg-repeat:'.$effects['repeat'].';';
+    $css .= '--atf-bg-placement:'.($effects['attachment'] === 'fixed' ? 'fixed' : 'absolute').';';
+    if ($effects['attachment'] === 'scroll' && $effects['repeat'] === 'repeat') $css .= '--atf-bg-page-height:100%;';
+    return $css;
+}
+
+function af_atf_background_layer(string $class = ''): string
+{
+    return '<div class="atf-background-layer'.($class !== '' ? ' '.$class : '').'" aria-hidden="true"></div>';
+}
