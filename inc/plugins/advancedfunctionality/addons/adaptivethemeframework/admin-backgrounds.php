@@ -159,21 +159,24 @@ class AF_ATF_Admin_Backgrounds
         $e = 'af_atf_header_escape';
         $form = new Form(self::url(), 'post');
         echo self::hidden($revision).$form->generate_hidden_field('atf_background_action', 'policy');
+        echo '<div class="atf-acp-native">';
         $settings = new FormContainer('Выбор фона на форуме');
         $settings->output_row('Выбор фона', 'Доступность в пользовательском редакторе.',
             $form->generate_yes_no_radio('atf_background_enabled', $library['enabled'] ? 1 : 0));
         $settings->output_row('Без изображения', 'Разрешить отключение изображения.',
             $form->generate_yes_no_radio('atf_background_allow_none', $library['allow_none'] ? 1 : 0));
         $settings->end();
+        echo '</div><div class="atf-acp-save">';
         $form->output_submit_wrapper([$form->generate_submit_button('Сохранить доступность')]);
+        echo '</div>';
         $form->end();
 
-        echo '<p><a class="button" href="'.$e(self::url(['atf_new'=>'1'])).'">Загрузить фон</a></p>';
+        echo '<div class="af-acp-actions">'.AF_Admin_UI::link(self::url(['atf_new'=>'1']), 'Загрузить фон', true).'</div>';
         echo '<div class="atf-acp-preset-grid">';
         $special = ['default'=>'Штатный фон форума'] + ($library['allow_none'] ? ['none'=>'Без изображения'] : []);
         foreach ($special as $id => $label) {
-            echo '<article class="tborder atf-acp-card"><h3>'.$label.'</h3>';
-            if ($library['default'] === $id) echo '<p>По умолчанию</p>';
+            echo '<article class="af-acp-panel atf-acp-card atf-acp-library-card"><h3>'.$label.'</h3>';
+            if ($library['default'] === $id) echo '<div class="atf-acp-status">'.AF_Admin_UI::badge('По умолчанию', 'pending').'</div>';
             else echo '<form method="post" action="'.$e(self::url(['atf_background'=>$id])).'">'.self::hidden($revision)
                 .'<button class="button" name="atf_background_action" value="default">Назначить по умолчанию</button></form>';
             echo '</article>';
@@ -184,7 +187,7 @@ class AF_ATF_Admin_Backgrounds
             $file = af_atf_background_file($entry['image']);
             $thumb = af_atf_background_file($entry['thumbnail']) ? $entry['thumbnail'] : $entry['image'];
             $edit = $e(self::url(['atf_background'=>$id]));
-            echo '<article class="tborder atf-acp-card">';
+            echo '<article class="af-acp-panel atf-acp-card atf-acp-library-card">';
             if ($file) {
                 $size = @getimagesize($file);
                 $original = $entry['original'] !== '' ? MYBB_ROOT.$entry['original'] : $file;
@@ -192,15 +195,17 @@ class AF_ATF_Admin_Backgrounds
                 echo '<img class="atf-acp-bg-thumb" src="'.$e(af_atf_style_url($thumb)).'" alt="" loading="lazy">'
                     .'<p>'.($size ? $size[0].' × '.$size[1].' px · ' : '').number_format($bytes / 1024, 1, ',', ' ').' КБ</p>';
             }
-            echo '<h3>'.$e($entry['label']).'</h3><p>'.($file ? ($entry['enabled'] ? 'Доступен' : 'Отключён') : 'Файл недоступен')
-                .($default ? ' · По умолчанию' : '').' · Порядок '.$entry['order'].'</p>'
+            $status = !$file ? AF_Admin_UI::badge('Файл недоступен', 'error')
+                : ($entry['enabled'] ? AF_Admin_UI::badge('Доступен', 'success') : AF_Admin_UI::badge('Отключён'));
+            echo '<h3>'.$e($entry['label']).'</h3><div class="atf-acp-status">'.$status
+                .($default ? AF_Admin_UI::badge('По умолчанию', 'pending') : '').'</div><p>Порядок '.$entry['order'].'</p>'
                 .'<a class="button" href="'.$edit.'">Редактировать</a>'
                 .'<details><summary>Действия</summary><form class="atf-acp-actions" method="post" action="'.$edit.'">'.self::hidden($revision);
             if (!$default) {
                 echo '<button class="button" name="atf_background_action" value="toggle">'.($entry['enabled'] ? 'Отключить' : 'Включить').'</button>';
                 if ($file && $entry['enabled']) echo '<button class="button" name="atf_background_action" value="default">Назначить по умолчанию</button>';
                 echo '<label><input type="checkbox" name="atf_confirm_delete" value="1"> Подтверждаю удаление записи</label>'
-                    .'<button class="button" name="atf_background_action" value="delete">Удалить</button>';
+                    .'<button class="af-acp-danger" name="atf_background_action" value="delete">Удалить</button>';
             } else {
                 echo '<p>Чтобы отключить или удалить фон, сначала назначьте другой фон по умолчанию.</p>';
             }
@@ -224,13 +229,13 @@ class AF_ATF_Admin_Backgrounds
             .' data-atf-background-editor="'.$defaults.'" data-atf-image="'.$e($image).'"'
             .'>'.self::hidden($revision)
             .'<input type="hidden" name="atf_background_action" value="save">'
-            .'<div class="atf-acp-constructor-grid"><div><fieldset class="tborder atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>'
+            .'<div class="atf-acp-constructor-grid"><div><fieldset class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>'
             .'<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_background_data[label]" value="'.$e($entry['label']).'" required></label>'
             .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_background_data[order]" value="'.$entry['order'].'"></label>'
             .'<label><input type="checkbox" name="atf_background_data[enabled]" value="1"'.($entry['enabled'] ? ' checked' : '').'> Доступен пользователям</label></div>'
             .af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new).'</fieldset>';
 
-        echo '<fieldset class="tborder atf-acp-card"><legend>Эффекты и положение</legend>';
+        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Эффекты и положение</legend>';
         foreach (af_atf_background_ranges() as $key => [$label,$min,$max,, $suffix]) {
             $value = $entry['effects'][$key];
             echo '<div class="atf-acp-bg-control"><label class="atf-acp-range">'.$label.' <output>'.$value.$suffix.'</output>'
@@ -249,7 +254,7 @@ class AF_ATF_Admin_Backgrounds
             echo '</fieldset><button class="button" type="button" data-atf-reset-effect="'.$key.'">Сбросить</button></div>';
         }
         echo '<button class="button" type="button" data-atf-reset-all>Сбросить все эффекты</button></fieldset>'
-            .'<div class="atf-acp-actions"><button class="button" type="submit">Сохранить фон</button>'
+            .'<div class="atf-acp-actions"><button class="af-acp-primary" type="submit">Сохранить фон</button>'
             .'<a href="'.$base.'">Отменить изменения</a></div></div>';
         self::preview($tokens, $image === '');
         echo '</div></form>';
@@ -260,19 +265,19 @@ class AF_ATF_Admin_Backgrounds
         $e = 'af_atf_header_escape';
         $policy = af_atf_style_policy();
         $active = $policy['defaults']['accent'];
-        echo '<section class="tborder atf-acp-card atf-acp-preview atf-acp-bg-preview"><h3>Предпросмотр</h3>'
+        echo '<section class="af-acp-panel atf-acp-card atf-acp-preview atf-acp-bg-preview"><h3>Предпросмотр</h3>'
             .'<label>Цветовой пресет <select data-atf-preview-preset>';
         foreach ($policy['presets'] as $id => $preset) {
             echo '<option value="'.$e($id).'" data-atf-palette="'.$e(json_encode($preset['tokens'])).'"'
                 .($active === $id ? ' selected' : '').'>'.$e($preset['label']).'</option>';
         }
-        echo '</select></label><div class="atf-index atf-acp-bg-demo" data-atf-bg-preview'.($empty ? ' data-atf-bg-empty' : '').' style="'
+        echo '</select></label><div class="af-acp-preview-surface atf-index atf-acp-bg-demo" data-atf-bg-preview'.($empty ? ' data-atf-bg-empty' : '').' style="'
             .$e(af_atf_style_tokens($policy['presets'][$active]).$tokens).'" tabindex="0" aria-label="Прокручиваемый предпросмотр">'
             .af_adaptivethemeframework_frame_library()
             .af_atf_background_layer()
             .'<p data-atf-preview-placeholder'.($empty ? '' : ' hidden').'>Выберите изображение для предпросмотра.</p>'
-            .'<div class="atf-index__hero">'.af_adaptivethemeframework_frame('ornate')
-            .'<div class="atf-index__branding"><h1>WARP</h1><p class="atf-index__subtitle">Пример текста шапки</p></div></div>'
+            .'<div class="af-acp-preview-surface atf-index__hero">'.af_adaptivethemeframework_frame('ornate')
+            .'<div class="af-acp-preview-surface atf-index__branding"><h1>WARP</h1><p class="atf-index__subtitle">Пример текста шапки</p></div></div>'
             .'<article class="atf-forum-card">'.af_adaptivethemeframework_frame('card')
             .'<div class="atf-forum-card__status">'.af_adaptivethemeframework_frame('icon')
             .af_adaptivethemeframework_frame_icon('chat').'</div>'

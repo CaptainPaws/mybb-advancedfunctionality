@@ -11,7 +11,7 @@ return [
     'bootstrap' => 'adaptivethemeframework.php',
     'admin' => [
         'slug' => 'adaptivethemeframework',
-        'title' => 'ATF: внешняя рамка',
+        'title' => 'Adaptive Theme Framework',
         'controller' => 'admin.php',
     ],
 
