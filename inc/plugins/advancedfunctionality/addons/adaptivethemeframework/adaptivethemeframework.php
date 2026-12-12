@@ -29,7 +29,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.48.0');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.48.1');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -219,6 +219,7 @@ function af_adaptivethemeframework_init(): void
     if (is_object($plugins) && method_exists($plugins, 'add_hook')) {
         $plugins->add_hook('pre_output_page', 'af_adaptivethemeframework_mark_page', 100);
         $plugins->add_hook('index_start', 'af_adaptivethemeframework_resolve_index_preferences', 100);
+        $plugins->add_hook('index_start', 'af_adaptivethemeframework_prepare_index_forumbits', 110);
         $plugins->add_hook('index_end', 'af_adaptivethemeframework_compose_index', 100);
         $plugins->add_hook('misc_start', 'af_adaptivethemeframework_save_presentation_preference', 10);
         // MyBB has finished deriving every forumdisplay value at this point.
@@ -3484,6 +3485,22 @@ function af_adaptivethemeframework_acquire_template(string $templateName, string
                         $seed,
                         $current
                     );
+                // Both slots may contain known card revisions after a partial update.
+                // Recovery must still have a verified pre-ATF backup.
+                $matchesKnownForumCard = false;
+                if ($previousValid && !$matchesInstalled && !$matchesSeed
+                    && in_array($templateName, ['forumbit_depth2_forum', 'forumbit_depth2_forum_lastpost'], true)
+                    && af_adaptivethemeframework_is_forum_card_template($current)) {
+                    $cardSeed = $templateName === 'forumbit_depth2_forum' ? $seed
+                        : (string)file_get_contents(__DIR__.'/templates/forumbit_depth2_forum.html');
+                    $legacyCardSeed = str_replace(
+                        '<!--atf-subforums:{$forum[\'fid\']}-->{$subforums}<!--/atf-subforums-->',
+                        '{$subforums}', $cardSeed
+                    );
+                    $checksum = af_adaptivethemeframework_canonical_template_checksum($current);
+                    $matchesKnownForumCard = hash_equals($checksum, af_adaptivethemeframework_canonical_template_checksum($cardSeed))
+                        || hash_equals($checksum, af_adaptivethemeframework_canonical_template_checksum($legacyCardSeed));
+                }
                 $diagnostic = '';
                 if (!$matchesPrevious && !$matchesInstalled && !$matchesSeed) {
                     $diagnostic = af_adaptivethemeframework_normalizer_diagnostic($seed, $current, $compatibility)
@@ -3495,7 +3512,7 @@ function af_adaptivethemeframework_acquire_template(string $templateName, string
 
                 // Reconcile every activation from checksum evidence. States such as
                 // manual_override are diagnostic, not permanent locks.
-                if (!$matchesPrevious && !$matchesInstalled && !($matchesSeed && $previousValid) && !$matchesCanonicalSeed && !$matchesCompatibleSeed && !$matchesCanonicalCompatibleSeed && !$matchesCompatibleBoundaryNewlineSeed && !$matchesLegacyComposeCleanupSeed) {
+                if (!$matchesPrevious && !$matchesInstalled && !($matchesSeed && $previousValid) && !$matchesCanonicalSeed && !$matchesCompatibleSeed && !$matchesCanonicalCompatibleSeed && !$matchesCompatibleBoundaryNewlineSeed && !$matchesLegacyComposeCleanupSeed && !$matchesKnownForumCard) {
                     af_adaptivethemeframework_activation_stage('update_lease[template=' . $templateName . ',sid=' . $sid . ']');
                     $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['ownership_state' => af_adaptivethemeframework_db_string('manual_override'), 'current_content' => af_adaptivethemeframework_db_string($current), 'updated_at' => $now], "id='".(int)$lease['id']."'");
                     throw af_adaptivethemeframework_ownership_conflict($templateName, $sid, (string)$lease['ownership_state'], $currentChecksum, $previousChecksum, $installedChecksum, $seedChecksum, $diagnostic);
