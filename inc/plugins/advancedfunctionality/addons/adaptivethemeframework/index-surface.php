@@ -53,7 +53,9 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     $decorations = [
         '<!--atf-index-hero-frame-->' => af_adaptivethemeframework_frame('ornate'),
         '<!--atf-index-category-frame-->' => af_adaptivethemeframework_frame('category'),
-        '<!--atf-index-card-frame-->' => af_adaptivethemeframework_frame('standard'),
+        '<!--atf-index-pun-frame-->' => af_adaptivethemeframework_frame('pun'),
+        '<!--atf-index-statistics-frame-->' => af_adaptivethemeframework_frame('statistics'),
+        '<!--atf-index-card-frame-->' => af_adaptivethemeframework_frame('card'),
         '<!--atf-index-forum-icon-->' => af_adaptivethemeframework_frame('icon').af_adaptivethemeframework_frame_icon('star'),
         '<!--atf-index-thread-icon-->' => af_adaptivethemeframework_frame_icon('chat'),
         '<!--atf-index-post-icon-->' => af_adaptivethemeframework_frame_icon('file'),
@@ -75,34 +77,22 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     // its server-rendered components after AF has applied the optional addon.
     $statistics = '<div class="af_as_section" data-af-as="1">';
     if (str_contains($page, $statistics)) {
-        $panel = af_adaptivethemeframework_frame('standard');
         $record = '';
         if (isset($recordcount, $lang->stats_mostonline)) {
             $record = '<div class="atf-index__record">'.af_adaptivethemeframework_frame('separator')
                 .af_adaptivethemeframework_frame_icon('chart').htmlspecialchars_uni(strip_tags($lang->stats_mostonline)).'</div>';
         }
-        $page = strtr($page, [
-            $statistics => $statistics.af_adaptivethemeframework_frame('ornate'),
-            '<div class="af_as_col af_as_left">' => '<div class="af_as_col af_as_left">'.$panel,
-            '<div class="af_as_panel">' => '<div class="af_as_panel">'.$panel,
-            '<div class="af_as_panel af_as_panel_today">' => '<div class="af_as_panel af_as_panel_today">'.$panel.$record,
-            '<div class="af_as_stat">' => '<div class="af_as_stat">'.af_adaptivethemeframework_frame('compact'),
-        ]);
+        $today = '<div class="af_as_panel af_as_panel_today">';
+        $page = str_replace($today, $today.$record, $page);
         $icons = ['chat', 'file', 'pen', 'user', 'cup'];
         $statCount = substr_count($page, '<div class="af_as_stat">');
         if ($statCount === 4) unset($icons[2]);
         $icons = array_values($icons);
         $index = 0;
-        $page = (string)preg_replace_callback('~<div class="af_as_stat">~', static function (array $match) use (&$index, $icons): string {
+        $metricFrame = af_adaptivethemeframework_frame('compact');
+        $page = (string)preg_replace_callback('~<div class="af_as_stat">~', static function (array $match) use (&$index, $icons, $metricFrame): string {
             $icon = $icons[$index++] ?? 'file';
-            return $match[0].af_adaptivethemeframework_frame_icon($icon);
+            return $match[0].$metricFrame.af_adaptivethemeframework_frame_icon($icon);
         }, $page);
-    } else {
-        $page = (string)preg_replace_callback(
-            '~(<section class="atf-index__section atf-index__statistics"[^>]*>)(?=\s*(?:<!--.*?-->\s*)*<table\b)~s',
-            static fn(array $match): string => $match[0].af_adaptivethemeframework_frame('ornate'),
-            $page,
-            1
-        );
     }
 }
