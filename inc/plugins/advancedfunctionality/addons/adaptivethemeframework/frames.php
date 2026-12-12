@@ -46,13 +46,14 @@ function af_adaptivethemeframework_frame(string $variant): string
         }
     } elseif (in_array($variant, ['card', 'standard', 'compact'], true)) {
         foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('card-edge', $side);
+        foreach (['left', 'right'] as $side) $parts .= af_adaptivethemeframework_frame_piece('card-vertical', $side);
         foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('card-corner', $corner);
     } elseif ($variant === 'category') {
         $parts = af_adaptivethemeframework_frame_piece('separator', 'bottom')
             .af_adaptivethemeframework_frame_piece('gem');
-    } elseif (in_array($variant, ['icon', 'separator', 'gem', 'insert'], true)) {
+    } elseif (in_array($variant, ['icon', 'gem', 'insert'], true)) {
         $parts = af_adaptivethemeframework_frame_piece($variant === 'icon' ? 'medallion' : $variant);
-    } else {
+    } elseif ($variant !== 'separator') {
         return '';
     }
     return $frames[$variant] = '<span class="atf-frame atf-frame--'.$variant.'" aria-hidden="true">'.$parts.'</span>';

@@ -111,7 +111,7 @@ body.atf-active .atf-pun-frame {
    their design proportions on both short and wide containers. */
 .atf-frame {
   --atf-svg-corner: min(36px, 48cqi);
-  --atf-svg-rail: 7px;
+  --atf-svg-rail: calc(var(--atf-svg-corner) * .21875);
   --atf-svg-crest: 88px;
   position:absolute;
   display:block;
@@ -129,6 +129,7 @@ body.atf-active .atf-pun-frame {
   position:absolute;
   width:100%;
   height:100%;
+  background:none;
   overflow:visible;
 }
 .atf-spark { filter:drop-shadow(0 0 calc(3px * var(--atf-theme-glow-strength, 1)) var(--atf-frame-accent-glow)); }
@@ -148,8 +149,8 @@ body.atf-active .atf-pun-frame {
   height: var(--atf-svg-rail);
 }
 .atf-frame__vertical {
-  inset-block: var(--atf-svg-rail);
-  height: calc(100% - 2 * var(--atf-svg-rail));
+  inset-block: calc(var(--atf-svg-corner) - 2px);
+  height: calc(100% - 2 * (var(--atf-svg-corner) - 2px));
   width: var(--atf-svg-rail);
 }
 .atf-frame__top { top:0; }
@@ -192,9 +193,14 @@ body.atf-active .atf-pun-frame {
 .atf-frame--ornate .atf-frame__side-insert { top:35%; }
 .atf-frame--statistics .atf-frame__side-insert { top:69%; }
 .atf-frame__card-edge {
-  inset-inline:9px;
-  width:calc(100% - 18px);
-  height:3px;
+  inset-inline:var(--atf-card-joint);
+  width:calc(100% - 2 * var(--atf-card-joint));
+  height:var(--atf-card-rail);
+}
+.atf-frame__card-vertical {
+  inset-block:var(--atf-card-joint);
+  height:calc(100% - 2 * var(--atf-card-joint));
+  width:var(--atf-card-rail);
 }
 .atf-frame__gem { max-width:24px; max-height:32px; }
 .atf-frame--category .atf-frame__gem {
@@ -206,46 +212,44 @@ body.atf-active .atf-pun-frame {
 .atf-frame--category .atf-frame__separator { height:5px; }
 .atf-frame--ornate {
   --atf-svg-corner:min(var(--atf-ornate-corner, 54px), 48cqi);
-  --atf-svg-rail:13px;
   --atf-svg-crest:var(--atf-ornate-crest, 136px);
   --atf-svg-clasp:70px;
 }
 .atf-frame--pun {
   --atf-svg-corner:min(31px, 48cqi);
-  --atf-svg-rail:6px;
   --atf-svg-side-insert:6px;
 }
 .atf-frame--statistics {
   --atf-svg-corner:min(39px, 48cqi);
-  --atf-svg-rail:9px;
   --atf-svg-clasp:60px;
 }
 .atf-frame--navigation {
   --atf-svg-corner:min(23px, 48cqi);
-  --atf-svg-rail:5px;
   --atf-svg-clasp:34px;
   --atf-svg-side-insert:6px;
 }
 .atf-frame--card, .atf-frame--standard, .atf-frame--compact {
-  border-inline:1px solid #85909b99;
-  box-sizing:border-box;
-  box-shadow:inset 1px 0 #131924, inset -1px 0 #131924;
+  --atf-card-corner:14px;
+  --atf-card-joint:calc(var(--atf-card-corner) - 1px);
+  --atf-card-rail:calc(var(--atf-card-corner) / 7);
 }
-.atf-frame--card::before, .atf-frame--card::after {
+.atf-frame--compact { --atf-card-corner:9px; }
+.atf-frame__card-corner { width:var(--atf-card-corner); height:var(--atf-card-corner); }
+.atf-frame--icon { z-index:0; }
+.atf-frame--separator {
+  --atf-separator-color:var(--atf-theme-accent-light, var(--atf-theme-accent));
+  --atf-separator-glow:var(--atf-theme-accent-glow, var(--atf-theme-accent));
+  height:1px;
+  bottom:auto;
+  background:linear-gradient(90deg, transparent, #65758782 26%, var(--atf-separator-color) 50%, #65758782 74%, transparent);
+}
+.atf-frame--separator::before {
   content:"";
   position:absolute;
-  inline-size:min(26%, 106px);
-  block-size:7px;
-  background:radial-gradient(ellipse, var(--atf-theme-accent-glow, color-mix(in srgb, var(--atf-theme-accent) 60%, transparent)), transparent 70%);
-  opacity:clamp(0, var(--atf-theme-glow-strength, 1), 1);
+  inset:-2px 0;
+  opacity:clamp(0, calc(.38 * var(--atf-theme-glow-strength, 1)), .55);
+  background:radial-gradient(ellipse at center, var(--atf-separator-glow), transparent 66%);
 }
-.atf-frame--card::before { inset:-2px auto auto 23%; }
-.atf-frame--card::after { inset:auto 9% -2px auto; }
-.atf-frame__card-corner { width:17px; height:17px; }
-.atf-frame--compact .atf-frame__card-corner { width:9px; height:9px; }
-.atf-frame--compact .atf-frame__card-edge { height:2px; }
-.atf-frame--icon { z-index:0; }
-.atf-frame--separator { height:4px; bottom:auto; }
 .atf-frame--gem, .atf-frame--insert { display:grid; place-items:center; }
 .atf-frame--gem .atf-frame__gem, .atf-frame--insert .atf-frame__insert { position:relative; }
 .atf-frame--insert .atf-frame__insert { width:min(114px, 85%); }

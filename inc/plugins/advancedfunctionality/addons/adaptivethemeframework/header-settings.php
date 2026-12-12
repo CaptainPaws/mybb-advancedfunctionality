@@ -163,11 +163,11 @@ function af_atf_header_absolute_url(string $url): string
 
 function af_atf_header_art(array $data, bool $preview = false): string
 {
-    if (!$data['show_banner']) return '';
+    if (!$data['show_banner']) return '<div class="atf-index__hero-surface atf-index__hero-surface--empty" aria-hidden="true"></div>';
     $default = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/warp-city.svg';
-    return '<img class="atf-index__banner-art" src="'
+    return '<div class="atf-index__hero-surface" aria-hidden="true"><img class="atf-index__banner-art" src="'
         .af_atf_header_escape(af_atf_header_absolute_url($data['banner_url'] ?: $default))
-        .'" alt=""'.($preview ? '' : ' fetchpriority="high"').'>';
+        .'" alt=""'.($preview ? '' : ' fetchpriority="high"').'></div>';
 }
 
 /** Shared frontend and ACP renderer. Only validated configuration reaches this boundary. */
@@ -206,7 +206,7 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
     if ($links !== '') $branding .= '<ul class="atf-index__hero-links" aria-label="Полезные ссылки">'.$links.'</ul>';
 
     $art = af_atf_header_art($data, $preview);
-    if ($branding === '' && $welcome === '' && $art === '') return '';
+    if ($branding === '' && $welcome === '' && !$data['show_banner']) return '';
 
     $style = '';
     if ($data['show_banner']) {
@@ -218,8 +218,7 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
         if ($data['banner_url'] !== '') $style .= '--atf-index-banner-image:none;';
     }
 
-    $class = 'atf-index__hero'.($data['show_banner'] ? '' : ' atf-index__hero--no-banner')
-        .($branding === '' ? ' atf-index__hero--no-branding' : '');
+    $class = 'atf-index__hero'.($branding === '' ? ' atf-index__hero--no-branding' : '');
     return '<section class="'.$class.'"'.($title !== '' ? ' aria-labelledby="atf-index-title"' : ' aria-label="Шапка форума"')
         .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.af_adaptivethemeframework_frame('ornate')
         .($branding === '' ? '' : '<div class="atf-index__branding">'.$branding.'</div>')
