@@ -24,49 +24,72 @@ final class AF_Fastnews_Header_Admin
         }
 
         $url = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/header-admin.js');
-        echo '<script src="'.htmlspecialchars_uni($url).'" defer></script><div class="atf-acp">';
+        $css = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/header-admin.css');
+        echo '<link rel="stylesheet" href="'.htmlspecialchars_uni($css).'">'
+            .'<script src="'.htmlspecialchars_uni($url).'" defer></script><div class="atf-acp">';
         $row = $db->fetch_array($db->simple_select('settings', 'sid,value', "name='af_fastnews_header_config'", ['limit'=>1]));
         if (!$row) {
-            echo '<p class="error">Не удалось подготовить хранилище шапки.</p></div>';
+            echo '<p class="error" data-fastnews-header-error role="alert">Не удалось подготовить хранилище шапки.</p></div>';
             return;
         }
 
         $raw = (string)$row['value'];
+        $revision = hash('sha256', $raw);
+        $formRevision = $revision;
         $stored = (array)json_decode($raw, true);
         $draft = $preview = af_forum_header_validate($stored)[0];
         $errors = [];
         $audience = 'member';
         $action = $mybb->get_input('atf_header_action');
+        $async = $mybb->request_method === 'post' && $mybb->get_input('af_fastnews_header_async') === '1';
         if ($mybb->request_method === 'post') {
             $postLimit = ini_parse_quantity((string)ini_get('post_max_size'));
             if (!$mybb->get_input('my_post_key') && $postLimit > 0 && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $postLimit) {
                 $errors[] = 'Сервер отклонил размер запроса. Выберите файл меньшего размера.';
-            } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
-                $errors[] = 'Сессия устарела. Обновите страницу перед сохранением.';
             } elseif (in_array($action, ['save', 'preview'], true)) {
-                $input = $mybb->get_input('atf_header', MyBB::INPUT_ARRAY);
-                [$preview, $errors] = af_forum_header_validate($input);
+                $formRevision = $mybb->get_input('af_fastnews_header_revision');
+                $input = array_intersect_key($mybb->get_input('atf_header', MyBB::INPUT_ARRAY), af_forum_header_defaults());
+                unset($input['banner_effects']);
+                [$preview, $errors] = af_forum_header_validate(array_replace($draft, $input));
+                $draft = array_replace($preview, $input);
                 $audience = $mybb->get_input('atf_header_audience') === 'guest' ? 'guest' : 'member';
-                if ($hasEffects) {
-                    $enabled = $mybb->get_input('atf_header_enable_effects') === '1';
-                    $effects = af_atf_background_effects($mybb->get_input('atf_header_effects', MyBB::INPUT_ARRAY), true);
-                    if ($effects === null && $enabled) $errors[] = 'Проверьте допустимые значения эффектов баннера.';
-                    $preview['banner_effects'] = $enabled && $effects !== null ? $effects : [];
-                } else {
-                    $preview['banner_effects'] = $draft['banner_effects'];
+                $effectsEnabled = $mybb->input['atf_header_enable_effects'] ?? null;
+                if ($hasEffects && $effectsEnabled !== null) {
+                    $effectInput = $mybb->get_input('atf_header_effects', MyBB::INPUT_ARRAY);
+                    $effectDraft = array_replace($preview['banner_effects'], $effectInput);
+                    $effects = af_atf_background_effects($effectDraft, true);
+                    if ($effects === null && $effectsEnabled === '1') $errors[] = 'Проверьте допустимые значения эффектов баннера.';
+                    $preview['banner_effects'] = $effectsEnabled === '1' && $effects !== null ? $effects : [];
+                    $draft['banner_effects'] = $effectsEnabled === '1' ? af_atf_background_effects($effectDraft) : [];
+                    $draft['effect_controls'] = af_atf_background_effects($effectDraft);
+                    $draft['effects_enabled'] = $effectsEnabled === '1';
                 }
-                $draft = $errors ? array_replace($preview, $input) : $preview;
-                if ($action === 'save' && !$errors) {
-                    if (!hash_equals(hash('sha256', $raw), $mybb->get_input('af_fastnews_header_revision'))) {
+                if (!verify_post_check($mybb->get_input('my_post_key'), true)) {
+                    $errors[] = 'Сессия устарела. Обновите страницу перед сохранением.';
+                } elseif ($action === 'save' && !$errors) {
+                    if (!hash_equals($revision, $formRevision)) {
                         $errors[] = 'Шапка уже изменена в другой сессии. Обновите страницу перед сохранением.';
                     } else {
-                        $error = self::save((int)$row['sid'], $raw, $preview + array_intersect_key($stored, ['panel'=>true]), $hasEffects);
-                        if ($error !== '') $errors[] = $error;
+                        $error = self::save((int)$row['sid'], $raw, array_replace($stored, $preview), $hasEffects);
+                        if ($error === '') {
+                            if ($async) {
+                                echo '<span hidden data-fastnews-header-saved></span></div>';
+                            } else {
+                                admin_redirect(self::URL);
+                            }
+                            return;
+                        }
+                        $errors[] = $error;
                     }
                 }
+                if (!$errors && $action === 'preview') {
+                    $draft['links'] = $preview['links'];
+                }
+            } else {
+                $errors[] = 'Действие формы не распознано. Повторите отправку.';
             }
         }
-        self::renderHeaderSettings($draft, $preview, $errors, $audience, $hasEffects, hash('sha256', $raw));
+        self::renderHeaderSettings($draft, $preview, $errors, $audience, $hasEffects, $formRevision);
         echo '</div>';
     }
 
@@ -98,7 +121,6 @@ final class AF_Fastnews_Header_Admin
 
         log_admin_action('fastnews', 'forum header');
         flash_message('Шапка форума сохранена.', 'success');
-        admin_redirect(self::URL);
         return '';
     }
 
@@ -125,10 +147,11 @@ final class AF_Fastnews_Header_Admin
             $editor = ' data-atf-background-editor="'.$e(json_encode(af_atf_background_effects([]))).'"'
                 .' data-atf-effect-prefix="atf_header_effects" data-atf-image="'.$e($source).'"';
         }
-        foreach ($errors as $error) echo '<p class="error">'.$e($error).'</p>';
+        foreach ($errors as $error) echo '<p class="error" data-fastnews-header-error role="alert">'.$e($error).'</p>';
         echo '<form id="atf-header-settings" class="atf-acp-header" method="post" enctype="multipart/form-data" action="'.$e(self::URL).'#atf-header-settings"'.$editor.'>'
             .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
             .'<input type="hidden" name="af_fastnews_header_revision" value="'.$e($revision).'">'
+            .'<input type="hidden" name="atf_header_action" value="save">'
             .'<div class="atf-acp-settings-grid"><fieldset class="af-acp-panel atf-acp-card"><legend>Основная информация</legend>';
         foreach (['title' => 'Название', 'subtitle' => 'Подзаголовок', 'description' => 'Описание'] as $key => $label) {
             echo '<p class="atf-acp-field"><label>'.$label.' <input class="textbox" type="text" name="atf_header['.$key.']" value="'.$e($value($draft, $key)).'"></label> '
@@ -144,12 +167,15 @@ final class AF_Fastnews_Header_Admin
         echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Полезные ссылки</legend><p>'.$check('atf_header[show_links]', 'Показывать блок', $draft['show_links']).'</p>'
             .'<p>Откройте «Добавить ссылку», чтобы создать новую запись. Меньшее число в поле «Порядок» выводится раньше.</p>';
         $rows = is_array($draft['links'] ?? null) ? array_slice(array_values($draft['links']), 0, 25) : [];
-        $rows[] = ['active' => true, 'order' => (string)(count($rows) * 10)];
-        $last = array_key_last($rows);
+        $rows = array_values(array_filter($rows, static fn(mixed $row): bool => is_array($row)
+            && (($row['label'] ?? '') !== '' || ($row['url'] ?? '') !== '' || ($row['icon'] ?? '') !== ''
+                || ($row['description'] ?? '') !== '')));
+        $newIndex = count($rows) < 24 ? count($rows) : null;
+        if ($newIndex !== null) $rows[] = ['active'=>true, 'order'=>(string)($newIndex * 10)];
         foreach ($rows as $index => $row) {
             if (!is_array($row)) continue;
             $prefix = 'atf_header[links]['.$index.']';
-            $new = $index === $last;
+            $new = $index === $newIndex;
             $title = $value($row, 'label') ?: 'Ссылка №'.($index + 1);
             echo '<details class="atf-acp-link"'.($new && $errors ? ' open' : '').'><summary>'
                 .($new ? 'Добавить ссылку' : $e($title).' · Редактировать').'</summary><div class="atf-acp-fields">';
@@ -182,11 +208,11 @@ final class AF_Fastnews_Header_Admin
             .'<label>Затемнение, % <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label></div>'
             .'</fieldset>';
         if ($hasEffects) {
-            $effects = af_atf_background_effects($preview['banner_effects']);
+            $effects = $draft['effect_controls'] ?? af_atf_background_effects($draft['banner_effects']);
             echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Загрузка и эффекты ATF</legend>'
                 .af_atf_background_upload_control('Выберите файл или перетащите его сюда')
                 .'<p>Выбранное изображение заменит URL баннера при сохранении. Для просмотра выбранного файла используйте область ниже.</p><p>'
-                .$check('atf_header_enable_effects', 'Применять эффекты ATF вместо стандартного позиционирования, масштаба и затемнения', !empty($preview['banner_effects']))
+                .$check('atf_header_enable_effects', 'Применять эффекты ATF вместо стандартного позиционирования, масштаба и затемнения', ($draft['effects_enabled'] ?? !empty($draft['banner_effects'])))
                 .'</p><div class="atf-acp-constructor-grid"><div>';
             af_atf_background_admin_controls('atf_header_effects', $effects, false);
             echo '<button type="button" data-atf-reset-all>Сбросить все эффекты</button></div>'
@@ -197,10 +223,13 @@ final class AF_Fastnews_Header_Admin
                 .'<div class="atf-index__hero">'.af_adaptivethemeframework_frame('ornate')
                 .'<div class="atf-index__branding"><h2>'.$e($preview['title']).'</h2></div></div></div></section></div></fieldset>';
         }
-        echo '<p><label>Предпросмотр для '
-            .$select('atf_header_audience', ['member'=>'Авторизованных', 'guest'=>'Гостей'], $audience).'</label> '
-            .'<button class="button" type="submit" name="atf_header_action" value="preview">Обновить предпросмотр</button> '
-            .'<button class="af-acp-primary" type="submit" name="atf_header_action" value="save">Сохранить шапку</button></p></form>';
+        echo '<div class="af-acp-panel af-fastnews-header-actions"><div class="af-acp-actions">'
+            .'<button class="af-acp-primary" type="submit" data-fastnews-header-save>Сохранить изменения</button>'
+            .AF_Admin_UI::link(self::URL, 'Отменить изменения')
+            .'<label>Предпросмотр для '
+            .$select('atf_header_audience', ['member'=>'Авторизованных', 'guest'=>'Гостей'], $audience).'</label>'
+            .'<button class="button" type="submit" name="atf_header_action" value="preview">Обновить предпросмотр</button>'
+            .'</div><div data-fastnews-header-status role="status" aria-live="polite" hidden></div></div></form>';
 
         if (!$hasEffects) return;
         echo '<section class="af-acp-panel atf-acp-card"><h3>Предпросмотр шапки</h3>';
