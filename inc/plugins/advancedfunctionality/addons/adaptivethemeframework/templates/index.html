@@ -11,7 +11,7 @@
 </head>
 <body class="atf-active atf-index-page atf-forum-layout--{$atf_forum_layout}" data-atf-owned="1">
 {$header}
-<main class="pun atf-page-shell atf-page atf-index" id="atf-index">
+<main class="atf-page-shell atf-page atf-index" id="atf-index">
   <!--atf-index-frame-library-->
   <section class="atf-index__hero" aria-labelledby="atf-index-title">
     <!--atf-index-banner-art-->
@@ -26,10 +26,14 @@
       <p>Создавайте персонажей и пишите свою историю среди звёзд.</p>
     </div>
   </section>
-  <section class="atf-index__section atf-index__forums" aria-label="Форумы">
+  <section class="pun atf-pun-frame atf-index__section atf-index__forums" aria-label="Форумы">
+    <!--atf-index-pun-frame-->
     {$forums}
   </section>
-  <section class="atf-index__section atf-index__statistics" aria-label="Статистика форума">{$boardstats}</section>
+  <section class="atf-index__section atf-index__statistics" aria-label="Статистика форума">
+    <!--atf-index-statistics-frame-->
+    {$boardstats}
+  </section>
 </main>
 {$footer}
 <atf-footer-placement></atf-footer-placement>

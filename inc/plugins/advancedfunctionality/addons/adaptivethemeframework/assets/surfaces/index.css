@@ -5,7 +5,7 @@ body.atf-active.atf-index-page {
   --atf-color-surface: #101d2d;
   --atf-color-text: #dfe2ea;
   --atf-color-text-muted: #aab2c0;
-  --atf-color-accent: #a56ae0;
+  --atf-color-accent: var(--atf-theme-accent);
   --atf-index-link: #39d5df;
   --atf-index-heading: Georgia, "Times New Roman", serif;
   --atf-index-panel: linear-gradient(180deg, #15253a, var(--atf-color-page-subtle) 44%, #080f1b);
@@ -18,18 +18,14 @@ body.atf-active.atf-index-page #content { padding:0; overflow:visible; }
 body.atf-active.atf-index-page #content > .wrapper { width:100%; max-width:none; }
 body.atf-active.atf-index-page #content > .wrapper > br:last-of-type { display:none; }
 
-body.atf-active.atf-index-page .pun.atf-page-shell.atf-index {
-  background: transparent;
-  border: 0;
+body.atf-active.atf-index-page .atf-page-shell.atf-index {
   padding-block: var(--atf-index-shell-top, 28px) 0;
   padding-inline: min(var(--atf-page-padding), 1.4vw);
 }
-body.atf-active.atf-index-page .pun.atf-page-shell.atf-index::before,
-body.atf-active.atf-index-page .pun.atf-page-shell.atf-index::after { content:none; }
 
 .atf-index {
-  --atf-ornate-corner: var(--atf-index-ornate-corner, 46px);
-  --atf-ornate-crest: var(--atf-index-ornate-crest, 104px);
+  --atf-ornate-corner: var(--atf-index-ornate-corner, 54px);
+  --atf-ornate-crest: var(--atf-index-ornate-crest, 136px);
   font-size: .875rem;
   line-height: 1.39;
 }
@@ -74,16 +70,29 @@ body.atf-active.atf-index-page .pun.atf-page-shell.atf-index::after { content:no
 .atf-index__welcome h2 { margin:0; font:400 1rem/1.2 var(--atf-index-heading); letter-spacing:.07em; text-transform:uppercase; }
 .atf-index__welcome p { color:var(--atf-color-text-muted); font-size:.83rem; }
 
-body.atf-active.atf-index-page .atf-index__section { margin-block:.55rem; }
+body.atf-active.atf-index-page .atf-index__section { margin-block:1rem; }
+body.atf-active.atf-index-page .atf-index__forums {
+  width:auto;
+  padding:var(--atf-index-pun-padding, .9rem 1rem);
+}
 .atf-index .atf-forum-category { margin-block:.36rem; }
 .atf-index .atf-forum-category__header {
   position:relative;
   align-items:center;
-  background:var(--atf-index-panel);
-  padding:.23rem .55rem .23rem 2.25rem;
+  isolation:isolate;
+  background:none;
+  padding:.23rem .55rem .35rem 2.25rem;
   gap:.45rem;
   min-height:30px;
-  clip-path:polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+}
+.atf-index .atf-forum-category__header::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  clip-path:polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
+  background:linear-gradient(180deg, #949eaa 0, #3f4b5c 1px, #172332 3px, #0b1422 55%, #192636);
+  pointer-events:none;
 }
 .atf-index .atf-forum-category__identity { flex:1; }
 .atf-index .atf-forum-category__title,
@@ -246,15 +255,21 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
 .atf-index :is(a, button):active { color:var(--atf-color-accent); }
 .atf-index :is(button:disabled,[aria-disabled="true"]) { opacity:.5; }
 
-.atf-index__statistics { position:relative; }
+.atf-index__statistics {
+  position:relative;
+  isolation:isolate;
+  padding:.9rem .8rem;
+  background:var(--atf-index-panel);
+}
+.atf-index__statistics:not(:has(> :not(.atf-frame))) { display:none; }
 .atf-index .af_as_section {
   position:relative;
   overflow:visible;
-  margin:1rem 0 .65rem;
+  margin:0;
   border:0;
   border-radius:0;
-  background:var(--atf-index-panel);
-  padding:.65rem .72rem 1rem;
+  background:transparent;
+  padding:0;
 }
 .atf-index .af_as_head { padding:.1rem .55rem .55rem; border:0; }
 .atf-index .af_as_grid {
@@ -278,10 +293,11 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   min-width:0;
   margin:0;
   border:0;
+  border-block-end:1px solid var(--atf-color-border);
   border-radius:0;
   box-shadow:none;
   padding:.55rem .7rem;
-  background:var(--atf-index-panel);
+  background:var(--atf-color-page-subtle);
 }
 .atf-index .af_as_stat { padding-inline-start:2.1rem; }
 .atf-index .af_as_stat > .atf-frame-icon { position:absolute; inset-inline-start:.62rem; top:50%; transform:translateY(-50%); color:var(--atf-color-text-muted); }

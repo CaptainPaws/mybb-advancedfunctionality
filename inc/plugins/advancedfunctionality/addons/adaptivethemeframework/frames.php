@@ -20,20 +20,63 @@ function af_adaptivethemeframework_frame(string $variant): string
     if (isset($frames[$variant])) return $frames[$variant];
 
     $parts = '';
-    if (in_array($variant, ['ornate', 'standard', 'compact', 'category', 'navigation'], true)) {
-        foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('edge', $side);
-        foreach (['left', 'right'] as $side) $parts .= af_adaptivethemeframework_frame_piece('vertical', $side);
-        foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('corner', $corner);
-        if (in_array($variant, ['ornate', 'navigation'], true)) {
-            foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('crest', $side);
+    if (in_array($variant, ['ornate', 'pun', 'statistics', 'navigation'], true)) {
+        foreach (['top', 'bottom'] as $side) {
+            $parts .= af_adaptivethemeframework_frame_piece('edge', $side);
+            if ($variant === 'ornate') {
+                foreach (['outer-start', 'inner-start', 'inner-end', 'outer-end'] as $position) {
+                    $parts .= af_adaptivethemeframework_frame_piece('insert', $side.' atf-frame__'.$position);
+                }
+            }
         }
-        if ($variant === 'category') $parts .= af_adaptivethemeframework_frame_piece('gem');
-    } elseif ($variant === 'icon' || $variant === 'separator') {
-        $parts = af_adaptivethemeframework_frame_piece($variant === 'icon' ? 'medallion' : 'separator');
+        foreach (['left', 'right'] as $side) {
+            $parts .= af_adaptivethemeframework_frame_piece('vertical', $side)
+                .af_adaptivethemeframework_frame_piece('side-insert', $side);
+        }
+        foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('corner', $corner);
+
+        if ($variant === 'ornate') {
+            $parts .= af_adaptivethemeframework_frame_piece('crest', 'top')
+                .af_adaptivethemeframework_frame_piece('clasp', 'bottom');
+        } elseif ($variant === 'statistics') {
+            $parts .= af_adaptivethemeframework_frame_piece('insert', 'top atf-frame__center')
+                .af_adaptivethemeframework_frame_piece('clasp', 'bottom');
+        } elseif ($variant === 'navigation') {
+            foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('clasp', $side);
+        }
+    } elseif (in_array($variant, ['card', 'standard', 'compact'], true)) {
+        foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('card-edge', $side);
+        foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('card-corner', $corner);
+    } elseif ($variant === 'category') {
+        $parts = af_adaptivethemeframework_frame_piece('separator', 'bottom')
+            .af_adaptivethemeframework_frame_piece('gem');
+    } elseif (in_array($variant, ['icon', 'separator', 'gem', 'insert'], true)) {
+        $parts = af_adaptivethemeframework_frame_piece($variant === 'icon' ? 'medallion' : $variant);
     } else {
         return '';
     }
     return $frames[$variant] = '<span class="atf-frame atf-frame--'.$variant.'" aria-hidden="true">'.$parts.'</span>';
+}
+
+/** Decorate an existing ATF page shell without wrapping or moving its contents. */
+function af_adaptivethemeframework_decorate_pun(string &$page): void
+{
+    if (!str_contains($page, 'atf-page-shell') || str_contains($page, 'class="atf-frame-library"')) return;
+
+    $decorated = false;
+    $page = (string)preg_replace_callback(
+        '~(<(?:div|main|section)\b[^>]*?\sclass\s*=\s*)(["\'])([^"\']*)\2([^>]*>)~i',
+        static function (array $match) use (&$decorated): string {
+            if ($decorated) return $match[0];
+            $classes = preg_split('/\s+/', trim($match[3])) ?: [];
+            if (!in_array('pun', $classes, true) || !in_array('atf-page-shell', $classes, true)) return $match[0];
+
+            $decorated = true;
+            return $match[1].$match[2].'atf-pun-frame '.$match[3].$match[2].$match[4]
+                .af_adaptivethemeframework_frame_library().af_adaptivethemeframework_frame('pun');
+        },
+        $page
+    );
 }
 
 function af_adaptivethemeframework_frame_icon(string $icon): string

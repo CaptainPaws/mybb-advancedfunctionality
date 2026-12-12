@@ -61,26 +61,39 @@ class AF_Admin_Adaptivethemeframework
         echo af_adaptivethemeframework_frame_library();
         echo <<<'HTML'
 <style>
-  .atf-frame-samples { display:grid; gap:16px; margin-block:20px; }
-  .atf-frame-samples article { position:relative; box-sizing:border-box; width:min(100%,var(--sample-width, 640px));
-    min-height:var(--sample-height, 90px); display:grid; place-items:center; padding:8px;
+  .atf-frame-samples { display:grid; gap:24px; margin-block:20px; }
+  .atf-frame-samples figure { margin:0; }
+  .atf-frame-samples figcaption { margin-bottom:16px; }
+  .atf-frame-sample { position:relative; box-sizing:border-box; width:min(100%,var(--sample-width));
+    min-height:var(--sample-height); display:grid; place-items:center;
     background:#0b1422; color:#dfe2ea; }
+  .atf-frame-sample-palettes { display:flex; flex-wrap:wrap; gap:20px; }
+  .atf-frame-sample-palettes > figure { flex:1 1 170px; }
 </style>
 <details><summary>Образцы SVG-рамок WARP</summary><div class="atf-frame-samples">
 HTML;
         foreach ([
-            ['ornate', 640, 118, '#a56ae0'],
-            ['standard', 410, 82, '#39d5df'],
-            ['compact', 220, 45, '#b78567'],
-            ['category', 500, 34, '#a56ae0'],
-            ['navigation', 70, 156, '#39d5df'],
-            ['icon', 48, 48, '#a56ae0'],
-            ['separator', 285, 32, '#b78567'],
-        ] as [$variant, $width, $height, $accent]) {
-            echo '<div><p><code>'.$variant.'</code></p><article style="--sample-width:'.$width.'px;--sample-height:'
-                .$height.'px;--atf-color-accent:'.$accent.'">'.af_adaptivethemeframework_frame($variant)
-                .($variant === 'icon' ? af_adaptivethemeframework_frame_icon('star') : '').'</article></div>';
+            ['ornate', 'Шапка', 640, 118],
+            ['pun', 'Контейнер форумов', 640, 100],
+            ['statistics', 'Статистика', 540, 90],
+            ['card', 'Карточка форума', 390, 68],
+            ['navigation', 'Боковая навигация', 72, 156],
+            ['icon', 'Медальон иконки', 48, 48],
+            ['separator', 'Сепаратор', 300, 12],
+            ['insert', 'Световая вставка', 150, 36],
+        ] as [$variant, $label, $width, $height]) {
+            echo '<figure><figcaption>'.$label.'</figcaption><div class="atf-frame-sample" style="--sample-width:'
+                .$width.'px;--sample-height:'.$height.'px">'.af_adaptivethemeframework_frame($variant)
+                .($variant === 'icon' ? af_adaptivethemeframework_frame_icon('star') : '').'</div></figure>';
         }
+
+        echo '<div class="atf-frame-sample-palettes">';
+        foreach (['Фиолетовый' => '#a76af2', 'Бирюзовый' => '#39d5df', 'Янтарный' => '#e6a355'] as $label => $accent) {
+            echo '<figure><figcaption>'.$label.'</figcaption><div class="atf-frame-sample" '
+                .'style="--sample-width:220px;--sample-height:56px;--atf-theme-accent:'.$accent.'">'
+                .af_adaptivethemeframework_frame('gem').'</div></figure>';
+        }
+        echo '</div>';
         echo '</div></details>';
     }
 }

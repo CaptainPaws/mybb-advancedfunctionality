@@ -91,21 +91,49 @@ body.atf-active .atf-ornate > .atf-gothic-frame .atf-gothic-corner::after {
 
 body.atf-active .atf-quick-reply.atf-ornate { position: relative; }
 
-/* ATF SVG surfaces. Keep corners and crests square to their viewBox; only
-   the four rails and separators span the available length. */
-.atf-frame-library { position:absolute; width:0; height:0; overflow:hidden; }
-.atf-frame {
-  --atf-svg-corner: 24px;
-  --atf-svg-rail: 7px;
-  --atf-svg-crest: 76px;
-  color: var(--aa-gem-color, var(--atf-color-accent, #a56ae0));
-  display: block;
-  position: absolute;
-  z-index: 2;
-  inset: 0;
-  pointer-events: none;
+/* Shared WARP accent. A theme can override the base color or any of the
+   derived tokens on its own scope. Character styles keep their own tokens. */
+:root { --atf-theme-accent: #a76af2; }
+
+body.atf-active .atf-pun-frame {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, #101b2a, #0a111e 15rem);
+  box-shadow: none;
 }
-.atf-frame__piece { display:block; position:absolute; width:100%; height:100%; overflow:visible; }
+
+.atf-frame-library { position:absolute; width:0; height:0; overflow:hidden; }
+/* Only rails and separators stretch. Corners, joints and crystals keep
+   their design proportions on both short and wide containers. */
+.atf-frame {
+  --atf-svg-corner: min(36px, 48cqi);
+  --atf-svg-rail: 7px;
+  --atf-svg-crest: 88px;
+  position:absolute;
+  display:block;
+  z-index:2;
+  inset:0;
+  container-type:inline-size;
+  pointer-events:none;
+}
+.atf-frame__piece {
+  --atf-frame-accent-light: var(--atf-theme-accent-light, color-mix(in srgb, var(--atf-theme-accent), white 55%));
+  --atf-frame-accent-dark: var(--atf-theme-accent-dark, color-mix(in srgb, var(--atf-theme-accent), #100a1c 67%));
+  --atf-frame-accent-glow: var(--atf-theme-accent-glow, color-mix(in srgb, var(--atf-theme-accent) 78%, transparent));
+  color:var(--atf-theme-accent);
+  display:block;
+  position:absolute;
+  width:100%;
+  height:100%;
+  overflow:visible;
+}
+.atf-spark { filter:drop-shadow(0 0 calc(3px * var(--atf-theme-glow-strength, 1)) var(--atf-frame-accent-glow)); }
+.atf-facet-light { fill:var(--atf-frame-accent-light); }
+.atf-facet-dark { fill:var(--atf-frame-accent-dark); }
 .atf-frame__corner {
   width: var(--atf-svg-corner);
   height: var(--atf-svg-corner);
@@ -120,8 +148,8 @@ body.atf-active .atf-quick-reply.atf-ornate { position: relative; }
   height: var(--atf-svg-rail);
 }
 .atf-frame__vertical {
-  inset-block: calc(var(--atf-svg-corner) - 2px);
-  height: calc(100% - 2 * (var(--atf-svg-corner) - 2px));
+  inset-block: var(--atf-svg-rail);
+  height: calc(100% - 2 * var(--atf-svg-rail));
   width: var(--atf-svg-rail);
 }
 .atf-frame__top { top:0; }
@@ -129,26 +157,98 @@ body.atf-active .atf-quick-reply.atf-ornate { position: relative; }
 .atf-frame__left { left:0; }
 .atf-frame__right { right:0; transform:scaleX(-1); }
 .atf-frame__crest {
-  inset-inline: auto;
-  left: 50%;
-  width: var(--atf-svg-crest);
-  height: auto;
-  aspect-ratio: 104 / 66;
-  transform: translate(-50%, -41%);
+  left:50%;
+  width:min(var(--atf-svg-crest), 80%);
+  height:auto;
+  aspect-ratio:104 / 66;
+  transform:translate(-50%,-35%);
 }
-.atf-frame__crest.atf-frame__bottom { transform:translate(-50%,41%) scaleY(-1); }
-.atf-frame__gem {
-  inset: 50% auto auto 12px;
-  width: 13px;
-  height: 17px;
-  transform: translateY(-50%);
+.atf-frame__clasp {
+  left:50%;
+  width:min(var(--atf-svg-clasp, 58px), 80%);
+  height:auto;
+  aspect-ratio:64 / 34;
+  transform:translate(-50%,-58%);
 }
-.atf-frame--ornate { --atf-svg-corner:var(--atf-ornate-corner, 49px); --atf-svg-rail:10px; --atf-svg-crest:var(--atf-ornate-crest, 104px); }
-.atf-frame--compact { --atf-svg-corner:15px; --atf-svg-rail:4px; }
-.atf-frame--category { --atf-svg-corner:14px; --atf-svg-rail:5px; }
-.atf-frame--navigation { --atf-svg-corner:23px; --atf-svg-rail:6px; --atf-svg-crest:55px; }
+.atf-frame__clasp.atf-frame__bottom { transform:translate(-50%,42%); }
+.atf-frame__insert {
+  width:min(114px, 12%);
+  height:auto;
+  aspect-ratio:64 / 12;
+}
+.atf-frame__insert.atf-frame__top,
+.atf-frame__insert.atf-frame__bottom { translate:-50% 0; }
+.atf-frame__outer-start { left:13%; }
+.atf-frame__inner-start { left:34%; }
+.atf-frame__center { left:50%; }
+.atf-frame__inner-end { left:66%; }
+.atf-frame__outer-end { left:87%; }
+.atf-frame__side-insert {
+  width:var(--atf-svg-side-insert, 9px);
+  height:min(68px, 35%);
+  top:50%;
+  translate:0 -50%;
+}
+.atf-frame--ornate .atf-frame__side-insert { top:35%; }
+.atf-frame--statistics .atf-frame__side-insert { top:69%; }
+.atf-frame__card-edge {
+  inset-inline:9px;
+  width:calc(100% - 18px);
+  height:3px;
+}
+.atf-frame__gem { max-width:24px; max-height:32px; }
+.atf-frame--category .atf-frame__gem {
+  inset:50% auto auto 12px;
+  width:13px;
+  height:17px;
+  transform:translateY(-50%);
+}
+.atf-frame--category .atf-frame__separator { height:5px; }
+.atf-frame--ornate {
+  --atf-svg-corner:min(var(--atf-ornate-corner, 54px), 48cqi);
+  --atf-svg-rail:13px;
+  --atf-svg-crest:var(--atf-ornate-crest, 136px);
+  --atf-svg-clasp:70px;
+}
+.atf-frame--pun {
+  --atf-svg-corner:min(31px, 48cqi);
+  --atf-svg-rail:6px;
+  --atf-svg-side-insert:6px;
+}
+.atf-frame--statistics {
+  --atf-svg-corner:min(39px, 48cqi);
+  --atf-svg-rail:9px;
+  --atf-svg-clasp:60px;
+}
+.atf-frame--navigation {
+  --atf-svg-corner:min(23px, 48cqi);
+  --atf-svg-rail:5px;
+  --atf-svg-clasp:34px;
+  --atf-svg-side-insert:6px;
+}
+.atf-frame--card, .atf-frame--standard, .atf-frame--compact {
+  border-inline:1px solid #85909b99;
+  box-sizing:border-box;
+  box-shadow:inset 1px 0 #131924, inset -1px 0 #131924;
+}
+.atf-frame--card::before, .atf-frame--card::after {
+  content:"";
+  position:absolute;
+  inline-size:min(26%, 106px);
+  block-size:7px;
+  background:radial-gradient(ellipse, var(--atf-theme-accent-glow, color-mix(in srgb, var(--atf-theme-accent) 60%, transparent)), transparent 70%);
+  opacity:clamp(0, var(--atf-theme-glow-strength, 1), 1);
+}
+.atf-frame--card::before { inset:-2px auto auto 23%; }
+.atf-frame--card::after { inset:auto 9% -2px auto; }
+.atf-frame__card-corner { width:17px; height:17px; }
+.atf-frame--compact .atf-frame__card-corner { width:9px; height:9px; }
+.atf-frame--compact .atf-frame__card-edge { height:2px; }
 .atf-frame--icon { z-index:0; }
-.atf-frame--separator { height:3px; bottom:auto; }
+.atf-frame--separator { height:4px; bottom:auto; }
+.atf-frame--gem, .atf-frame--insert { display:grid; place-items:center; }
+.atf-frame--gem .atf-frame__gem, .atf-frame--insert .atf-frame__insert { position:relative; }
+.atf-frame--insert .atf-frame__insert { width:min(114px, 85%); }
 .atf-frame-icon {
   display: inline-block;
   width: 1.1em;
