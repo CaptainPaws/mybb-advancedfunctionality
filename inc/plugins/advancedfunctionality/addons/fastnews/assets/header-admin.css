@@ -1,0 +1,10 @@
+.af-fastnews-header-actions {
+  position:sticky;
+  inset-block-end:0;
+  z-index:4;
+  margin-block-start:1rem;
+}
+.af-fastnews-header-actions > .af-acp-actions { flex-wrap:wrap; }
+.af-fastnews-header-actions [data-fastnews-header-status]:not([hidden]) {
+  margin-block-start:.5rem;
+}
