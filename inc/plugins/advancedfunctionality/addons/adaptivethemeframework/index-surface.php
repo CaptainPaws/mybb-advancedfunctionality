@@ -50,6 +50,12 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
         $page
     );
 
+    $page = (string)preg_replace_callback(
+        '~<!--atf-subforums:([1-9][0-9]*)-->.*?<!--/atf-subforums-->~s',
+        static fn(array $match): string => af_adaptivethemeframework_index_subforums((int)$match[1]),
+        $page
+    );
+
     $decorations = [
         '<!--atf-index-category-frame-->' => af_adaptivethemeframework_frame('category'),
         '<!--atf-index-pun-frame-->' => af_adaptivethemeframework_frame('pun'),
@@ -94,4 +100,40 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
             return $match[0].$metricFrame.af_adaptivethemeframework_frame_icon($icon);
         }, $page);
     }
+}
+
+
+/** Use the same active forum tree and effective permissions that MyBB used for the index. */
+function af_adaptivethemeframework_index_subforums(int $fid): string
+{
+    global $fcache, $forumpermissions, $mybb;
+    if (empty($fcache[$fid])) return '';
+
+    $parentPermissions = $forumpermissions[$fid] ?? forum_permissions($fid);
+    if ((int)($parentPermissions['canview'] ?? 0) !== 1) return '';
+
+    $icons = function_exists('af_afo_normalize_icon') && af_is_addon_enabled('advancedfontawesome');
+    $rows = [];
+    foreach ($fcache[$fid] as $siblings) {
+        foreach ($siblings as $forum) {
+            $child = (int)$forum['fid'];
+            $permissions = $forumpermissions[$child] ?? forum_permissions($child);
+            if ((int)($permissions['canview'] ?? 0) !== 1 || !forum_password_validated($forum, true, true)) continue;
+
+            $icon = $icons ? af_afo_normalize_icon((string)($forum['af_fa_icon'] ?? '')) : '';
+            $rows[] = '<li><a href="'.htmlspecialchars_uni(get_forum_link($child)).'"'.(!$rows ? ' autofocus' : '').'>'
+                .($icon !== '' ? '<i class="'.htmlspecialchars_uni($icon).'" aria-hidden="true"></i>' : '')
+                .htmlspecialchars_uni((string)$forum['name']).'</a></li>';
+        }
+    }
+    if (!$rows) return '';
+
+    $isRussian = (($mybb->user['language'] ?? '') ?: ($mybb->settings['bblanguage'] ?? '')) === 'russian';
+    $label = $isRussian ? 'Подфорумы' : 'Subforums';
+    $id = 'atf-subforums-'.$fid;
+    return '<button type="button" class="atf-subforums-chip" popovertarget="'.$id.'">'
+        .af_adaptivethemeframework_frame_icon('file').$label.' · '.my_number_format(count($rows))
+        .'<span class="atf-subforums-chip__arrow" aria-hidden="true"></span></button>'
+        .'<div id="'.$id.'" class="atf-subforums-popover" popover="auto" aria-label="'.$label.'"><ul>'
+        .implode('', $rows).'</ul></div>';
 }
