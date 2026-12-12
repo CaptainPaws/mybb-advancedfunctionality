@@ -212,29 +212,23 @@ class AF_ATF_Admin_Backgrounds
     private static function editor(array $entry, string $id, bool $new, string $revision): void
     {
         $e = 'af_atf_header_escape';
-        $caps = af_atf_background_codecs();
-        $limit = af_atf_background_upload_limit();
         $image = af_atf_background_file($entry['image']) ? af_atf_style_url($entry['image']) : '';
         $base = $e(self::url());
         $action = $e(self::url($new ? ['atf_new'=>'1'] : ['atf_background'=>$id]));
         $tokens = $image === '' ? '' : af_atf_background_tokens($entry['effects'], $image);
         $defaults = $e(json_encode(af_atf_background_effects([])));
+        AF_Admin_Adaptivethemeframework::asset('background-upload.js');
         AF_Admin_Adaptivethemeframework::asset('background-admin.js');
         echo '<p><a href="'.$base.'">К библиотеке</a></p>'
             .'<form class="atf-acp-bg-editor" method="post" enctype="multipart/form-data" action="'.$action.'"'
             .' data-atf-background-editor="'.$defaults.'" data-atf-image="'.$e($image).'"'
-            .' data-atf-upload-limit="'.$limit.'">'.self::hidden($revision)
+            .'>'.self::hidden($revision)
             .'<input type="hidden" name="atf_background_action" value="save">'
             .'<div class="atf-acp-constructor-grid"><div><fieldset class="tborder atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>'
             .'<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_background_data[label]" value="'.$e($entry['label']).'" required></label>'
             .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_background_data[order]" value="'.$entry['order'].'"></label>'
             .'<label><input type="checkbox" name="atf_background_data[enabled]" value="1"'.($entry['enabled'] ? ' checked' : '').'> Доступен пользователям</label></div>'
-            .'<div class="atf-acp-bg-drop" data-atf-drop><label>'.($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену')
-            .'<input type="file" name="atf_background_file" accept="'.$e(implode(',', array_keys($caps))).'"'.($new ? ' required' : '').'></label>'
-            .'<small>До '.number_format($limit / 1024 / 1024, 1, ',', ' ').' МБ, 4096 px по стороне и 12 Мп'.(isset($caps['image/avif']) ? ' · JPEG, PNG, WebP, AVIF' : ' · JPEG, PNG, WebP').'</small>'
-            .'<button class="button" type="button" data-atf-cancel-file hidden>Отменить выбор файла</button>'
-            .'<p role="status" aria-live="polite" data-atf-file-status></p><progress aria-label="Загрузка изображения" hidden></progress></div></fieldset>';
-        if (!$caps) echo '<p class="error">Загрузка новых файлов требует GD с поддержкой растровых форматов.</p>';
+            .af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new).'</fieldset>';
 
         echo '<fieldset class="tborder atf-acp-card"><legend>Эффекты и положение</legend>';
         foreach (af_atf_background_ranges() as $key => [$label,$min,$max,, $suffix]) {

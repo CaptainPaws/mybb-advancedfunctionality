@@ -26,13 +26,13 @@ function af_atf_background_codecs(): array
 function af_atf_background_discard_upload(array $files): void
 {
     foreach ($files as $file) {
-        if (is_string($file) && preg_match('~^uploads/af_atf_backgrounds/(?:[a-f0-9]{32}(?:-thumb)?\.(?:jpg|png|webp|avif)|\.originals/[a-f0-9]{32}\.original)$~D', $file)) {
+        if (is_string($file) && preg_match('~^uploads/(?:af_atf_backgrounds|af_atf_forum_images)/(?:[a-f0-9]{32}(?:-thumb)?\.(?:jpg|png|webp|avif)|\.originals/[a-f0-9]{32}\.original)$~D', $file)) {
             @unlink(MYBB_ROOT.$file);
         }
     }
 }
 
-function af_atf_background_upload(array $file): array
+function af_atf_background_upload(array $file, bool $forum = false): array
 {
     $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
     if ($error !== UPLOAD_ERR_OK) {
@@ -89,7 +89,7 @@ function af_atf_background_upload(array $file): array
     }
 
     $root = realpath(MYBB_ROOT);
-    $prefix = 'uploads/af_atf_backgrounds/';
+    $prefix = $forum ? 'uploads/af_atf_forum_images/' : 'uploads/af_atf_backgrounds/';
     $directory = $root.DIRECTORY_SEPARATOR.rtrim($prefix, '/');
     if (!$root || realpath($root.'/uploads') !== $root.'/uploads'
         || (!is_dir($directory) && !@mkdir($directory, 0755) && !is_dir($directory))
@@ -112,6 +112,13 @@ function af_atf_background_upload(array $file): array
     ];
     $complete = false;
     try {
+        if ($forum && max($width, $height) > 1440) {
+            $ratio = 1440 / max($width, $height);
+            $width = max(1, (int)round($width * $ratio));
+            $height = max(1, (int)round($height * $ratio));
+            $image = imagescale($image, $width, $height);
+            if (!$image) throw new RuntimeException('Не удалось уменьшить изображение карточки.');
+        }
         imagesavealpha($image, true);
         if (!@$encode($image, MYBB_ROOT.$files['image'], $quality) || !is_file(MYBB_ROOT.$files['image'])) {
             throw new RuntimeException('Не удалось сохранить изображение.');
@@ -137,4 +144,20 @@ function af_atf_background_upload(array $file): array
     } finally {
         if (!$complete) af_atf_background_discard_upload($files);
     }
+}
+
+/** Shared markup for the ACP upload and client-side draft. */
+function af_atf_background_upload_control(string $label, bool $required = false): string
+{
+    $e = 'af_atf_header_escape';
+    $caps = af_atf_background_codecs();
+    $limit = af_atf_background_upload_limit();
+    return '<div class="atf-acp-bg-drop" data-atf-drop data-atf-upload-limit="'.$limit.'"><label>'.$e($label)
+        .'<input type="file" name="atf_background_file" accept="'.$e(implode(',', array_keys($caps))).'"'
+        .($required ? ' required' : '').(!$caps ? ' disabled' : '').'></label>'
+        .'<small>До '.number_format($limit / 1024 / 1024, 1, ',', ' ').' МБ, 4096 px по стороне и 12 Мп'
+        .(isset($caps['image/avif']) ? ' · JPEG, PNG, WebP, AVIF' : ' · JPEG, PNG, WebP').'</small>'
+        .(!$caps ? '<p class="error">Загрузка новых файлов требует GD с поддержкой растровых форматов.</p>' : '')
+        .'<button class="button" type="button" data-atf-cancel-file hidden>Отменить выбор файла</button>'
+        .'<p role="status" aria-live="polite" data-atf-file-status></p><progress aria-label="Загрузка изображения" hidden></progress></div>';
 }
