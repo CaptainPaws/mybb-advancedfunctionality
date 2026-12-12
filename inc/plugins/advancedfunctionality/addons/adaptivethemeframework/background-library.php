@@ -10,6 +10,9 @@ function af_atf_background_ranges(): array
         'contrast'=>['Контрастность',50,150,100,'%'],
         'saturation'=>['Насыщенность',0,160,100,'%'],
         'blur'=>['Размытие',0,8,0,' px'],
+        'vignette'=>['Интенсивность виньетки',0,80,0,'%'],
+        'grain'=>['Интенсивность зерна',0,30,0,'%'],
+        'grain_size'=>['Размер зерна',32,128,64,' px'],
         'tint_alpha'=>['Прозрачность цветового фильтра (0% — прозрачный)',0,65,0,'%'],
         'x'=>['Положение по горизонтали',0,100,50,'%'],
         'y'=>['Положение по вертикали',0,100,50,'%'],
@@ -23,6 +26,14 @@ function af_atf_background_options(): array
         'fit'=>['Заполнение', ['cover'=>'Заполнить','contain'=>'Вписать','auto'=>'Исходный размер']],
         'repeat'=>['Повторение', ['no-repeat'=>'Без повторения','repeat'=>'Повторять']],
         'attachment'=>['Прокрутка', ['fixed'=>'Закрепить на экране','scroll'=>'Прокручивать со страницей']],
+    ];
+}
+
+function af_atf_background_colors(): array
+{
+    return [
+        'shade_color'=>['Цвет затемнения', '#060C15'],
+        'tint'=>['Цвет фильтра', '#000000'],
     ];
 }
 
@@ -43,9 +54,12 @@ function af_atf_background_effects(array $input, bool $strict = false): ?array
         if (!$valid && $strict) return null;
         $effects[$key] = $valid ? $value : $default;
     }
-    $tint = $input['tint'] ?? '#000000';
-    if (!af_atf_preset_hex($tint) && $strict) return null;
-    $effects['tint'] = af_atf_preset_hex($tint) ? strtoupper($tint) : '#000000';
+    foreach (af_atf_background_colors() as $key => [, $default]) {
+        $color = $input[$key] ?? $default;
+        $valid = af_atf_preset_hex($color);
+        if (!$valid && $strict) return null;
+        $effects[$key] = $valid ? strtoupper($color) : $default;
+    }
     return $effects;
 }
 
@@ -141,6 +155,8 @@ function af_atf_background_tokens(array $effects, string $image): string
     $css .= '--atf-bg-filter:brightness('.$effects['brightness'].'%) contrast('.$effects['contrast'].'%) saturate('
         .$effects['saturation'].'%) blur('.$effects['blur'].'px);';
     $css .= '--atf-bg-shade:'.($effects['shade'] / 100).';--atf-bg-tint:'.$effects['tint'].';--atf-bg-tint-alpha:'.$effects['tint_alpha'].'%;';
+    $css .= '--atf-bg-shade-color:'.$effects['shade_color'].';--atf-bg-vignette:'.$effects['vignette'].'%;';
+    $css .= '--atf-bg-grain:'.($effects['grain'] / 100).';--atf-bg-grain-size:'.$effects['grain_size'].'px;';
     $css .= '--atf-bg-position:'.$effects['x'].'% '.$effects['y'].'%;--atf-bg-scale:'.($effects['scale'] / 100).';';
     $css .= '--atf-bg-size:'.$effects['fit'].';--atf-bg-repeat:'.$effects['repeat'].';';
     $css .= '--atf-bg-placement:'.($effects['attachment'] === 'fixed' ? 'fixed' : 'absolute').';';
@@ -150,5 +166,5 @@ function af_atf_background_tokens(array $effects, string $image): string
 
 function af_atf_background_layer(string $class = ''): string
 {
-    return '<div class="atf-background-layer'.($class !== '' ? ' '.$class : '').'" aria-hidden="true"></div>';
+    return '<div class="atf-background-layer'.($class !== '' ? ' '.$class : '').'" aria-hidden="true"><span class="atf-background-layer__grain"></span></div>';
 }
