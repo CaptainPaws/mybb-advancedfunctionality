@@ -5,7 +5,7 @@ body.atf-active.atf-index-page {
   --atf-color-surface: #101d2d;
   --atf-color-text: #dfe2ea;
   --atf-color-text-muted: #aab2c0;
-  --atf-index-link: #39d5df;
+  --atf-index-link: var(--atf-interface-link, #39d5df);
   --atf-index-heading: Georgia, "Times New Roman", serif;
   --atf-index-panel: linear-gradient(180deg, #15253a, var(--atf-color-page-subtle) 44%, #080f1b);
   background-color: var(--atf-color-page);
@@ -190,7 +190,7 @@ body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-cate
 body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-category__forums:has(> .atf-forum-card:nth-child(2):last-child) { --atf-forum-cols:2; }
 body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-category__forums > .atf-forum-card:last-child:nth-child(odd) { grid-column:auto; }
 body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-category__forums > .atf-forum-card:only-child { grid-column:1 / -1; }
-body.atf-active.atf-index-page .atf-index .atf-forum-card {
+:is(body.atf-active.atf-index-page, .atf-acp-preview) .atf-index .atf-forum-card {
   position:relative;
   isolation:isolate;
   display:grid;
@@ -207,13 +207,8 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card {
   box-shadow:none;
   overflow:visible;
 
-  --atf-card-tint-color:var(--atf-theme-accent);
-  --atf-card-tint-strength:15%;
-  --atf-card-glow-color:var(--atf-theme-accent-glow, var(--atf-theme-accent-light, var(--atf-theme-accent)));
-  --atf-card-glow-strength:calc(16% * var(--atf-theme-glow-strength, 1));
-  --atf-card-shade-strength:89%;
 }
-body.atf-active.atf-index-page .atf-index .atf-forum-card::before {
+:is(body.atf-active.atf-index-page, .atf-acp-preview) .atf-index .atf-forum-card::before {
   content:"";
   position:absolute;
   z-index:-1;
@@ -222,11 +217,11 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card::before {
   clip-path:polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
     calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
   background:
-    radial-gradient(ellipse at 72% 0, color-mix(in srgb, var(--atf-card-glow-color) clamp(0%, var(--atf-card-glow-strength), 100%), transparent), transparent 50%),
-    linear-gradient(142deg, transparent 38%, color-mix(in srgb, var(--atf-card-tint-color) var(--atf-card-tint-strength), transparent) 68%, transparent 94%),
-    linear-gradient(0deg, color-mix(in srgb, #080f1b var(--atf-card-shade-strength), transparent),
-      color-mix(in srgb, #080f1b calc(var(--atf-card-shade-strength) * .93), transparent) 36%,
-      color-mix(in srgb, #080f1b calc(var(--atf-card-shade-strength) * .24), transparent)),
+    radial-gradient(ellipse at 72% 0, color-mix(in srgb, var(--atf-card-glow-color, var(--atf-theme-accent-glow, var(--atf-theme-accent-light, var(--atf-theme-accent)))) clamp(0%, var(--atf-card-glow-strength, calc(16% * var(--atf-theme-glow-strength, 1))), 100%), transparent), transparent 50%),
+    linear-gradient(142deg, transparent 38%, color-mix(in srgb, var(--atf-card-tint-color, var(--atf-theme-accent)) var(--atf-card-tint-strength, 15%), transparent) 68%, transparent 94%),
+    linear-gradient(0deg, color-mix(in srgb, #080f1b var(--atf-card-shade-strength, 89%), transparent),
+      color-mix(in srgb, #080f1b calc(var(--atf-card-shade-strength, 89%) * .93), transparent) 36%,
+      color-mix(in srgb, #080f1b calc(var(--atf-card-shade-strength, 89%) * .24), transparent)),
     var(--atf-forum-image, none) var(--atf-forum-image-position, center) / cover no-repeat,
     var(--atf-index-panel);
 }

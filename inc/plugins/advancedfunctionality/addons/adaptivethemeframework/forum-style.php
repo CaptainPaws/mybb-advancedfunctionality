@@ -78,20 +78,10 @@ function af_atf_style_policy(): array
         $settings[$key] ??= $definition[3];
     }
     $english = (($mybb->user['language'] ?? '') ?: ($settings['bblanguage'] ?? 'russian')) !== 'russian';
-    $enabled = array_flip(array_map('trim', explode(',', $settings['af_atf_style_presets'])));
-    $presets = [];
-    foreach (af_atf_style_presets() as $id => [$ru, $en, $main, $light, $dark]) {
-        $presets[$id] = [
-            'label' => $english ? $en : $ru,
-            'main' => $main, 'light' => $light, 'dark' => $dark,
-            'glow' => 'color-mix(in srgb, '.$main.' 78%, transparent)',
-            'gradient' => "linear-gradient(145deg, $light, $main 48%, $dark)",
-            'enabled' => isset($enabled[$id]),
-        ];
-    }
+    $library = af_atf_preset_library($settings);
+    $presets = array_map(static fn(array $record): array => af_atf_preset_theme($record, $english), $library['records']);
     $available = array_filter($presets, static fn(array $preset): bool => $preset['enabled']);
-    $defaultAccent = $settings['af_atf_style_default_accent'];
-    if (!isset($available[$defaultAccent])) $defaultAccent = array_key_first($available) ?? 'astral';
+    $defaultAccent = $library['default'];
     [$images] = af_atf_style_backgrounds($settings['af_atf_style_collection']);
     $none = $settings['af_atf_style_no_background'] === '1';
     $defaultBackground = $settings['af_atf_style_default_background'];
@@ -137,8 +127,9 @@ function af_atf_style_url(string $path): string
 
 function af_atf_style_tokens(array $preset): string
 {
-    return '--atf-theme-accent:'.$preset['main'].';--atf-theme-accent-light:'.$preset['light']
-        .';--atf-theme-accent-dark:'.$preset['dark'].';--atf-theme-accent-glow:'.$preset['glow'].';';
+    $css = '';
+    foreach ($preset['tokens'] as $token => $value) $css .= $token.':'.$value.';';
+    return $css;
 }
 
 /** Public read-only model consumed by AdvancedMenu. An empty model hides the editor. */

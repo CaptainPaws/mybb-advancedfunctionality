@@ -1,0 +1,234 @@
+<?php
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
+
+class AF_ATF_Admin_Presets
+{
+    public static function dispatch(): void
+    {
+        global $mybb, $db;
+        $settings = $mybb->settings;
+        $query = $db->simple_select('settings', 'value', "name='af_atf_preset_library'", ['limit'=>1]);
+        $raw = (string)$db->fetch_field($query, 'value');
+        $settings['af_atf_preset_library'] = $raw;
+        $library = af_atf_preset_library($settings);
+        $id = $mybb->get_input('atf_preset');
+        $new = $mybb->get_input('atf_new') === '1';
+        if ($new) $id = '';
+        $record = $library['records'][$id] ?? ($new ? af_atf_preset_custom_seed() : null);
+        $revision = hash('sha256', $raw);
+        $error = '';
+        if ($mybb->request_method === 'post') {
+            verify_post_check($mybb->get_input('my_post_key'));
+            $action = $mybb->get_input('atf_preset_action');
+            if (!hash_equals($revision, $mybb->get_input('atf_revision'))) {
+                $error = 'Библиотека изменилась. Обновите страницу и повторите действие.';
+            } elseif ($record === null) {
+                $error = 'Пресет недоступен.';
+            } else {
+                [$error, $edit] = self::change($library, $settings, $id, $record, $new, $action);
+                if ($error === '') {
+                    $json = af_atf_preset_storage($library, $settings);
+                    if ($json !== $raw) {
+                        $where = "name='af_atf_preset_library' AND value='".$db->escape_string($raw)."'";
+                        $db->update_query('settings', ['value'=>$db->escape_string($json)], $where);
+                        if ($db->affected_rows() !== 1) $error = 'Библиотека изменилась. Обновите страницу и повторите действие.';
+                    }
+                    if ($error === '') {
+                        af_rebuild_and_reload_settings();
+                        flash_message('Библиотека пресетов обновлена.', 'success');
+                        admin_redirect(AF_Admin_Adaptivethemeframework::url('presets', $edit === '' ? [] : ['atf_preset'=>$edit]));
+                        return;
+                    }
+                }
+                if ($action === 'save') {
+                    $input = $mybb->get_input('atf_preset_data', MyBB::INPUT_ARRAY);
+                    $record = af_atf_preset_validate($input, $record) ?? $record;
+                }
+            }
+        }
+        if ($error !== '') echo '<p class="error">'.af_atf_header_escape($error).'</p>';
+        if ($record !== null && ($new || $mybb->request_method !== 'post' || $mybb->get_input('atf_preset_action') === 'save')) {
+            self::editor($record, $id, $new, $revision);
+        } else {
+            self::library($library, $revision);
+        }
+    }
+
+    private static function change(array &$library, array $settings, string $id, array $record, bool $new, string $action): array
+    {
+        global $mybb;
+        $isDefault = $library['default'] === $id;
+        $edit = '';
+        switch ($action) {
+            case 'save':
+                $input = $mybb->get_input('atf_preset_data', MyBB::INPUT_ARRAY);
+                $input['enabled'] = $input['enabled'] ?? '0';
+                $updated = af_atf_preset_validate($input, $record, true);
+                if ($updated === null) return ['Проверьте название, значения HEX и числовые диапазоны.', ''];
+                if ($isDefault && !$updated['enabled']) return ['Сначала назначьте другой доступный пресет по умолчанию.', ''];
+                if ($new) {
+                    if (count($library['records']) >= 42) return ['В библиотеке уже 24 пользовательских пресета.', ''];
+                    $id = 'custom-'.bin2hex(random_bytes(6));
+                }
+                $library['records'][$id] = $updated;
+                $edit = $id;
+                break;
+            case 'duplicate':
+                if ($new) return ['Сначала сохраните пресет.', ''];
+                if (count($library['records']) >= 42) return ['В библиотеке уже 24 пользовательских пресета.', ''];
+                $name = $record['name'] ?: $record['ru'];
+                $record['name'] = my_substr($name, 0, 38).' — копия';
+                $record['builtin'] = false;
+                $record['enabled'] = false;
+                $edit = 'custom-'.bin2hex(random_bytes(6));
+                $library['records'][$edit] = $record;
+                break;
+            case 'default':
+                if ($new || !$record['enabled']) return ['Умолчанием может быть только доступный пресет.', ''];
+                $library['default'] = $id;
+                break;
+            case 'toggle':
+                if ($new || $isDefault) return ['Сначала назначьте другой доступный пресет по умолчанию.', ''];
+                $library['records'][$id]['enabled'] = !$record['enabled'];
+                break;
+            case 'restore':
+                if (!$record['builtin'] || $new) return ['Восстановление доступно встроенным пресетам.', ''];
+                $seed = af_atf_preset_seeds($settings)[$id];
+                $seed['enabled'] = $record['enabled'];
+                $library['records'][$id] = $seed;
+                break;
+            case 'delete':
+                if ($new || $record['builtin'] || $isDefault || $mybb->get_input('atf_confirm_delete') !== '1') {
+                    return ['Удаление требует подтверждения. Пресет должен быть пользовательским и не выбранным по умолчанию.', ''];
+                }
+                unset($library['records'][$id]);
+                break;
+            default:
+                return ['Действие недоступно.', ''];
+        }
+        return ['', $edit];
+    }
+
+    private static function library(array $library, string $revision): void
+    {
+        global $mybb;
+        $e = 'af_atf_header_escape';
+        $url = [AF_Admin_Adaptivethemeframework::class, 'url'];
+        echo '<p><a class="button" href="'.$e($url('presets', ['atf_new'=>'1'])).'">Создать пресет</a></p><div class="atf-acp-preset-grid">';
+        foreach ($library['records'] as $id => $record) {
+            $preset = af_atf_preset_theme($record, false);
+            $default = $id === $library['default'];
+            $edit = $url('presets', ['atf_preset'=>$id]);
+            echo '<article class="tborder atf-acp-card"><div class="atf-acp-swatch" style="background:'.$e($preset['gradient']).'"></div>'
+                .'<h3>'.$e($preset['label']).'</h3><div class="atf-acp-palette" aria-hidden="true">';
+            foreach (['main','light','dark'] as $part) echo '<span style="background:'.$e($preset[$part]).'"></span>';
+            echo '</div><p>'.($preset['enabled'] ? 'Доступен' : 'Отключён')
+                .($default ? ' · По умолчанию' : '').' · Порядок '.$record['order'].'</p>'
+                .'<a class="button" href="'.$e($edit).'">Редактировать и упорядочить</a>'
+                .'<details><summary>Действия</summary><form class="atf-acp-actions" method="post" action="'.$e($edit).'">'
+                .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
+                .'<input type="hidden" name="atf_revision" value="'.$revision.'">';
+            $actions = ['duplicate'=>'Дублировать'];
+            if (!$default) {
+                $actions['toggle'] = $preset['enabled'] ? 'Отключить' : 'Включить';
+                if ($preset['enabled']) $actions['default'] = 'Назначить по умолчанию';
+            }
+            if ($record['builtin']) $actions['restore'] = 'Восстановить исходные цвета';
+            foreach ($actions as $key => $label) {
+                echo '<button class="button" name="atf_preset_action" value="'.$key.'">'.$label.'</button>';
+            }
+            if (!$default && !$record['builtin']) {
+                echo '<label><input type="checkbox" name="atf_confirm_delete" value="1"> Подтверждаю удаление</label>'
+                    .'<button class="button" name="atf_preset_action" value="delete">Удалить</button>';
+            }
+            echo '</form></details></article>';
+        }
+        echo '</div>';
+    }
+
+    private static function colorField(string $name, string $label, string $value, string $fallback, bool $required = false): void
+    {
+        $e = 'af_atf_header_escape';
+        echo '<div class="atf-acp-color" data-atf-color data-fallback="'.$e($fallback).'">'
+            .'<label>'.$label.'<input class="textbox" type="text" name="'.$e($name).'" value="'.$e($value)
+            .'" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="Авто"'.($required ? ' required' : '').'></label>'
+            .'<input type="color" value="'.$e($value ?: $fallback).'" aria-label="'.$e($label).'">'
+            .'<button type="button" class="button" data-atf-reset-color>Сбросить</button></div>';
+    }
+
+    private static function editor(array $record, string $id, bool $new, string $revision): void
+    {
+        global $mybb;
+        $e = 'af_atf_header_escape';
+        $base = AF_Admin_Adaptivethemeframework::url('presets');
+        $action = AF_Admin_Adaptivethemeframework::url('presets', $new ? ['atf_new'=>'1'] : ['atf_preset'=>$id]);
+        $preset = af_atf_preset_theme($record, false);
+        $name = $new ? $record['name'] : $preset['label'];
+        $meta = [
+            'seed' => $record['seed_main'], 'recipes' => af_atf_preset_recipes($record),
+            'zones' => array_merge(...array_values(af_atf_preset_zones())), 'levels' => af_atf_preset_levels(),
+        ];
+        AF_Admin_Adaptivethemeframework::asset('admin.js');
+        echo '<p><a href="'.$e($base).'">К библиотеке</a></p><form method="post" class="atf-acp-constructor" action="'.$e($action).'"'
+            .' data-atf-constructor="'.$e(json_encode($meta, JSON_UNESCAPED_UNICODE)).'">'
+            .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
+            .'<input type="hidden" name="atf_revision" value="'.$revision.'"><input type="hidden" name="atf_preset_action" value="save">'
+            .'<div class="atf-acp-constructor-grid"><div><fieldset class="tborder atf-acp-card"><legend>'.($new ? 'Новый пресет' : 'Редактирование пресета').'</legend>'
+            .'<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_preset_data[name]" value="'.$e($name).'" required></label>'
+            .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_preset_data[order]" value="'.$record['order'].'"></label>'
+            .'<label><input type="checkbox" name="atf_preset_data[enabled]" value="1"'.($record['enabled'] ? ' checked' : '').'> Доступен пользователям</label>'
+            .'<label>Режим<select name="atf_preset_data[mode]"><option value="simple"'.($record['mode'] === 'simple' ? ' selected' : '').'>Упрощённый</option>'
+            .'<option value="advanced"'.($record['mode'] === 'advanced' ? ' selected' : '').'>Расширенный</option></select></label></div>';
+        self::colorField('atf_preset_data[main]', 'Основной акцент', $record['main'], $record['seed_main'], true);
+        self::levelField('glow', af_atf_preset_levels()['glow'], $record);
+        echo '</fieldset><div data-atf-advanced>';
+        foreach (af_atf_preset_zones() as $group => $zones) {
+            echo '<fieldset class="tborder atf-acp-card"><legend>'.$group.'</legend><div class="atf-acp-fields">';
+            foreach ($zones as $key => [$label, , $fallback]) {
+                $seed = $fallback ?? match ($key) {
+                    'light' => $record['seed_light'], 'dark' => $record['seed_dark'], default => $record['main'],
+                };
+                self::colorField('atf_preset_data[colors]['.$key.']', $label, $record['colors'][$key] ?? '', $seed);
+            }
+            echo '</div></fieldset>';
+        }
+        echo '<fieldset class="tborder atf-acp-card"><legend>Интенсивность карточек</legend>';
+        foreach (array_slice(af_atf_preset_levels(), 1) as $key => $definition) self::levelField($key, $definition, $record);
+        echo '</fieldset></div><button class="button" type="submit">Сохранить пресет</button></div>';
+        self::preview($preset);
+        echo '</div></form>';
+    }
+
+    private static function levelField(string $key, array $definition, array $record): void
+    {
+        [$label, , $default] = $definition;
+        $value = $record['levels'][$key] ?? $default;
+        echo '<label class="atf-acp-range">'.$label.' <output>'.$value.'%</output>'
+            .'<input type="range" min="0" max="100" name="atf_preset_data[levels]['.$key.']" value="'.$value.'"></label>';
+    }
+
+    private static function preview(array $preset): void
+    {
+        $e = 'af_atf_header_escape';
+        $frame = 'af_adaptivethemeframework_frame';
+        $icon = 'af_adaptivethemeframework_frame_icon';
+        $avatar = $e(af_adaptivethemeframework_default_avatar_url());
+        $menuCss = 'inc/plugins/advancedfunctionality/addons/advancedmenu/assets/advancedmenu.css';
+        if (is_file(MYBB_ROOT.$menuCss)) echo '<link rel="stylesheet" href="'.$e(af_atf_style_url($menuCss)).'">';
+        $header = array_replace(af_atf_header_defaults(), [
+            'title'=>'Шапка форума', 'show_subtitle'=>false, 'show_description'=>false, 'show_welcome'=>false,
+        ]);
+        echo '<section id="atf-preset-preview" class="tborder atf-acp-card atf-acp-preview" style="'.$e(af_atf_style_tokens($preset)).'"><h3>Предпросмотр</h3>'
+            .af_adaptivethemeframework_frame_library()
+            .'<div class="atf-index">'.af_atf_render_header($header, 'member', true)
+            .'<article class="atf-forum-card">'.$frame('card')
+            .'<div class="atf-forum-card__status">'.$frame('icon').$icon('chat').'</div>'
+            .'<div class="atf-forum-card__identity"><h4 class="atf-forum-card__title">Карточка форума</h4></div>'
+            .'<div class="atf-forum-card__lastpost">'.$frame('separator').'<div class="atf-forum-lastpost">'
+            .'<span class="atf-forum-lastpost__avatar"><img src="'.$avatar.'" alt=""></span>'
+            .'<span class="atf-forum-lastpost__thread">Последняя тема</span></div></div></article>'
+            .'<div class="atf-acp-preview-links"><div class="af-am-rail"><button type="button" class="af-am-link is-active"'
+            .' aria-label="Активный пункт">'.$icon('star').'</button></div>'
+            .'<a class="atf-forum-lastpost__thread" href="#atf-preset-preview">Акцентная ссылка</a></div></div></section>';
+    }
+}
