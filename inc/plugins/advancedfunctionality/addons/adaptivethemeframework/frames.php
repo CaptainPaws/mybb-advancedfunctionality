@@ -44,7 +44,7 @@ function af_adaptivethemeframework_frame(string $variant): string
         } elseif ($variant === 'navigation') {
             foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('clasp', $side);
         }
-    } elseif (in_array($variant, ['card', 'standard', 'compact'], true)) {
+    } elseif (in_array($variant, ['card', 'standard', 'compact', 'modal'], true)) {
         foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('card-edge', $side);
         foreach (['left', 'right'] as $side) $parts .= af_adaptivethemeframework_frame_piece('card-vertical', $side);
         foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('card-corner', $corner);

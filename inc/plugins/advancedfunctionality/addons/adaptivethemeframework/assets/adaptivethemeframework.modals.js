@@ -9,9 +9,24 @@
     '[data-af-kb-status-modal]', '.af-inv-support-modal'
   ];
   var providerSelector = providerRoots.join(',');
+  var shellSelector = '.atf-modal-dialog, #af_aas_modal > .af-aas-dialog, #af_aam_modal > .af-aam-dialog, #af-am-user-drawer';
+  var personalSelector = '[data-af-apui-modal], [data-afcs-modal], #af-character-sheet-modal-host';
   var mounted = Object.create(null);
 
   function host() { return document.getElementById('atf-global-modal-host'); }
+
+  function decorateShell(shell) {
+    if (!document.body.classList.contains('atf-active') || shell.closest(personalSelector)) return;
+    var template = document.getElementById('atf-modal-frame-template');
+    if (!template || shell.querySelector(':scope > .atf-frame--modal')) return;
+    shell.prepend(template.content.cloneNode(true));
+    shell.classList.add('atf-modal-framed');
+  }
+
+  function decorateWithin(node) {
+    if (node.matches(shellSelector)) decorateShell(node);
+    Array.prototype.forEach.call(node.querySelectorAll(shellSelector), decorateShell);
+  }
 
   function mount(root) {
     var target = host();
@@ -27,6 +42,7 @@
       mounted[identity] = root;
     }
     if (root.parentNode !== target) target.appendChild(root);
+    decorateWithin(root);
     return root;
   }
 
@@ -37,13 +53,17 @@
     if (!node || node.nodeType !== 1) return;
     var target = host();
     // Ignore observer records caused by our own move into the canonical host.
-    if (!target || node === target || node.parentNode === target) return;
-    if (node.matches(providerSelector)) mount(node);
-    Array.prototype.forEach.call(node.querySelectorAll(providerSelector), mount);
+    if (!target || node === target || node.classList.contains('atf-frame--modal')) return;
+    if (node.parentNode !== target) {
+      if (node.matches(providerSelector)) mount(node);
+      Array.prototype.forEach.call(node.querySelectorAll(providerSelector), mount);
+    }
+    decorateWithin(node);
   }
 
   function canonicalize() {
     Array.prototype.forEach.call(document.querySelectorAll(providerSelector), mount);
+    decorateWithin(document.body);
   }
 
   function ready() {

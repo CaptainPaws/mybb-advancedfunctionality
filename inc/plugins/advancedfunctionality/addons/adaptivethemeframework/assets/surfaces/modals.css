@@ -152,3 +152,53 @@ body.atf-active .modal.atf-reputation-dialog {
 body.atf-active .atf-reputation-result { position: relative; padding: 1.25rem; color: var(--atf-color-text); background: var(--atf-color-page-subtle); }
 body.atf-active .atf-reputation-result h2 { margin: 0 0 .65rem; font-size: 1.05rem; }
 body.atf-active .atf-reputation-result p { margin: 0; line-height: 1.5; }
+
+/* The host decorates the existing dialog, leaving its grid/flex tracks and
+   its providers' scroll regions, backdrops and user interactions intact. */
+body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed) {
+  isolation:isolate;
+  background:none;
+  border:0;
+  box-shadow:none;
+  overflow:visible;
+}
+body.atf-active .atf-modal-framed::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:1px;
+  pointer-events:none;
+  background:var(--atf-modal-surface-color, var(--atf-color-surface, #fff));
+  clip-path:polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
+    calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+}
+body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed) > .atf-frame--modal {
+  position:absolute;
+  inset:0;
+  z-index:2;
+  pointer-events:none;
+}
+body.atf-active #af_aas_modal > .atf-modal-framed { --atf-modal-surface-color:var(--aas-bg); }
+body.atf-active #af_aam_modal > .atf-modal-framed { --atf-modal-surface-color:var(--aam-bg); }
+body.atf-active #af-am-user-drawer.atf-modal-framed { --atf-modal-surface-color:var(--af-am-surface); }
+
+body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed)
+  *:is(.atf-modal-header, .af-aas-modal-head, .af-aam-modal-head, .af-am-drawer-header, .af-aas-add-view > header,
+      .atf-modal-footer, .af-aas-modal-footer, .af-aam-modal-footer) {
+  position:relative;
+  border-color:transparent;
+}
+body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed)
+  *:is(.atf-modal-header, .af-aas-modal-head, .af-aam-modal-head, .af-am-drawer-header, .af-aas-add-view > header, .atf-modal-footer, .af-aas-modal-footer, .af-aam-modal-footer)::after {
+  content:"";
+  position:absolute;
+  inset-inline:var(--atf-space-3, .75rem);
+  inset-block-end:0;
+  height:1px;
+  background:var(--atf-frame-separator-paint);
+  pointer-events:none;
+}
+body.atf-active .atf-modal-framed *:is(.atf-modal-footer, .af-aas-modal-footer, .af-aam-modal-footer)::after {
+  inset-block:0 auto;
+}
+body.atf-active .atf-modal-framed > .atf-modal-body { min-height:0; }
