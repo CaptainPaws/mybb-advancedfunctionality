@@ -2,6 +2,39 @@
 /** Index presentation adapters for MyBB and optional AF providers. */
 if (!defined('IN_MYBB')) die('No direct access');
 
+/** Recognise the misplaced ATF card, including pre-popover revisions. */
+function af_adaptivethemeframework_is_forum_card_template(string $template): bool
+{
+    return (bool)preg_match('~^\s*<article class="atf-card atf-forum-card" data-forum-id=~', $template)
+        && str_contains($template, '{$lastpost}')
+        && str_contains($template, 'atf-forum-card__stats');
+}
+
+/** Repair the request-local template cache before MyBB interpolates $lastpost. */
+function af_adaptivethemeframework_prepare_index_forumbits(): void
+{
+    global $templates;
+    if (!is_object($templates) || !str_contains($templates->get('index', 0, 0), '<!--atf-index-frame-library-->')) return;
+
+    $lastpost = 'forumbit_depth2_forum_lastpost';
+    if (af_adaptivethemeframework_is_forum_card_template($templates->get($lastpost, 0, 0))) {
+        $seed = file_get_contents(__DIR__.'/templates/forumbit_depth2_forum_lastpost.html');
+        if (is_string($seed) && $seed !== '') $templates->cache[$lastpost] = $seed;
+    }
+
+    $card = 'forumbit_depth2_forum';
+    $html = $templates->get($card, 0, 0);
+    if (af_adaptivethemeframework_is_forum_card_template($html)) {
+        // forumdisplay retains the native list. On the index only the chip marker is needed.
+        $marker = '<!--atf-subforums:{$forum[\'fid\']}-->';
+        $templates->cache[$card] = str_replace(
+            [$marker.'{$subforums}<!--/atf-subforums-->', '{$modlist}{$subforums}'],
+            [$marker.'<!--/atf-subforums-->', '{$modlist}'.$marker.'<!--/atf-subforums-->'],
+            $html
+        );
+    }
+}
+
 /** Give AdvancedStatistic a precise replacement boundary even with template comments disabled. */
 function af_adaptivethemeframework_compose_index(): void
 {
@@ -32,7 +65,8 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     $page = (string)preg_replace_callback(
         '~<!--atf-category-count-->(.*?)<!--atf-category-end-->~s',
         static function (array $match) use ($mybb): string {
-            $count = substr_count($match[1], '<article class="atf-card atf-forum-card"');
+            preg_match_all('~<article class="atf-card atf-forum-card" data-forum-id="([1-9][0-9]*)"~', $match[1], $cards);
+            $count = count(array_unique($cards[1]));
             if ($count === 0) return $match[1];
             $isRussian = (($mybb->user['language'] ?? '') ?: $mybb->settings['bblanguage']) === 'russian';
             $label = $count === 1 ? 'forum' : 'forums';
