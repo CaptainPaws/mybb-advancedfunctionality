@@ -41,7 +41,10 @@ class AF_Admin_Adaptivethemeframework
                 self::headerTab();
                 break;
             case 'backgrounds':
-                self::backgroundTab();
+                require_once __DIR__.'/admin-backgrounds.php';
+                self::previewAssets();
+                self::asset('background-layer.css');
+                AF_ATF_Admin_Backgrounds::dispatch();
                 break;
             default:
                 self::generalTab();
@@ -114,49 +117,6 @@ class AF_Admin_Adaptivethemeframework
         }
         $container->end();
         $form->output_submit_wrapper([$form->generate_submit_button('Сохранить общие настройки')]);
-        $form->end();
-    }
-
-    private static function backgroundTab(): void
-    {
-        global $mybb;
-        $definitions = array_intersect_key(af_atf_style_setting_definitions(), array_flip([
-            'af_atf_style_backgrounds','af_atf_style_no_background','af_atf_style_collection','af_atf_style_default_background',
-        ]));
-        $values = [];
-        foreach ($definitions as $key => $item) $values[$key] = $mybb->settings[$key] ?? $item[3];
-        if ($mybb->request_method === 'post') {
-            verify_post_check($mybb->get_input('my_post_key'));
-            foreach ($values as $key => &$value) $value = trim($mybb->get_input($key));
-            unset($value);
-        }
-        [$images, $errors] = af_atf_style_backgrounds($values['af_atf_style_collection']);
-        $options = ['default'=>'Штатный фон'];
-        if ($values['af_atf_style_no_background'] === '1') $options['none'] = 'Без изображения';
-        $options += array_map(static fn(array $image): string => $image['label'], $images);
-        $default = $values['af_atf_style_default_background'];
-        if ($mybb->request_method === 'post') {
-            if (!$errors && isset($options[$default])
-                && in_array($values['af_atf_style_backgrounds'], ['0','1'], true)
-                && in_array($values['af_atf_style_no_background'], ['0','1'], true)) {
-                self::saveSettings($values, 'backgrounds');
-                return;
-            }
-            echo '<p class="error">'.($errors ? 'Проверьте строки коллекции: '.implode(', ', $errors).'.' : 'Выберите доступный фон по умолчанию.').'</p>';
-        }
-        $form = new Form(self::url('backgrounds'), 'post');
-        echo $form->generate_hidden_field('my_post_key', $mybb->post_code);
-        $container = new FormContainer('Фон сайта');
-        foreach ($definitions as $key => [$label,$hint,$type]) {
-            $control = match ($type) {
-                'yesno' => $form->generate_yes_no_radio($key, $values[$key]),
-                'textarea' => $form->generate_text_area($key, $values[$key], ['id'=>$key, 'rows'=>6]),
-                default => $form->generate_select_box($key, array_map('htmlspecialchars_uni', $options), $default, ['id'=>$key]),
-            };
-            $container->output_row($label, $hint, $control, $key);
-        }
-        $container->end();
-        $form->output_submit_wrapper([$form->generate_submit_button('Сохранить фоны')]);
         $form->end();
     }
 

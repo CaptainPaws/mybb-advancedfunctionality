@@ -65,3 +65,17 @@
   background:none;
 }
 .atf-acp-preview-links a { color:var(--atf-index-link); }
+
+.atf-acp-bg-thumb { display:block; width:100%; aspect-ratio:16 / 9; object-fit:cover; border-radius:.3rem; }
+.atf-acp-bg-drop { margin-top:.75rem; padding:.8rem; border:1px dashed currentColor; border-radius:.4rem; }
+.atf-acp-bg-drop--active { outline:2px solid currentColor; outline-offset:2px; }
+.atf-acp-bg-drop input, .atf-acp-bg-drop small { display:block; margin:.4rem 0; }
+.atf-acp-bg-drop progress { inline-size:100%; }
+.atf-acp-bg-control { display:flex; gap:.65rem; align-items:center; margin-block:.45rem; }
+.atf-acp-bg-control > label, .atf-acp-bg-control > fieldset { flex:1; min-inline-size:0; }
+.atf-acp-bg-control > fieldset { margin:0; padding:0; border:0; }
+.atf-acp-bg-demo { position:relative; isolation:isolate; block-size:16rem; overflow:auto; margin-top:.55rem; }
+.atf-acp-bg-demo[data-atf-bg-empty] > .atf-background-layer { display:none; }
+.atf-acp-bg-demo > .atf-index__hero { background:none; }
+.atf-acp-bg-demo > .atf-background-layer { translate:0 var(--atf-bg-preview-scroll, 0); }
+.atf-acp-bg-preview-scroll { margin-block:2.4rem 1rem; }
