@@ -73,6 +73,9 @@ body.atf-active.atf-index-page .atf-page-shell.atf-index {
   opacity:var(--atf-index-banner-shade-opacity, 1);
   background:var(--atf-index-hero-shade, linear-gradient(90deg, #060c15 0%, #060c15d9 17%, transparent 55%, transparent 68%, #060c15ed 100%));
 }
+.atf-index__hero-surface--effects > .atf-background-layer { z-index:0; }
+.atf-index__hero-surface--effects::before,
+.atf-index__hero-surface--effects::after,
 .atf-index__hero-surface--empty::before,
 .atf-index__hero-surface--empty::after { content:none; }
 .atf-index__branding, .atf-index__welcome { min-width:0; overflow-wrap:anywhere; }

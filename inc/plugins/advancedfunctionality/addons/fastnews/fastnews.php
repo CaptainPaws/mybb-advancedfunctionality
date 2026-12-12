@@ -12,6 +12,8 @@ if (!defined('AF_ADDONS')) { die('AdvancedFunctionality core required'); }
  * Ключ кэша (datacache)
  * Храним массив: ['content' => '...', 'updated' => TIME_NOW]
  */
+require_once __DIR__.'/header-content.php';
+
 define('AF_FASTNEWS_CACHE_KEY', 'af_fastnews');
 
 /* ================= УСТАНОВКА / УДАЛЕНИЕ ================= */
@@ -45,13 +47,21 @@ function af_fastnews_install()
 
     // Контент — в datacache (НЕ settings.php)
     // Важно: по умолчанию используем MyCode, а не HTML, чтобы работало даже при выключенном allowhtml
-    af_fastnews_cache_write('[b]Новости:[/b] Добро пожаловать!');
+    if (af_fastnews_cache_read() === false) {
+        af_fastnews_cache_write('[b]Новости:[/b] Добро пожаловать!');
+    }
+    af_fastnews_header_migrate();
 
     if (function_exists('rebuild_settings')) {
         rebuild_settings();
     }
 }
 
+
+function af_fastnews_upgrade(): void
+{
+    af_fastnews_header_migrate();
+}
 
 function af_fastnews_uninstall()
 {

@@ -27,34 +27,32 @@ class AF_Admin_Fastnews
             require_once MYBB_ROOT.'inc/plugins/advancedfunctionality/addons/fastnews/fastnews.php';
         }
 
-        $title = $lang->af_fastnews_admin_title ?? 'Быстрые новости';
-
-        if (isset($page) && method_exists($page, 'add_breadcrumb_item')) {
-            $page->add_breadcrumb_item('Advanced functionality', 'index.php?module='.AF_PLUGIN_ID);
-            $page->add_breadcrumb_item($title);
+        require_once dirname(__DIR__, 2).'/admin/ui.php';
+        $title = $lang->af_fastnews_admin_title ?? 'Advanced FastNews';
+        $action = $mybb->get_input('action');
+        $base_url = 'index.php?module='.AF_PLUGIN_ID.'&af_view=fastnews';
+        $tabs = [
+            ''=>[$lang->af_fastnews_admin_quickedit ?? 'Контент', 'platform'],
+            'settings'=>[$lang->af_fastnews_admin_settings_tab ?? 'Настройки', 'process'],
+            'header'=>[$lang->af_fastnews_admin_header ?? 'Шапка форума', 'overview'],
+        ];
+        if (!isset($tabs[$action])) $action = '';
+        AF_Admin_UI::stylesheet();
+        echo '<div class="af-acp-root"><nav class="af-acp-tabs" aria-label="'.htmlspecialchars_uni($title).'">';
+        foreach ($tabs as $id => [$label, $icon]) {
+            echo AF_Admin_UI::tab($base_url.($id === '' ? '' : '&action='.$id), $label, $icon, $action === $id);
         }
-
-        $action = (string)$mybb->get_input('action');
-
-        // Навигация (две кнопки-табки)
-        $base_url     = 'index.php?module='.AF_PLUGIN_ID.'&af_view=fastnews';
-        $url_content  = $base_url;
-        $url_settings = $base_url.'&action=settings';
-
-        echo '<h2>'.htmlspecialchars_uni($title).'</h2>';
-        echo '<div style="margin:10px 0; display:flex; gap:8px;">';
-        echo '  <a class="button'.($action === 'settings' ? '' : ' active').'" href="'.htmlspecialchars_uni($url_content).'">'
-             .htmlspecialchars_uni($lang->af_fastnews_admin_quickedit ?? 'Контент').'</a>';
-        echo '  <a class="button'.($action === 'settings' ? ' active' : '').'" href="'.htmlspecialchars_uni($url_settings).'">'
-             .htmlspecialchars_uni($lang->af_fastnews_admin_settings_tab ?? 'Настройки').'</a>';
-        echo '</div>';
-
-        if ($action === 'settings') {
+        echo '</nav>';
+        if ($action === 'header') {
+            require_once __DIR__.'/header-admin.php';
+            AF_Admin_UI::heading('overview', $tabs['header'][0], $lang->af_fastnews_admin_header_help ?? 'Содержимое и изображение шапки форума.');
+            AF_Fastnews_Header_Admin::dispatch();
+        } elseif ($action === 'settings') {
             self::render_settings($base_url);
-            return;
+        } else {
+            self::render_content($base_url);
         }
-
-        self::render_content($base_url);
+        echo '</div>';
     }
 
     private static function render_content(string $base_url): void
@@ -91,8 +89,8 @@ class AF_Admin_Fastnews
 
         echo '<div class="group_title">'.htmlspecialchars_uni($txt_preview).'</div>';
         echo '<div class="border_wrapper">';
-        echo '  <div class="af_fastnews" style="padding:12px; background:#f9f9f9; border:1px solid #ddd;">';
-        echo        ($preview_html !== '' ? $preview_html : '<em style="color:#888">'
+        echo '  <div class="af_fastnews af-acp-panel">';
+        echo        ($preview_html !== '' ? $preview_html : '<em>'
                      .htmlspecialchars_uni($lang->af_fastnews_html_desc ?? 'Можно HTML/BBCode (если разрешено на форуме).')
                      .'</em>');
         echo '  </div>';

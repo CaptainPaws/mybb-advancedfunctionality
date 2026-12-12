@@ -217,7 +217,7 @@ class AF_ATF_Admin_Presets
         $avatar = $e(af_adaptivethemeframework_default_avatar_url());
         $menuCss = 'inc/plugins/advancedfunctionality/addons/advancedmenu/assets/advancedmenu.css';
         if (is_file(MYBB_ROOT.$menuCss)) echo '<link rel="stylesheet" href="'.$e(af_atf_style_url($menuCss)).'">';
-        $header = array_replace(af_atf_header_defaults(), [
+        $header = array_replace(af_forum_header_defaults(), [
             'title'=>'Шапка форума', 'show_subtitle'=>false, 'show_description'=>false, 'show_welcome'=>false,
         ]);
         echo '<section id="atf-preset-preview" class="af-acp-panel atf-acp-card atf-acp-preview" style="'.$e(af_atf_style_tokens($preset)).'"><h3>Предпросмотр</h3>'

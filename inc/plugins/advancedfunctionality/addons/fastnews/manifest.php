@@ -5,7 +5,7 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Блок коротких новостей/объявлений. Вставка в шаблоны: {$fastnews}.',
-    'version'     => '1.2.0',
+    'version'     => '1.3.0',
     'bootstrap'   => 'fastnews.php',
 
     'lang' => [
@@ -36,6 +36,8 @@ return [
                 'af_fastnews_admin_save'         => 'Сохранить',
                 'af_fastnews_admin_settings'     => 'Настройки',
                 'af_fastnews_admin_settings_tab' => 'Настройки',
+                'af_fastnews_admin_header'       => 'Шапка форума',
+                'af_fastnews_admin_header_help'  => 'Содержимое и изображение шапки форума.',
                 'af_fastnews_admin_saved'        => 'Сохранено.',
             ],
         ],
@@ -64,6 +66,8 @@ return [
                 'af_fastnews_admin_save'         => 'Save',
                 'af_fastnews_admin_settings'     => 'Settings',
                 'af_fastnews_admin_settings_tab' => 'Settings',
+                'af_fastnews_admin_header'       => 'Forum header',
+                'af_fastnews_admin_header_help'  => 'Content and banner image for the forum header.',
                 'af_fastnews_admin_saved'        => 'Saved.',
             ],
         ],

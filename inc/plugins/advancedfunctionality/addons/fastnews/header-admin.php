@@ -1,0 +1,231 @@
+<?php
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
+
+final class AF_Fastnews_Header_Admin
+{
+    private const URL = 'index.php?module=advancedfunctionality&af_view=fastnews&action=header';
+
+    public static function dispatch(): void
+    {
+        global $mybb, $db;
+        af_fastnews_header_migrate();
+
+        $atf = dirname(__DIR__).'/adaptivethemeframework/';
+        $hasEffects = is_file($atf.'adaptivethemeframework.php') && is_file($atf.'admin-background-effects.php') && is_file($atf.'admin.php');
+        if ($hasEffects) {
+            require_once $atf.'adaptivethemeframework.php';
+            require_once $atf.'admin.php';
+            require_once $atf.'admin-background-effects.php';
+            AF_Admin_Adaptivethemeframework::previewAssets();
+            foreach (['admin.css','background-layer.css','background-upload.js','background-admin.js'] as $asset) {
+                AF_Admin_Adaptivethemeframework::asset($asset);
+            }
+            echo af_adaptivethemeframework_frame_library();
+        }
+
+        $url = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/header-admin.js');
+        echo '<script src="'.htmlspecialchars_uni($url).'" defer></script><div class="atf-acp">';
+        $row = $db->fetch_array($db->simple_select('settings', 'sid,value', "name='af_fastnews_header_config'", ['limit'=>1]));
+        if (!$row) {
+            echo '<p class="error">Не удалось подготовить хранилище шапки.</p></div>';
+            return;
+        }
+
+        $raw = (string)$row['value'];
+        $draft = $preview = af_forum_header_validate((array)json_decode($raw, true))[0];
+        $errors = [];
+        $audience = 'member';
+        $action = $mybb->get_input('atf_header_action');
+        if ($mybb->request_method === 'post') {
+            $postLimit = ini_parse_quantity((string)ini_get('post_max_size'));
+            if (!$mybb->get_input('my_post_key') && $postLimit > 0 && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $postLimit) {
+                $errors[] = 'Сервер отклонил размер запроса. Выберите файл меньшего размера.';
+            } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
+                $errors[] = 'Сессия устарела. Обновите страницу перед сохранением.';
+            } elseif (in_array($action, ['save', 'preview'], true)) {
+                $input = $mybb->get_input('atf_header', MyBB::INPUT_ARRAY);
+                [$preview, $errors] = af_forum_header_validate($input);
+                $audience = $mybb->get_input('atf_header_audience') === 'guest' ? 'guest' : 'member';
+                if ($hasEffects) {
+                    $enabled = $mybb->get_input('atf_header_enable_effects') === '1';
+                    $effects = af_atf_background_effects($mybb->get_input('atf_header_effects', MyBB::INPUT_ARRAY), true);
+                    if ($effects === null && $enabled) $errors[] = 'Проверьте допустимые значения эффектов баннера.';
+                    $preview['banner_effects'] = $enabled && $effects !== null ? $effects : [];
+                } else {
+                    $preview['banner_effects'] = $draft['banner_effects'];
+                }
+                $draft = $errors ? array_replace($preview, $input) : $preview;
+                if ($action === 'save' && !$errors) {
+                    if (!hash_equals(hash('sha256', $raw), $mybb->get_input('af_fastnews_header_revision'))) {
+                        $errors[] = 'Шапка уже изменена в другой сессии. Обновите страницу перед сохранением.';
+                    } else {
+                        $error = self::save((int)$row['sid'], $raw, $preview, $hasEffects);
+                        if ($error !== '') $errors[] = $error;
+                    }
+                }
+            }
+        }
+        self::renderHeaderSettings($draft, $preview, $errors, $audience, $hasEffects, hash('sha256', $raw));
+        echo '</div>';
+    }
+
+    private static function save(int $sid, string $raw, array $header, bool $hasEffects): string
+    {
+        global $db;
+        $files = [];
+        $committed = false;
+        try {
+            $upload = $_FILES['atf_background_file'] ?? [];
+            if ($hasEffects && ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $files = af_atf_background_upload($upload);
+                $header['banner_url'] = $files['image'];
+            }
+            $json = json_encode($header, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            if ($json === false || strlen($json) > 63000) return 'Сократите содержимое шапки.';
+            if ($raw !== $json) {
+                $db->update_query('settings', ['value'=>$db->escape_string($json)],
+                    "sid={$sid} AND name='af_fastnews_header_config' AND value='".$db->escape_string($raw)."'");
+                if ($db->affected_rows() !== 1) return 'Шапка уже изменена в другой сессии. Обновите страницу перед сохранением.';
+            }
+            $committed = true;
+            af_rebuild_and_reload_settings();
+        } catch (RuntimeException $error) {
+            return $error->getMessage();
+        } finally {
+            if (!$committed && $files) af_atf_background_discard_upload($files);
+        }
+
+        log_admin_action('fastnews', 'forum header');
+        flash_message('Шапка форума сохранена.', 'success');
+        admin_redirect(self::URL);
+        return '';
+    }
+
+    private static function renderHeaderSettings(array $draft, array $preview, array $errors, string $audience, bool $hasEffects, string $revision): void
+    {
+        global $mybb;
+        $e = static fn(string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $value = static fn(array $values, string $key): string => is_scalar($values[$key] ?? null) ? (string)$values[$key] : '';
+        $select = static function (string $name, array $options, string $selected) use ($e): string {
+            $html = '<select name="'.$e($name).'">';
+            foreach ($options as $id => $label) {
+                $html .= '<option value="'.$e($id).'"'.($id === $selected ? ' selected' : '').'>'.$e($label).'</option>';
+            }
+            return $html.'</select>';
+        };
+        $check = static function (string $name, string $label, mixed $value) use ($e): string {
+            return '<input type="hidden" name="'.$e($name).'" value="0"><label><input type="checkbox" name="'
+                .$e($name).'" value="1"'.(in_array($value, [true, '1', 1], true) ? ' checked' : '').'> '.$e($label).'</label>';
+        };
+
+        $editor = '';
+        if ($hasEffects) {
+            $source = af_atf_header_absolute_url($preview['banner_url'] ?: 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/warp-city.svg');
+            $editor = ' data-atf-background-editor="'.$e(json_encode(af_atf_background_effects([]))).'"'
+                .' data-atf-effect-prefix="atf_header_effects" data-atf-image="'.$e($source).'"';
+        }
+        foreach ($errors as $error) echo '<p class="error">'.$e($error).'</p>';
+        echo '<form id="atf-header-settings" class="atf-acp-header" method="post" enctype="multipart/form-data" action="'.$e(self::URL).'#atf-header-settings"'.$editor.'>'
+            .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
+            .'<input type="hidden" name="af_fastnews_header_revision" value="'.$e($revision).'">'
+            .'<div class="atf-acp-settings-grid"><fieldset class="af-acp-panel atf-acp-card"><legend>Основная информация</legend>';
+        foreach (['title' => 'Название', 'subtitle' => 'Подзаголовок', 'description' => 'Описание'] as $key => $label) {
+            echo '<p class="atf-acp-field"><label>'.$label.' <input class="textbox" type="text" name="atf_header['.$key.']" value="'.$e($value($draft, $key)).'"></label> '
+                .$check('atf_header[show_'.$key.']', 'Показывать', $draft['show_'.$key]).'</p>';
+        }
+        echo '<p>'.$check('atf_header[show_logo]', 'Показывать логотип текущей темы MyBB', $draft['show_logo']).'</p></fieldset>'
+            .'<fieldset class="af-acp-panel atf-acp-card"><legend>Приветственный блок</legend><p>'.$check('atf_header[show_welcome]', 'Показывать блок', $draft['show_welcome']).'</p>'
+            .'<p class="atf-acp-field"><label>Заголовок <input class="textbox" type="text" name="atf_header[welcome_title]" value="'.$e($value($draft, 'welcome_title')).'"></label> '
+            .$check('atf_header[show_welcome_title]', 'Показывать заголовок', $draft['show_welcome_title']).'</p>'
+            .'<p class="atf-acp-field"><label>Текст<textarea class="textarea" name="atf_header[welcome_text]" rows="4" cols="60">'
+            .$e($value($draft, 'welcome_text')).'</textarea></label></p></fieldset></div>';
+
+        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Полезные ссылки</legend><p>'.$check('atf_header[show_links]', 'Показывать блок', $draft['show_links']).'</p>'
+            .'<p>Откройте «Добавить ссылку», чтобы создать новую запись. Меньшее число в поле «Порядок» выводится раньше.</p>';
+        $rows = is_array($draft['links'] ?? null) ? array_slice(array_values($draft['links']), 0, 25) : [];
+        $rows[] = ['active' => true, 'order' => (string)(count($rows) * 10)];
+        $last = array_key_last($rows);
+        foreach ($rows as $index => $row) {
+            if (!is_array($row)) continue;
+            $prefix = 'atf_header[links]['.$index.']';
+            $new = $index === $last;
+            $title = $value($row, 'label') ?: 'Ссылка №'.($index + 1);
+            echo '<details class="atf-acp-link"'.($new && $errors ? ' open' : '').'><summary>'
+                .($new ? 'Добавить ссылку' : $e($title).' · Редактировать').'</summary><div class="atf-acp-fields">';
+
+            foreach (['label' => 'Название', 'url' => 'URL', 'icon' => 'Font Awesome'] as $key => $label) {
+                echo '<label>'.$label.' <input class="textbox" type="text" name="'.$prefix.'['.$key.']" value="'.$e($value($row, $key)).'"'
+                    .($key === 'icon' ? ' placeholder="fa-solid fa-link"' : '').'></label> ';
+            }
+            echo '<label>Порядок <input class="textbox" type="number" min="0" max="9999" name="'.$prefix.'[order]" value="'.$e($value($row, 'order')).'"></label> '
+                .'<label>Аудитория '.$select($prefix.'[audience]', af_forum_header_audiences(), $value($row, 'audience')).'</label> '
+                .$check($prefix.'[active]', 'Активна', $row['active'] ?? false).' '
+                .$check($prefix.'[new_tab]', 'Новая вкладка', $row['new_tab'] ?? false);
+            if (!$new) {
+                echo '<div class="atf-acp-actions"><button class="button" type="button" data-atf-move="-1">Выше</button>'
+                    .'<button class="button" type="button" data-atf-move="1">Ниже</button>'
+                    .'<button class="af-acp-danger" type="button" data-atf-delete hidden>Удалить</button><span>'
+                    .$check($prefix.'[delete]', 'Удалить при сохранении', $row['delete'] ?? false).'</span></div>';
+            }
+            echo '</div></details>';
+        }
+        echo '</fieldset>';
+
+        $positions = array_map(static fn(array $position): string => $position[0], af_forum_header_positions());
+        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Фоновое изображение шапки</legend>'
+            .'<p>'.$check('atf_header[show_banner]', 'Показывать изображение', $draft['show_banner']).'</p>'
+            .'<p class="atf-acp-banner-url"><label>URL изображения <input class="textbox" type="text" name="atf_header[banner_url]" value="'.$e($value($draft, 'banner_url')).'"></label>'
+            .'<small>Пустое поле сохраняет штатный баннер. Допускается путь относительно форума или HTTP/HTTPS-адрес.</small></p>'
+            .'<div class="atf-acp-fields"><label>Положение '.$select('atf_header[banner_position]', $positions, $value($draft, 'banner_position')).'</label> '
+            .'<label>Масштаб '.$select('atf_header[banner_fit]', af_forum_header_fits(), $value($draft, 'banner_fit')).'</label> '
+            .'<label>Затемнение, % <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label></div>'
+            .'</fieldset>';
+        if ($hasEffects) {
+            $effects = af_atf_background_effects($preview['banner_effects']);
+            echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Загрузка и эффекты ATF</legend>'
+                .af_atf_background_upload_control('Выберите файл или перетащите его сюда')
+                .'<p>Выбранное изображение заменит URL баннера при сохранении. Для просмотра выбранного файла используйте область ниже.</p><p>'
+                .$check('atf_header_enable_effects', 'Применять эффекты ATF вместо стандартного позиционирования, масштаба и затемнения', !empty($preview['banner_effects']))
+                .'</p><div class="atf-acp-constructor-grid"><div>';
+            af_atf_background_admin_controls('atf_header_effects', $effects, false);
+            echo '<button type="button" data-atf-reset-all>Сбросить все эффекты</button></div>'
+                .'<section class="af-acp-panel atf-acp-preview"><h3>Предпросмотр изображения</h3>'
+                .'<div class="af-acp-preview-surface atf-index atf-acp-bg-demo" data-atf-bg-preview style="'
+                .$e(af_atf_background_tokens($effects, $source)).'">'.af_atf_background_layer()
+                .'<p data-atf-preview-placeholder hidden>Выберите изображение.</p>'
+                .'<div class="atf-index__hero">'.af_adaptivethemeframework_frame('ornate')
+                .'<div class="atf-index__branding"><h2>'.$e($preview['title']).'</h2></div></div></div></section></div></fieldset>';
+        }
+        echo '<p><label>Предпросмотр для '
+            .$select('atf_header_audience', ['member'=>'Авторизованных', 'guest'=>'Гостей'], $audience).'</label> '
+            .'<button class="button" type="submit" name="atf_header_action" value="preview">Обновить предпросмотр</button> '
+            .'<button class="af-acp-primary" type="submit" name="atf_header_action" value="save">Сохранить шапку</button></p></form>';
+
+        if (!$hasEffects) return;
+        echo '<section class="af-acp-panel atf-acp-card"><h3>Предпросмотр шапки</h3>';
+        $hidden = [];
+        foreach ([
+            ['show_title', 'title', 'название'], ['show_subtitle', 'subtitle', 'подзаголовок'],
+            ['show_description', 'description', 'описание'], ['show_logo', null, 'логотип'],
+            ['show_welcome', null, 'приветствие'], ['show_welcome_title', 'welcome_title', 'заголовок приветствия'],
+            ['show_links', null, 'полезные ссылки'], ['show_banner', null, 'баннер'],
+        ] as [$flag, $field, $label]) {
+            if (!$preview[$flag] || ($field !== null && $preview[$field] === '')) $hidden[] = $label;
+        }
+        $policy = af_atf_style_policy();
+        $tokens = af_atf_style_tokens($policy['presets'][$policy['defaults']['accent']]);
+        echo '<p><strong>Предпросмотр шапки</strong> · '.($audience === 'guest' ? 'гости' : 'авторизованные пользователи').'</p>';
+        if ($hidden) echo '<p>Скрыто: '.$e(implode(', ', $hidden)).'.</p>';
+        $previewMarkup = af_atf_render_header($preview, $audience, true);
+        if ($previewMarkup === '') {
+            echo '<p>Для этой аудитории шапка пуста.</p></section>';
+            return;
+        }
+        echo '<div class="af-acp-preview-surface atf-index" style="max-width:820px;margin:12px 0 0;--atf-color-page-subtle:#0b1422;'
+            .'--atf-color-text:#dfe2ea;--atf-color-text-muted:#aab2c0;--atf-index-link:#39d5df;'
+            .'--atf-color-border:#3a485b;--atf-index-heading:Georgia,serif;--atf-index-hero-height:108px;'
+            .'--atf-index-ornate-corner:32px;--atf-index-ornate-crest:72px;color:var(--atf-color-text);'.$e($tokens).'">'
+            .$previewMarkup.'</div></section>';
+    }
+
+}
