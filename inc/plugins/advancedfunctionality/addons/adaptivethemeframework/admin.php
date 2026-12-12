@@ -14,11 +14,11 @@ class AF_Admin_Adaptivethemeframework
     public static function dispatch(string $action = ''): void
     {
         global $mybb;
-        af_adaptivethemeframework_ensure_page_settings();
         $sections = [
             'general' => ['Общие', 'Геометрия страниц и доступность редактора стиля.', 'process'],
             'presets' => ['Цветовые пресеты', 'Палитры форума и предпросмотр компонентов.', 'platform'],
             'backgrounds' => ['Фоновые изображения', 'Текущая коллекция пользовательских фонов.', 'filesystem'],
+            'diagnostics' => ['Диагностика', 'Состояние реестров оформления и кеша настроек.', 'diagnostics'],
             'forums' => ['Оформление форумов', 'Изображения и эффекты карточек форумов.', 'overview'],
         ];
         $tab = $mybb->get_input('atf_tab');
@@ -27,6 +27,10 @@ class AF_Admin_Adaptivethemeframework
             return;
         }
         if (!isset($sections[$tab])) $tab = 'general';
+        if (in_array($tab, ['presets', 'backgrounds', 'diagnostics'], true)) {
+            require_once __DIR__.'/admin-library-storage.php';
+            self::asset('registry-admin.js');
+        }
         AF_Admin_UI::stylesheet();
         self::asset('admin.css');
         echo '<div class="af-acp-root atf-acp"><nav class="af-acp-tabs" aria-label="Настройки Adaptive Theme Framework">';
@@ -37,6 +41,10 @@ class AF_Admin_Adaptivethemeframework
         [$label, $hint, $icon] = $sections[$tab];
         AF_Admin_UI::heading($icon, $label, $hint);
         switch ($tab) {
+            case 'diagnostics':
+                require_once __DIR__.'/admin-library-diagnostics.php';
+                af_atf_admin_library_diagnostics();
+                break;
             case 'presets':
                 require_once __DIR__.'/admin-presets.php';
                 self::previewAssets();

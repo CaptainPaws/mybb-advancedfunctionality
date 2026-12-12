@@ -125,6 +125,7 @@ if (backgroundForm) {
       try {
         const response = await fetch(backgroundForm.action, {method:'POST', body:data});
         const result = new DOMParser().parseFromString(await response.text(), 'text/html');
+        if (typeof atfShowRegistryReport === 'function') atfShowRegistryReport(backgroundForm, result);
         const saved = result.querySelector('[data-atf-bg-saved]');
         if (response.ok && saved) {
           window.location.assign(saved.dataset.atfBgSaved);

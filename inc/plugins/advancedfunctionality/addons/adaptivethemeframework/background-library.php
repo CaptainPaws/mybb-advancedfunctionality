@@ -144,11 +144,13 @@ function af_atf_background_library(array $settings): array
 function af_atf_background_migrate(): void
 {
     global $db, $mybb;
-    $row = $db->fetch_array($db->simple_select('settings', 'value', "name='af_atf_background_library'", ['limit'=>1]));
-    if (!$row || $row['value'] !== '') return;
+    $query = $db->simple_select('settings', 'sid,value', "name='af_atf_background_library'");
+    if ($db->num_rows($query) !== 1) return;
+    $row = $db->fetch_array($query);
+    if ($row['value'] !== '') return;
     $json = af_atf_background_json(af_atf_background_library(['af_atf_background_library'=>''] + $mybb->settings));
     if (strlen($json) > 63000) return;
-    $db->update_query('settings', ['value'=>$db->escape_string($json)], "name='af_atf_background_library' AND value=''");
+    $db->update_query('settings', ['value'=>$db->escape_string($json)], "sid=".(int)$row['sid']." AND name='af_atf_background_library' AND value=''");
     if ($db->affected_rows() > 0) af_rebuild_and_reload_settings();
 }
 

@@ -11,35 +11,52 @@ class AF_ATF_Admin_Backgrounds
 
     public static function dispatch(): void
     {
-        global $mybb, $db;
-        $row = $db->fetch_array($db->simple_select('settings', 'sid,value', "name='af_atf_background_library'", ['limit'=>1]));
-        if (!$row) {
-            echo '<p class="error" data-atf-bg-save-error>Хранилище фоновых изображений недоступно.</p>';
+        global $mybb;
+        $new = $mybb->get_input('atf_new') === '1';
+        $trace = new AF_ATF_Admin_Save_Trace('Фоновые изображения', $new);
+        $trace->add('Обработчик', 'Достигнут');
+        try {
+            $rows = AF_ATF_Admin_Library_Storage::rows(AF_ATF_Admin_Library_Storage::BACKGROUNDS);
+            $readError = AF_ATF_Admin_Library_Storage::readError(AF_ATF_Admin_Library_Storage::BACKGROUNDS, $rows);
+        } catch (Throwable) {
+            $readError = 'Не удалось прочитать реестр из БД.';
+        }
+        if ($readError !== '') {
+            echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($readError).'</p>';
+            $trace->output('Чтение БД: '.$readError);
             return;
         }
+        $row = $rows[0];
         $raw = (string)$row['value'];
         $library = af_atf_background_library(['af_atf_background_library'=>$raw] + $mybb->settings);
         $revision = hash('sha256', $raw);
         $id = $mybb->get_input('atf_background');
-        $new = $mybb->get_input('atf_new') === '1';
         if ($new) $id = '';
         $entry = $new ? self::newEntry($library) : ($library['records'][$id] ?? null);
         if ($id === 'default') $entry = $library['stock'] + ['customized'=>(bool)$library['stock']] + self::newEntry($library);
         $error = '';
 
         if ($mybb->request_method === 'post') {
+            $trace->add('Параметры', ['действие сохранения'=>$mybb->get_input('atf_background_action') === 'save',
+                'форма'=>$mybb->get_input('atf_background_data', MyBB::INPUT_ARRAY) !== [],
+                'ревизия'=>$mybb->get_input('atf_revision') !== '', 'файл'=>isset($_FILES['atf_background_file']),
+                'целевой объект'=>$entry !== null]);
             $postLimit = ini_parse_quantity((string)ini_get('post_max_size'));
             if (!$mybb->get_input('my_post_key') && $postLimit > 0 && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $postLimit) {
                 $error = 'Сервер отклонил размер запроса. Выберите файл меньшего размера.';
             } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $error = 'Проверка сеанса не пройдена. Войдите в ACP и повторите действие.';
             } else {
-                $error = self::save($library, (int)$row['sid'], $raw, $revision, $id, $entry, $new);
+                $error = self::save($library, $row, $revision, $id, $entry, $new, $trace);
             }
         }
 
-        if ($mybb->request_method === 'post' && $mybb->get_input('atf_background_async') === '1' && $error === '') return;
-        if ($error !== '') echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($error).'</p>';
+        if ($mybb->request_method === 'post' && $error === ''
+            && ($mybb->get_input('atf_background_async') === '1' || $mybb->get_input('atf_trace') === '1')) return;
+        if ($error !== '') {
+            echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($error).'</p>';
+            $trace->output($error);
+        }
         if ($error !== '' && $entry !== null && $mybb->request_method === 'post'
             && $mybb->get_input('atf_background_action') === 'save') {
             $draft = $mybb->get_input('atf_background_data', MyBB::INPUT_ARRAY);
@@ -63,9 +80,9 @@ class AF_ATF_Admin_Backgrounds
         ];
     }
 
-    private static function save(array $library, int $sid, string $raw, string $revision, string $id, ?array &$entry, bool $new): string
+    private static function save(array $library, array $row, string $revision, string $id, ?array &$entry, bool $new, AF_ATF_Admin_Save_Trace $trace): string
     {
-        global $mybb, $db;
+        global $mybb;
         if (!hash_equals($revision, $mybb->get_input('atf_revision'))) {
             return 'Библиотека изменилась. Обновите страницу и повторите действие.';
         }
@@ -76,7 +93,7 @@ class AF_ATF_Admin_Backgrounds
         $edit = '';
         $notice = 'Библиотека фоновых изображений обновлена.';
         $files = [];
-        $committed = false;
+        $discard = true;
         try {
             switch ($action) {
                 case 'policy':
@@ -124,13 +141,14 @@ class AF_ATF_Admin_Backgrounds
                     }
                     if ($isDefault && !$enabled && !$stock) return 'Сначала назначьте другой фон по умолчанию.';
                     if ($new && count($library['records']) >= 36) return 'В библиотеке может быть до 36 фонов.';
+                    $trace->add('Валидация', 'OK');
                     $entry['effects'] = $effects;
                     if (!$stock) $entry = array_replace($entry, ['label'=>$label,'order'=>(int)$order,'enabled'=>$enabled]);
                     $upload = $_FILES['atf_background_file'] ?? [];
                     if ($new || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
                         $files = af_atf_background_upload($upload);
-                        register_shutdown_function(static function () use (&$committed, &$files): void {
-                            if (!$committed) af_atf_background_discard_upload($files);
+                        register_shutdown_function(static function () use (&$discard, &$files): void {
+                            if ($discard) af_atf_background_discard_upload($files);
                         });
                     }
                     if ($new) {
@@ -152,21 +170,23 @@ class AF_ATF_Admin_Backgrounds
                     return 'Действие недоступно.';
             }
 
-            $json = af_atf_background_json($library);
-            if (strlen($json) > 63000) return 'Коллекция превышает допустимый объём настроек.';
-            if ($json !== $raw) {
-                $where = "sid={$sid} AND name='af_atf_background_library' AND value='".$db->escape_string($raw)."'";
-                if (!$db->update_query('settings', ['value'=>$db->escape_string($json)], $where)) {
-                    return 'Не удалось записать библиотеку фоновых изображений.';
-                }
-                if ($db->affected_rows() !== 1) return 'Библиотека изменилась. Обновите страницу и повторите действие.';
+            $trace->add('Валидация', 'OK');
+            // Once a write is possible, retain the upload until the DB proves it is unused.
+            $discard = false;
+            $result = AF_ATF_Admin_Library_Storage::write(AF_ATF_Admin_Library_Storage::BACKGROUNDS, $row,
+                af_atf_background_json($library), $trace);
+            if ($result['error'] !== '') {
+                $discard = $result['observed'] === (string)$row['value'];
+                return $result['error'];
             }
-            $committed = true;
-            af_rebuild_and_reload_settings();
-            flash_message($notice, 'success');
+            if (!$result['cache']) $notice = 'Фон записан в БД, но обновление кеша настроек не подтверждено.';
+            flash_message($notice, $result['cache'] ? 'success' : 'error');
             $destination = self::url($edit === '' ? [] : ['atf_background'=>$edit]);
             if ($mybb->get_input('atf_background_async') === '1') {
+                $trace->output($notice);
                 echo '<span hidden data-atf-bg-saved="'.af_atf_header_escape($destination).'"></span>';
+            } elseif ($trace->output($notice)) {
+                echo AF_Admin_UI::link($destination, 'К сохранённым значениям');
             } else {
                 admin_redirect($destination);
             }
@@ -174,7 +194,7 @@ class AF_ATF_Admin_Backgrounds
         } catch (RuntimeException $exception) {
             return $exception->getMessage();
         } finally {
-            if (!$committed && $files) {
+            if ($discard && $files) {
                 af_atf_background_discard_upload($files);
                 $files = [];
             }
@@ -304,7 +324,7 @@ class AF_ATF_Admin_Backgrounds
             .'<p data-atf-bg-save-status role="status" hidden></p><div class="atf-acp-actions">'
             .'<button class="af-acp-primary" type="submit" data-atf-save-button>'.($new ? 'Сохранить фон' : 'Сохранить изменения').'</button>'
             .'<button type="button" data-atf-reset-all>Сбросить эффекты</button>'
-            .AF_Admin_UI::link(self::url(), 'Отмена');
+            .AF_Admin_UI::link(self::url(), 'Отмена').AF_ATF_Admin_Save_Trace::control();
         if ($stock && $entry['customized']) echo '<button form="atf-restore-stock" type="submit">Восстановить исходное оформление</button>';
         echo '</div></div></form>';
         if ($stock) echo '<form id="atf-restore-stock" method="post" action="'.$action.'">'.self::hidden($revision)
