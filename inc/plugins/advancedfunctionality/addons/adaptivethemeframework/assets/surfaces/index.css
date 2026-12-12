@@ -208,22 +208,46 @@ body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-cate
   overflow:visible;
 
 }
-:is(body.atf-active.atf-index-page, .atf-acp-preview) .atf-index .atf-forum-card::before {
-  content:"";
+:is(body.atf-active.atf-index-page, .atf-acp-preview) .atf-index .atf-forum-card::before,
+.atf-index .atf-forum-card__art {
   position:absolute;
   z-index:-1;
   inset:1px;
   pointer-events:none;
   clip-path:polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
     calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
-  background:
-    radial-gradient(ellipse at 72% 0, color-mix(in srgb, var(--atf-card-glow-color, var(--atf-theme-accent-glow, var(--atf-theme-accent-light, var(--atf-theme-accent)))) clamp(0%, var(--atf-card-glow-strength, calc(16% * var(--atf-theme-glow-strength, 1))), 100%), transparent), transparent 50%),
-    linear-gradient(142deg, transparent 38%, color-mix(in srgb, var(--atf-card-tint-color, var(--atf-theme-accent)) var(--atf-card-tint-strength, 15%), transparent) 68%, transparent 94%),
-    linear-gradient(0deg, color-mix(in srgb, #080f1b var(--atf-card-shade-strength, 89%), transparent),
-      color-mix(in srgb, #080f1b calc(var(--atf-card-shade-strength, 89%) * .93), transparent) 36%,
-      color-mix(in srgb, #080f1b calc(var(--atf-card-shade-strength, 89%) * .24), transparent)),
+  background:var(--atf-index-panel);
+}
+:is(body.atf-active.atf-index-page, .atf-acp-preview) .atf-index .atf-forum-card::before,
+.atf-index .atf-forum-card__art::after {
+  --atf-card-glow-layer:radial-gradient(ellipse at 72% 0, color-mix(in srgb, var(--atf-card-glow-color, var(--atf-theme-accent-glow, var(--atf-theme-accent-light, var(--atf-theme-accent)))) clamp(0%, var(--atf-card-glow-strength, calc(16% * var(--atf-theme-glow-strength, 1))), 100%), transparent), transparent 50%);
+  --atf-card-tint-layer:linear-gradient(142deg, transparent 38%, color-mix(in srgb, var(--atf-card-tint-color, var(--atf-theme-accent)) var(--atf-card-tint-strength, 15%), transparent) 68%, transparent 94%);
+  --atf-card-shade-layer:linear-gradient(0deg, color-mix(in srgb, #080f1b var(--atf-card-shade-strength, 89%), transparent),
+    color-mix(in srgb, #080f1b calc(var(--atf-card-shade-strength, 89%) * .93), transparent) 36%,
+    color-mix(in srgb, #080f1b calc(var(--atf-card-shade-strength, 89%) * .24), transparent));
+  content:"";
+}
+:is(body.atf-active.atf-index-page, .atf-acp-preview) .atf-index .atf-forum-card::before {
+  background:var(--atf-card-glow-layer), var(--atf-card-tint-layer), var(--atf-card-shade-layer),
     var(--atf-forum-image, none) var(--atf-forum-image-position, center) / cover no-repeat,
     var(--atf-index-panel);
+}
+.atf-index .atf-forum-card[data-atf-forum-image-off]::before { --atf-forum-image:none; }
+:is(body.atf-active.atf-index-page, .atf-acp-preview) .atf-index .atf-forum-card:has(> .atf-forum-card__art:not([hidden]))::before { content:none; }
+.atf-index .atf-forum-card__art { isolation:isolate; }
+.atf-index .atf-forum-card__art::before, .atf-index .atf-forum-card__art::after {
+  content:"";
+  position:absolute;
+  inset:0;
+}
+.atf-index .atf-forum-card__art::before {
+  background:var(--atf-forum-image, none) var(--atf-forum-image-position, center) / cover no-repeat;
+  transform-origin:var(--atf-forum-image-position, center);
+  transform:scale(var(--atf-forum-image-scale, 1));
+  filter:var(--atf-forum-image-filter, none);
+}
+.atf-index .atf-forum-card__art::after {
+  background:var(--atf-card-glow-layer), var(--atf-card-tint-layer), var(--atf-card-shade-layer);
 }
 body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-card { margin-block:0; }
 .atf-index .atf-forum-card__status {

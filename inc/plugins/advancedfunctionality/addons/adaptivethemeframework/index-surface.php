@@ -60,7 +60,7 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
         '<!--atf-index-post-icon-->' => af_adaptivethemeframework_frame_icon('file'),
         '<!--atf-index-lastpost-separator-->' => af_adaptivethemeframework_frame('separator'),
     ];
-    $page = strtr($page, $decorations);
+    $page = af_atf_forum_images_apply(strtr($page, $decorations));
 
     $rail = '<div class="af-am-rail">';
     $scroll = '<div class="af-am-rail-scroll">';
