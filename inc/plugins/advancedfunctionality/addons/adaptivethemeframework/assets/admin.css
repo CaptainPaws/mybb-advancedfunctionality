@@ -1,5 +1,3 @@
-/* Use the current ACP theme for form colors and native button chrome. */
-.atf-acp { max-inline-size: 94rem; }
 .atf-acp .textbox, .atf-acp .textarea, .atf-acp select {
   box-sizing:border-box;
   min-block-size:2.25rem;
@@ -86,3 +84,82 @@
 .atf-acp-forum-preview .atf-index[data-layout="grid"] .atf-forum-card { max-inline-size:17rem; }
 .atf-acp-forum-preview .atf-forum-card__status > i { line-height:1; font-size:1.2rem; }
 .atf-acp-forum-preview .atf-forum-card__stats { grid-area:stats; display:flex; flex-wrap:wrap; gap:.5rem; margin:0; }
+
+/* ATF layout and density within the shared AF administration shell. */
+.atf-acp.af-acp-root {
+  --age-gap: 10px;
+  padding: clamp(10px, 1.5vw, 18px);
+}
+.atf-acp .af-acp-tabs { margin-block-end: 10px; }
+.atf-acp .af-acp-pagehead { margin-block-end: 12px; }
+.atf-acp .af-acp-pagehead h2 { font-size: clamp(20px, 2vw, 25px); }
+.atf-acp .af-acp-panel { margin: 0 0 var(--age-gap); padding: 11px 12px; }
+.atf-acp .af-acp-panel legend { color: var(--age-text); }
+.atf-acp .af-acp-panel > h3:first-child { margin: 0 0 8px; }
+.atf-acp .atf-acp-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--age-gap);
+  align-items: start;
+}
+.atf-acp .atf-acp-native > .tableborder {
+  margin: 0;
+  border: 1px solid var(--age-border);
+  border-radius: var(--age-radius);
+}
+.atf-acp .atf-acp-native .tableheader {
+  padding: 8px 10px;
+  background: var(--age-secondary);
+  color: var(--age-text);
+  font-weight: 650;
+}
+.atf-acp .atf-acp-native td { padding: 5px 10px; }
+.atf-acp .atf-acp-native :is(.description, small) { color: var(--age-muted); }
+.atf-acp .atf-acp-save .submit_button {
+  background: var(--age-accent);
+  border-color: #bd438c;
+  color: #fff;
+}
+.atf-acp .atf-acp-save .form_button_wrapper {
+  margin: 8px 0 0;
+  padding: 0;
+  text-align: start;
+}
+.atf-acp .atf-acp-library-card { margin: 0; }
+.atf-acp .atf-acp-library-card > :is(h3, .atf-acp-status) { margin-block: 6px; }
+.atf-acp .atf-acp-preset-grid {
+  gap: var(--age-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+}
+.atf-acp .atf-acp-swatch {
+  block-size: 3.25rem;
+  border: 1px solid var(--age-border);
+  border-radius: 6px;
+}
+.atf-acp .atf-acp-bg-thumb { border: 1px solid var(--age-border); border-radius: 6px; }
+.atf-acp .atf-acp-status, .atf-acp .atf-acp-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.atf-acp .atf-acp-constructor-grid { gap: var(--age-gap); }
+.atf-acp .atf-acp-fields { gap: 6px 10px; }
+.atf-acp .atf-acp-link .atf-acp-actions { grid-column: 1 / -1; }
+.atf-acp .atf-acp-field > label:has(.textbox, .textarea) { flex: 1 1 12rem; }
+.atf-acp .atf-acp-field :is(.textbox, .textarea) { display: block; inline-size: 100%; min-inline-size: 0; }
+.atf-acp .atf-acp-header :is(.textbox, .textarea) { margin-block-start: 3px; }
+.atf-acp .atf-acp-header .atf-acp-banner-url { display: grid; justify-items: start; gap: 3px; }
+.atf-acp .atf-acp-banner-url label { inline-size: 100%; }
+.atf-acp .atf-acp-banner-url .textbox { display: block; }
+.atf-acp .atf-acp-header .atf-acp-field { gap: 6px 10px; align-items: end; }
+.atf-acp .atf-acp-bg-drop {
+  margin-block-start: 8px;
+  padding: 9px;
+  border-color: var(--age-border);
+  background: var(--age-secondary);
+}
+.atf-acp .atf-acp-bg-drop--active { outline-color: var(--age-highlight); }
+.atf-acp .atf-acp-bg-control > .atf-acp-range { margin: 0; }
+.atf-acp .atf-acp-range output { color: var(--age-muted); font-variant-numeric: tabular-nums; }

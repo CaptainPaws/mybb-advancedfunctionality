@@ -114,16 +114,18 @@ class AF_ATF_Admin_Presets
         global $mybb;
         $e = 'af_atf_header_escape';
         $url = [AF_Admin_Adaptivethemeframework::class, 'url'];
-        echo '<p><a class="button" href="'.$e($url('presets', ['atf_new'=>'1'])).'">Создать пресет</a></p><div class="atf-acp-preset-grid">';
+        echo '<div class="af-acp-actions">'.AF_Admin_UI::link($url('presets', ['atf_new'=>'1']), 'Создать пресет', true)
+            .'</div><div class="atf-acp-preset-grid">';
         foreach ($library['records'] as $id => $record) {
             $preset = af_atf_preset_theme($record, false);
             $default = $id === $library['default'];
             $edit = $url('presets', ['atf_preset'=>$id]);
-            echo '<article class="tborder atf-acp-card"><div class="atf-acp-swatch" style="background:'.$e($preset['gradient']).'"></div>'
+            echo '<article class="af-acp-panel atf-acp-card atf-acp-library-card"><div class="atf-acp-swatch" style="background:'.$e($preset['gradient']).'"></div>'
                 .'<h3>'.$e($preset['label']).'</h3><div class="atf-acp-palette" aria-hidden="true">';
             foreach (['main','light','dark'] as $part) echo '<span style="background:'.$e($preset[$part]).'"></span>';
-            echo '</div><p>'.($preset['enabled'] ? 'Доступен' : 'Отключён')
-                .($default ? ' · По умолчанию' : '').' · Порядок '.$record['order'].'</p>'
+            echo '</div><div class="atf-acp-status">'
+                .($preset['enabled'] ? AF_Admin_UI::badge('Доступен', 'success') : AF_Admin_UI::badge('Отключён'))
+                .($default ? AF_Admin_UI::badge('По умолчанию', 'pending') : '').'</div><p>Порядок '.$record['order'].'</p>'
                 .'<a class="button" href="'.$e($edit).'">Редактировать и упорядочить</a>'
                 .'<details><summary>Действия</summary><form class="atf-acp-actions" method="post" action="'.$e($edit).'">'
                 .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
@@ -139,7 +141,7 @@ class AF_ATF_Admin_Presets
             }
             if (!$default && !$record['builtin']) {
                 echo '<label><input type="checkbox" name="atf_confirm_delete" value="1"> Подтверждаю удаление</label>'
-                    .'<button class="button" name="atf_preset_action" value="delete">Удалить</button>';
+                    .'<button class="af-acp-danger" name="atf_preset_action" value="delete">Удалить</button>';
             }
             echo '</form></details></article>';
         }
@@ -173,7 +175,7 @@ class AF_ATF_Admin_Presets
             .' data-atf-constructor="'.$e(json_encode($meta, JSON_UNESCAPED_UNICODE)).'">'
             .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
             .'<input type="hidden" name="atf_revision" value="'.$revision.'"><input type="hidden" name="atf_preset_action" value="save">'
-            .'<div class="atf-acp-constructor-grid"><div><fieldset class="tborder atf-acp-card"><legend>'.($new ? 'Новый пресет' : 'Редактирование пресета').'</legend>'
+            .'<div class="atf-acp-constructor-grid"><div><fieldset class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый пресет' : 'Редактирование пресета').'</legend>'
             .'<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_preset_data[name]" value="'.$e($name).'" required></label>'
             .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_preset_data[order]" value="'.$record['order'].'"></label>'
             .'<label><input type="checkbox" name="atf_preset_data[enabled]" value="1"'.($record['enabled'] ? ' checked' : '').'> Доступен пользователям</label>'
@@ -183,7 +185,7 @@ class AF_ATF_Admin_Presets
         self::levelField('glow', af_atf_preset_levels()['glow'], $record);
         echo '</fieldset><div data-atf-advanced>';
         foreach (af_atf_preset_zones() as $group => $zones) {
-            echo '<fieldset class="tborder atf-acp-card"><legend>'.$group.'</legend><div class="atf-acp-fields">';
+            echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.$group.'</legend><div class="atf-acp-fields">';
             foreach ($zones as $key => [$label, , $fallback]) {
                 $seed = $fallback ?? match ($key) {
                     'light' => $record['seed_light'], 'dark' => $record['seed_dark'], default => $record['main'],
@@ -192,9 +194,9 @@ class AF_ATF_Admin_Presets
             }
             echo '</div></fieldset>';
         }
-        echo '<fieldset class="tborder atf-acp-card"><legend>Интенсивность карточек</legend>';
+        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Интенсивность карточек</legend>';
         foreach (array_slice(af_atf_preset_levels(), 1) as $key => $definition) self::levelField($key, $definition, $record);
-        echo '</fieldset></div><button class="button" type="submit">Сохранить пресет</button></div>';
+        echo '</fieldset></div><button class="af-acp-primary" type="submit">Сохранить пресет</button></div>';
         self::preview($preset);
         echo '</div></form>';
     }
@@ -218,9 +220,9 @@ class AF_ATF_Admin_Presets
         $header = array_replace(af_atf_header_defaults(), [
             'title'=>'Шапка форума', 'show_subtitle'=>false, 'show_description'=>false, 'show_welcome'=>false,
         ]);
-        echo '<section id="atf-preset-preview" class="tborder atf-acp-card atf-acp-preview" style="'.$e(af_atf_style_tokens($preset)).'"><h3>Предпросмотр</h3>'
+        echo '<section id="atf-preset-preview" class="af-acp-panel atf-acp-card atf-acp-preview" style="'.$e(af_atf_style_tokens($preset)).'"><h3>Предпросмотр</h3>'
             .af_adaptivethemeframework_frame_library()
-            .'<div class="atf-index">'.af_atf_render_header($header, 'member', true)
+            .'<div class="af-acp-preview-surface atf-index">'.af_atf_render_header($header, 'member', true)
             .'<article class="atf-forum-card">'.$frame('card')
             .'<div class="atf-forum-card__status">'.$frame('icon').$icon('chat').'</div>'
             .'<div class="atf-forum-card__identity"><h4 class="atf-forum-card__title">Карточка форума</h4></div>'

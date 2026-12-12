@@ -29,7 +29,8 @@ final class AF_AGE_View
         global $mybb;
 
         $asset = rtrim((string)$mybb->settings['bburl'], '/').'/inc/plugins/advancedfunctionality/addons/advancedgameengine/assets/';
-        echo '<link rel="stylesheet" href="'.self::escape($asset.'age-admin.css?v=4').'">'
+        AF_Admin_UI::stylesheet();
+        echo '<link rel="stylesheet" href="'.self::escape($asset.'age-admin.css?v=5').'">'
             .'<script defer src="'.self::escape($asset.'age-admin.js?v=4').'"></script>'
             .'<div class="af-age-root" data-copied="'.self::label($labels, 'ui_copied')
             .'" data-copy-manually="'.self::label($labels, 'ui_copy_manually').'">';
@@ -47,13 +48,12 @@ final class AF_AGE_View
             if (in_array($tab, ['diagnostics', 'security'], true) && !AF_AGE_Acl::allows('engine.diagnostics')) {
                 continue;
             }
-            echo '<a'.($active === $tab ? ' aria-current="page"' : '').' href="'
-                .self::escape($base.($tab === 'overview' ? '' : '&do='.$tab)).'">'
-                .AF_AGE_AdminUI::icon($tab).self::label($labels, match ($tab) {
-                    'overview' => 'installer_tab_management',
-                    'installation' => 'installer_tab_installation',
-                    default => $tab,
-                }).'</a>';
+            $label = match ($tab) {
+                'overview' => 'installer_tab_management',
+                'installation' => 'installer_tab_installation',
+                default => $tab,
+            };
+            echo AF_Admin_UI::tab($base.($tab === 'overview' ? '' : '&do='.$tab), $labels[$label] ?? $label, $tab, $active === $tab);
         }
         echo '<span class="af-age-brand"><strong>AdvancedGameEngine</strong><code>'.self::escape($version).'</code>'
             .AF_AGE_AdminUI::badge($labels, 'ENABLED').'</span></nav>';
@@ -61,8 +61,8 @@ final class AF_AGE_View
 
     public static function heading(string $tab, string $subtitle, array $labels, ?string $title = null): void
     {
-        echo '<header class="af-age-pagehead"><span class="af-age-iconbox">'.AF_AGE_AdminUI::icon($tab).'</span><div><h2>'
-            .self::label($labels, $title ?? $tab).'</h2><p>'.self::label($labels, $subtitle).'</p></div></header>';
+        $title ??= $tab;
+        AF_Admin_UI::heading($tab, $labels[$title] ?? $title, $labels[$subtitle] ?? $subtitle);
     }
 
     public static function overview(string $version, array $state, array $checks, array $labels): void

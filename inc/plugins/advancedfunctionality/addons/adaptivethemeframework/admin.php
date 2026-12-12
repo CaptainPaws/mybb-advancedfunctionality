@@ -1,6 +1,8 @@
 <?php
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
 
+require_once dirname(__DIR__, 2).'/admin/ui.php';
+
 /** Validated ACP editor, using the existing AF admin controller dispatcher. */
 class AF_Admin_Adaptivethemeframework
 {
@@ -11,23 +13,25 @@ class AF_Admin_Adaptivethemeframework
 
     public static function dispatch(string $action = ''): void
     {
-        global $mybb, $page;
+        global $mybb;
         af_adaptivethemeframework_ensure_page_settings();
         $sections = [
-            'general' => ['Общие', 'Геометрия страниц и доступность редактора стиля.'],
-            'presets' => ['Цветовые пресеты', 'Палитры форума и предпросмотр компонентов.'],
-            'backgrounds' => ['Фоновые изображения', 'Текущая коллекция пользовательских фонов.'],
-            'header' => ['Шапка форума', 'Тексты, ссылки, баннер и предпросмотр главной.'],
+            'general' => ['Общие', 'Геометрия страниц и доступность редактора стиля.', 'process'],
+            'presets' => ['Цветовые пресеты', 'Палитры форума и предпросмотр компонентов.', 'platform'],
+            'backgrounds' => ['Фоновые изображения', 'Текущая коллекция пользовательских фонов.', 'filesystem'],
+            'header' => ['Шапка форума', 'Тексты, ссылки, баннер и предпросмотр главной.', 'overview'],
         ];
         $tab = $mybb->get_input('atf_tab');
         if (!isset($sections[$tab])) $tab = 'general';
-        $tabs = [];
-        foreach ($sections as $id => [$label, $hint]) {
-            $tabs[$id] = ['title'=>$label, 'description'=>$hint, 'link'=>self::url($id)];
-        }
-        $page->output_nav_tabs($tabs, $tab);
+        AF_Admin_UI::stylesheet();
         self::asset('admin.css');
-        echo '<div class="atf-acp">';
+        echo '<div class="af-acp-root atf-acp"><nav class="af-acp-tabs" aria-label="Настройки Adaptive Theme Framework">';
+        foreach ($sections as $id => [$label, , $icon]) {
+            echo AF_Admin_UI::tab(self::url($id), $label, $icon, $id === $tab);
+        }
+        echo '</nav>';
+        [$label, $hint, $icon] = $sections[$tab];
+        AF_Admin_UI::heading($icon, $label, $hint);
         switch ($tab) {
             case 'presets':
                 require_once __DIR__.'/admin-presets.php';
@@ -55,7 +59,9 @@ class AF_Admin_Adaptivethemeframework
     public static function asset(string $file): void
     {
         $base = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/';
-        $url = af_atf_header_escape(af_atf_style_url($base.$file).'?v='.AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
+        $url = af_atf_header_escape($file === 'admin.css'
+            ? af_asset_build_url('/'.$base.$file)
+            : af_atf_style_url($base.$file).'?v='.AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
         echo str_ends_with($file, '.js') ? '<script src="'.$url.'" defer></script>' : '<link rel="stylesheet" href="'.$url.'">';
     }
 
@@ -105,18 +111,22 @@ class AF_Admin_Adaptivethemeframework
         }
         $form = new Form(self::url('general'), 'post');
         echo $form->generate_hidden_field('my_post_key', $mybb->post_code);
+        echo '<div class="atf-acp-settings-grid"><div class="atf-acp-native">';
         $container = new FormContainer('Размеры страниц');
         foreach ($definitions as $key => [$label, $default, $min, $max]) {
             $container->output_row($label, $min.'–'.$max.' px',
                 $form->generate_numeric_field($key, $values[$key] ?? $default, ['id'=>$key, 'min'=>$min, 'max'=>$max]), $key);
         }
         $container->end();
+        echo '</div><div class="atf-acp-native">';
         $container = new FormContainer('Возможности оформления');
         foreach ($toggles as $key => [$label,$hint,$default]) {
             $container->output_row($label, $hint, $form->generate_yes_no_radio($key, $values[$key] ?? $default));
         }
         $container->end();
+        echo '</div></div><div class="atf-acp-save">';
         $form->output_submit_wrapper([$form->generate_submit_button('Сохранить общие настройки')]);
+        echo '</div>';
         $form->end();
     }
 
@@ -160,23 +170,22 @@ class AF_Admin_Adaptivethemeframework
                 .$e($name).'" value="1"'.(in_array($value, [true, '1', 1], true) ? ' checked' : '').'> '.$e($label).'</label>';
         };
 
-        echo '<h3 id="atf-header-settings">Шапка форума</h3>';
         foreach ($errors as $error) echo '<p class="error">'.$e($error).'</p>';
-        echo '<form class="atf-acp-header" method="post" action="'.$e(self::url('header')).'#atf-header-settings">'
+        echo '<form id="atf-header-settings" class="atf-acp-header" method="post" action="'.$e(self::url('header')).'#atf-header-settings">'
             .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
-            .'<fieldset class="tborder atf-acp-card"><legend>Основная информация</legend>';
+            .'<div class="atf-acp-settings-grid"><fieldset class="af-acp-panel atf-acp-card"><legend>Основная информация</legend>';
         foreach (['title' => 'Название', 'subtitle' => 'Подзаголовок', 'description' => 'Описание'] as $key => $label) {
-            echo '<p><label>'.$label.' <input class="textbox" type="text" name="atf_header['.$key.']" value="'.$e($value($draft, $key)).'"></label> '
+            echo '<p class="atf-acp-field"><label>'.$label.' <input class="textbox" type="text" name="atf_header['.$key.']" value="'.$e($value($draft, $key)).'"></label> '
                 .$check('atf_header[show_'.$key.']', 'Показывать', $draft['show_'.$key]).'</p>';
         }
         echo '<p>'.$check('atf_header[show_logo]', 'Показывать логотип текущей темы MyBB', $draft['show_logo']).'</p></fieldset>'
-            .'<fieldset class="tborder atf-acp-card"><legend>Приветственный блок</legend><p>'.$check('atf_header[show_welcome]', 'Показывать блок', $draft['show_welcome']).'</p>'
-            .'<p><label>Заголовок <input class="textbox" type="text" name="atf_header[welcome_title]" value="'.$e($value($draft, 'welcome_title')).'"></label> '
+            .'<fieldset class="af-acp-panel atf-acp-card"><legend>Приветственный блок</legend><p>'.$check('atf_header[show_welcome]', 'Показывать блок', $draft['show_welcome']).'</p>'
+            .'<p class="atf-acp-field"><label>Заголовок <input class="textbox" type="text" name="atf_header[welcome_title]" value="'.$e($value($draft, 'welcome_title')).'"></label> '
             .$check('atf_header[show_welcome_title]', 'Показывать заголовок', $draft['show_welcome_title']).'</p>'
-            .'<p><label>Текст<br><textarea class="textarea" name="atf_header[welcome_text]" rows="4" cols="60">'
-            .$e($value($draft, 'welcome_text')).'</textarea></label></p></fieldset>';
+            .'<p class="atf-acp-field"><label>Текст<textarea class="textarea" name="atf_header[welcome_text]" rows="4" cols="60">'
+            .$e($value($draft, 'welcome_text')).'</textarea></label></p></fieldset></div>';
 
-        echo '<fieldset class="tborder atf-acp-card"><legend>Полезные ссылки</legend><p>'.$check('atf_header[show_links]', 'Показывать блок', $draft['show_links']).'</p>'
+        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Полезные ссылки</legend><p>'.$check('atf_header[show_links]', 'Показывать блок', $draft['show_links']).'</p>'
             .'<p>Откройте «Добавить ссылку», чтобы создать новую запись. Меньшее число в поле «Порядок» выводится раньше.</p>';
         $rows = is_array($draft['links'] ?? null) ? array_slice(array_values($draft['links']), 0, 25) : [];
         $rows[] = ['active' => true, 'order' => (string)(count($rows) * 10)];
@@ -186,7 +195,7 @@ class AF_Admin_Adaptivethemeframework
             $prefix = 'atf_header[links]['.$index.']';
             $new = $index === $last;
             $title = $value($row, 'label') ?: 'Ссылка №'.($index + 1);
-            echo '<details class="trow1 atf-acp-link"'.($new && $errors ? ' open' : '').'><summary>'
+            echo '<details class="atf-acp-link"'.($new && $errors ? ' open' : '').'><summary>'
                 .($new ? 'Добавить ссылку' : $e($title).' · Редактировать').'</summary><div class="atf-acp-fields">';
 
             foreach (['label' => 'Название', 'url' => 'URL', 'icon' => 'Font Awesome'] as $key => $label) {
@@ -200,7 +209,7 @@ class AF_Admin_Adaptivethemeframework
             if (!$new) {
                 echo '<div class="atf-acp-actions"><button class="button" type="button" data-atf-move="-1">Выше</button>'
                     .'<button class="button" type="button" data-atf-move="1">Ниже</button>'
-                    .'<button class="button" type="button" data-atf-delete hidden>Удалить</button><span>'
+                    .'<button class="af-acp-danger" type="button" data-atf-delete hidden>Удалить</button><span>'
                     .$check($prefix.'[delete]', 'Удалить при сохранении', $row['delete'] ?? false).'</span></div>';
             }
             echo '</div></details>';
@@ -208,19 +217,19 @@ class AF_Admin_Adaptivethemeframework
         echo '</fieldset>';
 
         $positions = array_map(static fn(array $position): string => $position[0], af_atf_header_positions());
-        echo '<fieldset class="tborder atf-acp-card"><legend>Фоновое изображение шапки</legend>'
+        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Фоновое изображение шапки</legend>'
             .'<p>'.$check('atf_header[show_banner]', 'Показывать изображение', $draft['show_banner']).'</p>'
-            .'<p><label>URL изображения <input class="textbox" type="text" name="atf_header[banner_url]" value="'.$e($value($draft, 'banner_url')).'"></label>'
-            .'<br><small>Пустое поле сохраняет штатный баннер. Допускается путь относительно форума или HTTP/HTTPS-адрес.</small></p>'
-            .'<p><label>Положение '.$select('atf_header[banner_position]', $positions, $value($draft, 'banner_position')).'</label> '
+            .'<p class="atf-acp-banner-url"><label>URL изображения <input class="textbox" type="text" name="atf_header[banner_url]" value="'.$e($value($draft, 'banner_url')).'"></label>'
+            .'<small>Пустое поле сохраняет штатный баннер. Допускается путь относительно форума или HTTP/HTTPS-адрес.</small></p>'
+            .'<div class="atf-acp-fields"><label>Положение '.$select('atf_header[banner_position]', $positions, $value($draft, 'banner_position')).'</label> '
             .'<label>Масштаб '.$select('atf_header[banner_fit]', af_atf_header_fits(), $value($draft, 'banner_fit')).'</label> '
-            .'<label>Затемнение, % <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label></p>'
+            .'<label>Затемнение, % <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label></div>'
             .'</fieldset><p><label>Предпросмотр для '
             .$select('atf_header_audience', ['member'=>'Авторизованных', 'guest'=>'Гостей'], $audience).'</label> '
             .'<button class="button" type="submit" name="atf_header_action" value="preview">Обновить предпросмотр</button> '
-            .'<button class="button" type="submit" name="atf_header_action" value="save">Сохранить шапку</button></p></form>';
+            .'<button class="af-acp-primary" type="submit" name="atf_header_action" value="save">Сохранить шапку</button></p></form>';
 
-        echo '<section class="tborder atf-acp-card"><h3>Предпросмотр</h3>';
+        echo '<section class="af-acp-panel atf-acp-card"><h3>Предпросмотр</h3>';
         $hidden = [];
         foreach ([
             ['show_title', 'title', 'название'], ['show_subtitle', 'subtitle', 'подзаголовок'],
@@ -239,7 +248,7 @@ class AF_Admin_Adaptivethemeframework
             echo '<p>Для этой аудитории шапка пуста.</p></section>';
             return;
         }
-        echo '<div class="atf-index" style="max-width:820px;margin:24px 0;--atf-color-page-subtle:#0b1422;'
+        echo '<div class="af-acp-preview-surface atf-index" style="max-width:820px;margin:12px 0 0;--atf-color-page-subtle:#0b1422;'
             .'--atf-color-text:#dfe2ea;--atf-color-text-muted:#aab2c0;--atf-index-link:#39d5df;'
             .'--atf-color-border:#3a485b;--atf-index-heading:Georgia,serif;--atf-index-hero-height:108px;'
             .'--atf-index-ornate-corner:32px;--atf-index-ornate-crest:72px;color:var(--atf-color-text);'.$e($tokens).'">'
