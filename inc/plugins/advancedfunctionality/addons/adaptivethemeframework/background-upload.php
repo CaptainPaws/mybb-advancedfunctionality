@@ -168,3 +168,18 @@ function af_atf_background_upload_control(string $label, bool $required = false)
         .'<button class="button" type="button" data-atf-cancel-file hidden>Отменить выбор файла</button>'
         .'<p role="status" aria-live="polite" data-atf-file-status></p><progress aria-label="Загрузка изображения" hidden></progress></div>';
 }
+
+
+/** Shared range control for the global and forum image editors. */
+function af_atf_image_admin_range(string $name, string $label, int $min, int $max, int $value,
+    string $output, array $attributes, string $actions): string
+{
+    $e = 'af_atf_header_escape';
+    $data = '';
+    foreach ($attributes as $key => $text) {
+        if (preg_match('/^data-[a-z-]+$/D', $key)) $data .= ' '.$key.'="'.$e($text).'"';
+    }
+    return '<div class="atf-acp-bg-control"><label class="atf-acp-range">'.$e($label).' <output>'.$e($output).'</output>'
+        .'<input type="range" min="'.$min.'" max="'.$max.'" name="'.$e($name).'" value="'.$value.'"'.$data.'></label>'
+        .$actions.'</div>';
+}

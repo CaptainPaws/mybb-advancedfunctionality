@@ -12,8 +12,6 @@
   let upload = '';
   let tokens = [];
 
-  if (form.elements.atf_background_file) form.enctype = 'multipart/form-data';
-
   function render() {
     const choice = upload || resource.selectedOptions[0].dataset.image || editor.dataset.atfCurrentImage;
     const enabled = Boolean(choice) && form.elements.atf_forum_image_enabled.checked
@@ -26,14 +24,14 @@
     art.style.setProperty('--atf-forum-image-position', field('x').value + '% ' + field('y').value + '%');
     art.style.setProperty('--atf-forum-image-scale', Number(field('scale').value) / 100);
     art.style.setProperty('--atf-forum-image-filter', 'brightness(' + field('brightness').value
-      + '%) saturate(' + field('saturation').value + '%)');
+      + '%) contrast(' + field('contrast').value + '%) saturate(' + field('saturation').value + '%)');
     editor.querySelectorAll('[data-atf-forum-effect]').forEach(input => {
       const key = input.dataset.atfForumEffect;
-      const inherit = form.elements['atf_forum_inherit_' + key]?.checked;
-      input.previousElementSibling.value = inherit ? 'По пресету' : input.value + '%';
-      if (key !== 'shade' && key !== 'tint') return;
+      const inherit = form.elements['atf_forum_inherit_' + key];
+      input.previousElementSibling.value = inherit?.checked ? 'По пресету' : input.value + '%';
+      if (!inherit) return;
       const property = '--atf-card-' + key + '-strength';
-      if (inherit) art.style.removeProperty(property);
+      if (inherit.checked) art.style.removeProperty(property);
       else art.style.setProperty(property, input.value + '%');
     });
     preview.dataset.layout = layout.value;
@@ -66,7 +64,8 @@
   renderRemove();
   editor.addEventListener('input', event => {
     const key = event.target.dataset.atfForumEffect;
-    if (key === 'shade' || key === 'tint') form.elements['atf_forum_inherit_' + key].checked = false;
+    const inherit = key && form.elements['atf_forum_inherit_' + key];
+    if (inherit) inherit.checked = false;
     render();
   });
   editor.addEventListener('change', render);

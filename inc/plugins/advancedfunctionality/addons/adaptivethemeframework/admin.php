@@ -19,6 +19,7 @@ class AF_Admin_Adaptivethemeframework
             'general' => ['Общие', 'Геометрия страниц и доступность редактора стиля.', 'process'],
             'presets' => ['Цветовые пресеты', 'Палитры форума и предпросмотр компонентов.', 'platform'],
             'backgrounds' => ['Фоновые изображения', 'Текущая коллекция пользовательских фонов.', 'filesystem'],
+            'forums' => ['Оформление форумов', 'Изображения и эффекты карточек форумов.', 'overview'],
             'header' => ['Шапка форума', 'Тексты, ссылки, баннер и предпросмотр главной.', 'overview'],
         ];
         $tab = $mybb->get_input('atf_tab');
@@ -37,6 +38,11 @@ class AF_Admin_Adaptivethemeframework
                 require_once __DIR__.'/admin-presets.php';
                 self::previewAssets();
                 AF_ATF_Admin_Presets::dispatch();
+                break;
+            case 'forums':
+                require_once __DIR__.'/admin-forum-images.php';
+                self::previewAssets();
+                af_atf_forum_image_admin_dispatch();
                 break;
             case 'header':
                 self::previewAssets();

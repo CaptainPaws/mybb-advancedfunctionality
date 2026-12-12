@@ -1,157 +1,194 @@
 <?php
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
 
-require_once __DIR__.'/adaptivethemeframework.php';
 require_once __DIR__.'/background-upload.php';
 
-/** Resource selection uses known records, never a submitted file path. */
-function af_atf_forum_image_resources(): array
+function af_atf_forum_image_admin_url(int $fid = 0): string
 {
-    global $mybb, $cache;
+    return AF_Admin_Adaptivethemeframework::url('forums', $fid ? ['fid'=>$fid] : []);
+}
+
+function af_atf_forum_image_admin_dispatch(): void
+{
+    global $db, $mybb;
+    if (!check_admin_permissions(['module'=>'forum', 'action'=>'management'], false)) {
+        echo '<p class="error">Для оформления форумов требуется право управления форумами.</p>';
+        return;
+    }
+    if (!$db->field_exists('af_atf_card_image', 'forums')) {
+        echo '<p class="error">Обновите Adaptive Theme Framework через управление аддонами, чтобы подготовить поле оформления форумов.</p>';
+        return;
+    }
+
+    $forums = [];
+    $branches = [];
+    $query = $db->simple_select('forums', '*', '', ['order_by'=>'pid, disporder, fid']);
+    while ($forum = $db->fetch_array($query)) {
+        $fid = (int)$forum['fid'];
+        $forums[$fid] = $forum;
+        $branches[(int)$forum['pid']][] = $fid;
+    }
+
+    $fid = $mybb->get_input('fid', MyBB::INPUT_INT);
+    $forum = $forums[$fid] ?? [];
+    if (($forum['type'] ?? '') !== 'f') {
+        if ($fid || $mybb->request_method === 'post') echo '<p class="error">Выбранный форум недоступен.</p>';
+        if (!$forums) echo '<p>Список форумов пуст.</p>';
+        else af_atf_forum_image_admin_tree(0, $forums, $branches);
+        return;
+    }
+
+    $state = [
+        'forum'=>$forum, 'raw'=>(string)$forum['af_atf_card_image'], 'selection'=>'', 'remove'=>false,
+        'record'=>af_atf_forum_image_decode((string)$forum['af_atf_card_image']),
+        'resources'=>af_atf_forum_image_resources($forums, $fid),
+    ];
+    if ($mybb->request_method === 'post') {
+        $limit = ini_parse_quantity((string)ini_get('post_max_size'));
+        if (!$mybb->get_input('my_post_key') && $limit > 0 && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $limit) {
+            $error = 'Сервер отклонил размер запроса. Выберите файл меньшего размера.';
+        } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
+            $error = 'Сессия устарела. Обновите страницу и повторите сохранение.';
+        } else {
+            $error = af_atf_forum_image_admin_save($fid, $state);
+        }
+        if ($error !== '') echo '<p class="error">'.af_atf_header_escape($error).'</p>';
+    }
+    af_atf_forum_image_admin_editor($fid, $state);
+}
+
+/** Resource selection uses known records, never a submitted file path. */
+function af_atf_forum_image_resources(array $forums, int $current): array
+{
+    global $mybb;
     $resources = [];
     foreach (af_atf_background_library($mybb->settings)['records'] as $id => $record) {
         if (af_atf_background_file($record['image'])) $resources['global-'.$id] = $record;
     }
-    $forums = $cache->read('forums');
-    foreach ((array)$forums as $id => $forum) {
-        $record = af_atf_forum_image_decode((string)($forum['af_atf_card_image'] ?? ''));
+    foreach ($forums as $fid => $forum) {
+        if ($fid === $current || $forum['type'] !== 'f') continue;
+        $record = af_atf_forum_image_decode((string)$forum['af_atf_card_image']);
         if (!af_atf_background_file($record['image'])) continue;
         $record['label'] = (string)$forum['name'];
-        $resources['forum-'.(int)$id] = $record;
+        $resources['forum-'.$fid] = $record;
     }
     return $resources;
 }
 
-function af_atf_forum_image_admin_prepare(): void
+function af_atf_forum_image_admin_icon(array $forum): string
 {
-    global $plugins, $db, $forum_data, $mybb, $errors;
-    if (($forum_data['type'] ?? '') !== 'f') return;
+    $raw = trim((string)($forum['af_fa_icon'] ?? ''));
+    if (!preg_match('/^(?:(?:fa-solid|fa-regular|fa-brands|fa-light|fa-thin|fa-duotone|fas|far|fab) )?fa-[a-z0-9-]{1,48}$/D', $raw)) return '';
+    $icon = str_contains($raw, ' ') ? $raw : 'fa-solid '.$raw;
+    return '<i class="'.af_atf_header_escape($icon).'" aria-hidden="true"></i>';
+}
 
-    $plugins->add_hook('admin_form_output_submit_wrapper', 'af_atf_forum_image_admin_section', 90);
-    $available = $db->field_exists('af_atf_card_image', 'forums');
-    $raw = (string)($forum_data['af_atf_card_image'] ?? '');
-    $record = af_atf_forum_image_decode($raw);
-    $state = [
-        'forum'=>$forum_data, 'raw'=>$raw, 'record'=>$record, 'available'=>$available,
-        'selection'=>'', 'remove'=>false, 'resources'=>$available ? af_atf_forum_image_resources() : [],
-    ];
-    $GLOBALS['af_atf_forum_image_editor'] = $state;
-    if (!$available || $mybb->request_method !== 'post' || $mybb->get_input('atf_forum_image_form') !== '1') return;
-    if (!verify_post_check($mybb->get_input('my_post_key'), true)) {
-        $errors[] = 'Сессия устарела. Обновите страницу и повторите сохранение.';
-        return;
+function af_atf_forum_image_admin_tree(int $parent, array $forums, array $branches, string $category = ''): void
+{
+    $e = 'af_atf_header_escape';
+    echo '<ul class="atf-acp-forum-tree">';
+    foreach ($branches[$parent] ?? [] as $fid) {
+        $forum = $forums[$fid];
+        $name = $e((string)$forum['name']);
+        $isCategory = $forum['type'] === 'c';
+        $nested = !empty($branches[$fid]);
+        echo '<li>';
+        if ($nested) {
+            echo '<details'.($parent === 0 ? ' open' : '').'><summary>'
+                .($isCategory ? '<strong>'.$name.'</strong> <small>Категория</small>' : $name.' <small>Подфорумы</small>').'</summary>';
+        }
+        if ($isCategory && !$nested) {
+            echo '<div class="af-acp-panel"><strong>'.$name.'</strong> <small>Категория</small></div>';
+        } elseif (!$isCategory) {
+            $record = af_atf_forum_image_decode((string)$forum['af_atf_card_image']);
+            $hasImage = af_atf_background_file($record['image']) !== null;
+            $thumb = af_atf_background_file($record['thumbnail']) ? $record['thumbnail'] : $record['image'];
+            echo '<div class="af-acp-panel atf-acp-forum-row">';
+            if ($hasImage) echo '<img src="'.$e(af_atf_style_url($thumb)).'" alt="" loading="lazy">';
+            else echo '<span class="af-acp-iconbox" aria-hidden="true">'.AF_Admin_UI::icon('filesystem').'</span>';
+            echo '<div><strong>'.af_atf_forum_image_admin_icon($forum).' '.$name.'</strong>'
+                .($category === '' ? '' : '<small>'.$category.'</small>').'</div>'
+                .(!$hasImage ? AF_Admin_UI::badge($record['image'] === '' ? 'Без изображения' : 'Файл недоступен')
+                    : ($record['enabled'] ? AF_Admin_UI::badge('Включено', 'success') : AF_Admin_UI::badge('Отключено')))
+                .AF_Admin_UI::link(af_atf_forum_image_admin_url($fid), 'Настроить оформление').'</div>';
+        }
+        if ($nested) {
+            af_atf_forum_image_admin_tree($fid, $forums, $branches, $isCategory ? $name : $category);
+            echo '</details>';
+        }
+        echo '</li>';
     }
+    echo '</ul>';
+}
+
+function af_atf_forum_image_admin_save(int $fid, array &$state): string
+{
+    global $db, $cache, $mybb;
+    $raw = $state['raw'];
     if (!hash_equals(hash('sha256', $raw), $mybb->get_input('atf_forum_image_revision'))) {
-        $errors[] = 'Изображение форума было изменено. Обновите страницу перед сохранением.';
-        return;
+        return 'Изображение форума было изменено. Обновите страницу перед сохранением.';
     }
-
     $input = $mybb->get_input('atf_forum_image_effects', MyBB::INPUT_ARRAY);
-    foreach (['shade','tint'] as $key) {
+    foreach (af_atf_forum_image_inheritable() as $key) {
         if ($mybb->get_input('atf_forum_inherit_'.$key) === '1') $input[$key] = '';
     }
     $effects = af_atf_forum_image_effects($input, true);
-    if ($effects === null) {
-        $errors[] = 'Проверьте допустимые диапазоны параметров изображения.';
-        return;
-    }
+    if ($effects === null) return 'Проверьте допустимые диапазоны параметров изображения.';
+
     $selection = $mybb->get_input('atf_forum_image_resource');
     $remove = $mybb->get_input('atf_forum_image_remove') === '1';
-    $record['effects'] = $effects;
-    $record['enabled'] = $mybb->get_input('atf_forum_image_enabled') === '1';
-    $GLOBALS['af_atf_forum_image_editor'] = array_replace($state, ['record'=>$record,'remove'=>$remove,'selection'=>$selection]);
+    $current = $state['record'];
+    $record = array_replace($current, ['effects'=>$effects, 'enabled'=>$mybb->get_input('atf_forum_image_enabled') === '1']);
+    $state = array_replace($state, ['record'=>$record, 'remove'=>$remove, 'selection'=>$selection]);
     $upload = $_FILES['atf_background_file'] ?? [];
     $files = [];
-    if ($remove) {
-        $record = array_replace($record, ['image'=>'','thumbnail'=>'','original'=>'','cleared'=>true]);
-    } elseif (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-        try {
+    $committed = false;
+    try {
+        if ($remove) {
+            $record = array_replace($record, ['image'=>'','thumbnail'=>'','original'=>'','cleared'=>true]);
+        } elseif (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
             $files = af_atf_background_upload($upload, true);
-        } catch (RuntimeException $error) {
-            $errors[] = $error->getMessage();
-            return;
+            $record = array_replace($record, $files, ['cleared'=>false]);
+        } elseif ($selection !== '') {
+            $resource = $state['resources'][$selection] ?? null;
+            if (!$resource) return 'Выбранное изображение больше недоступно.';
+            $record = array_replace($record, array_intersect_key($resource, array_flip(['image','thumbnail','original'])), ['cleared'=>false]);
         }
-        $record = array_replace($record, $files, ['cleared'=>false]);
-    } elseif ($selection !== '') {
-        $resource = $state['resources'][$selection] ?? null;
-        if (!$resource) {
-            $errors[] = 'Выбранное изображение больше недоступно.';
-            return;
+        if ($record !== $current) {
+            $json = json_encode($record, JSON_UNESCAPED_SLASHES);
+            if ($json === false || strlen($json) > 2048) return 'Назначение изображения превышает допустимый размер.';
+            $db->update_query('forums', ['af_atf_card_image'=>$db->escape_string($json)],
+                "fid={$fid} AND type='f' AND af_atf_card_image='".$db->escape_string($raw)."'");
+            if ($db->affected_rows() !== 1) return 'Назначение изменилось в другой сессии. Обновите страницу.';
+            $committed = true;
+            $cache->update_forums();
+            log_admin_action($fid, (string)$state['forum']['name']);
         }
-        $record = array_replace($record, array_intersect_key($resource, array_flip(['image','thumbnail','original'])), ['cleared'=>false]);
+    } catch (RuntimeException $error) {
+        return $error->getMessage();
+    } finally {
+        if (!$committed && $files) af_atf_background_discard_upload($files);
     }
-
-    if ($record === $state['record']) return;
-    if (strlen(json_encode($record, JSON_UNESCAPED_SLASHES)) > 2048) {
-        af_atf_background_discard_upload($files);
-        $errors[] = 'Путь к выбранному ресурсу слишком длинный.';
-        return;
-    }
-    $GLOBALS['af_atf_forum_image_pending'] = [
-        'fid'=>(int)$forum_data['fid'], 'raw'=>$raw, 'record'=>$record, 'committed'=>false,
-    ];
-    if ($files) register_shutdown_function(static function () use ($files): void {
-        if (empty($GLOBALS['af_atf_forum_image_pending']['committed'])) af_atf_background_discard_upload($files);
-    });
-    $plugins->add_hook('admin_forum_management_edit_commit', 'af_atf_forum_image_admin_commit', 100);
+    flash_message('Оформление форума сохранено.', 'success');
+    admin_redirect(af_atf_forum_image_admin_url($fid));
+    return '';
 }
 
-function af_atf_forum_image_admin_commit(): void
+function af_atf_forum_image_admin_editor(int $fid, array $state): void
 {
-    global $db, $cache, $mybb;
-    $pending = &$GLOBALS['af_atf_forum_image_pending'];
-    $fid = $pending['fid'];
-    $raw = $pending['raw'];
-    $json = json_encode($pending['record'], JSON_UNESCAPED_SLASHES);
-    $db->update_query('forums', ['af_atf_card_image'=>$db->escape_string($json)],
-        "fid={$fid} AND af_atf_card_image='".$db->escape_string($raw)."'");
-    if (!$db->affected_rows()) {
-        log_admin_action($fid, $mybb->get_input('title'));
-        flash_message('Параметры форума сохранены, но назначение фона изменилось в другой сессии. Повторите сохранение фона.', 'error');
-        admin_redirect('index.php?module=forum-management&action=edit&fid='.$fid);
-        return;
-    }
-    $pending['committed'] = true;
-    $cache->update_forums();
-}
-
-function af_atf_forum_image_admin_asset(string $file): string
-{
-    return af_atf_header_escape(af_atf_style_url(
-        'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/'.$file
-    ).'?v='.AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
-}
-
-function af_atf_forum_image_admin_section(array $buttons): array
-{
-    global $plugins;
-    $plugins->remove_hook('admin_form_output_submit_wrapper', 'af_atf_forum_image_admin_section', '', 90);
-    $state = $GLOBALS['af_atf_forum_image_editor'];
-    if (!$state['available']) {
-        echo '<p class="error">Обновите Adaptive Theme Framework, чтобы добавить настройки фона форума.</p>';
-        return $buttons;
-    }
-
+    global $mybb;
     $e = 'af_atf_header_escape';
-    foreach (['admin.css','ornaments.css','surfaces/index.css'] as $file) {
-        echo '<link rel="stylesheet" href="'.af_atf_forum_image_admin_asset($file).'">';
-    }
-    $fa = 'inc/plugins/advancedfunctionality/addons/advancedfontawesome/assets/font-awesome-6/css/all.min.css';
-    if (!function_exists('af_afo_admin_forum_assets') && is_file(MYBB_ROOT.$fa)) {
-        echo '<link rel="stylesheet" href="'.$e(af_atf_style_url($fa)).'">';
-    }
-    foreach (['background-upload.js','forum-image-admin.js'] as $file) {
-        echo '<script defer src="'.af_atf_forum_image_admin_asset($file).'"></script>';
-    }
-
+    AF_Admin_Adaptivethemeframework::asset('background-upload.js');
+    AF_Admin_Adaptivethemeframework::asset('forum-image-admin.js');
     $record = $state['record'];
     $image = af_atf_background_file($record['image']) ? af_atf_style_url($record['image']) : '';
     $thumbnail = af_atf_background_file($record['thumbnail']) ? af_atf_style_url($record['thumbnail']) : $image;
-    echo '<fieldset class="tborder atf-acp-card atf-acp atf-acp-forum-image" data-atf-forum-editor data-atf-current-image="'.$e($image).'">'
-        .'<legend>Фоновое изображение форума</legend>'
-        .'<input type="hidden" name="atf_forum_image_form" value="1">'
+    echo '<p><a href="'.$e(af_atf_forum_image_admin_url()).'">К дереву форумов</a></p>'
+        .'<form action="'.$e(af_atf_forum_image_admin_url($fid)).'" method="post" enctype="multipart/form-data"'
+        .' class="atf-acp-forum-image" data-atf-forum-editor data-atf-current-image="'.$e($image).'">'
+        .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
         .'<input type="hidden" name="atf_forum_image_revision" value="'.hash('sha256', $state['raw']).'">'
-        .'<div class="atf-acp-constructor-grid"><div>';
+        .'<div class="atf-acp-constructor-grid"><fieldset class="af-acp-panel"><legend>'.$e((string)$state['forum']['name']).'</legend>';
     if ($thumbnail !== '') echo '<figure><img class="atf-acp-forum-thumb" src="'.$e($thumbnail).'" alt=""><figcaption>Текущее изображение</figcaption></figure>';
     elseif ($record['image'] !== '') echo '<p>Назначенный файл недоступен. Выберите замену.</p>';
     echo '<p><label><input type="checkbox" name="atf_forum_image_enabled" value="1"'
@@ -168,21 +205,17 @@ function af_atf_forum_image_admin_section(array $buttons): array
         .'<p>Цвет акцента берётся из пользовательского пресета. Затемнение и силу фильтра можно переопределить.</p>';
     foreach (af_atf_forum_image_ranges() as $key => [$label,$min,$max,$default]) {
         $value = $record['effects'][$key];
-        echo '<div class="atf-acp-bg-control"><label class="atf-acp-range">'.$label.' <output>'.($value === '' ? 'По пресету' : $value.'%').'</output>'
-            .'<input type="range" min="'.$min.'" max="'.$max.'" value="'.($value === '' ? $default : $value).'"'
-            .' name="atf_forum_image_effects['.$key.']" data-atf-forum-effect="'.$key.'"></label>';
-        if (in_array($key, ['shade','tint'], true)) {
-            echo '<label><input type="checkbox" name="atf_forum_inherit_'.$key.'" value="1"'.($value === '' ? ' checked' : '').'> По пресету</label>';
-        }
-        echo '</div>';
+        $name = 'atf_forum_image_effects['.$key.']';
+        $inherit = in_array($key, af_atf_forum_image_inheritable(), true);
+        $extra = $inherit ? '<label><input type="checkbox" name="atf_forum_inherit_'.$key.'" value="1"'
+            .($value === '' ? ' checked' : '').'> По пресету</label>' : '';
+        echo af_atf_image_admin_range($name, $label, $min, $max, $value === '' ? $default : $value,
+            $value === '' ? 'По пресету' : $value.'%', ['data-atf-forum-effect'=>$key], $extra);
     }
-    echo '</div>'.af_atf_forum_image_admin_preview($state, $image).'</div></fieldset>';
+    echo '<div class="atf-acp-actions"><button class="af-acp-primary" type="submit">Сохранить оформление</button></div>'
+        .'</fieldset>'.af_atf_forum_image_admin_preview($state, $image).'</div>';
 
-    foreach ($buttons as &$button) {
-        $button = str_replace('<input type="submit"', '<input type="submit" formenctype="multipart/form-data"', $button);
-    }
-    unset($button);
-    return $buttons;
+    echo '</form>';
 }
 
 /** Fill the same owned seed used by public forumbits with ACP-safe sample values. */
@@ -190,9 +223,7 @@ function af_atf_forum_image_admin_preview(array $state, string $image): string
 {
     $e = 'af_atf_header_escape';
     $forum = $state['forum'];
-    $rawIcon = trim((string)($forum['af_fa_icon'] ?? ''));
-    $hasIcon = preg_match('/^(?:(?:fa-solid|fa-regular|fa-brands|fas|far|fab) )?fa-[a-z0-9-]{1,48}$/D', $rawIcon);
-    $icon = $hasIcon && !str_contains($rawIcon, ' ') ? 'fa-solid '.$rawIcon : $rawIcon;
+    $icon = af_atf_forum_image_admin_icon($forum);
     $frame = 'af_adaptivethemeframework_frame';
     $symbol = 'af_adaptivethemeframework_frame_icon';
     $last = file_get_contents(__DIR__.'/templates/forumbit_depth2_forum_lastpost.html');
@@ -216,7 +247,7 @@ function af_atf_forum_image_admin_preview(array $state, string $image): string
         '{$unapproved[\'unapproved_threads\']}'=>'', '{$unapproved[\'unapproved_posts\']}'=>'',
         '{$lang->forumbit_threads}'=>'Темы', '{$lang->forumbit_posts}'=>'Сообщения', '{$lastpost}'=>$last,
         '<!--atf-index-card-frame-->'=>$art.$frame('card'),
-        '<!--atf-index-forum-icon-->'=>$frame('icon').($hasIcon ? '<i class="'.$e($icon).'"></i>' : $symbol('star')),
+        '<!--atf-index-forum-icon-->'=>$frame('icon').($icon ?: $symbol('star')),
         '<!--atf-index-thread-icon-->'=>$symbol('chat'), '<!--atf-index-post-icon-->'=>$symbol('file'),
         '<!--atf-index-lastpost-separator-->'=>$frame('separator'),
     ]);
@@ -228,8 +259,8 @@ function af_atf_forum_image_admin_preview(array $state, string $image): string
         $controls .= '<option data-tokens="'.$e(json_encode($preset['tokens'])).'"'.($id === $active ? ' selected' : '').'>'
             .$e($preset['label']).'</option>';
     }
-    return '<section id="atf-forum-preview" class="tborder atf-acp-card atf-acp-preview atf-acp-forum-preview">'
+    return '<section id="atf-forum-preview" class="af-acp-panel atf-acp-card atf-acp-preview atf-acp-forum-preview">'
         .'<h3>Предпросмотр карточки</h3><div class="atf-acp-fields">'.$controls.'</select></label></div>'
-        .'<div class="atf-index" data-layout="grid" style="'.$e(af_atf_style_tokens($policy['presets'][$active])).'">'
+        .'<div class="af-acp-preview-surface atf-index" data-layout="grid" style="'.$e(af_atf_style_tokens($policy['presets'][$active])).'">'
         .af_adaptivethemeframework_frame_library().$card.'</div></section>';
 }

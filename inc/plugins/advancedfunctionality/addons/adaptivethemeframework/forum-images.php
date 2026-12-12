@@ -9,18 +9,25 @@ function af_atf_forum_image_ranges(): array
         'y'=>['Вертикальное положение',0,100,50],
         'scale'=>['Масштаб',100,175,100],
         'brightness'=>['Яркость',40,150,100],
+        'contrast'=>['Контрастность',50,150,100],
         'saturation'=>['Насыщенность',0,160,100],
         'shade'=>['Затемнение',0,100,89],
         'tint'=>['Акцентный фильтр',0,100,15],
+        'glow'=>['Локальное свечение',0,100,16],
     ];
+}
+
+function af_atf_forum_image_inheritable(): array
+{
+    return ['shade','tint','glow'];
 }
 
 function af_atf_forum_image_effects(array $input, bool $strict = false): ?array
 {
     $effects = [];
     foreach (af_atf_forum_image_ranges() as $key => [, $min, $max, $default]) {
-        $raw = $input[$key] ?? ($min === 0 && in_array($key, ['shade','tint'], true) ? '' : $default);
-        if ($raw === '' && in_array($key, ['shade','tint'], true)) {
+        $raw = $input[$key] ?? (in_array($key, af_atf_forum_image_inheritable(), true) ? '' : $default);
+        if ($raw === '' && in_array($key, af_atf_forum_image_inheritable(), true)) {
             $effects[$key] = '';
             continue;
         }
@@ -61,9 +68,10 @@ function af_atf_forum_image_tokens(array $effects, string $image): string
     $css = $image === '' ? '' : '--atf-forum-image:'.af_atf_background_css_url($image).';';
     $css .= '--atf-forum-image-position:'.$effects['x'].'% '.$effects['y'].'%;'
         .'--atf-forum-image-scale:'.($effects['scale'] / 100).';'
-        .'--atf-forum-image-filter:brightness('.$effects['brightness'].'%) saturate('.$effects['saturation'].'%);';
+        .'--atf-forum-image-filter:brightness('.$effects['brightness'].'%) contrast('.$effects['contrast'].'%) saturate('.$effects['saturation'].'%);';
     if ($effects['shade'] !== '') $css .= '--atf-card-shade-strength:'.$effects['shade'].'%;';
     if ($effects['tint'] !== '') $css .= '--atf-card-tint-strength:'.$effects['tint'].'%;';
+    if ($effects['glow'] !== '') $css .= '--atf-card-glow-strength:'.$effects['glow'].'%;';
     return $css;
 }
 

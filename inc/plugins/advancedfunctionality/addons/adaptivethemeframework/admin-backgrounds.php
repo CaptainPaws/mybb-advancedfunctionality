@@ -254,9 +254,8 @@ class AF_ATF_Admin_Backgrounds
             foreach ($keys as $key) {
                 [$caption,$min,$max,, $suffix] = $ranges[$key];
                 $value = $entry['effects'][$key];
-                echo '<div class="atf-acp-bg-control"><label class="atf-acp-range">'.$caption.' <output>'.$value.$suffix.'</output>'
-                    .'<input type="range" min="'.$min.'" max="'.$max.'" name="atf_background_data[effects]['.$key.']" value="'.$value.'"'
-                    .' data-atf-effect="'.$key.'" data-atf-unit="'.$suffix.'"></label>'.self::reset($key).'</div>';
+                echo af_atf_image_admin_range('atf_background_data[effects]['.$key.']', $caption, $min, $max, $value,
+                    $value.$suffix, ['data-atf-effect'=>$key, 'data-atf-unit'=>$suffix], self::reset($key));
             }
             if ($label === 'Изображение') {
                 foreach (af_atf_background_options() as $key => [$caption,$options]) {
