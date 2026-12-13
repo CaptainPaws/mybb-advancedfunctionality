@@ -211,7 +211,7 @@ class AF_ATF_Admin_Presets
             echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.$group.'</legend><div class="atf-acp-fields">';
             foreach ($zones as $key => [$label, , $fallback]) {
                 $seed = $fallback ?? match ($key) {
-                    'light' => $record['seed_light'], 'dark' => $record['seed_dark'], default => $record['main'],
+                    'light', 'link' => $record['seed_light'], 'dark' => $record['seed_dark'], default => $record['main'],
                 };
                 self::colorField('atf_preset_data[colors]['.$key.']', $label, is_string($draft['colors'][$key] ?? null) ? $draft['colors'][$key] : ($record['colors'][$key] ?? ''), $seed);
             }

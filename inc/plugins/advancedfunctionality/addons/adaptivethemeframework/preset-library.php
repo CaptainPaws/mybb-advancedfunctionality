@@ -31,7 +31,7 @@ function af_atf_preset_zones(): array
             'halo_color' => ['Локальная подсветка', '--atf-card-glow-color', null],
         ],
         'Интерфейс' => [
-            'link' => ['Акцентные ссылки', '--atf-interface-link', '#39D5DF'],
+            'link' => ['Акцентные ссылки', '--atf-interface-link', null],
             'nav' => ['Активная навигация', '--atf-interface-nav', null],
             'icon' => ['Декоративные иконки', '--atf-interface-icon', '#DFE2EA'],
         ],
@@ -142,6 +142,7 @@ function af_atf_preset_recipes(array $record): array
         'light' => ['seed' => $record['seed_light'], 'derived' => 'color-mix(in srgb,var(--atf-theme-accent),white 55%)'],
         'dark' => ['seed' => $record['seed_dark'], 'derived' => 'color-mix(in srgb,var(--atf-theme-accent),#100a1c 67%)'],
         'glow_color' => ['seed' => null, 'derived' => 'color-mix(in srgb,var(--atf-theme-accent) 78%,transparent)'],
+        'link' => ['seed' => null, 'derived' => 'var(--atf-theme-accent-light)', 'token' => '--atf-interface-link'],
     ];
 }
 
@@ -152,7 +153,7 @@ function af_atf_preset_theme(array $record, bool $english): array
     $tokens = ['--atf-theme-accent' => $main];
     $preview = [];
     foreach (af_atf_preset_recipes($record) as $key => $recipe) {
-        $token = '--atf-theme-accent-'.($key === 'glow_color' ? 'glow' : $key);
+        $token = $recipe['token'] ?? '--atf-theme-accent-'.($key === 'glow_color' ? 'glow' : $key);
         $value = ($advanced ? ($record['colors'][$key] ?? null) : null)
             ?? ($main === $record['seed_main'] && $recipe['seed'] !== null ? $recipe['seed'] : $recipe['derived']);
         $tokens[$token] = $value;
