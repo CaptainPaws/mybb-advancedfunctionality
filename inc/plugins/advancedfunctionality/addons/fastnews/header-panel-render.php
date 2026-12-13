@@ -266,7 +266,14 @@ function af_fastnews_header_modules(array $header, ?array $panel): ?array
     $news = $hasNews ? af_fastnews_panel_news($entries, $data, true) : '';
     $out = [];
     foreach ($blocks as $id => $block) {
-        $html = af_fastnews_panel_block($block, $header, $data, $news);
+        try {
+            $html = af_fastnews_panel_block($block, $header, $data, $news);
+        } catch (Throwable) {
+            if (defined('IN_ADMINCP') && IN_ADMINCP) {
+                throw new UnexpectedValueException('Не удалось показать блок '.$id.' в предпросмотре.');
+            }
+            continue;
+        }
         if ($html === '' && $block['type'] !== 'banner') continue;
         $out[$id] = [
             'type'=>$block['type'], 'title'=>$block['type'] === 'text' && $block['params']['welcome']

@@ -151,6 +151,20 @@ final class AF_Config_Store
         }
     }
 
+    /** Read the validated predecessor and matching current revision for guarded restore. */
+    public function previous(string $id): ?array
+    {
+        self::checkId($id);
+        $row = $this->row($id, true);
+        if (!$row || $row['previous_payload'] === null || (int)$row['deleted'] === 1) return null;
+        try {
+            return ['data'=>$this->decode($row['previous_payload'], (int)$row['previous_version']),
+                'revision'=>$row['revision']];
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     /** Enumerate IDs in one query and prime the request cache for validator-backed reads. */
     public function ids(): array
     {

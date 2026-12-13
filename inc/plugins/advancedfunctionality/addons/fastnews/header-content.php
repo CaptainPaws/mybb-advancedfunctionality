@@ -61,11 +61,11 @@ function af_fastnews_header_validate(array $input): array
             }
             foreach ($original as $id => $item) {
                 $normalized = $panel[$kind][$id];
-                if (!is_array($item['params'] ?? [])) throw new InvalidArgumentException('Некорректные параметры блока.');
-                foreach (af_fastnews_panel_fields($normalized['type']) as $key => [, $type]) {
+                if (!is_array($item['params'] ?? [])) throw new InvalidArgumentException('Блок '.$id.': некорректная структура параметров.');
+                foreach (af_fastnews_panel_fields($normalized['type']) as $key => [$label, $type]) {
                     $value = $item['params'][$key] ?? null;
                     if ($value !== null && $value !== '' && $type !== 'flag' && $normalized['params'][$key] === '') {
-                        throw new InvalidArgumentException('Проверьте текст, ссылку, изображение или дату блока.');
+                        throw new InvalidArgumentException('Блок '.$id.': проверьте поле «'.$label.'».');
                     }
                 }
             }
