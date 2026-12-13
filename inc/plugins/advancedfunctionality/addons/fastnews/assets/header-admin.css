@@ -8,3 +8,9 @@
 .af-fastnews-header-actions [data-fastnews-header-status]:not([hidden]) {
   margin-block-start:.5rem;
 }
+
+#fastnews-block-editor,
+#fastnews-panel-list,
+#fastnews-panel-preview {
+  scroll-margin-block-start: 1rem;
+}
