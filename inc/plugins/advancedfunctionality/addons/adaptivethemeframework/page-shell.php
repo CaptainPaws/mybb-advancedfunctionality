@@ -76,6 +76,29 @@ function af_adaptivethemeframework_wrap_page_content(string $page, string $rootC
     );
 }
 
+/** Older themes can use MyBB's native content root for the standard public routes. */
+function af_adaptivethemeframework_promote_native_shell(string &$page, string $script): void
+{
+    if (str_contains($page, 'atf-page-shell')
+        || !in_array($script, ['forumdisplay.php', 'showthread.php', 'memberlist.php',
+            'member.php', 'usercp.php', 'private.php', 'search.php'], true)) return;
+
+    $page = (string)preg_replace_callback(
+        '~<(?:main|div)\b[^>]*\sid=(["\'])content\1[^>]*>~i',
+        static function (array $match): string {
+            $tag = $match[0];
+            $classes = 'atf-page-shell atf-page';
+            if (preg_match('~\sclass=(["\'])([^"\']*)\1~i', $tag, $class)) {
+                if (!in_array('pun', preg_split('/\s+/', trim($class[2])) ?: [], true)) $classes .= ' pun';
+                return str_replace($class[0], ' class='.$class[1].$classes.' '.$class[2].$class[1], $tag);
+            }
+            return substr($tag, 0, -1).' class="pun '.$classes.'">';
+        },
+        $page,
+        1
+    );
+}
+
 /** Small generated CSS in both Theme and File mode; no generated stylesheet bundle. */
 function af_adaptivethemeframework_inject_page_settings(string &$page): void
 {
@@ -116,11 +139,15 @@ body.atf-active.af-rwd-enabled .atf-page-shell.atf-index {
   body.atf-active[data-atf-page-settings] .atf-form-actions { align-items: stretch; flex-direction: column; }
   body.atf-active[data-atf-page-settings] .atf-button,
   body.atf-active[data-atf-page-settings] .atf-page form :is(input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="search"], select) { min-height: 2.75rem; }
+  body.atf-active[data-atf-page-settings] .atf-pun-frame { --atf-panel-corner: 25px; }
   body.atf-active[data-atf-page-settings] .atf-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 }
 @media (max-width: {$narrow}px) {
   body.atf-active[data-atf-page-settings] { --atf-component-gap: var(--atf-space-2); }
   body.atf-active[data-atf-page-settings] .atf-button { width: 100%; }
+}
+@media (max-width: {$tablet}px) {
+  body.atf-active.af-advancedmenu-layout { --af-am-rail-width: 56px; }
 }
 /* AdvancedMenu uses the same mobile breakpoint as the ATF page shell. */
 @media (max-width: {$mobile}px) {
@@ -239,7 +266,6 @@ CSS;
     --atf-index-ornate-crest: 83px;
     --atf-index-section-gap: .85rem;
   }
-  body.atf-active.atf-index-page.af-advancedmenu-layout { --af-am-rail-width: 56px; }
   body.atf-active.atf-index-page .atf-index .atf-forum-category { container: atf-forum-category / inline-size; }
   body.atf-active.atf-index-page .atf-index__statistics { container: atf-index-statistics / inline-size; }
   body.atf-active.atf-index-page .atf-index__statistics .af_as_panel { container: atf-index-stat-panel / inline-size; }
@@ -274,7 +300,6 @@ CSS;
   body.atf-active.atf-index-page .atf-index .atf-forum-category__count { display: block; }
   body.atf-active.atf-index-page .atf-index .atf-subforums-chip { min-height: 2.25rem; }
   body.atf-active.atf-index-page .atf-index .atf-subforums-popover a { min-height: 2.75rem; align-items: center; }
-  body.atf-active.atf-index-page .af-am-rail-scroll { flex-direction: column; }
   body.atf-active.atf-index-page :is(.atf-page-shell.atf-index, .atf-footer-composition) { box-sizing: border-box; }
   body.atf-active.atf-index-page .atf-hero-panel__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.atf-active.atf-index-page .atf-hero-panel__block { grid-column: span 1; }
@@ -333,7 +358,6 @@ CSS;
   body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card {
 {$stackedForumCard}
   }
-  body.atf-active.atf-index-page .atf-index__forums { --atf-panel-corner: 25px; }
   body.atf-active.atf-index-page .atf-index__statistics { --atf-panel-corner: 29px; }
   body.atf-active.atf-index-page #footer .wrapper,
   body.atf-active.atf-index-page .atf-footer-composition {

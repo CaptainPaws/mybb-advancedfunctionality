@@ -2,17 +2,18 @@
 
 body.atf-active {
   /* Surfaces and text */
-  --atf-color-page: #11151c;
-  --atf-color-page-subtle: #171d26;
-  --atf-color-surface: #202936;
+  --atf-color-page: #060c15;
+  --atf-color-page-subtle: #0b1422;
+  --atf-color-surface: #101d2d;
   --atf-color-surface-raised: #293545;
-  --atf-color-text: #edf2f7;
-  --atf-color-text-muted: #aeb9c7;
+  --atf-color-text: #dfe2ea;
+  --atf-color-text-muted: #aab2c0;
   --atf-color-accent: var(--atf-theme-accent, #8fb7ff);
   --atf-color-accent-contrast: #101722;
   --atf-color-link: var(--atf-interface-link, var(--atf-theme-accent-light, var(--atf-color-accent)));
   --atf-color-border: #3a485b;
   --atf-color-border-strong: #607089;
+  --atf-panel-paint: linear-gradient(180deg, #15253a, var(--atf-color-page-subtle) 44%, #080f1b);
 
   /* Shared page frame; deliberately independent of character element tokens. */
   --atf-frame-cut: 6px;
@@ -45,6 +46,7 @@ body.atf-active {
   --atf-page-content-width: min(100%, var(--atf-page-max-width));
 
   /* Typography */
+  --atf-font-heading: Georgia, "Times New Roman", serif;
   --atf-font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --atf-font-size-sm: 0.875rem;
   --atf-font-size-md: 1rem;
@@ -64,6 +66,18 @@ body.atf-active {
   --atf-breakpoint-tablet: 64rem;
   --atf-breakpoint-mobile: 48rem;
   --atf-breakpoint-narrow: 30rem;
+}
+
+body.atf-active:not([data-af-layout="content-only"]) {
+  background-color: var(--atf-color-page);
+}
+
+/* Native MyBB wrappers must be able to shrink around an ATF shell. */
+body.atf-active:not([data-af-layout="content-only"]):has(.atf-page-shell) #container,
+body.atf-active:not([data-af-layout="content-only"]):has(.atf-page-shell) .wrapper {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Beat MyBB's unscoped link states while letting component and group colors win. */
@@ -107,70 +121,11 @@ body.atf-active .pun.atf-page-shell :is(
   max-width: 100%;
 }
 
-/* MyBB's CSS minifier removes whitespace before ":". Keep the universal
-   selector in "body.atf-active *:is(...)": it preserves the descendant boundary.
-   #content.atf-page-shell also outranks the installed MyBB theme #content reset.
-   The root paints its own background and outer edge. Pseudo-elements draw only
-   the inset lines/ornament, never an opaque panel over content. */
-body.atf-active *:is(#content.pun.atf-page-shell, .pun.atf-page-shell):not(.atf-page-shell *, .atf-pun-frame) {
-  --atf-frame-fill: radial-gradient(ellipse at 50% 0%, rgb(84 70 140 / 19%), transparent 65%), linear-gradient(135deg, #0d1424, #090e1c 65%, #15152b);
-  position: relative;
-  isolation: isolate;
-  min-width: 0;
-  box-sizing: border-box;
-  background: var(--atf-frame-fill) var(--atf-frame-background);
-  border: 1px solid var(--atf-frame-edge);
+/* Plain surface fallback for a shell without SVG decoration. */
+body.atf-active .pun.atf-page-shell:not(.atf-pun-frame, .atf-page-shell *) {
+  background: var(--atf-panel-paint);
   border-radius: 0;
-  overflow: visible;
   overflow-wrap: anywhere;
-  box-shadow: none;
-}
-/* Progressive enhancement: paint the cut silhouette with background tiles on
-   the root itself. No clip, mask or transform is applied to the content root.
-   Without this support the solid border + full background above remain visible. */
-@supports (clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%)) {
-  body.atf-active *:is(#content.pun.atf-page-shell, .pun.atf-page-shell):not(.atf-page-shell *, .atf-pun-frame) {
-    border: 0;
-    background:
-      linear-gradient(125deg, var(--atf-frame-edge), var(--atf-frame-edge-soft) 38%, #6973a8 70%, var(--atf-frame-edge)) center top / calc(100% - 2 * var(--atf-frame-cut)) 1px no-repeat,
-      linear-gradient(125deg, var(--atf-frame-edge), var(--atf-frame-edge-soft) 38%, #6973a8 70%, var(--atf-frame-edge)) center bottom / calc(100% - 2 * var(--atf-frame-cut)) 1px no-repeat,
-      linear-gradient(var(--atf-frame-edge), var(--atf-frame-edge-soft)) left center / 1px calc(100% - 2 * var(--atf-frame-cut)) no-repeat,
-      linear-gradient(var(--atf-frame-edge-soft), var(--atf-frame-edge)) right center / 1px calc(100% - 2 * var(--atf-frame-cut)) no-repeat,
-      linear-gradient(135deg, transparent calc(var(--atf-frame-cut) * .70710678), var(--atf-frame-edge) calc(var(--atf-frame-cut) * .70710678), var(--atf-frame-edge) calc(var(--atf-frame-cut) * .70710678 + 1px), var(--atf-frame-background) calc(var(--atf-frame-cut) * .70710678 + 1px)) left top / var(--atf-frame-cut) var(--atf-frame-cut) no-repeat,
-      linear-gradient(225deg, transparent calc(var(--atf-frame-cut) * .70710678), var(--atf-frame-edge) calc(var(--atf-frame-cut) * .70710678), var(--atf-frame-edge) calc(var(--atf-frame-cut) * .70710678 + 1px), var(--atf-frame-background) calc(var(--atf-frame-cut) * .70710678 + 1px)) right top / var(--atf-frame-cut) var(--atf-frame-cut) no-repeat,
-      linear-gradient(45deg, transparent calc(var(--atf-frame-cut) * .70710678), var(--atf-frame-edge) calc(var(--atf-frame-cut) * .70710678), var(--atf-frame-edge) calc(var(--atf-frame-cut) * .70710678 + 1px), var(--atf-frame-background) calc(var(--atf-frame-cut) * .70710678 + 1px)) left bottom / var(--atf-frame-cut) var(--atf-frame-cut) no-repeat,
-      linear-gradient(315deg, transparent calc(var(--atf-frame-cut) * .70710678), var(--atf-frame-edge) calc(var(--atf-frame-cut) * .70710678), var(--atf-frame-edge) calc(var(--atf-frame-cut) * .70710678 + 1px), var(--atf-frame-background) calc(var(--atf-frame-cut) * .70710678 + 1px)) right bottom / var(--atf-frame-cut) var(--atf-frame-cut) no-repeat,
-      radial-gradient(ellipse at 50% 0%, rgb(84 70 140 / 19%), transparent 65%) center / calc(100% - 2 * var(--atf-frame-cut)) 100% no-repeat,
-      linear-gradient(135deg, #0d1424, #090e1c 65%, #15152b) center / calc(100% - 2 * var(--atf-frame-cut)) 100% no-repeat,
-      linear-gradient(var(--atf-frame-background), var(--atf-frame-background)) left center / var(--atf-frame-cut) calc(100% - 2 * var(--atf-frame-cut)) no-repeat,
-      linear-gradient(var(--atf-frame-background), var(--atf-frame-background)) right center / var(--atf-frame-cut) calc(100% - 2 * var(--atf-frame-cut)) no-repeat;
-  }
-}
-body.atf-active *:is(#content.pun.atf-page-shell, .pun.atf-page-shell):not(.atf-page-shell *, .atf-pun-frame)::before,
-body.atf-active *:is(#content.pun.atf-page-shell, .pun.atf-page-shell):not(.atf-page-shell *, .atf-pun-frame)::after {
-  position: absolute;
-  content: "";
-  pointer-events: none;
-  z-index: 0;
-  box-sizing: border-box;
-  border-radius: 0;
-}
-body.atf-active *:is(#content.pun.atf-page-shell, .pun.atf-page-shell):not(.atf-page-shell *, .atf-pun-frame)::before {
-  inset: 4px;
-  border: 1px solid var(--atf-frame-inner-line);
-  box-shadow: inset 0 0 0 2px var(--atf-frame-background), inset 0 0 0 3px var(--atf-frame-inner-line);
-}
-body.atf-active *:is(#content.pun.atf-page-shell, .pun.atf-page-shell):not(.atf-page-shell *, .atf-pun-frame)::after {
-  inset: var(--atf-frame-ornament-inset);
-  background:
-    linear-gradient(135deg, var(--atf-frame-edge), transparent 60%) left top / var(--atf-frame-ornament-size) 1px no-repeat,
-    linear-gradient(135deg, var(--atf-frame-edge), transparent 60%) left top / 1px var(--atf-frame-ornament-size) no-repeat,
-    linear-gradient(225deg, var(--atf-frame-edge), transparent 60%) right top / var(--atf-frame-ornament-size) 1px no-repeat,
-    linear-gradient(225deg, var(--atf-frame-edge), transparent 60%) right top / 1px var(--atf-frame-ornament-size) no-repeat,
-    linear-gradient(45deg, var(--atf-frame-edge), transparent 60%) left bottom / var(--atf-frame-ornament-size) 1px no-repeat,
-    linear-gradient(45deg, var(--atf-frame-edge), transparent 60%) left bottom / 1px var(--atf-frame-ornament-size) no-repeat,
-    linear-gradient(315deg, var(--atf-frame-edge), transparent 60%) right bottom / var(--atf-frame-ornament-size) 1px no-repeat,
-    linear-gradient(315deg, var(--atf-frame-edge), transparent 60%) right bottom / 1px var(--atf-frame-ornament-size) no-repeat;
 }
 
 body.atf-active .atf-section { margin-block: var(--atf-space-6); }

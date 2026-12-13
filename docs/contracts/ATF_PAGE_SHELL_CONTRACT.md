@@ -22,18 +22,21 @@ border, radius or shadow. Semantic wrappers may remain as content. Inner
 cards, sections, controls and component-specific responsive layouts retain
 their own styles. When ATF is disabled, existing addon fallback styles remain.
 
-The approved decoration is [../design/atf/ATF_ORNATE_FRAME.md](../design/atf/ATF_ORNATE_FRAME.md): a 6px cut,
-blue/violet gradient outline, two inner lines, light corners and dark gradient.
-All seven `--atf-frame-*` variables are preserved. The upstream 0.29.7 root background tiles paint the cut silhouette; pseudo-layers
-paint only the inner lines and corners. The content root has visible overflow
-and no clip, mask or transform. The minifier-safe descendant selector and
-`#content` specificity fix are preserved. No global `.pun` decoration
-and no independent addon frame are permitted.
+An existing `pun.atf-page-shell` receives the shared SVG `pun` variant
+during public rendering. For the standard internal MyBB routes covered by ATF,
+the native `#content` can supply the shell when the theme has no ATF root.
+The index keeps its separate forum section, statistics frame and hero.
+
+The frame decorates the existing root. Its background is painted below the
+content and only that paint is clipped to the corner geometry. The SVG sprite
+is emitted once per document and shared by the shell, navigation and modals.
+An existing sprite does not determine whether the shell already has its frame.
+Do not emit a second exterior frame or introduce a new sprite for an addon.
 
 ## ACP configuration
 
 The existing AF settings group is `af_adaptivethemeframework`. A validated editor
-is available at Advanced functionality → ATF: внешняя рамка. It rejects invalid
+is available at Advanced functionality → Adaptive Theme Framework. It rejects invalid
 ranges and ordering without updating settings. The normal MyBB settings group
 also exposes the six keys. Values saved through that generic editor or directly
 in the database are validated again before producing CSS: dimensions are bounded,
@@ -65,10 +68,26 @@ are not used.
 
 ## Delivery and ownership
 
-The approved frame and geometry remain in the existing ATF design-system CSS.
-Its manifest still declares global frontend permission, the same frontend asset,
-and the same Theme stylesheet identity and attachments. Generated settings CSS
-is delivered by ATF's existing page-output hook in both Theme and File modes.
+The manifest attaches the base design system, ornaments, separators, scrollbars,
+background layer and shared navigation globally to public ATF pages.
+`forum-style.php` resolves the active preset and global background from the
+current ATF configuration. Shared components should use the published design
+tokens. For ordinary links, an explicit preset link color takes precedence over
+the preset's light accent, which falls back to the general ATF accent. Local
+character accents, group-name markup and semantic status colors can override
+the shared foreground at their component boundaries.
+
+Surface styles belong in `assets/surfaces/` and declare only the relevant
+routes and actions in the manifest. `index.css` is attached to `index.php` and
+owns the hero, categories, forum grid and statistics. Shared modal decoration
+is loaded when its host detects a modal or trigger. AdvancedMenu owns the
+navigation markup, access checks and actions. ATF supplies the frame, responsive
+geometry and preset tokens. New addons should reuse these public contracts,
+keep their own internal layouts and load their scripts on the routes that
+actually use them.
+
+Generated settings CSS is delivered by ATF's existing page-output hook in both
+Theme and File modes.
 It neither creates a bundle nor writes any Theme stylesheet. Normal AF source
 sync preserves custom Theme styles; administrators must merge updated shell rules
 into a customized old stylesheet when normal sync reports a manual override.

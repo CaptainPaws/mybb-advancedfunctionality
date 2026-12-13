@@ -69,7 +69,7 @@ function af_adaptivethemeframework_frame(string $variant): string
 /** Decorate an existing ATF page shell without wrapping or moving its contents. */
 function af_adaptivethemeframework_decorate_pun(string &$page): void
 {
-    if (!str_contains($page, 'atf-page-shell') || str_contains($page, 'class="atf-frame-library"')) return;
+    if (!str_contains($page, 'atf-page-shell')) return;
 
     $decorated = false;
     $page = (string)preg_replace_callback(
@@ -80,11 +80,22 @@ function af_adaptivethemeframework_decorate_pun(string &$page): void
             if (!in_array('pun', $classes, true) || !in_array('atf-page-shell', $classes, true)) return $match[0];
 
             $decorated = true;
+            if (in_array('atf-pun-frame', $classes, true)) return $match[0];
             return $match[1].$match[2].'atf-pun-frame '.$match[3].$match[2].$match[4]
-                .af_adaptivethemeframework_frame_library().af_adaptivethemeframework_frame('pun');
+                .af_adaptivethemeframework_frame('pun');
         },
         $page
     );
+}
+
+/** AdvancedMenu owns markup and actions; ATF supplies the shared rail frame. */
+function af_adaptivethemeframework_decorate_navigation(string &$page): void
+{
+    if (!str_contains($page, 'data-af-am-navigation="1"')
+        || str_contains($page, 'class="atf-frame atf-frame--navigation"')) return;
+
+    $rail = '<div class="af-am-rail">';
+    $page = str_replace($rail, $rail.af_adaptivethemeframework_frame('navigation'), $page);
 }
 
 function af_adaptivethemeframework_frame_icon(string $icon): string

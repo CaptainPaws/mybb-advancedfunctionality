@@ -216,3 +216,28 @@ body.atf-active .drop_go_page .atf-page-jump-close:hover { background: var(--atf
   body.atf-active .atf-breadcrumbs__item { white-space: nowrap; }
   body.atf-active .atf-breadcrumbs__current { overflow: visible; text-overflow: clip; }
 }
+
+/* Shared desktop AdvancedMenu rail; the ATF page shell owns its mobile breakpoint. */
+body.atf-active.af-advancedmenu-layout {
+  padding-inline-start: calc(var(--af-am-rail-width) + var(--af-am-safe-left));
+  padding-bottom: 0;
+}
+body.atf-active.af-advancedmenu-layout .af-am-rail {
+  position: fixed;
+  inset: 13px auto auto 5px;
+  width: calc(var(--af-am-rail-width) - 6px);
+  height: calc(100dvh - 26px);
+  max-height: 51rem;
+  margin: 0;
+  border: 0;
+  background: var(--atf-navigation-image, none) center bottom / 100% auto no-repeat, var(--atf-panel-paint);
+}
+body.atf-active.af-advancedmenu-layout .af-am-rail-scroll {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  max-height: 100%;
+  padding: 14px 5px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
