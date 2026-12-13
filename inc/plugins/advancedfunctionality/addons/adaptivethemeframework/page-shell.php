@@ -143,13 +143,23 @@ CSS;
     --atf-index-forum-tail-even: auto;
     --atf-index-forum-tail-odd: 1 / -1;
     --atf-index-panel-cols: 2;
-    --atf-index-stat-cols: 3;
+    --atf-index-stat-cols: 2;
     --atf-index-ornate-corner: 37px;
     --atf-index-ornate-crest: 83px;
     --atf-index-section-gap: .85rem;
   }
   body.atf-active.atf-index-page.af-advancedmenu-layout { --af-am-rail-width: 56px; }
   body.atf-active.atf-index-page .atf-index .atf-forum-category { container: atf-forum-category / inline-size; }
+  body.atf-active.atf-index-page .atf-index__statistics { container: atf-index-statistics / inline-size; }
+  body.atf-active.atf-index-page .atf-index__statistics .af_as_panel { container: atf-index-stat-panel / inline-size; }
+  body.atf-active.atf-index-page .atf-index__statistics .af_as_panel:last-child { grid-column: 1 / -1; }
+  body.atf-active.atf-index-page .atf-index__statistics .af_as_stats { grid-auto-rows: auto; }
+  body.atf-active.atf-index-page .atf-index__statistics .af_as_stat_lbl { font-size: .72rem; }
+  body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_title { white-space: normal; }
+  body.atf-active.atf-index-page .atf-index__statistics :is(.af_as_recent_title, .af_as_stat_num, .af_as_stat_lbl, .atf-index__record) {
+    overflow-wrap: anywhere;
+  }
+  body.atf-active.atf-index-page .atf-index__statistics .atf-index__record > .atf-frame-icon { flex: none; }
   body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-card {
 {$stackedForumCard}
   }
@@ -194,8 +204,6 @@ CSS;
     --atf-index-shell-padding: 0;
     --atf-index-forum-cols: 1;
     --atf-index-panel-cols: 1;
-    --atf-index-stat-cols: 2;
-    --atf-index-last-stat: 1 / -1;
     --atf-index-hero-direction: column;
     --atf-index-hero-welcome-margin: 0;
     --atf-index-hero-align: flex-start;
@@ -239,8 +247,8 @@ CSS;
 
   body.atf-active.atf-index-page { background-attachment: scroll; --atf-bg-page-height: 100lvh; }
   body.atf-active.atf-index-page .af-am-navigation { margin-block-start: max(12px, env(safe-area-inset-top, 0px)); }
-  body.atf-active.atf-index-page .af-am-rail { max-height: none; padding: 0; }
-  body.atf-active.atf-index-page.af-am-drawer-open .af-am-rail { z-index: auto; }
+  body.atf-active.atf-index-page .af-am-rail { max-height: none; padding: 0; z-index: 3; }
+  body.atf-active.atf-index-page.af-am-drawer-open .af-am-rail { z-index: 3; }
   body.atf-active.atf-index-page .af-am-rail-scroll {
     height: auto;
     align-items: center;
