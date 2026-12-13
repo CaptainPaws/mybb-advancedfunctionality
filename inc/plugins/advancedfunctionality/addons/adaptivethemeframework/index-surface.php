@@ -101,7 +101,8 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     if (str_contains($page, $rail.$scroll)) {
         $mobileHead = '<div class="atf-index__mobile-head"><button type="button" hidden class="atf-index__menu-toggle"'
             .' aria-controls="atf-index-menu" aria-expanded="false" aria-label="Меню"><span aria-hidden="true">☰</span></button>'
-            .'<a href="'.htmlspecialchars_uni($mybb->settings['bburl'].'/index.php').'">WARP</a></div>';
+            .'<a href="'.htmlspecialchars_uni($mybb->settings['bburl'].'/index.php').'">'
+            .htmlspecialchars_uni((string)(($mybb->settings['bbname'] ?? '') ?: 'WARP')).'</a></div>';
         $page = str_replace($rail.$scroll, $rail.af_adaptivethemeframework_frame('navigation')
             .'<div class="af-am-rail-scroll" id="atf-index-menu">'.$mobileHead, $page);
     }

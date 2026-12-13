@@ -180,6 +180,7 @@
   // avatar retains its rich tooltip, using the same positioning/lifecycle.
   var rail = navigation.querySelector('.af-am-rail');
   var railScroll = rail.querySelector('.af-am-rail-scroll');
+  var indexMenuHead = railScroll.querySelector('.atf-index__mobile-head');
   var avatar = rail.querySelector('.af-am-avatar-control');
   var accountTip = document.getElementById('af-am-account-tooltip');
   var tooltip = document.createElement('div');
@@ -210,10 +211,13 @@
     if (!tipTarget || !activeTip) return;
     var box = tipTarget.getBoundingClientRect(), bounds = railScroll.getBoundingClientRect();
     if (box.bottom <= bounds.top || box.top >= bounds.bottom || box.right <= bounds.left || box.left >= bounds.right) { hideTips(); return; }
-    var mobile = window.matchMedia('(max-width: 768px)').matches;
+    var topBar = indexMenuHead && indexMenuHead.getClientRects().length > 0;
+    var bottomBar = !indexMenuHead && window.matchMedia('(max-width: 768px)').matches;
     var size = activeTip.getBoundingClientRect(), railBox = rail.getBoundingClientRect();
-    var x = mobile ? box.left : railBox.right + 8;
-    var y = mobile ? railBox.top - size.height - 8 : box.top + (box.height - size.height) / 2;
+    var x = topBar || bottomBar ? box.left : railBox.right + 8;
+    var y = topBar ? box.bottom + 8
+      : bottomBar ? railBox.top - size.height - 8
+      : box.top + (box.height - size.height) / 2;
     activeTip.style.left = Math.max(8, Math.min(x, window.innerWidth - size.width - 8)) + 'px';
     activeTip.style.top = Math.max(8, Math.min(y, window.innerHeight - size.height - 8)) + 'px';
   }

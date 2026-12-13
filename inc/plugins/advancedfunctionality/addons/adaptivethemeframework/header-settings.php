@@ -165,8 +165,11 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         $title = !$isBanner && $module['title'] !== '' ? '<h2>'.$e($module['title']).'</h2>'
             .af_adaptivethemeframework_frame('separator') : '';
         if ($module['position'] === 'row') $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
-        $html .= '<section id="atf-header-'.$e($id).'" class="atf-hero-panel__block'.($isBanner ? ' atf-hero-panel__banner' : '').'"'
-            .' style="--atf-hero-span:'.(int)$module['width'].'">'.$title.$content.'</section>';
+        $span = (int)$module['width'];
+        $class = 'atf-hero-panel__block'.($isBanner ? ' atf-hero-panel__banner' : '');
+        if ($span > 6) $class .= ' atf-hero-panel__block--wide';
+        $html .= '<section id="atf-header-'.$e($id).'" class="'.$class.'"'
+            .' style="--atf-hero-span:'.$span.'">'.$title.$content.'</section>';
     }
     return $html === '' ? '' : '<section class="atf-hero-panel" aria-label="Информационная шапка">'
         .af_adaptivethemeframework_frame('ornate').'<div class="atf-hero-panel__grid">'.$html.'</div></section>';
