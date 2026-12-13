@@ -382,6 +382,7 @@ function af_apa_render_atf_thread_lastposter_avatar(array $context): string
  *
  * Context contract: fid, lastposteruid and lastposter. The forum id makes the
  * card context explicit; the other two values are MyBB's last-post identity.
+ * The optional avatar_variant selects the homepage card viewport.
  * Avatar fields are deliberately loaded here because AdvancedPosterAvatar,
  * not the layout framework, owns avatar lookup and fallback behaviour.
  */
@@ -410,6 +411,10 @@ function af_apa_render_atf_lastposter_avatar(array $context): string
             $lang->load('global');
         }
         $user = ['uid' => 0, 'username' => (string)($lang->guest ?? 'Guest')];
+    }
+
+    if (($context['avatar_variant'] ?? '') === 'forum-card') {
+        return af_avatar_render($user, 'forum-card');
     }
 
     return '<span class="apa_inline apa_pos_' . af_apa_position()
@@ -460,7 +465,11 @@ function af_avatar_render(array $user, string $context, array $options = []): st
         $decorative ? '' : $username,
         $options['allow_letter'] ?? null
     );
-    $classes = 'af-avatar af-avatar--' . ($isOnline ? 'online' : 'post');
+    $variant = match ($context) {
+        'online', 'forum-card' => $context,
+        default => 'post',
+    };
+    $classes = 'af-avatar af-avatar--' . $variant;
 
     // Guests and unresolved rows have no owner profile and must never inherit
     // a profile link from adjacent/current-user markup.

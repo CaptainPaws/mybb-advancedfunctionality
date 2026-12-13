@@ -128,6 +128,8 @@ CSS;
 @media (max-width: {$tablet}px) {
   body.atf-active.atf-index-page {
     --atf-index-forum-cols: 2;
+    --atf-index-forum-tail-even: auto;
+    --atf-index-forum-tail-odd: 1 / -1;
     --atf-index-panel-cols: 2;
     --atf-index-stat-cols: 3;
     --atf-index-ornate-corner: 37px;
@@ -139,6 +141,10 @@ CSS;
     --atf-index-shell-top: 17px;
     --atf-index-pun-padding: .8rem .45rem;
     --atf-index-forum-cols: 1;
+    --atf-index-full-card-columns: auto minmax(0,1fr);
+    --atf-index-full-card-areas: "status identity" "status stats" "lastpost lastpost";
+    --atf-index-full-lastpost-padding: .24rem 0 0;
+    --atf-index-full-lastpost-separator: block;
     --atf-index-panel-cols: 1;
     --atf-index-stat-cols: 2;
     --atf-index-last-stat: 1 / -1;
