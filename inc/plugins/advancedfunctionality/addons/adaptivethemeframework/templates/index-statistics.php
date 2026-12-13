@@ -1,10 +1,6 @@
 <?php if (!defined('IN_MYBB')) die('No direct access'); ?>
 <!--af_advancedstatistic-->
 <div class="af_as_section atf-statistics" data-af-as="1">
-  <div class="af_as_head">
-    <div class="af_as_head_title"><?= htmlspecialchars_uni($title) ?></div>
-  </div>
-
   <div class="af_as_grid">
     <div class="af_as_stats"><?= $cards ?></div>
 
