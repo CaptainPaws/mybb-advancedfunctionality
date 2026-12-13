@@ -12,7 +12,7 @@ function af_atf_background_ranges(): array
         'blur'=>['Размытие',0,8,0,' px'],
         'vignette'=>['Интенсивность виньетки',0,80,0,'%'],
         'grain'=>['Интенсивность зерна',0,100,0,'%'],
-        'grain_size'=>['Размер зерна',32,128,64,' px'],
+        'grain_size'=>['Размер зерна',32,128,64,''],
         'tint_alpha'=>['Интенсивность цветового фильтра (0% — отключён)',0,65,0,'%'],
         'x'=>['Положение по горизонтали',0,100,50,'%'],
         'y'=>['Положение по вертикали',0,100,50,'%'],
@@ -158,7 +158,9 @@ function af_atf_background_tokens(array $effects, string $image): string
         .$effects['saturation'].'%) blur('.$effects['blur'].'px);';
     $css .= '--atf-bg-shade:'.($effects['shade'] / 100).';--atf-bg-tint:'.$effects['tint'].';--atf-bg-tint-alpha:'.$effects['tint_alpha'].'%;';
     $css .= '--atf-bg-shade-color:'.$effects['shade_color'].';--atf-bg-vignette:'.$effects['vignette'].'%;';
-    $css .= '--atf-bg-grain:'.(($effects['grain_enabled'] ? $effects['grain'] : 0) / 100).';--atf-bg-grain-size:'.$effects['grain_size'].'px;';
+    $grain = $effects['grain_enabled'] ? $effects['grain'] : 0;
+    $css .= '--atf-bg-grain:'.($grain / 100).';--atf-bg-grain-display:'.($grain > 0 ? 'block' : 'none')
+        .';--atf-bg-grain-size:'.$effects['grain_size'].'px;';
     $css .= '--atf-bg-position:'.$effects['x'].'% '.$effects['y'].'%;--atf-bg-scale:'.($effects['scale'] / 100).';';
     $css .= '--atf-bg-size:'.$effects['fit'].';--atf-bg-repeat:'.$effects['repeat'].';';
     $css .= '--atf-bg-placement:'.($effects['attachment'] === 'fixed' ? 'fixed' : 'absolute').';';
@@ -168,5 +170,11 @@ function af_atf_background_tokens(array $effects, string $image): string
 
 function af_atf_background_layer(string $class = ''): string
 {
-    return '<div class="atf-background-layer'.($class !== '' ? ' '.$class : '').'" aria-hidden="true"><span class="atf-background-layer__shade"></span><span class="atf-background-layer__tint"></span><span class="atf-background-layer__grain"></span></div>';
+    static $grainStyle;
+    $grainStyle ??= htmlspecialchars_uni('--atf-bg-grain-image:'.af_atf_background_css_url(
+        af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/film-grain.png')
+    ));
+    return '<div class="atf-background-layer'.($class !== '' ? ' '.$class : '').'" aria-hidden="true">'
+        .'<span class="atf-background-layer__shade"></span><span class="atf-background-layer__tint"></span>'
+        .'<span class="atf-background-layer__grain" style="'.$grainStyle.'"></span></div>';
 }
