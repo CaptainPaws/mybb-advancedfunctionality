@@ -7,11 +7,12 @@ final class AF_Fastnews_Panel_Admin
 
     public static function dispatch(): void
     {
-        global $mybb, $db;
-        af_fastnews_header_migrate();
-        $row = $db->fetch_array($db->simple_select('settings', 'sid,value', "name='af_fastnews_header_config'", ['limit'=>1]));
-        if (!$row) {
-            echo '<p class="error">Хранилище шапки недоступно.</p>';
+        global $mybb;
+        require_once __DIR__.'/header-publication.php';
+        try {
+            $snapshot = af_fastnews_header_draft();
+        } catch (RuntimeException $error) {
+            echo '<p class="error">'.htmlspecialchars_uni($error->getMessage()).'</p>';
             return;
         }
 
@@ -29,16 +30,10 @@ final class AF_Fastnews_Panel_Admin
             echo af_adaptivethemeframework_frame_library();
         }
 
-        $raw = (string)$row['value'];
-        $stored = (array)json_decode($raw, true);
-        $header = af_forum_header_validate($stored)[0];
-        $persisted = af_fastnews_panel_config($stored['panel'] ?? null);
-        if (isset($stored['panel']) && $persisted === null) {
-            echo '<p class="error">Версия конфигурации шапки не поддерживается этим редактором.</p>';
-            return;
-        }
+        $header = $snapshot['data']['header'];
+        $persisted = $header['panel'];
         $panel = $persisted ?? self::initialLayout($header);
-        $revision = hash('sha256', $raw);
+        $revision = $snapshot['revision'];
         $collection = $mybb->get_input('collection') === 'news' ? 'news' : 'blocks';
         $base = self::URL.($collection === 'news' ? '&collection=news' : '');
         $id = $mybb->get_input('id');
@@ -49,10 +44,18 @@ final class AF_Fastnews_Panel_Admin
                 echo '<p class="error">Сервер отклонил размер запроса. Выберите файл меньшего размера.</p>';
             } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
                 echo '<p class="error">Сессия устарела. Обновите страницу.</p>';
+            } elseif ($mybb->get_input('op') === 'publish') {
+                try {
+                    af_fastnews_header_publish($mybb->get_input('publish_revision'));
+                    admin_redirect($base);
+                    return;
+                } catch (RuntimeException | InvalidArgumentException $error) {
+                    echo '<p class="error">'.htmlspecialchars_uni($error->getMessage()).'</p>';
+                }
             } elseif (!hash_equals($revision, $mybb->get_input('revision'))) {
                 echo '<p class="error">Шапка уже изменена. Загрузите страницу заново.</p>';
             } else {
-                $error = self::change($row, $stored, $panel, $collection, $id, $base, $visual);
+                $error = self::change($snapshot, $header, $panel, $collection, $id, $base, $visual);
                 if ($error !== '') echo '<p class="error">'.htmlspecialchars_uni($error).'</p>';
             }
         }
@@ -61,7 +64,8 @@ final class AF_Fastnews_Panel_Admin
             .AF_Admin_UI::link(self::URL, 'Композиция')
             .AF_Admin_UI::link(self::URL.'&collection=news', 'Объявления')
             .AF_Admin_UI::link('index.php?module=advancedfunctionality&af_view=fastnews&action=header', 'Баннер и быстрые ссылки').'</nav>';
-        if ($persisted === null) echo '<p>После первого сохранения главная будет использовать эту композицию. Баннер, приветствие и ссылки внесены в черновик.</p>';
+        af_fastnews_header_publish_form($snapshot, $base, 'op');
+        if ($persisted === null) echo '<p>Баннер, приветствие и ссылки включены в начальную композицию. Чтобы применить её, сохраните изменение блока и опубликуйте черновик.</p>';
         if ($collection === 'news') echo '<p>Объявления используются общим блоком новостей. Прежний текст FastNews редактируется во вкладке «Контент».</p>';
 
         $paletteSelect = self::paletteSelect($visual, $palette);
@@ -101,13 +105,13 @@ final class AF_Fastnews_Panel_Admin
         return ['version'=>1, 'blocks'=>$blocks, 'news'=>[]];
     }
 
-    private static function change(array $row, array $stored, array &$panel, string $collection, string $id, string $base, bool $visual): string
+    private static function change(array $snapshot, array $stored, array &$panel, string $collection, string $id, string $base, bool $visual): string
     {
-        global $mybb, $db;
+        global $mybb;
         $op = $mybb->get_input('op');
         $items = &$panel[$collection];
         $files = [];
-        $committed = false;
+        $discardUpload = true;
         $next = $base;
         try {
             if ($op === 'add' || $op === 'copy') {
@@ -172,22 +176,18 @@ final class AF_Fastnews_Panel_Admin
             }
 
             $stored['panel'] = $panel;
-            $json = json_encode($stored, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-            if ($json === false || strlen($json) > 63000) return 'Превышен общий объём конфигурации. Сократите тексты или число элементов.';
-            if ($json !== $row['value']) {
-                $db->update_query('settings', ['value'=>$db->escape_string($json)],
-                    "sid=".(int)$row['sid']." AND name='af_fastnews_header_config' AND value='".$db->escape_string((string)$row['value'])."'");
-                if ($db->affected_rows() !== 1) return 'Конфигурация уже изменена в другой сессии.';
-                $committed = true;
-                af_rebuild_and_reload_settings();
-            }
-        } catch (RuntimeException $error) {
+            $stored = af_fastnews_header_validate($stored);
+            $discardUpload = false;
+            $result = af_fastnews_header_save_draft($stored, $snapshot);
+            $discardUpload = $result['discard_upload'];
+            if ($result['error'] !== '') return $result['error'];
+        } catch (RuntimeException | InvalidArgumentException $error) {
             return $error->getMessage();
         } finally {
-            if (!$committed && $files) af_atf_background_discard_upload($files);
+            if ($discardUpload && $files) af_atf_background_discard_upload($files);
         }
-        log_admin_action('fastnews', 'header panel', $collection);
-        flash_message('Конфигурация сохранена.', 'success');
+        log_admin_action('fastnews', 'header panel draft', $collection);
+        flash_message('Черновик сохранён.', 'success');
         admin_redirect($next);
         return '';
     }
@@ -266,7 +266,7 @@ final class AF_Fastnews_Panel_Admin
             }
         }
         echo '<div class="af-acp-actions">'.$palette.'<button name="op" value="preview">Предпросмотр без сохранения</button>'
-            .'<button class="af-acp-primary" name="op" value="save">Сохранить</button></div></form>'
+            .'<button class="af-acp-primary" name="op" value="save">Сохранить в черновик</button></div></form>'
             .'<details><summary>Удаление</summary><form method="post" action="'.$e($url).'">'.self::fields($revision)
             .'<button class="af-acp-danger" name="op" value="delete">Удалить элемент</button></form></details>';
     }
