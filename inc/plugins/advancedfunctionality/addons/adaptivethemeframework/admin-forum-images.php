@@ -62,7 +62,7 @@ function af_atf_forum_image_resources(array $forums, int $current): array
 {
     global $mybb;
     $resources = [];
-    foreach (af_atf_background_library($mybb->settings)['records'] as $id => $record) {
+    foreach (af_atf_config_library('backgrounds')['library']['records'] as $id => $record) {
         if (af_atf_background_file($record['image'])) $resources['global-'.$id] = $record;
     }
     foreach ($forums as $fid => $forum) {

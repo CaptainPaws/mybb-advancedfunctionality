@@ -315,6 +315,27 @@ final class AF_Config_Store
         });
     }
 
+    /** Run a batch on the writer. Throw from the callback to roll it back. */
+    public function transaction(callable $apply): mixed
+    {
+        self::query($this->db, in_array($this->db->type, ['mysql', 'mysqli'], true) ? 'START TRANSACTION' : 'BEGIN');
+        $committed = false;
+        try {
+            $result = $apply();
+            self::query($this->db, 'COMMIT');
+            $committed = true;
+            return $result;
+        } finally {
+            if (!$committed) {
+                $prefix = spl_object_id($this->db).':';
+                foreach (array_keys(self::$reads) as $key) {
+                    if (str_starts_with($key, $prefix)) unset(self::$reads[$key]);
+                }
+                self::query($this->db, 'ROLLBACK');
+            }
+        }
+    }
+
     private function copyRecords(array $records): array
     {
         self::query($this->db, in_array($this->db->type, ['mysql', 'mysqli'], true) ? 'START TRANSACTION' : 'BEGIN');

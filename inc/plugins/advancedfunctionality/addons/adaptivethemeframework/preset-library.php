@@ -112,10 +112,9 @@ function af_atf_preset_custom_seed(): array
     return array_replace($seed, ['builtin' => false, 'order' => 200, 'ru' => '', 'en' => '']);
 }
 
-function af_atf_preset_library(array $settings): array
+function af_atf_normalize_preset_library(array $settings, array $stored): array
 {
     $records = af_atf_preset_seeds($settings);
-    $stored = json_decode((string)($settings['af_atf_preset_library'] ?? ''), true);
     foreach ((array)($stored['records'] ?? []) as $id => $record) {
         if (!is_string($id) || !is_array($record) || (!isset($records[$id]) && !preg_match('/^custom-[a-f0-9]{12}$/D', $id))) continue;
         $seed = $records[$id] ?? af_atf_preset_custom_seed();
@@ -135,22 +134,6 @@ function af_atf_preset_library(array $settings): array
     $default = $stored['default'] ?? $settings['af_atf_style_default_accent'] ?? 'astral';
     if (!is_string($default) || !isset($available[$default])) $default = array_key_first($available);
     return ['records' => $records, 'default' => $default];
-}
-
-/** Stored records contain only editable values. Seed values remain versioned in PHP. */
-function af_atf_preset_storage(array $library, array $settings): string
-{
-    $seeds = af_atf_preset_seeds($settings);
-    $fields = array_flip(['name','main','mode','enabled','order','colors','levels']);
-    $records = [];
-    foreach ($library['records'] as $id => $record) {
-        $editable = array_intersect_key($record, $fields);
-        if (!$record['builtin']) {
-            $editable += array_intersect_key($record, array_flip(['seed_main','seed_light','seed_dark']));
-        }
-        if (!isset($seeds[$id]) || $editable !== array_intersect_key($seeds[$id], $fields)) $records[$id] = $editable;
-    }
-    return json_encode(['default' => $library['default'], 'records' => $records], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 }
 
 function af_atf_preset_recipes(array $record): array

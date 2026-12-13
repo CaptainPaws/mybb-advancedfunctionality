@@ -31,12 +31,6 @@ function af_atf_style_setting_definitions(): array
     return [
         'af_atf_style_editor' => ['Редактор стиля', 'Доступность редактора во вкладке «Тема».', 'yesno', '1'],
         'af_atf_style_accents' => ['Выбор акцента', 'Разрешить пользователям выбирать пресет.', 'yesno', '1'],
-        'af_atf_style_default_accent' => ['Пресет по умолчанию', 'Идентификатор пресета из разрешённых.', 'text', 'astral'],
-        'af_atf_style_presets' => ['Разрешённые пресеты', 'Идентификаторы пресетов через запятую.', 'text', implode(',', array_keys(af_atf_style_presets()))],
-        'af_atf_style_backgrounds' => ['Выбор фона', 'Разрешить пользователям выбирать фон.', 'yesno', '1'],
-        'af_atf_style_default_background' => ['Фон по умолчанию', 'Идентификатор из коллекции или default для штатного фона.', 'text', 'default'],
-        'af_atf_style_collection' => ['Коллекция фонов', 'По одному фону на строку: идентификатор|название|images/файл.webp. Допустимы локальные растровые файлы в images/ и uploads/.', 'textarea', ''],
-        'af_atf_style_no_background' => ['Отключение фона', 'Разрешить вариант «Без изображения».', 'yesno', '1'],
     ];
 }
 
@@ -50,11 +44,11 @@ function af_atf_style_policy(): array
         $settings[$key] ??= $definition[3];
     }
     $english = (($mybb->user['language'] ?? '') ?: ($settings['bblanguage'] ?? 'russian')) !== 'russian';
-    $library = af_atf_preset_library($settings);
+    $library = af_atf_config_library('presets')['library'];
     $presets = array_map(static fn(array $record): array => af_atf_preset_theme($record, $english), $library['records']);
     $available = array_filter($presets, static fn(array $preset): bool => $preset['enabled']);
     $defaultAccent = $library['default'];
-    $backgroundLibrary = af_atf_background_library($settings);
+    $backgroundLibrary = af_atf_config_library('backgrounds')['library'];
     $images = [];
     foreach ($backgroundLibrary['records'] as $id => $record) {
         if (!$record['enabled'] || !af_atf_background_file($record['image'])) continue;
