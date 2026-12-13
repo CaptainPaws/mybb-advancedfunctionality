@@ -8,8 +8,40 @@ function af_atf_header_settings(): array
     if (!af_is_addon_enabled('fastnews')) return af_forum_header_defaults();
 
     $provider = dirname(__DIR__).'/fastnews/header-content.php';
-    if (!function_exists('af_fastnews_header_content') && is_file($provider)) require_once $provider;
-    return function_exists('af_fastnews_header_content') ? af_fastnews_header_content() : af_forum_header_defaults();
+    try {
+        if (!function_exists('af_fastnews_header_content') && is_file($provider)) require_once $provider;
+        if (function_exists('af_fastnews_header_content')) return af_fastnews_header_content();
+    } catch (Throwable) {
+        // The provider is optional, including for ACP callers that inspect references.
+    }
+    return af_forum_header_defaults();
+}
+
+/** Keep the optional header isolated from the rest of the index. */
+function af_atf_index_header_markup(string $page, string $audience): array
+{
+    $hero = '<!--atf-index-hero-->';
+    $art = '<!--atf-index-banner-art-->';
+    $frame = '<!--atf-index-hero-frame-->';
+    $markers = [];
+    foreach ([$hero, $art, $frame] as $marker) {
+        if (str_contains($page, $marker)) $markers[$marker] = '';
+    }
+    if (!$markers) return [];
+
+    foreach ([true, false] as $custom) {
+        try {
+            $header = $custom ? af_atf_header_settings() : af_forum_header_defaults();
+            $rendered = $markers;
+            if (isset($markers[$hero])) $rendered[$hero] = af_atf_render_header_panel($header, $audience);
+            if (isset($markers[$art])) $rendered[$art] = af_atf_header_art($header);
+            if (isset($markers[$frame])) $rendered[$frame] = af_adaptivethemeframework_frame('ornate');
+            return $rendered;
+        } catch (Throwable) {
+            // Public rendering is read-only. Try the bundled header, then omit the surface.
+        }
+    }
+    return $markers;
 }
 
 /** Escape text and attributes, including ampersands in entity-like input. */
@@ -44,7 +76,8 @@ function af_atf_header_art(array $data, bool $preview = false): string
     if (!$data['show_banner']) return '<div class="atf-index__hero-surface atf-index__hero-surface--empty" aria-hidden="true"></div>';
     $default = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/warp-city.svg';
     if (!empty($data['banner_effects'])) {
-        $effects = af_atf_background_effects($data['banner_effects']);
+        $effects = af_atf_background_effects($data['banner_effects'], true);
+        if ($effects === null) throw new UnexpectedValueException('Недопустимые эффекты баннера.');
         $image = af_atf_header_absolute_url($data['banner_url'] ?: $default);
         return '<div class="atf-index__hero-surface atf-index__hero-surface--effects" aria-hidden="true" style="'
             .af_atf_header_escape(af_atf_background_tokens($effects, $image)).'">'
@@ -118,8 +151,10 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     $provider = dirname(__DIR__).'/fastnews/header-panel-render.php';
     if ($panel === null || !is_file($provider)) return af_atf_render_header($header, $audience, $preview);
     require_once $provider;
+    if (!function_exists('af_fastnews_header_modules')) throw new RuntimeException('Недоступен renderer шапки FastNews.');
 
     $modules = af_fastnews_header_modules($header, $panel);
+    if ($modules === null) return af_atf_render_header($header, $audience, $preview);
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';
     $html = '';

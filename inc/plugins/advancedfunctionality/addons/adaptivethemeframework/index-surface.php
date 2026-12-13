@@ -52,14 +52,8 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     if (!str_contains($page, $marker)) return;
 
     $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
-    $header = af_atf_header_settings();
-    $page = strtr($page, [
-        $marker => af_adaptivethemeframework_frame_library(),
-        '<!--atf-index-hero-->' => af_atf_render_header_panel($header, $audience),
-        // Customized templates may still use individual R2/R3 decoration markers.
-        '<!--atf-index-banner-art-->' => af_atf_header_art($header),
-        '<!--atf-index-hero-frame-->' => af_adaptivethemeframework_frame('ornate'),
-    ]);
+    $page = strtr($page, [$marker => af_adaptivethemeframework_frame_library()]
+        + af_atf_index_header_markup($page, $audience));
 
     // Forumbits already reflect MyBB's permissions, sort order and visibility.
     $page = (string)preg_replace_callback(

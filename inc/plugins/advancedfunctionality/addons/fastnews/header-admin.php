@@ -36,9 +36,17 @@ final class AF_Fastnews_Header_Admin
         $raw = (string)$row['value'];
         $revision = hash('sha256', $raw);
         $formRevision = $revision;
-        $stored = (array)json_decode($raw, true);
-        $draft = $preview = af_forum_header_validate($stored)[0];
-        $errors = [];
+        try {
+            $stored = af_fastnews_decode_header_config($raw);
+        } catch (JsonException | UnexpectedValueException) {
+            echo '<p class="error" data-fastnews-header-error role="alert">Конфигурация шапки повреждена. Запись заблокирована, исходное значение сохранено.</p></div>';
+            return;
+        }
+        [$draft, $errors] = af_forum_header_validate($stored);
+        $preview = $draft;
+        if (isset($stored['panel']) && af_fastnews_panel_config($stored['panel']) === null) {
+            echo '<p class="error" role="alert">Конфигурация конструктора шапки не распознана. Её исходное значение сохранено.</p>';
+        }
         $audience = 'member';
         $action = $mybb->get_input('atf_header_action');
         $async = $mybb->request_method === 'post' && $mybb->get_input('af_fastnews_header_async') === '1';
@@ -95,9 +103,9 @@ final class AF_Fastnews_Header_Admin
 
     private static function save(int $sid, string $raw, array $header, bool $hasEffects): string
     {
-        global $db;
+        global $db, $mybb;
         $files = [];
-        $committed = false;
+        $discardUpload = true;
         try {
             $upload = $_FILES['atf_background_file'] ?? [];
             if ($hasEffects && ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
@@ -106,21 +114,50 @@ final class AF_Fastnews_Header_Admin
             }
             $json = json_encode($header, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
             if ($json === false || strlen($json) > 63000) return 'Сократите содержимое шапки.';
+            $discardUpload = false;
+            // Use the writer for both operations to avoid read-replica lag.
+            $scope = "sid={$sid} AND name='af_fastnews_header_config'";
+            $table = $db->table_prefix.'settings';
             if ($raw !== $json) {
-                $db->update_query('settings', ['value'=>$db->escape_string($json)],
-                    "sid={$sid} AND name='af_fastnews_header_config' AND value='".$db->escape_string($raw)."'");
-                if ($db->affected_rows() !== 1) return 'Шапка уже изменена в другой сессии. Обновите страницу перед сохранением.';
+                $value = $db->escape_string($json);
+                $oldValue = $db->escape_string($raw);
+                $written = $db->write_query("UPDATE {$table} SET value='{$value}' WHERE {$scope} AND value='{$oldValue}'", 1);
             }
-            $committed = true;
-            af_rebuild_and_reload_settings();
+            $result = $db->write_query("SELECT value FROM {$table} WHERE {$scope}", 1);
+            $row = $result ? $db->fetch_array($result) : null;
+            $observed = $row ? (string)$row['value'] : null;
+            if ($observed !== $json) {
+                $discardUpload = $observed === $raw;
+                return isset($written) && !$written ? 'База данных отклонила запись шапки.'
+                    : 'Контрольное чтение БД не подтвердило сохранение шапки.';
+            }
         } catch (RuntimeException $error) {
-            return $error->getMessage();
+            return $discardUpload ? $error->getMessage() : 'Не удалось подтвердить запись шапки в БД.';
+        } catch (Throwable) {
+            return 'Не удалось подтвердить запись шапки в БД.';
         } finally {
-            if (!$committed && $files) af_atf_background_discard_upload($files);
+            if ($discardUpload && $files) af_atf_background_discard_upload($files);
+        }
+
+        $cacheConfirmed = false;
+        try {
+            if (is_file(AF_SETTINGS_FILE) && is_writable(AF_SETTINGS_FILE)) {
+                af_rebuild_and_reload_settings();
+                $source = @file_get_contents(AF_SETTINGS_FILE);
+                // MyBB emits one escaped assignment per setting.
+                $assignment = "\$settings['af_fastnews_header_config'] = \"".addcslashes($json, '\\"$').'";';
+                $cacheConfirmed = is_string($source) && str_contains($source, "\n".$assignment."\n")
+                    && ($mybb->settings['af_fastnews_header_config'] ?? null) === $json;
+            }
+        } catch (Throwable) {
+            // The verified DB row owns the uploaded image even if the cache failed.
         }
 
         log_admin_action('fastnews', 'forum header');
-        flash_message('Шапка форума сохранена.', 'success');
+        flash_message(
+            $cacheConfirmed ? 'Шапка форума сохранена.' : 'Шапка записана в БД, но обновление кеша настроек не подтверждено.',
+            $cacheConfirmed ? 'success' : 'error'
+        );
         return '';
     }
 
