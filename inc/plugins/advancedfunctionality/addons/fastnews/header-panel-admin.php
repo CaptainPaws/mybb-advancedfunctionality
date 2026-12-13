@@ -4,6 +4,9 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
 final class AF_Fastnews_Panel_Admin
 {
     private const URL = 'index.php?module=advancedfunctionality&af_view=fastnews&action=layout';
+    // MyBB normalizes the reserved request key "id" to an integer.
+    private const ITEM_PARAM = 'af_fastnews_block_id';
+    private const COLLECTION_PARAM = 'af_fastnews_collection';
     private const EDITOR_ANCHOR = '#fastnews-block-editor';
     private const LIST_ANCHOR = '#fastnews-panel-list';
     private const PREVIEW_ANCHOR = '#fastnews-panel-preview';
@@ -43,13 +46,13 @@ final class AF_Fastnews_Panel_Admin
         $persisted = $header['panel'];
         $panel = $persisted ?? self::initialLayout($header);
         $revision = $snapshot['revision'];
-        $collection = $mybb->get_input('collection') ?: 'blocks';
+        $collection = $mybb->get_input(self::COLLECTION_PARAM) ?: 'blocks';
         if (!in_array($collection, ['blocks', 'news'], true)) {
             echo '<p class="error" role="alert">Коллекция конструктора недоступна.</p>'
                 .AF_Admin_UI::link(self::URL, 'Вернуться к композиции');
             return;
         }
-        $id = $mybb->get_input('id');
+        $id = (string)$mybb->get_input(self::ITEM_PARAM);
         $palette = $mybb->get_input('accent');
         $compositionUrl = self::collectionUrl('blocks', $palette);
         $newsUrl = self::collectionUrl('news', $palette);
@@ -111,7 +114,7 @@ final class AF_Fastnews_Panel_Admin
         } elseif ($visual) {
             echo '<form class="af-acp-actions" method="get" action="index.php">'
                 .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="fastnews">'
-                .'<input type="hidden" name="action" value="layout"><input type="hidden" name="collection" value="'.$collection.'">'
+                .'<input type="hidden" name="action" value="layout"><input type="hidden" name="'.self::COLLECTION_PARAM.'" value="'.$collection.'">'
                 .$paletteSelect.'<button type="submit">Обновить предпросмотр</button></form>';
         }
         self::listing($panel[$collection], $base, $revision, $collection, $editing ? $id : '');
@@ -136,12 +139,12 @@ final class AF_Fastnews_Panel_Admin
 
     private static function collectionUrl(string $collection, string $palette): string
     {
-        return self::URL.'&collection='.$collection.($palette === '' ? '' : '&accent='.rawurlencode($palette));
+        return self::URL.'&'.self::COLLECTION_PARAM.'='.$collection.($palette === '' ? '' : '&accent='.rawurlencode($palette));
     }
 
     private static function itemUrl(string $base, string $id): string
     {
-        return $base.'&id='.rawurlencode($id);
+        return $base.'&'.self::ITEM_PARAM.'='.rawurlencode($id);
     }
 
     private static function entryTitle(array $entry): string
