@@ -79,7 +79,7 @@ body.atf-active.atf-forum-layout--grid .atf-forum-category__forums {
   gap: var(--atf-space-3);
 }
 body.atf-active.atf-forum-layout--grid .atf-forum-category__forums > .atf-forum-card { margin-block: 0; }
-body.atf-active.atf-forum-layout--grid .atf-forum-category__forums > .atf-forum-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+body.atf-active.atf-forum-layout--grid:not(.atf-index-page) .atf-forum-category__forums > .atf-forum-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 body.atf-active .atf-forum-card {
   display: grid;
@@ -205,8 +205,7 @@ body.atf-active :is(.atf-forum-card, .atf-topic-card) a:any-link:focus-visible {
   body.atf-active.atf-forum-layout--grid .atf-forumdisplay__subforum-cards,
   body.atf-active.atf-forum-layout--grid .atf-forum-category__forums { grid-template-columns: 1fr; }
   body.atf-active .atf-forum-card { grid-template-columns: auto minmax(0, 1fr); }
-  body.atf-active .atf-forum-card__stats,
-body.atf-active .atf-forum-card__lastpost { grid-column: 1 / -1; }
+  body.atf-active:not(.atf-index-page) :is(.atf-forum-card__stats, .atf-forum-card__lastpost) { grid-column: 1 / -1; }
   body.atf-active .atf-forum-card__stats { justify-content: flex-start; padding-block-start: var(--atf-space-2); }
   body.atf-active .atf-forum-card__lastpost { padding: var(--atf-space-3) 0 0; border-inline-start: 0; border-block-start: 1px solid var(--atf-color-border); }
   body.atf-active .atf-forum-lastpost__thread { white-space: normal; overflow-wrap: anywhere; }

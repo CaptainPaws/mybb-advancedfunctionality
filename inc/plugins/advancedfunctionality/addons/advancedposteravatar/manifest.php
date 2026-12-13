@@ -6,7 +6,7 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => '',
     'description' => 'Единый renderer аватаров последнего постера и списка online.',
-    'version'     => '2.0.0',
+    'version'     => '2.0.1',
     'bootstrap'   => 'advancedposteravatar.php',
     // Activation-time integrations are loaded explicitly by their consumer;
     // they must not depend on global_start/frontend initialization order.
