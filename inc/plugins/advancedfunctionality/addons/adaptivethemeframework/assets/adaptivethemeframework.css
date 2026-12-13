@@ -10,6 +10,7 @@ body.atf-active {
   --atf-color-text-muted: #aeb9c7;
   --atf-color-accent: var(--atf-theme-accent, #8fb7ff);
   --atf-color-accent-contrast: #101722;
+  --atf-color-link: var(--atf-interface-link, var(--atf-theme-accent-light, var(--atf-color-accent)));
   --atf-color-border: #3a485b;
   --atf-color-border-strong: #607089;
 
@@ -63,6 +64,20 @@ body.atf-active {
   --atf-breakpoint-tablet: 64rem;
   --atf-breakpoint-mobile: 48rem;
   --atf-breakpoint-narrow: 30rem;
+}
+
+/* Beat MyBB's unscoped link states while letting component and group colors win. */
+body.atf-active a:where(:any-link),
+body.atf-active .thead a:where(:any-link),
+body.atf-active .tcat a:where(:any-link) {
+  color: var(--atf-color-link);
+}
+body.atf-active a:where(:any-link):where(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+body.atf-active a:where(:any-link):focus-visible {
+  outline: 2px solid var(--atf-color-link);
+  outline-offset: 2px;
 }
 
 /* One exterior geometry authority. Addon semantic wrappers remain content. */
