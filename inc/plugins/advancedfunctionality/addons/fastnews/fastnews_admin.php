@@ -35,8 +35,11 @@ class AF_Admin_Fastnews
             ''=>[$lang->af_fastnews_admin_quickedit ?? 'Контент', 'platform'],
             'settings'=>[$lang->af_fastnews_admin_settings_tab ?? 'Настройки', 'process'],
             'layout'=>['Конструктор шапки', 'platform'],
-            'header'=>[$lang->af_fastnews_admin_header ?? 'Шапка форума', 'overview'],
         ];
+        if ($action === 'header') {
+            admin_redirect($base_url.'&action=layout&section=banner');
+            return;
+        }
         if (!isset($tabs[$action])) $action = '';
         AF_Admin_UI::stylesheet();
         echo '<div class="af-acp-root"><nav class="af-acp-tabs" aria-label="'.htmlspecialchars_uni($title).'">';
@@ -51,10 +54,6 @@ class AF_Admin_Fastnews
             echo '<div class="atf-acp">';
             AF_Fastnews_Panel_Admin::dispatch();
             echo '</div>';
-        } elseif ($action === 'header') {
-            require_once __DIR__.'/header-admin.php';
-            AF_Admin_UI::heading('overview', $tabs['header'][0], $lang->af_fastnews_admin_header_help ?? 'Содержимое и изображение шапки форума.');
-            AF_Fastnews_Header_Admin::dispatch();
         } elseif ($action === 'settings') {
             self::render_settings($base_url);
         } else {
