@@ -95,7 +95,8 @@ body.atf-active .atf-quick-reply.atf-ornate { position: relative; }
    derived tokens on its own scope. Character styles keep their own tokens. */
 :root { --atf-theme-accent: #a76af2; }
 
-body.atf-active .atf-pun-frame {
+body.atf-active .atf-pun-frame,
+body.atf-active #content.atf-pun-frame {
   position: relative;
   isolation: isolate;
   box-sizing: border-box;
@@ -104,6 +105,8 @@ body.atf-active .atf-pun-frame {
   border-radius: 0;
   background: none;
   box-shadow: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
 }
 
 /* Clip only the paint layer to the inner curve of the 64-unit corner.

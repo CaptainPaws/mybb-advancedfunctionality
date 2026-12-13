@@ -65,7 +65,7 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
         // The published composition owns the homepage slot; leave other pages and the stock header alone.
         $page = (string)preg_replace('~<!--af_fastnews-->.*?<!--/af_fastnews-->~s', '', $page);
     }
-    $page = strtr($page, [$marker => af_adaptivethemeframework_frame_library()] + $header);
+    $page = strtr($page, [$marker => ''] + $header);
 
     // Forumbits already reflect MyBB's permissions, sort order and visibility.
     $page = (string)preg_replace_callback(
@@ -107,9 +107,6 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
         '<!--atf-index-lastpost-separator-->' => af_adaptivethemeframework_frame('separator'),
     ];
     $page = af_atf_forum_images_apply(strtr($page, $decorations));
-
-    $rail = '<div class="af-am-rail">';
-    $page = str_replace($rail, $rail.af_adaptivethemeframework_frame('navigation'), $page);
 
 }
 
