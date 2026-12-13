@@ -373,3 +373,5 @@ body:not(.atf-active) .af-am-rail-scroll::-webkit-scrollbar { display: none; }
 .af-am-style-editor > button:focus-visible { outline:2px solid var(--af-am-highlight); outline-offset:2px; }
 .af-am-style-editor > [role="status"] { margin:0; }
 .af-am-style-editor > [role="status"]:empty { display:none; }
+
+.af-am-mobile-head, .af-am-mobile-frame, .af-am-mobile-drawer-links[hidden] { display: none; }

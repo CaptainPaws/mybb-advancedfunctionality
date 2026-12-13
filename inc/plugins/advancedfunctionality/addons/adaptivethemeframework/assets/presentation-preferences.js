@@ -406,23 +406,6 @@ document.addEventListener('toggle', function (event) {
       sync();
     });
 
-    const menu = document.getElementById('atf-index-menu');
-    const toggle = menu?.querySelector('.atf-index__menu-toggle');
-    if (!toggle) return;
-    function setMenu(open) {
-      menu.dataset.atfMenu = open ? 'open' : 'closed';
-      toggle.setAttribute('aria-expanded', String(open));
-    }
-    toggle.hidden = false;
-    setMenu(false);
-    toggle.addEventListener('click', () => setMenu(menu.dataset.atfMenu === 'closed'));
-    menu.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && menu.dataset.atfMenu === 'open' && toggle.getClientRects().length) {
-        event.preventDefault();
-        setMenu(false);
-        toggle.focus();
-      }
-    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeIndex, {once:true});
   else initializeIndex();
