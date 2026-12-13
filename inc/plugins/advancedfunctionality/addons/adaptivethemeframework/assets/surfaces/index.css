@@ -210,10 +210,11 @@ body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-cate
   position:relative;
   isolation:isolate;
   display:grid;
-  grid-template-columns: auto minmax(0,1fr);
-  grid-template-areas:"status identity" "status stats" "lastpost lastpost";
+  grid-template-columns:var(--atf-index-card-columns, auto minmax(0,1fr));
+  grid-template-areas:var(--atf-index-card-areas, "status identity" "status stats" "lastpost lastpost");
+  grid-template-rows:var(--atf-index-card-rows, none);
   column-gap:.7rem;
-  row-gap:.1rem;
+  row-gap:var(--atf-index-card-row-gap, .1rem);
   min-height:var(--atf-index-card-height, 72px);
   margin-block:.35rem;
   padding:var(--atf-index-card-padding, .5rem .85rem .42rem);
@@ -256,7 +257,12 @@ body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-cate
   position:absolute;
   inset:0;
 }
+.atf-index .atf-forum-card:has(> .atf-forum-card__art:not([hidden])) {
+  --atf-index-card-art-row:clamp(3.5rem, 18vw, 6rem);
+}
 .atf-index .atf-forum-card__art::before {
+  max-height:var(--atf-index-card-art-limit, none);
+  mask-image:var(--atf-index-card-art-mask, none);
   background:var(--atf-forum-image, none) var(--atf-forum-image-position, center) / cover no-repeat;
   transform-origin:var(--atf-forum-image-position, center);
   transform:scale(var(--atf-forum-image-scale, 1));
@@ -267,8 +273,8 @@ body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-cate
 }
 body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-card { margin-block:0; }
 body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card {
-  grid-template-columns:var(--atf-index-full-card-columns, auto minmax(0, 1fr) minmax(0, .75fr));
-  grid-template-areas:var(--atf-index-full-card-areas, "status identity lastpost" "status stats lastpost");
+  grid-template-columns:var(--atf-index-card-columns, auto minmax(0, 1fr) minmax(0, .75fr));
+  grid-template-areas:var(--atf-index-card-areas, "status identity lastpost" "status stats lastpost");
   align-content:center;
 }
 body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card__identity { align-self:end; }
@@ -276,7 +282,7 @@ body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card
 body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card__lastpost {
   align-self:center;
   margin:0;
-  padding:var(--atf-index-full-lastpost-padding, 0);
+  padding:var(--atf-index-stacked-lastpost-padding, 0);
 }
 body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card__lastpost > .atf-frame--separator {
   display:var(--atf-index-full-lastpost-separator, none);
@@ -290,7 +296,7 @@ body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card
   aspect-ratio:1;
 }
 body.atf-active.atf-index-page .atf-forum-card__status {
-  align-self:center;
+  align-self:var(--atf-index-card-status-align, center);
   justify-self:center;
   padding:0;
 }
@@ -325,6 +331,11 @@ body.atf-active.atf-index-page .atf-forum-card__status {
 .atf-index .atf-forum-card__status:has(> .forum_offclose) > :is(.forum_status, .atf-frame-icon) { opacity:.48; }
 .atf-index .atf-forum-card__status:has(> .forum_offlink) > :is(.forum_status, .atf-frame-icon) { color:var(--atf-index-link); }
 .atf-index .atf-forum-card__identity { grid-area:identity; }
+.atf-index .atf-forum-card__identity:has(> .atf-forum-card__summary) {
+  display:var(--atf-index-card-identity-display, block);
+}
+.atf-index .atf-forum-card__summary { grid-area:identity; min-width:0; }
+.atf-index .atf-forum-card__subforums { grid-area:subforums; min-width:0; }
 .atf-index .atf-forum-card__title { font-size:.95rem; margin:0; overflow-wrap:anywhere; }
 .atf-index .atf-forum-card__description,
 .atf-index .atf-forum-card__subforums { font-size:.78rem; }
@@ -349,7 +360,7 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   border:0;
   align-self:start;
   margin-top:.13rem;
-  padding:.24rem 0 0;
+  padding:var(--atf-index-stacked-lastpost-padding, .24rem 0 0);
   color:var(--atf-color-text-muted);
   font-size:.74rem;
   overflow-wrap:anywhere;
@@ -743,9 +754,10 @@ body.atf-active.atf-index-page .af-am-rail .af-am-guest-action .af-am-title {
   inset:auto;
   margin:0;
   width:max-content;
-  min-width:min(12rem, calc(100vw - 16px));
-  max-width:min(23rem, calc(100vw - 16px));
-  max-height:min(17rem, calc(100dvh - 16px));
+  min-width:min(12rem, var(--atf-popover-view-width, calc(100vw - 16px)));
+  max-width:min(23rem, var(--atf-popover-view-width, calc(100vw - 16px)));
+  max-height:min(17rem, var(--atf-popover-view-height, calc(100dvh - 16px)));
+  box-sizing:border-box;
   padding:.32rem;
   overflow:auto;
   overscroll-behavior:contain;

@@ -124,6 +124,18 @@ body.atf-active.af-rwd-enabled .atf-page-shell.atf-index {
 }
 CSS;
     if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php') {
+        $stackedForumCard = <<<CSS
+    --atf-index-card-columns: auto minmax(0, 1fr);
+    --atf-index-card-areas: "art art" "status identity" ". stats" ". subforums" "lastpost lastpost";
+    --atf-index-card-rows: var(--atf-index-card-art-row, 0px) auto auto auto auto;
+    --atf-index-card-row-gap: 0;
+    --atf-index-card-identity-display: contents;
+    --atf-index-card-art-limit: calc(var(--atf-index-card-art-row, 0px) + 2rem);
+    --atf-index-card-art-mask: linear-gradient(#000 70%, transparent);
+    --atf-index-card-status-align: start;
+    --atf-index-stacked-lastpost-padding: .55rem 0 0;
+    --atf-index-full-lastpost-separator: block;
+CSS;
         $css .= <<<CSS
 @media (max-width: {$tablet}px) {
   body.atf-active.atf-index-page {
@@ -137,6 +149,30 @@ CSS;
     --atf-index-section-gap: .85rem;
   }
   body.atf-active.atf-index-page.af-advancedmenu-layout { --af-am-rail-width: 56px; }
+  body.atf-active.atf-index-page .atf-index .atf-forum-category { container: atf-forum-category / inline-size; }
+  body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-card {
+{$stackedForumCard}
+  }
+  @container atf-forum-category (max-width: 36rem) {
+    body.atf-active.atf-index-page.atf-forum-layout--grid .atf-index .atf-forum-category__forums { --atf-index-forum-cols: 1; }
+    body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card {
+{$stackedForumCard}
+    }
+  }
+  body.atf-active.atf-index-page .atf-index .atf-forum-card {
+    --atf-index-card-padding: .7rem .75rem .65rem;
+    min-width: 0;
+  }
+  body.atf-active.atf-index-page .atf-index :is(.atf-forum-card__description, .atf-forum-card__stat dd) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  body.atf-active.atf-index-page .atf-index .atf-forum-lastpost__thread { white-space: normal; overflow-wrap: anywhere; }
+  body.atf-active.atf-index-page .atf-index .atf-forum-category__identity { min-width: 0; overflow-wrap: anywhere; }
+  body.atf-active.atf-index-page .atf-index .atf-forum-category__collapse { flex: 0 0 2.75rem; height: 2.75rem; }
+  body.atf-active.atf-index-page .atf-index .atf-forum-category__count { display: block; }
+  body.atf-active.atf-index-page .atf-index .atf-subforums-chip { min-height: 2.25rem; }
+  body.atf-active.atf-index-page .atf-index .atf-subforums-popover a { min-height: 2.75rem; align-items: center; }
   body.atf-active.atf-index-page .af-am-rail-scroll { flex-direction: column; }
   body.atf-active.atf-index-page :is(.atf-page-shell.atf-index, .atf-footer-composition) { box-sizing: border-box; }
   body.atf-active.atf-index-page .atf-hero-panel__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -157,10 +193,6 @@ CSS;
     --atf-index-pun-padding: .8rem .45rem;
     --atf-index-shell-padding: 0;
     --atf-index-forum-cols: 1;
-    --atf-index-full-card-columns: auto minmax(0,1fr);
-    --atf-index-full-card-areas: "status identity" "status stats" "lastpost lastpost";
-    --atf-index-full-lastpost-padding: .24rem 0 0;
-    --atf-index-full-lastpost-separator: block;
     --atf-index-panel-cols: 1;
     --atf-index-stat-cols: 2;
     --atf-index-last-stat: 1 / -1;
@@ -171,8 +203,6 @@ CSS;
     --atf-index-hero-gap: .6rem;
     --atf-index-hero-shade: linear-gradient(90deg, #060c15f0, #060c15b3 41%, #060c150d 100%);
     --atf-index-banner-position: 57% center;
-    --atf-index-card-height: 96px;
-    --atf-index-card-padding: 1.1rem .7rem .55rem;
     --atf-index-medallion: 39px;
     --atf-index-rail-position: relative;
     --atf-index-rail-inset: auto;
@@ -194,6 +224,9 @@ CSS;
   }
   body.atf-active.atf-index-page.af-advancedmenu-layout { padding-inline-start: 0; }
   body.atf-active.atf-index-page :is(#container, #content, .wrapper) { box-sizing: border-box; max-width: 100%; }
+  body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card {
+{$stackedForumCard}
+  }
   body.atf-active.atf-index-page .atf-index__forums { --atf-panel-corner: 25px; }
   body.atf-active.atf-index-page .atf-index__statistics { --atf-panel-corner: 29px; }
   body.atf-active.atf-index-page .atf-footer-composition { width: var(--atf-page-content-width); overflow-wrap: anywhere; }
