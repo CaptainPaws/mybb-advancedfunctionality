@@ -27,10 +27,18 @@ function af_adaptivethemeframework_prepare_index_forumbits(): void
     if (af_adaptivethemeframework_is_forum_card_template($html)) {
         // forumdisplay retains the native list. On the index only the chip marker is needed.
         $marker = '<!--atf-subforums:{$forum[\'fid\']}-->';
-        $templates->cache[$card] = str_replace(
+        $html = str_replace(
             [$marker.'{$subforums}<!--/atf-subforums-->', '{$modlist}{$subforums}'],
             [$marker.'<!--/atf-subforums-->', '{$modlist}'.$marker.'<!--/atf-subforums-->'],
             $html
+        );
+        // Keep the installed template and group the existing heading and
+        // description for grid placement on the index only.
+        $templates->cache[$card] = (string)preg_replace(
+            '~(<div class="atf-forum-card__identity atf-card__identity">\s*)(<h2 class="atf-forum-card__title atf-card__title">.*?)(\s*<div class="atf-forum-card__subforums">)~s',
+            '$1<div class="atf-forum-card__summary">$2</div>$3',
+            $html,
+            1
         );
     }
 }

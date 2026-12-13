@@ -261,6 +261,10 @@ document.addEventListener('toggle', function (event) {
     const rect = owner.getBoundingClientRect(), view = window.visualViewport;
     const left = view?.offsetLeft || 0, top = view?.offsetTop || 0;
     const width = view?.width || document.documentElement.clientWidth, height = view?.height || innerHeight;
+    if (popup.classList.contains('atf-subforums-popover')) {
+      popup.style.setProperty('--atf-popover-view-width', Math.max(0, width - 16) + 'px');
+      popup.style.setProperty('--atf-popover-view-height', Math.max(0, height - 16) + 'px');
+    }
     popup.style.position = 'fixed';
     popup.style.left = Math.max(left + 8, Math.min(rect.left, left + width - popup.offsetWidth - 8)) + 'px';
     const y = rect.bottom + popup.offsetHeight + 6 > top + height ? rect.top - popup.offsetHeight - 6 : rect.bottom + 6;
