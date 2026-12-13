@@ -1,5 +1,40 @@
 'use strict';
 
+function atfReadStockBackground(source, onRead) {
+  source.addEventListener('load', function loaded() {
+    const page = source.contentDocument;
+    if (page?.URL === 'about:blank') return;
+    source.removeEventListener('load', loaded);
+    if (!page?.body) {
+      onRead('');
+      return;
+    }
+    // Resolve the original theme source regardless of the active user background.
+    page.documentElement.dataset.atfStyleBackground = 'default';
+    delete page.documentElement.dataset.atfStockBackground;
+    const view = source.contentWindow;
+    const image = [page.body, page.documentElement]
+      .map(element => view.getComputedStyle(element).backgroundImage)
+      .find(value => /url\(/i.test(value));
+    onRead(image || '');
+  });
+  source.src = source.dataset.atfStockSource;
+}
+
+const stockThumbnail = document.querySelector('[data-atf-stock-thumbnail]');
+const thumbnailSource = stockThumbnail?.parentElement.querySelector('[data-atf-stock-source]');
+if (thumbnailSource) {
+  atfReadStockBackground(thumbnailSource, image => {
+    if (!image) return;
+    stockThumbnail.style.backgroundImage = image;
+    stockThumbnail.style.backgroundPosition = 'center';
+    stockThumbnail.style.backgroundSize = 'cover';
+    stockThumbnail.style.backgroundRepeat = 'no-repeat';
+    stockThumbnail.classList.remove('atf-acp-bg-thumb--symbol');
+    stockThumbnail.replaceChildren();
+  });
+}
+
 const backgroundForm = document.querySelector('[data-atf-background-editor]');
 if (backgroundForm) {
   const defaults = JSON.parse(backgroundForm.dataset.atfBackgroundEditor);
@@ -95,17 +130,11 @@ if (backgroundForm) {
   if (stockSource) {
     const fallback = 'Тема не предоставила изображение для предпросмотра. Можно загрузить замену.';
     placeholder.textContent = 'Загрузка штатного фона…';
-    stockSource.addEventListener('load', () => {
+    atfReadStockBackground(stockSource, image => {
       placeholder.textContent = fallback;
-      const page = stockSource.contentDocument;
-      if (!page?.body) return;
-      page.documentElement.dataset.atfStyleBackground = 'default';
-      delete page.documentElement.dataset.atfStockBackground;
-      const image = stockSource.contentWindow.getComputedStyle(page.body).backgroundImage;
-      if (image !== 'none') themeImage = image;
+      themeImage = image;
       render();
-    }, {once:true});
-    stockSource.src = stockSource.dataset.atfStockSource;
+    });
   }
 
   if (backgroundForm.hasAttribute('data-atf-bg-save')) {
