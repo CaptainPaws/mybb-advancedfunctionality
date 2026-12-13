@@ -224,18 +224,23 @@ class AF_ATF_Admin_Backgrounds
             .'<label><input type="checkbox" name="atf_background_allow_none" value="1"'.($library['allow_none'] ? ' checked' : '').'> Разрешить «Без изображения»</label>'
             .'<button type="submit">Сохранить доступность</button></form>'
             .'<div class="atf-acp-bg-add">'.AF_Admin_UI::link(self::url(['atf_new'=>'1']), 'Добавить фон', true).'</div>';
-        $effectiveDefault = af_atf_style_policy()['defaults']['background'];
+        $policy = af_atf_style_policy();
+        $effectiveDefault = $policy['defaults']['background'];
         echo '<div class="atf-acp-preset-grid">';
         $special = ['default'=>'Штатный фон форума'] + ($library['allow_none'] ? ['none'=>'Без изображения'] : []);
         foreach ($special as $id => $label) {
-            $stockImage = $id === 'default' ? ($library['stock']['image'] ?? '') : '';
+            $thumbnail = $id === 'default' ? ($policy['stock']['thumbnail'] ?? '') : '';
             echo '<article class="af-acp-panel atf-acp-card atf-acp-library-card">';
-            if (af_atf_background_file($stockImage)) {
-                $thumbnail = $library['stock']['thumbnail'] ?? '';
-                $thumbnail = af_atf_background_file($thumbnail) ? $thumbnail : $stockImage;
+            if ($thumbnail !== '') {
                 echo '<img class="atf-acp-bg-thumb" src="'.$e(af_atf_style_url($thumbnail)).'" alt="" loading="lazy">';
             } else {
-                echo '<div class="atf-acp-bg-thumb atf-acp-bg-thumb--symbol" aria-hidden="true">'.AF_Admin_UI::icon($id === 'none' ? 'overview' : 'platform').'</div>';
+                $themePreview = $id === 'default';
+                echo '<div class="atf-acp-bg-thumb atf-acp-bg-thumb--symbol" aria-hidden="true"'
+                    .($themePreview ? ' data-atf-stock-thumbnail' : '').'>'.AF_Admin_UI::icon($id === 'none' ? 'overview' : 'platform').'</div>';
+                if ($themePreview) {
+                    AF_Admin_Adaptivethemeframework::asset('background-admin.js');
+                    echo self::stockSource();
+                }
             }
             echo '<h3>'.$label.'</h3>';
             if ($id === 'default') echo AF_Admin_UI::link(self::url(['atf_background'=>$id]), 'Редактировать');
@@ -297,7 +302,7 @@ class AF_ATF_Admin_Backgrounds
             .'<div class="atf-acp-bg-layout">';
         self::preview($tokens, $image === '');
         if ($stock && $image === '') {
-            echo '<iframe class="atf-acp-bg-source" aria-hidden="true" tabindex="-1" title="Исходный фон темы" sandbox="allow-same-origin" data-atf-stock-source="'.$e(af_atf_style_url('index.php')).'"></iframe>';
+            echo self::stockSource();
         }
         echo '<div class="atf-acp-bg-controls"><fieldset id="atf-bg-upload" class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>'
             .af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new);
@@ -319,6 +324,12 @@ class AF_ATF_Admin_Backgrounds
         echo '</div></div></form>';
         if ($stock) echo '<form id="atf-restore-stock" method="post" action="'.$action.'">'.self::hidden($revision)
             .'<input type="hidden" name="atf_background_action" value="restore_stock"></form>';
+    }
+
+    private static function stockSource(): string
+    {
+        return '<iframe class="atf-acp-bg-source" aria-hidden="true" tabindex="-1" title="Исходный фон темы"'
+            .' sandbox="allow-same-origin" data-atf-stock-source="'.af_atf_header_escape(af_atf_style_url('index.php')).'"></iframe>';
     }
 
     private static function preview(string $tokens, bool $empty): void
