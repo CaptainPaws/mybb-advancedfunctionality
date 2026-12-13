@@ -91,10 +91,15 @@ function af_atf_background_file(string $path): ?string
         && is_file($file) ? $file : null;
 }
 
-function af_atf_background_library(array $settings): array
+function af_atf_background_original_path(mixed $path): bool
 {
-    $raw = (string)($settings['af_atf_background_library'] ?? '');
-    $stored = json_decode($raw, true);
+    return is_string($path) && ($path === '' || preg_match(
+        '~^uploads/af_atf_backgrounds/(?:\.originals/)?[a-f0-9]{32}\.original$~D', $path
+    ));
+}
+
+function af_atf_normalize_background_library(array $settings, array $stored): array
+{
     if (is_array($stored['records'] ?? null)) {
         $source = $stored['records'];
     } else {
@@ -118,7 +123,7 @@ function af_atf_background_library(array $settings): array
         $records[$id] = [
             'label'=>$label, 'image'=>$image,
             'thumbnail'=>is_string($thumbnail) && af_atf_background_path($thumbnail) ? $thumbnail : '',
-            'original'=>is_string($original) && preg_match('~^uploads/af_atf_backgrounds/(?:\.originals/)?[a-f0-9]{32}\.original$~D', $original) ? $original : '',
+            'original'=>af_atf_background_original_path($original) ? $original : '',
             'enabled'=>in_array($record['enabled'] ?? true, [true,1,'1'], true),
             'order'=>max(0, min(9999, (int)($record['order'] ?? 0))),
             'effects'=>af_atf_background_effects((array)($record['effects'] ?? [])),
@@ -130,6 +135,7 @@ function af_atf_background_library(array $settings): array
     $stock = $stock ? [
         'image'=>is_string($stock['image'] ?? null) && af_atf_background_path($stock['image']) ? $stock['image'] : '',
         'thumbnail'=>is_string($stock['thumbnail'] ?? null) && af_atf_background_path($stock['thumbnail']) ? $stock['thumbnail'] : '',
+        'original'=>isset($stock['original']) && af_atf_background_original_path($stock['original']) ? $stock['original'] : '',
         'effects'=>af_atf_background_effects((array)($stock['effects'] ?? [])),
     ] : [];
     return [
@@ -138,25 +144,6 @@ function af_atf_background_library(array $settings): array
         'enabled'=>in_array($stored['enabled'] ?? $settings['af_atf_style_backgrounds'] ?? '1', [true,1,'1'], true),
         'allow_none'=>in_array($stored['allow_none'] ?? $settings['af_atf_style_no_background'] ?? '1', [true,1,'1'], true),
     ];
-}
-
-/** One-way initialization; keep the old setting and all its files for recovery. */
-function af_atf_background_migrate(): void
-{
-    global $db, $mybb;
-    $query = $db->simple_select('settings', 'sid,value', "name='af_atf_background_library'");
-    if ($db->num_rows($query) !== 1) return;
-    $row = $db->fetch_array($query);
-    if ($row['value'] !== '') return;
-    $json = af_atf_background_json(af_atf_background_library(['af_atf_background_library'=>''] + $mybb->settings));
-    if (strlen($json) > 63000) return;
-    $db->update_query('settings', ['value'=>$db->escape_string($json)], "sid=".(int)$row['sid']." AND name='af_atf_background_library' AND value=''");
-    if ($db->affected_rows() > 0) af_rebuild_and_reload_settings();
-}
-
-function af_atf_background_json(array $library): string
-{
-    return json_encode($library, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 }
 
 function af_atf_background_css_url(string $url): string

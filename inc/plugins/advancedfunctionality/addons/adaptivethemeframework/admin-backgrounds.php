@@ -15,21 +15,15 @@ class AF_ATF_Admin_Backgrounds
         $new = $mybb->get_input('atf_new') === '1';
         $trace = new AF_ATF_Admin_Save_Trace('Фоновые изображения', $new);
         $trace->add('Обработчик', 'Достигнут');
-        try {
-            $rows = AF_ATF_Admin_Library_Storage::rows(AF_ATF_Admin_Library_Storage::BACKGROUNDS);
-            $readError = AF_ATF_Admin_Library_Storage::readError(AF_ATF_Admin_Library_Storage::BACKGROUNDS, $rows);
-        } catch (Throwable) {
-            $readError = 'Не удалось прочитать реестр из БД.';
-        }
+        $state = af_atf_config_library('backgrounds');
+        $readError = AF_ATF_Admin_Library_Storage::readError($state);
         if ($readError !== '') {
             echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($readError).'</p>';
             $trace->output('Чтение БД: '.$readError);
             return;
         }
-        $row = $rows[0];
-        $raw = (string)$row['value'];
-        $library = af_atf_background_library(['af_atf_background_library'=>$raw] + $mybb->settings);
-        $revision = hash('sha256', $raw);
+        $library = $state['library'];
+        $revision = $state['revision'];
         $id = $mybb->get_input('atf_background');
         if ($new) $id = '';
         $entry = $new ? self::newEntry($library) : ($library['records'][$id] ?? null);
@@ -47,7 +41,7 @@ class AF_ATF_Admin_Backgrounds
             } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $error = 'Проверка сеанса не пройдена. Войдите в ACP и повторите действие.';
             } else {
-                $error = self::save($library, $row, $revision, $id, $entry, $new, $trace);
+                $error = self::save($library, $state, $revision, $id, $entry, $new, $trace);
             }
         }
 
@@ -80,7 +74,7 @@ class AF_ATF_Admin_Backgrounds
         ];
     }
 
-    private static function save(array $library, array $row, string $revision, string $id, ?array &$entry, bool $new, AF_ATF_Admin_Save_Trace $trace): string
+    private static function save(array $library, array $state, string $revision, string $id, ?array &$entry, bool $new, AF_ATF_Admin_Save_Trace $trace): string
     {
         global $mybb;
         if (!hash_equals($revision, $mybb->get_input('atf_revision'))) {
@@ -158,6 +152,7 @@ class AF_ATF_Admin_Backgrounds
                         $library['stock'] = [
                             'image'=>$files['image'] ?? $entry['image'],
                             'thumbnail'=>$files['thumbnail'] ?? $entry['thumbnail'],
+                            'original'=>$files['original'] ?? $entry['original'],
                             'effects'=>$effects,
                         ];
                     } else {
@@ -173,14 +168,9 @@ class AF_ATF_Admin_Backgrounds
             $trace->add('Валидация', 'OK');
             // Once a write is possible, retain the upload until the DB proves it is unused.
             $discard = false;
-            $result = AF_ATF_Admin_Library_Storage::write(AF_ATF_Admin_Library_Storage::BACKGROUNDS, $row,
-                af_atf_background_json($library), $trace);
-            if ($result['error'] !== '') {
-                $discard = $result['observed'] === (string)$row['value'];
-                return $result['error'];
-            }
-            if (!$result['cache']) $notice = 'Фон записан в БД, но обновление кеша настроек не подтверждено.';
-            flash_message($notice, $result['cache'] ? 'success' : 'error');
+            $error = AF_ATF_Admin_Library_Storage::write('backgrounds', $state, $library, $trace);
+            if ($error !== '') return $error;
+            flash_message($notice, 'success');
             $destination = self::url($edit === '' ? [] : ['atf_background'=>$edit]);
             if ($mybb->get_input('atf_background_async') === '1') {
                 $trace->output($notice);

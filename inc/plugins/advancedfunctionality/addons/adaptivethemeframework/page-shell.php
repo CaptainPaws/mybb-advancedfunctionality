@@ -55,10 +55,6 @@ function af_adaptivethemeframework_ensure_page_settings(): void
     foreach (af_atf_style_setting_definitions() as $key => [$title, $description, $type, $default]) {
         af_ensure_setting($group, $key, $title, $description, $type, $default, $order++, true);
     }
-    af_ensure_setting($group, 'af_atf_preset_library', 'Библиотека цветовых пресетов',
-        'Управление в разделе Adaptive Theme Framework → Цветовые пресеты.', 'textarea', '', 30, true);
-    af_ensure_setting($group, 'af_atf_background_library', 'Библиотека фоновых изображений',
-        'Управление во вкладке «Фоновые изображения» ATF.', 'textarea', '', 31, true);
     if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
 }
 

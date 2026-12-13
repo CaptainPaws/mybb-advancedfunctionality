@@ -6,29 +6,22 @@ class AF_ATF_Admin_Presets
     public static function dispatch(): void
     {
         global $mybb;
-        $settings = $mybb->settings;
+        $settings = [];
         $new = $mybb->get_input('atf_new') === '1';
         $trace = new AF_ATF_Admin_Save_Trace('Цветовые пресеты', $new);
         $trace->add('Обработчик', 'Достигнут');
-        try {
-            $rows = AF_ATF_Admin_Library_Storage::rows(AF_ATF_Admin_Library_Storage::PRESETS);
-            $readError = AF_ATF_Admin_Library_Storage::readError(AF_ATF_Admin_Library_Storage::PRESETS, $rows);
-        } catch (Throwable) {
-            $readError = 'Не удалось прочитать реестр из БД.';
-        }
+        $state = af_atf_config_library('presets');
+        $readError = AF_ATF_Admin_Library_Storage::readError($state);
         if ($readError !== '') {
             echo '<p class="error" data-atf-bg-save-error>'.af_atf_header_escape($readError).'</p>';
             $trace->output('Чтение БД: '.$readError);
             return;
         }
-        $row = $rows[0];
-        $raw = (string)$row['value'];
-        $settings['af_atf_preset_library'] = $raw;
-        $library = af_atf_preset_library($settings);
+        $library = $state['library'];
+        $revision = $state['revision'];
         $id = $mybb->get_input('atf_preset');
         if ($new) $id = '';
         $record = $library['records'][$id] ?? ($new ? af_atf_preset_custom_seed() : null);
-        $revision = hash('sha256', $raw);
         $error = '';
         $draft = [];
         if ($mybb->request_method === 'post') {
@@ -50,14 +43,11 @@ class AF_ATF_Admin_Presets
                 [$error, $edit] = self::change($library, $settings, $id, $record, $new, $action);
                 $trace->add('Валидация', $error === '' ? 'OK' : $error);
                 if ($error === '') {
-                    $result = AF_ATF_Admin_Library_Storage::write(AF_ATF_Admin_Library_Storage::PRESETS, $row,
-                        af_atf_preset_storage($library, $settings), $trace);
-                    $error = $result['error'];
+                    $error = AF_ATF_Admin_Library_Storage::write('presets', $state, $library, $trace);
                     if ($error === '') {
-                        $notice = $result['cache'] ? 'Библиотека пресетов обновлена.'
-                            : 'Пресеты записаны в БД, но обновление кеша настроек не подтверждено.';
+                        $notice = 'Библиотека пресетов обновлена.';
                         $destination = AF_Admin_Adaptivethemeframework::url('presets', $edit === '' ? [] : ['atf_preset'=>$edit]);
-                        flash_message($notice, $result['cache'] ? 'success' : 'error');
+                        flash_message($notice, 'success');
                         if ($mybb->get_input('atf_registry_async') === '1') {
                             $trace->output($notice);
                             echo '<span hidden data-atf-bg-saved="'.af_atf_header_escape($destination).'"></span>';
