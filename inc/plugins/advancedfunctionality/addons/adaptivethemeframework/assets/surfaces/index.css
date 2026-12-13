@@ -5,7 +5,7 @@ body.atf-active.atf-index-page {
   --atf-color-surface: #101d2d;
   --atf-color-text: #dfe2ea;
   --atf-color-text-muted: #aab2c0;
-  --atf-index-link: var(--atf-interface-link, #39d5df);
+  --atf-index-link: var(--atf-interface-link, var(--atf-theme-accent-light, var(--atf-color-accent)));
   --atf-index-heading: Georgia, "Times New Roman", serif;
   --atf-index-panel: linear-gradient(180deg, #15253a, var(--atf-color-page-subtle) 44%, #080f1b);
   background-color: var(--atf-color-page);
@@ -106,7 +106,6 @@ body.atf-active.atf-index-page .atf-page-shell.atf-index {
   border:1px solid var(--atf-color-border);
   border-radius:var(--atf-radius-sm, .25rem);
   background:var(--atf-color-page-subtle);
-  color:var(--atf-index-link);
   text-decoration:none;
 }
 .atf-index__hero-links a:hover { text-decoration:underline; }
@@ -153,7 +152,6 @@ body.atf-active.atf-index-page .atf-index__forums {
   text-transform: uppercase;
 }
 .atf-index .atf-forum-category__description { color:var(--atf-color-text-muted); }
-.atf-index .atf-forum-category__title a { color: var(--atf-color-text); }
 .atf-index .atf-forum-category__collapse {
   position:relative;
   z-index:3;
@@ -375,13 +373,19 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
     linear-gradient(var(--atf-theme-accent), var(--atf-theme-accent-light, var(--atf-theme-accent))) calc(100% - 1px) 100% / 5px 1px no-repeat;
 }
 .atf-index .atf-forum-lastpost__content { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 .45rem; }
-.atf-index .atf-forum-lastpost__thread { width:100%; color:var(--atf-index-link); text-transform:uppercase; }
+.atf-index .atf-forum-lastpost__thread { width:100%; text-transform:uppercase; }
 .atf-index .atf-forum-lastpost__poster,
 .atf-index .atf-forum-lastpost__time { font-size:inherit; }
+/* Keep profile formatting on descendants of the anchor, including MyBB group colors. */
+.atf-index :is(.atf-index__hero, .atf-hero-panel, .atf-subforums-popover, .atf-index__statistics) a:any-link {
+  color:var(--atf-index-link);
+}
+.atf-index :is(.atf-index__hero, .atf-hero-panel, .atf-subforums-popover, .atf-index__statistics) a:any-link:is(:hover,:focus-visible) {
+  text-decoration:underline;
+}
 .atf-index a:focus-visible { outline:2px solid var(--atf-index-link); outline-offset:2px; }
 .atf-index :is(.atf-forum-card,.atf-forum-category__header):has(a:hover) > .atf-frame { filter:brightness(1.14); }
-.atf-index :is(.atf-forum-card__title,.atf-forum-category__title) a:hover { color:var(--atf-index-link); }
-.atf-index :is(a, button):active { color:var(--atf-color-accent); }
+.atf-index button:active { color:var(--atf-color-accent); }
 .atf-index :is(button:disabled,[aria-disabled="true"]) { opacity:.5; }
 
 .atf-index > :is(.atf-index__forums,.atf-index__statistics) {
@@ -501,7 +505,6 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   letter-spacing:.035em;
   text-transform:uppercase;
 }
-.atf-index__statistics .af_as_stat:last-child .af_as_stat_num a { color:var(--atf-index-link); }
 .atf-index__statistics .af_as_panel {
   display:flex;
   flex-direction:column;
@@ -518,11 +521,9 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
   color:var(--atf-color-text);
 }
 .atf-index__statistics .af_as_online_link {
-  color:inherit;
   font:inherit;
   letter-spacing:inherit;
 }
-.atf-index__statistics .af_as_online_link:hover { color:var(--atf-index-link); }
 .atf-index__statistics .af_as_panel_title > .atf-frame--separator {
   inset-block: auto 0;
 }
@@ -555,7 +556,7 @@ body.atf-active.atf-index-page .atf-index .atf-forum-card__lastpost {
 }
 .atf-index__statistics .af_as_recent_avatar img,
 .atf-index__statistics .af_as_recent_avatar:hover img { border-radius:inherit; filter:none; }
-.atf-index__statistics .af_as_recent_title { margin:0 0 .12rem; color:var(--atf-index-link); font-size:.78rem; }
+.atf-index__statistics .af_as_recent_title { margin:0 0 .12rem; font-size:.78rem; }
 .atf-index__statistics .af_as_recent_meta {
   font-size:.7rem;
   opacity:1;
@@ -720,11 +721,10 @@ body.atf-active.atf-index-page .af-am-rail .af-am-guest-action .af-am-title {
   gap:.5rem;
   padding:.28rem .45rem;
   border-radius:.2rem;
-  color:inherit;
   overflow-wrap:anywhere;
 }
 .atf-index .atf-subforums-popover a:hover,
-.atf-index .atf-subforums-popover a:focus-visible { background:var(--atf-color-surface); color:var(--atf-index-link); }
+.atf-index .atf-subforums-popover a:focus-visible { background:var(--atf-color-surface); }
 
 /* ATF hosts a single ornate frame around the ordered FastNews modules. */
 .atf-hero-panel {

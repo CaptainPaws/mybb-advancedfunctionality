@@ -33,7 +33,7 @@
   --atf-color-text-muted:#aab2c0;
   --atf-color-border:#3a485b;
   --atf-index-panel:linear-gradient(#142135,#0a1220);
-  --atf-index-link:var(--atf-interface-link,#39d5df);
+  --atf-index-link:var(--atf-interface-link,var(--atf-theme-accent-light,var(--atf-color-accent)));
   --atf-index-heading:Georgia,serif;
   --atf-index-ornate-corner:30px;
   --atf-index-ornate-crest:70px;
