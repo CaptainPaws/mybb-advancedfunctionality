@@ -5,7 +5,7 @@ body.atf-active.atf-index-page {
   --atf-color-surface: #101d2d;
   --atf-color-text: #dfe2ea;
   --atf-color-text-muted: #aab2c0;
-  --atf-index-link: var(--atf-interface-link, var(--atf-theme-accent-light, var(--atf-color-accent)));
+  --atf-index-link: var(--atf-color-link);
   --atf-index-heading: Georgia, "Times New Roman", serif;
   --atf-index-panel: linear-gradient(180deg, #15253a, var(--atf-color-page-subtle) 44%, #080f1b);
   background-color: var(--atf-color-page);
@@ -415,14 +415,6 @@ body.atf-active.atf-index-page .atf-index .atf-forum-lastpost__avatar {
 .atf-index .atf-forum-lastpost__thread { width:100%; text-transform:uppercase; }
 .atf-index .atf-forum-lastpost__poster,
 .atf-index .atf-forum-lastpost__time { font-size:inherit; }
-/* Keep profile formatting on descendants of the anchor, including MyBB group colors. */
-.atf-index :is(.atf-index__hero, .atf-hero-panel, .atf-subforums-popover, .atf-index__statistics) a:any-link {
-  color:var(--atf-index-link);
-}
-.atf-index :is(.atf-index__hero, .atf-hero-panel, .atf-subforums-popover, .atf-index__statistics) a:any-link:is(:hover,:focus-visible) {
-  text-decoration:underline;
-}
-.atf-index a:focus-visible { outline:2px solid var(--atf-index-link); outline-offset:2px; }
 .atf-index :is(.atf-forum-card,.atf-forum-category__header):has(a:hover) > .atf-frame { filter:brightness(1.14); }
 .atf-index button:active { color:var(--atf-color-accent); }
 .atf-index :is(button:disabled,[aria-disabled="true"]) { opacity:.5; }
