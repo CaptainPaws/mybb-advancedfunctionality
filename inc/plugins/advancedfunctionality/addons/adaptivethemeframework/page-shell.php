@@ -204,6 +204,8 @@ CSS;
     --atf-index-shell-padding: 0;
     --atf-index-forum-cols: 1;
     --atf-index-panel-cols: 1;
+    --atf-index-recent-limit: none;
+    --atf-index-recent-overflow: visible;
     --atf-index-hero-direction: column;
     --atf-index-hero-welcome-margin: 0;
     --atf-index-hero-align: flex-start;
