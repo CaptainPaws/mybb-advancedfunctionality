@@ -3,31 +3,77 @@ if (!defined('IN_MYBB')) die('No direct access');
 
 require_once __DIR__.'/header-panel.php';
 
-/** The AF upgrade adopts the original settings row without rewriting its value. */
-function af_fastnews_header_migrate(): void
+function af_fastnews_header_store(): AF_Config_Store
 {
     global $db;
+    return new AF_Config_Store($db, 'af_fastnews_config', 1, static function (array $record): array {
+        if (isset($record['legacy'])) {
+            if (!is_array($record['legacy']) || !in_array($record['selected'] ?? null,
+                ['', 'af_fastnews_header_config', 'af_atf_header_config'], true)) {
+                throw new InvalidArgumentException('Invalid FastNews migration marker.');
+            }
+            foreach ($record['legacy'] as $name => $backup) {
+                if (!in_array($name, ['af_fastnews_header_config', 'af_atf_header_config'], true)
+                    || !is_array($backup) || !is_string($backup['archive_id'] ?? null) || !is_string($backup['sha256'] ?? null)
+                    || !preg_match('/\A[a-f0-9]{64}\z/D', $backup['archive_id'])
+                    || !preg_match('/\A[a-f0-9]{64}\z/D', $backup['sha256'])) {
+                    throw new InvalidArgumentException('Invalid FastNews legacy archive reference.');
+                }
+            }
+            return ['legacy'=>$record['legacy'], 'selected'=>$record['selected']];
+        }
 
-    $current = $db->fetch_array($db->simple_select('settings', 'sid', "name='af_fastnews_header_config'", ['limit'=>1]));
-    if ($current) return;
-
-    $legacy = $db->fetch_array($db->simple_select('settings', 'sid', "name='af_atf_header_config'", ['limit'=>1, 'order_by'=>'sid']));
-    $gid = af_fastnews_ensure_group('AF: Быстрые новости', 'Настройки Advanced FastNews');
-    $title = 'Шапка форума';
-    $description = 'Редактируется во вкладке «Шапка форума» Advanced FastNews.';
-    if ($legacy) {
-        $db->update_query('settings', [
-            'name'=>'af_fastnews_header_config', 'gid'=>$gid, 'disporder'=>3,
-            'title'=>$db->escape_string($title), 'description'=>$db->escape_string($description),
-        ], "sid=".(int)$legacy['sid']." AND name='af_atf_header_config'");
-    } else {
-        af_ensure_setting('af_fastnews', 'af_fastnews_header_config', $title, $description, 'textarea', '', 3);
-    }
-
-    af_rebuild_and_reload_settings();
+        if (!is_array($record['header'] ?? null) || !is_string($record['stamp'] ?? null)
+            || !preg_match('/\A[a-f0-9]{32}\z/D', $record['stamp'])) {
+            throw new InvalidArgumentException('Invalid FastNews revision.');
+        }
+        return ['header'=>af_fastnews_header_validate($record['header']), 'stamp'=>$record['stamp']];
+    });
 }
 
-/** Decode an existing setting without accepting a scalar, list or double-encoded object. */
+function af_fastnews_header_validate(array $input): array
+{
+    [$header, $errors] = af_forum_header_validate($input);
+    if ($errors) throw new InvalidArgumentException(implode(' ', $errors));
+
+    if ($header['banner_effects']) {
+        // Load only the ATF parameter contract. FastNews does not need active ATF settings.
+        if (!function_exists('af_atf_background_effects') || !function_exists('af_atf_preset_hex')) {
+            $dir = dirname(__DIR__).'/adaptivethemeframework/';
+            if (is_file($dir.'preset-library.php') && is_file($dir.'background-library.php')) {
+                require_once $dir.'preset-library.php';
+                require_once $dir.'background-library.php';
+            }
+        }
+        $effects = function_exists('af_atf_background_effects') && function_exists('af_atf_preset_hex')
+            ? af_atf_background_effects($header['banner_effects'], true) : null;
+        if ($effects === null) throw new InvalidArgumentException('Не удалось проверить эффекты баннера.');
+        $header['banner_effects'] = $effects;
+    }
+
+    $panel = af_fastnews_panel_config($input['panel'] ?? null);
+    if (isset($input['panel'])) {
+        if ($panel === null) throw new InvalidArgumentException('Неизвестная версия композиции.');
+        foreach (['blocks', 'news'] as $kind) {
+            $original = $input['panel'][$kind] ?? [];
+            if (array_keys($original) !== array_keys($panel[$kind])) {
+                throw new InvalidArgumentException('Композиция содержит недопустимые блоки или объявления.');
+            }
+            foreach ($original as $id => $item) {
+                $normalized = $panel[$kind][$id];
+                if (!is_array($item['params'] ?? [])) throw new InvalidArgumentException('Некорректные параметры блока.');
+                foreach (af_fastnews_panel_fields($normalized['type']) as $key => [, $type]) {
+                    $value = $item['params'][$key] ?? null;
+                    if ($value !== null && $value !== '' && $type !== 'flag' && $normalized['params'][$key] === '') {
+                        throw new InvalidArgumentException('Проверьте текст, ссылку, изображение или дату блока.');
+                    }
+                }
+            }
+        }
+    }
+    return $header + ['panel'=>$panel];
+}
+
 function af_fastnews_decode_header_config(string $raw): array
 {
     if ($raw === '') return [];
@@ -37,18 +83,46 @@ function af_fastnews_decode_header_config(string $raw): array
     return json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
 }
 
-/** The provider returns structured content; ATF owns the sole public renderer. */
+function af_fastnews_header_draft(): array
+{
+    $store = af_fastnews_header_store();
+    $marker = $store->read('migration-1', []);
+    if ($marker['source'] !== 'current' || !isset($marker['data']['legacy'])) {
+        throw new RuntimeException('Миграция конфигурации FastNews не завершена. Выполните обновление аддона.');
+    }
+    $draft = $store->read('draft', []);
+    if ($draft['source'] !== 'current' || !isset($draft['data']['header'])) {
+        throw new RuntimeException('Черновик FastNews недоступен или повреждён.');
+    }
+    return $draft;
+}
+
+function af_fastnews_header_save_draft(array $header, array $draft): array
+{
+    $result = af_fastnews_header_store()->update('draft', ['header'=>$header, 'stamp'=>$draft['data']['stamp']], $draft['revision']);
+    $error = match ($result['status']) {
+        'saved', 'unchanged' => '',
+        'conflict' => 'Черновик изменился в другой вкладке. Обновите страницу.',
+        'invalid_data' => 'Черновик содержит недопустимые данные или превышает допустимый объём.',
+        default => 'Сохранение черновика не подтверждено.',
+    };
+    return ['error'=>$error, 'discard_upload'=>in_array($result['status'],
+        ['conflict','invalid_data','invalid_revision','invalid_current'], true)];
+}
+
+/** The public provider consumes only confirmed published snapshots after cutover. */
 function af_fastnews_header_content(): array
 {
     global $mybb;
-    $raw = $mybb->settings['af_fastnews_header_config'] ?? $mybb->settings['af_atf_header_config'] ?? '';
-    if (!is_string($raw)) throw new UnexpectedValueException('Недопустимый тип конфигурации шапки.');
-    $stored = af_fastnews_decode_header_config($raw);
-    [$header, $errors] = af_forum_header_validate($stored);
-    if ($errors) throw new UnexpectedValueException('Конфигурация шапки не прошла проверку.');
-    $panel = af_fastnews_panel_config($stored['panel'] ?? null);
-    if (isset($stored['panel']) && $panel === null) {
-        throw new UnexpectedValueException('Неизвестная структура конструктора шапки.');
+    $store = af_fastnews_header_store();
+    $marker = $store->read('migration-1', []);
+    if ($marker['source'] === 'current' && isset($marker['data']['legacy'])) {
+        $published = $store->read('published', []);
+        return $published['data']['header'] ?? (af_forum_header_defaults() + ['panel'=>null]);
     }
-    return $header + ['panel'=>$panel];
+    if ($marker['reason'] === 'not_found') {
+        $raw = $mybb->settings['af_fastnews_header_config'] ?? $mybb->settings['af_atf_header_config'] ?? '';
+        if (is_string($raw)) return af_fastnews_header_validate(af_fastnews_decode_header_config($raw));
+    }
+    return af_forum_header_defaults() + ['panel'=>null];
 }

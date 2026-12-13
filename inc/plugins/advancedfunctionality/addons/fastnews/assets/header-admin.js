@@ -47,7 +47,7 @@ if (headerForm) {
     data.set('af_fastnews_header_async', '1');
     save.disabled = true;
     status.hidden = false;
-    status.textContent = 'Сохранение шапки…';
+    status.textContent = 'Сохранение черновика…';
     try {
       const response = await fetch(headerForm.action, {method:'POST', body:data});
       const result = new DOMParser().parseFromString(await response.text(), 'text/html');

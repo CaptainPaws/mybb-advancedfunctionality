@@ -50,7 +50,7 @@ function af_fastnews_install()
     if (af_fastnews_cache_read() === false) {
         af_fastnews_cache_write('[b]Новости:[/b] Добро пожаловать!');
     }
-    af_fastnews_header_migrate();
+    if (!af_fastnews_upgrade()) return false;
 
     if (function_exists('rebuild_settings')) {
         rebuild_settings();
@@ -58,9 +58,15 @@ function af_fastnews_install()
 }
 
 
-function af_fastnews_upgrade(): void
+function af_fastnews_upgrade(): bool
 {
-    af_fastnews_header_migrate();
+    require_once __DIR__.'/header-migration.php';
+    return af_fastnews_header_migrate();
+}
+
+function af_fastnews_activate(): bool
+{
+    return af_fastnews_upgrade();
 }
 
 function af_fastnews_uninstall()
@@ -93,7 +99,6 @@ function af_fastnews_is_installed()
     return (int)$db->fetch_field($q, 'gid') > 0;
 }
 
-function af_fastnews_activate() { /* no-op */ }
 function af_fastnews_deactivate() { /* no-op */ }
 
 function af_fastnews_ensure_group($title, $desc)
