@@ -80,7 +80,9 @@ function af_fastnews_panel_config(mixed $stored): ?array
     if (!is_array($stored) || ($stored['version'] ?? null) !== 1) return null;
     $result = ['version'=>1, 'blocks'=>[], 'news'=>[]];
     foreach (['blocks'=>24,'news'=>24] as $collection => $limit) {
-        foreach (array_slice((array)($stored[$collection] ?? []), 0, $limit, true) as $id => $input) {
+        $records = $stored[$collection] ?? [];
+        if (!is_array($records)) return null;
+        foreach (array_slice($records, 0, $limit, true) as $id => $input) {
             if (!is_string($id) || !preg_match('/^b[0-9a-f]{12}$/D', $id) || !is_array($input)) continue;
             $type = $collection === 'news' ? 'announcement' : ($input['type'] ?? '');
             if ($type !== 'announcement' && (!is_string($type) || !isset(af_fastnews_panel_types()[$type]))) continue;

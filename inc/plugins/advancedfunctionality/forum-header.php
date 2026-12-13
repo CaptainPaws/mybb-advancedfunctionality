@@ -93,12 +93,16 @@ function af_forum_header_validate(array $input): array
         $data['banner_url'] = $url;
     }
 
-    if (is_array($input['banner_effects'] ?? null)) {
-        $data['banner_effects'] = $input['banner_effects'];
+    if (array_key_exists('banner_effects', $input)) {
+        if (is_array($input['banner_effects'])) $data['banner_effects'] = $input['banner_effects'];
+        else $errors[] = 'Эффекты баннера должны быть объектом параметров.';
     }
 
     $rows = $input['links'] ?? [];
-    if (!is_array($rows)) $rows = [];
+    if (!is_array($rows)) {
+        $errors[] = 'Недопустимая структура полезных ссылок.';
+        $rows = [];
+    }
     $number = 0;
     foreach ($rows as $row) {
         ++$number;

@@ -88,19 +88,22 @@ function af_fastnews_panel_data(array $blocks, array $news, array $links): array
         $query = $db->query('SELECT p.pid,p.tid,p.uid,p.username,p.message,p.dateline,t.fid,t.uid AS owner,t.subject,u.avatar,u.uid AS profile_uid
             FROM '.TABLE_PREFIX.'posts p JOIN '.TABLE_PREFIX.'threads t ON t.tid=p.tid
             LEFT JOIN '.TABLE_PREFIX.'users u ON u.uid=p.uid
-            WHERE p.visible=1 AND t.visible=1 AND t.closed NOT LIKE \'moved|%\' AND p.pid IN ('.implode(',', $ids['post']).')');
+            WHERE p.visible=1 AND t.visible=1 AND t.closed NOT LIKE \'moved|%\' AND p.pid IN ('.implode(',', $ids['post']).')', 1);
+        if (!$query) throw new RuntimeException('Не удалось прочитать сообщения для шапки.');
         while ($row = $db->fetch_array($query)) {
             if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['owner'])) $data['post'][(int)$row['pid']] = $row;
         }
     }
     if ($ids['thread']) {
-        $query = $db->simple_select('threads', 'tid,fid,uid', "visible=1 AND closed NOT LIKE 'moved|%' AND tid IN (".implode(',', $ids['thread']).')');
+        $query = $db->query("SELECT tid,fid,uid FROM ".TABLE_PREFIX."threads WHERE visible=1 AND closed NOT LIKE 'moved|%' AND tid IN (".implode(',', $ids['thread']).')', 1);
+        if (!$query) throw new RuntimeException('Не удалось прочитать темы для шапки.');
         while ($row = $db->fetch_array($query)) {
             if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['uid'])) $data['thread'][(int)$row['tid']] = true;
         }
     }
     if ($ids['user']) {
-        $query = $db->simple_select('users', 'uid,username,avatar', 'uid IN ('.implode(',', $ids['user']).')');
+        $query = $db->query('SELECT uid,username,avatar FROM '.TABLE_PREFIX.'users WHERE uid IN ('.implode(',', $ids['user']).')', 1);
+        if (!$query) throw new RuntimeException('Не удалось прочитать пользователей для шапки.');
         while ($row = $db->fetch_array($query)) $data['user'][(int)$row['uid']] = $row;
     }
     return $data;
@@ -231,7 +234,7 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
                 if (!ctype_digit($id) || !isset($data['user'][(int)$id])) continue;
                 $user = $data['user'][(int)$id];
                 $items .= '<a class="af-fastnews-person" href="'.htmlspecialchars_uni(get_profile_link((int)$id)).'">'
-                    .af_fastnews_panel_avatar($user['avatar']).'<span>'.$e($name ?: $user['username'])
+                    .af_fastnews_panel_avatar((string)($user['avatar'] ?? '')).'<span>'.$e($name ?: $user['username'])
                     .($role === '' ? '' : '<small>'.$e($role).'</small>').'</span></a>';
             }
             return $items;
