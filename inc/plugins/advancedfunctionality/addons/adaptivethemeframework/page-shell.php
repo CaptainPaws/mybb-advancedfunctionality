@@ -122,6 +122,97 @@ body.atf-active.af-rwd-enabled .atf-page-shell.atf-index {
   body.atf-active[data-atf-page-settings] { --atf-component-gap: var(--atf-space-2); }
   body.atf-active[data-atf-page-settings] .atf-button { width: 100%; }
 }
+/* AdvancedMenu uses the same mobile breakpoint as the ATF page shell. */
+@media (max-width: {$mobile}px) {
+  body.atf-active.af-advancedmenu-layout:has(.af-am-mobile-head) { padding: 0; }
+  body.atf-active.af-advancedmenu-layout .af-am-navigation:has(.af-am-mobile-head) {
+    position: relative;
+    width: var(--atf-page-content-width);
+    height: auto;
+    margin: max(.5rem, env(safe-area-inset-top, 0px)) auto 0;
+  }
+  body.atf-active.af-advancedmenu-layout .af-am-rail:has(.af-am-mobile-head) {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--af-am-surface-alt);
+    z-index: 3;
+  }
+  body.atf-active.af-advancedmenu-layout.af-am-drawer-open .af-am-rail:has(.af-am-mobile-head) { z-index: 1200; }
+  body.atf-active.af-advancedmenu-layout .af-am-rail > .atf-frame--navigation { display: none; }
+  body.atf-active.af-advancedmenu-layout .af-am-mobile-frame { display: contents; }
+  body.atf-active.af-advancedmenu-layout .af-am-rail-scroll:has(.af-am-mobile-head) {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    height: auto;
+    max-height: none;
+    padding: .4rem .5rem;
+    gap: .35rem;
+    overflow: visible;
+  }
+  body.atf-active.af-advancedmenu-layout .af-am-mobile-head { display: flex; flex: 1 1 auto; align-items: center; gap: .3rem; min-width: 0; }
+  .af-am-mobile-actions {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .af-am-mobile-actions:empty { display: none; }
+  body.atf-active.af-advancedmenu-layout .af-am-rail .af-am-avatar-control { order: 2; margin: 0; }
+  body.atf-active.af-advancedmenu-layout .af-am-rail .af-am-guest-account { order: 2; width: auto; }
+  body.atf-active.af-advancedmenu-layout .af-am-rail .af-am-guest-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: auto;
+  }
+  body.atf-active.af-advancedmenu-layout .af-am-rail .af-am-guest-action {
+    width: auto;
+    max-width: none;
+    padding-inline: .45rem;
+    gap: .25rem;
+  }
+  body.atf-active.af-advancedmenu-layout .af-am-rail .af-am-guest-action .af-am-title {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  body.atf-active.af-advancedmenu-layout .af-am-rail .af-am-avatar-control:has(.af-am-guest-avatar),
+  body.atf-active.af-advancedmenu-layout .af-am-navigation[data-af-am-mobile-ready] .af-am-bar,
+  body.atf-active.af-advancedmenu-layout .af-am-navigation[data-af-am-mobile-ready] .af-am-logout,
+  body.atf-active.af-advancedmenu-layout .af-am-mobile-duplicate { display: none; }
+  body.atf-active.af-advancedmenu-layout .af-am-mobile-drawer-links:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .35rem;
+    margin-block-end: .65rem;
+  }
+  body.atf-active.af-advancedmenu-layout .af-am-drawer-tablist:not(:focus-within) {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    margin-block-end: .85rem;
+  }
+  body.atf-active.af-advancedmenu-layout .af-am-drawer {
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    left: max(8px, var(--af-am-safe-left));
+    width: min(var(--af-am-drawer-width, 340px), calc(100% - max(8px, var(--af-am-safe-left)) - max(8px, env(safe-area-inset-right, 0px))));
+    max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom, 0px));
+  }
+}
 CSS;
     if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php') {
         $stackedForumCard = <<<CSS
@@ -216,23 +307,7 @@ CSS;
     --atf-index-hero-shade: linear-gradient(90deg, #060c15f0, #060c15b3 41%, #060c150d 100%);
     --atf-index-banner-position: 57% center;
     --atf-index-medallion: 39px;
-    --atf-index-rail-position: relative;
-    --atf-index-rail-inset: auto;
-    --atf-index-rail-width: var(--atf-page-content-width);
-    --atf-index-rail-height: auto;
-    --atf-index-rail-scroll-max: 45dvh;
-    --atf-index-rail-margin: 0 auto;
-    --atf-index-rail-display: grid;
-    --atf-index-nav-size: 100%;
-    --atf-index-nav-height: auto;
-    --atf-index-mobile-head: flex;
-    --atf-index-rail-padding: .45rem .65rem;
-    --atf-index-guest-actions: row;
-    --atf-index-guest-width: auto;
-    --atf-index-guest-pad: .35rem;
-    --atf-index-guest-label: static;
-    --atf-index-guest-label-width: auto;
-    --atf-index-guest-label-clip: none;
+
   }
   body.atf-active.atf-index-page.af-advancedmenu-layout { padding-inline-start: 0; }
   body.atf-active.atf-index-page #container,
@@ -274,56 +349,7 @@ CSS;
   body.atf-active.atf-index-page .atf-hero-panel__break { display: none; }
 
   body.atf-active.atf-index-page { background-attachment: scroll; --atf-bg-page-height: 100lvh; }
-  body.atf-active.atf-index-page .af-am-navigation { margin-block-start: max(12px, env(safe-area-inset-top, 0px)); }
-  body.atf-active.atf-index-page .af-am-rail { max-height: none; padding: 0; z-index: 3; }
-  body.atf-active.atf-index-page.af-am-drawer-open .af-am-rail { z-index: 3; }
-  body.atf-active.atf-index-page .af-am-rail-scroll {
-    height: auto;
-    align-items: center;
-    gap: .45rem;
-    overscroll-behavior: contain;
-  }
-  body.atf-active.atf-index-page .af-am-rail-scroll[data-atf-menu="closed"] > :not(.atf-index__mobile-head, .af-am-guest-account, .af-am-avatar-control) { display: none; }
-  body.atf-active.atf-index-page .af-am-rail-scroll > .atf-index__mobile-head { grid-area: 1 / 1; min-width: 0; }
-  body.atf-active.atf-index-page .atf-index__mobile-head a { min-width: 0; overflow-wrap: anywhere; }
-  body.atf-active.atf-index-page .atf-index__menu-toggle { flex: 0 0 2.75rem; width: 2.75rem; height: 2.75rem; }
-  body.atf-active.atf-index-page .af-am-rail .af-am-avatar-control { grid-area: 1 / 2; margin: 0; justify-self: end; }
-  body.atf-active.atf-index-page .af-am-avatar-control:has(.af-am-guest-avatar) { display: none; }
-  body.atf-active.atf-index-page .af-am-rail .af-am-guest-account { width: auto; justify-self: end; }
-  body.atf-active.atf-index-page .af-am-rail .af-am-guest-actions { width: auto; flex-direction: row; flex-wrap: wrap; }
-  body.atf-active.atf-index-page .af-am-rail .af-am-guest-action {
-    width: auto;
-    min-height: 2.75rem;
-    max-width: 100%;
-    padding-inline: .5rem;
-  }
-  body.atf-active.atf-index-page .af-am-rail .atf-frame--navigation { --atf-svg-clasp: 28px; }
-  body.atf-active.atf-index-page .af-am-rail-scroll > :is(.af-am-main, .af-am-secondary, .af-am-user-controls, .af-am-logout) {
-    grid-column: 1 / -1;
-    box-sizing: border-box;
-    width: 100%;
-    margin: 0;
-    padding: .4rem 0 0;
-    border: 0;
-    border-block-start: 1px solid var(--af-am-border);
-  }
-  body.atf-active.atf-index-page .af-am-rail .af-am-list { flex-direction: row; flex-wrap: wrap; }
-  body.atf-active.atf-index-page .af-am-rail .af-am-list > li { width: auto; }
-  body.atf-active.atf-index-page .af-am-drawer-tablist:not(:focus-within) {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    margin-block-end: .85rem;
-  }
-  body.atf-active.atf-index-page .af-am-drawer {
-    top: max(8px, env(safe-area-inset-top, 0px));
-    bottom: auto;
-    left: max(8px, var(--af-am-safe-left));
-    width: min(var(--af-am-drawer-width, 340px), calc(100% - max(8px, var(--af-am-safe-left)) - max(8px, env(safe-area-inset-right, 0px))));
-    max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, var(--af-am-safe-bottom)));
-  }
+
 }
 @media (max-width: {$narrow}px) {
   body.atf-active.atf-index-page {
@@ -331,11 +357,7 @@ CSS;
     --atf-index-ornate-crest: 57px;
     --atf-index-hero-padding: 1.05rem 1rem;
   }
-  body.atf-active.atf-index-page .af-am-rail .af-am-guest-account {
-    grid-area: 2 / 1 / 3 / -1;
-    justify-self: stretch;
-  }
-  body.atf-active.atf-index-page .af-am-rail .af-am-guest-action { flex: 1 1 auto; }
+
 }
 CSS;
     }

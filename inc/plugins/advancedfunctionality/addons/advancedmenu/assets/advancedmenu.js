@@ -143,6 +143,7 @@
     lastFocus = trigger;
     shell.hidden = false;
     document.body.classList.add('af-am-drawer-open');
+    trigger.setAttribute('aria-expanded', 'true');
     activateTab(tabs.find(function (tab) { return tab.dataset.afAmTab === trigger.dataset.afAmCategory; }) || tabs[0], false);
     (closeButton || drawer).focus();
   }
@@ -180,7 +181,59 @@
   // avatar retains its rich tooltip, using the same positioning/lifecycle.
   var rail = navigation.querySelector('.af-am-rail');
   var railScroll = rail.querySelector('.af-am-rail-scroll');
-  var indexMenuHead = railScroll.querySelector('.atf-index__mobile-head');
+  var mobileHead = railScroll.querySelector('.af-am-mobile-head');
+  if (mobileHead) {
+    var shortcuts = mobileHead.querySelector('.af-am-mobile-actions');
+    var remainder = drawer.querySelector('.af-am-mobile-drawer-links');
+    var home = new URL(mobileHead.querySelector('.af-am-mobile-home').href);
+    var links = Array.from(shell.querySelectorAll('.af-am-drawer-list > li'))
+      .concat(Array.from(railScroll.querySelectorAll('.af-am-bar > .af-am-list > li:not(.af-am-section)')));
+    var moves = [];
+    var duplicateHomes = [];
+    links.forEach(function (item) {
+      var anchor = item.querySelector('a[href]');
+      if (anchor && anchor.origin === home.origin && !anchor.search && !anchor.hash
+          && (anchor.pathname === home.pathname || anchor.pathname === home.pathname.replace(/index\.php$/, ''))) {
+        duplicateHomes.push(item);
+        return;
+      }
+      var priority = item.matches('.af-am-private_messages') || item.querySelector('#af_aam_header_link, #af_aas_trigger');
+      if (!priority && !railScroll.contains(item)) return;
+      var marker = document.createComment('af-am-rail-item');
+      item.before(marker);
+      moves.push({item: item, marker: marker, target: priority ? shortcuts : remainder});
+    });
+    var logout = railScroll.querySelector('.af-am-logout > a');
+    if (logout) {
+      var logoutMarker = document.createComment('af-am-logout');
+      var logoutRow = document.createElement('li');
+      logout.before(logoutMarker);
+      moves.push({item: logout, marker: logoutMarker, target: logoutRow});
+    }
+    var mobileLayout = false;
+    function syncMobileLayout() {
+      var mobile = mobileHead.getClientRects().length > 0;
+      if (mobile === mobileLayout) return;
+      mobileLayout = mobile;
+      if (!mobile && !shell.hidden) closeDrawer(false);
+      moves.forEach(function (move) {
+        if (mobile) move.target.appendChild(move.item);
+        else move.marker.after(move.item);
+      });
+      if (logoutRow) {
+        if (mobile) remainder.appendChild(logoutRow);
+        else logoutRow.remove();
+      }
+      duplicateHomes.forEach(function (item) { item.classList.toggle('af-am-mobile-duplicate', mobile); });
+      remainder.hidden = !mobile || !remainder.childElementCount;
+      navigation.toggleAttribute('data-af-am-mobile-ready', mobile);
+    }
+    window.addEventListener('resize', syncMobileLayout);
+    syncMobileLayout();
+    rail.addEventListener('click', function (event) {
+      if (mobileLayout && !shell.hidden && !event.target.closest('.af-am-burger')) closeDrawer(false);
+    }, true);
+  }
   var avatar = rail.querySelector('.af-am-avatar-control');
   var accountTip = document.getElementById('af-am-account-tooltip');
   var tooltip = document.createElement('div');
@@ -211,8 +264,8 @@
     if (!tipTarget || !activeTip) return;
     var box = tipTarget.getBoundingClientRect(), bounds = railScroll.getBoundingClientRect();
     if (box.bottom <= bounds.top || box.top >= bounds.bottom || box.right <= bounds.left || box.left >= bounds.right) { hideTips(); return; }
-    var topBar = indexMenuHead && indexMenuHead.getClientRects().length > 0;
-    var bottomBar = !indexMenuHead && window.matchMedia('(max-width: 768px)').matches;
+    var topBar = mobileHead && mobileHead.getClientRects().length > 0;
+    var bottomBar = !mobileHead && window.matchMedia('(max-width: 768px)').matches;
     var size = activeTip.getBoundingClientRect(), railBox = rail.getBoundingClientRect();
     var x = topBar || bottomBar ? box.left : railBox.right + 8;
     var y = topBar ? box.bottom + 8

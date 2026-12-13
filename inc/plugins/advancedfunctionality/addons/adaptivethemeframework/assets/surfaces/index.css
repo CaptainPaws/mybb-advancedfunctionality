@@ -737,21 +737,6 @@ body.atf-active.atf-index-page .af-am-rail-scroll {
   overflow-x:hidden;
   overflow-y:auto;
 }
-.atf-index__mobile-head { display:var(--atf-index-mobile-head, none); align-items:center; gap:.45rem; font:1.05rem var(--atf-index-heading); letter-spacing:.14em; }
-.atf-index__mobile-head a { color:var(--atf-color-text); }
-.atf-index__menu-toggle { border:1px solid var(--atf-color-border); background:var(--atf-color-surface); color:var(--atf-color-text); border-radius:5px; width:2rem; height:2rem; cursor:pointer; }
-.atf-index__menu-toggle:focus-visible { outline:2px solid var(--atf-index-link); }
-body.atf-active.atf-index-page .af-am-rail .af-am-guest-account { grid-column:2; grid-row:1; }
-body.atf-active.atf-index-page .af-am-rail .af-am-guest-actions { flex-direction:var(--atf-index-guest-actions, column); }
-body.atf-active.atf-index-page .af-am-rail .af-am-guest-action { width:var(--atf-index-guest-width, var(--af-am-control-size)); max-width:none; padding-inline:var(--atf-index-guest-pad, 0); gap:.22rem; }
-body.atf-active.atf-index-page .af-am-rail .af-am-guest-action .af-am-title {
-  position:var(--atf-index-guest-label, absolute);
-  width:var(--atf-index-guest-label-width, 1px);
-  height:var(--atf-index-guest-label-width, 1px);
-  clip-path:var(--atf-index-guest-label-clip, inset(50%));
-  font-size:.69rem;
-}
-
 .atf-index .atf-subforums-chip {
   display:inline-flex;
   align-items:center;
