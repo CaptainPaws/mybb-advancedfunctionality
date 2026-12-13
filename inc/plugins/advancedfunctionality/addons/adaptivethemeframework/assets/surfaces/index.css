@@ -12,14 +12,16 @@ body.atf-active.atf-index-page {
 }
 
 /* The installed MyBB wrappers otherwise impose 970/990px minimum widths. */
-body.atf-active.atf-index-page :is(#container, #content, .wrapper) { min-width:0; }
+body.atf-active.atf-index-page #container,
+body.atf-active.atf-index-page #content,
+body.atf-active.atf-index-page .wrapper { min-width:0; }
 body.atf-active.atf-index-page #content { padding:0; overflow:visible; }
 body.atf-active.atf-index-page #content > .wrapper { width:100%; max-width:none; }
 body.atf-active.atf-index-page #content > .wrapper > br:last-of-type { display:none; }
 
 body.atf-active.atf-index-page .atf-page-shell.atf-index {
   padding-block: var(--atf-index-shell-top, 28px) 0;
-  padding-inline: min(var(--atf-page-padding), 1.4vw);
+  padding-inline: var(--atf-index-shell-padding, min(var(--atf-page-padding), 1.4vw));
 }
 
 .atf-index {

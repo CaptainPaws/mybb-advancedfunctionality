@@ -237,7 +237,7 @@ body.atf-active .atf-pun-frame::before,
     #000 calc(50% + var(--atf-clasp-gap)));
 }
 .atf-frame__insert {
-  width:min(114px, 12%);
+  width:min(var(--atf-frame-insert-max-width, 114px), 12%);
   height:auto;
   aspect-ratio:64 / 12;
 }

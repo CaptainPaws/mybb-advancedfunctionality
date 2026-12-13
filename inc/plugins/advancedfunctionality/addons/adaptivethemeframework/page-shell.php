@@ -202,6 +202,8 @@ CSS;
     --atf-index-section-gap: .8rem;
     --atf-index-pun-padding: .8rem .45rem;
     --atf-index-shell-padding: 0;
+    --atf-index-card-height: 0px;
+    --atf-frame-insert-max-width: 48px;
     --atf-index-forum-cols: 1;
     --atf-index-panel-cols: 1;
     --atf-index-recent-limit: none;
@@ -233,13 +235,37 @@ CSS;
     --atf-index-guest-label-clip: none;
   }
   body.atf-active.atf-index-page.af-advancedmenu-layout { padding-inline-start: 0; }
-  body.atf-active.atf-index-page :is(#container, #content, .wrapper) { box-sizing: border-box; max-width: 100%; }
+  body.atf-active.atf-index-page #container,
+  body.atf-active.atf-index-page #content,
+  body.atf-active.atf-index-page .wrapper {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 0;
+  }
+  body.atf-active.atf-index-page .atf-hero-panel,
+  body.atf-active.atf-index-page .atf-index__hero,
+  body.atf-active.atf-index-page .atf-forum-category__header {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+  body.atf-active.atf-index-page .atf-index__branding,
+  body.atf-active.atf-index-page .atf-index__welcome { width: 100%; }
+  body.atf-active.atf-index-page .atf-index .atf-forum-category__forums { row-gap: .55rem; }
+  body.atf-active.atf-index-page .atf-index .atf-forum-card__title { white-space: normal; }
   body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card {
 {$stackedForumCard}
   }
   body.atf-active.atf-index-page .atf-index__forums { --atf-panel-corner: 25px; }
   body.atf-active.atf-index-page .atf-index__statistics { --atf-panel-corner: 29px; }
-  body.atf-active.atf-index-page .atf-footer-composition { width: var(--atf-page-content-width); overflow-wrap: anywhere; }
+  body.atf-active.atf-index-page #footer .wrapper,
+  body.atf-active.atf-index-page .atf-footer-composition {
+    width: var(--atf-page-content-width);
+    padding-inline: 0;
+    overflow-wrap: anywhere;
+  }
   body.atf-active.atf-index-page .atf-index__welcome { max-width: 100%; }
   body.atf-active.atf-index-page .atf-index__branding h1 { font-size: clamp(1.55rem, 6vw, 2.4rem); letter-spacing: .11em; }
   body.atf-active.atf-index-page .atf-hero-panel { padding: .72rem; }

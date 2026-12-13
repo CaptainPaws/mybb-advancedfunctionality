@@ -60,8 +60,12 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     if (!str_contains($page, $marker)) return;
 
     $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
-    $page = strtr($page, [$marker => af_adaptivethemeframework_frame_library()]
-        + af_atf_index_header_markup($page, $audience));
+    $header = af_atf_index_header_markup($page, $audience);
+    if (str_starts_with($header['<!--atf-index-hero-->'] ?? '', '<section class="atf-hero-panel"')) {
+        // The published composition owns the homepage slot; leave other pages and the stock header alone.
+        $page = (string)preg_replace('~<!--af_fastnews-->.*?<!--/af_fastnews-->~s', '', $page);
+    }
+    $page = strtr($page, [$marker => af_adaptivethemeframework_frame_library()] + $header);
 
     // Forumbits already reflect MyBB's permissions, sort order and visibility.
     $page = (string)preg_replace_callback(
