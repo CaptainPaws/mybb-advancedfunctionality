@@ -28,6 +28,8 @@ define('AF_THEME_BUNDLE_ADDON_ID', '__af_bundle__');
 define('AF_THEME_BUNDLE_LOGICAL_ID', 'advancedstyles');
 define('AF_THEME_BUNDLE_NAME', 'advancedstyles.css');
 
+require_once AF_BASE.'config/store.php';
+
 
 
 // Папки языков (ядро)
@@ -62,6 +64,8 @@ function advancedfunctionality_is_installed()
 
 function advancedfunctionality_install()
 {
+    global $db;
+    AF_Config_Store::installArchive($db);
     // ВАЖНО: никаких $lang->load() ДО записи файлов языков.
 
     // 1) Папки плагина + языковые каталоги
@@ -104,6 +108,8 @@ function advancedfunctionality_install()
  */
 function advancedfunctionality_activate()
 {
+    global $db;
+    AF_Config_Store::installArchive($db);
     // Refresh the AF-owned generated router; foreign routers are preserved.
     af_ensure_scaffold(false);
 
