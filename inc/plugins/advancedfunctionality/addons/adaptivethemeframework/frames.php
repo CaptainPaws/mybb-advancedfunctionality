@@ -21,8 +21,14 @@ function af_adaptivethemeframework_frame(string $variant): string
 
     $parts = '';
     if (in_array($variant, ['ornate', 'pun', 'statistics', 'navigation', 'metric'], true)) {
+        $hasBottomClasp = in_array($variant, ['ornate', 'statistics', 'navigation'], true);
         foreach (['top', 'bottom'] as $side) {
-            $parts .= af_adaptivethemeframework_frame_piece('edge', $side);
+            if ($side === 'bottom' && $hasBottomClasp) {
+                $parts .= af_adaptivethemeframework_frame_piece('edge', 'bottom atf-frame__edge--start')
+                    .af_adaptivethemeframework_frame_piece('edge', 'bottom atf-frame__edge--end');
+            } else {
+                $parts .= af_adaptivethemeframework_frame_piece('edge', $side);
+            }
             if ($variant === 'ornate') {
                 foreach (['outer-start', 'inner-start', 'inner-end', 'outer-end'] as $position) {
                     $parts .= af_adaptivethemeframework_frame_piece('insert', $side.' atf-frame__'.$position);

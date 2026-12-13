@@ -219,10 +219,18 @@ body.atf-active .atf-pun-frame::before,
 }
 .atf-frame__clasp.atf-frame__bottom {
   bottom:calc(var(--atf-svg-rail) / 2);
+  z-index:1;
   transform:translate(-50%, calc(100% * 14 / 34));
 }
-.atf-frame__edge.atf-frame__top:has(~ .atf-frame__clasp.atf-frame__top),
-.atf-frame__edge.atf-frame__bottom:has(~ .atf-frame__clasp.atf-frame__bottom) {
+/* End the lower rails inside the shoulders of the clasp. The center
+   contains no rail geometry and needs no composited mask. */
+.atf-frame__edge:is(.atf-frame__edge--start, .atf-frame__edge--end) {
+  inset-inline:auto;
+  width:max(0px, calc(50% - var(--atf-clasp-gap) - var(--atf-profile-joint)));
+}
+.atf-frame__edge.atf-frame__edge--start { inset-inline-start:var(--atf-profile-joint); }
+.atf-frame__edge.atf-frame__edge--end { inset-inline-end:var(--atf-profile-joint); }
+.atf-frame__edge.atf-frame__top:has(~ .atf-frame__clasp.atf-frame__top) {
   mask-image:linear-gradient(90deg,
     #000 calc(50% - var(--atf-clasp-gap)),
     transparent calc(50% - var(--atf-clasp-gap)) calc(50% + var(--atf-clasp-gap)),
