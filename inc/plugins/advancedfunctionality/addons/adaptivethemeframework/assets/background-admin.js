@@ -36,7 +36,9 @@ if (backgroundForm) {
       + '%) saturate(' + value('saturation') + '%) blur(' + value('blur') + 'px)');
     set('--atf-bg-shade-color', value('shade_color'));
     set('--atf-bg-vignette', value('vignette') + '%');
-    set('--atf-bg-grain', Number(value('grain_enabled')) ? Number(value('grain')) / 100 : 0);
+    const grain = Number(value('grain_enabled')) ? Number(value('grain')) : 0;
+    set('--atf-bg-grain', grain / 100);
+    set('--atf-bg-grain-display', grain > 0 ? 'block' : 'none');
     set('--atf-bg-grain-size', value('grain_size') + 'px');
     backgroundForm.querySelectorAll('[data-atf-position]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.atfPosition === value('x') + ',' + value('y')));
