@@ -102,10 +102,10 @@ if (headerForm) {
   if (!preview) return;
   const viewport = document.querySelector('#fastnews-panel-preview select[name="afn_viewport"]');
   const close = preview.querySelector('[data-afn-preview-close]');
-  let lastSize = preview.dataset.afnViewport === 'full' ? 'desktop' : preview.dataset.afnViewport;
+  let lastSize = viewport.value === 'full' ? 'scope' : viewport.value;
 
   function change(size) {
-    preview.dataset.afnViewport = size;
+    preview.dataset.afnViewport = size === 'scope' ? preview.dataset.afnScopeViewport : size;
     if (size !== 'full') {
       lastSize = size;
       return;
@@ -121,11 +121,17 @@ if (headerForm) {
     preview.show();
     close.hidden = true;
     viewport.value = lastSize;
-    preview.dataset.afnViewport = lastSize;
+    preview.dataset.afnViewport = lastSize === 'scope' ? preview.dataset.afnScopeViewport : lastSize;
     viewport.focus();
   }
 
-  viewport.addEventListener('change', () => change(viewport.value));
+  viewport.addEventListener('change', () => {
+    if (viewport.value === 'scope' || preview.hasAttribute('data-afn-follow-scope')) {
+      viewport.form.requestSubmit();
+      return;
+    }
+    change(viewport.value);
+  });
   close.addEventListener('click', exit);
   preview.addEventListener('cancel', event => {
     event.preventDefault();

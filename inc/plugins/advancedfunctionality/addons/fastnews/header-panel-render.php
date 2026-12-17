@@ -2,6 +2,7 @@
 if (!defined('IN_MYBB')) die('No direct access');
 
 require_once __DIR__.'/header-panel.php';
+require_once __DIR__.'/header-diagnostics.php';
 
 function af_fastnews_panel_escape(string $value): string
 {
@@ -296,10 +297,11 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
     foreach ($blocks as $id => $block) {
         try {
             $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons, $legacyLinks);
-        } catch (Throwable) {
+        } catch (Throwable $error) {
             if (defined('IN_ADMINCP') && IN_ADMINCP) {
-                throw new UnexpectedValueException('Не удалось показать блок '.$id.' в предпросмотре.');
+                throw new AF_Fastnews_Header_Block_Error($id, $error);
             }
+            af_fastnews_header_diagnostic('render_block', $error, ['block_id'=>$id]);
             continue;
         }
         if ($html === '' && $block['type'] !== 'banner') continue;

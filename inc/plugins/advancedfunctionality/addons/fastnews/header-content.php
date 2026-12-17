@@ -2,6 +2,7 @@
 if (!defined('IN_MYBB')) die('No direct access');
 
 require_once __DIR__.'/header-panel.php';
+require_once __DIR__.'/header-diagnostics.php';
 require_once __DIR__.'/header-logo.php';
 
 function af_fastnews_header_store(): AF_Config_Store
@@ -99,7 +100,7 @@ function af_fastnews_header_draft(): array
     if ($marker['source'] !== 'current' || !isset($marker['data']['legacy'])) {
         throw new RuntimeException('Миграция конфигурации FastNews не завершена. Выполните обновление аддона.');
     }
-    $draft = $store->read('draft', []);
+    $draft = $store->read('draft', [], true);
     if ($draft['source'] !== 'current' || !isset($draft['data']['header'])) {
         throw new RuntimeException('Черновик FastNews недоступен или повреждён.');
     }
@@ -115,18 +116,20 @@ function af_fastnews_header_save_draft(array $header, array $draft): array
         'invalid_data' => 'Черновик содержит недопустимые данные или превышает допустимый объём.',
         default => 'Сохранение черновика не подтверждено.',
     };
-    return ['error'=>$error, 'discard_upload'=>in_array($result['status'],
+    return ['error'=>$error, 'status'=>$result['status'], 'discard_upload'=>in_array($result['status'],
         ['conflict','invalid_data','invalid_revision','invalid_current'], true)];
 }
 
 /** The public provider consumes only confirmed published snapshots after cutover. */
-function af_fastnews_header_content(): array
+function af_fastnews_header_content(?string &$revision = null): array
 {
     global $mybb;
     $store = af_fastnews_header_store();
+    $revision = null;
     $marker = $store->read('migration-1', []);
     if ($marker['source'] === 'current' && isset($marker['data']['legacy'])) {
         $published = $store->read('published', []);
+        $revision = $published['revision'];
         return $published['data']['header'] ?? (af_forum_header_defaults() + ['panel'=>null]);
     }
     if ($marker['reason'] === 'not_found') {

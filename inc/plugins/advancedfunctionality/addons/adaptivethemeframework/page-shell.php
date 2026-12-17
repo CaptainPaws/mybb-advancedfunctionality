@@ -100,7 +100,7 @@ function af_adaptivethemeframework_promote_native_shell(string &$page, string $s
 }
 
 /** Small generated CSS in both Theme and File mode; no generated stylesheet bundle. */
-function af_adaptivethemeframework_inject_page_settings(string &$page): void
+function af_adaptivethemeframework_inject_page_settings(string &$page, ?string $surface = null): void
 {
     if (stripos($page, '</head>') === false || stripos($page, '<body') === false
         || strpos($page, 'data-atf-page-settings') !== false) return;
@@ -241,7 +241,7 @@ body.atf-active.af-rwd-enabled .atf-page-shell.atf-index {
   }
 }
 CSS;
-    if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php') {
+    if (($surface ?? (defined('THIS_SCRIPT') ? THIS_SCRIPT : '')) === 'index.php') {
         $stackedForumCard = <<<CSS
     --atf-index-card-columns: auto minmax(0, 1fr);
     --atf-index-card-areas: "art art" "status identity" ". stats" ". subforums" "lastpost lastpost";
