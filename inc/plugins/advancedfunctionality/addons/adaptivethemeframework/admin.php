@@ -22,6 +22,7 @@ class AF_Admin_Adaptivethemeframework
             'backgrounds' => ['Фоновые изображения', 'Текущая коллекция пользовательских фонов.', 'filesystem'],
             'diagnostics' => ['Диагностика', 'Состояние реестров оформления и кеша настроек.', 'diagnostics'],
             'forums' => ['Оформление форумов', 'Изображения и эффекты карточек форумов.', 'overview'],
+            'families' => ['Визуальные семейства', 'Целостный предпросмотр композиции и временный предпросмотр на форуме.', 'platform'],
         ];
         $tab = $mybb->get_input('atf_tab');
         if ($tab === 'header' && af_is_addon_enabled('fastnews')) {
@@ -56,6 +57,10 @@ class AF_Admin_Adaptivethemeframework
                 require_once __DIR__.'/admin-forum-images.php';
                 self::previewAssets();
                 af_atf_forum_image_admin_dispatch();
+                break;
+            case 'families':
+                require_once __DIR__.'/admin-visual-families.php';
+                af_atf_admin_visual_families_dispatch();
                 break;
             case 'backgrounds':
                 require_once __DIR__.'/admin-backgrounds.php';

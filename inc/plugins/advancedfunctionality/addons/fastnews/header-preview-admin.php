@@ -11,7 +11,9 @@ function af_fastnews_preview_context(): array
         'afn_audience'=>['member', 'guest'],
         'afn_viewport'=>['scope', 'desktop', 'tablet', 'mobile', 'full'],
     ];
-    $choices['afn_preview_family'] = array_merge(['scope'], array_keys(af_atf_ready_visual_families()));
+    // Preview admissibility is independent of the public ready flag; families
+    // without implemented resources render an explicit notice instead.
+    $choices['afn_preview_family'] = array_merge(['scope'], array_keys(af_atf_visual_family_registry()));
     $context = [];
     foreach ($choices as $key => $values) {
         $value = $mybb->get_input($key);
@@ -91,7 +93,7 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
         $requestedFamily = $context['afn_preview_family'];
         $family = $requestedFamily === 'scope' ? ($context['afn_source'] === 'draft' ? $routing['afn_family'] : null) : $requestedFamily;
         $families = ['scope'=>$t('follow_builder_or_publication')];
-        foreach (af_atf_ready_visual_families() as $id => $profile) {
+        foreach (af_atf_visual_family_registry() as $id => $profile) {
             $families[$id] = $profile['label'];
         }
         $scopeViewport = in_array($routing['afn_device'], ['tablet', 'mobile'], true) ? $routing['afn_device'] : 'desktop';
@@ -121,6 +123,11 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
                 'scope'=>$t('follow_builder'), 'desktop'=>$t('desktop').' · 1440 px', 'tablet'=>$t('tablet').' · 834 px', 'mobile'=>$t('mobile').' · 390 px', 'full'=>$t('full_size'),
             ], $context['afn_viewport'])
             .'<button type="submit">'.$t('update_preview').'</button></form>';
+        if ($family !== null && !isset(af_atf_previewable_visual_families()[$family])) {
+            echo '<p class="error" role="alert">'.$e($t('family_not_implemented', af_atf_visual_family_label($family))).'</p>';
+            echo '</section>';
+            return;
+        }
         $stage = 'preview_render';
         $markup = af_atf_render_header_panel($header, $context['afn_audience'], true, $family, $previewMode);
         $stage = 'preview_document';
