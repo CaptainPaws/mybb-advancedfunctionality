@@ -120,13 +120,19 @@ final class AF_Fastnews_Panel_Admin
             echo str_ends_with($asset, '.js') ? '<script src="'.$url.'" defer></script>' : '<link rel="stylesheet" href="'.$url.'">';
         }
         if ($visual) {
-            AF_Admin_Adaptivethemeframework::previewAssets();
             AF_Admin_Adaptivethemeframework::asset('admin.css');
-            AF_Admin_Adaptivethemeframework::asset('background-layer.css');
-            AF_Admin_Adaptivethemeframework::asset('background-upload.js');
-            AF_Admin_Adaptivethemeframework::asset('background-admin.js');
-            echo '<script src="'.htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/panel-admin.js')).'" defer></script>';
-            echo af_adaptivethemeframework_frame_library();
+            $type = $editing ? $panel[$collection][$id]['type'] : '';
+            if ((!$editing && $collection === 'blocks') || in_array($type, ['banner', 'promo', 'announcement'], true)) {
+                AF_Admin_Adaptivethemeframework::asset('background-upload.js');
+            }
+            if ($type === 'banner') {
+                AF_Admin_Adaptivethemeframework::previewAssets();
+                AF_Admin_Adaptivethemeframework::asset('background-layer.css');
+                AF_Admin_Adaptivethemeframework::asset('background-admin.js');
+                echo af_adaptivethemeframework_frame_library();
+            } elseif (in_array($type, ['promo', 'announcement'], true)) {
+                echo '<script src="'.htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/panel-admin.js')).'" defer></script>';
+            }
         }
         if ($error !== '' && ($_FILES['atf_background_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
             $error .= ' Перед повторным сохранением выберите файл заново.';

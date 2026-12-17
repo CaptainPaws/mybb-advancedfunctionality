@@ -34,7 +34,11 @@ function af_atf_index_header_markup(string $page, string $audience): array
         try {
             $header = $custom ? af_atf_header_settings() : af_forum_header_defaults();
             $rendered = $markers;
-            if (isset($markers[$hero])) $rendered[$hero] = af_atf_render_header_panel($header, $audience);
+            if (isset($markers[$hero])) {
+                $rendered[$hero] = af_atf_render_header_panel($header, $audience);
+                // The complete header owns its art and frame even when its composition is empty.
+                return $rendered;
+            }
             if (isset($markers[$art])) $rendered[$art] = af_atf_header_art($header);
             if (isset($markers[$frame])) {
                 $rendered[$frame] = af_adaptivethemeframework_frame(af_atf_resolve_visual_family()['header']['frames']['outer']);
@@ -178,9 +182,10 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     $family = af_atf_resolve_visual_family($visualFamily);
     $appearance = $family['header'];
     $guestPreview = $preview && $audience === 'guest' && !empty($GLOBALS['mybb']->user['uid']);
-    $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview);
+    $zoned = !empty($panel['composition']) || isset($header['logo']);
+    $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview, !$zoned);
     if ($modules === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
-    if (!empty($panel['composition']) || isset($header['logo'])) {
+    if ($zoned) {
         require_once __DIR__.'/header-zones.php';
         return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily);
     }
@@ -192,11 +197,11 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         $content = $isBanner ? af_atf_render_header($banner, $audience, $preview, false) : $module['html'];
         if ($content === '') continue;
         $title = !$isBanner && $module['title'] !== '' ? '<h2>'.$e($module['title']).'</h2>'
-            .($module['type'] === 'links' ? '' : af_adaptivethemeframework_frame($appearance['separator'])) : '';
+            .($module['type'] === 'links' && !$module['legacy_links'] ? '' : af_adaptivethemeframework_frame($appearance['separator'])) : '';
         if ($module['position'] === 'row') $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
         $span = (int)$module['width'];
         $class = 'atf-hero-panel__block'.($isBanner ? ' atf-hero-panel__banner' : '');
-        if ($module['type'] === 'links') $class .= ' atf-hero-panel__links';
+        if ($module['type'] === 'links' && !$module['legacy_links']) $class .= ' atf-hero-panel__links';
         if ($span > 6) $class .= ' atf-hero-panel__block--wide';
         $html .= '<section id="atf-header-'.$e($id).'" class="'.$class.'"'
             .' style="--atf-hero-span:'.$span.'">'.$title.$content.'</section>';

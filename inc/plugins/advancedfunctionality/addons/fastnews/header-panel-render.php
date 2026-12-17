@@ -189,7 +189,7 @@ function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy): 
 }
 
 function af_fastnews_panel_block(array $block, array $header, array $data, string $newsHtml,
-    array $links = [], array $buttons = []): string
+    array $links = [], array $buttons = [], bool $legacyLinks = false): string
 {
     global $mybb;
     $e = 'af_fastnews_panel_escape';
@@ -228,15 +228,20 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
                 if (!$link['active'] || !in_array($link['audience'], ['all',$audience], true)) continue;
                 $url = af_fastnews_panel_url($link['url'], $data);
                 if ($url === '') continue;
-                $style = $link['style'] ?? $links['style'] ?? 'text';
-                $effect = $link['effect'] ?? 'inherit';
-                if ($effect === 'inherit') {
-                    $recommendation = $style === ($buttons['style'] ?? 'button') ? $buttons : $links;
-                    $effect = $recommendation['effect'] ?? 'color';
+                $icon = $link['icon'];
+                $attributes = '';
+                if (!$legacyLinks) {
+                    $style = $link['style'] ?? $links['style'] ?? 'text';
+                    $effect = $link['effect'] ?? 'inherit';
+                    if ($effect === 'inherit') {
+                        $recommendation = $style === ($buttons['style'] ?? 'button') ? $buttons : $links;
+                        $effect = $recommendation['effect'] ?? 'color';
+                    }
+                    if ($style === 'icon' && $icon === '') $icon = 'fa-solid fa-link';
+                    $attributes = ' data-afn-link="'.$e($style).'" data-afn-effect="'.$e($effect).'"';
                 }
-                $icon = $link['icon'] ?: ($style === 'icon' ? 'fa-solid fa-link' : '');
-                $items .= '<a data-afn-link="'.$e($style).'" data-afn-effect="'.$e($effect).'" href="'
-                    .$e(af_fastnews_panel_absolute($url)).'"'.($link['new_tab'] ? ' target="_blank" rel="noopener noreferrer"' : '').'>'
+                $items .= '<a'.$attributes.' href="'.$e(af_fastnews_panel_absolute($url)).'"'
+                    .($link['new_tab'] ? ' target="_blank" rel="noopener noreferrer"' : '').'>'
                     .af_fastnews_panel_icon($icon).'<span>'.$e($link['label'])
                     .($link['description'] !== '' ? '<small>'.$e($link['description']).'</small>' : '').'</span></a>';
             }
@@ -269,9 +274,17 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
 }
 
 /** ATF receives ordered, prepared descriptors. A null result requests the legacy header. */
-function af_fastnews_header_modules(array $header, ?array $panel, array $links = [], array $buttons = [], bool $guestPreview = false): ?array
+function af_fastnews_header_modules(array $header, ?array $panel, array $links = [], array $buttons = [], bool $guestPreview = false, bool $legacyLinks = false): ?array
 {
     if ($panel === null) return null;
+    if ($legacyLinks) {
+        foreach ($header['links'] as $link) {
+            if (isset($link['style']) || isset($link['effect'])) {
+                $legacyLinks = false;
+                break;
+            }
+        }
+    }
     $visible = static fn(array $entry): bool => af_fastnews_panel_visible($entry, $guestPreview);
     $blocks = array_filter($panel['blocks'], $visible);
     $hasLinks = in_array('links', array_column($blocks, 'type'), true);
@@ -282,7 +295,7 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
     $out = [];
     foreach ($blocks as $id => $block) {
         try {
-            $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons);
+            $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons, $legacyLinks);
         } catch (Throwable) {
             if (defined('IN_ADMINCP') && IN_ADMINCP) {
                 throw new UnexpectedValueException('Не удалось показать блок '.$id.' в предпросмотре.');
@@ -291,6 +304,7 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
         }
         if ($html === '' && $block['type'] !== 'banner') continue;
         $out[$id] = [
+            'legacy_links'=>$legacyLinks && $block['type'] === 'links',
             'welcome_title_only'=>$block['type'] === 'text' && $block['params']['welcome'] && $header['welcome_text'] === '',
             'type'=>$block['type'], 'title'=>$block['type'] === 'text' && $block['params']['welcome']
                 ? ($header['show_welcome_title'] && $header['welcome_text'] !== '' ? $header['welcome_title'] : '') : $block['title'], 'width'=>$block['width'], 'position'=>$block['position'], 'html'=>$html,
