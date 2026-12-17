@@ -216,9 +216,12 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     $zoned = !empty($panel['composition']) || isset($header['logo']);
     $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview, !$zoned);
     if ($modules === null) throw new UnexpectedValueException('FastNews did not return modules for a published panel.');
+    $navigationScript = in_array(true, array_column($modules, 'navigation_menu'), true)
+        ? '<script src="'.af_atf_header_escape(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/header-navigation.js')).'" defer></script>'
+        : '';
     if ($zoned) {
         af_forum_header_require('adaptivethemeframework/header-zones.php');
-        return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $preview ? $previewMode : null);
+        return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $preview ? $previewMode : null).$navigationScript;
     }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';
@@ -238,5 +241,5 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
             .' style="--atf-hero-span:'.$span.'">'.$title.$content.'</section>';
     }
     return $html === '' ? '' : '<section class="atf-hero-panel" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('region')).'">'
-        .af_adaptivethemeframework_frame($appearance['frames']['outer']).'<div class="atf-hero-panel__grid">'.$html.'</div></section>';
+        .af_adaptivethemeframework_frame($appearance['frames']['outer']).'<div class="atf-hero-panel__grid">'.$html.'</div></section>'.$navigationScript;
 }
