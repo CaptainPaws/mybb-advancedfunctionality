@@ -3,6 +3,11 @@ if (!defined('IN_MYBB')) die('No direct access');
 
 const AF_FASTNEWS_COMPOSITION_ZONES = ['hero', 'panel', 'below'];
 const AF_FASTNEWS_COMPOSITION_FAMILIES = ['gothic', 'cyberpunk', 'astral', 'fantasy', 'minimal'];
+const AF_FASTNEWS_HERO_ANCHORS = [
+    'top-left', 'top-center', 'top-right',
+    'middle-left', 'middle-center', 'middle-right',
+    'bottom-left', 'bottom-center', 'bottom-right',
+];
 const AF_FASTNEWS_COMPOSITION_BREAKPOINTS = ['mobile', 'tablet', 'desktop'];
 
 /** Validate a sparse patch so absent fields continue to inherit. */
@@ -28,7 +33,12 @@ function af_fastnews_normalize_display_patch(mixed $input, bool $allowResponsive
             'zone' => in_array($value, AF_FASTNEWS_COMPOSITION_ZONES, true),
             'order' => is_int($value) && $value >= 0 && $value <= 999,
             'position' => in_array($value, ['flow', 'row'], true),
-            'width' => is_int($value) && $value >= 1 && $value <= 12,
+            'width' => $value === 'auto' || (is_int($value) && $value >= 1 && $value <= 12),
+            'anchor' => $value === 'flow' || in_array($value, AF_FASTNEWS_HERO_ANCHORS, true),
+            'max_width' => is_int($value) && $value >= 0 && $value <= 1200,
+            'text_align' => in_array($value, ['start', 'center', 'end'], true),
+            'hide_title' => is_bool($value),
+            'padding' => is_int($value) && $value >= 0 && $value <= 64,
             'style' => in_array($value, ['default', 'plain', 'surface'], true),
             'layer' => is_int($value) && $value >= 0 && $value <= 100,
             'visible' => is_bool($value),
@@ -85,7 +95,13 @@ function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?
         $common = $base[$id] ?? [];
         $preset = $overrides[$id] ?? [];
         $display = array_replace($defaults, $common, $preset,
-            $common['responsive'][$breakpoint] ?? [], $preset['responsive'][$breakpoint] ?? []);
+            $common['responsive']['desktop'] ?? [], $preset['responsive']['desktop'] ?? []);
+        if ($breakpoint === 'mobile') {
+            $display = array_replace($display, ['width'=>12, 'anchor'=>'flow']);
+        }
+        if (in_array($breakpoint, ['tablet', 'mobile'], true)) {
+            $display = array_replace($display, $common['responsive'][$breakpoint] ?? [], $preset['responsive'][$breakpoint] ?? []);
+        }
         unset($display['responsive']);
         $zones[$display['zone']][$id] = $display;
     }

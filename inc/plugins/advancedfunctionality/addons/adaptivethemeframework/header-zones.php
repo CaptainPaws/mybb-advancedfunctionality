@@ -1,5 +1,6 @@
 <?php
 if (!defined('IN_MYBB')) die('No direct access');
+require_once __DIR__.'/header-grid.php';
 
 /** Render each permitted module once. The browser can move those same nodes between zones. */
 function af_atf_render_header_zones(array $header, array $panel, array $modules): string
@@ -29,18 +30,21 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules)
     $layouts = [];
     $renderable = [];
     $hasHero = $hasLogoInside;
+    $hasAnchors = false;
     foreach (array_merge([null], array_keys($families)) as $family) {
         foreach (AF_FASTNEWS_COMPOSITION_BREAKPOINTS as $mode) {
             $zones = af_fastnews_resolve_composition($panel, $family, $mode);
             foreach ($zones as $zone => &$entries) {
                 foreach ($entries as $id => $display) {
                     $module = $modules[$id] ?? null;
-                    if (!$display['visible'] || $module === null || ($module['type'] === 'banner'
+                    if (!$display['visible'] || $module === null
+                        || (!empty($display['hide_title']) && !empty($module['welcome_title_only'])) || ($module['type'] === 'banner'
                         && $branding === '' && ($zone !== 'hero' || !$header['show_banner']))) {
                         unset($entries[$id]);
                         continue;
                     }
                     $renderable[$id] = true;
+                    if ($zone === 'hero' && ($display['anchor'] ?? 'flow') !== 'flow') $hasAnchors = true;
                 }
             }
             unset($entries);
@@ -59,17 +63,46 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules)
         $blocks[$id] = $title.$content;
     }
 
+    $logoPreset = $header['logo']['preset'] ?? '';
+    $gridLogo = $hasLogoInside && $hasAnchors && in_array($logoPreset, ['left', 'center', 'right'], true);
+    if ($gridLogo) {
+        $blocks['brand'] = $logoMarkup['inside'];
+        $hasLogoInside = false;
+    }
+    foreach ($layouts as &$modes) {
+        foreach ($modes as $mode => &$layout) {
+            if ($gridLogo) {
+                $anchor = $mode !== 'mobile' ? 'middle-'.$logoPreset : 'flow';
+                $layout['hero'] = ['brand'=>['anchor'=>$anchor, 'width'=>$anchor === 'flow' ? 12 : 4]] + $layout['hero'];
+            }
+            $layout['hero'] = af_atf_header_grid_bands($layout['hero']);
+            foreach ($layout['hero'] as &$band) {
+                $band = array_map('af_atf_header_grid_attributes', $band);
+            }
+            unset($band);
+            foreach (['panel', 'below'] as $zone) {
+                $layout[$zone] = array_map('af_atf_header_grid_attributes', $layout[$zone]);
+            }
+        }
+        unset($layout);
+    }
+    unset($modes);
+
     $initial = ($layouts[$accent] ?? $layouts[''])['desktop'];
     $heroVisible = $hasLogoInside || !empty($initial['hero']);
     $grids = [];
     foreach ($initial as $zone => $entries) {
-        $html = '';
-        foreach ($entries as $id => $display) {
-            if ($display['position'] === 'row') $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
-            $html .= af_atf_header_zone_block($id, $blocks[$id], $display);
-            unset($blocks[$id]);
+        if ($zone === 'hero') {
+            $html = '';
+            foreach ($entries as $band => $items) {
+                $html .= '<div class="atf-hero-panel__grid" data-afn-band="'.$band.'">'
+                    .af_atf_header_grid_items($items, $blocks).'</div>';
+            }
+        } else {
+            $html = af_atf_header_grid_items($entries, $blocks);
         }
-        $grids[$zone] = '<div class="atf-hero-panel__grid" data-afn-zone="'.$zone.'"'
+        $class = $zone === 'hero' ? 'atf-header-zones__bands' : 'atf-hero-panel__grid';
+        $grids[$zone] = '<div class="'.$class.'" data-afn-zone="'.$zone.'"'
             .($html === '' ? ' hidden' : '').'>'.$html.'</div>';
     }
     $parked = '';
@@ -81,7 +114,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules)
         .$e(af_atf_header_absolute_url($logo)).'" alt="" aria-hidden="true">';
     $style = af_atf_header_art_style($header);
     $script = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/header-zones.js');
-    return '<div class="atf-header-zones" data-atf-header-composition="'
+    return '<div class="atf-header-zones" data-afn-mode="desktop" data-atf-header-composition="'
         .$e(json_encode($layouts, JSON_THROW_ON_ERROR)).'" data-accent="'.$e($accent).'" data-mobile="'.$breakpoints['af_atf_breakpoint_mobile']
         .'" data-tablet="'.$breakpoints['af_atf_breakpoint_tablet'].'"'.$logoMarkup['attributes'].'>'.$logoMarkup['before']
         .'<section class="atf-hero-panel atf-header-zones__frame" aria-label="Информационная шапка"'
@@ -95,9 +128,22 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules)
         .'<script src="'.$e($script).'" defer></script>';
 }
 
+function af_atf_header_grid_items(array $entries, array &$blocks): string
+{
+    $html = '';
+    foreach ($entries as $id => $display) {
+        if ($display['break']) $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
+        $html .= af_atf_header_zone_block($id, $blocks[$id], $display);
+        unset($blocks[$id]);
+    }
+    return $html;
+}
+
 function af_atf_header_zone_block(string $id, string $content, array $display = []): string
 {
-    return '<section id="atf-header-'.af_atf_header_escape($id).'" class="atf-hero-panel__block"'
-        .' data-afn-style="'.($display['style'] ?? 'default').'" style="--atf-hero-span:'.($display['width'] ?? 12)
-        .';--afn-layer:'.($display['layer'] ?? 0).'">'.$content.'</section>';
+    $class = 'atf-hero-panel__block'.($id === 'brand' ? ' atf-header-logo atf-header-logo--grid' : '');
+    return '<section id="atf-header-'.af_atf_header_escape($id).'" class="'.$class.'"'
+        .' data-afn-style="'.($display['style'] ?? 'default').'" style="'.($display['css'] ?? '').'"'
+        .(!empty($display['auto']) ? ' data-afn-auto' : '').(!empty($display['hide_title']) ? ' data-afn-hide-title' : '')
+        .'>'.$content.'</section>';
 }
