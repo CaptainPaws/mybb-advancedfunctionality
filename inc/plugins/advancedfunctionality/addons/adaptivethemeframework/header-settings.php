@@ -169,7 +169,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
 
     $modules = af_fastnews_header_modules($header, $panel);
     if ($modules === null) return af_atf_render_header($header, $audience, $preview);
-    if (!$preview && !empty($panel['composition'])) {
+    if (!$preview && (!empty($panel['composition']) || isset($header['logo']))) {
         require_once __DIR__.'/header-zones.php';
         return af_atf_render_header_zones($header, $panel, $modules);
     }

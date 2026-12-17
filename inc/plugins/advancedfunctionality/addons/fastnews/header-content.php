@@ -2,6 +2,7 @@
 if (!defined('IN_MYBB')) die('No direct access');
 
 require_once __DIR__.'/header-panel.php';
+require_once __DIR__.'/header-logo.php';
 
 function af_fastnews_header_store(): AF_Config_Store
 {
@@ -71,6 +72,14 @@ function af_fastnews_header_validate(array $input): array
             }
         }
     }
+    if (array_key_exists('logo', $input)) {
+        $logo = af_fastnews_normalize_header_logo($input['logo']);
+        if ($logo === null || $panel === null) {
+            throw new InvalidArgumentException('Укажите допустимые параметры логотипа в сохранённой композиции.');
+        }
+        $header['logo'] = $logo;
+    }
+
     return $header + ['panel'=>$panel];
 }
 
