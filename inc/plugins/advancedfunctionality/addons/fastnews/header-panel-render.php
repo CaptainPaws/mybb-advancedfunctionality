@@ -209,6 +209,9 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
             return $text === '' ? '' : '<p>'.af_fastnews_panel_text($text).'</p>';
         case 'news':
             return $newsHtml;
+        case 'leaderboard':
+            require_once __DIR__.'/leaderboard-render.php';
+            return af_fastnews_render_leaderboard($block['leaderboard'], !empty($data['guest_preview']));
         case 'post':
             [$kind, $id] = af_fastnews_panel_target($p['source']) + ['',0];
             $post = $kind === 'post' ? ($data['post'][$id] ?? null) : null;

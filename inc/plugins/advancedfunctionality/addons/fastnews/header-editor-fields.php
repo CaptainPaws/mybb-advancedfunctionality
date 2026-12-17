@@ -178,3 +178,59 @@ function af_fastnews_header_editor_values(string $type): array
     $posted = $mybb->get_input('atf_header', MyBB::INPUT_ARRAY);
     return array_intersect_key($posted, array_flip($fields));
 }
+
+function af_fastnews_leaderboard_editor(array $settings): void
+{
+    global $cache;
+    $e = 'htmlspecialchars_uni';
+    $t = 'af_fastnews_lang';
+    $value = static fn(string $key): string => is_scalar($settings[$key] ?? null) ? (string)$settings[$key] : '';
+    $labels = ['source'=>'leaderboard_source','period'=>'leaderboard_period','participant'=>'leaderboard_participant',
+        'avatar'=>'leaderboard_avatar','link'=>'leaderboard_link','layout'=>'leaderboard_layout'];
+    echo '<details class="af-fastnews-editor-group" open><summary>'.$e($t('leaderboard_settings')).'</summary>'
+        .'<div class="af-fastnews-editor-fields">';
+    foreach (af_fastnews_leaderboard_choices() as $key => $options) {
+        $selected = $value($key);
+        if (!isset($options[$selected]) && $selected !== '') $options[$selected] = $t('leaderboard_unavailable_source', $selected);
+        echo af_fastnews_builder_select('leaderboard['.$key.']', $t($labels[$key]), $options, $selected);
+    }
+    echo '<label>'.$e($t('leaderboard_limit')).'<input type="number" name="leaderboard[limit]" min="1" max="10" value="'.$e($value('limit')).'"></label>';
+    foreach (['start'=>'leaderboard_start', 'end'=>'leaderboard_end'] as $key => $label) {
+        echo '<label data-afn-leaderboard-date>'.$e($t($label)).'<input type="date" name="leaderboard['.$key.']" value="'.$e($value($key)).'"></label>';
+    }
+    echo '<label>'.$e($t('leaderboard_forums')).'<select name="leaderboard[forums][]" multiple size="6">';
+    $selected = is_array($settings['forums']) ? af_activity_statistics_ids($settings['forums']) : [];
+    $forums = $cache->read('forums') ?: [];
+    $displayed = [];
+    foreach ($forums as $fid => $forum) {
+        if (empty($forum['active']) || !in_array($forum['type'], ['c','f'], true) || !empty($forum['linkto'])) continue;
+        $displayed[(int)$fid] = true;
+        $indent = str_repeat('— ', min(8, substr_count((string)$forum['parentlist'], ',')));
+        echo '<option value="'.(int)$fid.'"'.(in_array((int)$fid, $selected, true) ? ' selected' : '').'>'
+            .$e($indent.$forum['name'].' (#'.$fid.')').'</option>';
+    }
+    foreach ($selected as $fid) {
+        if (!isset($displayed[$fid])) echo '<option selected value="'.$fid.'">'.$e($t('leaderboard_unavailable_forum', $fid)).'</option>';
+    }
+    echo '</select><small>'.$e($t('leaderboard_forums_hint')).'</small></label>';
+    foreach (['include_children'=>'leaderboard_children','show_position'=>'leaderboard_show_position',
+        'show_value'=>'leaderboard_show_value','show_name'=>'leaderboard_show_name','show_period'=>'leaderboard_show_period',
+        'show_updated'=>'leaderboard_show_updated'] as $key => $label) {
+        $name = 'leaderboard['.$key.']';
+        echo '<label><input type="hidden" name="'.$name.'" value="0"><input type="checkbox" name="'.$name.'" value="1"'
+            .(in_array($settings[$key], [true, '1', 1], true) ? ' checked' : '').'> '.$e($t($label)).'</label>';
+    }
+    echo '</div></details>';
+}
+
+function af_fastnews_leaderboard_refresh(array $settings): bool
+{
+    global $db;
+    $query = $db->simple_select('tasks', 'tid', "file='af_activity_statistics'", ['limit'=>1]);
+    $tid = $query ? (int)$db->fetch_field($query, 'tid') : 0;
+    if (!$tid || !is_file(MYBB_ROOT.'inc/tasks/af_activity_statistics.php')) return false;
+    require_once MYBB_ROOT.'inc/functions_task.php';
+    if (!run_task($tid)) return false;
+    $snapshot = af_fastnews_leaderboard_snapshot($settings, true);
+    return ($snapshot['updated_at'] ?? null) === TIME_NOW;
+}

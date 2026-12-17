@@ -38,8 +38,7 @@ function af_activity_statistics_ids(array|string $input): array
     return $ids;
 }
 
-/** Calendar intervals use the board's timezone, independent of the task visitor. */
-function af_activity_statistics_period(array $board, int $now): ?array
+function af_activity_statistics_timezone(array $board): ?DateTimeZone
 {
     global $mybb;
     $offset = max(-840, min(840, (int)round(60 * ((float)($mybb->settings['timezoneoffset'] ?? 0)
@@ -48,10 +47,17 @@ function af_activity_statistics_period(array $board, int $now): ?array
         intdiv(abs($offset), 60), abs($offset) % 60);
     if (!is_string($name)) return null;
     try {
-        $zone = new DateTimeZone($name);
+        return new DateTimeZone($name);
     } catch (Exception) {
         return null;
     }
+}
+
+/** Calendar intervals use the board's timezone, independent of the task visitor. */
+function af_activity_statistics_period(array $board, int $now): ?array
+{
+    $zone = af_activity_statistics_timezone($board);
+    if ($zone === null) return null;
     $today = (new DateTimeImmutable('@'.$now))->setTimezone($zone)->setTime(0, 0);
     $period = match ($board['period'] ?? 'all') {
         'today' => [$today, $today->modify('+1 day')],
@@ -178,7 +184,9 @@ function af_activity_statistics_refresh(): int
     $sources = af_activity_statistics_sources();
     $results = [];
     $owners = null;
-    foreach (af_activity_statistics_boards() as $id => $board) {
+    $boards = af_activity_statistics_boards();
+    if (function_exists('af_fastnews_leaderboard_boards')) $boards = af_fastnews_leaderboard_boards() + $boards;
+    foreach ($boards as $id => $board) {
         if (!is_string($id) || !preg_match('/^[a-z][a-z0-9_]{0,47}$/D', $id) || !is_array($board)) continue;
         $source = $sources[$board['source'] ?? ''] ?? null;
         $participant = $board['participant'] ?? 'account';
@@ -210,19 +218,24 @@ function af_activity_statistics_refresh(): int
 /** Ready snapshot or null. This path never runs an aggregate query. */
 function af_activity_statistics_read(string $id): ?array
 {
+    $board = af_activity_statistics_boards()[$id] ?? null;
+    return $board === null ? null : af_activity_statistics_read_board($id, $board);
+}
+
+function af_activity_statistics_read_board(string $id, array $board, bool $guestPreview = false): ?array
+{
     global $cache, $mybb;
     if (empty($mybb->settings['af_fastnews_enabled'])) return null;
-    $board = af_activity_statistics_boards()[$id] ?? null;
     $snapshot = ($cache->read(AF_ACTIVITY_STATISTICS_CACHE) ?: [])[$id] ?? null;
     if (!$board || !$snapshot || $snapshot['config'] !== $board
         || $snapshot['period'] !== af_activity_statistics_period($board, TIME_NOW)) return null;
     $source = af_activity_statistics_sources()[$board['source']] ?? null;
     if ($snapshot['participant'] === 'main_account'
         && $snapshot['account_switcher'] !== !empty($mybb->settings['af_advancedaccountswitcher_enabled'])) return null;
-    if (!in_array($source['scope'] ?? '', ['game','non_game','public'], true) || $snapshot['forums'] !== af_activity_statistics_forums($board, $source['scope'], true)) return null;
+    if (!in_array($source['scope'] ?? '', ['game','non_game','public'], true) || $snapshot['forums'] !== af_activity_statistics_forums($board, $source['scope'], !$guestPreview)) return null;
 
     $rows = $snapshot['rows'];
-    $profiles = !empty(usergroup_permissions(1)['canviewprofiles']) && !empty($mybb->usergroup['canviewprofiles']);
+    $profiles = !empty(usergroup_permissions(1)['canviewprofiles']) && ($guestPreview || !empty($mybb->usergroup['canviewprofiles']));
     foreach ($rows as &$row) {
         if (!$profiles) $row['url'] = null;
         if ($row['avatar'] && empty($mybb->settings['allowremoteavatars']) && str_contains($row['avatar'], '://')) {

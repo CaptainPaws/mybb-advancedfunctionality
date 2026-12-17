@@ -3,12 +3,13 @@ if (!defined('IN_MYBB')) die('No direct access');
 
 require_once dirname(__DIR__, 2).'/forum-header.php';
 require_once __DIR__.'/header-composition.php';
+require_once __DIR__.'/leaderboard.php';
 
 function af_fastnews_panel_types(): array
 {
     return [
         'banner'=>af_fastnews_lang('hdr_main_banner'), 'text'=>af_fastnews_lang('text'), 'news'=>af_fastnews_lang('hdr_news_block'),
-        'post'=>af_fastnews_lang('hdr_featured_post'), 'links'=>af_fastnews_lang('hdr_quick_links'), 'staff'=>af_fastnews_lang('hdr_staff'),
+        'leaderboard'=>af_fastnews_lang('leaderboard'), 'post'=>af_fastnews_lang('hdr_featured_post'), 'links'=>af_fastnews_lang('hdr_quick_links'), 'staff'=>af_fastnews_lang('hdr_staff'),
         'promo'=>af_fastnews_lang('hdr_promo_banner'), 'status'=>af_fastnews_lang('hdr_status_block'),
     ];
 }
@@ -150,6 +151,12 @@ function af_fastnews_panel_record(array $input, string $type): array
     if ($type === 'links' && array_key_exists('navigation', $input)) {
         if (!is_array($input['navigation'])) throw new InvalidArgumentException(af_fastnews_lang('nav_invalid'));
         $record['navigation'] = af_fastnews_navigation_validate($input['navigation']);
+    }
+    if ($type === 'leaderboard') {
+        if (isset($input['leaderboard']) && !is_array($input['leaderboard'])) {
+            throw new InvalidArgumentException(af_fastnews_lang('leaderboard_invalid'));
+        }
+        $record['leaderboard'] = af_fastnews_leaderboard_settings($input['leaderboard'] ?? []);
     }
     return $record;
 }

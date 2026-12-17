@@ -1170,3 +1170,57 @@ body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_avatar > img
 @container (max-width: 20rem) {
   .af-fastnews-navigation[data-afn-nav-mode="grid"] .af-fastnews-links { grid-template-columns:minmax(0, 1fr); }
 }
+
+/* FastNews rankings inherit their outer block appearance from the composition. */
+.af-fastnews-leaderboard {
+  display:grid;
+  gap:.45rem;
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.af-fastnews-leaderboard > li,
+.af-fastnews-leaderboard__identity {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.4rem;
+  min-inline-size:0;
+  overflow-wrap:anywhere;
+}
+.af-fastnews-leaderboard > li {
+  padding:.4rem;
+  font-variant-numeric:tabular-nums;
+}
+.af-fastnews-leaderboard__position { color:var(--atf-theme-accent-light); font-weight:700; }
+.af-fastnews-leaderboard__value,
+.af-fastnews-leaderboard__meta { color:var(--atf-color-text-muted); }
+.af-fastnews-leaderboard[data-afn-leaderboard="portraits"],
+.af-fastnews-leaderboard[data-afn-leaderboard="podium"],
+.af-fastnews-leaderboard[data-afn-leaderboard="cards"] {
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+}
+.af-fastnews-leaderboard[data-afn-leaderboard="portraits"] > li,
+.af-fastnews-leaderboard[data-afn-leaderboard="podium"] > li {
+  flex-direction:column;
+  text-align:center;
+}
+.af-fastnews-leaderboard:is([data-afn-leaderboard="portraits"], [data-afn-leaderboard="podium"]) .af-fastnews-leaderboard__identity {
+  flex-direction:column;
+}
+.af-fastnews-leaderboard[data-afn-leaderboard="podium"] { align-items:end; }
+.af-fastnews-leaderboard[data-afn-leaderboard="podium"] > li {
+  min-block-size:6rem;
+  background:var(--atf-color-page-subtle);
+  border-block-end:.15rem solid var(--atf-theme-accent);
+}
+.af-fastnews-leaderboard[data-afn-leaderboard="podium"] > li:first-child {
+  min-block-size:8rem;
+  background:color-mix(in srgb, var(--atf-theme-accent) 15%, var(--atf-color-surface));
+}
+.af-fastnews-leaderboard[data-afn-leaderboard="cards"] > li {
+  border:1px solid var(--atf-color-border);
+  border-radius:var(--atf-radius-sm, .25rem);
+  background:var(--atf-color-surface);
+}
+.af-fastnews-leaderboard[data-afn-leaderboard="scroll"] { max-block-size:14rem; overflow:auto; overscroll-behavior:contain; }

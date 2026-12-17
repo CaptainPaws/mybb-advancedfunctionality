@@ -347,6 +347,15 @@ final class AF_Fastnews_Panel_Admin
                     case 'delete':
                         unset($items[$id]);
                         break;
+                    case 'refresh_leaderboard':
+                        if ($items[$id]['type'] !== 'leaderboard') return af_fastnews_lang('hdr_action_unavailable');
+                        if (!af_fastnews_leaderboard_refresh($items[$id]['leaderboard'])) {
+                            return af_fastnews_lang('leaderboard_refresh_failed');
+                        }
+                        flash_message(af_fastnews_lang('leaderboard_refreshed'), 'success');
+                        http_response_code(303);
+                        admin_redirect(self::itemUrl($base, $id).$editorAnchor);
+                        return '';
                     case 'preview':
                     case 'save':
                         $input = $mybb->get_input('item', MyBB::INPUT_ARRAY);
@@ -363,6 +372,11 @@ final class AF_Fastnews_Panel_Admin
                                 $navigation = array_replace($navigation, $posted);
                             }
                             $input['navigation'] = $navigation;
+                        }
+                        if ($type === 'leaderboard') {
+                            $leaderboard = $mybb->get_input('leaderboard', MyBB::INPUT_ARRAY);
+                            if ($leaderboard) $leaderboard['forums'] ??= [];
+                            $input['leaderboard'] = array_replace($items[$id]['leaderboard'], $leaderboard);
                         }
                         $record = af_fastnews_panel_record($input, $type);
                         if ($collection === 'blocks' && $mybb->get_input('edit_display') === '1') {
@@ -628,6 +642,11 @@ final class AF_Fastnews_Panel_Admin
             $navigation = array_replace($navigation, $mybb->get_input('navigation', MyBB::INPUT_ARRAY));
         }
         af_fastnews_header_editor_fields($entry['type'], $header, $visual, $retry, $navigation);
+        if ($entry['type'] === 'leaderboard') {
+            $posted = $unsaved ? $mybb->get_input('leaderboard', MyBB::INPUT_ARRAY) : [];
+            if ($posted) $posted['forums'] ??= [];
+            af_fastnews_leaderboard_editor(array_replace($entry['leaderboard'], $posted));
+        }
         $visibility = '<label><input name="item[active]" type="checkbox" value="1"'.($entry['active'] ? ' checked' : '').'> '.$e(af_fastnews_lang('show')).'</label>'
             .self::select('item[audience]', af_fastnews_lang('audience'), af_forum_header_audiences(), $entry['audience'])
             .'<label>'.$e(af_fastnews_lang('hdr_group_ids')).'<input name="item[groups]" value="'.$e($entry['groups']).'"></label>';
@@ -646,8 +665,17 @@ final class AF_Fastnews_Panel_Admin
                 .$e($url.self::PREVIEW_ANCHOR).'">'.$e(af_fastnews_lang('hdr_preview_unsaved')).'</button>';
         }
         echo '</div>';
-        echo '</form>'
-            .'<details><summary>'.af_fastnews_lang('delete').'</summary><form method="post" action="'.$e($url).'">'.self::fields($revision)
+        echo '</form>';
+        if ($entry['type'] === 'leaderboard') {
+            // The action always refreshes the saved draft, never the values of the open form.
+            $snapshot = af_fastnews_leaderboard_snapshot($entry['leaderboard'], true);
+            echo '<form class="af-acp-actions" method="post" action="'.$e($url).'">'.self::fields($revision)
+                .'<p>'.$e($snapshot ? af_fastnews_lang('leaderboard_updated_at', my_date('Y-m-d H:i', $snapshot['updated_at']))
+                    : af_fastnews_lang('leaderboard_no_snapshot')).'</p>'
+                .($snapshot && !$snapshot['rows'] ? '<p>'.$e(af_fastnews_lang('leaderboard_empty')).'</p>' : '')
+                .'<button name="op" value="refresh_leaderboard">'.$e(af_fastnews_lang('leaderboard_refresh')).'</button></form>';
+        }
+        echo '<details><summary>'.af_fastnews_lang('delete').'</summary><form method="post" action="'.$e($url).'">'.self::fields($revision)
             .'<p>'.af_fastnews_lang('remove_this_item_from_the_draft').'</p>'
             .'<button class="af-acp-danger" name="op" value="delete">'.af_fastnews_lang('confirm_deletion').'</button></form></details>';
     }
