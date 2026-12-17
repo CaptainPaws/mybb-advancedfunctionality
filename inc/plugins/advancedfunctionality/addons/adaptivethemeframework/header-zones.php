@@ -29,6 +29,8 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules)
 
     $layouts = [];
     $renderable = [];
+    $ornaments = [];
+    $titles = [];
     $hasHero = $hasLogoInside;
     $hasAnchors = false;
     foreach (array_merge([null], array_keys($families)) as $family) {
@@ -44,6 +46,13 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules)
                         continue;
                     }
                     $renderable[$id] = true;
+                    if ($display['style'] === 'framed') $ornaments[$id] = true;
+                    if (empty($display['hide_title'])) {
+                        $titles[$id] ??= false;
+                        if (in_array($display['style'], ['separator', 'default', 'plain', 'surface'], true)) {
+                            $titles[$id] = true;
+                        }
+                    }
                     if ($zone === 'hero' && ($display['anchor'] ?? 'flow') !== 'flow') $hasAnchors = true;
                 }
             }
@@ -57,10 +66,17 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules)
     $blocks = [];
     foreach (array_intersect_key($modules, $renderable) as $id => $module) {
         $banner = $module['type'] === 'banner';
-        $title = !$banner && $module['title'] !== '' ? '<h2>'.$e($module['title']).'</h2>'
-            .af_adaptivethemeframework_frame('separator') : '';
-        $content = $banner && $branding !== '' ? '<div class="atf-index__branding">'.$branding.'</div>' : $module['html'];
-        $blocks[$id] = $title.$content;
+        $titleOnly = $module['welcome_title_only'];
+        $label = $titleOnly ? $header['welcome_title'] : $module['title'];
+        $heading = '';
+        if (!$banner && $label !== '' && isset($titles[$id])) {
+            $heading = '<h2 class="atf-hero-panel__heading">'.$e($label).'</h2>';
+            if ($titles[$id]) $heading .= af_adaptivethemeframework_frame('separator');
+        }
+        $content = $banner && $branding !== '' ? '<div class="atf-index__branding">'.$branding.'</div>'
+            : ($titleOnly ? '' : $module['html']);
+        $frame = isset($ornaments[$id]) ? af_adaptivethemeframework_frame('card') : '';
+        $blocks[$id] = $heading.$content.$frame;
     }
 
     $logoPreset = $header['logo']['preset'] ?? '';

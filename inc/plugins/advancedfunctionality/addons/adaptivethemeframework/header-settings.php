@@ -181,10 +181,11 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         $content = $isBanner ? af_atf_render_header($banner, $audience, $preview, false) : $module['html'];
         if ($content === '') continue;
         $title = !$isBanner && $module['title'] !== '' ? '<h2>'.$e($module['title']).'</h2>'
-            .af_adaptivethemeframework_frame('separator') : '';
+            .($module['type'] === 'links' ? '' : af_adaptivethemeframework_frame('separator')) : '';
         if ($module['position'] === 'row') $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
         $span = (int)$module['width'];
         $class = 'atf-hero-panel__block'.($isBanner ? ' atf-hero-panel__banner' : '');
+        if ($module['type'] === 'links') $class .= ' atf-hero-panel__links';
         if ($span > 6) $class .= ' atf-hero-panel__block--wide';
         $html .= '<section id="atf-header-'.$e($id).'" class="'.$class.'"'
             .' style="--atf-hero-span:'.$span.'">'.$title.$content.'</section>';
