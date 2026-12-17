@@ -954,7 +954,7 @@ body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_avatar > img
   text-align:var(--afn-text-align, start);
 }
 .atf-header-zones [data-afn-auto] { inline-size:fit-content; justify-self:var(--afn-justify, start); }
-.atf-header-zones [data-afn-hide-title] > :is(.atf-hero-panel__heading, .atf-frame--separator) { display:none; }
+.atf-header-zones [data-afn-hide-title] > :is(.atf-hero-panel__heading, .atf-hero-panel__separator) { display:none; }
 .atf-header-zones .atf-header-logo--grid { text-align:var(--afn-logo-align, center); }
 .atf-header-zones [data-afn-style] :is(img, video) { max-inline-size:100%; }
 
@@ -973,11 +973,13 @@ body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_avatar > img
   background:var(--atf-color-surface);
   border-color:transparent;
 }
-.atf-header-zones [data-afn-style]:not([data-afn-style="framed"]) > .atf-frame--card,
+.atf-header-zones [data-afn-style]:not([data-afn-style="framed"]) > .atf-hero-panel__ornament,
 .atf-header-zones [data-afn-style]:is(
   [data-afn-style="transparent"], [data-afn-style="glass"], [data-afn-style="card"], [data-afn-style="framed"]
-) > .atf-frame--separator { display:none; }
-.atf-header-zones [data-afn-style="framed"] > .atf-frame--card { pointer-events:none; }
+) > .atf-hero-panel__separator { display:none; }
+.atf-hero-panel__separator { display:block; margin:.32rem 0; pointer-events:none; }
+.atf-hero-panel__separator > .atf-frame { position:relative; }
+.atf-hero-panel__ornament { position:absolute; inset:0; pointer-events:none; }
 
 .af-fastnews-links > [data-afn-link] {
   position:relative;
@@ -1009,7 +1011,7 @@ body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_avatar > img
 }
 .af-fastnews-links > [data-afn-link="icon"] > i { color:var(--atf-theme-accent-light); }
 
-.af-fastnews-links > :is([data-afn-link="line"], [data-afn-effect="line"], html[data-atf-style-accent="astral"] [data-afn-effect="inherit"])::after {
+.af-fastnews-links > :is([data-afn-link="line"], [data-afn-effect="line"])::after {
   content:"";
   position:absolute;
   inset:auto .55rem .18rem;
@@ -1020,20 +1022,17 @@ body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_avatar > img
   transition:opacity 180ms ease;
 }
 .af-fastnews-links > [data-afn-link="line"] { --afn-link-line:.48; }
-.af-fastnews-links > :where([data-afn-effect="line"], html[data-atf-style-accent="astral"] [data-afn-effect="inherit"]):is(:hover, :focus-visible) {
+.af-fastnews-links > :where([data-afn-effect="line"]):is(:hover, :focus-visible) {
   --afn-link-line:1;
 }
-.af-fastnews-links > :where(
-  [data-afn-effect="color"], html:not([data-atf-style-accent="astral"], [data-atf-style-accent="gothic"],
-  [data-atf-style-accent="cyberpunk"], [data-atf-style-accent="fantasy"]) [data-afn-effect="inherit"]
-):is(:hover, :focus-visible) { color:var(--atf-theme-accent-light); }
-.af-fastnews-links > :where([data-afn-effect="glow"], html[data-atf-style-accent="cyberpunk"] [data-afn-effect="inherit"]):is(:hover, :focus-visible) {
+.af-fastnews-links > :where([data-afn-effect="color"]):is(:hover, :focus-visible) { color:var(--atf-theme-accent-light); }
+.af-fastnews-links > :where([data-afn-effect="glow"]):is(:hover, :focus-visible) {
   box-shadow:0 0 .6rem color-mix(in srgb, var(--atf-theme-accent) 55%, transparent);
 }
-.af-fastnews-links > :where([data-afn-effect="lift"], html[data-atf-style-accent="fantasy"] [data-afn-effect="inherit"]):is(:hover, :focus-visible) {
+.af-fastnews-links > :where([data-afn-effect="lift"]):is(:hover, :focus-visible) {
   --afn-link-shift:-2px;
 }
-.af-fastnews-links > :where([data-afn-effect="surface"], html[data-atf-style-accent="gothic"] [data-afn-effect="inherit"]):is(:hover, :focus-visible) {
+.af-fastnews-links > :where([data-afn-effect="surface"]):is(:hover, :focus-visible) {
   background-color:color-mix(in srgb, var(--atf-theme-accent) 20%, var(--atf-color-surface));
 }
 .af-fastnews-links > [data-afn-link]:focus-visible {

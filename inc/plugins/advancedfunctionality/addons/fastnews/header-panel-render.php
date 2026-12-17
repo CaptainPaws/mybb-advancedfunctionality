@@ -183,7 +183,8 @@ function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy): 
     return $legacy.$html === '' ? '' : '<div class="af-fastnews-news-list" tabindex="0">'.$legacy.$html.'</div>';
 }
 
-function af_fastnews_panel_block(array $block, array $header, array $data, string $newsHtml): string
+function af_fastnews_panel_block(array $block, array $header, array $data, string $newsHtml,
+    array $links = [], array $buttons = []): string
 {
     global $mybb;
     $e = 'af_fastnews_panel_escape';
@@ -222,8 +223,12 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
                 if (!$link['active'] || !in_array($link['audience'], ['all',$audience], true)) continue;
                 $url = af_fastnews_panel_url($link['url'], $data);
                 if ($url === '') continue;
-                $style = $link['style'] ?? 'text';
+                $style = $link['style'] ?? $links['style'] ?? 'text';
                 $effect = $link['effect'] ?? 'inherit';
+                if ($effect === 'inherit') {
+                    $recommendation = $style === ($buttons['style'] ?? 'button') ? $buttons : $links;
+                    $effect = $recommendation['effect'] ?? 'color';
+                }
                 $icon = $link['icon'] ?: ($style === 'icon' ? 'fa-solid fa-link' : '');
                 $items .= '<a data-afn-link="'.$e($style).'" data-afn-effect="'.$e($effect).'" href="'
                     .$e(af_fastnews_panel_absolute($url)).'"'.($link['new_tab'] ? ' target="_blank" rel="noopener noreferrer"' : '').'>'
@@ -259,7 +264,7 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
 }
 
 /** ATF receives ordered, prepared descriptors. A null result requests the legacy header. */
-function af_fastnews_header_modules(array $header, ?array $panel): ?array
+function af_fastnews_header_modules(array $header, ?array $panel, array $links = [], array $buttons = []): ?array
 {
     if ($panel === null) return null;
     $blocks = array_filter($panel['blocks'], 'af_fastnews_panel_visible');
@@ -271,7 +276,7 @@ function af_fastnews_header_modules(array $header, ?array $panel): ?array
     $out = [];
     foreach ($blocks as $id => $block) {
         try {
-            $html = af_fastnews_panel_block($block, $header, $data, $news);
+            $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons);
         } catch (Throwable) {
             if (defined('IN_ADMINCP') && IN_ADMINCP) {
                 throw new UnexpectedValueException('Не удалось показать блок '.$id.' в предпросмотре.');
