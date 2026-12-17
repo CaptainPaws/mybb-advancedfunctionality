@@ -44,7 +44,7 @@
     function update() {
         const width = root.clientWidth;
         if (!width) return;
-        const mode = width <= mobile ? 'mobile' : (width <= tablet ? 'tablet' : 'desktop');
+        const mode = root.dataset.afnPreviewMode ?? (width <= mobile ? 'mobile' : (width <= tablet ? 'tablet' : 'desktop'));
         const layout = layouts[mode];
         if (layout === currentLayout) return;
         currentLayout = layout;

@@ -66,7 +66,8 @@ function af_fastnews_header_migrate(): bool
         };
         if ($refresh || $containsLegacy()) af_rebuild_and_reload_settings();
         return !$containsLegacy();
-    } catch (Throwable) {
+    } catch (Throwable $error) {
+        af_fastnews_header_diagnostic('migration', $error);
         return false;
     }
 }

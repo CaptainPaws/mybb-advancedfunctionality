@@ -53,7 +53,8 @@ function af_fastnews_header_actions(array $draft, string $url, bool $editing): v
     $previous = null;
     try {
         $previous = $store->previous('published');
-    } catch (RuntimeException) {
+    } catch (RuntimeException $error) {
+        af_fastnews_header_diagnostic('read_previous_publication', $error, ['revision'=>$published['revision'] ?? null]);
         // The available actions depend on a verified revision.
     }
 

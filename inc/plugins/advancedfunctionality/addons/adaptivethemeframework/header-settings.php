@@ -12,8 +12,8 @@ function af_atf_header_settings(): array
     try {
         if (!function_exists('af_fastnews_header_content') && is_file($provider)) require_once $provider;
         if (function_exists('af_fastnews_header_content')) return af_fastnews_header_content();
-    } catch (Throwable) {
-        // The provider is optional, including for ACP callers that inspect references.
+    } catch (Throwable $error) {
+        if (function_exists('af_fastnews_header_diagnostic')) af_fastnews_header_diagnostic('read_publication', $error);
     }
     return af_forum_header_defaults();
 }
@@ -44,7 +44,10 @@ function af_atf_index_header_markup(string $page, string $audience): array
                 $rendered[$frame] = af_adaptivethemeframework_frame(af_atf_resolve_visual_family()['header']['frames']['outer']);
             }
             return $rendered;
-        } catch (Throwable) {
+        } catch (Throwable $error) {
+            if (function_exists('af_fastnews_header_diagnostic')) {
+                af_fastnews_header_diagnostic('render_public_header', $error, ['fallback'=>!$custom]);
+            }
             // Public rendering is read-only. Try the bundled header, then omit the surface.
         }
     }
@@ -171,7 +174,7 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
 
 
 /** The provider prepares content; only ATF places it inside the shared frame. */
-function af_atf_render_header_panel(array $header, string $audience, bool $preview = false, ?string $visualFamily = null): string
+function af_atf_render_header_panel(array $header, string $audience, bool $preview = false, ?string $visualFamily = null, ?string $previewMode = null): string
 {
     $panel = $header['panel'] ?? null;
     $provider = dirname(__DIR__).'/fastnews/header-panel-render.php';
@@ -187,7 +190,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     if ($modules === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
     if ($zoned) {
         require_once __DIR__.'/header-zones.php';
-        return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily);
+        return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $preview ? $previewMode : null);
     }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';

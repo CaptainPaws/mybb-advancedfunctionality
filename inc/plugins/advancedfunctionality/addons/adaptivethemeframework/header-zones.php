@@ -4,7 +4,7 @@ require_once __DIR__.'/header-grid.php';
 
 /** Render each permitted module once. The browser can move those same nodes between zones. */
 function af_atf_render_header_zones(array $header, array $panel, array $modules, array $family,
-    bool $preview = false, ?string $previewFamily = null): string
+    bool $preview = false, ?string $previewFamily = null, ?string $previewMode = null): string
 {
     global $mybb;
     $e = 'af_atf_header_escape';
@@ -106,7 +106,8 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     }
     unset($layout);
 
-    $initial = $layouts['desktop'];
+    $initialMode = isset($layouts[$previewMode ?? '']) ? $previewMode : 'desktop';
+    $initial = $layouts[$initialMode];
     $heroVisible = $hasLogoInside || !empty($initial['hero']);
     $grids = [];
     foreach ($initial as $zone => $entries) {
@@ -133,7 +134,9 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     $style = af_atf_header_art_style($header);
     $script = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/header-zones.js');
     return '<div class="atf-header-zones"'.($ownsNews ? ' data-afn-news-owner="1"' : '')
-        .' data-afn-mode="desktop" data-atf-header-composition="'
+        .' data-afn-mode="'.$e($initialMode).'"'
+        .($previewMode === $initialMode ? ' data-afn-preview-mode="'.$e($initialMode).'"' : '')
+        .' data-atf-header-composition="'
         .$e(json_encode($layouts, JSON_THROW_ON_ERROR)).'" data-atf-visual-family="'.$e($family['id']).'" data-mobile="'.$breakpoints['af_atf_breakpoint_mobile']
         .'" data-tablet="'.$breakpoints['af_atf_breakpoint_tablet'].'"'.$logoMarkup['attributes'].'>'.$logoMarkup['before']
         .'<section class="atf-hero-panel atf-header-zones__frame" aria-label="Информационная шапка"'

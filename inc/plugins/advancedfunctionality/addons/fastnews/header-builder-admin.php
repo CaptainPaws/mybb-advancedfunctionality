@@ -325,6 +325,9 @@ function af_fastnews_builder_move(array &$panel, string $id, string $family, str
         $source = $zone;
         break;
     }
+    if (!isset($source)) {
+        throw new InvalidArgumentException(af_fastnews_builder_text('Блок отсутствует в выбранной композиции.', 'The block is missing from the selected composition.'));
+    }
     if ($op !== 'move') {
         $keys = array_keys($zones[$source]);
         $index = array_search($id, $keys, true);
@@ -344,9 +347,12 @@ function af_fastnews_builder_move(array &$panel, string $id, string $family, str
     }
     if ($before === '') $ordered[] = $id;
     foreach ($ordered as $order => $key) {
+        $zoneChanged = $key === $id && $source !== $target;
+        $orderChanged = ($zones[$target][$key]['order'] ?? $zones[$source][$key]['order']) !== $order;
+        if (!$zoneChanged && !$orderChanged) continue;
         $patch = &af_fastnews_builder_patch($panel, $key, $family, $device);
-        $patch['order'] = $order;
-        if ($key === $id && $source !== $target) $patch['zone'] = $target;
+        if ($orderChanged) $patch['order'] = $order;
+        if ($zoneChanged) $patch['zone'] = $target;
         unset($patch);
     }
 }

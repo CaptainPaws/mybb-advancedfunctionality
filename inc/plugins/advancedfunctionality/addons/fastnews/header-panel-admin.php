@@ -14,22 +14,31 @@ final class AF_Fastnews_Panel_Admin
     public static function prepare(): array
     {
         global $mybb;
+        require_once __DIR__.'/header-content.php';
         require_once __DIR__.'/header-publication.php';
         require_once __DIR__.'/header-editor-fields.php';
         require_once __DIR__.'/header-builder-admin.php';
         require_once __DIR__.'/header-preview-admin.php';
         try {
             $snapshot = af_fastnews_header_draft();
-        } catch (RuntimeException $error) {
-            return ['loadError' => $error->getMessage()];
+        } catch (Throwable $error) {
+            $diagnostic = af_fastnews_header_diagnostic('read_draft', $error);
+            return ['loadError' => af_fastnews_builder_text('Не удалось загрузить черновик. Код диагностики',
+                'Could not load the draft. Diagnostic ID').' '.$diagnostic];
         }
 
         $atf = dirname(__DIR__).'/adaptivethemeframework/';
         $visual = is_file($atf.'admin-background-effects.php') && is_file($atf.'admin.php') && is_file($atf.'adaptivethemeframework.php');
+        $dependencyError = null;
         if ($visual) {
-            require_once $atf.'adaptivethemeframework.php';
-            require_once $atf.'admin.php';
-            require_once $atf.'admin-background-effects.php';
+            try {
+                require_once $atf.'adaptivethemeframework.php';
+                require_once $atf.'admin.php';
+                require_once $atf.'admin-background-effects.php';
+            } catch (Throwable $error) {
+                $visual = false;
+                $dependencyError = $error;
+            }
         }
 
         $header = $snapshot['data']['header'];
@@ -83,8 +92,13 @@ final class AF_Fastnews_Panel_Admin
                     else af_fastnews_header_publish($mybb->get_input('publish_revision'), $published);
                     http_response_code(303);
                     admin_redirect($location.($editing ? self::EDITOR_ANCHOR : self::LIST_ANCHOR));
-                } catch (RuntimeException | InvalidArgumentException $failure) {
-                    $error = $failure->getMessage();
+                } catch (Throwable $failure) {
+                    $errorId = af_fastnews_header_diagnostic('change_publication', $failure, [
+                        'operation'=>$mybb->get_input('op'), 'revision'=>$revision, 'block_id'=>$id ?: null,
+                        'family'=>$family, 'device'=>$device, 'collection'=>$collection,
+                    ]);
+                    $error = af_fastnews_builder_text('Не удалось изменить публикацию. Код диагностики',
+                        'Could not update the publication. Diagnostic ID').' '.$errorId;
                 }
             } elseif (!hash_equals($revision, $mybb->get_input('revision'))) {
                 $error = 'Шапка уже изменена. Загрузите страницу заново.';
@@ -98,7 +112,7 @@ final class AF_Fastnews_Panel_Admin
             }
         }
         return compact('snapshot', 'header', 'persisted', 'panel', 'revision', 'collection', 'id',
-            'palette', 'compositionUrl', 'newsUrl', 'base', 'editing', 'location', 'visual', 'error', 'submitted', 'family', 'device', 'previewContext');
+            'palette', 'compositionUrl', 'newsUrl', 'base', 'editing', 'location', 'visual', 'error', 'submitted', 'family', 'device', 'previewContext', 'dependencyError');
     }
 
     public static function render(array $state): void
@@ -114,6 +128,7 @@ final class AF_Fastnews_Panel_Admin
             'compositionUrl' => $compositionUrl, 'newsUrl' => $newsUrl, 'base' => $base,
             'editing' => $editing, 'location' => $location, 'visual' => $visual, 'error' => $error,
             'submitted' => $submitted, 'family' => $family, 'device' => $device, 'previewContext' => $previewContext,
+            'dependencyError' => $dependencyError,
         ] = $state;
         foreach (['header-admin.css','header-admin.js'] as $asset) {
             $url = htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/'.$asset));
@@ -162,18 +177,17 @@ final class AF_Fastnews_Panel_Admin
             self::editor($entry, $header, $location, $revision, $collection, $visual, $newsUrl, $previewFailed ? '' : $alert, $retry, $panel, $id, $family, $device);
         }
         self::listing($panel, $base, $revision, $collection, $editing ? $id : '', $family, $device);
-        if ($visual) {
-            $header['panel'] = $panel;
-            $routing = ['module'=>'advancedfunctionality', 'af_view'=>'fastnews', 'action'=>'layout',
-                self::COLLECTION_PARAM=>$collection, 'afn_family'=>$family, 'afn_device'=>$device];
-            if ($editing) $routing[self::ITEM_PARAM] = $id;
-            if ($previewFailed) echo $alert;
-            if ($mybb->request_method === 'post' && $mybb->get_input('op') === 'preview') {
-                $previewContext['afn_source'] = 'draft';
-            }
-            $previewHeader = $previewContext['afn_source'] === 'published' ? af_fastnews_header_content() : $header;
-            af_fastnews_preview_render($previewHeader, $previewContext, $routing, $palette);
+        $routing = ['module'=>'advancedfunctionality', 'af_view'=>'fastnews', 'action'=>'layout',
+            self::COLLECTION_PARAM=>$collection, 'afn_family'=>$family, 'afn_device'=>$device];
+        if ($editing) $routing[self::ITEM_PARAM] = $id;
+        if ($previewFailed) echo $alert;
+        $previewHeader = $snapshot['data']['header'];
+        $previewHeader['panel'] ??= $persisted ?? self::initialLayout($previewHeader);
+        if ($mybb->request_method === 'post' && $mybb->get_input('op') === 'preview' && $error === '') {
+            $previewContext['afn_source'] = 'draft';
+            $previewHeader = array_replace($header, ['panel'=>$panel]);
         }
+        af_fastnews_preview_render($previewHeader, $previewContext, $routing, $palette, $revision, $visual, $dependencyError);
         af_fastnews_header_actions($snapshot, $location.($editing ? self::EDITOR_ANCHOR : ''), $editing);
     }
 
@@ -217,6 +231,11 @@ final class AF_Fastnews_Panel_Admin
         $files = [];
         $discardUpload = true;
         $next = $base.self::LIST_ANCHOR;
+        $stage = 'apply_operation';
+        $diagnosticContext = [
+            'operation'=>$op, 'collection'=>$collection, 'block_id'=>$id ?: null,
+            'family'=>$family, 'device'=>$device, 'revision'=>$snapshot['revision'],
+        ];
         try {
             if ($op === 'save_logo' && $collection === 'blocks') {
                 af_fastnews_builder_save_logo($stored, $visual, $files);
@@ -256,8 +275,11 @@ final class AF_Fastnews_Panel_Admin
                     case 'up':
                     case 'down':
                         if ($collection === 'blocks') {
-                            af_fastnews_builder_move($panel, $id, $family, $device, $op,
-                                $mybb->get_input('target_zone'), $mybb->get_input('before'));
+                            $target = $mybb->get_input('target_zone');
+                            $diagnosticContext['zone'] = isset(af_fastnews_builder_zones()[$target]) ? $target : null;
+                            af_fastnews_builder_move($panel, $id, $family, $device, $op, $target, $mybb->get_input('before'));
+                            // Show the modified snapshot after the fresh GET, even if publication was being inspected.
+                            $next = preg_replace('/([&?]afn_source=)published(?=&|$)/', '${1}draft', $base).self::LIST_ANCHOR;
                             break;
                         }
                         if ($op === 'move') return af_fastnews_builder_text('Выберите блок композиции.', 'Select a layout block.');
@@ -316,14 +338,24 @@ final class AF_Fastnews_Panel_Admin
                 }
             }
 
+            $stage = 'validate_draft';
             $candidate ??= array_replace($stored, ['panel' => $panel]);
             $candidate = af_fastnews_header_validate($candidate);
             $discardUpload = false;
+            $stage = 'save_draft';
             $result = af_fastnews_header_save_draft($candidate, $snapshot);
             $discardUpload = $result['discard_upload'];
-            if ($result['error'] !== '') return $result['error'];
-        } catch (RuntimeException | InvalidArgumentException $error) {
-            return $error->getMessage();
+            if ($result['error'] !== '') {
+                $diagnosticContext['status'] = $result['status'];
+                $errorId = af_fastnews_header_diagnostic($stage, new RuntimeException($result['error']), $diagnosticContext);
+                return $result['error'].' '.af_fastnews_builder_text('Код диагностики', 'Diagnostic ID').' '.$errorId;
+            }
+        } catch (Throwable $error) {
+            $errorId = af_fastnews_header_diagnostic($stage, $error, $diagnosticContext);
+            $message = $error instanceof InvalidArgumentException && $stage !== 'save_draft'
+                ? $error->getMessage()
+                : af_fastnews_builder_text('Не удалось применить изменение черновика.', 'Could not apply the draft change.');
+            return $message.' '.af_fastnews_builder_text('Код диагностики', 'Diagnostic ID').' '.$errorId;
         } finally {
             if ($discardUpload && $files) af_atf_background_discard_upload($files);
         }
