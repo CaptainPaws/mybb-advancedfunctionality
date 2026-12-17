@@ -26,24 +26,17 @@ function af_fastnews_install()
     }
 
     // Настройки (только служебные, НЕ контент)
-    $gid = af_fastnews_ensure_group(
+    af_fastnews_ensure_group(
         $lang->af_fastnews_group ?? 'AF: Быстрые новости',
         $lang->af_fastnews_group_desc ?? 'Настройки внутреннего аддона «Быстрые новости».'
     );
 
-    af_fastnews_ensure_setting(
-        'af_fastnews_enabled',
-        $lang->af_fastnews_enabled ?? 'Включить блок',
-        $lang->af_fastnews_enabled_desc ?? 'Да/Нет',
-        'yesno', '1', 1, $gid
-    );
-
-    af_fastnews_ensure_setting(
-        'af_fastnews_visible_for',
+    af_ensure_setting('af_fastnews', 'af_fastnews_enabled', 'Advanced FastNews', '',
+        'yesno', '1', 1, true);
+    af_ensure_setting('af_fastnews', 'af_fastnews_visible_for',
         $lang->af_fastnews_visible_for ?? 'ID групп, через запятую',
         $lang->af_fastnews_visible_for_desc ?? 'Пусто — показывать всем.',
-        'text', '', 2, $gid
-    );
+        'text', '', 2, true);
 
     // Контент — в datacache (НЕ settings.php)
     // Важно: по умолчанию используем MyCode, а не HTML, чтобы работало даже при выключенном allowhtml
@@ -61,7 +54,9 @@ function af_fastnews_install()
 function af_fastnews_upgrade(): bool
 {
     require_once __DIR__.'/header-migration.php';
-    return af_fastnews_header_migrate();
+    if (!af_fastnews_header_migrate()) return false;
+    af_fastnews_ensure_news_setting();
+    return true;
 }
 
 function af_fastnews_activate(): bool
@@ -120,29 +115,6 @@ function af_fastnews_ensure_group($title, $desc)
     ]);
 
     return (int)$db->insert_id();
-}
-
-function af_fastnews_ensure_setting($name, $title, $desc, $type, $value, $order, $gid)
-{
-    global $db;
-    $q = $db->simple_select('settings','sid',"name='".$db->escape_string($name)."'", ['limit'=>1]);
-    $sid = (int)$db->fetch_field($q, 'sid');
-
-    $row = [
-        'name'        => $db->escape_string($name),
-        'title'       => $db->escape_string($title),
-        'description' => $db->escape_string($desc),
-        'optionscode' => $db->escape_string($type),
-        'value'       => $db->escape_string($value),
-        'disporder'   => (int)$order,
-        'gid'         => (int)$gid
-    ];
-
-    if ($sid) {
-        $db->update_query('settings', $row, "sid=".$sid);
-    } else {
-        $db->insert_query('settings', $row);
-    }
 }
 
 /* ================= ВСПОМОГАТЕЛЬНОЕ ================= */
@@ -283,7 +255,7 @@ function af_fastnews_build_block()
 
     if (!af_fastnews_is_frontend()) return '';
 
-    if (empty($mybb->settings['af_fastnews_enabled'])) return '';
+    if (!af_fastnews_news_enabled()) return '';
 
     if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php') {
         try {

@@ -83,7 +83,7 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
         }
         $stage = 'preview_snapshot';
         if ($context['afn_source'] === 'published') {
-            $header = af_fastnews_header_content($revision);
+            $header = af_atf_header_settings($revision);
             $diagnostic['revision'] = $revision;
         }
         $stage = 'preview_context';

@@ -5,7 +5,7 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Блок коротких новостей/объявлений. Вставка в шаблоны: {$fastnews}.',
-    'version'     => '1.5.3',
+    'version'     => '1.6.0',
     'bootstrap'   => 'fastnews.php',
 
     'lang' => [
@@ -18,7 +18,7 @@ return [
                 'af_fastnews_group'            => 'AF: Быстрые новости',
                 'af_fastnews_group_desc'       => 'Настройки внутреннего аддона «Быстрые новости».',
 
-                'af_fastnews_enabled'          => 'Включить блок',
+                'af_fastnews_enabled'          => 'Показывать ленту новостей',
                 'af_fastnews_enabled_desc'     => 'Да/Нет',
 
                 // Эти тексты остаются, но значение НЕ хранится в settings.php
@@ -50,7 +50,7 @@ return [
                 'af_fastnews_group'            => 'AF: Fast News',
                 'af_fastnews_group_desc'       => 'Settings for the internal addon "Fast News".',
 
-                'af_fastnews_enabled'          => 'Enable block',
+                'af_fastnews_enabled'          => 'Show news feed',
                 'af_fastnews_enabled_desc'     => 'Yes/No',
 
                 'af_fastnews_html'             => 'Block content',

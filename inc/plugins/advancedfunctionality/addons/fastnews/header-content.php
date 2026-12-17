@@ -120,6 +120,22 @@ function af_fastnews_header_save_draft(array $header, array $draft): array
         ['conflict','invalid_data','invalid_revision','invalid_current'], true)];
 }
 
+/** The news feed preference is independent of the AF addon lifecycle switch. */
+function af_fastnews_news_enabled(): bool
+{
+    global $mybb;
+    return ($mybb->settings['af_fastnews_news_enabled'] ?? $mybb->settings['af_fastnews_enabled'] ?? '0') === '1';
+}
+
+function af_fastnews_ensure_news_setting(): void
+{
+    global $mybb, $lang;
+    af_ensure_setting('af_fastnews', 'af_fastnews_news_enabled',
+        $lang->af_fastnews_enabled ?? 'Показывать ленту новостей',
+        $lang->af_fastnews_enabled_desc ?? 'Управляет новостями и объявлениями FastNews.',
+        'yesno', ($mybb->settings['af_fastnews_enabled'] ?? '1') === '1' ? '1' : '0', 3, true);
+}
+
 /** The public provider consumes only confirmed published snapshots after cutover. */
 function af_fastnews_header_content(?string &$revision = null): array
 {
@@ -130,11 +146,23 @@ function af_fastnews_header_content(?string &$revision = null): array
     if ($marker['source'] === 'current' && isset($marker['data']['legacy'])) {
         $published = $store->read('published', []);
         $revision = $published['revision'];
+        if ($published['source'] === 'previous' || !isset($published['data']['header'])) {
+            af_fastnews_header_diagnostic('read_published_snapshot', new RuntimeException('Publication source: '.$published['source']),
+                ['reason'=>$published['reason'], 'revision'=>$revision, 'fallback'=>$published['source']]);
+        }
         return $published['data']['header'] ?? (af_forum_header_defaults() + ['panel'=>null]);
     }
-    if ($marker['reason'] === 'not_found') {
-        $raw = $mybb->settings['af_fastnews_header_config'] ?? $mybb->settings['af_atf_header_config'] ?? '';
-        if (is_string($raw)) return af_fastnews_header_validate(af_fastnews_decode_header_config($raw));
+    $legacy = $mybb->settings['af_fastnews_header_config'] ?? $mybb->settings['af_atf_header_config'] ?? null;
+    if (in_array($marker['reason'], ['not_found', 'database_unavailable'], true) && is_string($legacy)) {
+        if ($marker['reason'] === 'database_unavailable') {
+            af_fastnews_header_diagnostic('read_publication_marker', new RuntimeException('Publication store unavailable before legacy cutover.'),
+                ['source'=>$marker['source'], 'reason'=>$marker['reason'], 'fallback'=>'legacy_setting']);
+        }
+        return af_fastnews_header_validate(af_fastnews_decode_header_config($legacy));
+    }
+    if ($marker['reason'] !== 'not_found') {
+        af_fastnews_header_diagnostic('read_publication_marker', new RuntimeException('FastNews publication marker is unavailable.'),
+            ['source'=>$marker['source'], 'reason'=>$marker['reason'], 'fallback'=>'default']);
     }
     return af_forum_header_defaults() + ['panel'=>null];
 }

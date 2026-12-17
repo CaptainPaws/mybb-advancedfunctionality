@@ -146,15 +146,14 @@ class AF_Admin_Fastnews
         if ($mybb->request_method === 'post' && $mybb->get_input('form') === 'settings') {
             verify_post_check($mybb->get_input('my_post_key'));
 
-            $enabled = (int)$mybb->get_input('af_fastnews_enabled');
+            $enabled = (int)$mybb->get_input('af_fastnews_news_enabled');
             $groups  = trim((string)$mybb->get_input('af_fastnews_visible_for'));
 
-            self::update_setting('af_fastnews_enabled', (string)$enabled);
+            af_fastnews_ensure_news_setting();
+            self::update_setting('af_fastnews_news_enabled', $enabled === 1 ? '1' : '0');
             self::update_setting('af_fastnews_visible_for', $groups);
 
-            if (function_exists('rebuild_settings')) {
-                rebuild_settings();
-            }
+            af_rebuild_and_reload_settings();
 
             $saved = true;
         }
@@ -163,7 +162,7 @@ class AF_Admin_Fastnews
             echo '<div class="success">'.htmlspecialchars_uni($txt_saved).'</div>';
         }
 
-        $enabled = (int)($mybb->settings['af_fastnews_enabled'] ?? 0);
+        $enabled = $saved ? $enabled === 1 : af_fastnews_news_enabled();
         $groups  = (string)($mybb->settings['af_fastnews_visible_for'] ?? '');
 
         echo '<div class="group_title">'.htmlspecialchars_uni($lang->af_fastnews_admin_settings ?? 'Настройки').'</div>';
@@ -175,7 +174,7 @@ class AF_Admin_Fastnews
         // enabled
         echo '    <div class="row">';
         echo '      <label>'.htmlspecialchars_uni($lang->af_fastnews_enabled ?? 'Включить блок').'</label><br />';
-        echo '      <select name="af_fastnews_enabled">';
+        echo '      <select name="af_fastnews_news_enabled">';
         echo '        <option value="1"'.($enabled ? ' selected="selected"' : '').'>'.$lang->yes.'</option>';
         echo '        <option value="0"'.(!$enabled ? ' selected="selected"' : '').'>'.$lang->no.'</option>';
         echo '      </select>';

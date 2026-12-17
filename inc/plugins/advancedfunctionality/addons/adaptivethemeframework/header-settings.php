@@ -4,16 +4,22 @@ if (!defined('IN_MYBB')) die('No direct access');
 require_once dirname(__DIR__, 2).'/forum-header.php';
 require_once __DIR__.'/visual-families.php';
 
-function af_atf_header_settings(): array
+function af_atf_header_settings(?string &$revision = null): array
 {
+    $revision = null;
     if (!af_is_addon_enabled('fastnews')) return af_forum_header_defaults();
 
     $provider = dirname(__DIR__).'/fastnews/header-content.php';
     try {
         if (!function_exists('af_fastnews_header_content') && is_file($provider)) require_once $provider;
-        if (function_exists('af_fastnews_header_content')) return af_fastnews_header_content();
+        if (function_exists('af_fastnews_header_content')) return af_fastnews_header_content($revision);
+        throw new RuntimeException('FastNews publication provider is unavailable.');
     } catch (Throwable $error) {
-        if (function_exists('af_fastnews_header_diagnostic')) af_fastnews_header_diagnostic('read_publication', $error);
+        if (function_exists('af_fastnews_header_diagnostic')) {
+            af_fastnews_header_diagnostic('read_publication', $error, ['revision'=>$revision, 'fallback'=>'default']);
+        } else {
+            error_log('[AF ATF header] FastNews publication provider unavailable: '.$error->getMessage());
+        }
     }
     return af_forum_header_defaults();
 }
@@ -28,12 +34,30 @@ function af_atf_index_header_markup(string $page, string $audience): array
     foreach ([$hero, $art, $frame] as $marker) {
         if (str_contains($page, $marker)) $markers[$marker] = '';
     }
-    if (!$markers) return [];
+    // Older WARP index templates put both markers inside one fixed HERO section.
+    $legacySlot = null;
+    if (!isset($markers[$hero]) && isset($markers[$art], $markers[$frame]) && preg_match(
+        '~<section[^>]*class=(["\x27])atf-index__hero\1[^>]*>\s*<!--atf-index-banner-art-->\s*<!--atf-index-hero-frame-->(?:(?!</?section).)*</section>~s',
+        $page,
+        $match
+    )) $legacySlot = $match[0];
 
     foreach ([true, false] as $custom) {
+        $revision = null;
         try {
-            $header = $custom ? af_atf_header_settings() : af_forum_header_defaults();
+            $header = $custom ? af_atf_header_settings($revision) : af_forum_header_defaults();
             $rendered = $markers;
+            if (!isset($markers[$hero]) && isset($header['panel'])) {
+                if ($legacySlot !== null) {
+                    // strtr gives the complete carrier precedence over its nested art/frame markers.
+                    $rendered[$legacySlot] = af_atf_render_header_panel($header, $audience);
+                    return $rendered;
+                }
+                if (function_exists('af_fastnews_header_diagnostic')) {
+                    af_fastnews_header_diagnostic('publication_template_slot', new RuntimeException('The index has no supported full header slot.'),
+                        ['revision'=>$revision, 'fallback'=>$markers ? 'split_markers' : 'installed_template']);
+                }
+            }
             if (isset($markers[$hero])) {
                 $rendered[$hero] = af_atf_render_header_panel($header, $audience);
                 // The complete header owns its art and frame even when its composition is empty.
@@ -46,7 +70,7 @@ function af_atf_index_header_markup(string $page, string $audience): array
             return $rendered;
         } catch (Throwable $error) {
             if (function_exists('af_fastnews_header_diagnostic')) {
-                af_fastnews_header_diagnostic('render_public_header', $error, ['fallback'=>!$custom]);
+                af_fastnews_header_diagnostic('render_public_header', $error, ['revision'=>$revision, 'fallback'=>$custom ? 'default' : 'omitted']);
             }
             // Public rendering is read-only. Try the bundled header, then omit the surface.
         }
@@ -178,7 +202,8 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
 {
     $panel = $header['panel'] ?? null;
     $provider = dirname(__DIR__).'/fastnews/header-panel-render.php';
-    if ($panel === null || !is_file($provider)) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
+    if ($panel === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
+    if (!is_file($provider)) throw new RuntimeException('FastNews panel renderer file is missing.');
     require_once $provider;
     if (!function_exists('af_fastnews_header_modules')) throw new RuntimeException('Недоступен renderer шапки FastNews.');
 
@@ -187,7 +212,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     $guestPreview = $preview && $audience === 'guest' && !empty($GLOBALS['mybb']->user['uid']);
     $zoned = !empty($panel['composition']) || isset($header['logo']);
     $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview, !$zoned);
-    if ($modules === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
+    if ($modules === null) throw new UnexpectedValueException('FastNews did not return modules for a published panel.');
     if ($zoned) {
         require_once __DIR__.'/header-zones.php';
         return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $preview ? $previewMode : null);
