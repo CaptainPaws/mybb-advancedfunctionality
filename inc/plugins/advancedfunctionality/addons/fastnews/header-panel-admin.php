@@ -299,6 +299,10 @@ final class AF_Fastnews_Panel_Admin
                     if ($collection === 'blocks' && !isset(af_fastnews_panel_types()[$type])) return af_fastnews_lang('hdr_choose_type');
                     $entry = af_fastnews_panel_record(['active'=>$collection === 'news'], $type);
                 }
+                if ($entry['type'] === 'links') {
+                    $source = $op === 'copy' ? $stored : ['links'=>[], 'show_links'=>true];
+                    $entry['navigation'] = af_fastnews_navigation($entry, $source);
+                }
                 $newId = 'b'.bin2hex(random_bytes(6));
                 $items[$newId] = $entry;
                 $zone = $mybb->get_input('target_zone');
@@ -349,6 +353,17 @@ final class AF_Fastnews_Panel_Admin
                         $input['active'] = $input['active'] ?? false;
                         $type = $items[$id]['type'];
                         $input += array_intersect_key($items[$id], ['width'=>true, 'position'=>true]);
+                        if ($type === 'links') $input['params'] ??= $items[$id]['params'];
+                        if ($type === 'links') {
+                            $navigation = af_fastnews_navigation($items[$id], $stored);
+                            if ($mybb->get_input('edit_navigation') === '1') {
+                                $posted = $mybb->get_input('navigation', MyBB::INPUT_ARRAY);
+                                // A full list replacement allows deleting the last URL.
+                                $posted['items'] ??= [];
+                                $navigation = array_replace($navigation, $posted);
+                            }
+                            $input['navigation'] = $navigation;
+                        }
                         $record = af_fastnews_panel_record($input, $type);
                         if ($collection === 'blocks' && $mybb->get_input('edit_display') === '1') {
                             af_fastnews_builder_save_display($panel, $id, $family, $device,
@@ -587,7 +602,7 @@ final class AF_Fastnews_Panel_Admin
             .'<details class="af-fastnews-editor-group" open><summary>'.$e(af_fastnews_lang('hdr_editor_content')).'</summary>'
             .'<div class="af-fastnews-editor-fields"><label>'.$e(af_fastnews_lang('heading')).'<input name="item[title]" value="'.$e($entry['title']).'"></label>';
         $additional = [];
-        foreach (af_fastnews_panel_fields($entry['type']) as $key => [$label, $kind, $limit]) {
+        foreach ($entry['type'] === 'links' ? [] : af_fastnews_panel_fields($entry['type']) as $key => [$label, $kind, $limit]) {
             $name = 'item[params]['.$key.']';
             $value = $entry['params'][$key];
             if ($kind === 'news_mode') {
@@ -608,7 +623,11 @@ final class AF_Fastnews_Panel_Admin
             }
         }
         echo '</div></details>';
-        af_fastnews_header_editor_fields($entry['type'], $header, $visual, $retry);
+        $navigation = $entry['type'] === 'links' ? af_fastnews_navigation($entry, $header) : null;
+        if ($navigation !== null && $unsaved && $mybb->get_input('edit_navigation') === '1') {
+            $navigation = array_replace($navigation, $mybb->get_input('navigation', MyBB::INPUT_ARRAY));
+        }
+        af_fastnews_header_editor_fields($entry['type'], $header, $visual, $retry, $navigation);
         $visibility = '<label><input name="item[active]" type="checkbox" value="1"'.($entry['active'] ? ' checked' : '').'> '.$e(af_fastnews_lang('show')).'</label>'
             .self::select('item[audience]', af_fastnews_lang('audience'), af_forum_header_audiences(), $entry['audience'])
             .'<label>'.$e(af_fastnews_lang('hdr_group_ids')).'<input name="item[groups]" value="'.$e($entry['groups']).'"></label>';

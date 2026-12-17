@@ -43,6 +43,7 @@
   gap:.6rem;
   padding-block-end:.65rem;
 }
+.af-fastnews-editor-fields [data-afn-nav-modes][hidden] { display:none; }
 .af-fastnews-editor-fields > p { margin:0; }
 .af-fastnews-editor-fields > p:has(textarea) { grid-column:1 / -1; }
 .af-fastnews-selection label:has(> :is(textarea, select, input:not([type=checkbox],[type=radio],[type=hidden]))) { display:block; }

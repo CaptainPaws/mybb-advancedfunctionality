@@ -32,6 +32,61 @@ function af_fastnews_panel_announcement_has_content(array $entry): bool
     return $entry['title'] !== '' || $entry['params']['text'] !== '' || $entry['params']['image'] !== '';
 }
 
+function af_fastnews_navigation_choices(): array
+{
+    $t = 'af_fastnews_lang';
+    return [
+        'mode'=>['grid'=>$t('nav_grid'), 'row'=>$t('nav_row'), 'list'=>$t('nav_list'), 'scroll'=>$t('nav_scroll'),
+            'menu'=>$t('nav_menu'), 'panel'=>$t('nav_panel')],
+        'align'=>['start'=>$t('start'), 'center'=>$t('center'), 'end'=>$t('end')],
+        'container'=>['transparent'=>$t('transparent'), 'surface'=>$t('surface')],
+        'item_style'=>['inherit'=>$t('inherit')] + af_forum_header_link_styles(),
+        'direction'=>['auto'=>$t('automatic'), 'down'=>$t('nav_down'), 'up'=>$t('nav_up')],
+    ];
+}
+
+function af_fastnews_navigation(array $block, array $header): array
+{
+    return $block['navigation'] ?? [
+        'items'=>$header['links'], 'enabled'=>$header['show_links'], 'show_title'=>true, 'mode'=>'grid',
+        'columns'=>$block['params']['columns'], 'width'=>100, 'height'=>256, 'padding'=>0, 'align'=>'start',
+        'container'=>'transparent', 'item_style'=>'inherit', 'button_label'=>'', 'button_icon'=>'', 'direction'=>'auto',
+    ];
+}
+
+function af_fastnews_navigation_validate(array $input): array
+{
+    $invalid = static fn() => new InvalidArgumentException(af_fastnews_lang('nav_invalid'));
+    $out = [];
+    foreach (af_fastnews_navigation_choices() as $key => $choices) {
+        $value = $input[$key] ?? null;
+        if (!is_string($value) || !isset($choices[$value])) throw $invalid();
+        $out[$key] = $value;
+    }
+    foreach (['columns'=>[1,4], 'width'=>[25,100], 'height'=>[80,640], 'padding'=>[0,48]] as $key => [$min, $max]) {
+        $value = $input[$key] ?? null;
+        if ((!is_int($value) && !is_string($value)) || !preg_match('/^\d{1,3}$/D', (string)$value)
+            || (int)$value < $min || (int)$value > $max) throw $invalid();
+        $out[$key] = (int)$value;
+    }
+    foreach (['enabled','show_title'] as $key) $out[$key] = af_fastnews_panel_value($input[$key] ?? false, 'flag', 0);
+    foreach (['button_label'=>['textline',120], 'button_icon'=>['icon',100]] as $key => [$kind,$limit]) {
+        $value = $input[$key] ?? '';
+        $out[$key] = af_fastnews_panel_value($value, $kind, $limit);
+        if ((!is_string($value) || trim($value) !== '') && $out[$key] === '') throw $invalid();
+    }
+    $items = $input['items'] ?? [];
+    if (!is_array($items) || count($items) > 25) throw $invalid();
+    foreach ($items as &$row) {
+        if (!is_array($row)) throw $invalid();
+        if (($row['style'] ?? '') === 'inherit') unset($row['style']);
+    }
+    unset($row);
+    [$validated, $errors] = af_forum_header_validate(['links'=>$items]);
+    if ($errors) throw new InvalidArgumentException(implode(' ', $errors));
+    return $out + ['items'=>$validated['links']];
+}
+
 /** One schema drives ACP fields, validation and existing settings reads. */
 function af_fastnews_panel_fields(string $type): array
 {
@@ -84,7 +139,7 @@ function af_fastnews_panel_record(array $input, string $type): array
     $groups = array_values(array_unique(array_filter(array_map('intval', preg_split('/[,\s]+/', substr($groups, 0, 150)) ?: []),
         static fn(int $id): bool => $id > 0)));
     $width = is_scalar($input['width'] ?? null) ? (int)$input['width'] : 12;
-    return [
+    $record = [
         'type'=>$type, 'title'=>af_fastnews_panel_value($input['title'] ?? '', 'textline', 180),
         'active'=>af_fastnews_panel_value($input['active'] ?? true, 'flag', 0),
         'width'=>isset(af_fastnews_panel_widths()[$width]) ? $width : 12,
@@ -92,6 +147,11 @@ function af_fastnews_panel_record(array $input, string $type): array
         'audience'=>in_array($input['audience'] ?? '', ['guest','member'], true) ? $input['audience'] : 'all',
         'groups'=>implode(',', $groups), 'params'=>$params,
     ];
+    if ($type === 'links' && array_key_exists('navigation', $input)) {
+        if (!is_array($input['navigation'])) throw new InvalidArgumentException(af_fastnews_lang('nav_invalid'));
+        $record['navigation'] = af_fastnews_navigation_validate($input['navigation']);
+    }
+    return $record;
 }
 
 /** A missing configuration preserves WARP-02.1 until the constructor is saved. */

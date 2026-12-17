@@ -2,6 +2,18 @@
 
 const headerForm = document.querySelector('[data-af-fastnews-panel-form]');
 if (headerForm) {
+  const navigationMode = headerForm.elements.namedItem('navigation[mode]');
+  if (navigationMode) {
+    const settings = headerForm.querySelectorAll('[data-afn-nav-modes]');
+    const syncNavigation = () => {
+      for (const setting of settings) {
+        setting.hidden = !setting.dataset.afnNavModes.split(' ').includes(navigationMode.value);
+        for (const control of setting.querySelectorAll('input, select')) control.disabled = setting.hidden;
+      }
+    };
+    navigationMode.addEventListener('change', syncNavigation);
+    syncNavigation();
+  }
   headerForm.querySelectorAll('[data-atf-delete]').forEach(button => {
     const checkbox = button.nextElementSibling.querySelector('input[type="checkbox"]');
     button.hidden = false;

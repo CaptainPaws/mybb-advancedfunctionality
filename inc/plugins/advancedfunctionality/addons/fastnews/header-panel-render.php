@@ -226,17 +226,19 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
                 .($excerpt !== '' ? '<p>'.$e($excerpt).'</p>' : '')
                 .($p['comment'] !== '' ? '<p>'.af_fastnews_panel_text($p['comment']).'</p>' : '');
         case 'links':
-            if (!$header['show_links']) return '';
+            $navigation = af_fastnews_navigation($block, $header);
+            if (!$navigation['enabled']) return '';
             $items = '';
             $audience = !empty($data['guest_preview']) || empty($mybb->user['uid']) ? 'guest' : 'member';
-            foreach ($header['links'] as $link) {
+            foreach ($navigation['items'] as $link) {
                 if (!$link['active'] || !in_array($link['audience'], ['all',$audience], true)) continue;
                 $url = af_fastnews_panel_url($link['url'], $data);
                 if ($url === '') continue;
                 $icon = $link['icon'];
                 $attributes = '';
                 if (!$legacyLinks) {
-                    $style = $link['style'] ?? $links['style'] ?? 'text';
+                    $style = $link['style'] ?? ($navigation['item_style'] === 'inherit'
+                        ? ($links['style'] ?? 'text') : $navigation['item_style']);
                     $effect = $link['effect'] ?? 'inherit';
                     if ($effect === 'inherit') {
                         $recommendation = $style === ($buttons['style'] ?? 'button') ? $buttons : $links;
@@ -250,7 +252,9 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
                     .af_fastnews_panel_icon($icon).'<span>'.$e($link['label'])
                     .($link['description'] !== '' ? '<small>'.$e($link['description']).'</small>' : '').'</span></a>';
             }
-            return $items === '' ? '' : '<div class="af-fastnews-links" data-columns="'.$p['columns'].'">'.$items.'</div>';
+            if ($items === '') return '';
+            if (!isset($block['navigation'])) return '<div class="af-fastnews-links" data-columns="'.$p['columns'].'">'.$items.'</div>';
+            return af_fastnews_navigation_markup($navigation, $items);
         case 'staff':
             $items = '';
             foreach (array_slice(preg_split('/\R/', $p['people']) ?: [], 0, 12) as $line) {
@@ -279,6 +283,24 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
 }
 
 /** ATF receives ordered, prepared descriptors. A null result requests the legacy header. */
+function af_fastnews_navigation_markup(array $group, string $links): string
+{
+    $e = 'af_fastnews_panel_escape';
+    $mode = $group['mode'];
+    $disclosure = in_array($mode, ['menu', 'panel'], true);
+    $list = '<div class="af-fastnews-links" data-columns="'.$group['columns'].'"'
+        .($mode === 'scroll' ? ' tabindex="0"' : '').'>'.$links.'</div>';
+    if ($disclosure) {
+        $label = af_fastnews_panel_icon($group['button_icon']).' '.$e($group['button_label'] ?: af_fastnews_lang('nav_open'));
+        $button = $mode === 'menu' ? '<button type="button" hidden data-afn-nav-trigger>'.$label.'</button>' : '';
+        $list = '<details><summary>'.$label.'</summary>'.$button.'<div data-afn-nav-body>'.$list.'</div></details>';
+    }
+    return '<div class="af-fastnews-navigation" data-afn-nav-mode="'.$e($mode).'" data-afn-nav-align="'.$e($group['align'])
+        .'" data-afn-nav-container="'.$e($group['container']).'" data-afn-nav-direction="'.$e($group['direction']).'"'
+        .' style="--afn-nav-width:'.$group['width'].'%;--afn-nav-height:'.$group['height'].'px;--afn-nav-padding:'.$group['padding'].'px">'
+        .$list.'</div>';
+}
+
 function af_fastnews_header_modules(array $header, ?array $panel, array $links = [], array $buttons = [], bool $guestPreview = false, bool $legacyLinks = false): ?array
 {
     if ($panel === null) return null;
@@ -292,10 +314,15 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
     }
     $visible = static fn(array $entry): bool => af_fastnews_panel_visible($entry, $guestPreview);
     $blocks = array_filter($panel['blocks'], $visible);
-    $hasLinks = in_array('links', array_column($blocks, 'type'), true);
+    $targets = [];
+    foreach ($blocks as $block) {
+        if ($block['type'] !== 'links') continue;
+        $navigation = af_fastnews_navigation($block, $header);
+        if ($navigation['enabled']) array_push($targets, ...$navigation['items']);
+    }
     $hasNews = in_array('news', array_column($blocks, 'type'), true);
     $entries = $hasNews ? array_filter($panel['news'], $visible) : [];
-    $data = af_fastnews_panel_data($blocks, $entries, $hasLinks && $header['show_links'] ? $header['links'] : [], $guestPreview);
+    $data = af_fastnews_panel_data($blocks, $entries, $targets, $guestPreview);
     $newsByMode = [];
     $out = [];
     foreach ($blocks as $id => $block) {
@@ -305,7 +332,7 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
                 $mode = $block['params']['mode'] ?? 'compact';
                 $news = $newsByMode[$mode] ??= af_fastnews_panel_news($entries, $data, true, $mode);
             }
-            $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons, $legacyLinks);
+            $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons, $legacyLinks && !isset($block['navigation']));
         } catch (Throwable $error) {
             if (defined('IN_ADMINCP') && IN_ADMINCP) {
                 throw new AF_Fastnews_Header_Block_Error($id, $error);
@@ -315,10 +342,12 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
         }
         if ($html === '' && $block['type'] !== 'banner') continue;
         $out[$id] = [
-            'legacy_links'=>$legacyLinks && $block['type'] === 'links',
+            'legacy_links'=>$legacyLinks && $block['type'] === 'links' && !isset($block['navigation']),
+            'navigation_menu'=>($block['navigation']['mode'] ?? '') === 'menu',
             'welcome_title_only'=>$block['type'] === 'text' && $block['params']['welcome'] && $header['welcome_text'] === '',
             'type'=>$block['type'], 'title'=>$block['type'] === 'text' && $block['params']['welcome']
-                ? ($header['show_welcome_title'] && $header['welcome_text'] !== '' ? $header['welcome_title'] : '') : $block['title'], 'width'=>$block['width'], 'position'=>$block['position'], 'html'=>$html,
+                ? ($header['show_welcome_title'] && $header['welcome_text'] !== '' ? $header['welcome_title'] : '')
+                : (($block['navigation']['show_title'] ?? true) ? $block['title'] : ''), 'width'=>$block['width'], 'position'=>$block['position'], 'html'=>$html,
         ];
     }
     return $out;

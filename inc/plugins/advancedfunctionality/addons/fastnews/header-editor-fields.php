@@ -7,7 +7,7 @@ function af_fastnews_banner_source(array $header): string
 }
 
 /** Shared content fields live alongside their corresponding composition block. */
-function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasEffects, array $retry = []): void
+function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasEffects, array $retry = [], ?array $navigation = null): void
 {
     $bannerSource = $hasEffects && $type === 'banner' ? af_fastnews_banner_source($draft) : '';
     $e = static fn(string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -24,14 +24,7 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             .$e($name).'" value="1"'.(in_array($value, [true, '1', 1], true) ? ' checked' : '').'> '.$e($label).'</label>';
     };
 
-    $links = $retry['links'] ?? null;
     $draft = array_replace($draft, array_filter($retry, 'is_string'));
-    if (is_array($links)) {
-        $draft['links'] = [];
-        foreach (array_slice($links, 0, 24) as $row) {
-            if (is_array($row)) $draft['links'][] = array_filter($row, 'is_string');
-        }
-    }
     if ($type === 'banner') {
         if (is_array($retry['banner_focus'] ?? null)) {
             $draft['banner_focus'] = $retry['banner_focus'];
@@ -95,10 +88,29 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             .$e($value($draft, 'welcome_text')).'</textarea></label></p></details>';
         return;
     }
-    if ($type !== 'links') return;
-    echo '<details class="af-fastnews-editor-group"><summary>'.$e(af_fastnews_lang('hdr_useful_links')).'</summary><p>'.$check('atf_header[show_links]', af_fastnews_lang('hdr_show_block'), $draft['show_links']).'</p>'
-        .'<p>'.htmlspecialchars_uni(af_fastnews_lang('hdr_link_order_help')).'</p>';
-    $rows = is_array($draft['links'] ?? null) ? array_slice(array_values($draft['links']), 0, 25) : [];
+    if ($navigation === null) return;
+    $t = 'af_fastnews_lang';
+    echo '<details class="af-fastnews-editor-group" open><summary>'.$e($t('nav_settings')).'</summary>'
+        .'<input type="hidden" name="edit_navigation" value="1"><div class="af-fastnews-editor-fields">';
+    $labels = ['mode'=>'nav_mode','align'=>'horizontal_alignment','container'=>'nav_container',
+        'item_style'=>'nav_item_style','direction'=>'nav_direction'];
+    foreach (af_fastnews_navigation_choices() as $key => $choices) {
+        echo '<label'.($key === 'direction' ? ' data-afn-nav-modes="menu"' : '').'>'.$e($t($labels[$key]))
+            .$select('navigation['.$key.']', $choices, $value($navigation, $key)).'</label>';
+    }
+    foreach (['columns'=>['hdr_columns',1,4,'grid'], 'width'=>['nav_width',25,100,''],
+        'height'=>['nav_height',80,640,'menu scroll'], 'padding'=>['padding_px',0,48,'']] as $key => [$label,$min,$max,$modes]) {
+        echo '<label'.($modes === '' ? '' : ' data-afn-nav-modes="'.$modes.'"').'>'.$e($t($label))
+            .'<input type="number" name="navigation['.$key.']" min="'.$min.'" max="'.$max.'" value="'.$e($value($navigation, $key)).'"></label>';
+    }
+    foreach (['button_label'=>'nav_button_label', 'button_icon'=>'nav_button_icon'] as $key=>$label) {
+        echo '<label data-afn-nav-modes="menu panel">'.$e($t($label)).'<input name="navigation['.$key.']" value="'.$e($value($navigation, $key)).'"></label>';
+    }
+    echo $check('navigation[enabled]', $t('hdr_show_block'), $navigation['enabled'] ?? false)
+        .$check('navigation[show_title]', $t('hdr_show_heading'), $navigation['show_title'] ?? false).'</div></details>';
+    echo '<details class="af-fastnews-editor-group" open><summary>'.$e($t('hdr_useful_links')).'</summary>'
+        .'<p>'.$e($t('nav_independent_hint')).'</p><p>'.$e($t('hdr_link_order_help')).'</p>';
+    $rows = is_array($navigation['items'] ?? null) ? array_slice(array_values($navigation['items']), 0, 25) : [];
     $rows = array_values(array_filter($rows, static fn(mixed $row): bool => is_array($row)
         && (($row['label'] ?? '') !== '' || ($row['url'] ?? '') !== '' || ($row['icon'] ?? '') !== ''
             || ($row['description'] ?? '') !== '')));
@@ -106,7 +118,7 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
     if ($newIndex !== null) $rows[] = ['active'=>true, 'order'=>(string)($newIndex * 10)];
     foreach ($rows as $index => $row) {
         if (!is_array($row)) continue;
-        $prefix = 'atf_header[links]['.$index.']';
+        $prefix = 'navigation[items]['.$index.']';
         $new = $index === $newIndex;
         $title = $value($row, 'label') ?: af_fastnews_lang('hdr_link_number', $index + 1);
         echo '<details class="atf-acp-link"><summary>'
@@ -120,8 +132,8 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             .'<label>'.htmlspecialchars_uni(af_fastnews_lang('audience')).' '.$select($prefix.'[audience]', af_forum_header_audiences(), $value($row, 'audience')).'</label> '
             .$check($prefix.'[active]', af_fastnews_lang('hdr_link_active'), $row['active'] ?? false).' '
             .$check($prefix.'[new_tab]', af_fastnews_lang('hdr_new_tab'), $row['new_tab'] ?? false);
-        echo ' <label>'.htmlspecialchars_uni(af_fastnews_lang('style')).' '.$select($prefix.'[style]', af_forum_header_link_styles(), $row['style'] ?? 'text').'</label> '
-            .'<label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_effect')).' '.$select($prefix.'[effect]', af_forum_header_link_effects(), $row['effect'] ?? 'inherit').'</label>';
+        echo ' <label>'.htmlspecialchars_uni(af_fastnews_lang('style')).' '.$select($prefix.'[style]', ['inherit'=>$t('inherit')] + af_forum_header_link_styles(), $value($row, 'style') ?: 'inherit').'</label> '
+            .'<label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_effect')).' '.$select($prefix.'[effect]', af_forum_header_link_effects(), $value($row, 'effect') ?: 'inherit').'</label>';
         if (!$new) {
             echo '<div class="atf-acp-actions"><button class="button" type="button" data-atf-move="-1">'.htmlspecialchars_uni(af_fastnews_lang('up')).'</button>'
                 .'<button class="button" type="button" data-atf-move="1">'.htmlspecialchars_uni(af_fastnews_lang('down')).'</button>'
@@ -161,7 +173,6 @@ function af_fastnews_header_editor_values(string $type): array
         'banner'=>['title','subtitle','description','show_title','show_subtitle','show_description',
             'show_logo','show_banner','banner_url','banner_position','banner_fit','banner_shade','banner_focus','banner_height','banner_fade'],
         'text'=>['show_welcome','show_welcome_title','welcome_title','welcome_text'],
-        'links'=>['show_links','links'],
         default=>[],
     };
     $posted = $mybb->get_input('atf_header', MyBB::INPUT_ARRAY);
