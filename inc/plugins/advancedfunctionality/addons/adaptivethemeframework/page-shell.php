@@ -115,6 +115,7 @@ function af_adaptivethemeframework_inject_page_settings(string &$page, ?string $
     if (stripos($page, '</head>') === false || stripos($page, '<body') === false
         || strpos($page, 'data-atf-page-settings') !== false) return;
     af_atf_mount_visual_family($page, $visualFamily);
+    af_adaptivethemeframework_inject_preview_banner($page);
     $values = af_adaptivethemeframework_validate_page_settings((array)($GLOBALS['mybb']->settings ?? []));
     $variables = '';
     foreach ($values as $key => $value) {
@@ -414,4 +415,22 @@ CSS;
     }
     $page = (string)preg_replace('~<body\b~i', '<body data-atf-page-settings="1"', $page, 1);
     $page = (string)preg_replace_callback('~</head>~i', static fn() => '<style data-atf-page-settings-css>' . $css . '</style></head>', $page, 1);
+}
+
+/** Admin-only notice for the temporary live preview; guests never receive it. */
+function af_adaptivethemeframework_inject_preview_banner(string &$page): void
+{
+    $preview = af_atf_visual_family_live_preview();
+    if ($preview === null || strpos($page, 'data-atf-family-preview-banner') !== false) return;
+    $url = 'index.php?module=advancedfunctionality&af_view=adaptivethemeframework&atf_tab=families';
+    $banner = '<div data-atf-family-preview-banner role="status">'
+        .htmlspecialchars_uni(af_atf_header_lang('visual_family_preview_banner', af_atf_visual_family_label($preview)))
+        .' <a href="'.htmlspecialchars_uni($url).'">'.htmlspecialchars_uni(af_atf_header_lang('visual_family_preview_manage')).'</a></div>';
+    $page = (string)preg_replace_callback('~<body\b[^>]*>~i', static fn(array $m): string => $m[0].$banner, $page, 1);
+    $page = (string)preg_replace_callback('~</head>~i', static fn() => '<style data-atf-family-preview-banner-css>'
+        .'[data-atf-family-preview-banner]{position:fixed;top:0;left:0;right:0;z-index:2000;display:flex;flex-wrap:wrap;'
+        .'gap:.25rem .6rem;align-items:center;justify-content:center;padding:.35rem .8rem;background:#141c26f2;'
+        .'color:#dfe2ea;font:500 .8rem/1.4 sans-serif;border-bottom:1px solid #607089}'
+        .'[data-atf-family-preview-banner] a{color:#e2b7ff}'
+        .'body.atf-active{padding-top:2.1rem}</style></head>', $page, 1);
 }

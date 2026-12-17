@@ -7,7 +7,8 @@ function af_atf_frame_sprite(string $family): array
 {
     static $sprites = [];
     if (isset($sprites[$family])) return $sprites[$family];
-    $entry = af_atf_visual_family_registry()[$family]['design']['sprite'] ?? null;
+    // The effective profile drives the sprite: public baseline vs integrated preview.
+    $entry = af_atf_resolve_visual_family($family)['design']['sprite'] ?? null;
     if (!$entry) return $sprites[$family] = ['markup'=>'', 'symbols'=>[], 'prefix'=>''];
     $path = __DIR__.'/assets/frames/'.$entry['file'];
     $markup = is_file($path) && is_readable($path) ? (@file_get_contents($path) ?: '') : '';
