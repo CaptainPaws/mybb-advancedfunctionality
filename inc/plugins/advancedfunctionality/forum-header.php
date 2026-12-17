@@ -2,6 +2,20 @@
 /** Shared data contract for header content providers and renderers. */
 if (!defined('IN_MYBB')) die('No direct access');
 
+/** Load a mandatory header component by its fixed, add-on-relative path. */
+function af_forum_header_require(string $component): void
+{
+    $file = __DIR__.'/addons/'.$component;
+    $relative = 'inc/plugins/advancedfunctionality/addons/'.$component;
+    if (!is_file($file)) {
+        throw new RuntimeException('Header dependency missing or inaccessible: '.$relative);
+    }
+    if (!is_readable($file)) {
+        throw new RuntimeException('Header dependency not readable: '.$relative);
+    }
+    require_once $file;
+}
+
 function af_fastnews_lang(string $key, int|string ...$args): string
 {
     global $lang;

@@ -5,7 +5,7 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Блок коротких новостей/объявлений. Вставка в шаблоны: {$fastnews}.',
-    'version'     => '1.6.2',
+    'version'     => '1.6.3',
     'bootstrap'   => 'fastnews.php',
 
     'lang' => [
@@ -36,6 +36,9 @@ return [
                 'af_fastnews_diag_line' => 'Строка',
                 'af_fastnews_diag_message' => 'Сообщение',
                 'af_fastnews_diag_message_omitted' => 'Сообщение скрыто, так как может содержать чувствительные данные.',
+                'af_fastnews_diag_dependency_missing' => 'Обязательный файл отсутствует или недоступен ({1}).',
+                'af_fastnews_diag_dependency_unreadable' => 'Обязательный файл недоступен для чтения ({1}).',
+                'af_fastnews_diag_dependency_open_failed' => 'PHP не смог подключить обязательный файл ({1}).',
                 'af_fastnews_diag_migration' => 'Миграция',
                 'af_fastnews_diag_not_found' => 'Запись с таким кодом не найдена.',
                 'af_fastnews_diag_preview' => 'Предпросмотр',
@@ -422,6 +425,9 @@ return [
                 'af_fastnews_diag_line' => 'Line',
                 'af_fastnews_diag_message' => 'Message',
                 'af_fastnews_diag_message_omitted' => 'The message was withheld because it may contain sensitive data.',
+                'af_fastnews_diag_dependency_missing' => 'The required file is missing or inaccessible ({1}).',
+                'af_fastnews_diag_dependency_unreadable' => 'The required file is not readable ({1}).',
+                'af_fastnews_diag_dependency_open_failed' => 'PHP could not open the required file ({1}).',
                 'af_fastnews_diag_migration' => 'Migration',
                 'af_fastnews_diag_not_found' => 'No entry with that diagnostic ID was found.',
                 'af_fastnews_diag_preview' => 'Preview',

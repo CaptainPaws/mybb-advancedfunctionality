@@ -26,18 +26,15 @@ final class AF_Fastnews_Panel_Admin
             return ['loadError' => af_fastnews_lang('could_not_load_the_draft_diagnostic_id').' '.$diagnostic];
         }
 
-        $atf = dirname(__DIR__).'/adaptivethemeframework/';
-        $visual = is_file($atf.'admin-background-effects.php') && is_file($atf.'admin.php') && is_file($atf.'adaptivethemeframework.php');
+        $visual = true;
         $dependencyError = null;
-        if ($visual) {
-            try {
-                require_once $atf.'adaptivethemeframework.php';
-                require_once $atf.'admin.php';
-                require_once $atf.'admin-background-effects.php';
-            } catch (Throwable $error) {
-                $visual = false;
-                $dependencyError = $error;
-            }
+        try {
+            af_forum_header_require('adaptivethemeframework/adaptivethemeframework.php');
+            af_forum_header_require('adaptivethemeframework/admin.php');
+            af_forum_header_require('adaptivethemeframework/admin-background-effects.php');
+        } catch (Throwable $error) {
+            $visual = false;
+            $dependencyError = $error;
         }
 
         $header = $snapshot['data']['header'];

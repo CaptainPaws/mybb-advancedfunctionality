@@ -64,9 +64,19 @@ function af_fastnews_diagnostic_render(array $entry, bool $open): void
     $e = 'htmlspecialchars_uni';
     $t = 'af_fastnews_lang';
     $date = my_date('Y-m-d H:i:s', (int)$entry['recorded_at']);
+    $message = $entry['message'];
+    $dependency = af_fastnews_diagnostic_dependency($message);
+    if ($dependency !== null) {
+        $key = match ($dependency[0]) {
+            'missing or inaccessible' => 'diag_dependency_missing',
+            'not readable' => 'diag_dependency_unreadable',
+            'could not be opened' => 'diag_dependency_open_failed',
+        };
+        $message = $t($key, $dependency[1]);
+    }
     $rows = [
         'diagnostic_id'=>$entry['error_id'], 'diag_date'=>$date, 'diag_stage'=>$entry['stage'],
-        'diag_exception'=>$entry['exception'], 'diag_message'=>$entry['message'] ?: $t('diag_message_omitted'),
+        'diag_exception'=>$entry['exception'], 'diag_message'=>$message ?: $t('diag_message_omitted'),
         'diag_file'=>$entry['file'] ?: '—', 'diag_line'=>(string)$entry['line'],
         'diag_context'=>json_encode((object)$entry['context'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
     ];

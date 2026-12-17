@@ -1,6 +1,6 @@
 <?php
 if (!defined('IN_MYBB')) die('No direct access');
-require_once __DIR__.'/header-grid.php';
+af_forum_header_require('adaptivethemeframework/header-grid.php');
 
 /** Render each permitted module once. The browser can move those same nodes between zones. */
 function af_atf_render_header_zones(array $header, array $panel, array $modules, array $family,
@@ -13,7 +13,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     $branding = $customLogo ? '' : af_atf_header_branding($header, $logo, false);
     $logoMarkup = ['before'=>'', 'inside'=>'', 'attributes'=>''];
     if ($customLogo) {
-        require_once __DIR__.'/header-logo.php';
+        af_forum_header_require('adaptivethemeframework/header-logo.php');
         $logoMarkup = af_atf_header_logo_composition($header);
     }
     $hasLogoInside = $logoMarkup['inside'] !== '';
