@@ -14,8 +14,26 @@
     const parked = root.querySelector('[data-afn-parked]');
     const blocks = new Map();
     for (const container of [...grids, parked]) {
-        for (const child of container.children) {
-            if (child.id.startsWith('atf-header-')) blocks.set(child.id.slice('atf-header-'.length), child);
+        for (const block of container.querySelectorAll(':scope > .atf-hero-panel__block, :scope > [data-afn-band] > .atf-hero-panel__block')) {
+            blocks.set(block.id.slice('atf-header-'.length), block);
+        }
+    }
+
+    function place(entries, target, used) {
+        for (const [id, display] of Object.entries(entries)) {
+            if (display.break) {
+                const row = document.createElement('div');
+                row.className = 'atf-hero-panel__break';
+                row.setAttribute('aria-hidden', 'true');
+                target.append(row);
+            }
+            const block = blocks.get(id);
+            block.style.cssText = display.css;
+            block.dataset.afnStyle = display.style;
+            block.toggleAttribute('data-afn-auto', display.auto);
+            block.toggleAttribute('data-afn-hide-title', display.hide_title);
+            target.append(block);
+            used.add(id);
         }
     }
 
@@ -30,24 +48,23 @@
         const layout = family[mode];
         if (layout === currentLayout) return;
         currentLayout = layout;
+        root.dataset.afnMode = mode;
 
         const focused = document.activeElement;
         const used = new Set();
         for (const grid of grids) {
             const content = document.createDocumentFragment();
-            for (const [id, display] of Object.entries(layout[grid.dataset.afnZone])) {
-                if (display.position === 'row') {
-                    const row = document.createElement('div');
-                    row.className = 'atf-hero-panel__break';
-                    row.setAttribute('aria-hidden', 'true');
-                    content.append(row);
+            const zone = grid.dataset.afnZone;
+            if (zone === 'hero') {
+                for (const [band, entries] of Object.entries(layout.hero)) {
+                    const group = document.createElement('div');
+                    group.className = 'atf-hero-panel__grid';
+                    group.dataset.afnBand = band;
+                    place(entries, group, used);
+                    content.append(group);
                 }
-                const block = blocks.get(id);
-                block.style.setProperty('--atf-hero-span', display.width);
-                block.style.setProperty('--afn-layer', display.layer);
-                block.dataset.afnStyle = display.style;
-                content.append(block);
-                used.add(id);
+            } else {
+                place(layout[zone], content, used);
             }
             grid.hidden = !content.childElementCount;
             grid.replaceChildren(content);

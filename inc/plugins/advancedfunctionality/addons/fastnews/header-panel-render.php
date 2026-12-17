@@ -276,6 +276,7 @@ function af_fastnews_header_modules(array $header, ?array $panel): ?array
         }
         if ($html === '' && $block['type'] !== 'banner') continue;
         $out[$id] = [
+            'welcome_title_only'=>$block['type'] === 'text' && $block['params']['welcome'] && $header['welcome_text'] === '',
             'type'=>$block['type'], 'title'=>$block['type'] === 'text' && $block['params']['welcome']
                 ? ($header['show_welcome_title'] && $header['welcome_text'] !== '' ? $header['welcome_title'] : '') : $block['title'], 'width'=>$block['width'], 'position'=>$block['position'], 'html'=>$html,
         ];
