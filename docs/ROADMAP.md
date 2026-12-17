@@ -112,3 +112,19 @@
 6. **Legacy blacklist:** удалять blacklist после миграции routes/response rules или сохранять как поддерживаемый compatibility mode? Семь аддонов используют разные места хранения ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 74, 81, 112, 126, 150, 185 и 223).
 7. **Общие таблицы:** закрепить владельцев `af_shop_orders`, `af_aa_slot_grants` и `af_aa_active` в manifest/contract и определить версионирование схемы между потребителями ([ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), строка 60; [ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 152).
 8. **Политика языковых исключений:** считать ли `lang.front/admin`, плоский `lang` и `ru/en` поддерживаемыми форматами либо обязательно мигрировать их к canonical RU/EN ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 53, 67, 91, 98, 126, 171, 209, 223, 230, 237 и 251).
+
+## Визуальные семейства ATF
+
+Последовательность художественной реализации по [Design Baseline Revision 2](contracts/ATF_VISUAL_FAMILY_CONTRACT.md).
+
+| ID | Назначение |
+| --- | --- |
+| ATF-VF-01 | Gothic |
+| ATF-VF-02 | Grimdark |
+| ATF-VF-03 | Fantasy |
+| ATF-VF-04 | Cyberpunk |
+| ATF-VF-05 | Astral |
+| ATF-VF-06 | Minimal |
+| ATF-VF-07 | Интеграция AdvancedMenu |
+| ATF-VF-08 | Глобальная унификация компонентов |
+| ATF-VF-09 | Сезонное оформление |

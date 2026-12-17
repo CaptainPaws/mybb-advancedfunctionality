@@ -45,6 +45,7 @@ function af_atf_visual_family_registry(): array
                 ],
             ],
         ],
+        'grimdark'=>['label'=>af_atf_visual_family_label('grimdark'), 'ready'=>false, 'design'=>null, 'header'=>null],
         'cyberpunk'=>['label'=>af_atf_visual_family_label('cyberpunk'), 'ready'=>false, 'design'=>null, 'header'=>null],
         'astral'=>['label'=>af_atf_visual_family_label('astral'), 'ready'=>false, 'design'=>null, 'header'=>null],
         'fantasy'=>['label'=>af_atf_visual_family_label('fantasy'), 'ready'=>false, 'design'=>null, 'header'=>null],

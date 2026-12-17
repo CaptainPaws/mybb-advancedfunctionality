@@ -11,8 +11,7 @@ function af_fastnews_preview_context(): array
         'afn_audience'=>['member', 'guest'],
         'afn_viewport'=>['scope', 'desktop', 'tablet', 'mobile', 'full'],
     ];
-    $choices['afn_preview_family'] = array_merge(['scope'], array_keys(array_filter(af_atf_visual_family_registry(),
-        static fn(array $family): bool => $family['ready'])));
+    $choices['afn_preview_family'] = array_merge(['scope'], array_keys(af_atf_ready_visual_families()));
     $context = [];
     foreach ($choices as $key => $values) {
         $value = $mybb->get_input($key);
@@ -92,8 +91,8 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
         $requestedFamily = $context['afn_preview_family'];
         $family = $requestedFamily === 'scope' ? ($context['afn_source'] === 'draft' ? $routing['afn_family'] : null) : $requestedFamily;
         $families = ['scope'=>$t('follow_builder_or_publication')];
-        foreach (af_atf_visual_family_registry() as $id => $profile) {
-            if ($profile['ready']) $families[$id] = af_atf_visual_family_label($id);
+        foreach (af_atf_ready_visual_families() as $id => $profile) {
+            $families[$id] = $profile['label'];
         }
         $scopeViewport = in_array($routing['afn_device'], ['tablet', 'mobile'], true) ? $routing['afn_device'] : 'desktop';
         $viewport = $context['afn_viewport'] === 'scope' ? $scopeViewport : $context['afn_viewport'];
