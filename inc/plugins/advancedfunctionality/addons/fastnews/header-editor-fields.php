@@ -48,6 +48,19 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             .'<label>Масштаб '.$select('atf_header[banner_fit]', af_forum_header_fits(), $value($draft, 'banner_fit')).'</label> '
             .'<label>Затемнение, % <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label></div>'
             .'</fieldset>';
+        $t = 'af_fastnews_builder_text';
+        echo '<fieldset class="af-acp-panel"><legend>'.$t('Фокус изображения', 'Image focal point').'</legend>'
+            .'<p>'.$t('Оставьте обе координаты пустыми для наследования.', 'Leave both coordinates empty to inherit.').'</p>';
+        foreach (array_diff_key(af_fastnews_builder_devices(), ['base'=>true]) as $device => $label) {
+            echo '<fieldset><legend>'.$e($label).'</legend>';
+            foreach (['x'=>'X, %', 'y'=>'Y, %'] as $axis => $caption) {
+                $point = $draft['banner_focus'][$device] ?? [];
+                echo '<label>'.$caption.' <input type="number" min="0" max="100" name="atf_header[banner_focus]['
+                    .$device.']['.$axis.']" value="'.$e($value($point, $axis)).'"></label> ';
+            }
+            echo '</fieldset>';
+        }
+        echo '</fieldset>';
         if ($hasEffects) {
             $effects = $draft['effect_controls'] ?? af_atf_background_effects($draft['banner_effects']);
             echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Загрузка и эффекты ATF</legend>'
@@ -124,6 +137,7 @@ function af_fastnews_header_editor_input(string $type, array $header, bool $visu
         if ($effects === null) throw new InvalidArgumentException('Проверьте параметры эффектов баннера.');
         $content['banner_effects'] = $effects;
     }
+    if ($type === 'banner' && isset($mybb->input['atf_header']['banner_focus'])) unset($header['banner_focus']);
     return array_replace($header, $content);
 }
 
@@ -132,7 +146,7 @@ function af_fastnews_header_editor_values(string $type): array
     global $mybb;
     $fields = match ($type) {
         'banner'=>['title','subtitle','description','show_title','show_subtitle','show_description',
-            'show_logo','show_banner','banner_url','banner_position','banner_fit','banner_shade'],
+            'show_logo','show_banner','banner_url','banner_position','banner_fit','banner_shade','banner_focus'],
         'text'=>['show_welcome','show_welcome_title','welcome_title','welcome_text'],
         'links'=>['show_links','links'],
         default=>[],

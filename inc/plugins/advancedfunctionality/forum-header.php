@@ -109,6 +109,31 @@ function af_forum_header_validate(array $input): array
         else $errors[] = 'Эффекты баннера должны быть объектом параметров.';
     }
 
+    if (array_key_exists('banner_focus', $input)) {
+        $focus = $input['banner_focus'];
+        if (!is_array($focus) || array_diff_key($focus, ['desktop'=>true, 'tablet'=>true, 'mobile'=>true])) {
+            $errors[] = 'Проверьте фокусные точки баннера.';
+        } else {
+            foreach ($focus as $device => $point) {
+                if (!is_array($point) || array_diff_key($point, ['x'=>true, 'y'=>true])) {
+                    $errors[] = 'Проверьте фокусные точки баннера.';
+                    continue;
+                }
+                $x = $point['x'] ?? '';
+                $y = $point['y'] ?? '';
+                if ($x === '' && $y === '') continue;
+                foreach ([$x, $y] as $coordinate) {
+                    if ((!is_int($coordinate) && !is_string($coordinate))
+                        || !preg_match('/^(?:100|[0-9]{1,2})$/D', (string)$coordinate)) {
+                        $errors[] = 'Координаты фокуса должны быть от 0 до 100.';
+                        continue 2;
+                    }
+                }
+                $data['banner_focus'][$device] = ['x'=>(int)$x, 'y'=>(int)$y];
+            }
+        }
+    }
+
     $rows = $input['links'] ?? [];
     if (!is_array($rows)) {
         $errors[] = 'Недопустимая структура полезных ссылок.';

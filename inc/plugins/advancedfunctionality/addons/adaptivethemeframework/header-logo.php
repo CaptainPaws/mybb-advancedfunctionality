@@ -41,6 +41,11 @@ function af_atf_header_logo_composition(array $header): array
         .'--afn-logo-opacity:'.($logo['opacity'] / 100).';--afn-logo-overlap:'.$logo['overlap'].'px;'
         .'--afn-logo-reveal:'.($logo['animate'] ? $logo['reveal'] : 0).'px;--afn-logo-duration:'.$logo['duration'].'ms;'
         .'--afn-logo-align:'.$align;
+    if ($logo['mobile_size'] > 0) $style .= ';--afn-mobile-logo-size:'.max(24, $logo['mobile_size']).'px';
+    if ($logo['mobile_position'] !== 'inherit') {
+        [, $mobileAlign] = explode('-', $logo['mobile_position'], 2);
+        $style .= ';--afn-mobile-logo-align:'.$mobileAlign;
+    }
     return [
         'before'=>$outside ? $mark : '',
         'inside'=>($outside ? '' : $mark).$copy,

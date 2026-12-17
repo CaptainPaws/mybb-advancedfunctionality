@@ -62,12 +62,40 @@
 .af-fastnews-logo-diagram[data-preset="over-frame"]::before { inset-block-start:-13%; }
 .af-fastnews-logo-presets label { padding-block-start:.7rem; }
 .atf-acp [data-afn-logo] [hidden] { display:none; }
-[data-afn-preview-device="mobile"] { max-inline-size:26rem; }
-[data-afn-preview-device="tablet"] { max-inline-size:48rem; }
-[data-afn-preview-device="mobile"] .atf-header-zones[data-logo-mobile-flat] {
-  --afn-logo-hang:0px;
-  --afn-logo-lift:0px;
-}
-
 #fastnews-block-editor .atf-acp-fields small { display:block; }
 #fastnews-block-editor [data-afn-anchor][hidden] { display:none; }
+
+.af-fastnews-preview-window {
+  position:static;
+  box-sizing:border-box;
+  margin:1rem 0 0;
+  inline-size:100%;
+  max-inline-size:100%;
+  padding:0;
+  overflow:auto;
+  background:transparent;
+  color:inherit;
+  border:0;
+}
+.af-fastnews-preview-window > iframe {
+  display:block;
+  inline-size:var(--afn-preview-width);
+  block-size:min(62vh, 48rem);
+  max-inline-size:none;
+  border:0;
+}
+.af-fastnews-preview-window[data-afn-viewport="desktop"] { --afn-preview-width:1440px; }
+.af-fastnews-preview-window[data-afn-viewport="tablet"] { --afn-preview-width:834px; }
+.af-fastnews-preview-window[data-afn-viewport="mobile"] { --afn-preview-width:390px; }
+.af-fastnews-preview-window[data-afn-viewport="full"] { --afn-preview-width:100%; }
+.af-fastnews-preview-window:modal {
+  position:fixed;
+  inset:0;
+  margin:0;
+  inline-size:100vw;
+  block-size:100dvh;
+  max-block-size:none;
+  background:Canvas;
+}
+.af-fastnews-preview-window:modal > iframe { block-size:100%; }
+.af-fastnews-preview-window:modal > button { position:fixed; z-index:1; inset: .5rem .5rem auto auto; }

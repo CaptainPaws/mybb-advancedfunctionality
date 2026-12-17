@@ -4,7 +4,7 @@ require_once __DIR__.'/header-grid.php';
 
 /** Render each permitted module once. The browser can move those same nodes between zones. */
 function af_atf_render_header_zones(array $header, array $panel, array $modules, array $family,
-    bool $preview = false, ?string $previewFamily = null, ?string $previewMode = null): string
+    bool $preview = false, ?string $previewFamily = null): string
 {
     global $mybb;
     $e = 'af_atf_header_escape';
@@ -25,8 +25,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     $titles = [];
     $hasHero = $hasLogoInside;
     $hasAnchors = false;
-    $modes = $previewMode === null ? AF_FASTNEWS_COMPOSITION_BREAKPOINTS : [$previewMode];
-    foreach ($modes as $mode) {
+    foreach (AF_FASTNEWS_COMPOSITION_BREAKPOINTS as $mode) {
         $zones = af_fastnews_resolve_composition($panel, $preview ? $previewFamily : $family['id'], $mode, $preview);
         foreach ($zones as $zone => &$entries) {
             foreach ($entries as $id => $display) {
@@ -75,17 +74,26 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     }
 
     $logoPreset = $header['logo']['preset'] ?? '';
-    $gridLogo = $hasLogoInside && $hasAnchors && in_array($logoPreset, ['left', 'center', 'right'], true);
+    $mobileLogo = $header['logo']['mobile_position'] ?? 'inherit';
+    $gridLogo = $hasLogoInside && ($hasAnchors || $mobileLogo !== 'inherit') && in_array($logoPreset, ['left', 'center', 'right'], true);
     if ($gridLogo) {
         $blocks['brand'] = $logoMarkup['inside'];
         $hasLogoInside = false;
     }
     foreach ($layouts as $mode => &$layout) {
-        if ($gridLogo) {
-            $anchor = $mode !== 'mobile' ? 'middle-'.$logoPreset : 'flow';
-            $layout['hero'] = ['brand'=>['anchor'=>$anchor, 'width'=>$anchor === 'flow' ? 12 : 4]] + $layout['hero'];
+        $brandBand = null;
+        if ($gridLogo && $mode === 'mobile' && $mobileLogo !== 'inherit') {
+            [$edge] = explode('-', $mobileLogo, 2);
+            $brandBand = $edge;
+        } elseif ($gridLogo) {
+            $anchor = $mode !== 'mobile' && $hasAnchors ? 'middle-'.$logoPreset : 'flow';
+            $layout['hero'] = ['brand'=>['anchor'=>$anchor, 'width'=>$anchor === 'flow' ? 12 : ($mode === 'tablet' ? 6 : 4)]] + $layout['hero'];
         }
         $layout['hero'] = af_atf_header_grid_bands($layout['hero']);
+        if ($brandBand !== null) {
+            $brand = ['brand-'.$brandBand=>['brand'=>['width'=>12]]];
+            $layout['hero'] = $brandBand === 'top' ? $brand + $layout['hero'] : $layout['hero'] + $brand;
+        }
         foreach ($layout['hero'] as &$band) {
             $band = array_map('af_atf_header_grid_attributes', $band);
         }
@@ -96,7 +104,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     }
     unset($layout);
 
-    $initial = $layouts[$previewMode ?? 'desktop'];
+    $initial = $layouts['desktop'];
     $heroVisible = $hasLogoInside || !empty($initial['hero']);
     $grids = [];
     foreach ($initial as $zone => $entries) {
@@ -133,7 +141,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         .$grids['hero'].'</div>'
         .$grids['panel'].af_adaptivethemeframework_frame($appearance['frames']['outer']).'</section>'
         .$grids['below'].'<div data-afn-parked hidden>'.$parked.'</div></div>'
-        .($previewMode === null ? '<script src="'.$e($script).'" defer></script>' : '');
+        .'<script src="'.$e($script).'" defer></script>';
 }
 
 function af_atf_header_grid_items(array $entries, array &$blocks): string

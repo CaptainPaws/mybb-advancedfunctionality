@@ -17,6 +17,7 @@ final class AF_Fastnews_Panel_Admin
         require_once __DIR__.'/header-publication.php';
         require_once __DIR__.'/header-editor-fields.php';
         require_once __DIR__.'/header-builder-admin.php';
+        require_once __DIR__.'/header-preview-admin.php';
         try {
             $snapshot = af_fastnews_header_draft();
         } catch (RuntimeException $error) {
@@ -44,11 +45,11 @@ final class AF_Fastnews_Panel_Admin
         if (!isset(af_atf_visual_family_registry()[$family])) $family = '';
         $device = $mybb->get_input('afn_device');
         if (!isset(af_fastnews_builder_devices()[$device])) $device = 'base';
-        $scope = '&afn_family='.rawurlencode($family).'&afn_device='.rawurlencode($device);
+        $previewContext = af_fastnews_preview_context();
+        $scope = '&afn_family='.rawurlencode($family).'&afn_device='.rawurlencode($device).'&'.http_build_query($previewContext);
         $compositionUrl = self::collectionUrl('blocks', $palette).$scope;
         $newsUrl = self::collectionUrl('news', $palette).$scope;
         $base = $collection === 'news' ? $newsUrl : $compositionUrl;
-        $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
         $bannerRequested = $collection === 'blocks' && $mybb->get_input('section') === 'banner' && $id === '';
         if ($bannerRequested) {
             foreach ($panel['blocks'] as $blockId => $block) {
@@ -97,7 +98,7 @@ final class AF_Fastnews_Panel_Admin
             }
         }
         return compact('snapshot', 'header', 'persisted', 'panel', 'revision', 'collection', 'id',
-            'palette', 'compositionUrl', 'newsUrl', 'base', 'audience', 'editing', 'location', 'visual', 'error', 'submitted', 'family', 'device');
+            'palette', 'compositionUrl', 'newsUrl', 'base', 'editing', 'location', 'visual', 'error', 'submitted', 'family', 'device', 'previewContext');
     }
 
     public static function render(array $state): void
@@ -110,9 +111,9 @@ final class AF_Fastnews_Panel_Admin
         [
             'snapshot' => $snapshot, 'header' => $header, 'persisted' => $persisted, 'panel' => $panel,
             'revision' => $revision, 'collection' => $collection, 'id' => $id, 'palette' => $palette,
-            'compositionUrl' => $compositionUrl, 'newsUrl' => $newsUrl, 'base' => $base, 'audience' => $audience,
+            'compositionUrl' => $compositionUrl, 'newsUrl' => $newsUrl, 'base' => $base,
             'editing' => $editing, 'location' => $location, 'visual' => $visual, 'error' => $error,
-            'submitted' => $submitted, 'family' => $family, 'device' => $device,
+            'submitted' => $submitted, 'family' => $family, 'device' => $device, 'previewContext' => $previewContext,
         ] = $state;
         foreach (['header-admin.css','header-admin.js'] as $asset) {
             $url = htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/'.$asset));
@@ -141,9 +142,8 @@ final class AF_Fastnews_Panel_Admin
         if ($persisted === null) echo '<p>Баннер, приветствие и ссылки включены в начальную композицию. Чтобы применить её, сохраните черновик и опубликуйте его.</p>';
         if ($collection === 'news') echo '<p>Объявления используются общим блоком новостей. Прежний текст FastNews редактируется во вкладке «Контент».</p>';
 
-        $paletteSelect = self::paletteSelect($visual, $palette);
         if ($collection === 'blocks') {
-            self::scope($family, $device, $editing ? $id : '', $paletteSelect, $compositionUrl, $revision);
+            self::scope($family, $device, $editing ? $id : '', $compositionUrl, $revision, $previewContext, $palette);
             if (!$editing) af_fastnews_builder_logo($header, $compositionUrl, self::fields($revision), $visual);
         }
         if ($editing) {
@@ -154,28 +154,19 @@ final class AF_Fastnews_Panel_Admin
                 $retry = af_fastnews_header_editor_values($entry['type']);
             }
             self::editor($entry, $header, $location, $revision, $collection, $visual, $newsUrl, $previewFailed ? '' : $alert, $retry, $panel, $id, $family, $device);
-        } elseif ($visual && $collection === 'news') {
-            echo '<form class="af-acp-actions" method="get" action="index.php">'
-                .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="fastnews">'
-                .'<input type="hidden" name="action" value="layout"><input type="hidden" name="'.self::COLLECTION_PARAM.'" value="'.$collection.'">'
-                .$paletteSelect.'<button type="submit">Обновить предпросмотр</button></form>';
         }
         self::listing($panel, $base, $revision, $collection, $editing ? $id : '', $family, $device);
         if ($visual) {
-            $policy = af_atf_style_policy();
-            $preset = $policy['presets'][$palette] ?? $policy['presets'][$policy['defaults']['accent']];
             $header['panel'] = $panel;
-            try {
-                $preview = $previewFailed ? $alert : af_atf_render_header_panel($header, $audience, true, $family, $device);
-            } catch (UnexpectedValueException $error) {
-                $preview = '<p class="error">'.htmlspecialchars_uni($error->getMessage()).'</p>';
-            } catch (Throwable) {
-                $preview = '<p class="error">Не удалось сформировать предпросмотр. Проверьте параметры блоков.</p>';
+            $routing = ['module'=>'advancedfunctionality', 'af_view'=>'fastnews', 'action'=>'layout',
+                self::COLLECTION_PARAM=>$collection, 'afn_family'=>$family, 'afn_device'=>$device];
+            if ($editing) $routing[self::ITEM_PARAM] = $id;
+            if ($previewFailed) echo $alert;
+            if ($mybb->request_method === 'post' && $mybb->get_input('op') === 'preview') {
+                $previewContext['afn_source'] = 'draft';
             }
-            echo '<section id="fastnews-panel-preview" tabindex="-1" class="af-acp-panel atf-acp-preview"><h3>Предпросмотр композиции</h3>'
-                .'<div class="atf-index af-acp-preview-surface" data-afn-preview-device="'.$device.'" style="'.htmlspecialchars_uni(af_atf_style_tokens($preset)).';--atf-color-surface:#101d2d">'
-                .($preview ?: '<p>Нет доступных для предпросмотра блоков.</p>')
-                .'</div></section>';
+            $previewHeader = $previewContext['afn_source'] === 'published' ? af_fastnews_header_content() : $header;
+            af_fastnews_preview_render($previewHeader, $previewContext, $routing, $palette);
         }
         af_fastnews_header_actions($snapshot, $location.($editing ? self::EDITOR_ANCHOR : ''), $editing);
     }
@@ -368,14 +359,7 @@ final class AF_Fastnews_Panel_Admin
         return $html.'</select></label>';
     }
 
-    private static function paletteSelect(bool $visual, string $accent): string
-    {
-        if (!$visual) return '';
-        $policy = af_atf_style_policy();
-        return self::select('accent', af_fastnews_builder_text('Акцент предпросмотра', 'Preview accent'), array_map(static fn(array $preset): string => $preset['label'], $policy['presets']), $accent ?: $policy['defaults']['accent']);
-    }
-
-    private static function scope(string $family, string $device, string $id, string $palette, string $base, string $revision): void
+    private static function scope(string $family, string $device, string $id, string $base, string $revision, array $previewContext, string $accent): void
     {
         $e = 'htmlspecialchars_uni';
         $t = 'af_fastnews_builder_text';
@@ -391,10 +375,14 @@ final class AF_Fastnews_Panel_Admin
             .($id === '' ? '' : '<input type="hidden" name="'.self::ITEM_PARAM.'" value="'.$e($id).'">')
             .af_fastnews_builder_select('afn_family', $t('Композиция', 'Composition'), $families, $family)
             .af_fastnews_builder_select('afn_device', $t('Уровень адаптива', 'Responsive layer'), af_fastnews_builder_devices(), $device)
-            .$palette.'<button type="submit">'.$t('Открыть', 'Open').'</button></form>';
+            .'<input type="hidden" name="accent" value="'.$e($accent).'">';
+        foreach ($previewContext as $key => $value) {
+            echo '<input type="hidden" name="'.$e($key).'" value="'.$e($value).'">';
+        }
+        echo '<button type="submit">'.$t('Открыть', 'Open').'</button></form>';
         if ($family !== '' && !af_atf_visual_family_registry()[$family]['ready']) {
-            echo '<p>'.$t('Переопределения сохранятся в черновике. Для предпросмотра используются ресурсы Gothic.',
-                'Overrides are saved in the draft. The preview uses Gothic assets.').'</p>';
+            echo '<p>'.$t('Переопределения сохранятся в черновике и станут видимы после появления ресурсов семейства.',
+                'Overrides are saved in the draft and become visible when family assets are available.').'</p>';
         }
         if ($id === '') {
             echo '<form class="af-acp-actions" method="post" action="'.$e($base).'">'.self::fields($revision)

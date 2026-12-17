@@ -99,10 +99,15 @@ function af_fastnews_panel_config(mixed $stored): ?array
     return $result;
 }
 
-function af_fastnews_panel_visible(array $entry): bool
+function af_fastnews_panel_group_matches(string $groups, bool $guestPreview = false): bool
+{
+    return $groups === '' || is_member($groups, $guestPreview ? ['usergroup'=>1, 'additionalgroups'=>''] : false);
+}
+
+function af_fastnews_panel_visible(array $entry, bool $guestPreview = false): bool
 {
     global $mybb;
-    $member = !empty($mybb->user['uid']);
+    $member = !$guestPreview && !empty($mybb->user['uid']);
     if (!$entry['active'] || ($entry['audience'] === 'member' && !$member) || ($entry['audience'] === 'guest' && $member)) return false;
-    return $entry['groups'] === '' || is_member($entry['groups']);
+    return af_fastnews_panel_group_matches($entry['groups'], $guestPreview);
 }

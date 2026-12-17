@@ -232,8 +232,15 @@ function af_fastnews_builder_logo(array $header, string $url, string $fields, bo
         .' <input name="logo[alt]" maxlength="240" value="'.$e($logo['alt']).'"></label>'
         .'<div data-afn-presets="above overlap over-frame">'.af_fastnews_builder_select('logo[align]', $t('Горизонтальное выравнивание', 'Horizontal alignment'), $align, $logo['align']).'</div>';
 
+    $mobilePositions = ['inherit'=>$t('Наследовать пресет', 'Inherit preset'),
+        'top-left'=>$t('Сверху слева', 'Top left'), 'top-center'=>$t('Сверху по центру', 'Top center'), 'top-right'=>$t('Сверху справа', 'Top right'),
+        'bottom-left'=>$t('Снизу слева', 'Bottom left'), 'bottom-center'=>$t('Снизу по центру', 'Bottom center'), 'bottom-right'=>$t('Снизу справа', 'Bottom right')];
+    echo '<div data-afn-presets="center left right">'
+        .af_fastnews_builder_select('logo[mobile_position]', $t('Позиция логотипа на телефоне', 'Logo position on phones'),
+            $mobilePositions, $logo['mobile_position']).'</div>';
     $numbers = [
-        'size'=>$t('Размер, px', 'Size, px'), 'tracking'=>$t('Межбуквенный интервал, ¹⁄₁₀₀ em', 'Letter spacing, ¹⁄₁₀₀ em'),
+        'size'=>$t('Размер, px', 'Size, px'),
+        'mobile_size'=>$t('Размер на телефоне, px (0 — наследовать)', 'Size on phones, px (0 to inherit)'), 'tracking'=>$t('Межбуквенный интервал, ¹⁄₁₀₀ em', 'Letter spacing, ¹⁄₁₀₀ em'),
         'opacity'=>$t('Непрозрачность, %', 'Opacity, %'), 'overlap'=>$t('Перекрытие, px', 'Overlap, px'),
         'reveal'=>$t('Выдвижение, px', 'Reveal distance, px'), 'duration'=>$t('Длительность, мс', 'Duration, ms'),
     ];

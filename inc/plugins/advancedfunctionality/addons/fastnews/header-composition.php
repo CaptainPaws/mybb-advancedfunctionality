@@ -113,6 +113,9 @@ function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?
         if ($breakpoint === 'mobile') {
             $display = array_replace($display, ['width'=>12, 'anchor'=>'flow']);
         }
+        if ($breakpoint === 'tablet' && $display['width'] !== 'auto') {
+            $display['width'] = $display['width'] <= 6 ? 6 : 12;
+        }
         if (in_array($breakpoint, ['tablet', 'mobile'], true)) {
             $display = array_replace($display, $common['responsive'][$breakpoint] ?? [], $preset['responsive'][$breakpoint] ?? []);
         }
