@@ -4,6 +4,7 @@ if (!defined('IN_MYBB')) die('No direct access');
 require_once dirname(__DIR__, 2).'/forum-header.php';
 require_once __DIR__.'/header-composition.php';
 require_once __DIR__.'/leaderboard.php';
+require_once __DIR__.'/featured-game-post.php';
 
 function af_fastnews_panel_types(): array
 {
@@ -151,6 +152,10 @@ function af_fastnews_panel_record(array $input, string $type): array
     if ($type === 'links' && array_key_exists('navigation', $input)) {
         if (!is_array($input['navigation'])) throw new InvalidArgumentException(af_fastnews_lang('nav_invalid'));
         $record['navigation'] = af_fastnews_navigation_validate($input['navigation']);
+    }
+    if ($type === 'post') {
+        if (isset($input['featured']) && !is_array($input['featured'])) throw new InvalidArgumentException(af_fastnews_lang('featured_invalid'));
+        $record['featured'] = af_fastnews_featured_settings($input['featured'] ?? []);
     }
     if ($type === 'leaderboard') {
         if (isset($input['leaderboard']) && !is_array($input['leaderboard'])) {

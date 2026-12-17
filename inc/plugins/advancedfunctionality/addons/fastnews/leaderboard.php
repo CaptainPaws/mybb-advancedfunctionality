@@ -87,7 +87,7 @@ function af_fastnews_leaderboard_board(array $settings): array
 }
 
 /** Only the refresh worker reads both compositions. Public rendering uses its own header. */
-function af_fastnews_leaderboard_boards(): array
+function af_fastnews_activity_headers(): array
 {
     $published = af_fastnews_header_content();
     try {
@@ -95,8 +95,13 @@ function af_fastnews_leaderboard_boards(): array
     } catch (RuntimeException) {
         $draft = [];
     }
+    return [$published, $draft];
+}
+
+function af_fastnews_leaderboard_boards(array $headers): array
+{
     $boards = [];
-    foreach ([$published, $draft] as $header) {
+    foreach ($headers as $header) {
         foreach ($header['panel']['blocks'] ?? [] as $block) {
             if ($block['type'] !== 'leaderboard') continue;
             [$id, $board] = af_fastnews_leaderboard_board($block['leaderboard']);

@@ -61,7 +61,7 @@ function af_fastnews_panel_can_view(int $fid, ?int $owner = null, bool $guestPre
             || (!empty($permissions['canonlyviewownthreads']) && (!$owner || $owner !== (int)$mybb->user['uid'])))) return false;
         if ($guestPreview) {
             $guest = forum_permissions($parent, 0, 1);
-            if (!empty($row['password']) || empty($guest['canview']) || ($owner !== null
+            if ((string)($row['password'] ?? '') !== '' || empty($guest['canview']) || ($owner !== null
                 && (empty($guest['canviewthreads']) || !empty($guest['canonlyviewownthreads'])))) return false;
         }
     }
@@ -90,16 +90,7 @@ function af_fastnews_panel_data(array $blocks, array $news, array $links, bool $
         if ($id && isset($ids[$kind])) $ids[$kind][$id] = $id;
     }
     $data = ['post'=>[], 'thread'=>[], 'user'=>[], 'guest_preview'=>$guestPreview];
-    if ($ids['post']) {
-        $query = $db->query('SELECT p.pid,p.tid,p.uid,p.username,p.message,p.dateline,t.fid,t.uid AS owner,t.subject,u.avatar,u.uid AS profile_uid
-            FROM '.TABLE_PREFIX.'posts p JOIN '.TABLE_PREFIX.'threads t ON t.tid=p.tid
-            LEFT JOIN '.TABLE_PREFIX.'users u ON u.uid=p.uid
-            WHERE p.visible=1 AND t.visible=1 AND t.closed NOT LIKE \'moved|%\' AND p.pid IN ('.implode(',', $ids['post']).')', 1);
-        if (!$query) throw new RuntimeException(af_fastnews_lang('hdr_posts_unavailable'));
-        while ($row = $db->fetch_array($query)) {
-            if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['owner'], $guestPreview)) $data['post'][(int)$row['pid']] = $row;
-        }
-    }
+    $data['post'] = af_fastnews_panel_posts($ids['post'], $guestPreview);
     if ($ids['thread']) {
         $query = $db->query("SELECT tid,fid,uid FROM ".TABLE_PREFIX."threads WHERE visible=1 AND closed NOT LIKE 'moved|%' AND tid IN (".implode(',', $ids['thread']).')', 1);
         if (!$query) throw new RuntimeException(af_fastnews_lang('hdr_threads_unavailable'));
@@ -113,6 +104,23 @@ function af_fastnews_panel_data(array $blocks, array $news, array $links, bool $
         while ($row = $db->fetch_array($query)) $data['user'][(int)$row['uid']] = $row;
     }
     return $data;
+}
+
+/** Request-local batch shared by composition and the ACP post inspector. */
+function af_fastnews_panel_posts(array $ids, bool $guestPreview): array
+{
+    global $db;
+    if (!$ids) return [];
+    $query = $db->query('SELECT p.pid,p.tid,p.uid,p.username,p.message,p.dateline,t.fid,t.uid AS owner,t.subject,u.avatar,u.uid AS profile_uid
+        FROM '.TABLE_PREFIX.'posts p JOIN '.TABLE_PREFIX.'threads t ON t.tid=p.tid AND t.fid=p.fid
+        LEFT JOIN '.TABLE_PREFIX.'users u ON u.uid=p.uid
+        WHERE p.visible=1 AND t.visible=1 AND t.closed NOT LIKE \'moved|%\' AND p.pid IN ('.implode(',', $ids).')', 1);
+    if (!$query) throw new RuntimeException(af_fastnews_lang('hdr_posts_unavailable'));
+    $posts = [];
+    while ($row = $db->fetch_array($query)) {
+        if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['owner'], $guestPreview)) $posts[(int)$row['pid']] = $row;
+    }
+    return $posts;
 }
 
 function af_fastnews_panel_url(string $url, array $data): string
@@ -212,22 +220,6 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
         case 'leaderboard':
             require_once __DIR__.'/leaderboard-render.php';
             return af_fastnews_render_leaderboard($block['leaderboard'], !empty($data['guest_preview']));
-        case 'post':
-            [$kind, $id] = af_fastnews_panel_target($p['source']) + ['',0];
-            $post = $kind === 'post' ? ($data['post'][$id] ?? null) : null;
-            if (!$post) return '';
-            $message = (string)preg_replace('~\[(quote|spoiler|hide|code|php)(?:=[^\]]*)?\].*?\[/\1\]~is', '', $post['message']);
-            // Formatting and addon tags may hide sensitive text; omit the excerpt if their syntax remains.
-            $message = (string)preg_replace('~\[/?(?:b|i|u|s|align|size|color|font)(?:=[^\]]*)?\]~i', '', $message);
-            $text = preg_match('/\[[a-z\/]|</i', $message) ? '' : trim((string)preg_replace('/\s+/u', ' ', $message));
-            $excerpt = my_substr($text, 0, $p['length']);
-            if ($excerpt !== $text) $excerpt .= '…';
-            return '<div class="af-fastnews-person">'.af_fastnews_panel_avatar((string)($post['avatar'] ?? '')).'<div>'
-                .'<a href="'.htmlspecialchars_uni(get_post_link($id, (int)$post['tid'])).'#pid'.$id.'">'.$e($post['subject']).'</a>'
-                .'<small>'.$e($post['username']).' · '.$e(my_date($mybb->settings['dateformat'], (int)$post['dateline'])).'</small></div></div>'
-                .($p['award'] !== '' ? '<small>'.$e($p['award']).'</small>' : '')
-                .($excerpt !== '' ? '<p>'.$e($excerpt).'</p>' : '')
-                .($p['comment'] !== '' ? '<p>'.af_fastnews_panel_text($p['comment']).'</p>' : '');
         case 'links':
             $navigation = af_fastnews_navigation($block, $header);
             if (!$navigation['enabled']) return '';
@@ -304,7 +296,7 @@ function af_fastnews_navigation_markup(array $group, string $links): string
         .$list.'</div>';
 }
 
-function af_fastnews_header_modules(array $header, ?array $panel, array $links = [], array $buttons = [], bool $guestPreview = false, bool $legacyLinks = false): ?array
+function af_fastnews_header_modules(array $header, ?array $panel, array $links = [], array $buttons = [], bool $guestPreview = false, bool $legacyLinks = false, bool $preview = false): ?array
 {
     if ($panel === null) return null;
     if ($legacyLinks) {
@@ -325,7 +317,17 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
     }
     $hasNews = in_array('news', array_column($blocks, 'type'), true);
     $entries = $hasNews ? array_filter($panel['news'], $visible) : [];
-    $data = af_fastnews_panel_data($blocks, $entries, $targets, $guestPreview);
+    $featured = [];
+    $dataBlocks = $blocks;
+    foreach ($blocks as $id => $block) {
+        if ($block['type'] !== 'post') continue;
+        $settings = $block['featured'];
+        $snapshot = $settings['mode'] === 'rated' ? af_fastnews_featured_snapshot($settings, $guestPreview) : null;
+        $pid = $settings['mode'] === 'rated' ? ($snapshot['winner']['pid'] ?? 0) : af_fastnews_featured_pid($block['params']['source']);
+        $featured[$id] = ['pid'=>$pid, 'snapshot'=>$snapshot];
+        $dataBlocks[$id]['params']['source'] = $pid ? (string)$pid : '';
+    }
+    $data = af_fastnews_panel_data($dataBlocks, $entries, $targets, $guestPreview);
     $newsByMode = [];
     $out = [];
     foreach ($blocks as $id => $block) {
@@ -335,7 +337,16 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
                 $mode = $block['params']['mode'] ?? 'compact';
                 $news = $newsByMode[$mode] ??= af_fastnews_panel_news($entries, $data, true, $mode);
             }
-            $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons, $legacyLinks && !isset($block['navigation']));
+            if ($block['type'] === 'post') {
+                $reference = $featured[$id];
+                $post = $data['post'][$reference['pid']] ?? null;
+                $snapshot = $reference['snapshot'];
+                if (!$post || ($snapshot && !in_array((int)$post['fid'], $snapshot['forums'], true))
+                    || ($preview && !af_fastnews_panel_can_view((int)$post['fid'], (int)$post['owner'], true))) continue;
+                $html = af_fastnews_featured_card($block, $post, $snapshot['winner']['score'] ?? null);
+            } else {
+                $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons, $legacyLinks && !isset($block['navigation']));
+            }
         } catch (Throwable $error) {
             if (defined('IN_ADMINCP') && IN_ADMINCP) {
                 throw new AF_Fastnews_Header_Block_Error($id, $error);

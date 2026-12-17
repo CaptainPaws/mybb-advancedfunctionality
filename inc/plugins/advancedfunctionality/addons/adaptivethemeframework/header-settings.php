@@ -214,7 +214,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     $appearance = $family['header'];
     $guestPreview = $preview && $audience === 'guest' && !empty($GLOBALS['mybb']->user['uid']);
     $zoned = !empty($panel['composition']) || isset($header['logo']);
-    $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview, !$zoned);
+    $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview, !$zoned, $preview);
     if ($modules === null) throw new UnexpectedValueException('FastNews did not return modules for a published panel.');
     $navigationScript = in_array(true, array_column($modules, 'navigation_menu'), true)
         ? '<script src="'.af_atf_header_escape(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/header-navigation.js')).'" defer></script>'
