@@ -2,10 +2,17 @@
 /** Shared data contract for header content providers and renderers. */
 if (!defined('IN_MYBB')) die('No direct access');
 
+const AF_FORUM_HEADER_LOADER_REVISION = 'AFN-06-R5.1';
+
+function af_forum_header_dependency_path(string $component): string
+{
+    return __DIR__.'/addons/'.$component;
+}
+
 /** Load a mandatory header component by its fixed, add-on-relative path. */
 function af_forum_header_require(string $component): void
 {
-    $file = __DIR__.'/addons/'.$component;
+    $file = af_forum_header_dependency_path($component);
     $relative = 'inc/plugins/advancedfunctionality/addons/'.$component;
     if (!is_file($file)) {
         throw new RuntimeException('Header dependency missing or inaccessible: '.$relative);

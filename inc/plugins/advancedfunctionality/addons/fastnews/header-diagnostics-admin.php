@@ -37,6 +37,16 @@ function af_fastnews_diagnostics_render(): void
     }
     echo '</select></label><button>'.$e($t('diag_search')).'</button></form>';
 
+    echo '<section class="af-acp-panel"><h2>'.$e($t('diag_fs_title')).'</h2>'
+        .'<p>'.$e($t('diag_fs_hint')).'</p>'
+        .'<a href="'.$e(af_fastnews_diagnostic_url($id).'&probe_dependencies=1#renderer-dependencies').'"'
+        .' id="renderer-dependencies">'.$e($t('diag_fs_probe')).'</a>';
+    if ($mybb->get_input('probe_dependencies') === '1') {
+        require_once __DIR__.'/header-dependencies-admin.php';
+        af_fastnews_diagnostic_copy(af_fastnews_dependency_report(), 24, true);
+    }
+    echo '</section>';
+
     $entries = af_fastnews_diagnostic_journal();
     if ($entries === null) {
         echo '<p class="error" role="alert">'.$e($t('diag_unavailable')).'</p>';
@@ -87,8 +97,18 @@ function af_fastnews_diagnostic_render(array $entry, bool $open): void
         echo '<dt>'.$e($t($label)).'</dt><dd><code>'.$e($value).'</code></dd>';
         $copy[] = $t($label).': '.$value;
     }
-    echo '</dl><div data-afn-diagnostic-copy data-copied="'.$e($t('diag_copied')).'" data-select="'.$e($t('diag_copy_manual')).'">'
+    echo '</dl>';
+    af_fastnews_diagnostic_copy($copy, 7);
+    echo '</details>';
+}
+
+function af_fastnews_diagnostic_copy(array $lines, int $rows, bool $visible = false): void
+{
+    $e = 'htmlspecialchars_uni';
+    $t = 'af_fastnews_lang';
+    echo '<div data-afn-diagnostic-copy'.($visible ? ' data-keep-visible' : '').' data-copied="'.$e($t('diag_copied')).'" data-select="'.$e($t('diag_copy_manual')).'">'
         .'<button type="button" hidden>'.$e($t('diag_copy')).'</button>'
-        .'<textarea readonly aria-label="'.$e($t('diag_copy')).'" rows="7">'.htmlspecialchars(implode("\n", $copy), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</textarea>'
-        .'<p role="status"></p></div></details>';
+        .'<textarea readonly aria-label="'.$e($t('diag_copy')).'" rows="'.$rows.'">'
+        .htmlspecialchars(implode("\n", $lines), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</textarea>'
+        .'<p role="status"></p></div>';
 }
