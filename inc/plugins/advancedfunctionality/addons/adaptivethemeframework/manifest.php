@@ -6,7 +6,7 @@ return [
     'id' => 'adaptivethemeframework',
     'name' => 'Adaptive Theme Framework',
     'description' => 'Presentation framework for adaptive AF component-slot layouts.',
-    'version' => '0.48.30',
+    'version' => '0.48.31',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'adaptivethemeframework.php',
     'admin' => [
@@ -205,6 +205,8 @@ return [
     'lang' => [
         'russian' => [
             'front' => [
+                'atf_header_visual_family_unavailable' => 'Это визуальное семейство недоступно.',
+                'atf_header_visual_family_save_failed' => 'Не удалось сохранить визуальное семейство.',
                 'atf_header_family_astral' => 'Космос',
                 'atf_header_family_cyberpunk' => 'Киберпанк',
                 'atf_header_family_fantasy' => 'Тёмное фэнтези',
@@ -290,6 +292,11 @@ return [
                 'atf_header_effect_group_image' => 'Изображение',
                 'atf_header_effect_group_shade' => 'Затемнение и фильтры',
                 'atf_header_effect_group_texture' => 'Текстурные эффекты',
+                'atf_header_visual_family_default' => 'Визуальное семейство по умолчанию',
+                'atf_header_visual_family_default_hint' => 'Применяется, когда личное семейство не выбрано или недоступно. Акцент и фон сохраняются отдельно.',
+                'atf_header_visual_family_save' => 'Сохранить семейство по умолчанию',
+                'atf_header_visual_family_unavailable' => 'Это визуальное семейство недоступно.',
+                'atf_header_visual_family_save_failed' => 'Не удалось сохранить визуальное семейство.',
                 'atf_header_family_astral' => 'Космос',
                 'atf_header_family_cyberpunk' => 'Киберпанк',
                 'atf_header_family_fantasy' => 'Тёмное фэнтези',
@@ -366,6 +373,8 @@ return [
         ],
         'english' => [
             'front' => [
+                'atf_header_visual_family_unavailable' => 'This visual family is unavailable.',
+                'atf_header_visual_family_save_failed' => 'Could not save the visual family.',
                 'atf_header_family_astral' => 'Astral',
                 'atf_header_family_cyberpunk' => 'Cyberpunk',
                 'atf_header_family_fantasy' => 'Dark Fantasy',
@@ -451,6 +460,11 @@ return [
                 'atf_header_effect_group_image' => 'Image',
                 'atf_header_effect_group_shade' => 'Shading and filters',
                 'atf_header_effect_group_texture' => 'Texture effects',
+                'atf_header_visual_family_default' => 'Default visual family',
+                'atf_header_visual_family_default_hint' => 'Used when the personal family is unset or unavailable. Accent and background are stored separately.',
+                'atf_header_visual_family_save' => 'Save default family',
+                'atf_header_visual_family_unavailable' => 'This visual family is unavailable.',
+                'atf_header_visual_family_save_failed' => 'Could not save the visual family.',
                 'atf_header_family_astral' => 'Astral',
                 'atf_header_family_cyberpunk' => 'Cyberpunk',
                 'atf_header_family_fantasy' => 'Dark Fantasy',

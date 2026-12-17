@@ -39,6 +39,63 @@
     applyStyle(initialStyle);
   }
 
+  const familyConfig = seed.dataset.atfFamilyConfig ? JSON.parse(seed.dataset.atfFamilyConfig) : null;
+  if (familyConfig) {
+    storage.visual_family = 'af-presentation-preferences:v1:visual_family';
+    const available = value => typeof value === 'string'
+      && (value === '' || Object.prototype.hasOwnProperty.call(familyConfig.choices, value));
+
+    function writeFamilyCookie(value) {
+      // The server must see the choice before rendering SVG and component markup.
+      const {name, path, domain, secure} = familyConfig.cookie;
+      const pair = name + '=' + encodeURIComponent(value);
+      document.cookie = pair + '; Max-Age=31536000; Path=' + (path || '/') + '; SameSite=Lax'
+        + (domain ? '; Domain=' + domain : '') + (secure ? '; Secure' : '');
+      return document.cookie.split(/;\s*/).includes(pair);
+    }
+
+    if (guest && familyConfig.cookie) {
+      try {
+        const saved = localStorage.getItem(storage.visual_family);
+        // Mirror a prior browser preference for the next navigation. Do not
+        // switch only the attribute when this document was rendered differently.
+        if (available(saved) && saved !== familyConfig.selected) writeFamilyCookie(saved);
+      } catch (_) { /* The server-selected family remains usable. */ }
+    }
+
+    let saving = false;
+    window.ATFVisualFamily = {
+      get: () => ({
+        active: familyConfig.active,
+        selected: familyConfig.selected,
+        default: familyConfig.default,
+        choices: {...familyConfig.choices}
+      }),
+      async save(value, postKey) {
+        if (!available(value)) throw new Error(familyConfig.unavailable);
+        if (saving) return;
+        saving = true;
+        try {
+          if (guest) {
+            if (!familyConfig.cookie || !writeFamilyCookie(value)) throw new Error(familyConfig.failure);
+            try { localStorage.setItem(storage.visual_family, value); } catch (_) { /* Cookie still works. */ }
+          } else {
+            const body = new URLSearchParams({preference_key:'visual_family', visual_family:value, my_post_key:postKey ?? ''});
+            const response = await fetch(familyConfig.endpoint, {
+              method:'POST', credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}, body
+            });
+            const result = await response.json();
+            if (!response.ok || result.visual_family !== value) throw new Error(familyConfig.failure);
+          }
+          window.location.reload();
+        } catch (_) {
+          saving = false;
+          throw new Error(familyConfig.failure);
+        }
+      }
+    };
+  }
+
   function initializeStyleEditor() {
     const editors = Array.from(document.querySelectorAll('[data-atf-style-editor]'));
     if (!styleConfig || !editors.length) return;

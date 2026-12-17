@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.48.30');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.48.31');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -331,16 +331,22 @@ function af_adaptivethemeframework_presentation_preferences(): array
 {
     global $db, $mybb;
     $isIndex = defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php';
-    $defaults = ['forum_layout'=>$isIndex ? 'grid' : 'full', 'postbit_sidebar_hidden'=>false, 'forum_style'=>['accent'=>'', 'background'=>'']];
+    $defaults = ['forum_layout'=>$isIndex ? 'grid' : 'full', 'postbit_sidebar_hidden'=>false, 'forum_style'=>['accent'=>'', 'background'=>''], 'visual_family'=>''];
     $uid = (int)($mybb->user['uid'] ?? 0);
-    if ($uid <= 0 || !af_adaptivethemeframework_preferences_available()) return $defaults;
+    if ($uid <= 0) {
+        $raw = $mybb->cookies['atf_visual_family'] ?? '';
+        if (is_string($raw) && preg_match('/^[a-z][a-z0-9_-]{0,47}$/D', $raw)) $defaults['visual_family'] = $raw;
+        return $defaults;
+    }
+    if (!af_adaptivethemeframework_preferences_available()) return $defaults;
     if (isset($GLOBALS['atf_presentation_preferences'][$uid])) return $GLOBALS['atf_presentation_preferences'][$uid];
     $query = $db->simple_select(AF_PRESENTATION_PREFERENCES_TABLE_NAME, 'preference_key, preference_value',
-        "uid='{$uid}' AND preference_key IN ('forum_layout','postbit_sidebar_hidden','forum_style')");
+        "uid='{$uid}' AND preference_key IN ('forum_layout','postbit_sidebar_hidden','forum_style','visual_family')");
     while ($row = $db->fetch_array($query)) {
         if ($row['preference_key'] === 'forum_layout' && in_array($row['preference_value'], ['full','grid'], true)) $defaults['forum_layout'] = $row['preference_value'];
         if ($row['preference_key'] === 'postbit_sidebar_hidden') $defaults['postbit_sidebar_hidden'] = $row['preference_value'] === '1';
         if ($row['preference_key'] === 'forum_style') $defaults['forum_style'] = af_atf_style_decode($row['preference_value']);
+        if ($row['preference_key'] === 'visual_family') $defaults['visual_family'] = (string)$row['preference_value'];
     }
     return $GLOBALS['atf_presentation_preferences'][$uid] = $defaults;
 }
@@ -358,7 +364,8 @@ function af_adaptivethemeframework_resolve_index_preferences(): void
 /** Owner-delivered client preferences: guests never call the account endpoint. */
 function af_adaptivethemeframework_preferences_asset(bool $early = false): string
 {
-    $base = rtrim((string)($GLOBALS['mybb']->settings['bburl'] ?? ''), '/');
+    global $mybb;
+    $base = rtrim((string)($mybb->settings['bburl'] ?? ''), '/');
     $src = $base.'/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/presentation-preferences.js?v='.(string)filemtime(__DIR__.'/assets/presentation-preferences.js');
     $style = '';
     if ($early) {
@@ -370,7 +377,24 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
             'backgrounds' => array_keys($policy['backgrounds']),
             'english' => $policy['english'],
         ];
-        $style = ' data-atf-forum-style-config="'.htmlspecialchars_uni(json_encode($config)).'"';
+        $family = [
+            'selected'=>af_adaptivethemeframework_presentation_preferences()['visual_family'],
+            'active'=>af_atf_active_visual_family(), 'default'=>af_atf_default_visual_family(),
+            'choices'=>array_map(static fn(array $profile): string => $profile['label'], af_atf_ready_visual_families()),
+            'endpoint'=>$base.'/misc.php?action=atf_presentation_preference',
+            'unavailable'=>af_atf_header_lang('visual_family_unavailable'),
+            'failure'=>af_atf_header_lang('visual_family_save_failed'),
+        ];
+        if (empty($mybb->user['uid'])) {
+            $family['cookie'] = [
+                'name'=>(string)($mybb->settings['cookieprefix'] ?? '').'atf_visual_family',
+                'path'=>(string)($mybb->settings['cookiepath'] ?? '/'),
+                'domain'=>(string)($mybb->settings['cookiedomain'] ?? ''),
+                'secure'=>!empty($mybb->settings['cookiesecureflag']),
+            ];
+        }
+        $style = ' data-atf-forum-style-config="'.htmlspecialchars_uni(json_encode($config)).'"'
+            .' data-atf-family-config="'.htmlspecialchars_uni(json_encode($family)).'"';
     }
     return '<script src="'.htmlspecialchars($src, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'" data-atf-preferences-uid="'.(int)($GLOBALS['mybb']->user['uid'] ?? 0).'" data-atf-preferences-layout="'.af_adaptivethemeframework_forum_layout().'" data-atf-preferences-sidebar="'.(af_adaptivethemeframework_presentation_preferences()['postbit_sidebar_hidden'] ? 'hidden' : 'visible').'"'.($early ? ' data-atf-preferences-bootstrap'.$style : ' defer').'></script>';
 }
@@ -401,9 +425,15 @@ function af_adaptivethemeframework_presentation_save_request(string $key): array
     $uid = (int)($mybb->user['uid'] ?? 0);
     if ($uid <= 0) return [403, ['error'=>'Войдите в аккаунт.']];
     if (!verify_post_check($mybb->get_input('my_post_key'), true)) return [403, ['error'=>'Сессия устарела. Обновите страницу.']];
-    if (!in_array($key, ['postbit_sidebar_hidden','forum_layout','forum_style'], true)) return [422, ['error'=>'Недопустимая настройка.']];
+    if (!in_array($key, ['postbit_sidebar_hidden','forum_layout','forum_style','visual_family'], true)) return [422, ['error'=>'Недопустимая настройка.']];
     $value = $mybb->get_input($key);
-    if ($key === 'forum_style') {
+    if ($key === 'visual_family') {
+        af_load_addon_lang('adaptivethemeframework', false);
+        if (!is_string($mybb->input[$key] ?? null) || ($value !== '' && !isset(af_atf_ready_visual_families()[$value]))) {
+            return [422, ['error'=>af_atf_header_lang('visual_family_unavailable')]];
+        }
+        $state = $value;
+    } elseif ($key === 'forum_style') {
         $policy = af_atf_style_policy();
         if (!$policy['accents'] && count($policy['backgrounds']) <= 1) return [403, ['error'=>'Редактор стиля недоступен.']];
         $state = strlen($value) <= 255 ? af_atf_style_decode($value, true) : null;
@@ -422,6 +452,7 @@ function af_adaptivethemeframework_presentation_save_request(string $key): array
         return [500, ['error'=>'Не удалось сохранить настройку. Повторите попытку.']];
     }
     unset($GLOBALS['atf_presentation_preferences'][$uid]);
+    if ($key === 'visual_family') unset($GLOBALS['af_atf_active_family']);
     return [200, [$key=>$state]];
 }
 
