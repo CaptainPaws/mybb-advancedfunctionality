@@ -7,8 +7,9 @@ function af_fastnews_banner_source(array $header): string
 }
 
 /** Shared content fields live alongside their corresponding composition block. */
-function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasEffects): void
+function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasEffects, array $retry = []): void
 {
+    $bannerSource = $hasEffects && $type === 'banner' ? af_fastnews_banner_source($draft) : '';
     $e = static fn(string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $value = static fn(array $values, string $key): string => is_scalar($values[$key] ?? null) ? (string)$values[$key] : '';
     $select = static function (string $name, array $options, string $selected) use ($e): string {
@@ -23,6 +24,14 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             .$e($name).'" value="1"'.(in_array($value, [true, '1', 1], true) ? ' checked' : '').'> '.$e($label).'</label>';
     };
 
+    $links = $retry['links'] ?? null;
+    $draft = array_replace($draft, array_filter($retry, 'is_string'));
+    if (is_array($links)) {
+        $draft['links'] = [];
+        foreach (array_slice($links, 0, 24) as $row) {
+            if (is_array($row)) $draft['links'][] = array_filter($row, 'is_string');
+        }
+    }
     if ($type === 'banner') {
         echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Основная информация</legend>';
         foreach (['title' => 'Название', 'subtitle' => 'Подзаголовок', 'description' => 'Описание'] as $key => $label) {
@@ -40,7 +49,6 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             .'<label>Затемнение, % <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label></div>'
             .'</fieldset>';
         if ($hasEffects) {
-            $source = af_fastnews_banner_source($draft);
             $effects = $draft['effect_controls'] ?? af_atf_background_effects($draft['banner_effects']);
             echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Загрузка и эффекты ATF</legend>'
                 .af_atf_background_upload_control('Выберите файл или перетащите его сюда')
@@ -51,7 +59,7 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             echo '<button type="button" data-atf-reset-all>Сбросить все эффекты</button></div>'
                 .'<section class="af-acp-panel atf-acp-preview"><h3>Предпросмотр изображения</h3>'
                 .'<div class="af-acp-preview-surface atf-index atf-acp-bg-demo" data-atf-bg-preview style="'
-                .$e(af_atf_background_tokens($effects, $source)).'">'.af_atf_background_layer()
+                .$e(af_atf_background_tokens($effects, $bannerSource)).'">'.af_atf_background_layer()
                 .'<p data-atf-preview-placeholder hidden>Выберите изображение.</p>'
                 .'<div class="atf-index__hero">'.af_adaptivethemeframework_frame('ornate')
                 .'<div class="atf-index__branding"><h2>'.$e($draft['title']).'</h2></div></div></div></section></div></fieldset>';
@@ -105,15 +113,7 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
 function af_fastnews_header_editor_input(string $type, array $header, bool $visual): array
 {
     global $mybb;
-    $fields = match ($type) {
-        'banner'=>['title','subtitle','description','show_title','show_subtitle','show_description',
-            'show_logo','show_banner','banner_url','banner_position','banner_fit','banner_shade'],
-        'text'=>['show_welcome','show_welcome_title','welcome_title','welcome_text'],
-        'links'=>['show_links','links'],
-        default=>[],
-    };
-    $posted = $mybb->get_input('atf_header', MyBB::INPUT_ARRAY);
-    [$content, $errors] = af_forum_header_validate(array_replace($header, array_intersect_key($posted, array_flip($fields))));
+    [$content, $errors] = af_forum_header_validate(array_replace($header, af_fastnews_header_editor_values($type)));
     if ($errors) throw new InvalidArgumentException(implode(' ', $errors));
     if ($type === 'banner' && $visual && isset($mybb->input['atf_header_enable_effects'])) {
         $enabled = $mybb->get_input('atf_header_enable_effects') === '1';
@@ -123,4 +123,18 @@ function af_fastnews_header_editor_input(string $type, array $header, bool $visu
         $content['banner_effects'] = $effects;
     }
     return array_replace($header, $content);
+}
+
+function af_fastnews_header_editor_values(string $type): array
+{
+    global $mybb;
+    $fields = match ($type) {
+        'banner'=>['title','subtitle','description','show_title','show_subtitle','show_description',
+            'show_logo','show_banner','banner_url','banner_position','banner_fit','banner_shade'],
+        'text'=>['show_welcome','show_welcome_title','welcome_title','welcome_text'],
+        'links'=>['show_links','links'],
+        default=>[],
+    };
+    $posted = $mybb->get_input('atf_header', MyBB::INPUT_ARRAY);
+    return array_intersect_key($posted, array_flip($fields));
 }

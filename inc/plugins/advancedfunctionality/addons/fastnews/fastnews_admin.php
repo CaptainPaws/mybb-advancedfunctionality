@@ -14,15 +14,29 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 class AF_Admin_Fastnews
 {
-    public static function dispatch(): void
+    public static function prepareLayout(): ?array
     {
-        global $mybb, $db, $lang, $page;
+        global $mybb;
+
+        $action = $mybb->get_input('action');
+        if ($action === 'header') {
+            admin_redirect('index.php?module='.AF_PLUGIN_ID.'&af_view=fastnews&action=layout&section=banner');
+        }
+        if ($action !== 'layout') return null;
+
+        require_once __DIR__.'/header-panel-render.php';
+        require_once __DIR__.'/header-panel-admin.php';
+        return AF_Fastnews_Panel_Admin::prepare();
+    }
+
+    public static function dispatch(?array $layout = null): void
+    {
+        global $mybb, $lang;
 
         if (function_exists('af_load_addon_lang')) {
             af_load_addon_lang('fastnews');
         }
 
-        // Подключаем bootstrap для функций cache/parse/build
         if (!function_exists('af_fastnews_get_raw')) {
             require_once MYBB_ROOT.'inc/plugins/advancedfunctionality/addons/fastnews/fastnews.php';
         }
@@ -36,10 +50,6 @@ class AF_Admin_Fastnews
             'settings'=>[$lang->af_fastnews_admin_settings_tab ?? 'Настройки', 'process'],
             'layout'=>['Конструктор шапки', 'platform'],
         ];
-        if ($action === 'header') {
-            admin_redirect($base_url.'&action=layout&section=banner');
-            return;
-        }
         if (!isset($tabs[$action])) $action = '';
         AF_Admin_UI::stylesheet();
         echo '<div class="af-acp-root"><nav class="af-acp-tabs" aria-label="'.htmlspecialchars_uni($title).'">';
@@ -47,12 +57,10 @@ class AF_Admin_Fastnews
             echo AF_Admin_UI::tab($base_url.($id === '' ? '' : '&action='.$id), $label, $icon, $action === $id);
         }
         echo '</nav>';
-        if ($action === 'layout') {
-            require_once __DIR__.'/header-panel-render.php';
-            require_once __DIR__.'/header-panel-admin.php';
+        if ($action === 'layout' && $layout !== null) {
             AF_Admin_UI::heading('platform', 'Конструктор шапки', 'Состав и взаимное расположение информационных блоков.');
             echo '<div class="atf-acp">';
-            AF_Fastnews_Panel_Admin::dispatch();
+            AF_Fastnews_Panel_Admin::render($layout);
             echo '</div>';
         } elseif ($action === 'settings') {
             self::render_settings($base_url);
