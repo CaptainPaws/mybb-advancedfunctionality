@@ -1,0 +1,239 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="atf-frame-library" width="0" height="0" aria-hidden="true" focusable="false">
+  <!-- ATF-VF-01.1 Gothic (Dark Fantasy) modular sprite. Prefix atf-gothic-.
+       Rail cross-sections, viewBoxes and joint tangents match the shared frame
+       geometry in ornaments.css (14/64 deep rails, 2/14 card rails). Corners are
+       never stretched; only edges and verticals use preserveAspectRatio="none".
+       Material follows the atf-profile / atf-frame-metal token chain; stones and
+       sparks inherit the user accent through currentColor. No external resources,
+       scripts or heavy filters. -->
+  <defs>
+    <linearGradient id="atf-gothic-bevel" x2="100%" y2="100%">
+      <stop style="stop-color:var(--atf-profile-shadow,#121922)"/><stop offset=".16" style="stop-color:var(--atf-profile-lip,#c2c8ce)"/>
+      <stop offset=".34" style="stop-color:var(--atf-profile-face,#6b747f)"/><stop offset=".5" style="stop-color:var(--atf-profile-dark,#303841)"/>
+      <stop offset=".64" style="stop-color:var(--atf-profile-return,#4a545f)"/><stop offset=".8" style="stop-color:var(--atf-profile-dark,#303841)"/>
+      <stop offset=".92" style="stop-color:var(--atf-profile-rim,#9aa4ad)"/><stop offset="1" style="stop-color:var(--atf-profile-shadow,#121922)"/>
+    </linearGradient>
+    <linearGradient id="atf-gothic-spine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop style="stop-color:var(--atf-profile-shadow,#121922)"/><stop offset=".29" style="stop-color:var(--atf-profile-face,#6b747f)"/>
+      <stop offset=".43" style="stop-color:var(--atf-profile-lip,#c2c8ce)"/><stop offset=".54" style="stop-color:var(--atf-profile-return,#4a545f)"/>
+      <stop offset=".65" style="stop-color:var(--atf-profile-dark,#303841)"/><stop offset="1" style="stop-color:var(--atf-profile-shadow,#121922)"/>
+    </linearGradient>
+    <linearGradient id="atf-gothic-recess" x2="0%" y2="100%">
+      <stop stop-color="#536172"/><stop offset=".4" stop-color="#182232"/>
+      <stop offset=".78" stop-color="#0e151e"/><stop offset="1" stop-color="#3c4858"/>
+    </linearGradient>
+    <linearGradient id="atf-gothic-arch" x2="0%" y2="100%">
+      <stop style="stop-color:var(--atf-profile-lip,#c2c8ce)"/><stop offset=".35" style="stop-color:var(--atf-profile-face,#6b747f)"/>
+      <stop offset=".72" style="stop-color:var(--atf-profile-dark,#303841)"/><stop offset="1" style="stop-color:var(--atf-profile-shadow,#121922)"/>
+    </linearGradient>
+    <linearGradient id="atf-gothic-rail-sheen" x2="0%" y2="100%">
+      <stop stop-color="#ffffff" stop-opacity=".16"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".28"/>
+    </linearGradient>
+    <linearGradient id="atf-gothic-stone" x2="35%" y2="100%">
+      <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
+      <stop offset=".45" style="stop-color:var(--atf-theme-accent,#a76af2)"/>
+      <stop offset="1" style="stop-color:var(--atf-theme-accent-dark,#463076)"/>
+    </linearGradient>
+    <radialGradient id="atf-gothic-well" cx="48%" cy="36%" r="64%">
+      <stop stop-color="#313e54"/><stop offset=".56" stop-color="#182538"/>
+      <stop offset="1" stop-color="#0a121f"/>
+    </radialGradient>
+
+    <g id="atf-gothic-thorn">
+      <path fill="var(--atf-profile-shadow,#121922)" d="M4 27C5 19 9 12 15 7C12 13 11 19 11 24C9 28 6 29 4 27Z"/>
+      <path fill="url(#atf-gothic-arch)" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".45" d="M5 26C6 19 9 13 14 8C12 14 11 19 11 23C9 27 7 28 5 26Z"/>
+      <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".7" d="M8 24C9 18 11 13 13 10"/>
+    </g>
+    <g id="atf-gothic-curl">
+      <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".6" stroke-linecap="round" d="M3 21C6 17 10 16 13 18C15 19 15 22 13 23C11 24 9 22 10 20"/>
+      <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".5" stroke-linecap="round" d="M4 23C7 20 10 19 12 20"/>
+    </g>
+  </defs>
+
+  <!-- Corner: nested band keeps the shared 14/64 cross-section; the outer
+       spandrel carries a layered finial, thorns, filigree and one accent stone. -->
+  <symbol id="atf-gothic-corner" viewBox="0 0 64 64">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-face,#6b747f)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-groove,#232b34)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-return,#4a545f)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-gothic-rail-sheen)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M0 39A39 39 0 0 1 39 0L39 4.8A34.2 34.2 0 0 0 4.8 39Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".7" d="M1.2 39A37.8 37.8 0 0 1 39 1.2"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".8" d="M4.8 39A34.2 34.2 0 0 1 39 4.8"/>
+    <use href="#atf-gothic-thorn"/>
+    <use href="#atf-gothic-thorn" transform="matrix(0 1 1 0 0 0)"/>
+    <use href="#atf-gothic-curl"/>
+    <use href="#atf-gothic-curl" transform="matrix(0 1 1 0 0 0)"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M3.2 3.2L12.4 15.2L17.8 17.8L15.2 12.4Z"/>
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".4" d="M4 4L12.6 15L17 17L15 12.6Z"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".7" d="M5.5 5.5L15.5 15.5"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".5" d="M4.8 4.8L11 12.6"/>
+    <use href="#atf-gothic-gem" class="atf-spark" x="5" y="3.4" width="11" height="14.7" transform="rotate(45 10.5 10.75)"/>
+  </symbol>
+
+  <!-- Straight rail: material only, engraved groove and edge glints. -->
+  <symbol id="atf-gothic-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
+    <path fill="var(--atf-profile-face,#6b747f)" d="M0 1.65h200V14H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
+    <path fill="var(--atf-profile-groove,#232b34)" d="M0 4.8h200V14H0Z"/>
+    <path fill="var(--atf-profile-return,#4a545f)" d="M0 8.55h200V14H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
+    <path fill="url(#atf-gothic-rail-sheen)" d="M0 0h200V14H0Z"/>
+    <path fill="var(--atf-profile-shadow,#121922)" opacity=".8" d="M0 6.1h200v1H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" opacity=".45" d="M0 7.3h200v.5H0Z"/>
+  </symbol>
+  <symbol id="atf-gothic-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
+    <use href="#atf-gothic-edge" width="200" height="14" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <!-- Tracery insert: engraved pointed arcade with a central stone, no light segments. -->
+  <symbol id="atf-gothic-insert" viewBox="0 0 64 12">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 6L8 1H56L64 6L56 11H8Z"/>
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".4" d="M2 6L9 2H55L62 6L55 10H9Z"/>
+    <path fill="url(#atf-gothic-recess)" d="M12 6L16 3.5H48L52 6L48 8.5H16Z"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".8" d="M17 8.5V6.5Q17 4 21 4Q25 4 25 6.5V8.5M39 8.5V6.5Q39 4 43 4Q47 4 47 6.5V8.5"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".35" opacity=".8" d="M17.5 8V6.5Q17.5 4.5 21 4.5Q24.5 4.5 24.5 6.5V8M39.5 8V6.5Q39.5 4.5 43 4.5Q46.5 4.5 46.5 6.5V8"/>
+    <use href="#atf-gothic-gem" class="atf-spark" x="28.6" y="1.4" width="6.8" height="9.1"/>
+    <circle cx="6.5" cy="6" r=".9" fill="var(--atf-profile-lip,#c2c8ce)"/>
+    <circle cx="57.5" cy="6" r=".9" fill="var(--atf-profile-lip,#c2c8ce)"/>
+  </symbol>
+  <symbol id="atf-gothic-side-insert" viewBox="0 0 12 64">
+    <use href="#atf-gothic-insert" width="64" height="12" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <!-- Faceted marquise stone: metal rim, recessed setting, accent core. -->
+  <symbol id="atf-gothic-gem" viewBox="0 0 24 32">
+    <path d="M12 0L23 16L12 32L1 16ZM12 3L20.4 16L12 29L3.6 16Z" fill="url(#atf-gothic-bevel)" fill-rule="evenodd" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".55"/>
+    <path d="M12 3L20.4 16L12 29L3.6 16Z" fill="url(#atf-gothic-recess)"/>
+    <g class="atf-spark">
+      <path d="M12 4.6L18.8 16L12 27.4L5.2 16Z" fill="currentColor"/>
+      <path class="atf-facet-light" d="M12 4.6L15.4 12.4L12 16L5.2 16ZM12 16L15.4 19.6L12 27.4L8.6 19.6Z" opacity=".8"/>
+      <path class="atf-facet-dark" d="M12 4.6L18.8 16L15.4 12.4ZM15.4 19.6L18.8 16L12 27.4Z"/>
+      <path d="M12 4.6L18.8 16L15.4 12.4L12 16L8.6 12.4Z" fill="url(#atf-gothic-stone)" opacity=".55"/>
+      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".85" d="M12 6.4L13.2 11L7.6 13.4Z"/>
+      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".35" d="M14.6 19.4L18 16.6L12.6 25.4Z"/>
+      <path fill="none" stroke="var(--atf-frame-crystal-glint,#f8f7ff)" stroke-width=".55" stroke-linecap="round" d="M7.4 13.8L10.6 8.4"/>
+    </g>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".5" d="M3.6 16L12 3L16.6 9.8"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M20.4 16L12 29L8 23"/>
+  </symbol>
+
+  <!-- Crest: pointed arch crown with filigree wings and a crowned stone.
+       Shoulders meet the rail at y=25 on both ends, as the renderer expects. -->
+  <symbol id="atf-gothic-crest" viewBox="0 0 104 66">
+    <g id="atf-gothic-crest-half">
+      <path fill="var(--atf-profile-shadow,#121922)" d="M0 25H12L20 20H28C34 20 39 16 42 9L48 16L46 30L40 41C36 32 31 29 24 29H12L6 27Z"/>
+      <path fill="url(#atf-gothic-arch)" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".5" d="M0 25H12L20 21H27C34 21 39 17 42 10L47 16L44 29L40 36C36 30 31 28 24 28H12L6 26Z"/>
+      <path fill="var(--atf-profile-dark,#303841)" d="M12 25L20 22H27C33 22 38 19 41 14L43 17C39 23 34 25 27 25H14Z"/>
+      <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".6" d="M3 25H12L20 22H27C34 22 38 18 42 11M14 27H24C30 27 35 30 38 34"/>
+      <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M8 26H16L22 24"/>
+      <path fill="var(--atf-profile-shadow,#121922)" d="M24 30C30 27 34 21 36 13L38 2C40 16 43 21 47 27L43 35C41 40 41 45 41 50C37 44 35 37 35 31C31 32 27 32 24 30Z"/>
+      <path fill="url(#atf-gothic-spine)" d="M25 29C31 26 34 20 36 12L38 3C40 15 43 20 46 26L42 34C40 39 40 44 40 48C37 43 35 36 35 30C32 31 28 31 25 29Z"/>
+      <path fill="url(#atf-gothic-bevel)" d="M28 28C33 25 35 19 37 11C38 17 40 21 43 25L40 30L38 27C35 29 31 29 28 28Z"/>
+      <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".6" d="M26 29C32 26 35 19 37 4M39 45C39 39 40 34 42 30"/>
+      <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M30 27C34 24 36 19 37 13"/>
+      <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".55" stroke-linecap="round" d="M14 24C17 20 21 19 24 21C26 22 26 25 24 26C22 27 20 25 21 23"/>
+      <path fill="none" stroke="var(--atf-profile-return,#4a545f)" stroke-width=".5" stroke-linecap="round" d="M28 26C30 23 33 22 35 23"/>
+      <path fill="var(--atf-profile-shadow,#121922)" d="M10 21L13 15L15 21ZM22 19L25 12L27 19Z"/>
+      <path fill="url(#atf-gothic-bevel)" d="M11 21L13 16L14.5 21ZM23 19L25 13.5L26.5 19Z"/>
+    </g>
+    <use href="#atf-gothic-crest-half" transform="translate(104 0) scale(-1 1)"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M52 0C54 7 58 11 64 14L67 23C66 30 61 36 59 43L52 66L45 43C43 36 38 30 37 23L40 14C46 11 50 7 52 0Z"/>
+    <path fill="url(#atf-gothic-spine)" d="M52 1C54 8 58 11 63 14L66 22C65 29 60 35 58 42L52 64L46 42C44 35 39 29 38 22L41 14C46 11 50 8 52 1Z"/>
+    <path fill="url(#atf-gothic-bevel)" d="M52 6C54 11 57 14 61 16L63 22C62 28 58 33 56 39L52 56L48 39C46 33 42 28 41 22L43 16C47 14 50 11 52 6Z"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M52 9L60 17L62 22L57 32L54 40L52 51L50 40L47 32L42 22L44 17Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".7" d="M41 22L43 15C47 12 50 8 52 2M45 33C48 38 50 44 51 50L52 58"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M61 22L59 16M57 33C55 38 53 44 52 50"/>
+    <path fill="none" stroke="var(--atf-frame-accent-light,#e2b7ff)" stroke-width=".6" opacity=".5" d="M45 24L48 31L50 36L51 44M59 24L56 31"/>
+    <g class="atf-spark">
+      <path fill="url(#atf-gothic-stone)" d="M52 11L59 17L61 22L58 28L52 36L46 28L43 22L45 17Z"/>
+      <path class="atf-facet-light" opacity=".78" d="M52 11L51 18L46 22L43 22L45 17ZM51 18L56 21L52 29L46 22Z"/>
+      <path fill="currentColor" d="M52 11L59 17L56 21L51 18ZM56 21L61 22L58 28L52 36L55 28Z"/>
+      <path class="atf-facet-dark" d="M59 17L61 22L56 21ZM43 22L46 22L52 29V36L46 28ZM52 29L56 21V28L52 36Z"/>
+      <path fill="none" stroke="var(--atf-frame-crystal-glint,#f8f7ff)" stroke-width=".6" stroke-linecap="round" d="M45.5 20L47 17.5L51 15M47 24L50 21.5L53 23"/>
+      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".85" d="M50 16.5L52 15.8L53.2 17.4L50.8 18.4Z"/>
+    </g>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M52 38L55 44L52 52L49 44Z"/>
+    <path fill="url(#atf-gothic-bevel)" d="M52 39.5L54 44L52 49.5L50 44Z"/>
+  </symbol>
+
+  <!-- Clasp: bottom node meeting the rail at y=20; opaque center covers the
+       rail opening (12/64 of the clasp width on each side). -->
+  <symbol id="atf-gothic-clasp" viewBox="0 0 64 34">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 20C12 18 19 16 24 10C28 7 30 4 32 0C34 4 36 7 40 10C45 16 52 18 64 20C52 22 45 24 40 27L32 34L24 27C19 24 12 22 0 20Z"/>
+    <path fill="url(#atf-gothic-bevel)" d="M1 20C12 18 19 15 24 10C28 7 30 5 32 1C34 5 36 7 40 10C45 15 52 18 63 20C52 21 45 23 40 26L32 32L24 26C19 23 12 21 1 20Z"/>
+    <path fill="url(#atf-gothic-spine)" d="M12 20Q20 18 25 13L32 5L39 13Q44 18 52 20Q44 22 39 25L32 31L25 25Q20 22 12 20Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".6" d="M4 20C14 18 20 15 25 10L32 3M32 31L26 26"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M60 20C50 22 44 24 39 27L32 32"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M6 18L9 14L11 18ZM53 18L55 14L58 18Z"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M32 8L41 19L32 30L23 19Z"/>
+    <use href="#atf-gothic-gem" class="atf-spark" x="23.5" y="7.5" width="17" height="22.7"/>
+  </symbol>
+
+  <!-- Category end: thorn bracket for the bottom decorative separator. -->
+  <symbol id="atf-gothic-category-end" viewBox="0 0 12 30" preserveAspectRatio="none">
+    <path fill="url(#atf-gothic-bevel)" d="M7 0H12V1.4H8.2L2 15L8.2 28.6H12V30H7L0 15Z"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M8.2 1.4H12L5.2 15L12 28.6H8.2L2 15Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".6" d="M8 3L3 15L8 27"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 15L4 12.6L2.6 15L4 17.4Z"/>
+  </symbol>
+
+  <!-- Card rail: shared 2/14 cross-section, chamfered corner with a pointed notch. -->
+  <symbol id="atf-gothic-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V2H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
+    <path fill="var(--atf-profile-face,#6b747f)" d="M0 0.23h200V2H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 0.48h200V2H0Z"/>
+    <path fill="var(--atf-profile-groove,#232b34)" d="M0 0.73h200V2H0Z"/>
+    <path fill="var(--atf-profile-return,#4a545f)" d="M0 1.21h200V2H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
+  </symbol>
+  <symbol id="atf-gothic-card-vertical" viewBox="0 0 2 200" preserveAspectRatio="none">
+    <use href="#atf-gothic-card-edge" width="200" height="2" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+  <symbol id="atf-gothic-card-corner" viewBox="0 0 14 14">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-face,#6b747f)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-groove,#232b34)" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-return,#4a545f)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".3" d="M0.4 6.6L6.6 0.4L8.4 2.2L2.2 8.4Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".35" d="M1.2 6.2L6.2 1.2"/>
+    <path class="atf-spark" fill="currentColor" d="M3.1 4.5L4.5 3.1L5.2 3.8L3.8 5.2Z"/>
+  </symbol>
+
+  <!-- Forum icon medallion: thorned ring around a recessed well. -->
+  <symbol id="atf-gothic-medallion" viewBox="0 0 48 48">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M24 0L27 4L38 8L42 9L43 13L47 21L48 24L47 27L43 35L42 39L38 40L27 44L24 48L21 44L10 40L6 39L5 35L1 27L0 24L1 21L5 13L6 9L10 8L21 4Z"/>
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".5" d="M24 1.5L26.6 4.8L37.4 8.6L41.2 9.6L42.2 13.4L46 21.4L46.8 24L46 26.6L42.2 34.6L41.2 38.4L37.4 39.4L26.6 43.2L24 46.5L21.4 43.2L10.6 39.4L6.8 38.4L5.8 34.6L2 26.6L1.2 24L2 21.4L5.8 13.4L6.8 9.6L10.6 8.6L21.4 4.8Z"/>
+    <path fill="url(#atf-gothic-recess)" d="M24 5L27 8L36 11L39 12L40 15L43 22L44 24L43 26L40 33L39 36L36 37L27 40L24 43L21 40L12 37L9 36L8 33L5 26L4 24L5 22L8 15L9 12L12 11L21 8Z"/>
+    <circle cx="24" cy="24" r="19.4" fill="#0d141f" stroke="var(--atf-profile-shadow,#121922)" stroke-width="1.4"/>
+    <circle cx="24" cy="24" r="18.8" fill="url(#atf-gothic-well)" stroke="url(#atf-gothic-bevel)" stroke-width="1.3"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-opacity=".75" stroke-width=".8" d="M8 18A17.5 17.5 0 0 1 38 12.6"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".7" d="M15.4 39.4A17.5 17.5 0 0 0 34 37.6"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M23 4L24 1L25 4L24 7ZM44 23L47 24L44 25L41 24ZM23 44L24 47L25 44L24 41ZM4 23L1 24L4 25L7 24Z"/>
+    <path class="atf-spark" fill="currentColor" d="M24 5.6L25.4 7.4L24 9.2L22.6 7.4ZM24 38.8L25.4 40.6L24 42.4L22.6 40.6Z"/>
+  </symbol>
+
+  <!-- Interface icons: shared semantic stroke set, unchanged geometry. -->
+  <symbol id="atf-gothic-icon-star" viewBox="0 0 24 24"><path d="m12 2 1.8 7.8L20 5l-4.8 6.2L22 12l-6.8 1.8L20 20l-6.2-4.8L12 22l-1.8-6.8L4 20l4.8-6.2L2 12l6.8-.8L4 5l6.2 4.8Z"/></symbol>
+  <symbol id="atf-gothic-icon-chat" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2v4l5-4h9a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2ZM6 9h12M6 13h8"/></symbol>
+  <symbol id="atf-gothic-icon-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H5V2h1Zm8 0v6h5M8 12h8m-8 4h8"/></symbol>
+  <symbol id="atf-gothic-icon-pen" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16Zm1-5 4 4M14 6l4 4"/></symbol>
+  <symbol id="atf-gothic-icon-user" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2Zm18-12v8m-4-4h8"/></symbol>
+  <symbol id="atf-gothic-icon-cup" viewBox="0 0 24 24"><path d="M6 2h12v7a6 6 0 0 1-12 0V2Zm0 2H2v3a4 4 0 0 0 4 4m12-7h4v3a4 4 0 0 1-4 4m-6 4v5m-5 1h10"/></symbol>
+  <symbol id="atf-gothic-icon-chart" viewBox="0 0 24 24"><path d="M3 21h19M6 17v-5m5 5V5m5 12v-8m5 8V2"/></symbol>
+</svg>
