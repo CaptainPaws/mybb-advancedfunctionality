@@ -3,6 +3,19 @@ if (!defined('IN_MYBB')) die('No direct access');
 
 const AF_FASTNEWS_LOGO_SVG_DIRECTORY = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/branding/';
 
+function af_fastnews_header_logo_ranges(): array
+{
+    return [
+        'size'=>[96, 24, 320], 'tracking'=>[12, 0, 40], 'opacity'=>[100, 10, 100],
+        'overlap'=>[40, 0, 96], 'reveal'=>[24, 0, 64], 'duration'=>[280, 0, 1200],
+    ];
+}
+
+function af_fastnews_header_logo_flags(): array
+{
+    return ['shadow'=>false, 'glow'=>false, 'animate'=>true, 'mobile_overlap'=>false];
+}
+
 /** Optional composition branding. Legacy visibility flags still govern text and captions. */
 function af_fastnews_normalize_header_logo(mixed $input): ?array
 {
@@ -14,11 +27,8 @@ function af_fastnews_normalize_header_logo(mixed $input): ?array
         'subtitle_style'=>['default', 'plain', 'muted'],
         'tagline_style'=>['default', 'plain', 'accent'],
     ];
-    $ranges = [
-        'size'=>[96, 24, 320], 'tracking'=>[12, 0, 40], 'opacity'=>[100, 10, 100],
-        'overlap'=>[40, 0, 96], 'reveal'=>[24, 0, 64], 'duration'=>[280, 0, 1200],
-    ];
-    $flags = ['shadow'=>false, 'glow'=>false, 'animate'=>true, 'mobile_overlap'=>false];
+    $ranges = af_fastnews_header_logo_ranges();
+    $flags = af_fastnews_header_logo_flags();
     if (array_diff_key($input, $options + $ranges + $flags + ['image'=>true, 'alt'=>true])) return null;
 
     $logo = [];
