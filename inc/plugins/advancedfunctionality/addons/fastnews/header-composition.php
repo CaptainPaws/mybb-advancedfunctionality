@@ -1,0 +1,98 @@
+<?php
+if (!defined('IN_MYBB')) die('No direct access');
+
+const AF_FASTNEWS_COMPOSITION_ZONES = ['hero', 'panel', 'below'];
+const AF_FASTNEWS_COMPOSITION_FAMILIES = ['gothic', 'cyberpunk', 'astral', 'fantasy', 'minimal'];
+const AF_FASTNEWS_COMPOSITION_BREAKPOINTS = ['mobile', 'tablet', 'desktop'];
+
+/** Validate a sparse patch so absent fields continue to inherit. */
+function af_fastnews_normalize_display_patch(mixed $input, bool $allowResponsive = true): ?array
+{
+    if (!is_array($input)) return null;
+
+    $patch = [];
+    foreach ($input as $key => $value) {
+        if ($key === 'responsive' && $allowResponsive && is_array($value)) {
+            $responsive = [];
+            foreach ($value as $breakpoint => $override) {
+                if (!in_array($breakpoint, AF_FASTNEWS_COMPOSITION_BREAKPOINTS, true)) return null;
+                $normalized = af_fastnews_normalize_display_patch($override, false);
+                if ($normalized === null) return null;
+                if ($normalized !== []) $responsive[$breakpoint] = $normalized;
+            }
+            if ($responsive !== []) $patch[$key] = $responsive;
+            continue;
+        }
+
+        $valid = match ($key) {
+            'zone' => in_array($value, AF_FASTNEWS_COMPOSITION_ZONES, true),
+            'order' => is_int($value) && $value >= 0 && $value <= 999,
+            'position' => in_array($value, ['flow', 'row'], true),
+            'width' => is_int($value) && $value >= 1 && $value <= 12,
+            'style' => in_array($value, ['default', 'plain', 'surface'], true),
+            'layer' => is_int($value) && $value >= 0 && $value <= 100,
+            'visible' => is_bool($value),
+            default => false,
+        };
+        if (!$valid) return null;
+        $patch[$key] = $value;
+    }
+    return $patch;
+}
+
+function af_fastnews_normalize_composition(mixed $input, array $blocks): ?array
+{
+    if (!is_array($input) || array_diff_key($input, ['base'=>true, 'families'=>true])) return null;
+
+    $input += ['base'=>[], 'families'=>[]];
+    $maps = ['base'=>$input['base']];
+    $families = $input['families'];
+    if (!is_array($families)) return null;
+    foreach ($families as $family => $patches) {
+        if (!in_array($family, AF_FASTNEWS_COMPOSITION_FAMILIES, true)) return null;
+        $maps[$family] = $patches;
+    }
+
+    $composition = [];
+    foreach ($maps as $name => $patches) {
+        if (!is_array($patches)) return null;
+        foreach ($patches as $id => $patch) {
+            // Deleting a block through the existing editor also removes its overrides.
+            if (!isset($blocks[$id])) continue;
+            $normalized = af_fastnews_normalize_display_patch($patch);
+            if ($normalized === null) return null;
+            if ($normalized === []) continue;
+            if ($name === 'base') $composition['base'][$id] = $normalized;
+            else $composition['families'][$name][$id] = $normalized;
+        }
+    }
+    return $composition;
+}
+
+/** Resolve display metadata for a validated panel. Content and access checks stay with the provider. */
+function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?string $breakpoint = null): array
+{
+    $zones = array_fill_keys(AF_FASTNEWS_COMPOSITION_ZONES, []);
+    $base = $panel['composition']['base'] ?? [];
+    $overrides = $family === null ? [] : ($panel['composition']['families'][$family] ?? []);
+    $breakpoint ??= '';
+    $index = 0;
+    foreach ($panel['blocks'] as $id => $block) {
+        $defaults = [
+            'zone'=>'panel', 'order'=>$index++, 'position'=>$block['position'], 'width'=>$block['width'],
+            'style'=>'default', 'layer'=>0, 'visible'=>true,
+        ];
+        $common = $base[$id] ?? [];
+        $preset = $overrides[$id] ?? [];
+        $display = array_replace($defaults, $common, $preset,
+            $common['responsive'][$breakpoint] ?? [], $preset['responsive'][$breakpoint] ?? []);
+        unset($display['responsive']);
+        $zones[$display['zone']][$id] = $display;
+    }
+
+    foreach ($zones as &$zone) {
+        // PHP's stable sort preserves the stored block order for ties.
+        uasort($zone, static fn(array $first, array $second): int => $first['order'] <=> $second['order']);
+    }
+    return $zones;
+}

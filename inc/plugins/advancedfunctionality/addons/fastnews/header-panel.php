@@ -2,6 +2,7 @@
 if (!defined('IN_MYBB')) die('No direct access');
 
 require_once dirname(__DIR__, 2).'/forum-header.php';
+require_once __DIR__.'/header-composition.php';
 
 function af_fastnews_panel_types(): array
 {
@@ -77,8 +78,8 @@ function af_fastnews_panel_record(array $input, string $type): array
 /** A missing configuration preserves WARP-02.1 until the constructor is saved. */
 function af_fastnews_panel_config(mixed $stored): ?array
 {
-    if (!is_array($stored) || ($stored['version'] ?? null) !== 1) return null;
-    $result = ['version'=>1, 'blocks'=>[], 'news'=>[]];
+    if (!is_array($stored) || !in_array($stored['version'] ?? null, [1, 2], true)) return null;
+    $result = ['version'=>2, 'blocks'=>[], 'news'=>[]];
     foreach (['blocks'=>24,'news'=>24] as $collection => $limit) {
         $records = $stored[$collection] ?? [];
         if (!is_array($records)) return null;
@@ -89,6 +90,11 @@ function af_fastnews_panel_config(mixed $stored): ?array
             if ($collection === 'blocks' && $type === 'announcement') continue;
             $result[$collection][$id] = af_fastnews_panel_record($input, $type);
         }
+    }
+    if ($stored['version'] === 2 && array_key_exists('composition', $stored)) {
+        $composition = af_fastnews_normalize_composition($stored['composition'], $result['blocks']);
+        if ($composition === null) return null;
+        if ($composition !== []) $result['composition'] = $composition;
     }
     return $result;
 }
