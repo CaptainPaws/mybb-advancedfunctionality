@@ -61,7 +61,9 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
 
     $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
     $header = af_atf_index_header_markup($page, $audience);
-    if (str_starts_with($header['<!--atf-index-hero-->'] ?? '', '<section class="atf-hero-panel"')) {
+    $headerMarkup = $header['<!--atf-index-hero-->'] ?? '';
+    if (str_starts_with($headerMarkup, '<section class="atf-hero-panel"')
+        || str_starts_with($headerMarkup, '<div class="atf-header-zones"')) {
         // The published composition owns the homepage slot; leave other pages and the stock header alone.
         $page = (string)preg_replace('~<!--af_fastnews-->.*?<!--/af_fastnews-->~s', '', $page);
     }
