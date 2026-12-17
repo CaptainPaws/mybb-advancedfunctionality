@@ -88,13 +88,11 @@ function af_atf_header_art(array $data, bool $preview = false): string
         .'" alt=""'.($preview ? '' : ' fetchpriority="high"').'></div>';
 }
 
-/** Shared frontend and ACP renderer. Only validated configuration reaches this boundary. */
-function af_atf_render_header(array $data, string $audience, bool $preview = false, bool $framed = true): string
+function af_atf_header_branding(array $data, string $logo, bool $framed): string
 {
     $e = 'af_atf_header_escape';
     $title = $data['show_title'] ? $data['title'] : '';
     $branding = '';
-    $logo = $data['show_logo'] ? af_atf_header_logo($preview) : '';
     if ($logo !== '') {
         $branding .= '<img class="atf-index__logo" src="'.$e(af_atf_header_absolute_url($logo))
             .'" alt="'.$e($title === '' ? (string)($GLOBALS['mybb']->settings['bbname'] ?? '') : '').'">';
@@ -102,6 +100,31 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
     if ($title !== '') $branding .= $framed ? '<h1 id="atf-index-title">'.$e($title).'</h1>' : '<h1>'.$e($title).'</h1>';
     if ($data['show_subtitle'] && $data['subtitle'] !== '') $branding .= '<p class="atf-index__subtitle">'.$e($data['subtitle']).'</p>';
     if ($data['show_description'] && $data['description'] !== '') $branding .= '<p class="atf-index__tagline">'.$e($data['description']).'</p>';
+    return $branding;
+}
+
+function af_atf_header_art_style(array $data): string
+{
+    $style = '';
+    if ($data['show_banner'] && empty($data['banner_effects'])) {
+        $position = af_forum_header_positions()[$data['banner_position']][1];
+        if ($position !== '') $style .= '--atf-index-banner-position:'.$position.';';
+        if ($data['banner_fit'] !== 'cover') $style .= '--atf-index-banner-fit:'.$data['banner_fit'].';';
+        if ($data['banner_shade'] !== '100') $style .= '--atf-index-banner-shade-opacity:'.((int)$data['banner_shade'] / 100).';';
+        // Preserve pre-existing stylesheet banner overrides in the default mode.
+        if ($data['banner_url'] !== '') $style .= '--atf-index-banner-image:none;';
+    }
+
+    return $style;
+}
+
+/** Shared frontend and ACP renderer. Only validated configuration reaches this boundary. */
+function af_atf_render_header(array $data, string $audience, bool $preview = false, bool $framed = true): string
+{
+    $e = 'af_atf_header_escape';
+    $title = $data['show_title'] ? $data['title'] : '';
+    $logo = $data['show_logo'] ? af_atf_header_logo($preview) : '';
+    $branding = af_atf_header_branding($data, $logo, $framed);
 
     $welcome = '';
     if ($data['show_welcome']) {
@@ -126,16 +149,7 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
     $art = af_atf_header_art($data, $preview);
     if ($branding === '' && $welcome === '' && !$data['show_banner']) return '';
 
-    $style = '';
-    if ($data['show_banner'] && empty($data['banner_effects'])) {
-        $position = af_forum_header_positions()[$data['banner_position']][1];
-        if ($position !== '') $style .= '--atf-index-banner-position:'.$position.';';
-        if ($data['banner_fit'] !== 'cover') $style .= '--atf-index-banner-fit:'.$data['banner_fit'].';';
-        if ($data['banner_shade'] !== '100') $style .= '--atf-index-banner-shade-opacity:'.((int)$data['banner_shade'] / 100).';';
-        // Preserve pre-existing stylesheet banner overrides in the default mode.
-        if ($data['banner_url'] !== '') $style .= '--atf-index-banner-image:none;';
-    }
-
+    $style = af_atf_header_art_style($data);
     $class = 'atf-index__hero'.($branding === '' ? ' atf-index__hero--no-branding' : '');
     return '<section class="'.$class.'"'.($title !== '' && $framed ? ' aria-labelledby="atf-index-title"' : ' aria-label="Шапка форума"')
         .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.($framed ? af_adaptivethemeframework_frame('ornate') : '')
@@ -155,6 +169,10 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
 
     $modules = af_fastnews_header_modules($header, $panel);
     if ($modules === null) return af_atf_render_header($header, $audience, $preview);
+    if (!$preview && !empty($panel['composition'])) {
+        require_once __DIR__.'/header-zones.php';
+        return af_atf_render_header_zones($header, $panel, $modules);
+    }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';
     $html = '';

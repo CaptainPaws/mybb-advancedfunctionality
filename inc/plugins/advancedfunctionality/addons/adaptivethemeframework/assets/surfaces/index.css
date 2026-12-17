@@ -806,3 +806,58 @@ body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_avatar > img
 .af-fastnews-news-image, .af-fastnews-promo { width:100%; max-height:12rem; object-fit:cover; }
 .af-fastnews-promo.is-contained { object-fit:contain; }
 .af-fastnews-promo-link { display:block; }
+
+/* Public zoned FastNews. Local levels: surface 0, watermark 1, art 2, content 3, frame 4. */
+.atf-header-zones { isolation:isolate; }
+.atf-header-zones [hidden] { display:none; }
+.atf-header-zones__frame::before {
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--atf-theme-accent) 16%, transparent), transparent 75%),
+    var(--atf-index-panel, var(--atf-color-page-subtle));
+}
+.atf-header-zones__watermark {
+  position:absolute;
+  inset-block-start:1rem;
+  inset-inline-start:50%;
+  transform:translateX(-50%);
+  z-index:1;
+  inline-size:min(50%, 23rem);
+  block-size:8rem;
+  object-fit:contain;
+  opacity:.14;
+  pointer-events:none;
+}
+.atf-header-zones__hero { position:relative; }
+.atf-header-zones__hero > .atf-index__hero-surface {
+  z-index:2;
+  inset:0;
+  border-radius:var(--atf-radius-sm, .25rem);
+  mask-image:linear-gradient(to bottom, #000 48%, transparent);
+}
+.atf-header-zones [data-afn-zone] {
+  position:relative;
+  z-index:3;
+  isolation:isolate;
+}
+.atf-header-zones [data-afn-zone="hero"] {
+  min-block-size:var(--atf-index-hero-height, 158px);
+  align-content:center;
+  padding:var(--atf-index-hero-padding, 1.55rem 2rem);
+}
+.atf-header-zones__hero:not(:has(> .atf-index__hero-surface)) > [data-afn-zone="hero"] {
+  min-block-size:0;
+}
+.atf-header-zones__hero:not([hidden]) + [data-afn-zone="panel"],
+.atf-header-zones__frame:not([hidden]) + [data-afn-zone="below"] { margin-block-start:.48rem; }
+.atf-header-zones__frame > .atf-frame {
+  z-index:4;
+  pointer-events:none;
+}
+.atf-header-zones [data-afn-style] { z-index:var(--afn-layer, 0); }
+.atf-header-zones [data-afn-style="plain"],
+.atf-header-zones [data-afn-zone="hero"] > [data-afn-style="default"] {
+  border-color:transparent;
+  background:none;
+}
