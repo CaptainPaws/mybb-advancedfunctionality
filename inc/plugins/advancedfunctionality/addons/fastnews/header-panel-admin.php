@@ -507,9 +507,9 @@ final class AF_Fastnews_Panel_Admin
         $e = 'htmlspecialchars_uni';
         $t = 'af_fastnews_lang';
         $families = [''=>$t('shared_composition')];
+        $ready = af_atf_ready_visual_families();
         foreach (af_atf_visual_family_registry() as $key => $profile) {
-            $label = af_atf_visual_family_label($key);
-            $families[$key] = $label.($profile['ready'] ? '' : ' · '.$t('resources_pending'));
+            $families[$key] = $profile['label'].(isset($ready[$key]) ? '' : ' · '.$t('resources_pending'));
         }
         echo '<details class="af-acp-panel"><summary>'.$t('composition_presets').'</summary>'
             .'<form class="af-acp-actions" method="get" action="index.php">'
@@ -523,7 +523,7 @@ final class AF_Fastnews_Panel_Admin
             echo '<input type="hidden" name="'.$e($key).'" value="'.$e($value).'">';
         }
         echo '<button type="submit">'.$t('open').'</button></form>';
-        if ($family !== '' && !af_atf_visual_family_registry()[$family]['ready']) {
+        if ($family !== '' && !isset($ready[$family])) {
             echo '<p>'.$t('overrides_are_saved_in_the_draft_and_become_visible_when_family_assets_are_available').'</p>';
         }
         if ($id === '') {

@@ -126,7 +126,8 @@ function af_fastnews_diagnostic_context(array $context): array
     $enums = [
         'zone'=>['hero','panel','below'],
         'fallback'=>['default','omitted','legacy_setting','split_markers','installed_template','previous'],
-        'family'=>['scope','gothic','cyberpunk','astral','fantasy','minimal'],
+        'family'=>array_merge(['scope'], function_exists('af_atf_visual_family_registry')
+            ? array_keys(af_atf_visual_family_registry()) : []),
         'device'=>['base','desktop','tablet','mobile'],
         'viewport'=>['scope','desktop','tablet','mobile','full'],
         'operation'=>['save_logo','apply_preset','save_layout','add','copy','move','up','down','toggle','delete','preview','save','publish','restore'],
