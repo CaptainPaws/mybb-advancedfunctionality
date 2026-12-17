@@ -13,6 +13,7 @@ if (!defined('AF_ADDONS')) { die('AdvancedFunctionality core required'); }
  * Храним массив: ['content' => '...', 'updated' => TIME_NOW]
  */
 require_once __DIR__.'/header-content.php';
+require_once __DIR__.'/activity-statistics.php';
 
 define('AF_FASTNEWS_CACHE_KEY', 'af_fastnews');
 
@@ -56,6 +57,8 @@ function af_fastnews_upgrade(): bool
     require_once __DIR__.'/header-migration.php';
     if (!af_fastnews_header_migrate()) return false;
     af_fastnews_ensure_news_setting();
+    require_once __DIR__.'/activity-install.php';
+    af_fastnews_activity_install();
     return true;
 }
 
@@ -66,7 +69,7 @@ function af_fastnews_activate(): bool
 
 function af_fastnews_uninstall()
 {
-    global $db;
+    global $db, $cache;
 
     // Удаляем settings группы/настроек (только служебные, без контента)
     $gid = (int)$db->fetch_field(
@@ -81,6 +84,9 @@ function af_fastnews_uninstall()
 
     // Удаляем datacache
     af_fastnews_cache_delete();
+    $db->delete_query('tasks', "file='af_activity_statistics'");
+    $cache->delete(AF_ACTIVITY_STATISTICS_CACHE);
+    $cache->update_tasks();
 
     if (function_exists('rebuild_settings')) {
         rebuild_settings();

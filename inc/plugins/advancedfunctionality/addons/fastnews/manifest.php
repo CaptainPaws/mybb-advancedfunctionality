@@ -5,12 +5,14 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Блок коротких новостей/объявлений. Вставка в шаблоны: {$fastnews}.',
-    'version'     => '1.6.8',
+    'version'     => '1.6.9',
     'bootstrap'   => 'fastnews.php',
 
     'lang' => [
         'russian' => [
             'front' => [
+                'af_fastnews_activity_task_updated' => 'Обновлено рейтингов: {1}.',
+                'af_fastnews_activity_task_failed' => 'Обновление рейтингов не выполнено. Предыдущий кэш сохранён.',
                 'af_fastnews_nav_open' => 'Ссылки',
                 'af_fastnews_hdr_more' => 'Подробнее',
                 'af_fastnews_hdr_pinned' => 'Закреплено',
@@ -18,6 +20,12 @@ return [
                 'af_fastnews_description' => 'Короткий инфо-блок. Вставка: {$fastnews}.',
             ],
             'admin' => [
+                'af_fastnews_activity_game_forums' => 'Игровые разделы для рейтинга',
+                'af_fastnews_activity_game_forums_hint' => 'ID игровых форумов или категорий через запятую. Дочерние форумы также считаются игровыми.',
+                'af_fastnews_activity_non_game_forums' => 'Неигровые разделы для рейтинга',
+                'af_fastnews_activity_non_game_forums_hint' => 'ID выбранных неигровых форумов или категорий через запятую. Пустое поле исключает все разделы.',
+                'af_fastnews_activity_task_title' => 'AF FastNews: рейтинг активности',
+                'af_fastnews_activity_task_description' => 'Обновляет кэш публичных рейтингов активности.',
                 'af_fastnews_diag_all' => 'Все этапы',
                 'af_fastnews_diag_clear' => 'Очистить журнал',
                 'af_fastnews_diag_clear_confirm' => 'Подтверждаю очистку журнала FastNews',
@@ -478,6 +486,8 @@ return [
         ],
         'english' => [
             'front' => [
+                'af_fastnews_activity_task_updated' => 'Activity boards refreshed: {1}.',
+                'af_fastnews_activity_task_failed' => 'Activity refresh failed. The previous cache was retained.',
                 'af_fastnews_nav_open' => 'Links',
                 'af_fastnews_hdr_more' => 'Read more',
                 'af_fastnews_hdr_pinned' => 'Pinned',
@@ -485,6 +495,12 @@ return [
                 'af_fastnews_description' => 'Short info block. Insert: {$fastnews}.',
             ],
             'admin' => [
+                'af_fastnews_activity_game_forums' => 'Game sections for activity statistics',
+                'af_fastnews_activity_game_forums_hint' => 'Comma-separated IDs of game forums or categories. Descendant forums are also classified as game forums.',
+                'af_fastnews_activity_non_game_forums' => 'Non-game sections for activity statistics',
+                'af_fastnews_activity_non_game_forums_hint' => 'Comma-separated IDs of selected non-game forums or categories. Leave blank to exclude all sections.',
+                'af_fastnews_activity_task_title' => 'AF FastNews: activity statistics',
+                'af_fastnews_activity_task_description' => 'Refreshes the cache of public activity statistics.',
                 'af_fastnews_diag_all' => 'All stages',
                 'af_fastnews_diag_clear' => 'Clear journal',
                 'af_fastnews_diag_clear_confirm' => 'Confirm clearing the FastNews journal',
