@@ -38,6 +38,12 @@ class AF_Admin_Fastnews
         if ($action === 'header') {
             admin_redirect('index.php?module='.AF_PLUGIN_ID.'&af_view=fastnews&action=layout&section=banner');
         }
+        if ($action === 'diagnostics') {
+            self::loadLanguages();
+            require_once __DIR__.'/header-diagnostics-admin.php';
+            af_fastnews_diagnostics_clear_request();
+            return null;
+        }
         if ($action !== 'layout') return null;
 
         self::loadLanguages();
@@ -64,6 +70,7 @@ class AF_Admin_Fastnews
             ''=>[$lang->af_fastnews_admin_quickedit ?? af_fastnews_lang('hdr_content'), 'platform'],
             'settings'=>[$lang->af_fastnews_admin_settings_tab ?? af_fastnews_lang('hdr_settings'), 'process'],
             'layout'=>[af_fastnews_lang('hdr_header_builder'), 'platform'],
+            'diagnostics'=>[af_fastnews_lang('diag_title'), 'diagnostics'],
         ];
         if (!isset($tabs[$action])) $action = '';
         AF_Admin_UI::stylesheet();
@@ -77,6 +84,9 @@ class AF_Admin_Fastnews
             echo '<div class="atf-acp">';
             AF_Fastnews_Panel_Admin::render($layout);
             echo '</div>';
+        } elseif ($action === 'diagnostics') {
+            require_once __DIR__.'/header-diagnostics-admin.php';
+            af_fastnews_diagnostics_render();
         } elseif ($action === 'settings') {
             self::render_settings($base_url);
         } else {
