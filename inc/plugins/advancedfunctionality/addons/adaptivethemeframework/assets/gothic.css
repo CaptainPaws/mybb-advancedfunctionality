@@ -1,0 +1,114 @@
+/* ATF-VF-01.1 Gothic (Dark Fantasy) family styles.
+   Ships inert: no manifest entry until the family profile is approved and the
+   integration task registers it. Scoped to the resolved family attribute, so
+   accent, background, scheme, Grid/Full-width and semantic colors stay owned by
+   the user preferences and the shared ATF tokens. Material comes from the
+   --atf-frame-metal-* / --atf-profile-* chain; stones inherit the user accent. */
+
+html[data-atf-visual-family="gothic"] body.atf-active {
+  /* Proposed family token map (design.tokens candidate for the integration). */
+  --atf-family-frame-accent: var(--atf-theme-accent, #a76af2);
+  --atf-family-frame-radius: 2px;
+  --atf-family-card-radius: 2px;
+  --atf-family-button-radius: 2px;
+  --atf-family-modal-radius: 3px;
+  --atf-family-panel-paint:
+    linear-gradient(180deg, rgb(255 255 255 / 3%), transparent 9rem),
+    linear-gradient(180deg, #101b2a, var(--atf-color-page-subtle, #0b1422) 44%, #080f1b);
+  --atf-family-separator-paint: linear-gradient(90deg, transparent,
+    color-mix(in srgb, var(--atf-color-border-strong, #607089), transparent 45%) 26%,
+    color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent-light, var(--atf-theme-accent, #a76af2)))
+      clamp(0%, calc(62% * var(--atf-theme-glow-strength, 1)), 100%), #8a96a6) 50%,
+    color-mix(in srgb, var(--atf-color-border-strong, #607089), transparent 45%) 74%, transparent);
+  --atf-family-button-surface: linear-gradient(180deg,
+    color-mix(in srgb, var(--atf-theme-accent-light, var(--atf-theme-accent, #a76af2)), white 14%),
+    var(--atf-theme-accent, #a76af2) 52%,
+    color-mix(in srgb, var(--atf-theme-accent, #a76af2), #100a1c 32%));
+  --atf-family-button-border: color-mix(in srgb, var(--atf-theme-accent, #a76af2), #c2c8ce 34%);
+  --atf-family-button-secondary-surface: linear-gradient(180deg,
+    color-mix(in srgb, var(--atf-color-surface-raised, #293545), #c2c8ce 10%),
+    var(--atf-color-surface-raised, #293545) 46%,
+    color-mix(in srgb, var(--atf-color-surface-raised, #293545), black 34%));
+}
+
+/* Buttons: engraved metal bevel over the accent fill; states stay shared. */
+html[data-atf-visual-family="gothic"] body.atf-active .atf-button {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), inset 0 -1px 0 rgb(0 0 0 / 38%), 0 1px 2px rgb(0 0 0 / 45%);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 35%);
+}
+html[data-atf-visual-family="gothic"] body.atf-active .atf-button--secondary {
+  border-color: var(--atf-family-border, color-mix(in srgb, var(--atf-color-border, #3a485b), #9aa4ad 26%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), inset 0 -1px 0 rgb(0 0 0 / 32%);
+  text-shadow: none;
+}
+html[data-atf-visual-family="gothic"] body.atf-active .atf-button--danger {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(0 0 0 / 38%);
+}
+html[data-atf-visual-family="gothic"] body.atf-active .atf-button--link { box-shadow: none; text-shadow: none; }
+
+/* Tabs and navigation pills: squared metal plates, accent edge when active. */
+html[data-atf-visual-family="gothic"] body.atf-active :is(.atf-tabs__item, .atf-ucp-navigation__item a, .atf-modcp-navigation__item a) {
+  border-radius: var(--atf-family-button-radius, 2px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%);
+}
+html[data-atf-visual-family="gothic"] body.atf-active :is(.atf-tabs__item[aria-current="page"], .atf-tabs__item--active, .atf-ucp-navigation__item.is-active a) {
+  border-color: var(--atf-family-frame-accent, var(--atf-color-accent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--atf-family-frame-accent, var(--atf-color-accent)) 35%, transparent),
+    inset 0 -2px 0 color-mix(in srgb, var(--atf-family-frame-accent, var(--atf-color-accent)) 70%, transparent);
+}
+
+/* Links: accent inherits; underline picks the metal lip on hover. */
+html[data-atf-visual-family="gothic"] body.atf-active a:where(:any-link):where(:hover, :focus-visible) {
+  text-decoration-color: color-mix(in srgb, var(--atf-family-link-color, var(--atf-color-link)), #c2c8ce 30%);
+}
+
+/* Fields: recessed dark well with a silver lip; focus ring stays shared. */
+html[data-atf-visual-family="gothic"] body.atf-active :is(.atf-form-row :is(input, select, textarea), .textbox) {
+  border-radius: 2px;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 42%), inset 0 -1px 0 rgb(255 255 255 / 5%);
+}
+
+/* Chips and statuses: engraved plate; semantic status colors untouched. */
+html[data-atf-visual-family="gothic"] body.atf-active .atf-chip {
+  border-radius: 3px;
+  border-color: color-mix(in srgb, var(--atf-color-border, #3a485b), #9aa4ad 22%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 6%), inset 0 -1px 0 rgb(0 0 0 / 30%);
+}
+
+/* Popovers and disclosures: one metal-edged surface, shared positioning. */
+html[data-atf-visual-family="gothic"] body.atf-active :is(.atf-subforums-popover, [popover]) {
+  border-radius: 3px;
+  border-color: color-mix(in srgb, var(--atf-color-border, #3a485b), #9aa4ad 30%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%), 0 .45rem 1.2rem rgb(4 8 14 / 82%);
+}
+
+/* Avatars: metal viewport ring. Large portraits additionally receive the
+   shared card frame from the renderer; compact ones keep the ring only. */
+html[data-atf-visual-family="gothic"] body.atf-active .atf-avatar {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--atf-profile-shadow, #121922), 0 0 0 2px color-mix(in srgb, var(--atf-profile-face, #6b747f), transparent 35%);
+}
+
+/* Postbit and signature shells: the legacy CSS frame follows family tokens. */
+html[data-atf-visual-family="gothic"] body.atf-active :is(.atf-post, .atf-signature-surface, .atf-ornate) .atf-gothic-frame {
+  border-color: var(--atf-family-frame-border, var(--atf-post-metal, #535b60));
+}
+
+/* Category separator: bottom decorative node paint (geometry stays in ornaments.css). */
+html[data-atf-visual-family="gothic"] body.atf-active .atf-frame--category::before {
+  background: linear-gradient(90deg,
+    var(--atf-profile-dark, #303841), var(--atf-profile-face, #6b747f) 25%,
+    color-mix(in srgb, var(--atf-profile-face, #6b747f), var(--atf-separator-color, var(--atf-theme-accent, #a76af2)) 56%) 44%,
+    color-mix(in srgb, var(--atf-profile-rim, #9aa4ad), var(--atf-separator-glow, var(--atf-theme-accent-light, #d5d8e2))
+      clamp(0%, calc(76% * var(--atf-theme-glow-strength, 1)), 100%)) 50%,
+    color-mix(in srgb, var(--atf-profile-face, #6b747f), var(--atf-separator-color, var(--atf-theme-accent, #a76af2)) 56%) 56%,
+    var(--atf-profile-face, #6b747f) 75%, var(--atf-profile-dark, #303841));
+}
+
+/* Decor never intercepts input; reduced motion removes state transitions. */
+html[data-atf-visual-family="gothic"] body.atf-active [data-atf-frame-role] { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-atf-visual-family="gothic"] body.atf-active :is(.atf-button, .atf-tabs__item, .atf-ucp-navigation__item a, .atf-chip, a) {
+    transition: none;
+  }
+}
