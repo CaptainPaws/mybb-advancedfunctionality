@@ -219,6 +219,10 @@ body.atf-active .drop_go_page .atf-page-jump-close:hover { background: var(--atf
 
 /* Shared desktop AdvancedMenu rail; the ATF page shell owns its mobile breakpoint. */
 body.atf-active.af-advancedmenu-layout {
+  --af-am-surface: var(--atf-family-menu-surface, var(--atf-color-surface, #172233));
+  --af-am-surface-alt: var(--atf-family-menu-surface-alt, var(--atf-color-page-subtle, #101720));
+  --af-am-border: var(--atf-family-menu-border, var(--atf-color-border, #3a4d68));
+  --af-am-highlight: var(--atf-family-menu-accent, var(--atf-interface-nav, var(--atf-color-accent, #85a9de)));
   padding-inline-start: calc(var(--af-am-rail-width) + var(--af-am-safe-left));
   padding-bottom: 0;
 }
@@ -230,7 +234,7 @@ body.atf-active.af-advancedmenu-layout .af-am-rail {
   max-height: 51rem;
   margin: 0;
   border: 0;
-  background: var(--atf-navigation-image, none) center bottom / 100% auto no-repeat, var(--atf-panel-paint);
+  background: var(--atf-navigation-image, none) center bottom / 100% auto no-repeat, var(--atf-family-menu-paint, var(--atf-family-panel-paint, var(--atf-panel-paint)));
 }
 body.atf-active.af-advancedmenu-layout .af-am-rail-scroll {
   display: flex;

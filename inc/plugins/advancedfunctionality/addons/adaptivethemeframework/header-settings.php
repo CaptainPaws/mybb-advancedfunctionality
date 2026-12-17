@@ -65,7 +65,7 @@ function af_atf_index_header_markup(string $page, string $audience): array
             }
             if (isset($markers[$art])) $rendered[$art] = af_atf_header_art($header);
             if (isset($markers[$frame])) {
-                $rendered[$frame] = af_adaptivethemeframework_frame(af_atf_resolve_visual_family()['header']['frames']['outer']);
+                $rendered[$frame] = af_atf_component_frame('header');
             }
             return $rendered;
         } catch (Throwable $error) {
@@ -196,7 +196,7 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
     $style = af_atf_header_art_style($data);
     $class = 'atf-index__hero'.($branding === '' ? ' atf-index__hero--no-branding' : '');
     return '<section class="'.$class.'"'.($title !== '' && $framed ? ' aria-labelledby="atf-index-title"' : ' aria-label="'.htmlspecialchars_uni(af_atf_header_lang('forum_header')).'"')
-        .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.($framed ? af_adaptivethemeframework_frame(af_atf_resolve_visual_family($visualFamily)['header']['frames']['outer']) : '')
+        .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.($framed ? af_atf_component_frame('header', $visualFamily) : '')
         .($branding === '' ? '' : '<div class="atf-index__branding">'.$branding.'</div>')
         .($welcome === '' ? '' : '<div class="atf-index__welcome">'.$welcome.'</div>').'</section>';
 }
@@ -231,7 +231,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         $content = $isBanner ? af_atf_render_header($banner, $audience, $preview, false) : $module['html'];
         if ($content === '') continue;
         $title = !$isBanner && $module['title'] !== '' ? '<h2>'.$e($module['title']).'</h2>'
-            .($module['type'] === 'links' && !$module['legacy_links'] ? '' : af_adaptivethemeframework_frame($appearance['separator'])) : '';
+            .($module['type'] === 'links' && !$module['legacy_links'] ? '' : af_atf_component_frame('header-separator', $family['id'])) : '';
         if ($module['position'] === 'row') $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
         $span = (int)$module['width'];
         $class = 'atf-hero-panel__block'.($isBanner ? ' atf-hero-panel__banner' : '');
@@ -241,5 +241,5 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
             .' style="--atf-hero-span:'.$span.'">'.$title.$content.'</section>';
     }
     return $html === '' ? '' : '<section class="atf-hero-panel" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('region')).'">'
-        .af_adaptivethemeframework_frame($appearance['frames']['outer']).'<div class="atf-hero-panel__grid">'.$html.'</div></section>'.$navigationScript;
+        .af_atf_component_frame('header', $family['id']).'<div class="atf-hero-panel__grid">'.$html.'</div></section>'.$navigationScript;
 }

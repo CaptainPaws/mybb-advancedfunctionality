@@ -20,6 +20,16 @@ function af_atf_visual_family_registry(): array
     return [
         'gothic'=>[
             'label'=>af_atf_visual_family_label('gothic'), 'ready'=>true,
+            'design'=>[
+                'sprite'=>['file'=>'warp.svg', 'prefix'=>'atf-warp-'],
+                'frames'=>[
+                    'page'=>'pun', 'category'=>'category', 'forum'=>'card', 'card'=>'card', 'statistics'=>'statistics',
+                    'metric'=>'metric', 'navigation'=>'navigation', 'drawer'=>'compact', 'modal'=>'modal',
+                    'separator'=>'separator', 'forum-status'=>'icon',
+                ],
+                // Gothic inherits the current ATF palette and geometry.
+                'tokens'=>[],
+            ],
             'header'=>[
                 'frames'=>['outer'=>'ornate', 'block'=>'card'],
                 'separator'=>'separator',
@@ -35,17 +45,65 @@ function af_atf_visual_family_registry(): array
                 ],
             ],
         ],
-        'cyberpunk'=>['label'=>af_atf_visual_family_label('cyberpunk'), 'ready'=>false, 'header'=>null],
-        'astral'=>['label'=>af_atf_visual_family_label('astral'), 'ready'=>false, 'header'=>null],
-        'fantasy'=>['label'=>af_atf_visual_family_label('fantasy'), 'ready'=>false, 'header'=>null],
-        'minimal'=>['label'=>af_atf_visual_family_label('minimal'), 'ready'=>false, 'header'=>null],
+        'cyberpunk'=>['label'=>af_atf_visual_family_label('cyberpunk'), 'ready'=>false, 'design'=>null, 'header'=>null],
+        'astral'=>['label'=>af_atf_visual_family_label('astral'), 'ready'=>false, 'design'=>null, 'header'=>null],
+        'fantasy'=>['label'=>af_atf_visual_family_label('fantasy'), 'ready'=>false, 'design'=>null, 'header'=>null],
+        'minimal'=>['label'=>af_atf_visual_family_label('minimal'), 'ready'=>false, 'design'=>null, 'header'=>null],
     ];
 }
 
-/** Only families backed by visual resources can be resolved for public rendering. */
+/** Resolve the page preference once. Only registered, accepted families can be active. */
+function af_atf_active_visual_family(): string
+{
+    static $resolved;
+    if ($resolved !== null) return $resolved;
+    // Seed before invoking providers so reading the current family inside a hook is safe.
+    $resolved = 'gothic';
+    $requested = $resolved;
+    if (isset($GLOBALS['plugins'])) $requested = $GLOBALS['plugins']->run_hooks('af_atf_active_visual_family', $requested);
+    $resolved = af_atf_resolve_visual_family(is_string($requested) && $requested !== '' ? $requested : 'gothic')['id'];
+    return $resolved;
+}
+
 function af_atf_resolve_visual_family(?string $requested = null): array
 {
     $registry = af_atf_visual_family_registry();
-    $id = $requested !== null && !empty($registry[$requested]['ready']) ? $requested : 'gothic';
-    return ['id'=>$id] + $registry[$id];
+    $requested = $requested === null || $requested === '' ? af_atf_active_visual_family() : $requested;
+    $id = !empty($registry[$requested]['ready']) && isset($registry[$requested]['design'], $registry[$requested]['header'])
+        ? $requested : 'gothic';
+    $profile = $registry[$id];
+    if ($id !== 'gothic') {
+        $profile['header'] = array_replace_recursive($registry['gothic']['header'], $profile['header']);
+    }
+    return ['id'=>$id] + $profile;
+}
+
+/** Attach an already resolved family to a full document, including isolated previews. */
+function af_atf_mount_visual_family(string &$page, ?string $requested = null): void
+{
+    $family = af_atf_resolve_visual_family($requested);
+    $id = $family['id'];
+    $page = (string)preg_replace_callback('~<html(?=[\s>])[^>]*>~i', static function (array $match) use ($id): string {
+        $root = preg_replace('~\sdata-atf-visual-family=(?:"[^"]*"|\'[^\']*\'|[^\s>]+)~i', '', $match[0]);
+        return substr($root, 0, -1).' data-atf-visual-family="'.$id.'">';
+    }, $page, 1);
+
+    // Values are trusted CSS from the registry. No user preferences or content are serialized here.
+    $tokens = '';
+    foreach ($family['design']['tokens'] ?? [] as $name => $value) {
+        $tokens .= '--atf-family-'.$name.':'.$value.';';
+    }
+    if ($tokens !== '') {
+        $page = (string)preg_replace_callback('~</head>~i',
+            static fn() => '<style data-atf-family-tokens>html[data-atf-visual-family="'.$id.'"] > body.atf-active{'
+                .$tokens.'}</style></head>', $page, 1);
+    }
+
+    // Reserved independently of images, page backgrounds and the family sprite.
+    // Empty layers are hidden; they contribute neither layout nor interaction.
+    if (!preg_match('~<body\b[^>]*\sdata-af-layout=(["\'])content-only\1~i', $page)) {
+        $page = (string)preg_replace_callback('~</body>~i', static fn() =>
+            '<div data-atf-seasonal-layer="rear" aria-hidden="true" inert></div>'
+            .'<div data-atf-seasonal-layer="front" aria-hidden="true" inert></div></body>', $page, 1);
+    }
 }

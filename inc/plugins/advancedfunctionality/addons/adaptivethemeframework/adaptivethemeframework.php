@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.48.29');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.48.30');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -2060,7 +2060,8 @@ function af_adaptivethemeframework_mark_page(string &$page): void
         af_adaptivethemeframework_decorate_navigation($page);
     }
     $stylePolicy = af_atf_style_policy();
-    if (($stylePolicy['accents'] || count($stylePolicy['backgrounds']) > 1 || str_contains($page, 'href="#atf-warp-'))
+    if (($stylePolicy['accents'] || count($stylePolicy['backgrounds']) > 1 || str_contains($page, 'href="#atf-warp-')
+            || str_contains($page, 'class="atf-frame__piece ') || str_contains($page, 'class="atf-frame-icon"'))
         && !str_contains($page, 'class="atf-frame-library"')) {
         $page = (string)preg_replace_callback('~<body\b[^>]*>~i',
             static fn(array $match): string => $match[0].af_adaptivethemeframework_frame_library(), $page, 1);
@@ -2226,7 +2227,7 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
         if (!str_contains($page, 'class="atf-frame-library"')) {
             $modalFrame = af_adaptivethemeframework_frame_library();
         }
-        $modalFrame .= '<template id="atf-modal-frame-template">'.af_adaptivethemeframework_frame('modal').'</template>';
+        $modalFrame .= '<template id="atf-modal-frame-template">'.af_atf_component_frame('modal').'</template>';
         static $manifest = null;
         if ($manifest === null) $manifest = require __DIR__ . '/manifest.php';
         foreach ($manifest['theme_stylesheets'] as $source) {

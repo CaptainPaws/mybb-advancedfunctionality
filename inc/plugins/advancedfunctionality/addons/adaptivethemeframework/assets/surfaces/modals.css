@@ -1,7 +1,7 @@
 /* ATF modals surface. Ownership and routes: manifest.php. */
 
-body.atf-active .atf-modal-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:clamp(.625rem,3vw,2rem);background:rgb(0 0 0/.68);overflow:hidden}
-body.atf-active .atf-modal-dialog{position:relative;z-index:1010;display:flex;flex-direction:column;box-sizing:border-box;width:min(42rem,100%);max-width:100%;max-height:calc(100dvh - 2 * clamp(.625rem,3vw,2rem));min-width:0;background:var(--atf-color-surface,#fff);color:var(--atf-color-text,inherit);border-radius:var(--atf-radius,.5rem);overflow:hidden}
+body.atf-active .atf-modal-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:clamp(.625rem,3vw,2rem);background:var(--atf-family-modal-backdrop,rgb(0 0 0/.68));overflow:hidden}
+body.atf-active .atf-modal-dialog{position:relative;z-index:1010;display:flex;flex-direction:column;box-sizing:border-box;width:min(42rem,100%);max-width:100%;max-height:calc(100dvh - 2 * clamp(.625rem,3vw,2rem));min-width:0;background:var(--atf-family-modal-surface,var(--atf-family-surface,var(--atf-color-surface,#fff)));color:var(--atf-color-text,inherit);border-radius:var(--atf-family-modal-radius,var(--atf-radius,.5rem));overflow:hidden}
 body.atf-active .atf-modal-header,
 body.atf-active .atf-modal-footer{display:flex;align-items:center;gap:var(--atf-space-3);padding:var(--atf-space-3) var(--atf-space-4);flex:0 0 auto}
 body.atf-active .atf-modal-title{min-width:0;margin:0;overflow-wrap:anywhere}
@@ -16,7 +16,7 @@ body.atf-active :is(#af_aam_modal,#af_aas_modal){
   justify-content:center;
 }
 body.atf-active :is(#af_aam_modal,#af_aas_modal) :is(.af-aam-modal-backdrop,.af-aas-modal-backdrop){
-  background:rgb(0 0 0/.68);
+  background:var(--atf-family-modal-backdrop,rgb(0 0 0/.68));
 }
 body.atf-active :is(.af-aam-modal-table,.af-aas-modal-table){
   box-sizing:border-box;
@@ -24,11 +24,11 @@ body.atf-active :is(.af-aam-modal-table,.af-aas-modal-table){
   max-width:100%;
   max-height:calc(100dvh - 2rem);
   margin:0 auto;
-  border:1px solid var(--atf-color-border);
-  border-radius:var(--atf-radius-lg);
+  border:1px solid var(--atf-family-modal-border,var(--atf-family-border,var(--atf-color-border)));
+  border-radius:var(--atf-family-modal-radius,var(--atf-radius-lg));
   border-spacing:0;
   overflow:hidden;
-  background:var(--atf-color-surface);
+  background:var(--atf-family-modal-surface,var(--atf-family-surface,var(--atf-color-surface)));
   color:var(--atf-color-text);
   box-shadow:0 1.25rem 3.5rem rgb(0 0 0/.45);
 }
@@ -168,11 +168,11 @@ body.atf-active .atf-modal-framed::before {
   z-index:-1;
   inset:1px;
   pointer-events:none;
-  background:var(--atf-modal-surface-color, var(--atf-color-surface, #fff));
+  background:var(--atf-family-modal-surface, var(--atf-modal-surface-color, var(--atf-color-surface, #fff)));
   clip-path:polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
     calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
 }
-body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed) > .atf-frame--modal {
+body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed) > :is([data-atf-frame-role="modal"], .atf-frame--modal) {
   position:absolute;
   inset:0;
   z-index:2;

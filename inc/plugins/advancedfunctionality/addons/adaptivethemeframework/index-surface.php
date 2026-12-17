@@ -101,14 +101,14 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     );
 
     $decorations = [
-        '<!--atf-index-category-frame-->' => af_adaptivethemeframework_frame('category'),
-        '<!--atf-index-pun-frame-->' => af_adaptivethemeframework_frame('pun'),
-        '<!--atf-index-statistics-frame-->' => af_adaptivethemeframework_frame('statistics'),
-        '<!--atf-index-card-frame-->' => af_adaptivethemeframework_frame('card'),
-        '<!--atf-index-forum-icon-->' => af_adaptivethemeframework_frame('icon').af_adaptivethemeframework_frame_icon('star'),
+        '<!--atf-index-category-frame-->' => af_atf_component_frame('category'),
+        '<!--atf-index-pun-frame-->' => af_atf_component_frame('page'),
+        '<!--atf-index-statistics-frame-->' => af_atf_component_frame('statistics'),
+        '<!--atf-index-card-frame-->' => af_atf_component_frame('forum'),
+        '<!--atf-index-forum-icon-->' => af_atf_component_frame('forum-status').af_adaptivethemeframework_frame_icon('star'),
         '<!--atf-index-thread-icon-->' => af_adaptivethemeframework_frame_icon('chat'),
         '<!--atf-index-post-icon-->' => af_adaptivethemeframework_frame_icon('file'),
-        '<!--atf-index-lastpost-separator-->' => af_adaptivethemeframework_frame('separator'),
+        '<!--atf-index-lastpost-separator-->' => af_atf_component_frame('separator'),
     ];
     $page = af_atf_forum_images_apply(strtr($page, $decorations));
 
@@ -120,7 +120,7 @@ function af_atf_render_index_statistics(
     array $nowCounts, string $todayTitle, string $todayUsers, array $todayCounts, string $cards
 ): string {
     global $lang, $recordcount;
-    $frame = 'af_adaptivethemeframework_frame';
+    $frame = 'af_atf_component_frame';
     $separator = $frame('separator');
     $recent = (string)preg_replace(
         '~<div class="af_as_recent_item"[^>]*>~',

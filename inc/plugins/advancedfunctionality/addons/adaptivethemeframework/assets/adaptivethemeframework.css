@@ -69,7 +69,7 @@ body.atf-active {
 }
 
 body.atf-active:not([data-af-layout="content-only"]) {
-  background-color: var(--atf-color-page);
+  background-color: var(--atf-family-page-surface, var(--atf-color-page));
 }
 
 /* Native MyBB wrappers must be able to shrink around an ATF shell. */
@@ -84,13 +84,13 @@ body.atf-active:not([data-af-layout="content-only"]):has(.atf-page-shell) .wrapp
 body.atf-active a:where(:any-link),
 body.atf-active .thead a:where(:any-link),
 body.atf-active .tcat a:where(:any-link) {
-  color: var(--atf-color-link);
+  color: var(--atf-family-link-color, var(--atf-color-link));
 }
 body.atf-active a:where(:any-link):where(:hover, :focus-visible) {
   text-decoration: underline;
 }
 body.atf-active a:where(:any-link):focus-visible {
-  outline: 2px solid var(--atf-color-link);
+  outline: 2px solid var(--atf-family-link-color, var(--atf-color-link));
   outline-offset: 2px;
 }
 
@@ -123,7 +123,7 @@ body.atf-active .pun.atf-page-shell :is(
 
 /* Plain surface fallback for a shell without SVG decoration. */
 body.atf-active .pun.atf-page-shell:not(.atf-pun-frame, .atf-page-shell *) {
-  background: var(--atf-panel-paint);
+  background: var(--atf-family-panel-paint, var(--atf-panel-paint));
   border-radius: 0;
   overflow-wrap: anywhere;
 }
@@ -132,9 +132,9 @@ body.atf-active .atf-section { margin-block: var(--atf-space-6); }
 
 body.atf-active .atf-card {
   padding: var(--atf-space-5);
-  background: var(--atf-color-surface);
-  border: 1px solid var(--atf-color-border);
-  border-radius: var(--atf-radius-lg);
+  background: var(--atf-family-card-surface, var(--atf-family-surface, var(--atf-color-surface)));
+  border: 1px solid var(--atf-family-card-border, var(--atf-family-border, var(--atf-color-border)));
+  border-radius: var(--atf-family-card-radius, var(--atf-radius-lg));
 }
 body.atf-active .atf-card__identity,
 body.atf-active .atf-card__body,
@@ -172,8 +172,8 @@ body.atf-active .atf-status { display: inline-flex; flex: 0 0 auto; align-items:
 body.atf-active .atf-avatar {
   display: block;
   flex: 0 0 auto;
-  width: var(--atf-avatar-size, 3rem);
-  height: var(--atf-avatar-size, 3rem);
+  width: var(--atf-family-avatar-size, var(--atf-avatar-size, 3rem));
+  height: var(--atf-family-avatar-size, var(--atf-avatar-size, 3rem));
   aspect-ratio: 1;
   overflow: hidden;
 }
@@ -213,19 +213,19 @@ body.atf-active .atf-button {
   gap: var(--atf-space-2);
   box-sizing: border-box;
   padding-inline: var(--atf-control-padding-inline);
-  color: var(--atf-color-accent-contrast);
+  color: var(--atf-family-button-text, var(--atf-color-accent-contrast));
   font: inherit;
   font-weight: var(--atf-font-weight-medium);
   text-decoration: none;
   cursor: pointer;
-  background: var(--atf-theme-accent-light, var(--atf-color-accent));
-  border: var(--atf-control-border-width) solid transparent;
-  border-radius: var(--atf-radius-md);
+  background: var(--atf-family-button-surface, var(--atf-theme-accent-light, var(--atf-color-accent)));
+  border: var(--atf-control-border-width) solid var(--atf-family-button-border, transparent);
+  border-radius: var(--atf-family-button-radius, var(--atf-radius-md));
 }
 
 body.atf-active .atf-button:hover { filter: brightness(1.08); }
 body.atf-active .atf-button:focus-visible { outline: 0; box-shadow: var(--atf-focus-ring); }
-body.atf-active .atf-button--secondary { color: var(--atf-color-text); background: var(--atf-color-surface-raised); border-color: var(--atf-color-border); }
+body.atf-active .atf-button--secondary { color: var(--atf-color-text); background: var(--atf-family-button-secondary-surface, var(--atf-color-surface-raised)); border-color: var(--atf-family-border, var(--atf-color-border)); }
 body.atf-active .atf-button--danger { color: #fff; background: #b33a3a; border-color: transparent; }
 body.atf-active .atf-button--link { min-height: auto; padding: 0; color: var(--atf-theme-accent-light, var(--atf-color-accent)); background: transparent; border: 0; }
 body.atf-active .atf-button[disabled],
@@ -267,3 +267,17 @@ body.atf-active .atf-stat-grid :is(dt,dd){margin:0}body.atf-active .atf-stat-gri
    never scrolls horizontally (pattern shared with .atf-modcp__content). */
 body.atf-active .atf-table-scroll{min-width:0;max-width:100%;overflow-x:auto}
 body.atf-active .atf-table-scroll>table{margin:0}
+
+
+/* Reserved decorative layers. Empty layers leave the current stack untouched. */
+body.atf-active > [data-atf-seasonal-layer]:empty { display: none; }
+body.atf-active:has(> [data-atf-seasonal-layer]:not(:empty)) { isolation: isolate; }
+body.atf-active > [data-atf-seasonal-layer] {
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+body.atf-active > [data-atf-seasonal-layer] * { pointer-events: none; }
+body.atf-active > [data-atf-seasonal-layer="rear"] { z-index: -1; }
+body.atf-active > [data-atf-seasonal-layer="front"] { z-index: 2; }

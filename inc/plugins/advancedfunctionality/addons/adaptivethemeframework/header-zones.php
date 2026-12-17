@@ -17,7 +17,6 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         $logoMarkup = af_atf_header_logo_composition($header);
     }
     $hasLogoInside = $logoMarkup['inside'] !== '';
-    $appearance = $family['header'];
 
     $layouts = [];
     $renderable = [];
@@ -64,13 +63,13 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         if (!$banner && $label !== '' && isset($titles[$id])) {
             $heading = '<h2 class="atf-hero-panel__heading">'.$e($label).'</h2>';
             if ($titles[$id]) {
-                $separator = af_adaptivethemeframework_frame($appearance['separator']);
+                $separator = af_atf_component_frame('header-separator', $family['id']);
                 if ($separator !== '') $heading .= '<span class="atf-hero-panel__separator">'.$separator.'</span>';
             }
         }
         $content = $banner && $branding !== '' ? '<div class="atf-index__branding">'.$branding.'</div>'
             : ($titleOnly ? '' : $module['html']);
-        $frame = isset($ornaments[$id]) ? af_adaptivethemeframework_frame($appearance['frames']['block']) : '';
+        $frame = isset($ornaments[$id]) ? af_atf_component_frame('header-block', $family['id']) : '';
         if ($frame !== '') $frame = '<span class="atf-hero-panel__ornament">'.$frame.'</span>';
         $blocks[$id] = $heading.$content.$frame;
     }
@@ -145,7 +144,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art
         .($hasLogoInside ? '<div class="atf-header-logo" data-afn-hero-brand>'.$logoMarkup['inside'].'</div>' : '')
         .$grids['hero'].'</div>'
-        .$grids['panel'].af_adaptivethemeframework_frame($appearance['frames']['outer']).'</section>'
+        .$grids['panel'].af_atf_component_frame('header', $family['id']).'</section>'
         .$grids['below'].'<div data-afn-parked hidden>'.$parked.'</div></div>'
         .'<script src="'.$e($script).'" defer></script>';
 }
