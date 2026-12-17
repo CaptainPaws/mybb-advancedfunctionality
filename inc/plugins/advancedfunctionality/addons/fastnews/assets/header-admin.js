@@ -14,6 +14,15 @@ if (headerForm) {
     navigationMode.addEventListener('change', syncNavigation);
     syncNavigation();
   }
+  const leaderboardPeriod = headerForm.elements.namedItem('leaderboard[period]');
+  if (leaderboardPeriod) {
+    const dates = headerForm.querySelectorAll('[data-afn-leaderboard-date]');
+    const syncDates = () => {
+      for (const date of dates) date.hidden = leaderboardPeriod.value !== 'custom';
+    };
+    leaderboardPeriod.addEventListener('change', syncDates);
+    syncDates();
+  }
   headerForm.querySelectorAll('[data-atf-delete]').forEach(button => {
     const checkbox = button.nextElementSibling.querySelector('input[type="checkbox"]');
     button.hidden = false;
