@@ -7,7 +7,7 @@ if (headerForm) {
     button.hidden = false;
     button.nextElementSibling.hidden = true;
     function update() {
-      button.textContent = checkbox.checked ? 'Отменить удаление' : 'Удалить';
+      button.textContent = checkbox.checked ? headerForm.dataset.undoDeleteLabel : headerForm.dataset.deleteLabel;
       button.setAttribute('aria-pressed', String(checkbox.checked));
       button.closest('.atf-acp-link').classList.toggle('atf-acp-link--removed', checkbox.checked);
     }

@@ -44,10 +44,10 @@ function af_fastnews_preview_document(string $markup, array $preset, array $cont
             throw new RuntimeException('Missing ATF preview stylesheet: '.$path);
         }
     }
-    $language = af_fastnews_builder_text('ru', 'en');
+    $language = af_fastnews_lang('locale');
     $classes = 'atf-active atf-index-page af-rwd-enabled'.($rail ? ' af-advancedmenu-layout' : '');
     $page = '<!doctype html><html lang="'.$language.'"><head><meta charset="utf-8"><title>'
-        .af_fastnews_builder_text('Предпросмотр шапки', 'Header preview').'</title>'.$styles
+        .af_fastnews_lang('header_preview').'</title>'.$styles
         .'<style>html{'.af_atf_style_tokens($preset).'}body.atf-active{margin:0;box-sizing:border-box;'
         .'background:var(--atf-color-page);color:var(--atf-color-text);color-scheme:dark}'
         .'body.atf-active[data-afn-scheme="light"]{color-scheme:light;--atf-color-page:#f6f6f4;'
@@ -64,7 +64,7 @@ function af_fastnews_preview_document(string $markup, array $preset, array $cont
 function af_fastnews_preview_render(array $header, array $context, array $routing, string $accent, ?string $revision, bool $visual, ?Throwable $dependencyError = null): void
 {
     $e = 'htmlspecialchars_uni';
-    $t = 'af_fastnews_builder_text';
+    $t = 'af_fastnews_lang';
     $stage = 'preview_dependencies';
     $diagnostic = [
         'revision'=>$revision, 'block_id'=>$routing['af_fastnews_block_id'] ?? null,
@@ -74,7 +74,7 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
     ] + $context;
     $zonesByBlock = [];
     echo '<section id="fastnews-panel-preview" tabindex="-1" class="af-acp-panel"><h3>'
-        .$t('Предпросмотр композиции', 'Composition preview').'</h3>';
+        .$t('composition_preview').'</h3>';
     try {
         if ($dependencyError !== null) throw $dependencyError;
         if (!$visual || !function_exists('af_atf_render_header_panel')
@@ -87,13 +87,13 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
             $diagnostic['revision'] = $revision;
         }
         $stage = 'preview_context';
-        $policy = af_atf_style_policy();
+        $policy = af_atf_style_policy(af_fastnews_lang('locale') === 'en');
         $preset = $policy['presets'][$accent] ?? $policy['presets'][$policy['defaults']['accent']];
         $requestedFamily = $context['afn_preview_family'];
         $family = $requestedFamily === 'scope' ? ($context['afn_source'] === 'draft' ? $routing['afn_family'] : null) : $requestedFamily;
-        $families = ['scope'=>$t('Как в конструкторе или публикации', 'Follow builder or publication')];
+        $families = ['scope'=>$t('follow_builder_or_publication')];
         foreach (af_atf_visual_family_registry() as $id => $profile) {
-            if ($profile['ready']) $families[$id] = $t($profile['label'], ucfirst($id));
+            if ($profile['ready']) $families[$id] = af_atf_visual_family_label($id);
         }
         $scopeViewport = in_array($routing['afn_device'], ['tablet', 'mobile'], true) ? $routing['afn_device'] : 'desktop';
         $viewport = $context['afn_viewport'] === 'scope' ? $scopeViewport : $context['afn_viewport'];
@@ -109,32 +109,31 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
         foreach ($routing as $name => $value) {
             echo '<input type="hidden" name="'.$e($name).'" value="'.$e($value).'">';
         }
-        echo af_fastnews_builder_select('afn_source', $t('Снимок', 'Snapshot'),
-                ['draft'=>$t('Черновик', 'Draft'), 'published'=>$t('Публикация', 'Published')], $context['afn_source'])
-            .af_fastnews_builder_select('afn_preview_family', $t('Визуальное семейство', 'Visual family'), $families, $requestedFamily)
-            .af_fastnews_builder_select('accent', $t('Акцент', 'Accent'),
+        echo af_fastnews_builder_select('afn_source', $t('snapshot'),
+                ['draft'=>$t('draft'), 'published'=>$t('published')], $context['afn_source'])
+            .af_fastnews_builder_select('afn_preview_family', $t('visual_family'), $families, $requestedFamily)
+            .af_fastnews_builder_select('accent', $t('accent'),
                 array_map(static fn(array $item): string => $item['label'], $policy['presets']), $accent ?: $policy['defaults']['accent'])
-            .af_fastnews_builder_select('afn_scheme', $t('Цветовая схема', 'Color scheme'),
-                ['dark'=>$t('Тёмная', 'Dark'), 'light'=>$t('Светлая', 'Light')], $context['afn_scheme'])
-            .af_fastnews_builder_select('afn_audience', $t('Аудитория', 'Audience'),
-                ['member'=>$t('Текущий участник', 'Current member'), 'guest'=>$t('Гость', 'Guest')], $context['afn_audience'])
-            .af_fastnews_builder_select('afn_viewport', $t('Размер окна', 'Viewport'), [
-                'scope'=>$t('Как в конструкторе', 'Follow builder'), 'desktop'=>'Desktop · 1440 px', 'tablet'=>'Tablet · 834 px', 'mobile'=>'Mobile · 390 px', 'full'=>$t('Полный размер', 'Full size'),
+            .af_fastnews_builder_select('afn_scheme', $t('color_scheme'),
+                ['dark'=>$t('dark'), 'light'=>$t('light')], $context['afn_scheme'])
+            .af_fastnews_builder_select('afn_audience', $t('audience'),
+                ['member'=>$t('current_member'), 'guest'=>$t('guest')], $context['afn_audience'])
+            .af_fastnews_builder_select('afn_viewport', $t('viewport'), [
+                'scope'=>$t('follow_builder'), 'desktop'=>$t('desktop').' · 1440 px', 'tablet'=>$t('tablet').' · 834 px', 'mobile'=>$t('mobile').' · 390 px', 'full'=>$t('full_size'),
             ], $context['afn_viewport'])
-            .'<button type="submit">'.$t('Обновить предпросмотр', 'Update preview').'</button></form>';
+            .'<button type="submit">'.$t('update_preview').'</button></form>';
         $stage = 'preview_render';
         $markup = af_atf_render_header_panel($header, $context['afn_audience'], true, $family, $previewMode);
         $stage = 'preview_document';
-        $document = af_fastnews_preview_document($markup ?: '<p>'.$t('Нет доступных блоков.', 'No visible blocks.').'</p>', $preset, $context);
+        $document = af_fastnews_preview_document($markup ?: '<p>'.$t('no_visible_blocks').'</p>', $preset, $context);
         echo '<dialog open class="af-fastnews-preview-window" data-afn-viewport="'.$e($viewport).'" data-afn-scope-viewport="'.$e($scopeViewport).'"'.($previewMode === null ? '' : ' data-afn-follow-scope').'>'
-            .'<button type="button" data-afn-preview-close hidden>'.$t('Закрыть полноразмерный предпросмотр', 'Close full-size preview').'</button>'
-            .'<iframe sandbox="allow-scripts" title="'.$t('Предпросмотр шапки', 'Header preview').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true).'"></iframe></dialog>';
+            .'<button type="button" data-afn-preview-close hidden>'.$t('close_full_size_preview').'</button>'
+            .'<iframe sandbox="allow-scripts" title="'.$t('header_preview').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true).'"></iframe></dialog>';
     } catch (Throwable $error) {
         $blockId = $error instanceof AF_Fastnews_Header_Block_Error ? $error->blockId : $diagnostic['block_id'];
         $diagnostic['zone'] = $zonesByBlock[$blockId ?? ''] ?? null;
         $errorId = af_fastnews_header_diagnostic($stage, $error, $diagnostic);
-        echo '<p class="error" role="alert">'.$t('Не удалось сформировать предпросмотр. Код диагностики',
-            'Could not render the preview. Diagnostic ID').' <code>'.$e($errorId).'</code></p>';
+        echo '<p class="error" role="alert">'.$t('could_not_render_the_preview_diagnostic_id').' <code>'.$e($errorId).'</code></p>';
     }
     echo '</section>';
 }

@@ -27,15 +27,15 @@ function af_fastnews_install()
 
     // Настройки (только служебные, НЕ контент)
     af_fastnews_ensure_group(
-        $lang->af_fastnews_group ?? 'AF: Быстрые новости',
-        $lang->af_fastnews_group_desc ?? 'Настройки внутреннего аддона «Быстрые новости».'
+        $lang->af_fastnews_group ?? af_fastnews_lang('hdr_setting_group'),
+        $lang->af_fastnews_group_desc ?? af_fastnews_lang('hdr_settings_description')
     );
 
     af_ensure_setting('af_fastnews', 'af_fastnews_enabled', 'Advanced FastNews', '',
         'yesno', '1', 1, true);
     af_ensure_setting('af_fastnews', 'af_fastnews_visible_for',
-        $lang->af_fastnews_visible_for ?? 'ID групп, через запятую',
-        $lang->af_fastnews_visible_for_desc ?? 'Пусто — показывать всем.',
+        $lang->af_fastnews_visible_for ?? af_fastnews_lang('hdr_group_ids_setting'),
+        $lang->af_fastnews_visible_for_desc ?? af_fastnews_lang('hdr_all_groups_hint'),
         'text', '', 2, true);
 
     // Контент — в datacache (НЕ settings.php)

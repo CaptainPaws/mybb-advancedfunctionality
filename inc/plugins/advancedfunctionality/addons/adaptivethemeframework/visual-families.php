@@ -1,12 +1,25 @@
 <?php
 if (!defined('IN_MYBB')) die('No direct access');
 
+function af_atf_header_lang(string $key, int|string ...$args): string
+{
+    global $lang;
+    $name = 'atf_header_'.$key;
+    $text = (string)($lang->$name ?? $name);
+    return $args ? $lang->sprintf($text, ...$args) : $text;
+}
+
+function af_atf_visual_family_label(string $id): string
+{
+    return af_atf_header_lang('family_'.$id);
+}
+
 /** ATF visual identities are independent of the forum's accent and background registries. */
 function af_atf_visual_family_registry(): array
 {
     return [
         'gothic'=>[
-            'label'=>'Готика', 'ready'=>true,
+            'label'=>af_atf_visual_family_label('gothic'), 'ready'=>true,
             'header'=>[
                 'frames'=>['outer'=>'ornate', 'block'=>'card'],
                 'separator'=>'separator',
@@ -22,10 +35,10 @@ function af_atf_visual_family_registry(): array
                 ],
             ],
         ],
-        'cyberpunk'=>['label'=>'Киберпанк', 'ready'=>false, 'header'=>null],
-        'astral'=>['label'=>'Космос', 'ready'=>false, 'header'=>null],
-        'fantasy'=>['label'=>'Фэнтези', 'ready'=>false, 'header'=>null],
-        'minimal'=>['label'=>'Минимализм', 'ready'=>false, 'header'=>null],
+        'cyberpunk'=>['label'=>af_atf_visual_family_label('cyberpunk'), 'ready'=>false, 'header'=>null],
+        'astral'=>['label'=>af_atf_visual_family_label('astral'), 'ready'=>false, 'header'=>null],
+        'fantasy'=>['label'=>af_atf_visual_family_label('fantasy'), 'ready'=>false, 'header'=>null],
+        'minimal'=>['label'=>af_atf_visual_family_label('minimal'), 'ready'=>false, 'header'=>null],
     ];
 }
 

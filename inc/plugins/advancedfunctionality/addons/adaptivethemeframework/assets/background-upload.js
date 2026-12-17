@@ -3,6 +3,7 @@
 function afAtfBindBackgroundUpload(form, onChange) {
   const drop = form.querySelector('[data-atf-drop]');
   if (!drop) return;
+  const messages = JSON.parse(drop.dataset.atfUploadMessages || '{}');
   const file = drop.querySelector('input[type="file"]');
   if (!file || file.disabled) return;
   const clear = drop.querySelector('[data-atf-cancel-file]');
@@ -34,16 +35,16 @@ function afAtfBindBackgroundUpload(form, onChange) {
       return;
     }
     if (selected.size > limit) {
-      rejectFile('Размер файла превышает допустимый лимит загрузки.');
+      rejectFile(messages.limit || '');
       return;
     }
     if (selected.type && !file.accept.split(',').includes(selected.type)) {
-      rejectFile('Этот формат изображения не поддерживается сервером.');
+      rejectFile(messages.format || '');
       return;
     }
 
     clear.hidden = false;
-    status.textContent = 'Подготовка предпросмотра…';
+    status.textContent = messages.prepare || '';
     const url = URL.createObjectURL(selected);
     pendingImage = url;
     const image = new Image();
@@ -51,22 +52,22 @@ function afAtfBindBackgroundUpload(form, onChange) {
       if (pendingImage !== url) return;
       const {naturalWidth:width, naturalHeight:height} = image;
       if (Math.max(width, height) > 4096 || width * height > 12000000) {
-        rejectFile('Допустимо до 4096 пикселей по стороне и до 12 мегапикселей.');
+        rejectFile(messages.dimensions || '');
         return;
       }
       pendingImage = '';
       localImage = url;
-      status.textContent = selected.name + ' · ' + width + ' × ' + height + ' px · ' + (selected.size / 1024).toFixed(1) + ' КБ';
+      status.textContent = selected.name + ' · ' + width + ' × ' + height + ' px · ' + (selected.size / 1024).toFixed(1) + ' ' + (messages.kb || '');
       onChange(localImage);
     };
     image.onerror = () => {
-      if (pendingImage === url) rejectFile('Браузер не смог прочитать изображение. Выберите другой файл.');
+      if (pendingImage === url) rejectFile(messages.read || '');
     };
     image.src = url;
   }
 
   file.addEventListener('change', selectFile);
-  clear.addEventListener('click', () => rejectFile('Выбор файла отменён.'));
+  clear.addEventListener('click', () => rejectFile(messages.cancelled || ''));
   drop.addEventListener('dragover', event => {
     event.preventDefault();
     drop.classList.add('atf-acp-bg-drop--active');
@@ -79,13 +80,13 @@ function afAtfBindBackgroundUpload(form, onChange) {
     drop.classList.remove('atf-acp-bg-drop--active');
     const files = event.dataTransfer.files;
     if (files.length !== 1) {
-      rejectFile('Перетащите один файл.');
+      rejectFile(messages.one || '');
       return;
     }
     try {
       file.files = files;
     } catch {
-      rejectFile('Перетаскивание недоступно в этом браузере. Выберите файл с компьютера.');
+      rejectFile(messages.no_drop || '');
       return;
     }
     selectFile();
@@ -93,10 +94,10 @@ function afAtfBindBackgroundUpload(form, onChange) {
   form.addEventListener('submit', event => {
     if (pendingImage) {
       event.preventDefault();
-      status.textContent = 'Дождитесь подготовки предпросмотра.';
+      status.textContent = messages.wait || '';
     } else if (file.files.length) {
       progress.hidden = false;
-      status.textContent = 'Загрузка и обработка изображения…';
+      status.textContent = messages.processing || '';
     }
   });
   window.addEventListener('pageshow', () => { progress.hidden = true; });

@@ -1,5 +1,6 @@
 <?php
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
+require_once __DIR__.'/visual-families.php';
 
 function af_atf_background_upload_limit(): int
 {
@@ -37,23 +38,23 @@ function af_atf_background_upload(array $file, bool $forum = false): array
     $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
     if ($error !== UPLOAD_ERR_OK) {
         throw new RuntimeException(in_array($error, [UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE], true)
-            ? 'Размер файла превышает лимит загрузки.' : 'Файл не получен полностью. Выберите изображение повторно.');
+            ? af_atf_header_lang('upload_limit') : af_atf_header_lang('upload_incomplete'));
     }
     $tmp = $file['tmp_name'] ?? null;
-    if (!is_string($tmp) || !is_uploaded_file($tmp)) throw new RuntimeException('Файл не получен через загрузчик ACP.');
+    if (!is_string($tmp) || !is_uploaded_file($tmp)) throw new RuntimeException(af_atf_header_lang('upload_invalid'));
     $bytes = filesize($tmp);
-    if (!$bytes || $bytes > af_atf_background_upload_limit()) throw new RuntimeException('Файл пуст или превышает лимит загрузки.');
-    if (!class_exists('finfo')) throw new RuntimeException('Для проверки формата на сервере требуется Fileinfo.');
+    if (!$bytes || $bytes > af_atf_background_upload_limit()) throw new RuntimeException(af_atf_header_lang('upload_size'));
+    if (!class_exists('finfo')) throw new RuntimeException(af_atf_header_lang('upload_fileinfo'));
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
     $codecs = af_atf_background_codecs();
     if (!is_string($mime) || !isset($codecs[$mime])) {
-        throw new RuntimeException('Выберите JPEG, PNG, WebP или AVIF, поддерживаемый сервером (GD).');
+        throw new RuntimeException(af_atf_header_lang('upload_format'));
     }
     $size = @getimagesize($tmp);
-    if (!$size || $size['mime'] !== $mime) throw new RuntimeException('Структура изображения не соответствует формату.');
+    if (!$size || $size['mime'] !== $mime) throw new RuntimeException(af_atf_header_lang('upload_structure'));
     [$width,$height] = $size;
     if ($width < 1 || $height < 1 || max($width, $height) > 4096 || $width * $height > 12000000) {
-        throw new RuntimeException('Допустимо до 4096 пикселей по стороне и до 12 мегапикселей.');
+        throw new RuntimeException(af_atf_header_lang('upload_dimensions'));
     }
     $orientation = 1;
     if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
@@ -65,7 +66,7 @@ function af_atf_background_upload(array $file, bool $forum = false): array
     };
     $memoryLimit = ini_parse_quantity((string)ini_get('memory_limit'));
     if ($memoryLimit > 0 && memory_get_usage(true) + $width * $height * ($rotation === 0 ? 6 : 10) + 33554432 > $memoryLimit) {
-        throw new RuntimeException('Недостаточно памяти для обработки изображения. Уменьшите разрешение.');
+        throw new RuntimeException(af_atf_header_lang('upload_memory'));
     }
 
     [$ext,$decode,$encode,$quality] = $codecs[$mime];
@@ -76,14 +77,14 @@ function af_atf_background_upload(array $file, bool $forum = false): array
     } finally {
         restore_error_handler();
     }
-    if ($failed || !$image) throw new RuntimeException('Изображение повреждено или не поддерживается декодером.');
+    if ($failed || !$image) throw new RuntimeException(af_atf_header_lang('upload_decode'));
 
     if (in_array($orientation, [2, 4, 5, 7], true)) {
         imageflip($image, $orientation === 4 ? IMG_FLIP_VERTICAL : IMG_FLIP_HORIZONTAL);
     }
     if ($rotation !== 0) {
         $image = imagerotate($image, $rotation, 0);
-        if (!$image) throw new RuntimeException('Не удалось применить ориентацию изображения.');
+        if (!$image) throw new RuntimeException(af_atf_header_lang('upload_orientation'));
         $width = imagesx($image);
         $height = imagesy($image);
     }
@@ -94,13 +95,13 @@ function af_atf_background_upload(array $file, bool $forum = false): array
     if (!$root || realpath($root.'/uploads') !== $root.'/uploads'
         || (!is_dir($directory) && !@mkdir($directory, 0755) && !is_dir($directory))
         || realpath($directory) !== $directory || !is_writable($directory)) {
-        throw new RuntimeException('Каталог загрузок ATF недоступен для записи.');
+        throw new RuntimeException(af_atf_header_lang('upload_directory'));
     }
 
     $originals = $directory.'/.originals';
     if ((!is_dir($originals) && !@mkdir($originals, 0700) && !is_dir($originals))
         || realpath($originals) !== $originals || !is_writable($originals)) {
-        throw new RuntimeException('Каталог оригиналов ATF недоступен для записи.');
+        throw new RuntimeException(af_atf_header_lang('upload_original_directory'));
     }
 
     require_once MYBB_ROOT.'inc/functions_image.php';
@@ -117,27 +118,27 @@ function af_atf_background_upload(array $file, bool $forum = false): array
             $width = max(1, (int)round($width * $ratio));
             $height = max(1, (int)round($height * $ratio));
             $image = imagescale($image, $width, $height);
-            if (!$image) throw new RuntimeException('Не удалось уменьшить изображение карточки.');
+            if (!$image) throw new RuntimeException(af_atf_header_lang('upload_resize'));
         }
         imagesavealpha($image, true);
         if (!@$encode($image, MYBB_ROOT.$files['image'], $quality) || !is_file(MYBB_ROOT.$files['image'])) {
-            throw new RuntimeException('Не удалось сохранить изображение.');
+            throw new RuntimeException(af_atf_header_lang('upload_save'));
         }
         if (filesize(MYBB_ROOT.$files['image']) > 24 * 1024 * 1024) {
-            throw new RuntimeException('Обработанное изображение занимает более 24 МБ. Уменьшите разрешение или выберите другой формат.');
+            throw new RuntimeException(af_atf_header_lang('upload_output_size'));
         }
         $scaled = scale_image($width, $height, 420, 280);
         $thumb = imagecreatetruecolor($scaled['width'], $scaled['height']);
-        if (!$thumb) throw new RuntimeException('Не удалось подготовить миниатюру.');
+        if (!$thumb) throw new RuntimeException(af_atf_header_lang('upload_thumb_prepare'));
         imagealphablending($thumb, false);
         imagesavealpha($thumb, true);
         if (!imagecopyresampled($thumb, $image, 0, 0, 0, 0, $scaled['width'], $scaled['height'], $width, $height)
             || !@$encode($thumb, MYBB_ROOT.$files['thumbnail'], $quality) || !is_file(MYBB_ROOT.$files['thumbnail'])) {
-            throw new RuntimeException('Не удалось сохранить миниатюру.');
+            throw new RuntimeException(af_atf_header_lang('upload_thumb_save'));
         }
         // Only encoded raster derivatives have a public image URL. Keep the upload byte-for-byte.
         if (!move_uploaded_file($tmp, MYBB_ROOT.$files['original']) || !@chmod(MYBB_ROOT.$files['original'], 0600)) {
-            throw new RuntimeException('Не удалось сохранить оригинал изображения.');
+            throw new RuntimeException(af_atf_header_lang('upload_original_save'));
         }
         $complete = true;
         return $files;
@@ -153,20 +154,25 @@ function af_atf_background_upload_control(string $label, bool $required = false)
     $caps = af_atf_background_codecs();
     $limit = af_atf_background_upload_limit();
     $unavailable = match (true) {
-        !filter_var(ini_get('file_uploads'), FILTER_VALIDATE_BOOLEAN) => 'PHP отключает загрузку файлов (file_uploads).',
-        !class_exists('finfo') => 'Для проверки формата изображений на сервере требуется Fileinfo.',
-        !$caps => 'Серверу требуется GD с поддержкой JPEG, PNG, WebP или AVIF.',
+        !filter_var(ini_get('file_uploads'), FILTER_VALIDATE_BOOLEAN) => af_atf_header_lang('upload_disabled'),
+        !class_exists('finfo') => af_atf_header_lang('upload_format_check'),
+        !$caps => af_atf_header_lang('upload_codecs'),
         default => '',
     };
     $formats = array_map(static fn(array $codec): string => $codec[0] === 'jpg' ? 'JPEG' : strtoupper($codec[0]), $caps);
-    return '<div class="atf-acp-bg-drop" data-atf-drop data-atf-upload-limit="'.$limit.'"><label><strong>'.$e($label).'</strong>'
+    $messages = [];
+    foreach (['limit', 'format', 'prepare', 'kb', 'read', 'cancelled', 'one', 'no_drop', 'wait', 'processing'] as $key) {
+        $messages[$key] = af_atf_header_lang('js_upload_'.$key);
+    }
+    $messages['dimensions'] = af_atf_header_lang('upload_dimensions');
+    return '<div class="atf-acp-bg-drop" data-atf-drop data-atf-upload-limit="'.$limit.'" data-atf-upload-messages="'.$e(json_encode($messages)).'"><label><strong>'.$e($label).'</strong>'
         .'<input type="file" name="atf_background_file" accept="'.$e(implode(',', array_keys($caps))).'"'
         .($required ? ' required' : '').($unavailable !== '' ? ' disabled' : '').'></label>'
-        .'<small>До '.number_format($limit / 1024 / 1024, 1, ',', ' ').' МБ, 4096 px по стороне и 12 Мп'
+        .'<small>'.$e(af_atf_header_lang('upload_hint', (string)round($limit / 1024 / 1024, 1)))
         .($formats ? ' · '.implode(', ', $formats) : '').'</small>'
         .($unavailable !== '' ? '<p class="error" role="alert">'.$e($unavailable).'</p>' : '')
-        .'<button class="button" type="button" data-atf-cancel-file hidden>Отменить выбор файла</button>'
-        .'<p role="status" aria-live="polite" data-atf-file-status></p><progress aria-label="Загрузка изображения" hidden></progress></div>';
+        .'<button class="button" type="button" data-atf-cancel-file hidden>'.htmlspecialchars_uni(af_atf_header_lang('upload_cancel')).'</button>'
+        .'<p role="status" aria-live="polite" data-atf-file-status></p><progress aria-label="'.htmlspecialchars_uni(af_atf_header_lang('upload_progress')).'" hidden></progress></div>';
 }
 
 

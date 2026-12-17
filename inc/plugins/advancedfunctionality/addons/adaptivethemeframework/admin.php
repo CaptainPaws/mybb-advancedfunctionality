@@ -13,7 +13,9 @@ class AF_Admin_Adaptivethemeframework
 
     public static function dispatch(string $action = ''): void
     {
-        global $mybb;
+        global $mybb, $lang;
+        af_sync_addon_languages(require __DIR__.'/manifest.php');
+        af_load_addon_lang('adaptivethemeframework', true, explode('/', (string)($lang->language ?? ''), 2)[0]);
         $sections = [
             'general' => ['Общие', 'Геометрия страниц и доступность редактора стиля.', 'process'],
             'presets' => ['Цветовые пресеты', 'Палитры форума и предпросмотр компонентов.', 'platform'],

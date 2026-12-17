@@ -2,6 +2,14 @@
 /** Shared data contract for header content providers and renderers. */
 if (!defined('IN_MYBB')) die('No direct access');
 
+function af_fastnews_lang(string $key, int|string ...$args): string
+{
+    global $lang;
+    $name = 'af_fastnews_'.$key;
+    $text = (string)($lang->$name ?? $name);
+    return $args ? $lang->sprintf($text, ...$args) : $text;
+}
+
 function af_forum_header_defaults(): array
 {
     return [
@@ -18,34 +26,34 @@ function af_forum_header_defaults(): array
 function af_forum_header_positions(): array
 {
     return [
-        'default' => ['По умолчанию (адаптивное)', ''],
-        'center' => ['По центру', 'center'],
-        'top' => ['Сверху', 'center top'],
-        'bottom' => ['Снизу', 'center bottom'],
-        'left' => ['Слева', 'left center'],
-        'right' => ['Справа', 'right center'],
+        'default' => [af_fastnews_lang('hdr_adaptive_default'), ''],
+        'center' => [af_fastnews_lang('center'), 'center'],
+        'top' => [af_fastnews_lang('hdr_top'), 'center top'],
+        'bottom' => [af_fastnews_lang('hdr_bottom'), 'center bottom'],
+        'left' => [af_fastnews_lang('left'), 'left center'],
+        'right' => [af_fastnews_lang('right'), 'right center'],
     ];
 }
 
 function af_forum_header_fits(): array
 {
-    return ['cover' => 'Заполнить с обрезкой', 'contain' => 'Вписать целиком', 'fill' => 'Растянуть'];
+    return ['cover' => af_fastnews_lang('hdr_fit_cover'), 'contain' => af_fastnews_lang('hdr_fit_contain'), 'fill' => af_fastnews_lang('hdr_fill')];
 }
 
 function af_forum_header_audiences(): array
 {
-    return ['all' => 'Все', 'guest' => 'Гости', 'member' => 'Авторизованные'];
+    return ['all' => af_fastnews_lang('hdr_audience_all'), 'guest' => af_fastnews_lang('hdr_guests'), 'member' => af_fastnews_lang('hdr_member')];
 }
 
 function af_forum_header_link_styles(): array
 {
-    return ['text'=>'Текст', 'button'=>'Кнопка', 'badge'=>'Плашка', 'line'=>'Акцентная линия', 'icon'=>'С иконкой'];
+    return ['text'=>af_fastnews_lang('text'), 'button'=>af_fastnews_lang('hdr_link_button'), 'badge'=>af_fastnews_lang('hdr_badge'), 'line'=>af_fastnews_lang('hdr_accent_line'), 'icon'=>af_fastnews_lang('hdr_with_icon')];
 }
 
 function af_forum_header_link_effects(): array
 {
-    return ['inherit'=>'Как у семейства ATF', 'none'=>'Без эффекта', 'color'=>'Цвет', 'glow'=>'Свечение',
-        'line'=>'Акцентная линия', 'lift'=>'Подъём', 'surface'=>'Поверхность'];
+    return ['inherit'=>af_fastnews_lang('hdr_inherit_link_effect'), 'none'=>af_fastnews_lang('hdr_no_effect'), 'color'=>af_fastnews_lang('hdr_color'), 'glow'=>af_fastnews_lang('glow'),
+        'line'=>af_fastnews_lang('hdr_accent_line'), 'lift'=>af_fastnews_lang('hdr_lift'), 'surface'=>af_fastnews_lang('surface')];
 }
 
 /** Validate URLs before normalizing them against the forum base URL. */
@@ -72,7 +80,7 @@ function af_forum_header_validate(array $input): array
     foreach ($lengths as $key => $max) {
         if (!array_key_exists($key, $input)) continue;
         if (!is_string($input[$key]) || strlen(trim($input[$key])) > $max) {
-            $errors[] = 'Сократите текст в полях шапки.';
+            $errors[] = af_fastnews_lang('hdr_text_too_long');
             continue;
         }
         $data[$key] = trim($input[$key]);
@@ -87,36 +95,36 @@ function af_forum_header_validate(array $input): array
         if (is_string($value) && isset($options[$value])) {
             $data[$key] = $value;
         } else {
-            $errors[] = 'Выберите допустимое положение и масштаб баннера.';
+            $errors[] = af_fastnews_lang('hdr_invalid_fit');
         }
     }
     $shade = $input['banner_shade'] ?? $data['banner_shade'];
     if (is_string($shade) && preg_match('/^(?:100|[0-9]{1,2})$/D', $shade)) {
         $data['banner_shade'] = (string)(int)$shade;
     } else {
-        $errors[] = 'Интенсивность затемнения должна быть от 0 до 100.';
+        $errors[] = af_fastnews_lang('hdr_shade_invalid');
     }
     $banner = $input['banner_url'] ?? '';
     $url = is_string($banner) ? af_forum_header_url(trim($banner)) : null;
     if ($url === null || ($url !== '' && str_starts_with($url, '#'))) {
-        $errors[] = 'Укажите допустимый URL изображения баннера.';
+        $errors[] = af_fastnews_lang('hdr_banner_url_invalid');
     } else {
         $data['banner_url'] = $url;
     }
 
     if (array_key_exists('banner_effects', $input)) {
         if (is_array($input['banner_effects'])) $data['banner_effects'] = $input['banner_effects'];
-        else $errors[] = 'Эффекты баннера должны быть объектом параметров.';
+        else $errors[] = af_fastnews_lang('hdr_effects_structure');
     }
 
     if (array_key_exists('banner_focus', $input)) {
         $focus = $input['banner_focus'];
         if (!is_array($focus) || array_diff_key($focus, ['desktop'=>true, 'tablet'=>true, 'mobile'=>true])) {
-            $errors[] = 'Проверьте фокусные точки баннера.';
+            $errors[] = af_fastnews_lang('hdr_focus_check');
         } else {
             foreach ($focus as $device => $point) {
                 if (!is_array($point) || array_diff_key($point, ['x'=>true, 'y'=>true])) {
-                    $errors[] = 'Проверьте фокусные точки баннера.';
+                    $errors[] = af_fastnews_lang('hdr_focus_check');
                     continue;
                 }
                 $x = $point['x'] ?? '';
@@ -125,7 +133,7 @@ function af_forum_header_validate(array $input): array
                 foreach ([$x, $y] as $coordinate) {
                     if ((!is_int($coordinate) && !is_string($coordinate))
                         || !preg_match('/^(?:100|[0-9]{1,2})$/D', (string)$coordinate)) {
-                        $errors[] = 'Координаты фокуса должны быть от 0 до 100.';
+                        $errors[] = af_fastnews_lang('hdr_focus_range');
                         continue 2;
                     }
                 }
@@ -136,7 +144,7 @@ function af_forum_header_validate(array $input): array
 
     $rows = $input['links'] ?? [];
     if (!is_array($rows)) {
-        $errors[] = 'Недопустимая структура полезных ссылок.';
+        $errors[] = af_fastnews_lang('hdr_links_invalid');
         $rows = [];
     }
     $number = 0;
@@ -154,11 +162,11 @@ function af_forum_header_validate(array $input): array
             || ($icon !== '' && !preg_match('/^(?:(?:fa-solid|fa-regular|fa-brands|fas|far|fab) )?fa-[a-z0-9-]{1,48}$/D', $icon))
             || (!is_int($order) && !is_string($order)) || !preg_match('/^\d{1,4}$/D', (string)$order)
             || !is_string($audience) || !isset(af_forum_header_audiences()[$audience])) {
-            $errors[] = 'Проверьте название, URL, иконку, порядок и аудиторию ссылки №'.$number.'.';
+            $errors[] = af_fastnews_lang('hdr_check_link', $number);
             continue;
         }
         if (count($data['links']) >= 24) {
-            $errors[] = 'В шапке можно разместить до 24 ссылок.';
+            $errors[] = af_fastnews_lang('hdr_link_limit');
             break;
         }
         $appearance = [];
@@ -166,7 +174,7 @@ function af_forum_header_validate(array $input): array
             if (!array_key_exists($key, $row)) continue;
             $value = $row[$key];
             if (!is_string($value) || !isset($choices[$value])) {
-                $errors[] = 'Проверьте оформление ссылки №'.$number.'.';
+                $errors[] = af_fastnews_lang('hdr_check_link_style', $number);
                 continue;
             }
             $appearance[$key] = $value;

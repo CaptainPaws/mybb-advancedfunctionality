@@ -34,16 +34,16 @@ function af_atf_style_setting_definitions(): array
     ];
 }
 
-function af_atf_style_policy(): array
+function af_atf_style_policy(?bool $english = null): array
 {
-    static $policy;
-    if (isset($policy)) return $policy;
+    static $policies = [];
     global $mybb;
     $settings = (array)$mybb->settings;
     foreach (af_atf_style_setting_definitions() as $key => $definition) {
         $settings[$key] ??= $definition[3];
     }
-    $english = (($mybb->user['language'] ?? '') ?: ($settings['bblanguage'] ?? 'russian')) !== 'russian';
+    $english ??= (($mybb->user['language'] ?? '') ?: ($settings['bblanguage'] ?? 'russian')) !== 'russian';
+    if (isset($policies[$english])) return $policies[$english];
     $library = af_atf_config_library('presets')['library'];
     $presets = array_map(static fn(array $record): array => af_atf_preset_theme($record, $english), $library['records']);
     $available = array_filter($presets, static fn(array $preset): bool => $preset['enabled']);
@@ -64,7 +64,7 @@ function af_atf_style_policy(): array
     $defaultBackground = $backgroundLibrary['default'];
     if (!isset($images[$defaultBackground]) && !($none && $defaultBackground === 'none')) $defaultBackground = 'default';
     $editor = $settings['af_atf_style_editor'] === '1';
-    return $policy = [
+    return $policies[$english] = [
         'english' => $english,
         'presets' => $presets,
         'images' => $images,

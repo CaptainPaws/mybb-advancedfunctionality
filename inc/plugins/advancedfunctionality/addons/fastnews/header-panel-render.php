@@ -95,21 +95,21 @@ function af_fastnews_panel_data(array $blocks, array $news, array $links, bool $
             FROM '.TABLE_PREFIX.'posts p JOIN '.TABLE_PREFIX.'threads t ON t.tid=p.tid
             LEFT JOIN '.TABLE_PREFIX.'users u ON u.uid=p.uid
             WHERE p.visible=1 AND t.visible=1 AND t.closed NOT LIKE \'moved|%\' AND p.pid IN ('.implode(',', $ids['post']).')', 1);
-        if (!$query) throw new RuntimeException('Не удалось прочитать сообщения для шапки.');
+        if (!$query) throw new RuntimeException(af_fastnews_lang('hdr_posts_unavailable'));
         while ($row = $db->fetch_array($query)) {
             if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['owner'], $guestPreview)) $data['post'][(int)$row['pid']] = $row;
         }
     }
     if ($ids['thread']) {
         $query = $db->query("SELECT tid,fid,uid FROM ".TABLE_PREFIX."threads WHERE visible=1 AND closed NOT LIKE 'moved|%' AND tid IN (".implode(',', $ids['thread']).')', 1);
-        if (!$query) throw new RuntimeException('Не удалось прочитать темы для шапки.');
+        if (!$query) throw new RuntimeException(af_fastnews_lang('hdr_threads_unavailable'));
         while ($row = $db->fetch_array($query)) {
             if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['uid'], $guestPreview)) $data['thread'][(int)$row['tid']] = true;
         }
     }
     if ($ids['user']) {
         $query = $db->query('SELECT uid,username,avatar FROM '.TABLE_PREFIX.'users WHERE uid IN ('.implode(',', $ids['user']).')', 1);
-        if (!$query) throw new RuntimeException('Не удалось прочитать пользователей для шапки.');
+        if (!$query) throw new RuntimeException(af_fastnews_lang('hdr_users_unavailable'));
         while ($row = $db->fetch_array($query)) $data['user'][(int)$row['uid']] = $row;
     }
     return $data;
@@ -178,10 +178,10 @@ function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy): 
         $title = af_fastnews_panel_escape($entry['title']);
         $image = af_fastnews_panel_image($p['image'], 'af-fastnews-news-image');
         if ($title === '' && $p['text'] === '' && $image === '') continue;
-        if ($title === '' && $url !== '') $title = 'Подробнее';
+        if ($title === '' && $url !== '') $title = af_fastnews_lang('hdr_more');
         if ($url !== '') $title = '<a href="'.af_fastnews_panel_escape(af_fastnews_panel_absolute($url)).'">'.$title.'</a>';
         $html .= '<article class="af-fastnews-announcement">'
-            .($p['pinned'] ? '<small>Закреплено</small>' : '')
+            .($p['pinned'] ? '<small>'.htmlspecialchars_uni(af_fastnews_lang('hdr_pinned')).'</small>' : '')
             .($title !== '' ? '<strong>'.$title.'</strong>' : '')
             .($p['date'] !== '' ? '<time datetime="'.$p['date'].'">'.$p['date'].'</time>' : '')
             .$image.($p['text'] !== '' ? '<p>'.af_fastnews_panel_text($p['text']).'</p>' : '').'</article>';
@@ -265,7 +265,7 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
             $image = $block['type'] === 'promo' ? af_fastnews_panel_image($p['image'], $p['fit'] ? 'af-fastnews-promo is-contained' : 'af-fastnews-promo') : '';
             $caption = $p['text'] === '' ? '' : '<span>'.af_fastnews_panel_text($p['text']).'</span>';
             if ($image === '' && $caption === '' && $url === '' && empty($p['date'])) return '';
-            if ($caption === '' && $url !== '') $caption = '<span>'.($image === '' ? 'Подробнее' : $e($block['title'] ?: 'Подробнее')).'</span>';
+            if ($caption === '' && $url !== '') $caption = '<span>'.($image === '' ? af_fastnews_lang('hdr_more') : $e($block['title'] ?: af_fastnews_lang('hdr_more'))).'</span>';
             $text = af_fastnews_panel_icon($p['icon'] ?? '').$image.$caption;
             return ($url === '' ? $text : '<a class="af-fastnews-promo-link" href="'.$e(af_fastnews_panel_absolute($url)).'">'.$text.'</a>')
                 .(!empty($p['date']) ? '<time datetime="'.$p['date'].'">'.$p['date'].'</time>' : '');
