@@ -464,6 +464,18 @@ class AF_Admin
             }
         }
 
+        $fastnewsLayout = null;
+        if ($view === 'fastnews') {
+            $ctrl = self::findAdminController($view);
+            if ($ctrl && is_file($ctrl['path'])) {
+                if (!empty($ctrl['bootstrap']) && is_file($ctrl['bootstrap'])) {
+                    require_once $ctrl['bootstrap'];
+                }
+                require_once $ctrl['path'];
+                $fastnewsLayout = AF_Admin_Fastnews::prepareLayout();
+            }
+        }
+
         $page->output_header($lang->af_admin_title);
 
         if ($view === 'theme_stylesheets') {
@@ -488,7 +500,11 @@ class AF_Admin
                 $klass = $ctrl['class'];
 
                 if (class_exists($klass) && method_exists($klass, 'dispatch')) {
-                    call_user_func([$klass, 'dispatch']);
+                    if ($view === 'fastnews') {
+                        $klass::dispatch($fastnewsLayout);
+                    } else {
+                        $klass::dispatch();
+                    }
                 } else {
                     echo '<div class="error">Контроллер найден, но класс/метод не обнаружен.</div>';
                 }

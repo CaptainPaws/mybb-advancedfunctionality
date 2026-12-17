@@ -11,20 +11,15 @@ final class AF_Fastnews_Panel_Admin
     private const LIST_ANCHOR = '#fastnews-panel-list';
     private const PREVIEW_ANCHOR = '#fastnews-panel-preview';
 
-    public static function dispatch(): void
+    public static function prepare(): array
     {
         global $mybb;
         require_once __DIR__.'/header-publication.php';
         require_once __DIR__.'/header-editor-fields.php';
-        foreach (['header-admin.css','header-admin.js'] as $asset) {
-            $url = htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/'.$asset));
-            echo str_ends_with($asset, '.js') ? '<script src="'.$url.'" defer></script>' : '<link rel="stylesheet" href="'.$url.'">';
-        }
         try {
             $snapshot = af_fastnews_header_draft();
         } catch (RuntimeException $error) {
-            echo '<p class="error">'.htmlspecialchars_uni($error->getMessage()).'</p>';
-            return;
+            return ['loadError' => $error->getMessage()];
         }
 
         $atf = dirname(__DIR__).'/adaptivethemeframework/';
@@ -33,13 +28,6 @@ final class AF_Fastnews_Panel_Admin
             require_once $atf.'adaptivethemeframework.php';
             require_once $atf.'admin.php';
             require_once $atf.'admin-background-effects.php';
-            AF_Admin_Adaptivethemeframework::previewAssets();
-            AF_Admin_Adaptivethemeframework::asset('admin.css');
-            AF_Admin_Adaptivethemeframework::asset('background-layer.css');
-            AF_Admin_Adaptivethemeframework::asset('background-upload.js');
-            AF_Admin_Adaptivethemeframework::asset('background-admin.js');
-            echo '<script src="'.htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/panel-admin.js')).'" defer></script>';
-            echo af_adaptivethemeframework_frame_library();
         }
 
         $header = $snapshot['data']['header'];
@@ -47,11 +35,8 @@ final class AF_Fastnews_Panel_Admin
         $panel = $persisted ?? self::initialLayout($header);
         $revision = $snapshot['revision'];
         $collection = $mybb->get_input(self::COLLECTION_PARAM) ?: 'blocks';
-        if (!in_array($collection, ['blocks', 'news'], true)) {
-            echo '<p class="error" role="alert">Коллекция конструктора недоступна.</p>'
-                .AF_Admin_UI::link(self::URL, 'Вернуться к композиции');
-            return;
-        }
+        $invalidCollection = !in_array($collection, ['blocks', 'news'], true);
+        if ($invalidCollection) $collection = 'blocks';
         $id = (string)$mybb->get_input(self::ITEM_PARAM);
         $palette = $mybb->get_input('accent');
         $compositionUrl = self::collectionUrl('blocks', $palette);
@@ -71,7 +56,10 @@ final class AF_Fastnews_Panel_Admin
         $location = $editing ? self::itemUrl($base, $id) : $base;
         $invalidSelection = ($id !== '' || $bannerRequested) && !$editing;
         $error = '';
-        if ($invalidSelection) {
+        $submitted = [];
+        if ($invalidCollection) {
+            $error = 'Коллекция конструктора недоступна.';
+        } elseif ($invalidSelection) {
             $error = $bannerRequested
                 ? 'В черновике нет блока «Основной баннер».'
                 : 'Элемент не найден в выбранной коллекции черновика. Выберите его в списке ниже.';
@@ -86,16 +74,55 @@ final class AF_Fastnews_Panel_Admin
                     $published = $mybb->get_input('published_revision');
                     if ($mybb->get_input('op') === 'restore') af_fastnews_header_restore($published);
                     else af_fastnews_header_publish($mybb->get_input('publish_revision'), $published);
+                    http_response_code(303);
                     admin_redirect($location.($editing ? self::EDITOR_ANCHOR : self::LIST_ANCHOR));
-                    return;
                 } catch (RuntimeException | InvalidArgumentException $failure) {
                     $error = $failure->getMessage();
                 }
             } elseif (!hash_equals($revision, $mybb->get_input('revision'))) {
                 $error = 'Шапка уже изменена. Загрузите страницу заново.';
             } else {
-                $error = self::change($snapshot, $header, $panel, $collection, $id, $base, $visual);
+                if ($editing && in_array($mybb->get_input('op'), ['save', 'preview'], true)) {
+                    $submitted = $mybb->get_input('item', MyBB::INPUT_ARRAY);
+                }
+                $editedPanel = $panel;
+                $error = self::change($snapshot, $header, $editedPanel, $collection, $id, $base, $visual);
+                if ($error === '' || $submitted) $panel = $editedPanel;
             }
+        }
+        return compact('snapshot', 'header', 'persisted', 'panel', 'revision', 'collection', 'id',
+            'palette', 'compositionUrl', 'newsUrl', 'base', 'audience', 'editing', 'location', 'visual', 'error', 'submitted');
+    }
+
+    public static function render(array $state): void
+    {
+        global $mybb;
+        if (isset($state['loadError'])) {
+            echo '<p class="error" role="alert">'.htmlspecialchars_uni($state['loadError']).'</p>';
+            return;
+        }
+        [
+            'snapshot' => $snapshot, 'header' => $header, 'persisted' => $persisted, 'panel' => $panel,
+            'revision' => $revision, 'collection' => $collection, 'id' => $id, 'palette' => $palette,
+            'compositionUrl' => $compositionUrl, 'newsUrl' => $newsUrl, 'base' => $base, 'audience' => $audience,
+            'editing' => $editing, 'location' => $location, 'visual' => $visual, 'error' => $error,
+            'submitted' => $submitted,
+        ] = $state;
+        foreach (['header-admin.css','header-admin.js'] as $asset) {
+            $url = htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/'.$asset));
+            echo str_ends_with($asset, '.js') ? '<script src="'.$url.'" defer></script>' : '<link rel="stylesheet" href="'.$url.'">';
+        }
+        if ($visual) {
+            AF_Admin_Adaptivethemeframework::previewAssets();
+            AF_Admin_Adaptivethemeframework::asset('admin.css');
+            AF_Admin_Adaptivethemeframework::asset('background-layer.css');
+            AF_Admin_Adaptivethemeframework::asset('background-upload.js');
+            AF_Admin_Adaptivethemeframework::asset('background-admin.js');
+            echo '<script src="'.htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/panel-admin.js')).'" defer></script>';
+            echo af_adaptivethemeframework_frame_library();
+        }
+        if ($error !== '' && ($_FILES['atf_background_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $error .= ' Перед повторным сохранением выберите файл заново.';
         }
         $alert = $error === '' ? '' : '<p class="error" role="alert">'.htmlspecialchars_uni($error).'</p>';
         $previewFailed = $visual && $editing && $alert !== ''
@@ -110,7 +137,13 @@ final class AF_Fastnews_Panel_Admin
 
         $paletteSelect = self::paletteSelect($visual, $palette);
         if ($editing) {
-            self::editor($panel[$collection][$id], $header, $location, $revision, $collection, $paletteSelect, $visual, $newsUrl, $previewFailed ? '' : $alert);
+            $entry = $panel[$collection][$id];
+            $retry = [];
+            if ($alert !== '' && $submitted) {
+                $entry = self::restoreEditorFields($entry, $submitted);
+                $retry = af_fastnews_header_editor_values($entry['type']);
+            }
+            self::editor($entry, $header, $location, $revision, $collection, $paletteSelect, $visual, $newsUrl, $previewFailed ? '' : $alert, $retry);
         } elseif ($visual) {
             echo '<form class="af-acp-actions" method="get" action="index.php">'
                 .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="fastnews">'
@@ -215,6 +248,7 @@ final class AF_Fastnews_Panel_Admin
                         $input['active'] = $input['active'] ?? false;
                         $type = $items[$id]['type'];
                         $record = af_fastnews_panel_record($input, $type);
+                        $items[$id] = $record;
                         foreach (af_fastnews_panel_fields($type) as $key => [$label, $kind]) {
                             $value = $input['params'][$key] ?? '';
                             if ($kind !== 'flag' && $value !== '' && $record['params'][$key] === '') {
@@ -225,13 +259,14 @@ final class AF_Fastnews_Panel_Admin
                             return 'Укажите ID сообщения или прямую ссылку на сообщение этого форума.';
                         }
                         $stored = af_fastnews_header_editor_input($type, $stored, $visual);
-                        $items[$id] = $record;
                         if ($op === 'preview') return '';
+                        $candidate = $stored;
+                        $candidate['panel'] = $panel;
                         $upload = $_FILES['atf_background_file'] ?? [];
                         if ($visual && in_array($type, ['banner','promo','announcement'], true) && ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
                             $files = af_atf_background_upload($upload);
-                            if ($type === 'banner') $stored['banner_url'] = $files['image'];
-                            else $items[$id]['params']['image'] = $files['image'];
+                            if ($type === 'banner') $candidate['banner_url'] = $files['image'];
+                            else $candidate['panel'][$collection][$id]['params']['image'] = $files['image'];
                         }
                         $next = self::itemUrl($base, $id).self::EDITOR_ANCHOR;
                         break;
@@ -240,10 +275,10 @@ final class AF_Fastnews_Panel_Admin
                 }
             }
 
-            $stored['panel'] = $panel;
-            $stored = af_fastnews_header_validate($stored);
+            $candidate ??= array_replace($stored, ['panel' => $panel]);
+            $candidate = af_fastnews_header_validate($candidate);
             $discardUpload = false;
-            $result = af_fastnews_header_save_draft($stored, $snapshot);
+            $result = af_fastnews_header_save_draft($candidate, $snapshot);
             $discardUpload = $result['discard_upload'];
             if ($result['error'] !== '') return $result['error'];
         } catch (RuntimeException | InvalidArgumentException $error) {
@@ -253,8 +288,23 @@ final class AF_Fastnews_Panel_Admin
         }
         log_admin_action('fastnews', 'header panel draft', $collection);
         flash_message('Черновик сохранён.', 'success');
+        http_response_code(303);
         admin_redirect($next);
         return '';
+    }
+
+    private static function restoreEditorFields(array $entry, array $input): array
+    {
+        foreach (['title', 'groups'] as $key) {
+            if (is_string($input[$key] ?? null)) $entry[$key] = $input[$key];
+        }
+        foreach (af_fastnews_panel_fields($entry['type']) as $key => [, $kind]) {
+            // Keep resource previews on validated URLs.
+            if ($kind !== 'image' && $kind !== 'flag' && is_string($input['params'][$key] ?? null)) {
+                $entry['params'][$key] = $input['params'][$key];
+            }
+        }
+        return $entry;
     }
 
     private static function fields(string $revision): string
@@ -303,7 +353,7 @@ final class AF_Fastnews_Panel_Admin
         echo '</section>';
     }
 
-    private static function editor(array $entry, array $header, string $url, string $revision, string $collection, string $palette, bool $visual, string $newsUrl, string $alert): void
+    private static function editor(array $entry, array $header, string $url, string $revision, string $collection, string $palette, bool $visual, string $newsUrl, string $alert, array $retry): void
     {
         $e = 'htmlspecialchars_uni';
         $effects = '';
@@ -344,7 +394,7 @@ final class AF_Fastnews_Panel_Admin
                 }
             }
         }
-        af_fastnews_header_editor_fields($entry['type'], $header, $visual);
+        af_fastnews_header_editor_fields($entry['type'], $header, $visual, $retry);
         if ($visual) {
             echo '<div class="af-acp-actions">'.$palette.'<button name="op" value="preview" formaction="'
                 .$e($url.self::PREVIEW_ANCHOR).'">Предпросмотр без сохранения</button></div>';
