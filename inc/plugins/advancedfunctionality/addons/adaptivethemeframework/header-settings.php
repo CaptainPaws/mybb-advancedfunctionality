@@ -2,6 +2,7 @@
 /** ATF owns the header surface and its fallback presentation. */
 if (!defined('IN_MYBB')) die('No direct access');
 require_once dirname(__DIR__, 2).'/forum-header.php';
+require_once __DIR__.'/visual-families.php';
 
 function af_atf_header_settings(): array
 {
@@ -35,7 +36,9 @@ function af_atf_index_header_markup(string $page, string $audience): array
             $rendered = $markers;
             if (isset($markers[$hero])) $rendered[$hero] = af_atf_render_header_panel($header, $audience);
             if (isset($markers[$art])) $rendered[$art] = af_atf_header_art($header);
-            if (isset($markers[$frame])) $rendered[$frame] = af_adaptivethemeframework_frame('ornate');
+            if (isset($markers[$frame])) {
+                $rendered[$frame] = af_adaptivethemeframework_frame(af_atf_resolve_visual_family()['header']['frames']['outer']);
+            }
             return $rendered;
         } catch (Throwable) {
             // Public rendering is read-only. Try the bundled header, then omit the surface.
@@ -119,7 +122,7 @@ function af_atf_header_art_style(array $data): string
 }
 
 /** Shared frontend and ACP renderer. Only validated configuration reaches this boundary. */
-function af_atf_render_header(array $data, string $audience, bool $preview = false, bool $framed = true): string
+function af_atf_render_header(array $data, string $audience, bool $preview = false, bool $framed = true, ?string $visualFamily = null): string
 {
     $e = 'af_atf_header_escape';
     $title = $data['show_title'] ? $data['title'] : '';
@@ -152,26 +155,28 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
     $style = af_atf_header_art_style($data);
     $class = 'atf-index__hero'.($branding === '' ? ' atf-index__hero--no-branding' : '');
     return '<section class="'.$class.'"'.($title !== '' && $framed ? ' aria-labelledby="atf-index-title"' : ' aria-label="Шапка форума"')
-        .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.($framed ? af_adaptivethemeframework_frame('ornate') : '')
+        .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.($framed ? af_adaptivethemeframework_frame(af_atf_resolve_visual_family($visualFamily)['header']['frames']['outer']) : '')
         .($branding === '' ? '' : '<div class="atf-index__branding">'.$branding.'</div>')
         .($welcome === '' ? '' : '<div class="atf-index__welcome">'.$welcome.'</div>').'</section>';
 }
 
 
 /** The provider prepares content; only ATF places it inside the shared frame. */
-function af_atf_render_header_panel(array $header, string $audience, bool $preview = false): string
+function af_atf_render_header_panel(array $header, string $audience, bool $preview = false, ?string $visualFamily = null): string
 {
     $panel = $header['panel'] ?? null;
     $provider = dirname(__DIR__).'/fastnews/header-panel-render.php';
-    if ($panel === null || !is_file($provider)) return af_atf_render_header($header, $audience, $preview);
+    if ($panel === null || !is_file($provider)) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
     require_once $provider;
     if (!function_exists('af_fastnews_header_modules')) throw new RuntimeException('Недоступен renderer шапки FastNews.');
 
-    $modules = af_fastnews_header_modules($header, $panel);
-    if ($modules === null) return af_atf_render_header($header, $audience, $preview);
+    $family = af_atf_resolve_visual_family($visualFamily);
+    $appearance = $family['header'];
+    $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons']);
+    if ($modules === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
     if (!$preview && (!empty($panel['composition']) || isset($header['logo']))) {
         require_once __DIR__.'/header-zones.php';
-        return af_atf_render_header_zones($header, $panel, $modules);
+        return af_atf_render_header_zones($header, $panel, $modules, $family);
     }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';
@@ -181,7 +186,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         $content = $isBanner ? af_atf_render_header($banner, $audience, $preview, false) : $module['html'];
         if ($content === '') continue;
         $title = !$isBanner && $module['title'] !== '' ? '<h2>'.$e($module['title']).'</h2>'
-            .($module['type'] === 'links' ? '' : af_adaptivethemeframework_frame('separator')) : '';
+            .($module['type'] === 'links' ? '' : af_adaptivethemeframework_frame($appearance['separator'])) : '';
         if ($module['position'] === 'row') $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
         $span = (int)$module['width'];
         $class = 'atf-hero-panel__block'.($isBanner ? ' atf-hero-panel__banner' : '');
@@ -191,5 +196,5 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
             .' style="--atf-hero-span:'.$span.'">'.$title.$content.'</section>';
     }
     return $html === '' ? '' : '<section class="atf-hero-panel" aria-label="Информационная шапка">'
-        .af_adaptivethemeframework_frame('ornate').'<div class="atf-hero-panel__grid">'.$html.'</div></section>';
+        .af_adaptivethemeframework_frame($appearance['frames']['outer']).'<div class="atf-hero-panel__grid">'.$html.'</div></section>';
 }

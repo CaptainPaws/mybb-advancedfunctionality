@@ -39,13 +39,11 @@
 
     const mobile = window.matchMedia(`(max-width: ${root.dataset.mobile}px)`);
     const tablet = window.matchMedia(`(max-width: ${root.dataset.tablet}px)`);
-    let currentLayout = (layouts[root.dataset.accent] ?? layouts['']).desktop;
+    let currentLayout = layouts.desktop;
 
     function update() {
-        const accent = document.documentElement.dataset.atfStyleAccent;
-        const family = Object.hasOwn(layouts, accent) ? layouts[accent] : layouts[''];
         const mode = mobile.matches ? 'mobile' : (tablet.matches ? 'tablet' : 'desktop');
-        const layout = family[mode];
+        const layout = layouts[mode];
         if (layout === currentLayout) return;
         currentLayout = layout;
         root.dataset.afnMode = mode;
@@ -79,6 +77,5 @@
 
     mobile.addEventListener('change', update);
     tablet.addEventListener('change', update);
-    new MutationObserver(update).observe(document.documentElement, { attributeFilter: ['data-atf-style-accent'] });
     update();
 })();

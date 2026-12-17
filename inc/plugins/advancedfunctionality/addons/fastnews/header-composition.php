@@ -2,7 +2,7 @@
 if (!defined('IN_MYBB')) die('No direct access');
 
 const AF_FASTNEWS_COMPOSITION_ZONES = ['hero', 'panel', 'below'];
-const AF_FASTNEWS_COMPOSITION_FAMILIES = ['gothic', 'cyberpunk', 'astral', 'fantasy', 'minimal'];
+require_once dirname(__DIR__).'/adaptivethemeframework/visual-families.php';
 const AF_FASTNEWS_HERO_ANCHORS = [
     'top-left', 'top-center', 'top-right',
     'middle-left', 'middle-center', 'middle-right',
@@ -58,8 +58,9 @@ function af_fastnews_normalize_composition(mixed $input, array $blocks): ?array
     $maps = ['base'=>$input['base']];
     $families = $input['families'];
     if (!is_array($families)) return null;
+    $registry = af_atf_visual_family_registry();
     foreach ($families as $family => $patches) {
-        if (!in_array($family, AF_FASTNEWS_COMPOSITION_FAMILIES, true)) return null;
+        if (!isset($registry[$family])) return null;
         $maps[$family] = $patches;
     }
 
@@ -84,19 +85,27 @@ function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?
 {
     $zones = array_fill_keys(AF_FASTNEWS_COMPOSITION_ZONES, []);
     $base = $panel['composition']['base'] ?? [];
-    $overrides = $family === null ? [] : ($panel['composition']['families'][$family] ?? []);
+    $profile = af_atf_resolve_visual_family($family);
+    $recommendations = $profile['header']['composition'];
+    $commonRecommendation = af_fastnews_normalize_display_patch($recommendations['base'] ?? [], false) ?? [];
+    $typeRecommendations = [];
+    foreach ($recommendations['types'] ?? [] as $type => $patch) {
+        $typeRecommendations[$type] = af_fastnews_normalize_display_patch($patch, false) ?? [];
+    }
+    $overrides = $panel['composition']['families'][$profile['id']] ?? [];
     $breakpoint ??= '';
     $index = 0;
     foreach ($panel['blocks'] as $id => $block) {
         $bare = $block['type'] === 'links' || ($block['type'] === 'text' && !empty($block['params']['welcome']));
         $defaults = [
-            'zone'=>'panel', 'order'=>$index++, 'position'=>$block['position'], 'width'=>$block['width'],
+            'zone'=>'panel', 'order'=>$index++, 'position'=>'flow', 'width'=>12,
             'style'=>$bare ? 'transparent' : 'default', 'layer'=>0, 'visible'=>true,
         ];
         $common = $base[$id] ?? [];
         $preset = $overrides[$id] ?? [];
-        $display = array_replace($defaults, $common, $preset,
-            $common['responsive']['desktop'] ?? [], $preset['responsive']['desktop'] ?? []);
+        $blockLayout = array_intersect_key($block, ['width'=>true, 'position'=>true]);
+        $display = array_replace($defaults, $commonRecommendation, $typeRecommendations[$block['type']] ?? [],
+            $blockLayout, $common, $preset, $common['responsive']['desktop'] ?? [], $preset['responsive']['desktop'] ?? []);
         if ($breakpoint === 'mobile') {
             $display = array_replace($display, ['width'=>12, 'anchor'=>'flow']);
         }
