@@ -36,21 +36,22 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
         if (is_array($retry['banner_focus'] ?? null)) {
             $draft['banner_focus'] = $retry['banner_focus'];
         }
-        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.htmlspecialchars_uni(af_fastnews_lang('hdr_general')).'</legend>';
+        echo '<details class="af-fastnews-editor-group"><summary>'.$e(af_fastnews_lang('hdr_general')).'</summary>';
         foreach (['title' => af_fastnews_lang('hdr_name'), 'subtitle' => af_fastnews_lang('subtitle'), 'description' => af_fastnews_lang('hdr_description')] as $key => $label) {
             echo '<p class="atf-acp-field"><label>'.$label.' <input class="textbox" type="text" name="atf_header['.$key.']" value="'.$e($value($draft, $key)).'"></label> '
                 .$check('atf_header[show_'.$key.']', af_fastnews_lang('show'), $draft['show_'.$key]).'</p>';
         }
-        echo '<p>'.$check('atf_header[show_logo]', af_fastnews_lang('hdr_show_theme_logo'), $draft['show_logo']).'</p></fieldset>';
+        echo '<p>'.$check('atf_header[show_logo]', af_fastnews_lang('hdr_show_theme_logo'), $draft['show_logo']).'</p></details>';
         $positions = array_map(static fn(array $position): string => $position[0], af_forum_header_positions());
-        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.htmlspecialchars_uni(af_fastnews_lang('hdr_banner_image')).'</legend>'
+        echo '<details id="fastnews-background" class="af-fastnews-editor-group" open><summary>'.$e(af_fastnews_lang('hdr_banner_image')).'</summary>'
             .'<p>'.$check('atf_header[show_banner]', af_fastnews_lang('hdr_show_image'), $draft['show_banner']).'</p>'
             .'<p class="atf-acp-banner-url"><label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_banner_url')).' <input class="textbox" type="text" name="atf_header[banner_url]" value="'.$e($value($draft, 'banner_url')).'"></label>'
             .'<small>'.htmlspecialchars_uni(af_fastnews_lang('hdr_banner_url_hint')).'</small></p>'
             .'<div class="atf-acp-fields"><label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_position')).' '.$select('atf_header[banner_position]', $positions, $value($draft, 'banner_position')).'</label> '
             .'<label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_scale')).' '.$select('atf_header[banner_fit]', af_forum_header_fits(), $value($draft, 'banner_fit')).'</label> '
             .'<label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_shade_percent')).' <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label></div>'
-            .'</fieldset>';
+            .($hasEffects ? af_atf_background_upload_control(af_fastnews_lang('hdr_choose_upload'))
+                .'<p>'.$e(af_fastnews_lang('hdr_upload_hint')).'</p>' : '');
         $t = 'af_fastnews_lang';
         echo '<fieldset class="af-acp-panel"><legend>'.$t('image_focal_point').'</legend>'
             .'<p>'.$t('leave_both_coordinates_empty_to_inherit').'</p>';
@@ -64,12 +65,11 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             }
             echo '</fieldset>';
         }
-        echo '</fieldset>';
+        echo '</fieldset></details>';
         if ($hasEffects) {
             $effects = $draft['effect_controls'] ?? af_atf_background_effects($draft['banner_effects']);
-            echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.htmlspecialchars_uni(af_fastnews_lang('hdr_atf_effects')).'</legend>'
-                .af_atf_background_upload_control(af_fastnews_lang('hdr_choose_upload'))
-                .'<p>'.htmlspecialchars_uni(af_fastnews_lang('hdr_upload_hint')).'</p><p>'
+            echo '<details class="af-fastnews-editor-group"><summary>'.$e(af_fastnews_lang('hdr_atf_effects')).'</summary>'
+                .'<p>'
                 .$check('atf_header_enable_effects', af_fastnews_lang('hdr_apply_effects'), ($draft['effects_enabled'] ?? !empty($draft['banner_effects'])))
                 .'</p><div class="atf-acp-constructor-grid"><div>';
             af_atf_background_admin_controls('atf_header_effects', $effects, false);
@@ -79,20 +79,20 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
                 .$e(af_atf_background_tokens($effects, $bannerSource)).'">'.af_atf_background_layer()
                 .'<p data-atf-preview-placeholder hidden>'.htmlspecialchars_uni(af_fastnews_lang('hdr_choose_image')).'</p>'
                 .'<div class="atf-index__hero">'.af_adaptivethemeframework_frame('ornate')
-                .'<div class="atf-index__branding"><h2>'.$e($draft['title']).'</h2></div></div></div></section></div></fieldset>';
+                .'<div class="atf-index__branding"><h2>'.$e($draft['title']).'</h2></div></div></div></section></div></details>';
         }
         return;
     }
     if ($type === 'text') {
-        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.htmlspecialchars_uni(af_fastnews_lang('hdr_welcome_block')).'</legend><p>'.$check('atf_header[show_welcome]', af_fastnews_lang('hdr_show_block'), $draft['show_welcome']).'</p>'
+        echo '<details class="af-fastnews-editor-group"><summary>'.$e(af_fastnews_lang('hdr_welcome_block')).'</summary><p>'.$check('atf_header[show_welcome]', af_fastnews_lang('hdr_show_block'), $draft['show_welcome']).'</p>'
             .'<p class="atf-acp-field"><label>'.htmlspecialchars_uni(af_fastnews_lang('heading')).' <input class="textbox" type="text" name="atf_header[welcome_title]" value="'.$e($value($draft, 'welcome_title')).'"></label> '
             .$check('atf_header[show_welcome_title]', af_fastnews_lang('hdr_show_heading'), $draft['show_welcome_title']).'</p>'
             .'<p class="atf-acp-field"><label>'.htmlspecialchars_uni(af_fastnews_lang('text')).'<textarea class="textarea" name="atf_header[welcome_text]" rows="4" cols="60">'
-            .$e($value($draft, 'welcome_text')).'</textarea></label></p></fieldset>';
+            .$e($value($draft, 'welcome_text')).'</textarea></label></p></details>';
         return;
     }
     if ($type !== 'links') return;
-    echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.htmlspecialchars_uni(af_fastnews_lang('hdr_useful_links')).'</legend><p>'.$check('atf_header[show_links]', af_fastnews_lang('hdr_show_block'), $draft['show_links']).'</p>'
+    echo '<details class="af-fastnews-editor-group"><summary>'.$e(af_fastnews_lang('hdr_useful_links')).'</summary><p>'.$check('atf_header[show_links]', af_fastnews_lang('hdr_show_block'), $draft['show_links']).'</p>'
         .'<p>'.htmlspecialchars_uni(af_fastnews_lang('hdr_link_order_help')).'</p>';
     $rows = is_array($draft['links'] ?? null) ? array_slice(array_values($draft['links']), 0, 25) : [];
     $rows = array_values(array_filter($rows, static fn(mixed $row): bool => is_array($row)
@@ -126,7 +126,7 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
         }
         echo '</div></details>';
     }
-    echo '</fieldset>';
+    echo '</details>';
 }
 
 function af_fastnews_header_editor_input(string $type, array $header, bool $visual): array

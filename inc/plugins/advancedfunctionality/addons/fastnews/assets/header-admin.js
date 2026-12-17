@@ -55,7 +55,10 @@ if (headerForm) {
   if (!zones) return;
   let dragged;
 
-  for (const heading of zones.querySelectorAll('[data-afn-block] > h4')) heading.draggable = true;
+  for (const heading of zones.querySelectorAll('[data-afn-block] > h4')) {
+    heading.draggable = true;
+    heading.querySelector('a').draggable = false;
+  }
   zones.addEventListener('dragstart', event => {
     const heading = event.target.closest('[data-afn-block] > h4');
     if (!heading) return;
@@ -138,4 +141,33 @@ if (headerForm) {
     exit();
   });
   if (preview.dataset.afnViewport === 'full') change('full');
+})();
+
+
+(() => {
+  const region = document.querySelector('[data-afn-editor-region]');
+  const forms = [...(region?.querySelectorAll('[data-af-fastnews-panel-form], [data-afn-logo]') ?? [])];
+  if (!forms.length) return;
+
+  // Compare submitted values so reverting a field clears the pending warning.
+  const values = form => JSON.stringify([...new FormData(form)].map(([name, value]) => [
+    name, value instanceof File ? (value.name ? [value.name, value.size, value.lastModified] : null) : value,
+  ]));
+  const initial = new Map(forms.map(form => [form, values(form)]));
+  let submitted;
+  region.addEventListener('submit', event => {
+    if (initial.has(event.target)) submitted = event.target;
+  });
+  region.addEventListener('invalid', event => {
+    for (let parent = event.target.parentElement; parent && parent !== region; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+  }, true);
+  window.addEventListener('beforeunload', event => {
+    if (forms.some(form => form !== submitted && (form.hasAttribute('data-afn-unsaved') || initial.get(form) !== values(form)))) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    submitted = undefined;
+  });
 })();
