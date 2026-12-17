@@ -1,6 +1,7 @@
 <?php
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
-require_once __DIR__.'/visual-families.php';
+require_once dirname(__DIR__, 2).'/forum-header.php';
+af_forum_header_require('adaptivethemeframework/visual-families.php');
 
 function af_atf_background_upload_limit(): int
 {

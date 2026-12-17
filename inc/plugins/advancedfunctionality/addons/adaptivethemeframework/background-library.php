@@ -1,7 +1,8 @@
 <?php
 /** Managed forum-wide backgrounds, independent of banner and character media. */
 if (!defined('IN_MYBB')) die('No direct access');
-require_once __DIR__.'/visual-families.php';
+require_once dirname(__DIR__, 2).'/forum-header.php';
+af_forum_header_require('adaptivethemeframework/visual-families.php');
 
 function af_atf_background_ranges(): array
 {

@@ -57,10 +57,33 @@ function af_fastnews_diagnostic_journal(?array $entry = null, bool $clear = fals
     }
 }
 
+/** Extract only a known project dependency and a fixed cause; discard PHP's include_path and raw text. */
+function af_fastnews_diagnostic_dependency(string $message): ?array
+{
+    $path = 'inc/plugins/advancedfunctionality/addons/(?:'
+        .'adaptivethemeframework/(?:adaptivethemeframework|admin|admin-background-effects|header-settings|header-zones|header-grid|header-logo|visual-families)'
+        .'|fastnews/header-panel-render)\.php';
+    if (preg_match('~\AHeader dependency (missing or inaccessible|not readable|could not be opened): ('.$path.')\z~D', $message, $match)) {
+        return [$match[1], $match[2]];
+    }
+
+    $message = str_replace('\\', '/', $message);
+    $prefix = "(?:[^'\x22()\r\n]*/)?";
+    if (preg_match('~\A(?:require(?:_once)?\(\): )?Failed opening required [\'"]'.$prefix.'('.$path.')[\'"](?: \(include_path=.*\))?\z~D', $message, $match)) {
+        return ['could not be opened', $match[1]];
+    }
+    if (preg_match('~\Arequire(?:_once)?\('.$prefix.'('.$path.')\): Failed to open stream: (No such file or directory|Permission denied)\z~D', $message, $match)) {
+        return [$match[2] === 'Permission denied' ? 'not readable' : 'missing or inaccessible', $match[1]];
+    }
+    return null;
+}
+
 /** Raw exception messages can contain SQL, request bodies, URLs or credentials. Keep only known-safe forms. */
 function af_fastnews_diagnostic_message(Throwable $error): string
 {
     $message = $error->getMessage();
+    $dependency = af_fastnews_diagnostic_dependency($message);
+    if ($dependency !== null) return 'Header dependency '.$dependency[0].': '.$dependency[1];
     $safe = [
         'ATF preview dependencies are unavailable.',
         'FastNews publication provider is unavailable.',

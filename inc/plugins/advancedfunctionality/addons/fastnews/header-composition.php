@@ -2,7 +2,7 @@
 if (!defined('IN_MYBB')) die('No direct access');
 
 const AF_FASTNEWS_COMPOSITION_ZONES = ['hero', 'panel', 'below'];
-require_once dirname(__DIR__).'/adaptivethemeframework/visual-families.php';
+af_forum_header_require('adaptivethemeframework/visual-families.php');
 const AF_FASTNEWS_HERO_ANCHORS = [
     'top-left', 'top-center', 'top-right',
     'middle-left', 'middle-center', 'middle-right',

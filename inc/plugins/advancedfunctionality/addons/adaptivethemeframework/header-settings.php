@@ -2,7 +2,7 @@
 /** ATF owns the header surface and its fallback presentation. */
 if (!defined('IN_MYBB')) die('No direct access');
 require_once dirname(__DIR__, 2).'/forum-header.php';
-require_once __DIR__.'/visual-families.php';
+af_forum_header_require('adaptivethemeframework/visual-families.php');
 
 function af_atf_header_settings(?string &$revision = null): array
 {
@@ -201,10 +201,8 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
 function af_atf_render_header_panel(array $header, string $audience, bool $preview = false, ?string $visualFamily = null, ?string $previewMode = null): string
 {
     $panel = $header['panel'] ?? null;
-    $provider = dirname(__DIR__).'/fastnews/header-panel-render.php';
     if ($panel === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
-    if (!is_file($provider)) throw new RuntimeException('FastNews panel renderer file is missing.');
-    require_once $provider;
+    af_forum_header_require('fastnews/header-panel-render.php');
     if (!function_exists('af_fastnews_header_modules')) throw new RuntimeException(af_atf_header_lang('fastnews_renderer_missing'));
 
     $family = af_atf_resolve_visual_family($visualFamily);
@@ -214,7 +212,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview, !$zoned);
     if ($modules === null) throw new UnexpectedValueException('FastNews did not return modules for a published panel.');
     if ($zoned) {
-        require_once __DIR__.'/header-zones.php';
+        af_forum_header_require('adaptivethemeframework/header-zones.php');
         return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $preview ? $previewMode : null);
     }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
