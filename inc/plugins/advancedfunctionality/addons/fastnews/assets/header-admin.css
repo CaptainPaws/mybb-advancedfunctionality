@@ -14,3 +14,60 @@
 #fastnews-panel-preview {
   scroll-margin-block-start: 1rem;
 }
+
+.af-fastnews-zones {
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items:start;
+  gap:1rem;
+}
+.af-fastnews-zones [data-afn-block] > h4[draggable] { cursor:grab; }
+.af-fastnews-anchor-grid,
+.af-fastnews-logo-presets {
+  display:grid;
+  grid-template-columns:repeat(3, minmax(0, 1fr));
+  gap:.5rem;
+}
+.af-fastnews-anchor { grid-column:1 / -1; }
+.af-fastnews-anchor-grid label,
+.af-fastnews-logo-presets label {
+  display:block;
+  padding:.45rem;
+  border:1px solid var(--atf-acp-border, currentColor);
+  border-radius:.35rem;
+}
+.af-fastnews-anchor-grid label:has(:checked),
+.af-fastnews-logo-presets label:has(:checked) { outline:2px solid currentColor; }
+.af-fastnews-logo-diagram {
+  position:relative;
+  display:block;
+  block-size:2rem;
+  margin-block:.28rem;
+  border:1px solid currentColor;
+  border-radius:.25rem;
+}
+.af-fastnews-logo-diagram::before {
+  content:"";
+  position:absolute;
+  inline-size:32%;
+  block-size:25%;
+  background:currentColor;
+  inset-inline-start:34%;
+  inset-block-start:38%;
+}
+.af-fastnews-logo-diagram[data-preset="left"]::before { inset-inline-start:10%; }
+.af-fastnews-logo-diagram[data-preset="right"]::before { inset-inline-start:58%; }
+.af-fastnews-logo-diagram[data-preset="above"]::before { inset-block-start:-42%; }
+.af-fastnews-logo-diagram[data-preset="overlap"]::before { inset-block-start:-18%; opacity:.55; }
+.af-fastnews-logo-diagram[data-preset="over-frame"]::before { inset-block-start:-13%; }
+.af-fastnews-logo-presets label { padding-block-start:.7rem; }
+.atf-acp [data-afn-logo] [hidden] { display:none; }
+[data-afn-preview-device="mobile"] { max-inline-size:26rem; }
+[data-afn-preview-device="tablet"] { max-inline-size:48rem; }
+[data-afn-preview-device="mobile"] .atf-header-zones[data-logo-mobile-flat] {
+  --afn-logo-hang:0px;
+  --afn-logo-lift:0px;
+}
+
+#fastnews-block-editor .atf-acp-fields small { display:block; }
+#fastnews-block-editor [data-afn-anchor][hidden] { display:none; }

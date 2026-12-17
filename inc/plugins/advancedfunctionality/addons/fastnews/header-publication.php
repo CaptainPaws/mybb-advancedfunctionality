@@ -72,7 +72,11 @@ function af_fastnews_header_actions(array $draft, string $url, bool $editing): v
         .'<input type="hidden" name="publish_revision" value="'.$e($draft['revision']).'">'
         .'<input type="hidden" name="revision" value="'.$e($draft['revision']).'">'
         .'<input type="hidden" name="published_revision" value="'.$e($published['revision'] ?? '').'">'
-        .'<p>'.$e($status).'</p><div class="af-acp-actions">'
+        .'<p>'.$e($status).'</p><p>'
+        .$e(af_fastnews_builder_text('Черновик', 'Draft')).' <code>'.$e(substr($draft['revision'], 0, 8)).'</code> · '
+        .$e(af_fastnews_builder_text('Публикация', 'Published')).' '
+        .(empty($published['revision']) ? '—' : '<code>'.$e(substr($published['revision'], 0, 8)).'</code>')
+        .'</p><div class="af-acp-actions">'
         .'<button class="af-acp-primary" type="submit" name="op"'.($editing ? ' form="fastnews-block-editor" value="save"' : ' value="save_layout"').'>Сохранить черновик</button>'
         .'<button type="submit" name="op" value="publish"'.(!$canPublish ? ' disabled' : '').'>Опубликовать</button>'
         .AF_Admin_UI::link($url, 'Отменить изменения')

@@ -16,6 +16,7 @@ final class AF_Fastnews_Panel_Admin
         global $mybb;
         require_once __DIR__.'/header-publication.php';
         require_once __DIR__.'/header-editor-fields.php';
+        require_once __DIR__.'/header-builder-admin.php';
         try {
             $snapshot = af_fastnews_header_draft();
         } catch (RuntimeException $error) {
@@ -39,8 +40,13 @@ final class AF_Fastnews_Panel_Admin
         if ($invalidCollection) $collection = 'blocks';
         $id = (string)$mybb->get_input(self::ITEM_PARAM);
         $palette = $mybb->get_input('accent');
-        $compositionUrl = self::collectionUrl('blocks', $palette);
-        $newsUrl = self::collectionUrl('news', $palette);
+        $family = $mybb->get_input('afn_family');
+        if (!isset(af_atf_visual_family_registry()[$family])) $family = '';
+        $device = $mybb->get_input('afn_device');
+        if (!isset(af_fastnews_builder_devices()[$device])) $device = 'base';
+        $scope = '&afn_family='.rawurlencode($family).'&afn_device='.rawurlencode($device);
+        $compositionUrl = self::collectionUrl('blocks', $palette).$scope;
+        $newsUrl = self::collectionUrl('news', $palette).$scope;
         $base = $collection === 'news' ? $newsUrl : $compositionUrl;
         $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
         $bannerRequested = $collection === 'blocks' && $mybb->get_input('section') === 'banner' && $id === '';
@@ -86,12 +92,12 @@ final class AF_Fastnews_Panel_Admin
                     $submitted = $mybb->get_input('item', MyBB::INPUT_ARRAY);
                 }
                 $editedPanel = $panel;
-                $error = self::change($snapshot, $header, $editedPanel, $collection, $id, $base, $visual);
+                $error = self::change($snapshot, $header, $editedPanel, $collection, $id, $base, $visual, $family, $device);
                 if ($error === '' || $submitted) $panel = $editedPanel;
             }
         }
         return compact('snapshot', 'header', 'persisted', 'panel', 'revision', 'collection', 'id',
-            'palette', 'compositionUrl', 'newsUrl', 'base', 'audience', 'editing', 'location', 'visual', 'error', 'submitted');
+            'palette', 'compositionUrl', 'newsUrl', 'base', 'audience', 'editing', 'location', 'visual', 'error', 'submitted', 'family', 'device');
     }
 
     public static function render(array $state): void
@@ -106,7 +112,7 @@ final class AF_Fastnews_Panel_Admin
             'revision' => $revision, 'collection' => $collection, 'id' => $id, 'palette' => $palette,
             'compositionUrl' => $compositionUrl, 'newsUrl' => $newsUrl, 'base' => $base, 'audience' => $audience,
             'editing' => $editing, 'location' => $location, 'visual' => $visual, 'error' => $error,
-            'submitted' => $submitted,
+            'submitted' => $submitted, 'family' => $family, 'device' => $device,
         ] = $state;
         foreach (['header-admin.css','header-admin.js'] as $asset) {
             $url = htmlspecialchars_uni(af_asset_build_url('/inc/plugins/advancedfunctionality/addons/fastnews/assets/'.$asset));
@@ -136,6 +142,10 @@ final class AF_Fastnews_Panel_Admin
         if ($collection === 'news') echo '<p>Объявления используются общим блоком новостей. Прежний текст FastNews редактируется во вкладке «Контент».</p>';
 
         $paletteSelect = self::paletteSelect($visual, $palette);
+        if ($collection === 'blocks') {
+            self::scope($family, $device, $editing ? $id : '', $paletteSelect, $compositionUrl, $revision);
+            if (!$editing) af_fastnews_builder_logo($header, $compositionUrl, self::fields($revision), $visual);
+        }
         if ($editing) {
             $entry = $panel[$collection][$id];
             $retry = [];
@@ -143,27 +153,27 @@ final class AF_Fastnews_Panel_Admin
                 $entry = self::restoreEditorFields($entry, $submitted);
                 $retry = af_fastnews_header_editor_values($entry['type']);
             }
-            self::editor($entry, $header, $location, $revision, $collection, $paletteSelect, $visual, $newsUrl, $previewFailed ? '' : $alert, $retry);
-        } elseif ($visual) {
+            self::editor($entry, $header, $location, $revision, $collection, $visual, $newsUrl, $previewFailed ? '' : $alert, $retry, $panel, $id, $family, $device);
+        } elseif ($visual && $collection === 'news') {
             echo '<form class="af-acp-actions" method="get" action="index.php">'
                 .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="fastnews">'
                 .'<input type="hidden" name="action" value="layout"><input type="hidden" name="'.self::COLLECTION_PARAM.'" value="'.$collection.'">'
                 .$paletteSelect.'<button type="submit">Обновить предпросмотр</button></form>';
         }
-        self::listing($panel[$collection], $base, $revision, $collection, $editing ? $id : '');
+        self::listing($panel, $base, $revision, $collection, $editing ? $id : '', $family, $device);
         if ($visual) {
             $policy = af_atf_style_policy();
             $preset = $policy['presets'][$palette] ?? $policy['presets'][$policy['defaults']['accent']];
             $header['panel'] = $panel;
             try {
-                $preview = $previewFailed ? $alert : af_atf_render_header_panel($header, $audience, true);
+                $preview = $previewFailed ? $alert : af_atf_render_header_panel($header, $audience, true, $family, $device);
             } catch (UnexpectedValueException $error) {
                 $preview = '<p class="error">'.htmlspecialchars_uni($error->getMessage()).'</p>';
             } catch (Throwable) {
                 $preview = '<p class="error">Не удалось сформировать предпросмотр. Проверьте параметры блоков.</p>';
             }
             echo '<section id="fastnews-panel-preview" tabindex="-1" class="af-acp-panel atf-acp-preview"><h3>Предпросмотр композиции</h3>'
-                .'<div class="atf-index af-acp-preview-surface" style="'.htmlspecialchars_uni(af_atf_style_tokens($preset)).';--atf-color-surface:#101d2d">'
+                .'<div class="atf-index af-acp-preview-surface" data-afn-preview-device="'.$device.'" style="'.htmlspecialchars_uni(af_atf_style_tokens($preset)).';--atf-color-surface:#101d2d">'
                 .($preview ?: '<p>Нет доступных для предпросмотра блоков.</p>')
                 .'</div></section>';
         }
@@ -202,7 +212,7 @@ final class AF_Fastnews_Panel_Admin
         ];
     }
 
-    private static function change(array $snapshot, array &$stored, array &$panel, string $collection, string $id, string $base, bool $visual): string
+    private static function change(array $snapshot, array &$stored, array &$panel, string $collection, string $id, string $base, bool $visual, string $family, string $device): string
     {
         global $mybb;
         $op = $mybb->get_input('op');
@@ -211,7 +221,12 @@ final class AF_Fastnews_Panel_Admin
         $discardUpload = true;
         $next = $base.self::LIST_ANCHOR;
         try {
-            if ($op === 'save_layout' && $id === '') {
+            if ($op === 'save_logo' && $collection === 'blocks') {
+                af_fastnews_builder_save_logo($stored, $visual, $files);
+                $next = $base.'#fastnews-logo';
+            } elseif ($op === 'apply_preset' && $collection === 'blocks') {
+                af_fastnews_builder_apply_preset($panel, $mybb->get_input('preset'), $family, $device);
+            } elseif ($op === 'save_layout' && $id === '') {
                 // Commit the initial composition even when no editor is selected.
             } elseif ($op === 'add' || $op === 'copy') {
                 if (count($items) >= 24) return 'В этой коллекции может быть до 24 элементов.';
@@ -225,12 +240,30 @@ final class AF_Fastnews_Panel_Admin
                 }
                 $newId = 'b'.bin2hex(random_bytes(6));
                 $items[$newId] = $entry;
+                $zone = $mybb->get_input('target_zone');
+                if ($collection === 'blocks' && $op === 'add' && isset(af_fastnews_builder_zones()[$zone])) {
+                    $panel['composition']['base'][$newId] = ['zone'=>$zone];
+                } elseif ($collection === 'blocks' && $op === 'copy') {
+                    if (isset($panel['composition']['base'][$id])) {
+                        $panel['composition']['base'][$newId] = $panel['composition']['base'][$id];
+                    }
+                    foreach ($panel['composition']['families'] ?? [] as $key => $entries) {
+                        if (isset($entries[$id])) $panel['composition']['families'][$key][$newId] = $entries[$id];
+                    }
+                }
                 $next = self::itemUrl($base, $newId).self::EDITOR_ANCHOR;
             } else {
                 if (!isset($items[$id])) return 'Элемент больше недоступен.';
                 switch ($op) {
+                    case 'move':
                     case 'up':
                     case 'down':
+                        if ($collection === 'blocks') {
+                            af_fastnews_builder_move($panel, $id, $family, $device, $op,
+                                $mybb->get_input('target_zone'), $mybb->get_input('before'));
+                            break;
+                        }
+                        if ($op === 'move') return af_fastnews_builder_text('Выберите блок композиции.', 'Select a layout block.');
                         $keys = array_keys($items);
                         $index = array_search($id, $keys, true);
                         $target = $index + ($op === 'up' ? -1 : 1);
@@ -250,7 +283,12 @@ final class AF_Fastnews_Panel_Admin
                         $input = $mybb->get_input('item', MyBB::INPUT_ARRAY);
                         $input['active'] = $input['active'] ?? false;
                         $type = $items[$id]['type'];
+                        $input += array_intersect_key($items[$id], ['width'=>true, 'position'=>true]);
                         $record = af_fastnews_panel_record($input, $type);
+                        if ($collection === 'blocks' && $mybb->get_input('edit_display') === '1') {
+                            af_fastnews_builder_save_display($panel, $id, $family, $device,
+                                $mybb->get_input('display', MyBB::INPUT_ARRAY));
+                        }
                         $items[$id] = $record;
                         foreach (af_fastnews_panel_fields($type) as $key => [$label, $kind]) {
                             $value = $input['params'][$key] ?? '';
@@ -262,7 +300,10 @@ final class AF_Fastnews_Panel_Admin
                             return 'Укажите ID сообщения или прямую ссылку на сообщение этого форума.';
                         }
                         $stored = af_fastnews_header_editor_input($type, $stored, $visual);
-                        if ($op === 'preview') return '';
+                        if ($op === 'preview') {
+                            $panel = af_fastnews_header_validate(array_replace($stored, ['panel'=>$panel]))['panel'];
+                            return '';
+                        }
                         $candidate = $stored;
                         $candidate['panel'] = $panel;
                         $upload = $_FILES['atf_background_file'] ?? [];
@@ -331,32 +372,86 @@ final class AF_Fastnews_Panel_Admin
     {
         if (!$visual) return '';
         $policy = af_atf_style_policy();
-        return self::select('accent', 'Пресет предпросмотра', array_map(static fn(array $preset): string => $preset['label'], $policy['presets']), $accent ?: $policy['defaults']['accent']);
+        return self::select('accent', af_fastnews_builder_text('Акцент предпросмотра', 'Preview accent'), array_map(static fn(array $preset): string => $preset['label'], $policy['presets']), $accent ?: $policy['defaults']['accent']);
     }
 
-    private static function listing(array $items, string $base, string $revision, string $collection, string $selected): void
+    private static function scope(string $family, string $device, string $id, string $palette, string $base, string $revision): void
     {
         $e = 'htmlspecialchars_uni';
-        echo '<section id="fastnews-panel-list" tabindex="-1"><h2>'.($collection === 'news' ? 'Объявления' : 'Блоки композиции').'</h2>'
-            .'<form class="af-acp-actions" method="post" action="'.$e($base).'">'.self::fields($revision)
-            .($collection === 'blocks' ? self::select('type', 'Тип блока', af_fastnews_panel_types(), 'banner') : '')
-            .'<button class="af-acp-primary" name="op" value="add">'.($collection === 'news' ? 'Добавить объявление' : 'Добавить блок').'</button></form>';
-        foreach ($items as $id => $entry) {
-            $url = self::itemUrl($base, $id);
-            $current = $id === $selected;
-            echo '<section class="af-acp-panel"><h3>'.$e(self::entryTitle($entry)).'</h3>'
-                .($current ? AF_Admin_UI::badge('Редактируется', 'success') : '')
-                .AF_Admin_UI::badge($entry['active'] ? 'Включён' : 'Отключён', $entry['active'] ? 'success' : 'neutral')
-                .'<form class="af-acp-actions" method="post" action="'.$e($url).'">'.self::fields($revision)
-                .AF_Admin_UI::link($url.self::EDITOR_ANCHOR, 'Редактировать', $current)
-                .'<button name="op" value="up">Выше</button><button name="op" value="down">Ниже</button>'
-                .'<button name="op" value="toggle">'.($entry['active'] ? 'Отключить' : 'Включить').'</button>'
-                .'<button name="op" value="copy">Дублировать</button></form></section>';
+        $t = 'af_fastnews_builder_text';
+        $families = [''=>$t('Общая композиция', 'Shared composition')];
+        foreach (af_atf_visual_family_registry() as $key => $profile) {
+            $label = $t($profile['label'], ucfirst($key));
+            $families[$key] = $label.($profile['ready'] ? '' : ' · '.$t('ресурсы ожидаются', 'resources pending'));
+        }
+        echo '<section class="af-acp-panel"><h2>'.$t('Композиционные пресеты', 'Composition presets').'</h2>'
+            .'<form class="af-acp-actions" method="get" action="index.php">'
+            .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="fastnews">'
+            .'<input type="hidden" name="action" value="layout">'
+            .($id === '' ? '' : '<input type="hidden" name="'.self::ITEM_PARAM.'" value="'.$e($id).'">')
+            .af_fastnews_builder_select('afn_family', $t('Композиция', 'Composition'), $families, $family)
+            .af_fastnews_builder_select('afn_device', $t('Уровень адаптива', 'Responsive layer'), af_fastnews_builder_devices(), $device)
+            .$palette.'<button type="submit">'.$t('Открыть', 'Open').'</button></form>';
+        if ($family !== '' && !af_atf_visual_family_registry()[$family]['ready']) {
+            echo '<p>'.$t('Переопределения сохранятся в черновике. Для предпросмотра используются ресурсы Gothic.',
+                'Overrides are saved in the draft. The preview uses Gothic assets.').'</p>';
+        }
+        if ($id === '') {
+            echo '<form class="af-acp-actions" method="post" action="'.$e($base).'">'.self::fields($revision)
+                .af_fastnews_builder_select('preset', $t('Пресет размещения', 'Placement preset'), af_fastnews_builder_presets(), '')
+                .'<button name="op" value="apply_preset">'.$t('Применить к черновику', 'Apply to draft').'</button></form>'
+                .'<p><a href="#fastnews-logo">'.$t('Логотип', 'Logo').'</a> · <a href="#fastnews-panel-preview">'
+                .$t('Предпросмотр', 'Preview').'</a></p>';
         }
         echo '</section>';
     }
 
-    private static function editor(array $entry, array $header, string $url, string $revision, string $collection, string $palette, bool $visual, string $newsUrl, string $alert, array $retry): void
+    private static function listing(array $panel, string $base, string $revision, string $collection, string $selected,
+        string $family, string $device): void
+    {
+        $e = 'htmlspecialchars_uni';
+        $t = 'af_fastnews_builder_text';
+        $zoneLabels = af_fastnews_builder_zones();
+        echo '<section id="fastnews-panel-list" tabindex="-1"><h2>'.($collection === 'news'
+            ? $t('Объявления', 'Announcements') : $t('Блоки композиции', 'Composition blocks')).'</h2>'
+            .'<form class="af-acp-actions" method="post" action="'.$e($base).'">'.self::fields($revision);
+        if ($collection === 'blocks') {
+            echo self::select('type', $t('Тип блока', 'Block type'), af_fastnews_panel_types(), 'banner')
+                .af_fastnews_builder_select('target_zone', $t('Зона', 'Zone'), $zoneLabels, 'panel');
+        }
+        echo '<button class="af-acp-primary" name="op" value="add">'.($collection === 'news'
+            ? $t('Добавить объявление', 'Add announcement') : $t('Добавить блок', 'Add block')).'</button></form>';
+        $groups = $collection === 'blocks' ? af_fastnews_builder_layout($panel, $family, $device) : ['news'=>$panel['news']];
+        if ($collection === 'blocks') echo '<div class="af-fastnews-zones">';
+        foreach ($groups as $zone => $items) {
+            if ($collection === 'blocks') echo '<section class="af-acp-panel" data-afn-zone-list="'.$zone.'"><h3>'.$e($zoneLabels[$zone]).'</h3>';
+            if (!$items) echo '<p>'.$t('Здесь пока пусто.', 'This area is empty.').'</p>';
+            foreach ($items as $id => $display) {
+                $entry = $panel[$collection][$id];
+                $url = self::itemUrl($base, $id);
+                $current = $id === $selected;
+                echo '<article class="af-acp-panel"'.($collection === 'blocks' ? ' data-afn-block="'.$e($id).'"' : '').'>'
+                    .'<h4>'.$e(self::entryTitle($entry)).'</h4>'
+                    .($current ? AF_Admin_UI::badge($t('Редактируется', 'Editing'), 'success') : '')
+                    .AF_Admin_UI::badge($entry['active'] ? $t('Включён', 'Enabled') : $t('Отключён', 'Disabled'), $entry['active'] ? 'success' : 'neutral')
+                    .'<form class="af-acp-actions" method="post" action="'.$e($url).'">'.self::fields($revision)
+                    .AF_Admin_UI::link($url.self::EDITOR_ANCHOR, $t('Редактировать', 'Edit'), $current)
+                    .'<button name="op" value="up">'.$t('Выше', 'Up').'</button><button name="op" value="down">'.$t('Ниже', 'Down').'</button>'
+                    .'<button name="op" value="toggle">'.($entry['active'] ? $t('Отключить', 'Disable') : $t('Включить', 'Enable')).'</button>'
+                    .'<button name="op" value="copy">'.$t('Дублировать', 'Duplicate').'</button>';
+                if ($collection === 'blocks') {
+                    echo af_fastnews_builder_select('target_zone', $t('Зона назначения', 'Destination zone'), $zoneLabels, $zone)
+                        .'<button name="op" value="move">'.$t('Переместить', 'Move').'</button>';
+                }
+                echo '</form></article>';
+            }
+            if ($collection === 'blocks') echo '</section>';
+        }
+        if ($collection === 'blocks') echo '</div>';
+        echo '</section>';
+    }
+
+    private static function editor(array $entry, array $header, string $url, string $revision, string $collection, bool $visual, string $newsUrl, string $alert, array $retry, array $panel, string $id, string $family, string $device): void
     {
         $e = 'htmlspecialchars_uni';
         $effects = '';
@@ -370,11 +465,8 @@ final class AF_Fastnews_Panel_Admin
             .'<label><input name="item[active]" type="checkbox" value="1"'.($entry['active'] ? ' checked' : '').'> Показывать</label>'
             .self::select('item[audience]', 'Аудитория', af_forum_header_audiences(), $entry['audience'])
             .'<label>ID групп через запятую<input name="item[groups]" value="'.$e($entry['groups']).'"></label>';
-        if ($collection === 'blocks') {
-            echo self::select('item[width]', 'Ширина', af_fastnews_panel_widths(), (string)$entry['width'])
-                .self::select('item[position]', 'Расположение', ['flow'=>'По порядку в текущем ряду', 'row'=>'С новой строки'], $entry['position']);
-        }
         echo '</div>';
+        if ($collection === 'blocks') echo af_fastnews_builder_fields($panel, $id, $family, $device);
         if ($entry['type'] === 'news') {
             echo '<p>Здесь задаются параметры блока. Объявления для него редактируются в общей коллекции черновика.</p>'
                 .'<div class="af-acp-actions">'.AF_Admin_UI::link($newsUrl.self::LIST_ANCHOR, 'Управление объявлениями').'</div>';
@@ -399,11 +491,12 @@ final class AF_Fastnews_Panel_Admin
         }
         af_fastnews_header_editor_fields($entry['type'], $header, $visual, $retry);
         if ($visual) {
-            echo '<div class="af-acp-actions">'.$palette.'<button name="op" value="preview" formaction="'
+            echo '<div class="af-acp-actions"><button name="op" value="preview" formaction="'
                 .$e($url.self::PREVIEW_ANCHOR).'">Предпросмотр без сохранения</button></div>';
         }
         echo '</form>'
-            .'<details><summary>Удаление</summary><form method="post" action="'.$e($url).'">'.self::fields($revision)
-            .'<button class="af-acp-danger" name="op" value="delete">Удалить элемент</button></form></details>';
+            .'<details><summary>'.af_fastnews_builder_text('Удаление', 'Delete').'</summary><form method="post" action="'.$e($url).'">'.self::fields($revision)
+            .'<p>'.af_fastnews_builder_text('Удалить этот элемент из черновика?', 'Remove this item from the draft?').'</p>'
+            .'<button class="af-acp-danger" name="op" value="delete">'.af_fastnews_builder_text('Подтвердить удаление', 'Confirm deletion').'</button></form></details>';
     }
 }

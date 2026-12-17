@@ -3,12 +3,13 @@ if (!defined('IN_MYBB')) die('No direct access');
 require_once __DIR__.'/header-grid.php';
 
 /** Render each permitted module once. The browser can move those same nodes between zones. */
-function af_atf_render_header_zones(array $header, array $panel, array $modules, array $family): string
+function af_atf_render_header_zones(array $header, array $panel, array $modules, array $family,
+    bool $preview = false, ?string $previewFamily = null, ?string $previewMode = null): string
 {
     global $mybb;
     $e = 'af_atf_header_escape';
     $customLogo = isset($header['logo']);
-    $logo = !$customLogo && $header['show_logo'] ? af_atf_header_logo(false) : '';
+    $logo = !$customLogo && $header['show_logo'] ? af_atf_header_logo($preview) : '';
     $branding = $customLogo ? '' : af_atf_header_branding($header, $logo, false);
     $logoMarkup = ['before'=>'', 'inside'=>'', 'attributes'=>''];
     if ($customLogo) {
@@ -24,8 +25,9 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     $titles = [];
     $hasHero = $hasLogoInside;
     $hasAnchors = false;
-    foreach (AF_FASTNEWS_COMPOSITION_BREAKPOINTS as $mode) {
-        $zones = af_fastnews_resolve_composition($panel, $family['id'], $mode);
+    $modes = $previewMode === null ? AF_FASTNEWS_COMPOSITION_BREAKPOINTS : [$previewMode];
+    foreach ($modes as $mode) {
+        $zones = af_fastnews_resolve_composition($panel, $preview ? $previewFamily : $family['id'], $mode, $preview);
         foreach ($zones as $zone => &$entries) {
             foreach ($entries as $id => $display) {
                 $module = $modules[$id] ?? null;
@@ -94,7 +96,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     }
     unset($layout);
 
-    $initial = $layouts['desktop'];
+    $initial = $layouts[$previewMode ?? 'desktop'];
     $heroVisible = $hasLogoInside || !empty($initial['hero']);
     $grids = [];
     foreach ($initial as $zone => $entries) {
@@ -115,7 +117,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     foreach ($blocks as $id => $content) $parked .= af_atf_header_zone_block($id, $content);
 
     $breakpoints = af_adaptivethemeframework_validate_page_settings((array)$mybb->settings);
-    $art = $hasHero && $header['show_banner'] ? af_atf_header_art($header) : '';
+    $art = $hasHero && $header['show_banner'] ? af_atf_header_art($header, $preview) : '';
     $watermark = $logo === '' ? '' : '<img class="atf-header-zones__watermark" src="'
         .$e(af_atf_header_absolute_url($logo)).'" alt="" aria-hidden="true">';
     $style = af_atf_header_art_style($header);
@@ -131,7 +133,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         .$grids['hero'].'</div>'
         .$grids['panel'].af_adaptivethemeframework_frame($appearance['frames']['outer']).'</section>'
         .$grids['below'].'<div data-afn-parked hidden>'.$parked.'</div></div>'
-        .'<script src="'.$e($script).'" defer></script>';
+        .($previewMode === null ? '<script src="'.$e($script).'" defer></script>' : '');
 }
 
 function af_atf_header_grid_items(array $entries, array &$blocks): string

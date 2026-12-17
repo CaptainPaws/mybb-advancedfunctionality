@@ -81,7 +81,7 @@ function af_fastnews_normalize_composition(mixed $input, array $blocks): ?array
 }
 
 /** Resolve display metadata for a validated panel. Content and access checks stay with the provider. */
-function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?string $breakpoint = null): array
+function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?string $breakpoint = null, bool $preview = false): array
 {
     $zones = array_fill_keys(AF_FASTNEWS_COMPOSITION_ZONES, []);
     $base = $panel['composition']['base'] ?? [];
@@ -92,7 +92,8 @@ function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?
     foreach ($recommendations['types'] ?? [] as $type => $patch) {
         $typeRecommendations[$type] = af_fastnews_normalize_display_patch($patch, false) ?? [];
     }
-    $overrides = $panel['composition']['families'][$profile['id']] ?? [];
+    $id = $preview && $family !== null && isset(af_atf_visual_family_registry()[$family]) ? $family : $profile['id'];
+    $overrides = $preview && $family === '' ? [] : ($panel['composition']['families'][$id] ?? []);
     $breakpoint ??= '';
     $index = 0;
     foreach ($panel['blocks'] as $id => $block) {
@@ -105,7 +106,10 @@ function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?
         $preset = $overrides[$id] ?? [];
         $blockLayout = array_intersect_key($block, ['width'=>true, 'position'=>true]);
         $display = array_replace($defaults, $commonRecommendation, $typeRecommendations[$block['type']] ?? [],
-            $blockLayout, $common, $preset, $common['responsive']['desktop'] ?? [], $preset['responsive']['desktop'] ?? []);
+            $blockLayout, $common, $preset);
+        if (!$preview || $breakpoint !== 'base') {
+            $display = array_replace($display, $common['responsive']['desktop'] ?? [], $preset['responsive']['desktop'] ?? []);
+        }
         if ($breakpoint === 'mobile') {
             $display = array_replace($display, ['width'=>12, 'anchor'=>'flow']);
         }

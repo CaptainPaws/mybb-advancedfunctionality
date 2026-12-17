@@ -162,7 +162,7 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
 
 
 /** The provider prepares content; only ATF places it inside the shared frame. */
-function af_atf_render_header_panel(array $header, string $audience, bool $preview = false, ?string $visualFamily = null): string
+function af_atf_render_header_panel(array $header, string $audience, bool $preview = false, ?string $visualFamily = null, ?string $previewMode = null): string
 {
     $panel = $header['panel'] ?? null;
     $provider = dirname(__DIR__).'/fastnews/header-panel-render.php';
@@ -174,9 +174,9 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     $appearance = $family['header'];
     $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons']);
     if ($modules === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
-    if (!$preview && (!empty($panel['composition']) || isset($header['logo']))) {
+    if (!empty($panel['composition']) || isset($header['logo']) || $previewMode !== null) {
         require_once __DIR__.'/header-zones.php';
-        return af_atf_render_header_zones($header, $panel, $modules, $family);
+        return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $previewMode);
     }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';
