@@ -26,17 +26,17 @@ function af_fastnews_header_migrate(): bool
             $store->transaction(static function () use ($store, $snapshot, $selected, $backups): void {
                 foreach (['draft', 'published'] as $record) {
                     if ($store->create($record, $snapshot)['status'] !== 'saved') {
-                        throw new RuntimeException('Не удалось подтвердить перенос конфигурации FastNews.');
+                        throw new RuntimeException(af_fastnews_lang('hdr_migration_unconfirmed'));
                     }
                 }
                 foreach (['af_fastnews_header_config', 'af_atf_header_config'] as $name) {
                     $raw = af_fastnews_header_legacy_value($name);
                     if (($raw === null ? null : hash('sha256', $raw)) !== ($backups[$name]['sha256'] ?? null)) {
-                        throw new RuntimeException('Исходная конфигурация FastNews изменилась во время переноса.');
+                        throw new RuntimeException(af_fastnews_lang('hdr_legacy_changed'));
                     }
                 }
                 if ($store->create('migration-1', ['legacy'=>$backups, 'selected'=>$selected])['status'] !== 'saved') {
-                    throw new RuntimeException('Не удалось подтвердить отметку переноса FastNews.');
+                    throw new RuntimeException(af_fastnews_lang('hdr_migration_marker_unconfirmed'));
                 }
             });
             $marker = $store->read('migration-1', [], true);
@@ -77,9 +77,9 @@ function af_fastnews_header_legacy_value(string $name): ?string
     global $db;
     $key = $db->escape_string($name);
     $query = $db->write_query("SELECT name,value FROM {$db->table_prefix}settings WHERE name='{$key}' LIMIT 2", 1);
-    if (!$query) throw new RuntimeException('Хранилище legacy FastNews недоступно.');
+    if (!$query) throw new RuntimeException(af_fastnews_lang('hdr_legacy_unavailable'));
     $row = $db->fetch_array($query);
     if (!$row) return null;
-    if ($row['name'] !== $name || $db->fetch_array($query)) throw new RuntimeException('Неоднозначная настройка legacy FastNews.');
+    if ($row['name'] !== $name || $db->fetch_array($query)) throw new RuntimeException(af_fastnews_lang('hdr_legacy_ambiguous'));
     return (string)$row['value'];
 }

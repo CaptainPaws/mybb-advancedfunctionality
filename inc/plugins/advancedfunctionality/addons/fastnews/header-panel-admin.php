@@ -23,8 +23,7 @@ final class AF_Fastnews_Panel_Admin
             $snapshot = af_fastnews_header_draft();
         } catch (Throwable $error) {
             $diagnostic = af_fastnews_header_diagnostic('read_draft', $error);
-            return ['loadError' => af_fastnews_builder_text('Не удалось загрузить черновик. Код диагностики',
-                'Could not load the draft. Diagnostic ID').' '.$diagnostic];
+            return ['loadError' => af_fastnews_lang('could_not_load_the_draft_diagnostic_id').' '.$diagnostic];
         }
 
         $atf = dirname(__DIR__).'/adaptivethemeframework/';
@@ -74,17 +73,17 @@ final class AF_Fastnews_Panel_Admin
         $error = '';
         $submitted = [];
         if ($invalidCollection) {
-            $error = 'Коллекция конструктора недоступна.';
+            $error = af_fastnews_lang('hdr_collection_unavailable');
         } elseif ($invalidSelection) {
             $error = $bannerRequested
-                ? 'В черновике нет блока «Основной баннер».'
-                : 'Элемент не найден в выбранной коллекции черновика. Выберите его в списке ниже.';
+                ? af_fastnews_lang('hdr_missing_banner')
+                : af_fastnews_lang('hdr_item_not_found');
         } elseif ($mybb->request_method === 'post') {
             $postLimit = ini_parse_quantity((string)ini_get('post_max_size'));
             if (!$mybb->get_input('my_post_key') && $postLimit > 0 && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $postLimit) {
-                $error = 'Сервер отклонил размер запроса. Выберите файл меньшего размера.';
+                $error = af_fastnews_lang('hdr_post_too_large');
             } elseif (!verify_post_check($mybb->get_input('my_post_key'), true)) {
-                $error = 'Сессия устарела. Обновите страницу.';
+                $error = af_fastnews_lang('hdr_session_expired');
             } elseif (in_array($mybb->get_input('op'), ['publish', 'restore'], true)) {
                 try {
                     $published = $mybb->get_input('published_revision');
@@ -97,11 +96,10 @@ final class AF_Fastnews_Panel_Admin
                         'operation'=>$mybb->get_input('op'), 'revision'=>$revision, 'block_id'=>$id ?: null,
                         'family'=>$family, 'device'=>$device, 'collection'=>$collection,
                     ]);
-                    $error = af_fastnews_builder_text('Не удалось изменить публикацию. Код диагностики',
-                        'Could not update the publication. Diagnostic ID').' '.$errorId;
+                    $error = af_fastnews_lang('could_not_update_the_publication_diagnostic_id').' '.$errorId;
                 }
             } elseif (!hash_equals($revision, $mybb->get_input('revision'))) {
-                $error = 'Шапка уже изменена. Загрузите страницу заново.';
+                $error = af_fastnews_lang('hdr_header_changed');
             } else {
                 if ($editing && in_array($mybb->get_input('op'), ['save', 'preview'], true)) {
                     $submitted = $mybb->get_input('item', MyBB::INPUT_ARRAY);
@@ -150,18 +148,18 @@ final class AF_Fastnews_Panel_Admin
             }
         }
         if ($error !== '' && ($_FILES['atf_background_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-            $error .= ' Перед повторным сохранением выберите файл заново.';
+            $error .= ' '.af_fastnews_lang('hdr_retry_file');
         }
         $alert = $error === '' ? '' : '<p class="error" role="alert">'.htmlspecialchars_uni($error).'</p>';
         $previewFailed = $visual && $editing && $alert !== ''
             && $mybb->request_method === 'post' && $mybb->get_input('op') === 'preview';
         if (!$editing) echo $alert;
 
-        echo '<nav class="af-acp-actions" aria-label="Конструктор">'
-            .AF_Admin_UI::link($compositionUrl, 'Композиция', $collection === 'blocks')
-            .AF_Admin_UI::link($newsUrl, 'Объявления', $collection === 'news').'</nav>';
-        if ($persisted === null) echo '<p>Баннер, приветствие и ссылки включены в начальную композицию. Чтобы применить её, сохраните черновик и опубликуйте его.</p>';
-        if ($collection === 'news') echo '<p>Объявления используются общим блоком новостей. Прежний текст FastNews редактируется во вкладке «Контент».</p>';
+        echo '<nav class="af-acp-actions" aria-label="'.htmlspecialchars_uni(af_fastnews_lang('hdr_builder')).'">'
+            .AF_Admin_UI::link($compositionUrl, af_fastnews_lang('composition'), $collection === 'blocks')
+            .AF_Admin_UI::link($newsUrl, af_fastnews_lang('announcements'), $collection === 'news').'</nav>';
+        if ($persisted === null) echo '<p>'.htmlspecialchars_uni(af_fastnews_lang('hdr_initial_notice')).'</p>';
+        if ($collection === 'news') echo '<p>'.htmlspecialchars_uni(af_fastnews_lang('hdr_announcements_hint')).'</p>';
 
         if ($collection === 'blocks') {
             self::scope($family, $device, $editing ? $id : '', $compositionUrl, $revision, $previewContext, $palette);
@@ -203,7 +201,7 @@ final class AF_Fastnews_Panel_Admin
 
     private static function entryTitle(array $entry): string
     {
-        return $entry['title'] ?: (af_fastnews_panel_types()[$entry['type']] ?? 'Объявление');
+        return $entry['title'] ?: (af_fastnews_panel_types()[$entry['type']] ?? af_fastnews_lang('hdr_announcement'));
     }
 
     private static function initialLayout(array $header): array
@@ -215,7 +213,7 @@ final class AF_Fastnews_Panel_Admin
             ], 'text');
         }
         if ($header['show_links'] && $header['links']) {
-            $blocks['b000000000003'] = af_fastnews_panel_record(['title'=>'Полезные ссылки'], 'links');
+            $blocks['b000000000003'] = af_fastnews_panel_record(['title'=>af_fastnews_lang('hdr_useful_links')], 'links');
         }
         return [
             'version'=>2, 'blocks'=>$blocks, 'news'=>[],
@@ -245,13 +243,13 @@ final class AF_Fastnews_Panel_Admin
             } elseif ($op === 'save_layout' && $id === '') {
                 // Commit the initial composition even when no editor is selected.
             } elseif ($op === 'add' || $op === 'copy') {
-                if (count($items) >= 24) return 'В этой коллекции может быть до 24 элементов.';
+                if (count($items) >= 24) return af_fastnews_lang('hdr_collection_limit');
                 $type = $collection === 'news' ? 'announcement' : $mybb->get_input('type');
                 if ($op === 'copy') {
-                    if (!isset($items[$id])) return 'Элемент больше недоступен.';
+                    if (!isset($items[$id])) return af_fastnews_lang('hdr_item_unavailable');
                     $entry = $items[$id];
                 } else {
-                    if ($collection === 'blocks' && !isset(af_fastnews_panel_types()[$type])) return 'Выберите тип блока.';
+                    if ($collection === 'blocks' && !isset(af_fastnews_panel_types()[$type])) return af_fastnews_lang('hdr_choose_type');
                     $entry = af_fastnews_panel_record(['active'=>false], $type);
                 }
                 $newId = 'b'.bin2hex(random_bytes(6));
@@ -269,7 +267,7 @@ final class AF_Fastnews_Panel_Admin
                 }
                 $next = self::itemUrl($base, $newId).self::EDITOR_ANCHOR;
             } else {
-                if (!isset($items[$id])) return 'Элемент больше недоступен.';
+                if (!isset($items[$id])) return af_fastnews_lang('hdr_item_unavailable');
                 switch ($op) {
                     case 'move':
                     case 'up':
@@ -282,7 +280,7 @@ final class AF_Fastnews_Panel_Admin
                             $next = preg_replace('/([&?]afn_source=)published(?=&|$)/', '${1}draft', $base).self::LIST_ANCHOR;
                             break;
                         }
-                        if ($op === 'move') return af_fastnews_builder_text('Выберите блок композиции.', 'Select a layout block.');
+                        if ($op === 'move') return af_fastnews_lang('select_a_layout_block');
                         $keys = array_keys($items);
                         $index = array_search($id, $keys, true);
                         $target = $index + ($op === 'up' ? -1 : 1);
@@ -312,11 +310,11 @@ final class AF_Fastnews_Panel_Admin
                         foreach (af_fastnews_panel_fields($type) as $key => [$label, $kind]) {
                             $value = $input['params'][$key] ?? '';
                             if ($kind !== 'flag' && $value !== '' && $record['params'][$key] === '') {
-                                return 'Проверьте поле «'.$label.'» редактируемого блока.';
+                                return af_fastnews_lang('hdr_check_field', $label);
                             }
                         }
                         if ($type === 'post' && $record['params']['source'] !== '' && (af_fastnews_panel_target($record['params']['source'])[0] ?? '') !== 'post') {
-                            return 'Укажите ID сообщения или прямую ссылку на сообщение этого форума.';
+                            return af_fastnews_lang('hdr_post_url_invalid');
                         }
                         $stored = af_fastnews_header_editor_input($type, $stored, $visual);
                         if ($op === 'preview') {
@@ -334,7 +332,7 @@ final class AF_Fastnews_Panel_Admin
                         $next = self::itemUrl($base, $id).self::EDITOR_ANCHOR;
                         break;
                     default:
-                        return 'Действие недоступно.';
+                        return af_fastnews_lang('hdr_action_unavailable');
                 }
             }
 
@@ -348,19 +346,19 @@ final class AF_Fastnews_Panel_Admin
             if ($result['error'] !== '') {
                 $diagnosticContext['status'] = $result['status'];
                 $errorId = af_fastnews_header_diagnostic($stage, new RuntimeException($result['error']), $diagnosticContext);
-                return $result['error'].' '.af_fastnews_builder_text('Код диагностики', 'Diagnostic ID').' '.$errorId;
+                return $result['error'].' '.af_fastnews_lang('diagnostic_id').' '.$errorId;
             }
         } catch (Throwable $error) {
             $errorId = af_fastnews_header_diagnostic($stage, $error, $diagnosticContext);
             $message = $error instanceof InvalidArgumentException && $stage !== 'save_draft'
                 ? $error->getMessage()
-                : af_fastnews_builder_text('Не удалось применить изменение черновика.', 'Could not apply the draft change.');
-            return $message.' '.af_fastnews_builder_text('Код диагностики', 'Diagnostic ID').' '.$errorId;
+                : af_fastnews_lang('could_not_apply_the_draft_change');
+            return $message.' '.af_fastnews_lang('diagnostic_id').' '.$errorId;
         } finally {
             if ($discardUpload && $files) af_atf_background_discard_upload($files);
         }
         log_admin_action('fastnews', 'header panel draft', $collection);
-        flash_message('Черновик сохранён.', 'success');
+        flash_message(af_fastnews_lang('hdr_draft_saved'), 'success');
         http_response_code(303);
         admin_redirect($next);
         return '';
@@ -400,34 +398,33 @@ final class AF_Fastnews_Panel_Admin
     private static function scope(string $family, string $device, string $id, string $base, string $revision, array $previewContext, string $accent): void
     {
         $e = 'htmlspecialchars_uni';
-        $t = 'af_fastnews_builder_text';
-        $families = [''=>$t('Общая композиция', 'Shared composition')];
+        $t = 'af_fastnews_lang';
+        $families = [''=>$t('shared_composition')];
         foreach (af_atf_visual_family_registry() as $key => $profile) {
-            $label = $t($profile['label'], ucfirst($key));
-            $families[$key] = $label.($profile['ready'] ? '' : ' · '.$t('ресурсы ожидаются', 'resources pending'));
+            $label = af_atf_visual_family_label($key);
+            $families[$key] = $label.($profile['ready'] ? '' : ' · '.$t('resources_pending'));
         }
-        echo '<section class="af-acp-panel"><h2>'.$t('Композиционные пресеты', 'Composition presets').'</h2>'
+        echo '<section class="af-acp-panel"><h2>'.$t('composition_presets').'</h2>'
             .'<form class="af-acp-actions" method="get" action="index.php">'
             .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="fastnews">'
             .'<input type="hidden" name="action" value="layout">'
             .($id === '' ? '' : '<input type="hidden" name="'.self::ITEM_PARAM.'" value="'.$e($id).'">')
-            .af_fastnews_builder_select('afn_family', $t('Композиция', 'Composition'), $families, $family)
-            .af_fastnews_builder_select('afn_device', $t('Уровень адаптива', 'Responsive layer'), af_fastnews_builder_devices(), $device)
+            .af_fastnews_builder_select('afn_family', $t('composition'), $families, $family)
+            .af_fastnews_builder_select('afn_device', $t('responsive_layer'), af_fastnews_builder_devices(), $device)
             .'<input type="hidden" name="accent" value="'.$e($accent).'">';
         foreach ($previewContext as $key => $value) {
             echo '<input type="hidden" name="'.$e($key).'" value="'.$e($value).'">';
         }
-        echo '<button type="submit">'.$t('Открыть', 'Open').'</button></form>';
+        echo '<button type="submit">'.$t('open').'</button></form>';
         if ($family !== '' && !af_atf_visual_family_registry()[$family]['ready']) {
-            echo '<p>'.$t('Переопределения сохранятся в черновике и станут видимы после появления ресурсов семейства.',
-                'Overrides are saved in the draft and become visible when family assets are available.').'</p>';
+            echo '<p>'.$t('overrides_are_saved_in_the_draft_and_become_visible_when_family_assets_are_available').'</p>';
         }
         if ($id === '') {
             echo '<form class="af-acp-actions" method="post" action="'.$e($base).'">'.self::fields($revision)
-                .af_fastnews_builder_select('preset', $t('Пресет размещения', 'Placement preset'), af_fastnews_builder_presets(), '')
-                .'<button name="op" value="apply_preset">'.$t('Применить к черновику', 'Apply to draft').'</button></form>'
-                .'<p><a href="#fastnews-logo">'.$t('Логотип', 'Logo').'</a> · <a href="#fastnews-panel-preview">'
-                .$t('Предпросмотр', 'Preview').'</a></p>';
+                .af_fastnews_builder_select('preset', $t('placement_preset'), af_fastnews_builder_presets(), '')
+                .'<button name="op" value="apply_preset">'.$t('apply_to_draft').'</button></form>'
+                .'<p><a href="#fastnews-logo">'.$t('logo').'</a> · <a href="#fastnews-panel-preview">'
+                .$t('preview').'</a></p>';
         }
         echo '</section>';
     }
@@ -436,38 +433,38 @@ final class AF_Fastnews_Panel_Admin
         string $family, string $device): void
     {
         $e = 'htmlspecialchars_uni';
-        $t = 'af_fastnews_builder_text';
+        $t = 'af_fastnews_lang';
         $zoneLabels = af_fastnews_builder_zones();
         echo '<section id="fastnews-panel-list" tabindex="-1"><h2>'.($collection === 'news'
-            ? $t('Объявления', 'Announcements') : $t('Блоки композиции', 'Composition blocks')).'</h2>'
+            ? $t('announcements') : $t('composition_blocks')).'</h2>'
             .'<form class="af-acp-actions" method="post" action="'.$e($base).'">'.self::fields($revision);
         if ($collection === 'blocks') {
-            echo self::select('type', $t('Тип блока', 'Block type'), af_fastnews_panel_types(), 'banner')
-                .af_fastnews_builder_select('target_zone', $t('Зона', 'Zone'), $zoneLabels, 'panel');
+            echo self::select('type', $t('block_type'), af_fastnews_panel_types(), 'banner')
+                .af_fastnews_builder_select('target_zone', $t('zone'), $zoneLabels, 'panel');
         }
         echo '<button class="af-acp-primary" name="op" value="add">'.($collection === 'news'
-            ? $t('Добавить объявление', 'Add announcement') : $t('Добавить блок', 'Add block')).'</button></form>';
+            ? $t('add_announcement') : $t('add_block')).'</button></form>';
         $groups = $collection === 'blocks' ? af_fastnews_builder_layout($panel, $family, $device) : ['news'=>$panel['news']];
         if ($collection === 'blocks') echo '<div class="af-fastnews-zones">';
         foreach ($groups as $zone => $items) {
             if ($collection === 'blocks') echo '<section class="af-acp-panel" data-afn-zone-list="'.$zone.'"><h3>'.$e($zoneLabels[$zone]).'</h3>';
-            if (!$items) echo '<p>'.$t('Здесь пока пусто.', 'This area is empty.').'</p>';
+            if (!$items) echo '<p>'.$t('this_area_is_empty').'</p>';
             foreach ($items as $id => $display) {
                 $entry = $panel[$collection][$id];
                 $url = self::itemUrl($base, $id);
                 $current = $id === $selected;
                 echo '<article class="af-acp-panel"'.($collection === 'blocks' ? ' data-afn-block="'.$e($id).'"' : '').'>'
                     .'<h4>'.$e(self::entryTitle($entry)).'</h4>'
-                    .($current ? AF_Admin_UI::badge($t('Редактируется', 'Editing'), 'success') : '')
-                    .AF_Admin_UI::badge($entry['active'] ? $t('Включён', 'Enabled') : $t('Отключён', 'Disabled'), $entry['active'] ? 'success' : 'neutral')
+                    .($current ? AF_Admin_UI::badge($t('editing'), 'success') : '')
+                    .AF_Admin_UI::badge($entry['active'] ? $t('block_enabled') : $t('disabled'), $entry['active'] ? 'success' : 'neutral')
                     .'<form class="af-acp-actions" method="post" action="'.$e($url).'">'.self::fields($revision)
-                    .AF_Admin_UI::link($url.self::EDITOR_ANCHOR, $t('Редактировать', 'Edit'), $current)
-                    .'<button name="op" value="up">'.$t('Выше', 'Up').'</button><button name="op" value="down">'.$t('Ниже', 'Down').'</button>'
-                    .'<button name="op" value="toggle">'.($entry['active'] ? $t('Отключить', 'Disable') : $t('Включить', 'Enable')).'</button>'
-                    .'<button name="op" value="copy">'.$t('Дублировать', 'Duplicate').'</button>';
+                    .AF_Admin_UI::link($url.self::EDITOR_ANCHOR, $t('edit'), $current)
+                    .'<button name="op" value="up">'.$t('up').'</button><button name="op" value="down">'.$t('down').'</button>'
+                    .'<button name="op" value="toggle">'.($entry['active'] ? $t('disable') : $t('enable')).'</button>'
+                    .'<button name="op" value="copy">'.$t('duplicate').'</button>';
                 if ($collection === 'blocks') {
-                    echo af_fastnews_builder_select('target_zone', $t('Зона назначения', 'Destination zone'), $zoneLabels, $zone)
-                        .'<button name="op" value="move">'.$t('Переместить', 'Move').'</button>';
+                    echo af_fastnews_builder_select('target_zone', $t('destination_zone'), $zoneLabels, $zone)
+                        .'<button name="op" value="move">'.$t('move').'</button>';
                 }
                 echo '</form></article>';
             }
@@ -485,17 +482,18 @@ final class AF_Fastnews_Panel_Admin
             $effects = ' data-atf-background-editor="'.$e(json_encode(af_atf_background_effects([]))).'"'
                 .' data-atf-effect-prefix="atf_header_effects" data-atf-image="'.$e(af_fastnews_banner_source($header)).'"';
         }
-        echo '<form id="fastnews-block-editor" tabindex="-1" aria-labelledby="fastnews-block-title" class="af-acp-panel atf-acp-header" data-af-fastnews-panel-form method="post" enctype="multipart/form-data" action="'.$e($url.self::EDITOR_ANCHOR).'"'.$effects.'>'.self::fields($revision)
-            .'<h2 id="fastnews-block-title">Редактирование: '.$e(self::entryTitle($entry)).'</h2>'.$alert
-            .'<div class="atf-acp-fields"><label>Заголовок<input name="item[title]" value="'.$e($entry['title']).'"></label>'
-            .'<label><input name="item[active]" type="checkbox" value="1"'.($entry['active'] ? ' checked' : '').'> Показывать</label>'
-            .self::select('item[audience]', 'Аудитория', af_forum_header_audiences(), $entry['audience'])
-            .'<label>ID групп через запятую<input name="item[groups]" value="'.$e($entry['groups']).'"></label>';
+        echo '<form id="fastnews-block-editor" tabindex="-1" aria-labelledby="fastnews-block-title" class="af-acp-panel atf-acp-header" data-af-fastnews-panel-form data-delete-label="'.$e(af_fastnews_lang('delete')).'"'
+            .' data-undo-delete-label="'.$e(af_fastnews_lang('undo_delete')).'" method="post" enctype="multipart/form-data" action="'.$e($url.self::EDITOR_ANCHOR).'"'.$effects.'>'.self::fields($revision)
+            .'<h2 id="fastnews-block-title">'.htmlspecialchars_uni(af_fastnews_lang('hdr_edit_heading')).' '.$e(self::entryTitle($entry)).'</h2>'.$alert
+            .'<div class="atf-acp-fields"><label>'.htmlspecialchars_uni(af_fastnews_lang('heading')).'<input name="item[title]" value="'.$e($entry['title']).'"></label>'
+            .'<label><input name="item[active]" type="checkbox" value="1"'.($entry['active'] ? ' checked' : '').'> '.htmlspecialchars_uni(af_fastnews_lang('show')).'</label>'
+            .self::select('item[audience]', af_fastnews_lang('audience'), af_forum_header_audiences(), $entry['audience'])
+            .'<label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_group_ids')).'<input name="item[groups]" value="'.$e($entry['groups']).'"></label>';
         echo '</div>';
         if ($collection === 'blocks') echo af_fastnews_builder_fields($panel, $id, $family, $device);
         if ($entry['type'] === 'news') {
-            echo '<p>Здесь задаются параметры блока. Объявления для него редактируются в общей коллекции черновика.</p>'
-                .'<div class="af-acp-actions">'.AF_Admin_UI::link($newsUrl.self::LIST_ANCHOR, 'Управление объявлениями').'</div>';
+            echo '<p>'.htmlspecialchars_uni(af_fastnews_lang('hdr_news_collection_hint')).'</p>'
+                .'<div class="af-acp-actions">'.AF_Admin_UI::link($newsUrl.self::LIST_ANCHOR, af_fastnews_lang('hdr_manage_announcements')).'</div>';
         }
         foreach (af_fastnews_panel_fields($entry['type']) as $key => [$label, $kind, $limit]) {
             $name = 'item[params]['.$key.']';
@@ -509,20 +507,20 @@ final class AF_Fastnews_Panel_Admin
                 echo '<p><label>'.$e($label).'<input type="'.$type.'" name="'.$name.'" value="'.$e((string)$value).'"></label></p>';
                 if ($kind === 'image' && $visual) {
                     $image = $value === '' || str_starts_with($value, '#') ? '' : af_fastnews_panel_absolute($value);
-                    echo af_atf_background_upload_control('Перетащите изображение или выберите файл')
+                    echo af_atf_background_upload_control(af_fastnews_lang('hdr_drop_file'))
                         .'<img data-af-fastnews-image-preview data-saved-image="'.$e($value === '' ? '' : $image).'" class="af-fastnews-promo"'
-                        .($image === '' ? ' hidden' : ' src="'.$e($image).'"').' alt="Предпросмотр изображения">';
+                        .($image === '' ? ' hidden' : ' src="'.$e($image).'"').' alt="'.htmlspecialchars_uni(af_fastnews_lang('hdr_image_preview')).'">';
                 }
             }
         }
         af_fastnews_header_editor_fields($entry['type'], $header, $visual, $retry);
         if ($visual) {
             echo '<div class="af-acp-actions"><button name="op" value="preview" formaction="'
-                .$e($url.self::PREVIEW_ANCHOR).'">Предпросмотр без сохранения</button></div>';
+                .$e($url.self::PREVIEW_ANCHOR).'">'.htmlspecialchars_uni(af_fastnews_lang('hdr_preview_unsaved')).'</button></div>';
         }
         echo '</form>'
-            .'<details><summary>'.af_fastnews_builder_text('Удаление', 'Delete').'</summary><form method="post" action="'.$e($url).'">'.self::fields($revision)
-            .'<p>'.af_fastnews_builder_text('Удалить этот элемент из черновика?', 'Remove this item from the draft?').'</p>'
-            .'<button class="af-acp-danger" name="op" value="delete">'.af_fastnews_builder_text('Подтвердить удаление', 'Confirm deletion').'</button></form></details>';
+            .'<details><summary>'.af_fastnews_lang('delete').'</summary><form method="post" action="'.$e($url).'">'.self::fields($revision)
+            .'<p>'.af_fastnews_lang('remove_this_item_from_the_draft').'</p>'
+            .'<button class="af-acp-danger" name="op" value="delete">'.af_fastnews_lang('confirm_deletion').'</button></form></details>';
     }
 }

@@ -1,28 +1,22 @@
 <?php
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
 
-function af_fastnews_builder_text(string $ru, string $en): string
-{
-    global $lang, $mybb;
-    return ($lang->language ?? $mybb->settings['bblanguage'] ?? 'russian') === 'russian' ? $ru : $en;
-}
-
 function af_fastnews_builder_zones(): array
 {
     return [
-        'hero'=>af_fastnews_builder_text('HERO · На изображении', 'HERO · Over the image'),
-        'panel'=>af_fastnews_builder_text('PANEL · Внутри рамки', 'PANEL · Inside the frame'),
-        'below'=>af_fastnews_builder_text('BELOW · Под рамкой', 'BELOW · Below the frame'),
+        'hero'=>af_fastnews_lang('zone_hero'),
+        'panel'=>af_fastnews_lang('zone_panel'),
+        'below'=>af_fastnews_lang('zone_below'),
     ];
 }
 
 function af_fastnews_builder_devices(): array
 {
     return [
-        'base'=>af_fastnews_builder_text('Все устройства', 'All devices'),
-        'desktop'=>af_fastnews_builder_text('Компьютер', 'Desktop'),
-        'tablet'=>af_fastnews_builder_text('Планшет', 'Tablet'),
-        'mobile'=>af_fastnews_builder_text('Телефон', 'Mobile'),
+        'base'=>af_fastnews_lang('all_devices'),
+        'desktop'=>af_fastnews_lang('desktop'),
+        'tablet'=>af_fastnews_lang('tablet'),
+        'mobile'=>af_fastnews_lang('mobile'),
     ];
 }
 
@@ -44,32 +38,32 @@ function af_fastnews_builder_layout(array $panel, string $family, string $device
 
 function af_fastnews_builder_display_fields(): array
 {
-    $t = 'af_fastnews_builder_text';
-    $anchors = ['flow'=>$t('Обычный поток', 'Normal flow')] + array_combine(AF_FASTNEWS_HERO_ANCHORS, [
-        $t('Сверху слева', 'Top left'), $t('Сверху по центру', 'Top center'), $t('Сверху справа', 'Top right'),
-        $t('Слева', 'Middle left'), $t('По центру', 'Center'), $t('Справа', 'Middle right'),
-        $t('Снизу слева', 'Bottom left'), $t('Снизу по центру', 'Bottom center'), $t('Снизу справа', 'Bottom right'),
+    $t = 'af_fastnews_lang';
+    $anchors = ['flow'=>$t('normal_flow')] + array_combine(AF_FASTNEWS_HERO_ANCHORS, [
+        $t('top_left'), $t('top_center'), $t('top_right'),
+        $t('middle_left'), $t('center'), $t('middle_right'),
+        $t('bottom_left'), $t('bottom_center'), $t('bottom_right'),
     ]);
-    $widths = ['auto'=>$t('Автоматически', 'Automatic'), 12=>$t('Вся ширина', 'Full width'),
+    $widths = ['auto'=>$t('automatic'), 12=>$t('full_width'),
         3=>'¼', 4=>'⅓', 6=>'½', 8=>'⅔', 9=>'¾'];
     foreach ([1, 2, 5, 7, 10, 11] as $span) $widths[$span] = $span.'/12';
     return [
-        'zone'=>[$t('Зона', 'Zone'), af_fastnews_builder_zones()],
-        'anchor'=>[$t('Позиция HERO', 'HERO position'), $anchors],
-        'position'=>[$t('Перенос в ряду', 'Row flow'), ['flow'=>$t('Продолжить ряд', 'Continue row'), 'row'=>$t('Начать новый ряд', 'Start a new row')]],
-        'width'=>[$t('Ширина', 'Width'), $widths],
-        'style'=>[$t('Оформление', 'Appearance'), [
-            'transparent'=>$t('Прозрачное', 'Transparent'), 'separator'=>$t('Сепаратор', 'Separator'),
-            'glass'=>$t('Стекло', 'Glass'), 'card'=>$t('Карточка', 'Card'), 'framed'=>$t('Рамка ATF', 'ATF frame'),
-            'default'=>$t('Штатное', 'Default'), 'plain'=>$t('Без фона', 'Plain'), 'surface'=>$t('Поверхность', 'Surface'),
+        'zone'=>[$t('zone'), af_fastnews_builder_zones()],
+        'anchor'=>[$t('hero_position'), $anchors],
+        'position'=>[$t('row_flow'), ['flow'=>$t('continue_row'), 'row'=>$t('start_a_new_row')]],
+        'width'=>[$t('width'), $widths],
+        'style'=>[$t('appearance'), [
+            'transparent'=>$t('transparent'), 'separator'=>$t('separator'),
+            'glass'=>$t('glass'), 'card'=>$t('card'), 'framed'=>$t('framed'),
+            'default'=>$t('default'), 'plain'=>$t('plain'), 'surface'=>$t('surface'),
         ]],
-        'order'=>[$t('Порядок', 'Order'), [0, 999], true],
-        'layer'=>[$t('Слой', 'Layer'), [0, 100], true],
-        'visible'=>[$t('Видимость в раскладке', 'Visibility in this layout'), ['1'=>$t('Виден', 'Visible'), '0'=>$t('Скрыт', 'Hidden')]],
-        'hide_title'=>[$t('Заголовок', 'Heading'), ['0'=>$t('Показывать', 'Show'), '1'=>$t('Скрывать', 'Hide')]],
-        'max_width'=>[$t('Максимальная ширина, px (0 — без ограничения)', 'Maximum width, px (0 for unlimited)'), [0, 1200], true],
-        'padding'=>[$t('Внутренний отступ, px', 'Padding, px'), [0, 64], true],
-        'text_align'=>[$t('Выравнивание текста', 'Text alignment'), ['start'=>$t('По началу', 'Start'), 'center'=>$t('По центру', 'Center'), 'end'=>$t('По концу', 'End')]],
+        'order'=>[$t('order'), [0, 999], true],
+        'layer'=>[$t('layer'), [0, 100], true],
+        'visible'=>[$t('visibility_in_this_layout'), ['1'=>$t('visible'), '0'=>$t('hidden')]],
+        'hide_title'=>[$t('heading'), ['0'=>$t('show'), '1'=>$t('hide')]],
+        'max_width'=>[$t('maximum_width_px_0_for_unlimited'), [0, 1200], true],
+        'padding'=>[$t('padding_px'), [0, 64], true],
+        'text_align'=>[$t('text_alignment'), ['start'=>$t('start'), 'center'=>$t('center'), 'end'=>$t('end')]],
     ];
 }
 
@@ -80,7 +74,7 @@ function af_fastnews_builder_save_display(array &$panel, string $id, string $fam
     foreach (af_fastnews_builder_display_fields() as $key => $field) {
         $value = $posted[$key] ?? '';
         if ($value === '') continue;
-        if (!is_string($value)) throw new InvalidArgumentException(af_fastnews_builder_text('Проверьте параметры блока.', 'Check the block settings.'));
+        if (!is_string($value)) throw new InvalidArgumentException(af_fastnews_lang('check_the_block_settings'));
         if (in_array($key, ['visible', 'hide_title'], true) && in_array($value, ['0', '1'], true)) {
             $value = $value === '1';
         } elseif (($key === 'width' || !empty($field[2])) && preg_match('/^\d{1,4}$/D', $value)) {
@@ -89,30 +83,30 @@ function af_fastnews_builder_save_display(array &$panel, string $id, string $fam
         $patch[$key] = $value;
     }
     if (af_fastnews_normalize_display_patch($patch) === null) {
-        throw new InvalidArgumentException(af_fastnews_builder_text('Проверьте параметры блока.', 'Check the block settings.'));
+        throw new InvalidArgumentException(af_fastnews_lang('check_the_block_settings'));
     }
     $stored = $patch;
 }
 
 function af_fastnews_builder_sources(array $panel, string $id, string $family, string $device): array
 {
-    $t = 'af_fastnews_builder_text';
+    $t = 'af_fastnews_lang';
     $common = $panel['composition']['base'][$id] ?? [];
     $preset = $family === '' ? [] : ($panel['composition']['families'][$family][$id] ?? []);
     $stages = [
-        [$common, $t('Общая композиция', 'Shared composition')],
-        [$preset, $t('Семейство', 'Visual family')],
+        [$common, $t('shared_composition')],
+        [$preset, $t('visual_family')],
     ];
     if ($device !== 'base') {
         foreach ([['desktop', $common], ['desktop', $preset]] as [$mode, $layer]) {
             $stages[] = [$layer['responsive'][$mode] ?? [], af_fastnews_builder_devices()[$mode]];
         }
         if ($device === 'mobile') {
-            $stages[] = [['width'=>true, 'anchor'=>true], $t('Мобильное значение по умолчанию', 'Mobile default')];
+            $stages[] = [['width'=>true, 'anchor'=>true], $t('mobile_default')];
         }
         if ($device !== 'desktop') {
-            $stages[] = [$common['responsive'][$device] ?? [], $t('Общий адаптив', 'Shared responsive layer')];
-            $stages[] = [$preset['responsive'][$device] ?? [], $t('Адаптив семейства', 'Family responsive layer')];
+            $stages[] = [$common['responsive'][$device] ?? [], $t('shared_responsive_layer')];
+            $stages[] = [$preset['responsive'][$device] ?? [], $t('family_responsive_layer')];
         }
     }
     $source = [];
@@ -125,7 +119,7 @@ function af_fastnews_builder_sources(array $panel, string $id, string $family, s
 function af_fastnews_builder_fields(array $panel, string $id, string $family, string $device): string
 {
     $e = 'htmlspecialchars_uni';
-    $t = 'af_fastnews_builder_text';
+    $t = 'af_fastnews_lang';
     $target = &af_fastnews_builder_patch($panel, $id, $family, $device);
     $layer = $target;
     $target = array_intersect_key($target, ['responsive'=>true]);
@@ -134,13 +128,12 @@ function af_fastnews_builder_fields(array $panel, string $id, string $family, st
     foreach (af_fastnews_builder_layout($panel, $family, $device) as $zone) {
         if (isset($zone[$id])) $fallback = $zone[$id];
     }
-    $scope = $family === '' ? $t('Общая композиция', 'Shared composition')
-        : $t(af_atf_visual_family_registry()[$family]['label'], ucfirst($family));
+    $scope = $family === '' ? $t('shared_composition')
+        : af_atf_visual_family_label($family);
     $scope .= ' · '.af_fastnews_builder_devices()[$device];
-    $html = '<fieldset class="af-acp-panel"><legend>'.$t('Размещение и оформление', 'Placement and appearance').'</legend>'
+    $html = '<fieldset class="af-acp-panel"><legend>'.$t('placement_and_appearance').'</legend>'
         .'<input type="hidden" name="edit_display" value="1"><p><strong>'.$e($scope).'</strong></p>'
-        .'<p>'.$t('Пустое значение восстанавливает наследование. Подсказка показывает значение без переопределения на этом уровне.',
-            'Clear a value to restore inheritance. The hint shows the value without an override at this level.').'</p><div class="atf-acp-fields">';
+        .'<p>'.$t('clear_a_value_to_restore_inheritance_the_hint_shows_the_value_without_an_override_at_this_level').'</p><div class="atf-acp-fields">';
     $fields = af_fastnews_builder_display_fields();
     foreach ($fields as $key => [$label, $options]) {
         $name = 'display['.$key.']';
@@ -150,13 +143,13 @@ function af_fastnews_builder_fields(array $panel, string $id, string $family, st
         };
         if (is_bool($inherited)) $inherited = (int)$inherited;
         $numeric = !empty($fields[$key][2]);
-        $hint = $inherited === null ? $t('По умолчанию', 'Default')
+        $hint = $inherited === null ? $t('default')
             : (string)($numeric ? $inherited : ($options[$inherited] ?? $inherited));
-        $source = $sources[$key] ?? $t('Базовое значение или рекомендация ATF', 'Base value or ATF recommendation');
-        $state = $value === '' ? $t('Наследуется', 'Inherited').' · '.$source : $t('Переопределено', 'Overridden').' · '.$scope;
+        $source = $sources[$key] ?? $t('base_value_or_atf_recommendation');
+        $state = $value === '' ? $t('inherited').' · '.$source : $t('overridden').' · '.$scope;
         if ($key === 'anchor') {
             $html .= '<fieldset class="af-fastnews-anchor" data-afn-anchor="'.$e($fallback['zone'] ?? 'panel').'"><legend>'.$e($label).'</legend><p>'.$e($state).'</p>'
-                .af_fastnews_builder_radio($name, '', $t('Наследовать', 'Inherit').' · '.$hint, $value)
+                .af_fastnews_builder_radio($name, '', $t('inherit').' · '.$hint, $value)
                 .af_fastnews_builder_radio($name, 'flow', $options['flow'], $value).'<div class="af-fastnews-anchor-grid">';
             foreach (AF_FASTNEWS_HERO_ANCHORS as $anchor) {
                 $html .= af_fastnews_builder_radio($name, $anchor, $options[$anchor], $value);
@@ -166,7 +159,7 @@ function af_fastnews_builder_fields(array $panel, string $id, string $family, st
             $html .= '<label>'.$e($label).' <input type="number" name="'.$name.'" min="'.$options[0].'" max="'.$options[1]
                 .'" value="'.$e($value).'" placeholder="'.$e($hint).'"><small>'.$e($state.' · '.$hint).'</small></label>';
         } else {
-            $html .= '<div>'.af_fastnews_builder_select($name, $label, [''=>$t('Наследовать', 'Inherit').' · '.$hint] + $options, $value)
+            $html .= '<div>'.af_fastnews_builder_select($name, $label, [''=>$t('inherit').' · '.$hint] + $options, $value)
                 .'<small>'.$e($state).'</small></div>';
         }
     }
@@ -192,35 +185,35 @@ function af_fastnews_builder_radio(string $name, string $value, string $label, s
 
 function af_fastnews_builder_logo(array $header, string $url, string $fields, bool $uploads): void
 {
-    $t = 'af_fastnews_builder_text';
+    $t = 'af_fastnews_lang';
     $e = 'htmlspecialchars_uni';
     $configured = isset($header['logo']);
     $logo = $header['logo'] ?? af_fastnews_normalize_header_logo([]);
-    $align = ['center'=>$t('По центру', 'Center'), 'left'=>$t('Слева', 'Left'), 'right'=>$t('Справа', 'Right')];
-    $presets = $align + ['above'=>$t('Над шапкой', 'Above the header'),
-        'overlap'=>$t('За шапкой с перекрытием', 'Behind the header'), 'over-frame'=>$t('Поверх рамки', 'Over the frame')];
-    $baseStyles = ['default'=>$t('Штатное', 'Default'), 'plain'=>$t('Простое', 'Plain')];
+    $align = ['center'=>$t('center'), 'left'=>$t('left'), 'right'=>$t('right')];
+    $presets = $align + ['above'=>$t('above_the_header'),
+        'overlap'=>$t('overlap'), 'over-frame'=>$t('over_the_frame')];
+    $baseStyles = ['default'=>$t('default'), 'plain'=>$t('plain')];
 
     echo '<form id="fastnews-logo" class="af-acp-panel" data-afn-logo method="post" enctype="multipart/form-data" action="'
-        .$e($url.'#fastnews-logo').'">'.$fields.'<h2>'.$t('Логотип', 'Logo').'</h2>'
-        .af_fastnews_builder_select('logo[type]', $t('Тип логотипа', 'Logo type'),
-            ['legacy'=>$t('Штатный заголовок', 'Default branding'), 'text'=>$t('Текст', 'Text'), 'image'=>$t('Изображение', 'Image'), 'svg'=>'SVG'],
+        .$e($url.'#fastnews-logo').'">'.$fields.'<h2>'.$t('logo').'</h2>'
+        .af_fastnews_builder_select('logo[type]', $t('logo_type'),
+            ['legacy'=>$t('default_branding'), 'text'=>$t('text'), 'image'=>$t('image'), 'svg'=>'SVG'],
             $configured ? $logo['type'] : 'legacy')
-        .'<div data-afn-types="text image svg"><fieldset><legend>'.$t('Композиционный пресет', 'Composition preset').'</legend>'
+        .'<div data-afn-types="text image svg"><fieldset><legend>'.$t('composition_preset').'</legend>'
         .'<div class="af-fastnews-logo-presets">';
     foreach ($presets as $preset => $label) {
         echo af_fastnews_builder_radio('logo[preset]', $preset, $label, $logo['preset'],
             '<span class="af-fastnews-logo-diagram" data-preset="'.$preset.'" aria-hidden="true"></span>');
     }
     echo '</div></fieldset><div class="atf-acp-fields">'
-        .'<label data-afn-types="text">'.$t('Текст логотипа', 'Logo text').' <input name="logo_title" maxlength="240" value="'.$e($header['title']).'"></label>'
+        .'<label data-afn-types="text">'.$t('logo_text').' <input name="logo_title" maxlength="240" value="'.$e($header['title']).'"></label>'
         .'<label data-afn-types="text"><input type="checkbox" name="show_logo_title" value="1"'.($header['show_title'] ? ' checked' : '').'> '
-        .$t('Показывать текст логотипа', 'Show logo text').'</label>'
-        .'<div data-afn-types="image"><label>'.$t('Путь к обработанному изображению ATF', 'Processed ATF image path')
+        .$t('show_logo_text').'</label>'
+        .'<div data-afn-types="image"><label>'.$t('processed_atf_image_path')
         .' <input name="logo_raster" value="'.$e($logo['type'] === 'image' ? $logo['image'] : '').'"></label>'
-        .($uploads ? af_atf_background_upload_control($t('Загрузить изображение логотипа', 'Upload a logo image')) : '').'</div>';
+        .($uploads ? af_atf_background_upload_control($t('upload_a_logo_image')) : '').'</div>';
 
-    $svg = [''=>$t('Выберите SVG из поставки ATF', 'Choose an SVG supplied with ATF')];
+    $svg = [''=>$t('choose_an_svg_supplied_with_atf')];
     foreach (glob(MYBB_ROOT.AF_FASTNEWS_LOGO_SVG_DIRECTORY.'*.svg') ?: [] as $file) {
         $name = basename($file);
         if (preg_match('/^[a-z0-9_-]{1,80}\.svg$/D', $name)) $svg[AF_FASTNEWS_LOGO_SVG_DIRECTORY.$name] = $name;
@@ -228,21 +221,21 @@ function af_fastnews_builder_logo(array $header, string $url, string $fields, bo
     $svgPath = $logo['type'] === 'svg' ? $logo['image'] : '';
     if ($svgPath !== '' && !isset($svg[$svgPath])) $svg[$svgPath] = basename($svgPath);
     echo '<div data-afn-types="svg">'.af_fastnews_builder_select('logo_svg', 'SVG', $svg, $svgPath).'</div>'
-        .'<label data-afn-types="image svg">'.$t('Альтернативный текст', 'Alternative text')
+        .'<label data-afn-types="image svg">'.$t('alternative_text')
         .' <input name="logo[alt]" maxlength="240" value="'.$e($logo['alt']).'"></label>'
-        .'<div data-afn-presets="above overlap over-frame">'.af_fastnews_builder_select('logo[align]', $t('Горизонтальное выравнивание', 'Horizontal alignment'), $align, $logo['align']).'</div>';
+        .'<div data-afn-presets="above overlap over-frame">'.af_fastnews_builder_select('logo[align]', $t('horizontal_alignment'), $align, $logo['align']).'</div>';
 
-    $mobilePositions = ['inherit'=>$t('Наследовать пресет', 'Inherit preset'),
-        'top-left'=>$t('Сверху слева', 'Top left'), 'top-center'=>$t('Сверху по центру', 'Top center'), 'top-right'=>$t('Сверху справа', 'Top right'),
-        'bottom-left'=>$t('Снизу слева', 'Bottom left'), 'bottom-center'=>$t('Снизу по центру', 'Bottom center'), 'bottom-right'=>$t('Снизу справа', 'Bottom right')];
+    $mobilePositions = ['inherit'=>$t('inherit_preset'),
+        'top-left'=>$t('top_left'), 'top-center'=>$t('top_center'), 'top-right'=>$t('top_right'),
+        'bottom-left'=>$t('bottom_left'), 'bottom-center'=>$t('bottom_center'), 'bottom-right'=>$t('bottom_right')];
     echo '<div data-afn-presets="center left right">'
-        .af_fastnews_builder_select('logo[mobile_position]', $t('Позиция логотипа на телефоне', 'Logo position on phones'),
+        .af_fastnews_builder_select('logo[mobile_position]', $t('logo_position_on_phones'),
             $mobilePositions, $logo['mobile_position']).'</div>';
     $numbers = [
-        'size'=>$t('Размер, px', 'Size, px'),
-        'mobile_size'=>$t('Размер на телефоне, px (0 — наследовать)', 'Size on phones, px (0 to inherit)'), 'tracking'=>$t('Межбуквенный интервал, ¹⁄₁₀₀ em', 'Letter spacing, ¹⁄₁₀₀ em'),
-        'opacity'=>$t('Непрозрачность, %', 'Opacity, %'), 'overlap'=>$t('Перекрытие, px', 'Overlap, px'),
-        'reveal'=>$t('Выдвижение, px', 'Reveal distance, px'), 'duration'=>$t('Длительность, мс', 'Duration, ms'),
+        'size'=>$t('size_px'),
+        'mobile_size'=>$t('size_on_phones_px_0_to_inherit'), 'tracking'=>$t('letter_spacing_em'),
+        'opacity'=>$t('opacity'), 'overlap'=>$t('overlap_px'),
+        'reveal'=>$t('reveal_distance'), 'duration'=>$t('duration_ms'),
     ];
     foreach (af_fastnews_header_logo_ranges() as $key => [, $min, $max]) {
         $conditions = match ($key) {
@@ -254,8 +247,8 @@ function af_fastnews_builder_logo(array $header, string $url, string $fields, bo
         echo '<label'.$conditions.'>'.$numbers[$key].' <input type="number" name="logo['.$key.']" min="'.$min
             .'" max="'.$max.'" value="'.$logo[$key].'"></label>';
     }
-    $flags = ['shadow'=>$t('Тень', 'Shadow'), 'glow'=>$t('Свечение', 'Glow'),
-        'animate'=>$t('Анимация выдвижения', 'Reveal animation'), 'mobile_overlap'=>$t('Перекрытие на телефонах', 'Overlap on phones')];
+    $flags = ['shadow'=>$t('shadow'), 'glow'=>$t('glow'),
+        'animate'=>$t('reveal_animation'), 'mobile_overlap'=>$t('overlap_on_phones')];
     foreach ($flags as $key => $label) {
         $condition = match ($key) {
             'animate'=>' data-afn-presets="overlap"', 'mobile_overlap'=>' data-afn-presets="overlap over-frame"', default=>'',
@@ -264,15 +257,15 @@ function af_fastnews_builder_logo(array $header, string $url, string $fields, bo
             .$key.']" value="1"'.($logo[$key] ? ' checked' : '').'> '.$label.'</label>';
     }
     foreach ([
-        'subtitle'=>[$t('Подзаголовок', 'Subtitle'), 'subtitle_style', $baseStyles + ['muted'=>$t('Приглушённое', 'Muted')]],
-        'description'=>[$t('Слоган', 'Tagline'), 'tagline_style', $baseStyles + ['accent'=>$t('Акцентное', 'Accented')]],
+        'subtitle'=>[$t('subtitle'), 'subtitle_style', $baseStyles + ['muted'=>$t('muted')]],
+        'description'=>[$t('tagline'), 'tagline_style', $baseStyles + ['accent'=>$t('accented')]],
     ] as $key => [$label, $style, $options]) {
         echo '<label>'.$label.' <input name="logo_'.$key.'" value="'.$e($header[$key]).'"></label>'
             .'<label><input type="checkbox" name="logo_show_'.$key.'" value="1"'.($header['show_'.$key] ? ' checked' : '').'> '
-            .$t('Показывать', 'Show').' '.$label.'</label>'
-            .af_fastnews_builder_select('logo['.$style.']', $t('Оформление', 'Style').' · '.$label, $options, $logo[$style]);
+            .$t('show').' '.$label.'</label>'
+            .af_fastnews_builder_select('logo['.$style.']', $t('style').' · '.$label, $options, $logo[$style]);
     }
-    echo '</div></div><button class="af-acp-primary" name="op" value="save_logo">'.$t('Сохранить логотип в черновик', 'Save logo to draft').'</button></form>';
+    echo '</div></div><button class="af-acp-primary" name="op" value="save_logo">'.$t('save_logo_to_draft').'</button></form>';
 }
 
 function af_fastnews_builder_save_logo(array &$header, bool $uploads, array &$files): void
@@ -303,8 +296,7 @@ function af_fastnews_builder_save_logo(array &$header, bool $uploads, array &$fi
         default => '',
     };
     $logo = af_fastnews_normalize_header_logo($logo);
-    if ($logo === null) throw new InvalidArgumentException(af_fastnews_builder_text('Проверьте настройки логотипа и путь к файлу.',
-        'Check the logo settings and file path.'));
+    if ($logo === null) throw new InvalidArgumentException(af_fastnews_lang('check_the_logo_settings_and_file_path'));
     if ($type === 'text' && array_key_exists('logo_title', $mybb->input)) {
         $header['title'] = $mybb->get_input('logo_title');
         $header['show_title'] = $mybb->get_input('show_logo_title') === '1';
@@ -326,7 +318,7 @@ function af_fastnews_builder_move(array &$panel, string $id, string $family, str
         break;
     }
     if (!isset($source)) {
-        throw new InvalidArgumentException(af_fastnews_builder_text('Блок отсутствует в выбранной композиции.', 'The block is missing from the selected composition.'));
+        throw new InvalidArgumentException(af_fastnews_lang('the_block_is_missing_from_the_selected_composition'));
     }
     if ($op !== 'move') {
         $keys = array_keys($zones[$source]);
@@ -337,7 +329,7 @@ function af_fastnews_builder_move(array &$panel, string $id, string $family, str
         $before = $keys[$op === 'up' ? $other : $other + 1] ?? '';
     }
     if (!isset($zones[$target]) || ($before !== '' && !isset($zones[$target][$before]))) {
-        throw new InvalidArgumentException(af_fastnews_builder_text('Выберите допустимую зону и позицию.', 'Choose a valid zone and position.'));
+        throw new InvalidArgumentException(af_fastnews_lang('choose_a_valid_zone_and_position'));
     }
     if ($id === $before) return;
     $ordered = [];
@@ -360,15 +352,15 @@ function af_fastnews_builder_move(array &$panel, string $id, string $family, str
 function af_fastnews_builder_presets(): array
 {
     return [
-        'welcome-hero'=>af_fastnews_builder_text('Приветствие на изображении справа', 'Welcome over the image on the right'),
-        'welcome-panel'=>af_fastnews_builder_text('Приветствие и ссылки под изображением', 'Welcome and links below the image'),
+        'welcome-hero'=>af_fastnews_lang('welcome_over_the_image_on_the_right'),
+        'welcome-panel'=>af_fastnews_lang('welcome_and_links_below_the_image'),
     ];
 }
 
 function af_fastnews_builder_apply_preset(array &$panel, string $preset, string $family, string $device): void
 {
     if (!isset(af_fastnews_builder_presets()[$preset])) {
-        throw new InvalidArgumentException(af_fastnews_builder_text('Выберите композиционный пресет.', 'Choose a composition preset.'));
+        throw new InvalidArgumentException(af_fastnews_lang('choose_a_composition_preset'));
     }
     foreach ($panel['blocks'] as $id => $block) {
         $values = match ($block['type']) {

@@ -7,21 +7,21 @@ function af_atf_background_admin_controls(string $prefix, array $effects, bool $
 {
     $e = 'af_atf_header_escape';
     $groups = [
-        'Изображение'=>['x','y','scale'],
-        'Цветокоррекция'=>['brightness','contrast','saturation','blur'],
-        'Затемнение и фильтры'=>['shade','tint_alpha','vignette'],
-        'Текстурные эффекты'=>['grain','grain_size'],
+        'image'=>['x','y','scale'],
+        'color'=>['brightness','contrast','saturation','blur'],
+        'shade'=>['shade','tint_alpha','vignette'],
+        'texture'=>['grain','grain_size'],
     ];
     $ranges = af_atf_background_ranges();
-    foreach ($groups as $label => $keys) {
-        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.$label.'</legend>';
-        if ($label === 'Изображение') {
+    foreach ($groups as $group => $keys) {
+        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.$e(af_atf_header_lang('effect_group_'.$group)).'</legend>';
+        if ($group === 'image') {
             af_atf_background_admin_position($effects);
         }
-        if ($label === 'Текстурные эффекты') {
+        if ($group === 'texture') {
             echo '<label><input type="hidden" name="'.$e($prefix).'[grain_enabled]" value="0">'
                 .'<input type="checkbox" name="'.$e($prefix).'[grain_enabled]" value="1" data-atf-effect="grain_enabled"'
-                .($effects['grain_enabled'] ? ' checked' : '').'> Включить зернистость</label>';
+                .($effects['grain_enabled'] ? ' checked' : '').'> '.htmlspecialchars_uni(af_atf_header_lang('grain_enabled')).'</label>';
         }
         foreach ($keys as $key) {
             [$caption,$min,$max,, $suffix] = $ranges[$key];
@@ -29,7 +29,7 @@ function af_atf_background_admin_controls(string $prefix, array $effects, bool $
             echo af_atf_image_admin_range($prefix.'['.$key.']', $caption, $min, $max, $value,
                 $value.$suffix, ['data-atf-effect'=>$key, 'data-atf-unit'=>$suffix], af_atf_background_admin_reset($key));
         }
-        if ($label === 'Изображение') {
+        if ($group === 'image') {
             foreach (af_atf_background_options() as $key => [$caption,$options]) {
                 if (!$allowAttachment && $key === 'attachment') continue;
                 echo '<div class="atf-acp-bg-control"><label>'.$caption.' <select name="'.$e($prefix).'['.$key.']" data-atf-effect="'.$key.'">';
@@ -38,7 +38,7 @@ function af_atf_background_admin_controls(string $prefix, array $effects, bool $
                 }
                 echo '</select></label>'.af_atf_background_admin_reset($key).'</div>';
             }
-        } elseif ($label === 'Затемнение и фильтры') {
+        } elseif ($group === 'shade') {
             foreach (af_atf_background_colors() as $key => [$caption]) {
                 echo '<div class="atf-acp-bg-control"><label>'.$caption.' <input type="color" name="'.$e($prefix).'['.$key.']"'
                     .' data-atf-effect="'.$key.'" value="'.$e($effects[$key]).'"></label>'.af_atf_background_admin_reset($key).'</div>';
@@ -50,14 +50,14 @@ function af_atf_background_admin_controls(string $prefix, array $effects, bool $
 
 function af_atf_background_admin_reset(string $key): string
 {
-    return '<button type="button" data-atf-reset-effect="'.$key.'">Сбросить</button>';
+    return '<button type="button" data-atf-reset-effect="'.$key.'">'.htmlspecialchars_uni(af_atf_header_lang('reset')).'</button>';
 }
 
 function af_atf_background_admin_position(array $effects): void
 {
-    echo '<div class="atf-acp-bg-position" role="group" aria-label="Положение изображения">';
-    foreach ([0=>'Сверху', 50=>'Посередине', 100=>'Снизу'] as $y => $vertical) {
-        foreach ([0=>'слева', 50=>'по центру', 100=>'справа'] as $x => $horizontal) {
+    echo '<div class="atf-acp-bg-position" role="group" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('image_position')).'">';
+    foreach ([0=>af_atf_header_lang('top'), 50=>af_atf_header_lang('middle'), 100=>af_atf_header_lang('bottom')] as $y => $vertical) {
+        foreach ([0=>af_atf_header_lang('left'), 50=>af_atf_header_lang('center'), 100=>af_atf_header_lang('right')] as $x => $horizontal) {
             echo '<button type="button" data-atf-position="'.$x.','.$y.'" aria-label="'.$vertical.' '.$horizontal.'" aria-pressed="'
                 .($effects['x'] === $x && $effects['y'] === $y ? 'true' : 'false').'"><span aria-hidden="true">•</span></button>';
         }

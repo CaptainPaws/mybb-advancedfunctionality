@@ -49,25 +49,25 @@ function af_fastnews_header_validate(array $input): array
         }
         $effects = function_exists('af_atf_background_effects') && function_exists('af_atf_preset_hex')
             ? af_atf_background_effects($header['banner_effects'], true) : null;
-        if ($effects === null) throw new InvalidArgumentException('Не удалось проверить эффекты баннера.');
+        if ($effects === null) throw new InvalidArgumentException(af_fastnews_lang('hdr_effects_invalid'));
         $header['banner_effects'] = $effects;
     }
 
     $panel = af_fastnews_panel_config($input['panel'] ?? null);
     if (isset($input['panel'])) {
-        if ($panel === null) throw new InvalidArgumentException('Неизвестная версия композиции.');
+        if ($panel === null) throw new InvalidArgumentException(af_fastnews_lang('hdr_version_unknown'));
         foreach (['blocks', 'news'] as $kind) {
             $original = $input['panel'][$kind] ?? [];
             if (array_keys($original) !== array_keys($panel[$kind])) {
-                throw new InvalidArgumentException('Композиция содержит недопустимые блоки или объявления.');
+                throw new InvalidArgumentException(af_fastnews_lang('hdr_invalid_blocks'));
             }
             foreach ($original as $id => $item) {
                 $normalized = $panel[$kind][$id];
-                if (!is_array($item['params'] ?? [])) throw new InvalidArgumentException('Блок '.$id.': некорректная структура параметров.');
+                if (!is_array($item['params'] ?? [])) throw new InvalidArgumentException(af_fastnews_lang('hdr_invalid_block_params', $id));
                 foreach (af_fastnews_panel_fields($normalized['type']) as $key => [$label, $type]) {
                     $value = $item['params'][$key] ?? null;
                     if ($value !== null && $value !== '' && $type !== 'flag' && $normalized['params'][$key] === '') {
-                        throw new InvalidArgumentException('Блок '.$id.': проверьте поле «'.$label.'».');
+                        throw new InvalidArgumentException(af_fastnews_lang('hdr_check_block_field', $id, $label));
                     }
                 }
             }
@@ -76,7 +76,7 @@ function af_fastnews_header_validate(array $input): array
     if (array_key_exists('logo', $input)) {
         $logo = af_fastnews_normalize_header_logo($input['logo']);
         if ($logo === null || $panel === null) {
-            throw new InvalidArgumentException('Укажите допустимые параметры логотипа в сохранённой композиции.');
+            throw new InvalidArgumentException(af_fastnews_lang('hdr_logo_invalid'));
         }
         $header['logo'] = $logo;
     }
@@ -88,7 +88,7 @@ function af_fastnews_decode_header_config(string $raw): array
 {
     if ($raw === '') return [];
     if (!str_starts_with(ltrim($raw), '{')) {
-        throw new UnexpectedValueException('Ожидался объект JSON конфигурации шапки.');
+        throw new UnexpectedValueException(af_fastnews_lang('hdr_json_expected'));
     }
     return json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
 }
@@ -98,11 +98,11 @@ function af_fastnews_header_draft(): array
     $store = af_fastnews_header_store();
     $marker = $store->read('migration-1', []);
     if ($marker['source'] !== 'current' || !isset($marker['data']['legacy'])) {
-        throw new RuntimeException('Миграция конфигурации FastNews не завершена. Выполните обновление аддона.');
+        throw new RuntimeException(af_fastnews_lang('hdr_migration_pending'));
     }
     $draft = $store->read('draft', [], true);
     if ($draft['source'] !== 'current' || !isset($draft['data']['header'])) {
-        throw new RuntimeException('Черновик FastNews недоступен или повреждён.');
+        throw new RuntimeException(af_fastnews_lang('hdr_draft_unavailable'));
     }
     return $draft;
 }
@@ -112,9 +112,9 @@ function af_fastnews_header_save_draft(array $header, array $draft): array
     $result = af_fastnews_header_store()->update('draft', ['header'=>$header, 'stamp'=>$draft['data']['stamp']], $draft['revision']);
     $error = match ($result['status']) {
         'saved', 'unchanged' => '',
-        'conflict' => 'Черновик изменился в другой вкладке. Обновите страницу.',
-        'invalid_data' => 'Черновик содержит недопустимые данные или превышает допустимый объём.',
-        default => 'Сохранение черновика не подтверждено.',
+        'conflict' => af_fastnews_lang('hdr_draft_conflict'),
+        'invalid_data' => af_fastnews_lang('hdr_draft_invalid'),
+        default => af_fastnews_lang('hdr_draft_unconfirmed'),
     };
     return ['error'=>$error, 'status'=>$result['status'], 'discard_upload'=>in_array($result['status'],
         ['conflict','invalid_data','invalid_revision','invalid_current'], true)];
@@ -131,8 +131,8 @@ function af_fastnews_ensure_news_setting(): void
 {
     global $mybb, $lang;
     af_ensure_setting('af_fastnews', 'af_fastnews_news_enabled',
-        $lang->af_fastnews_enabled ?? 'Показывать ленту новостей',
-        $lang->af_fastnews_enabled_desc ?? 'Управляет новостями и объявлениями FastNews.',
+        $lang->af_fastnews_enabled ?? af_fastnews_lang('hdr_show_feed'),
+        $lang->af_fastnews_enabled_desc ?? af_fastnews_lang('hdr_feed_description'),
         'yesno', ($mybb->settings['af_fastnews_enabled'] ?? '1') === '1' ? '1' : '0', 3, true);
 }
 

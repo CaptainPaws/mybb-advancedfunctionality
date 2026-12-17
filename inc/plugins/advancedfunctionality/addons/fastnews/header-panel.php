@@ -7,31 +7,31 @@ require_once __DIR__.'/header-composition.php';
 function af_fastnews_panel_types(): array
 {
     return [
-        'banner'=>'Основной баннер', 'text'=>'Текст', 'news'=>'Новости и объявления',
-        'post'=>'Лучший игровой пост', 'links'=>'Быстрые ссылки', 'staff'=>'Администрация',
-        'promo'=>'Промобаннер', 'status'=>'Событие или статус',
+        'banner'=>af_fastnews_lang('hdr_main_banner'), 'text'=>af_fastnews_lang('text'), 'news'=>af_fastnews_lang('hdr_news_block'),
+        'post'=>af_fastnews_lang('hdr_featured_post'), 'links'=>af_fastnews_lang('hdr_quick_links'), 'staff'=>af_fastnews_lang('hdr_staff'),
+        'promo'=>af_fastnews_lang('hdr_promo_banner'), 'status'=>af_fastnews_lang('hdr_status_block'),
     ];
 }
 
 function af_fastnews_panel_widths(): array
 {
-    return [12=>'Вся ширина', 6=>'Половина', 4=>'Треть', 8=>'Две трети', 3=>'Четверть'];
+    return [12=>af_fastnews_lang('full_width'), 6=>af_fastnews_lang('hdr_half'), 4=>af_fastnews_lang('hdr_third'), 8=>af_fastnews_lang('hdr_two_thirds'), 3=>af_fastnews_lang('hdr_quarter')];
 }
 
 /** One schema drives ACP fields, validation and existing settings reads. */
 function af_fastnews_panel_fields(string $type): array
 {
     return match ($type) {
-        'text' => ['text'=>['Текст', 'text', 3000], 'welcome'=>['Использовать прежнее приветствие', 'flag', 0]],
-        'post' => ['source'=>['ID или ссылка на сообщение', 'textline', 1024], 'length'=>['Длина отрывка (80–600)', 'number', 280],
-            'comment'=>['Комментарий', 'text', 600], 'award'=>['Период или награда', 'textline', 120]],
-        'links' => ['columns'=>['Колонки (1–4)', 'number', 2]],
-        'staff' => ['people'=>['ID пользователя | имя (необязательно) | роль', 'text', 1800]],
-        'promo' => ['image'=>['Изображение', 'image', 1024], 'url'=>['Ссылка', 'url', 1024], 'text'=>['Текст', 'text', 800],
-            'fit'=>['Вписать изображение целиком', 'flag', 0]],
-        'status' => ['icon'=>['Font Awesome', 'icon', 100], 'text'=>['Статус', 'text', 800], 'date'=>['Дата', 'date', 10], 'url'=>['Ссылка', 'url', 1024]],
-        'announcement' => ['text'=>['Текст', 'text', 2400], 'date'=>['Дата', 'date', 10], 'image'=>['Изображение', 'image', 1024],
-            'url'=>['Ссылка', 'url', 1024], 'pinned'=>['Закрепить', 'flag', 0]],
+        'text' => ['text'=>[af_fastnews_lang('text'), 'text', 3000], 'welcome'=>[af_fastnews_lang('hdr_use_welcome'), 'flag', 0]],
+        'post' => ['source'=>[af_fastnews_lang('hdr_post_source'), 'textline', 1024], 'length'=>[af_fastnews_lang('hdr_excerpt_length'), 'number', 280],
+            'comment'=>[af_fastnews_lang('hdr_comment'), 'text', 600], 'award'=>[af_fastnews_lang('hdr_award_period'), 'textline', 120]],
+        'links' => ['columns'=>[af_fastnews_lang('hdr_columns'), 'number', 2]],
+        'staff' => ['people'=>[af_fastnews_lang('hdr_staff_people'), 'text', 1800]],
+        'promo' => ['image'=>[af_fastnews_lang('image'), 'image', 1024], 'url'=>[af_fastnews_lang('hdr_url'), 'url', 1024], 'text'=>[af_fastnews_lang('text'), 'text', 800],
+            'fit'=>[af_fastnews_lang('hdr_contain_image'), 'flag', 0]],
+        'status' => ['icon'=>['Font Awesome', 'icon', 100], 'text'=>[af_fastnews_lang('hdr_status'), 'text', 800], 'date'=>[af_fastnews_lang('hdr_date'), 'date', 10], 'url'=>[af_fastnews_lang('hdr_url'), 'url', 1024]],
+        'announcement' => ['text'=>[af_fastnews_lang('text'), 'text', 2400], 'date'=>[af_fastnews_lang('hdr_date'), 'date', 10], 'image'=>[af_fastnews_lang('image'), 'image', 1024],
+            'url'=>[af_fastnews_lang('hdr_url'), 'url', 1024], 'pinned'=>[af_fastnews_lang('hdr_pin'), 'flag', 0]],
         default => [],
     };
 }

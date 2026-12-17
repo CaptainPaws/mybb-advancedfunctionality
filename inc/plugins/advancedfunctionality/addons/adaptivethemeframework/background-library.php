@@ -1,39 +1,40 @@
 <?php
 /** Managed forum-wide backgrounds, independent of banner and character media. */
 if (!defined('IN_MYBB')) die('No direct access');
+require_once __DIR__.'/visual-families.php';
 
 function af_atf_background_ranges(): array
 {
     return [
-        'shade'=>['Затемнение',0,100,65,'%'],
-        'brightness'=>['Яркость',40,150,100,'%'],
-        'contrast'=>['Контрастность',50,150,100,'%'],
-        'saturation'=>['Насыщенность',0,160,100,'%'],
-        'blur'=>['Размытие',0,8,0,' px'],
-        'vignette'=>['Интенсивность виньетки',0,80,0,'%'],
-        'grain'=>['Интенсивность зерна',0,100,0,'%'],
-        'grain_size'=>['Размер зерна',32,128,64,''],
-        'tint_alpha'=>['Интенсивность цветового фильтра (0% — отключён)',0,65,0,'%'],
-        'x'=>['Положение по горизонтали',0,100,50,'%'],
-        'y'=>['Положение по вертикали',0,100,50,'%'],
-        'scale'=>['Масштаб',100,175,100,'%'],
+        'shade'=>[af_atf_header_lang('shade'),0,100,65,'%'],
+        'brightness'=>[af_atf_header_lang('brightness'),40,150,100,'%'],
+        'contrast'=>[af_atf_header_lang('contrast'),50,150,100,'%'],
+        'saturation'=>[af_atf_header_lang('saturation'),0,160,100,'%'],
+        'blur'=>[af_atf_header_lang('blur'),0,8,0,' px'],
+        'vignette'=>[af_atf_header_lang('vignette'),0,80,0,'%'],
+        'grain'=>[af_atf_header_lang('grain'),0,100,0,'%'],
+        'grain_size'=>[af_atf_header_lang('grain_size'),32,128,64,''],
+        'tint_alpha'=>[af_atf_header_lang('tint_alpha'),0,65,0,'%'],
+        'x'=>[af_atf_header_lang('horizontal_position'),0,100,50,'%'],
+        'y'=>[af_atf_header_lang('vertical_position'),0,100,50,'%'],
+        'scale'=>[af_atf_header_lang('scale'),100,175,100,'%'],
     ];
 }
 
 function af_atf_background_options(): array
 {
     return [
-        'fit'=>['Заполнение', ['cover'=>'Заполнить','contain'=>'Вписать','auto'=>'Исходный размер']],
-        'repeat'=>['Повторение', ['no-repeat'=>'Без повторения','repeat'=>'Повторять']],
-        'attachment'=>['Прокрутка', ['fixed'=>'Закрепить на экране','scroll'=>'Прокручивать со страницей']],
+        'fit'=>[af_atf_header_lang('fit'), ['cover'=>af_atf_header_lang('cover'),'contain'=>af_atf_header_lang('contain'),'auto'=>af_atf_header_lang('original_size')]],
+        'repeat'=>[af_atf_header_lang('repeat'), ['no-repeat'=>af_atf_header_lang('no_repeat'),'repeat'=>af_atf_header_lang('repeat_on')]],
+        'attachment'=>[af_atf_header_lang('attachment'), ['fixed'=>af_atf_header_lang('fixed'),'scroll'=>af_atf_header_lang('scroll')]],
     ];
 }
 
 function af_atf_background_colors(): array
 {
     return [
-        'shade_color'=>['Цвет затемнения', '#060C15'],
-        'tint'=>['Цвет фильтра', '#000000'],
+        'shade_color'=>[af_atf_header_lang('shade_color'), '#060C15'],
+        'tint'=>[af_atf_header_lang('tint_color'), '#000000'],
     ];
 }
 

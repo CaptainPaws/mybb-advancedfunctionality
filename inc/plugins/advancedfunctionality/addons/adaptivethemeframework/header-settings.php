@@ -111,7 +111,7 @@ function af_atf_header_art(array $data, bool $preview = false): string
     $default = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/warp-city.svg';
     if (!empty($data['banner_effects'])) {
         $effects = af_atf_background_effects($data['banner_effects'], true);
-        if ($effects === null) throw new UnexpectedValueException('Недопустимые эффекты баннера.');
+        if ($effects === null) throw new UnexpectedValueException(af_atf_header_lang('invalid_banner_effects'));
         $image = af_atf_header_absolute_url($data['banner_url'] ?: $default);
         return '<div class="atf-index__hero-surface atf-index__hero-surface--effects" aria-hidden="true" style="'
             .af_atf_header_escape(af_atf_background_tokens($effects, $image).'--afn-effect-focus:'.$effects['x'].'% '.$effects['y'].'%;').'">'
@@ -183,14 +183,14 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
                 .$e($link['label']).'</a></li>';
         }
     }
-    if ($links !== '') $branding .= '<ul class="atf-index__hero-links" aria-label="Полезные ссылки">'.$links.'</ul>';
+    if ($links !== '') $branding .= '<ul class="atf-index__hero-links" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('useful_links')).'">'.$links.'</ul>';
 
     $art = af_atf_header_art($data, $preview);
     if ($branding === '' && $welcome === '' && !$data['show_banner']) return '';
 
     $style = af_atf_header_art_style($data);
     $class = 'atf-index__hero'.($branding === '' ? ' atf-index__hero--no-branding' : '');
-    return '<section class="'.$class.'"'.($title !== '' && $framed ? ' aria-labelledby="atf-index-title"' : ' aria-label="Шапка форума"')
+    return '<section class="'.$class.'"'.($title !== '' && $framed ? ' aria-labelledby="atf-index-title"' : ' aria-label="'.htmlspecialchars_uni(af_atf_header_lang('forum_header')).'"')
         .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art.($framed ? af_adaptivethemeframework_frame(af_atf_resolve_visual_family($visualFamily)['header']['frames']['outer']) : '')
         .($branding === '' ? '' : '<div class="atf-index__branding">'.$branding.'</div>')
         .($welcome === '' ? '' : '<div class="atf-index__welcome">'.$welcome.'</div>').'</section>';
@@ -205,7 +205,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     if ($panel === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
     if (!is_file($provider)) throw new RuntimeException('FastNews panel renderer file is missing.');
     require_once $provider;
-    if (!function_exists('af_fastnews_header_modules')) throw new RuntimeException('Недоступен renderer шапки FastNews.');
+    if (!function_exists('af_fastnews_header_modules')) throw new RuntimeException(af_atf_header_lang('fastnews_renderer_missing'));
 
     $family = af_atf_resolve_visual_family($visualFamily);
     $appearance = $family['header'];
@@ -234,6 +234,6 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         $html .= '<section id="atf-header-'.$e($id).'" class="'.$class.'"'
             .' style="--atf-hero-span:'.$span.'">'.$title.$content.'</section>';
     }
-    return $html === '' ? '' : '<section class="atf-hero-panel" aria-label="Информационная шапка">'
+    return $html === '' ? '' : '<section class="atf-hero-panel" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('region')).'">'
         .af_adaptivethemeframework_frame($appearance['frames']['outer']).'<div class="atf-hero-panel__grid">'.$html.'</div></section>';
 }

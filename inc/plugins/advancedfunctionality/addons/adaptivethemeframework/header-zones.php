@@ -139,7 +139,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         .' data-atf-header-composition="'
         .$e(json_encode($layouts, JSON_THROW_ON_ERROR)).'" data-atf-visual-family="'.$e($family['id']).'" data-mobile="'.$breakpoints['af_atf_breakpoint_mobile']
         .'" data-tablet="'.$breakpoints['af_atf_breakpoint_tablet'].'"'.$logoMarkup['attributes'].'>'.$logoMarkup['before']
-        .'<section class="atf-hero-panel atf-header-zones__frame" aria-label="Информационная шапка"'
+        .'<section class="atf-hero-panel atf-header-zones__frame" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('region')).'"'
         .(!$heroVisible && !$initial['panel'] ? ' hidden' : '').'>'
         .$watermark.'<div class="atf-header-zones__hero"'.(!$heroVisible ? ' hidden' : '')
         .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art
