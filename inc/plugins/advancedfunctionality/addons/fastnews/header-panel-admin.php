@@ -378,6 +378,11 @@ final class AF_Fastnews_Panel_Admin
                             if ($leaderboard) $leaderboard['forums'] ??= [];
                             $input['leaderboard'] = array_replace($items[$id]['leaderboard'], $leaderboard);
                         }
+                        if ($type === 'post') {
+                            $posted = $mybb->get_input('featured', MyBB::INPUT_ARRAY);
+                            if ($posted) $posted['forums'] ??= [];
+                            $input['featured'] = array_replace($items[$id]['featured'], $posted);
+                        }
                         $record = af_fastnews_panel_record($input, $type);
                         if ($collection === 'blocks' && $mybb->get_input('edit_display') === '1') {
                             af_fastnews_builder_save_display($panel, $id, $family, $device,
@@ -390,8 +395,15 @@ final class AF_Fastnews_Panel_Admin
                                 return af_fastnews_lang('hdr_check_field', $label);
                             }
                         }
-                        if ($type === 'post' && $record['params']['source'] !== '' && (af_fastnews_panel_target($record['params']['source'])[0] ?? '') !== 'post') {
-                            return af_fastnews_lang('hdr_post_url_invalid');
+                        if ($type === 'post' && $record['featured']['mode'] === 'editorial') {
+                            $source = $record['params']['source'];
+                            if ($source !== '' || $record['active']) {
+                                $pid = af_fastnews_featured_pid($source);
+                                if (!$pid) return af_fastnews_lang('hdr_post_url_invalid');
+                                if (!isset(af_fastnews_panel_posts([$pid], true)[$pid])) {
+                                    return af_fastnews_lang('featured_post_unavailable');
+                                }
+                            }
                         }
                         $stored = af_fastnews_header_editor_input($type, $stored, $visual);
                         if ($op === 'preview') {
@@ -627,7 +639,8 @@ final class AF_Fastnews_Panel_Admin
                 echo '<p><label>'.$e($label).'<textarea name="'.$name.'" rows="4" maxlength="'.$limit.'">'.$e($value).'</textarea></label></p>';
             } else {
                 $type = in_array($kind, ['number','date'], true) ? $kind : 'text';
-                echo '<p><label>'.$e($label).'<input type="'.$type.'" name="'.$name.'" value="'.$e((string)$value).'"></label></p>';
+                $mode = $entry['type'] === 'post' && $key === 'source' ? ' data-afn-featured-modes="editorial"' : '';
+                echo '<p'.$mode.'><label>'.$e($label).'<input type="'.$type.'" name="'.$name.'" value="'.$e((string)$value).'"></label></p>';
                 if ($kind === 'image' && $visual) {
                     $image = $value === '' || str_starts_with($value, '#') ? '' : af_fastnews_panel_absolute($value);
                     echo af_atf_background_upload_control(af_fastnews_lang('hdr_drop_file'))
@@ -642,6 +655,7 @@ final class AF_Fastnews_Panel_Admin
             $navigation = array_replace($navigation, $mybb->get_input('navigation', MyBB::INPUT_ARRAY));
         }
         af_fastnews_header_editor_fields($entry['type'], $header, $visual, $retry, $navigation);
+        if ($entry['type'] === 'post') af_fastnews_featured_editor($entry);
         if ($entry['type'] === 'leaderboard') {
             $posted = $unsaved ? $mybb->get_input('leaderboard', MyBB::INPUT_ARRAY) : [];
             if ($posted) $posted['forums'] ??= [];
@@ -660,9 +674,10 @@ final class AF_Fastnews_Panel_Admin
         }
         echo '<div class="af-acp-actions"><button class="af-acp-primary" name="op" value="save">'
             .$e(af_fastnews_lang('hdr_save_draft')).'</button>';
-        if ($visual) {
+        if ($visual || $entry['type'] === 'post') {
+            $anchor = $entry['type'] === 'post' ? '#fastnews-featured-inspection' : self::PREVIEW_ANCHOR;
             echo '<button name="op" value="preview" formaction="'
-                .$e($url.self::PREVIEW_ANCHOR).'">'.$e(af_fastnews_lang('hdr_preview_unsaved')).'</button>';
+                .$e($url.$anchor).'">'.$e(af_fastnews_lang($entry['type'] === 'post' ? 'featured_check' : 'hdr_preview_unsaved')).'</button>';
         }
         echo '</div>';
         echo '</form>';

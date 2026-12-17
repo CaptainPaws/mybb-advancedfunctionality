@@ -23,6 +23,15 @@ if (headerForm) {
     leaderboardPeriod.addEventListener('change', syncDates);
     syncDates();
   }
+  const featuredMode = headerForm.elements.namedItem('featured[mode]');
+  if (featuredMode) {
+    const controls = headerForm.querySelectorAll('[data-afn-featured-modes]');
+    const syncFeatured = () => {
+      for (const control of controls) control.hidden = control.dataset.afnFeaturedModes !== featuredMode.value;
+    };
+    featuredMode.addEventListener('change', syncFeatured);
+    syncFeatured();
+  }
   headerForm.querySelectorAll('[data-atf-delete]').forEach(button => {
     const checkbox = button.nextElementSibling.querySelector('input[type="checkbox"]');
     button.hidden = false;

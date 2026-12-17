@@ -185,7 +185,11 @@ function af_activity_statistics_refresh(): int
     $results = [];
     $owners = null;
     $boards = af_activity_statistics_boards();
-    if (function_exists('af_fastnews_leaderboard_boards')) $boards = af_fastnews_leaderboard_boards() + $boards;
+    if (function_exists('af_fastnews_activity_headers')) {
+        $headers = af_fastnews_activity_headers();
+        $boards = af_fastnews_leaderboard_boards($headers) + $boards;
+        $results = af_fastnews_featured_refresh($headers);
+    }
     foreach ($boards as $id => $board) {
         if (!is_string($id) || !preg_match('/^[a-z][a-z0-9_]{0,47}$/D', $id) || !is_array($board)) continue;
         $source = $sources[$board['source'] ?? ''] ?? null;

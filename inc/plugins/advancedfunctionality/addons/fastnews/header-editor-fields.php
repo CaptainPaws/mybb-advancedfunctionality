@@ -181,7 +181,6 @@ function af_fastnews_header_editor_values(string $type): array
 
 function af_fastnews_leaderboard_editor(array $settings): void
 {
-    global $cache;
     $e = 'htmlspecialchars_uni';
     $t = 'af_fastnews_lang';
     $value = static fn(string $key): string => is_scalar($settings[$key] ?? null) ? (string)$settings[$key] : '';
@@ -198,8 +197,24 @@ function af_fastnews_leaderboard_editor(array $settings): void
     foreach (['start'=>'leaderboard_start', 'end'=>'leaderboard_end'] as $key => $label) {
         echo '<label data-afn-leaderboard-date>'.$e($t($label)).'<input type="date" name="leaderboard['.$key.']" value="'.$e($value($key)).'"></label>';
     }
-    echo '<label>'.$e($t('leaderboard_forums')).'<select name="leaderboard[forums][]" multiple size="6">';
-    $selected = is_array($settings['forums']) ? af_activity_statistics_ids($settings['forums']) : [];
+    af_fastnews_editor_forum_picker('leaderboard', $settings['forums']);
+    foreach (['include_children'=>'leaderboard_children','show_position'=>'leaderboard_show_position',
+        'show_value'=>'leaderboard_show_value','show_name'=>'leaderboard_show_name','show_period'=>'leaderboard_show_period',
+        'show_updated'=>'leaderboard_show_updated'] as $key => $label) {
+        $name = 'leaderboard['.$key.']';
+        echo '<label><input type="hidden" name="'.$name.'" value="0"><input type="checkbox" name="'.$name.'" value="1"'
+            .(in_array($settings[$key], [true, '1', 1], true) ? ' checked' : '').'> '.$e($t($label)).'</label>';
+    }
+    echo '</div></details>';
+}
+
+function af_fastnews_editor_forum_picker(string $field, mixed $value): void
+{
+    global $cache;
+    $e = 'htmlspecialchars_uni';
+    $t = 'af_fastnews_lang';
+    echo '<label>'.$e($t('leaderboard_forums')).'<select name="'.$e($field).'[forums][]" multiple size="6">';
+    $selected = is_array($value) ? af_activity_statistics_ids($value) : [];
     $forums = $cache->read('forums') ?: [];
     $displayed = [];
     foreach ($forums as $fid => $forum) {
@@ -213,14 +228,6 @@ function af_fastnews_leaderboard_editor(array $settings): void
         if (!isset($displayed[$fid])) echo '<option selected value="'.$fid.'">'.$e($t('leaderboard_unavailable_forum', $fid)).'</option>';
     }
     echo '</select><small>'.$e($t('leaderboard_forums_hint')).'</small></label>';
-    foreach (['include_children'=>'leaderboard_children','show_position'=>'leaderboard_show_position',
-        'show_value'=>'leaderboard_show_value','show_name'=>'leaderboard_show_name','show_period'=>'leaderboard_show_period',
-        'show_updated'=>'leaderboard_show_updated'] as $key => $label) {
-        $name = 'leaderboard['.$key.']';
-        echo '<label><input type="hidden" name="'.$name.'" value="0"><input type="checkbox" name="'.$name.'" value="1"'
-            .(in_array($settings[$key], [true, '1', 1], true) ? ' checked' : '').'> '.$e($t($label)).'</label>';
-    }
-    echo '</div></details>';
 }
 
 function af_fastnews_leaderboard_refresh(array $settings): bool
@@ -233,4 +240,57 @@ function af_fastnews_leaderboard_refresh(array $settings): bool
     if (!run_task($tid)) return false;
     $snapshot = af_fastnews_leaderboard_snapshot($settings, true);
     return ($snapshot['updated_at'] ?? null) === TIME_NOW;
+}
+
+function af_fastnews_featured_editor(array $block): void
+{
+    $e = 'htmlspecialchars_uni';
+    $t = 'af_fastnews_lang';
+    $settings = $block['featured'];
+    $rated = $settings['mode'] === 'rated';
+    echo '<details class="af-fastnews-editor-group" open><summary>'.$e($t('featured_settings')).'</summary>'
+        .'<div class="af-fastnews-editor-fields">'
+        .af_fastnews_builder_select('featured[mode]', $t('featured_mode'),
+            ['editorial'=>$t('featured_editorial'), 'rated'=>$t('featured_rated')], $settings['mode'])
+        .af_fastnews_builder_select('featured[layout]', $t('leaderboard_layout'),
+            ['compact'=>$t('featured_compact'), 'expanded'=>$t('featured_expanded')], $settings['layout']);
+    foreach (['show_avatar'=>'featured_avatar', 'show_author'=>'featured_author', 'show_topic'=>'featured_topic',
+        'show_date'=>'featured_date', 'show_link'=>'featured_link'] as $key=>$label) {
+        af_fastnews_featured_checkbox($settings, $key, $label);
+    }
+    echo '</div><div data-afn-featured-modes="rated" class="af-fastnews-editor-fields">'
+        .af_fastnews_builder_select('featured[period]', $t('leaderboard_period'), [
+            'all'=>$t('leaderboard_all'), 'today'=>$t('leaderboard_today'), 'week'=>$t('leaderboard_week'), 'month'=>$t('leaderboard_month'),
+        ], $settings['period']);
+    af_fastnews_editor_forum_picker('featured', $settings['forums']);
+    af_fastnews_featured_checkbox($settings, 'include_children', 'leaderboard_children');
+    af_fastnews_featured_checkbox($settings, 'show_rating', 'featured_show_rating');
+    echo '<p>'.$e($t('featured_scheduled')).'</p></div></details>';
+
+    $snapshot = $rated ? af_fastnews_featured_snapshot($settings, true) : null;
+    $source = $block['params']['source'];
+    $pid = $rated ? ($snapshot['winner']['pid'] ?? 0) : af_fastnews_featured_pid($source);
+    $post = $pid ? (af_fastnews_panel_posts([$pid], true)[$pid] ?? null) : null;
+    if ($snapshot && $post && !in_array((int)$post['fid'], $snapshot['forums'], true)) $post = null;
+    $status = match (true) {
+        $post !== null => $t('featured_available'),
+        $rated && !af_fastnews_featured_ratings_enabled() => $t('featured_ratings_disabled'),
+        $rated && $snapshot === null => $t('featured_pending'),
+        $rated && !$pid => $t('featured_no_votes'),
+        !$rated && $source === '' => $t('featured_no_source'),
+        !$rated && !$pid => $t('hdr_post_url_invalid'),
+        default => $t('featured_post_unavailable'),
+    };
+    echo '<section id="fastnews-featured-inspection" class="af-acp-panel"><h3>'.$e($t('featured_inspection')).'</h3>'
+        .'<p role="status">'.$e($status).'</p>';
+    if ($snapshot) echo '<p>'.$e($t('leaderboard_updated_at', my_date('Y-m-d H:i', $snapshot['updated_at']))).'</p>';
+    if ($post !== null) echo af_fastnews_featured_card($block, $post, $snapshot['winner']['score'] ?? null, true);
+    echo '</section>';
+}
+
+function af_fastnews_featured_checkbox(array $settings, string $key, string $label): void
+{
+    $name = 'featured['.$key.']';
+    echo '<label><input type="hidden" name="'.$name.'" value="0"><input type="checkbox" name="'.$name.'" value="1"'
+        .($settings[$key] ? ' checked' : '').'> '.htmlspecialchars_uni(af_fastnews_lang($label)).'</label>';
 }
