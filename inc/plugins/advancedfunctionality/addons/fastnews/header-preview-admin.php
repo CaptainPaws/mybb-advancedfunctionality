@@ -133,7 +133,8 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
         $blockId = $error instanceof AF_Fastnews_Header_Block_Error ? $error->blockId : $diagnostic['block_id'];
         $diagnostic['zone'] = $zonesByBlock[$blockId ?? ''] ?? null;
         $errorId = af_fastnews_header_diagnostic($stage, $error, $diagnostic);
-        echo '<p class="error" role="alert">'.$t('could_not_render_the_preview_diagnostic_id').' <code>'.$e($errorId).'</code></p>';
+        echo '<p class="error" role="alert">'.$t('could_not_render_the_preview_diagnostic_id').' <code>'.$e($errorId).'</code> '
+            .AF_Admin_UI::link(af_fastnews_diagnostic_url($errorId), $t('diag_details')).'</p>';
     }
     echo '</section>';
 }
