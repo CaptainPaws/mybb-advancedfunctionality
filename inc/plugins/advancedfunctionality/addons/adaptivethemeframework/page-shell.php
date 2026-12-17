@@ -100,10 +100,11 @@ function af_adaptivethemeframework_promote_native_shell(string &$page, string $s
 }
 
 /** Small generated CSS in both Theme and File mode; no generated stylesheet bundle. */
-function af_adaptivethemeframework_inject_page_settings(string &$page, ?string $surface = null): void
+function af_adaptivethemeframework_inject_page_settings(string &$page, ?string $surface = null, ?string $visualFamily = null): void
 {
     if (stripos($page, '</head>') === false || stripos($page, '<body') === false
         || strpos($page, 'data-atf-page-settings') !== false) return;
+    af_atf_mount_visual_family($page, $visualFamily);
     $values = af_adaptivethemeframework_validate_page_settings((array)($GLOBALS['mybb']->settings ?? []));
     $variables = '';
     foreach ($values as $key => $value) {

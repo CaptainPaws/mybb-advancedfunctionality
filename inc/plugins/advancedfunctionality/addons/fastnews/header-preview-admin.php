@@ -22,7 +22,7 @@ function af_fastnews_preview_context(): array
     return $context;
 }
 
-function af_fastnews_preview_document(string $markup, array $preset, array $context): string
+function af_fastnews_preview_document(string $markup, array $preset, array $context, ?string $family = null): string
 {
     global $mybb;
     $e = 'af_atf_header_escape';
@@ -55,9 +55,9 @@ function af_fastnews_preview_document(string $markup, array $preset, array $cont
         .'--atf-color-text-muted:#535961;--atf-color-border:#a4a7ad;--atf-panel-paint:var(--atf-color-page-subtle);'
         .'--atf-color-link:color-mix(in srgb,var(--atf-theme-accent) 72%,#202124)}'
         .'.af-am-rail{pointer-events:none}</style></head><body class="'.$classes.'" data-afn-scheme="'.$e($context['afn_scheme']).'">'
-        .af_adaptivethemeframework_frame_library().($rail ? '<div class="af-am-rail" aria-hidden="true"></div>' : '')
+        .af_adaptivethemeframework_frame_library($family).($rail ? '<div class="af-am-rail" aria-hidden="true"></div>' : '')
         .'<main class="atf-page-shell atf-index">'.$markup.'</main></body></html>';
-    af_adaptivethemeframework_inject_page_settings($page, 'index.php');
+    af_adaptivethemeframework_inject_page_settings($page, 'index.php', $family);
     return $page;
 }
 
@@ -125,7 +125,7 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
         $stage = 'preview_render';
         $markup = af_atf_render_header_panel($header, $context['afn_audience'], true, $family, $previewMode);
         $stage = 'preview_document';
-        $document = af_fastnews_preview_document($markup ?: '<p>'.$t('no_visible_blocks').'</p>', $preset, $context);
+        $document = af_fastnews_preview_document($markup ?: '<p>'.$t('no_visible_blocks').'</p>', $preset, $context, $family);
         echo '<dialog open class="af-fastnews-preview-window" data-afn-viewport="'.$e($viewport).'" data-afn-scope-viewport="'.$e($scopeViewport).'"'.($previewMode === null ? '' : ' data-afn-follow-scope').'>'
             .'<button type="button" data-afn-preview-close hidden>'.$t('close_full_size_preview').'</button>'
             .'<iframe sandbox="allow-scripts" title="'.$t('header_preview').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true).'"></iframe></dialog>';

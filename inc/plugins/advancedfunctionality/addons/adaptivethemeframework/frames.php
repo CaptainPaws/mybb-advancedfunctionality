@@ -2,68 +2,116 @@
 /** Shared SVG ornaments for ATF surfaces. The sprite is emitted once per document. */
 if (!defined('IN_MYBB')) die('No direct access');
 
-function af_adaptivethemeframework_frame_library(): string
+/** Read only packaged sprites from the registry. Memoize their symbol tables for this request. */
+function af_atf_frame_sprite(string $family): array
 {
-    static $library;
-    return $library ??= (string)file_get_contents(__DIR__.'/assets/frames/warp.svg');
+    static $sprites = [];
+    if (isset($sprites[$family])) return $sprites[$family];
+    $entry = af_atf_visual_family_registry()[$family]['design']['sprite'] ?? null;
+    if (!$entry) return $sprites[$family] = ['markup'=>'', 'symbols'=>[], 'prefix'=>''];
+    $path = __DIR__.'/assets/frames/'.$entry['file'];
+    $markup = is_file($path) && is_readable($path) ? (@file_get_contents($path) ?: '') : '';
+    preg_match_all('~<symbol\b[^>]*\sid=["\']([a-z0-9-]+)["\']~i', $markup, $matches);
+    return $sprites[$family] = ['markup'=>$markup, 'symbols'=>array_fill_keys($matches[1], true), 'prefix'=>$entry['prefix']];
 }
 
-function af_adaptivethemeframework_frame_piece(string $part, string $position = ''): string
+function af_adaptivethemeframework_frame_library(?string $requested = null): string
 {
-    return '<svg class="atf-frame__piece atf-frame__'.$part.($position === '' ? '' : ' atf-frame__'.$position)
-        .'" aria-hidden="true" focusable="false"><use href="#atf-warp-'.$part.'" width="100%" height="100%"/></svg>';
+    $id = af_atf_resolve_visual_family($requested)['id'];
+    $gothic = af_atf_frame_sprite('gothic')['markup'];
+    return $id === 'gothic' ? $gothic : $gothic.af_atf_frame_sprite($id)['markup'];
 }
 
-function af_adaptivethemeframework_frame(string $variant): string
+function af_atf_frame_symbol(string $part, string $family): string
+{
+    foreach (array_unique([$family, 'gothic']) as $id) {
+        $sprite = af_atf_frame_sprite($id);
+        $symbol = $sprite['prefix'].$part;
+        if (isset($sprite['symbols'][$symbol])) return $symbol;
+    }
+    return '';
+}
+
+/** One semantic frame entry point for page shells and all shared components. */
+function af_atf_component_frame(string $role, ?string $requested = null): string
+{
+    $family = af_atf_resolve_visual_family($requested);
+    $roles = $family['design']['frames'] ?? [];
+    $fallback = af_atf_visual_family_registry()['gothic']['design']['frames'];
+    $variant = match ($role) {
+        'header'=>$family['header']['frames']['outer'],
+        'header-block'=>$family['header']['frames']['block'],
+        'header-separator'=>$family['header']['separator'],
+        default=>array_key_exists($role, $roles) ? $roles[$role] : ($fallback[$role] ?? null),
+    };
+    if (!is_string($variant)) return '';
+    $frame = af_adaptivethemeframework_frame($variant, $family['id']);
+    return $frame === '' ? '' : '<span data-atf-frame-role="'.$role.'"'.substr($frame, strlen('<span'));
+}
+
+function af_adaptivethemeframework_frame_piece(string $part, string $position = '', ?string $family = null): string
+{
+    $symbol = af_atf_frame_symbol($part, $family ?? af_atf_active_visual_family());
+    return $symbol === '' ? '' : '<svg class="atf-frame__piece atf-frame__'.$part.($position === '' ? '' : ' atf-frame__'.$position)
+        .'" aria-hidden="true" focusable="false"><use href="#'.$symbol.'" width="100%" height="100%"/></svg>';
+}
+
+function af_adaptivethemeframework_frame(string $variant, ?string $requested = null): string
 {
     static $frames = [];
-    if (isset($frames[$variant])) return $frames[$variant];
+    $family = af_atf_resolve_visual_family($requested)['id'];
+    $key = $family.':'.$variant;
+    if (isset($frames[$key])) return $frames[$key];
 
+    $piece = static fn(string $part, string $position = ''): string => af_adaptivethemeframework_frame_piece($part, $position, $family);
     $parts = '';
     if (in_array($variant, ['ornate', 'pun', 'statistics', 'navigation', 'metric'], true)) {
         $hasBottomClasp = in_array($variant, ['ornate', 'statistics', 'navigation'], true);
         foreach (['top', 'bottom'] as $side) {
             if ($side === 'bottom' && $hasBottomClasp) {
-                $parts .= af_adaptivethemeframework_frame_piece('edge', 'bottom atf-frame__edge--start')
-                    .af_adaptivethemeframework_frame_piece('edge', 'bottom atf-frame__edge--end');
+                $parts .= $piece('edge', 'bottom atf-frame__edge--start')
+                    .$piece('edge', 'bottom atf-frame__edge--end');
             } else {
-                $parts .= af_adaptivethemeframework_frame_piece('edge', $side);
+                $parts .= $piece('edge', $side);
             }
             if ($variant === 'ornate') {
                 foreach (['outer-start', 'inner-start', 'inner-end', 'outer-end'] as $position) {
-                    $parts .= af_adaptivethemeframework_frame_piece('insert', $side.' atf-frame__'.$position);
+                    $parts .= $piece('insert', $side.' atf-frame__'.$position);
                 }
             }
         }
         foreach (['left', 'right'] as $side) {
-            $parts .= af_adaptivethemeframework_frame_piece('vertical', $side);
-            if ($variant !== 'metric') $parts .= af_adaptivethemeframework_frame_piece('side-insert', $side);
+            $parts .= $piece('vertical', $side);
+            if ($variant !== 'metric') $parts .= $piece('side-insert', $side);
         }
-        foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('corner', $corner);
+        foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= $piece('corner', $corner);
 
         if ($variant === 'ornate') {
-            $parts .= af_adaptivethemeframework_frame_piece('crest', 'top')
-                .af_adaptivethemeframework_frame_piece('clasp', 'bottom');
+            $parts .= $piece('crest', 'top')
+                .$piece('clasp', 'bottom');
         } elseif ($variant === 'statistics') {
-            $parts .= af_adaptivethemeframework_frame_piece('insert', 'top atf-frame__center')
-                .af_adaptivethemeframework_frame_piece('clasp', 'bottom');
+            $parts .= $piece('insert', 'top atf-frame__center')
+                .$piece('clasp', 'bottom');
         } elseif ($variant === 'navigation') {
-            foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('clasp', $side);
+            foreach (['top', 'bottom'] as $side) $parts .= $piece('clasp', $side);
         }
     } elseif (in_array($variant, ['card', 'standard', 'compact', 'modal'], true)) {
-        foreach (['top', 'bottom'] as $side) $parts .= af_adaptivethemeframework_frame_piece('card-edge', $side);
-        foreach (['left', 'right'] as $side) $parts .= af_adaptivethemeframework_frame_piece('card-vertical', $side);
-        foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= af_adaptivethemeframework_frame_piece('card-corner', $corner);
+        foreach (['top', 'bottom'] as $side) $parts .= $piece('card-edge', $side);
+        foreach (['left', 'right'] as $side) $parts .= $piece('card-vertical', $side);
+        foreach (['tl', 'tr', 'bl', 'br'] as $corner) $parts .= $piece('card-corner', $corner);
     } elseif ($variant === 'category') {
-        $parts = af_adaptivethemeframework_frame_piece('category-end', 'left')
-            .af_adaptivethemeframework_frame_piece('category-end', 'right')
-            .af_adaptivethemeframework_frame_piece('gem');
+        $parts = $piece('category-end', 'left')
+            .$piece('category-end', 'right')
+            .$piece('gem');
     } elseif (in_array($variant, ['icon', 'gem', 'insert'], true)) {
-        $parts = af_adaptivethemeframework_frame_piece($variant === 'icon' ? 'medallion' : $variant);
+        $parts = $piece($variant === 'icon' ? 'medallion' : $variant);
     } elseif ($variant !== 'separator') {
         return '';
     }
-    return $frames[$variant] = '<span class="atf-frame atf-frame--'.$variant.'" aria-hidden="true">'.$parts.'</span>';
+    $missing = $parts === '' && $variant !== 'separator';
+    if ($missing && in_array($variant, ['icon', 'gem', 'insert'], true)) return '';
+    return $frames[$key] = '<span class="atf-frame atf-frame--'.$variant.($missing ? ' atf-frame--plain' : '')
+        .'" aria-hidden="true">'.$parts.'</span>';
 }
 
 /** Decorate an existing ATF page shell without wrapping or moving its contents. */
@@ -82,7 +130,7 @@ function af_adaptivethemeframework_decorate_pun(string &$page): void
             $decorated = true;
             if (in_array('atf-pun-frame', $classes, true)) return $match[0];
             return $match[1].$match[2].'atf-pun-frame '.$match[3].$match[2].$match[4]
-                .af_adaptivethemeframework_frame('pun');
+                .af_atf_component_frame('page');
         },
         $page
     );
@@ -92,14 +140,16 @@ function af_adaptivethemeframework_decorate_pun(string &$page): void
 function af_adaptivethemeframework_decorate_navigation(string &$page): void
 {
     if (!str_contains($page, 'data-af-am-navigation="1"')
+        || str_contains($page, 'data-atf-frame-role="navigation"')
         || str_contains($page, 'class="atf-frame atf-frame--navigation"')) return;
 
     $rail = '<div class="af-am-rail">';
-    $page = str_replace($rail, $rail.af_adaptivethemeframework_frame('navigation'), $page);
+    $page = str_replace($rail, $rail.af_atf_component_frame('navigation'), $page);
 }
 
 function af_adaptivethemeframework_frame_icon(string $icon): string
 {
-    return '<svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-        .'<use href="#atf-warp-icon-'.$icon.'"/></svg>';
+    $symbol = af_atf_frame_symbol('icon-'.$icon, af_atf_active_visual_family());
+    return $symbol === '' ? '' : '<svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+        .'<use href="#'.$symbol.'"/></svg>';
 }

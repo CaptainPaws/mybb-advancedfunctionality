@@ -18,7 +18,8 @@
   function decorateShell(shell) {
     if (!document.body.classList.contains('atf-active') || shell.closest(personalSelector)) return;
     var template = document.getElementById('atf-modal-frame-template');
-    if (!template || shell.querySelector(':scope > .atf-frame--modal')) return;
+    if (!template || !template.content.firstElementChild
+        || shell.querySelector(':scope > [data-atf-frame-role="modal"], :scope > .atf-frame--modal')) return;
     shell.prepend(template.content.cloneNode(true));
     shell.classList.add('atf-modal-framed');
   }
@@ -53,7 +54,7 @@
     if (!node || node.nodeType !== 1) return;
     var target = host();
     // Ignore observer records caused by our own move into the canonical host.
-    if (!target || node === target || node.classList.contains('atf-frame--modal')) return;
+    if (!target || node === target || node.matches('[data-atf-frame-role="modal"], .atf-frame--modal')) return;
     if (node.parentNode !== target) {
       if (node.matches(providerSelector)) mount(node);
       Array.prototype.forEach.call(node.querySelectorAll(providerSelector), mount);
