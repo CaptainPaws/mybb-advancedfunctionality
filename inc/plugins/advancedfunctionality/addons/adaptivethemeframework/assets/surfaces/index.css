@@ -33,7 +33,7 @@ body.atf-active.atf-index-page .atf-page-shell.atf-index {
   align-items: var(--atf-index-hero-align, center);
   justify-content: space-between;
   gap: var(--atf-index-hero-gap, 2rem);
-  min-height: var(--atf-index-hero-height, 158px);
+  min-height: var(--afn-hero-height, var(--atf-index-hero-height, 158px));
   padding: var(--atf-index-hero-padding, 1.55rem 2rem);
   background:none;
 }
@@ -836,12 +836,14 @@ body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_avatar > img
   opacity:.14;
   pointer-events:none;
 }
+.atf-index__hero > .atf-index__hero-surface { mask-image:var(--afn-banner-mask, none); }
 .atf-header-zones__hero { position:relative; }
+.atf-header-zones__hero:has(> .atf-index__hero-surface) { min-block-size:var(--afn-hero-height, 0px); }
 .atf-header-zones__hero > .atf-index__hero-surface {
   z-index:2;
   inset:0;
   border-radius:var(--atf-radius-sm, .25rem);
-  mask-image:linear-gradient(to bottom, #000 48%, transparent);
+  mask-image:var(--afn-banner-mask, linear-gradient(to bottom, #000 48%, transparent));
 }
 .atf-header-zones [data-afn-zone] {
   position:relative;
@@ -849,7 +851,7 @@ body.atf-active.atf-index-page .atf-index__statistics .af_as_recent_avatar > img
   isolation:isolate;
 }
 .atf-header-zones [data-afn-zone="hero"] {
-  min-block-size:var(--atf-index-hero-height, 158px);
+  min-block-size:var(--afn-hero-height, var(--atf-index-hero-height, 158px));
   align-content:center;
   padding:var(--atf-index-hero-padding, 1.55rem 2rem);
 }

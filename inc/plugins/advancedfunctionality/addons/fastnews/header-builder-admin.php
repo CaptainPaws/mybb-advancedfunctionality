@@ -63,7 +63,7 @@ function af_fastnews_builder_display_fields(): array
         'hide_title'=>[$t('heading'), ['0'=>$t('show'), '1'=>$t('hide')]],
         'max_width'=>[$t('maximum_width_px_0_for_unlimited'), [0, 1200], true],
         'padding'=>[$t('padding_px'), [0, 64], true],
-        'text_align'=>[$t('text_alignment'), ['start'=>$t('start'), 'center'=>$t('center'), 'end'=>$t('end')]],
+        'text_align'=>[$t('hdr_content_alignment'), ['start'=>$t('start'), 'center'=>$t('center'), 'end'=>$t('end')]],
     ];
 }
 
@@ -159,15 +159,21 @@ function af_fastnews_builder_fields(array $panel, string $id, string $family, st
             default=>'hdr_editor_appearance',
         };
         if ($key === 'anchor') {
-            $control = '<fieldset class="af-fastnews-anchor" data-afn-anchor="'.$e($fallback['zone'] ?? 'panel').'"><legend>'
-                .$e($label).' '.$indicator.'</legend><div class="af-fastnews-anchor-options">'
+            $fullWidth = (string)($layer['width'] ?? $fallback['width'] ?? 12) === '12';
+            $isHero = ($layer['zone'] ?? $fallback['zone'] ?? 'panel') === 'hero';
+            $control = '<fieldset class="af-fastnews-anchor" data-afn-anchor="'.$e($fallback['zone'] ?? 'panel')
+                .'" data-afn-inherited-width="'.$e((string)($fallback['width'] ?? 12)).'"'.($fullWidth ? ' data-afn-full-width' : '').'><legend>'
+                .$e($label).' '.$indicator.'</legend><div data-afn-hero-positions'.($isHero ? '' : ' hidden').'>'
+                .'<p>'.$e($t('hdr_anchor_axes')).'</p><div class="af-fastnews-anchor-options">'
                 .af_fastnews_builder_radio($name, '', $t('inherit'), $value)
                 .af_fastnews_builder_radio($name, 'flow', $options['flow'], $value).'</div><div class="af-fastnews-anchor-grid">';
             foreach (AF_FASTNEWS_HERO_ANCHORS as $anchor) {
                 $control .= '<label title="'.$e($options[$anchor]).'"><input type="radio" name="'.$e($name).'" value="'.$e($anchor)
                     .'" aria-label="'.$e($options[$anchor]).'"'.($anchor === $value ? ' checked' : '').'></label>';
             }
-            $groups[$group] .= $control.'</div></fieldset>';
+            $groups[$group] .= $control.'</div><p data-afn-width-note'.($fullWidth ? '' : ' hidden').'>'
+                .$e($t('hdr_anchor_full_width')).'</p><p>'.$e($t('hdr_anchor_group_space')).'</p></div>'
+                .'<p data-afn-flow-note'.($isHero ? ' hidden' : '').'>'.$e($t('hdr_anchor_flow_zone')).'</p></fieldset>';
         } elseif ($numeric) {
             $groups[$group] .= '<label>'.$e($label).' '.$indicator.' <input type="number" name="'.$name.'" min="'.$options[0]
                 .'" max="'.$options[1].'" value="'.$e($value).'" placeholder="'.$e($hint).'"></label>';
@@ -177,7 +183,7 @@ function af_fastnews_builder_fields(array $panel, string $id, string $family, st
         }
     }
     foreach ($groups as $key => $controls) {
-        $html .= '<details class="af-fastnews-editor-group"><summary>'.$e($t($key)).'</summary>'
+        $html .= '<details class="af-fastnews-editor-group"'.($key === 'hdr_editor_placement' ? ' id="fastnews-placement" open' : '').'><summary>'.$e($t($key)).'</summary>'
             .'<div class="af-fastnews-editor-fields">'.$controls.'</div></details>';
     }
     return $html;
@@ -207,24 +213,27 @@ function af_fastnews_builder_logo(array $header, string $url, string $fields, bo
     $configured = isset($header['logo']);
     $logo = $header['logo'] ?? af_fastnews_normalize_header_logo([]);
     $align = ['center'=>$t('center'), 'left'=>$t('left'), 'right'=>$t('right')];
-    $presets = $align + ['above'=>$t('above_the_header'),
+    $presets = ['center'=>$t('hdr_logo_inside_center'), 'left'=>$t('hdr_logo_inside_left'), 'right'=>$t('hdr_logo_inside_right'),
+        'above'=>$t('above_the_header'),
         'overlap'=>$t('overlap'), 'over-frame'=>$t('over_the_frame')];
     $baseStyles = ['default'=>$t('default'), 'plain'=>$t('plain')];
+    $forumName = (string)($GLOBALS['mybb']->settings['bbname'] ?? '');
+    $logoText = !$configured && trim($forumName) !== '' ? $forumName : $header['title'];
 
     echo '<form id="fastnews-logo" class="af-acp-panel" data-afn-logo'.($unsaved ? ' data-afn-unsaved' : '').' method="post" enctype="multipart/form-data" action="'
         .$e($url.'#fastnews-logo').'">'.$fields.'<h2>'.$t('logo').'</h2>'
         .af_fastnews_builder_select('logo[type]', $t('logo_type'),
-            ['legacy'=>$t('default_branding'), 'text'=>$t('text'), 'image'=>$t('image'), 'svg'=>'SVG'],
+            ['legacy'=>$t('hdr_logo_keep_existing'), 'text'=>$t('text'), 'image'=>$t('image'), 'svg'=>'SVG'],
             $configured ? $logo['type'] : 'legacy')
-        .'<div data-afn-types="text image svg"><fieldset><legend>'.$t('composition_preset').'</legend>'
-        .'<div class="af-fastnews-logo-presets">';
+        .'<p data-afn-types="legacy">'.$e($t('hdr_logo_enable_hint')).'</p>'
+        .'<fieldset><legend>'.$t('composition_preset').'</legend><div class="af-fastnews-logo-presets">';
     foreach ($presets as $preset => $label) {
-        echo af_fastnews_builder_radio('logo[preset]', $preset, $label, $logo['preset'],
+        echo af_fastnews_builder_radio('logo[preset]', $preset, $label, $configured ? $logo['preset'] : '',
             '<span class="af-fastnews-logo-diagram" data-preset="'.$preset.'" aria-hidden="true"></span>');
     }
-    echo '</div></fieldset><div class="atf-acp-fields">'
-        .'<label data-afn-types="text">'.$t('logo_text').' <input name="logo_title" maxlength="240" value="'.$e($header['title']).'"></label>'
-        .'<label data-afn-types="text"><input type="checkbox" name="show_logo_title" value="1"'.($header['show_title'] ? ' checked' : '').'> '
+    echo '</div></fieldset><div data-afn-types="text image svg"><div class="atf-acp-fields">'
+        .'<label data-afn-types="text">'.$t('logo_text').' <input name="logo_title" maxlength="240" value="'.$e($logoText).'"></label>'
+        .'<label data-afn-types="text"><input type="checkbox" name="show_logo_title" value="1"'.(!$configured || $header['show_title'] ? ' checked' : '').'> '
         .$t('show_logo_text').'</label>'
         .'<div data-afn-types="image"><label>'.$t('processed_atf_image_path')
         .' <input name="logo_raster" value="'.$e($logo['type'] === 'image' ? $logo['image'] : '').'"></label>'

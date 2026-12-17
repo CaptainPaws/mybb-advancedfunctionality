@@ -119,7 +119,11 @@
 .af-fastnews-logo-presets label { padding-block-start:.7rem; }
 .atf-acp [data-afn-logo] [hidden] { display:none; }
 #fastnews-block-editor .atf-acp-fields small { display:block; }
-#fastnews-block-editor [data-afn-anchor][hidden] { display:none; }
+#fastnews-block-editor [data-afn-anchor] [hidden] { display:none; }
+.af-fastnews-anchor[data-afn-full-width] .af-fastnews-anchor-grid label:not(:nth-child(3n + 2)):not(:has(:checked)) {
+  border-style:dashed;
+}
+.af-fastnews-device-picker { flex-wrap:wrap; margin-block:.5rem; }
 
 .af-fastnews-preview-window {
   position:static;

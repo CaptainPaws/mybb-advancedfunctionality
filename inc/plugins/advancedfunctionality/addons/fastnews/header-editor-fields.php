@@ -49,7 +49,11 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             .'<small>'.htmlspecialchars_uni(af_fastnews_lang('hdr_banner_url_hint')).'</small></p>'
             .'<div class="atf-acp-fields"><label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_position')).' '.$select('atf_header[banner_position]', $positions, $value($draft, 'banner_position')).'</label> '
             .'<label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_scale')).' '.$select('atf_header[banner_fit]', af_forum_header_fits(), $value($draft, 'banner_fit')).'</label> '
-            .'<label>'.htmlspecialchars_uni(af_fastnews_lang('hdr_shade_percent')).' <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label></div>'
+            .'<label>'.$e(af_fastnews_lang('hdr_shade_percent')).' <input class="textbox" type="number" min="0" max="100" name="atf_header[banner_shade]" value="'.$e($value($draft, 'banner_shade')).'"></label>'
+            .'<label>'.$e(af_fastnews_lang('hdr_banner_height')).' <input type="number" min="120" max="960" name="atf_header[banner_height]" value="'.$e($value($draft, 'banner_height')).'"></label>'
+            .'<label>'.$e(af_fastnews_lang('hdr_banner_fade')).' <input type="number" min="0" max="100" name="atf_header[banner_fade]" value="'.$e($value($draft, 'banner_fade')).'"></label></div>'
+            .'<p>'.$e(af_fastnews_lang('hdr_banner_geometry_hint')).'</p>'
+            .(!empty($draft['banner_effects']) ? '<p>'.$e(af_fastnews_lang('hdr_banner_effects_hint')).'</p>' : '')
             .($hasEffects ? af_atf_background_upload_control(af_fastnews_lang('hdr_choose_upload'))
                 .'<p>'.$e(af_fastnews_lang('hdr_upload_hint')).'</p>' : '');
         $t = 'af_fastnews_lang';
@@ -132,7 +136,8 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
 function af_fastnews_header_editor_input(string $type, array $header, bool $visual): array
 {
     global $mybb;
-    [$content, $errors] = af_forum_header_validate(array_replace($header, af_fastnews_header_editor_values($type)));
+    $posted = af_fastnews_header_editor_values($type);
+    [$content, $errors] = af_forum_header_validate(array_replace($header, $posted));
     if ($errors) throw new InvalidArgumentException(implode(' ', $errors));
     if ($type === 'banner' && $visual && isset($mybb->input['atf_header_enable_effects'])) {
         $enabled = $mybb->get_input('atf_header_enable_effects') === '1';
@@ -141,7 +146,11 @@ function af_fastnews_header_editor_input(string $type, array $header, bool $visu
         if ($effects === null) throw new InvalidArgumentException(af_fastnews_lang('hdr_effects_check'));
         $content['banner_effects'] = $effects;
     }
-    if ($type === 'banner' && isset($mybb->input['atf_header']['banner_focus'])) unset($header['banner_focus']);
+    if ($type === 'banner') {
+        foreach (['banner_focus', 'banner_height', 'banner_fade'] as $key) {
+            if (array_key_exists($key, $posted)) unset($header[$key]);
+        }
+    }
     return array_replace($header, $content);
 }
 
@@ -150,7 +159,7 @@ function af_fastnews_header_editor_values(string $type): array
     global $mybb;
     $fields = match ($type) {
         'banner'=>['title','subtitle','description','show_title','show_subtitle','show_description',
-            'show_logo','show_banner','banner_url','banner_position','banner_fit','banner_shade','banner_focus'],
+            'show_logo','show_banner','banner_url','banner_position','banner_fit','banner_shade','banner_focus','banner_height','banner_fade'],
         'text'=>['show_welcome','show_welcome_title','welcome_title','welcome_text'],
         'links'=>['show_links','links'],
         default=>[],
