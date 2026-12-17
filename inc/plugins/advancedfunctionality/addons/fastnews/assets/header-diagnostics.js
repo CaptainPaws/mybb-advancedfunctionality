@@ -5,7 +5,7 @@ for (const copy of document.querySelectorAll('[data-afn-diagnostic-copy]')) {
   const text = copy.querySelector('textarea');
   const status = copy.querySelector('[role=status]');
   button.hidden = false;
-  text.hidden = true;
+  text.hidden = !copy.hasAttribute('data-keep-visible');
   button.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(text.value);
