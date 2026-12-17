@@ -185,6 +185,7 @@ final class AF_Fastnews_Panel_Admin
         af_fastnews_preview_render($previewHeader, $previewContext, $routing, $palette, $revision, $visual, $dependencyError);
         echo '<div class="af-fastnews-workbench"><div class="af-fastnews-structure">';
         echo '<h2>'.htmlspecialchars_uni(af_fastnews_lang('hdr_composition_structure')).'</h2>';
+        self::devicePicker($device, $palette, $routing, $previewContext, $blockId !== '');
         self::scope($family, $device, $blockId, $compositionUrl, $revision, $previewContext, $palette, $routing);
         self::listing($panel, $compositionUrl, $revision, 'blocks', $blockId, $family, $device);
         echo '</div><div class="af-fastnews-selection" data-afn-editor-region>';
@@ -445,6 +446,21 @@ final class AF_Fastnews_Panel_Admin
         return $html.'</select></label>';
     }
 
+    private static function devicePicker(string $device, string $accent, array $routing, array $preview, bool $hasBlock): void
+    {
+        $e = 'htmlspecialchars_uni';
+        echo '<nav class="af-acp-actions af-fastnews-device-picker" aria-label="'.$e(af_fastnews_lang('responsive_layer')).'">';
+        foreach (af_fastnews_builder_devices() as $key => $label) {
+            $route = array_replace($routing, $preview, ['afn_device'=>$key, 'afn_viewport'=>'scope', 'accent'=>$accent]);
+            $target = isset($route[self::NEWS_BLOCK_PARAM]) ? self::EDITOR_ANCHOR : ($hasBlock ? '#fastnews-placement' : '#fastnews-panel-preview');
+            $current = $key === $device;
+            echo '<a class="af-acp-button'.($current ? ' af-acp-primary' : '').'"'
+                .($current ? ' aria-current="true"' : '').' href="'.$e('index.php?'.http_build_query($route).$target).'">'
+                .$e($label).'</a>';
+        }
+        echo '</nav>';
+    }
+
     private static function scope(string $family, string $device, string $id, string $base, string $revision, array $previewContext, string $accent, array $routing): void
     {
         $e = 'htmlspecialchars_uni';
@@ -459,7 +475,7 @@ final class AF_Fastnews_Panel_Admin
             .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="fastnews">'
             .'<input type="hidden" name="action" value="layout">'
             .af_fastnews_builder_select('afn_family', $t('composition'), $families, $family)
-            .af_fastnews_builder_select('afn_device', $t('responsive_layer'), af_fastnews_builder_devices(), $device)
+            .'<input type="hidden" name="afn_device" value="'.$e($device).'">'
             .'<input type="hidden" name="accent" value="'.$e($accent).'">';
         $routeFields = array_intersect_key($routing, array_fill_keys([self::ITEM_PARAM, self::COLLECTION_PARAM, self::NEWS_BLOCK_PARAM], true));
         foreach ($routeFields + $previewContext as $key => $value) {

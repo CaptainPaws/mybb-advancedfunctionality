@@ -150,6 +150,11 @@ function af_atf_header_art_style(array $data): string
     }
 
     if ($data['show_banner']) {
+        if (isset($data['banner_height'])) $style .= '--afn-hero-height:'.$data['banner_height'].'px;';
+        if (isset($data['banner_fade'])) {
+            $style .= '--afn-banner-mask:'.($data['banner_fade'] === 100 ? 'none'
+                : 'linear-gradient(to bottom, #000 '.$data['banner_fade'].'%, transparent)').';';
+        }
         foreach ($data['banner_focus'] ?? [] as $device => $point) {
             $style .= '--afn-focus-'.$device.':'.$point['x'].'% '.$point['y'].'%;';
         }

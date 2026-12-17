@@ -138,6 +138,17 @@ function af_forum_header_validate(array $input): array
         else $errors[] = af_fastnews_lang('hdr_effects_structure');
     }
 
+    foreach (['banner_height'=>[120, 960], 'banner_fade'=>[0, 100]] as $key => [$min, $max]) {
+        $value = $input[$key] ?? '';
+        if ($value === '') continue;
+        if ((!is_int($value) && !is_string($value)) || !preg_match('/^\d{1,3}$/D', (string)$value)
+            || (int)$value < $min || (int)$value > $max) {
+            $errors[] = af_fastnews_lang($key === 'banner_height' ? 'hdr_banner_height_invalid' : 'hdr_banner_fade_invalid');
+            continue;
+        }
+        $data[$key] = (int)$value;
+    }
+
     if (array_key_exists('banner_focus', $input)) {
         $focus = $input['banner_focus'];
         if (!is_array($focus) || array_diff_key($focus, ['desktop'=>true, 'tablet'=>true, 'mobile'=>true])) {

@@ -36,9 +36,12 @@ if (headerForm) {
   if (logo) {
     const conditional = logo.querySelectorAll('[data-afn-types], [data-afn-presets], [data-afn-animate]');
     const controls = logo.querySelectorAll('[data-afn-types] :is(input, select), [data-afn-presets] :is(input, select)');
+    const typeField = logo.elements.namedItem('logo[type]');
+    const presets = logo.elements.namedItem('logo[preset]');
     const sync = () => {
-      const type = logo.elements.namedItem('logo[type]').value;
-      const preset = logo.elements.namedItem('logo[preset]').value;
+      const type = typeField.value;
+      if (type !== 'legacy' && !presets.value) presets.value = 'center';
+      const preset = presets.value;
       const animate = logo.querySelector('input[type="checkbox"][name="logo[animate]"]').checked;
       for (const group of conditional) {
         group.hidden = (group.dataset.afnTypes && !group.dataset.afnTypes.split(' ').includes(type))
@@ -47,7 +50,13 @@ if (headerForm) {
       }
       for (const control of controls) control.disabled = !!control.closest('[hidden]');
     };
-    logo.addEventListener('change', sync);
+    logo.addEventListener('change', event => {
+      if (event.target.name === 'logo[preset]' && typeField.value === 'legacy') typeField.value = 'text';
+      if (event.target === typeField && typeField.value === 'legacy') {
+        for (const preset of presets) preset.checked = false;
+      }
+      sync();
+    });
     sync();
   }
 
@@ -94,9 +103,18 @@ if (headerForm) {
   const editor = document.getElementById('fastnews-block-editor');
   const position = editor?.querySelector('[data-afn-anchor]');
   const zone = editor?.elements.namedItem('display[zone]');
-  if (!position || !zone) return;
-  const sync = () => { position.hidden = (zone.value || position.dataset.afnAnchor) !== 'hero'; };
+  const width = editor?.elements.namedItem('display[width]');
+  if (!position || !zone || !width) return;
+  const sync = () => {
+    const hero = (zone.value || position.dataset.afnAnchor) === 'hero';
+    const fullWidth = (width.value || position.dataset.afnInheritedWidth) === '12';
+    position.querySelector('[data-afn-hero-positions]').hidden = !hero;
+    position.querySelector('[data-afn-flow-note]').hidden = hero;
+    position.querySelector('[data-afn-width-note]').hidden = !fullWidth;
+    position.toggleAttribute('data-afn-full-width', fullWidth);
+  };
   zone.addEventListener('change', sync);
+  width.addEventListener('change', sync);
   sync();
 })();
 
