@@ -6,7 +6,7 @@ const AF_FASTNEWS_LOGO_SVG_DIRECTORY = 'inc/plugins/advancedfunctionality/addons
 function af_fastnews_header_logo_ranges(): array
 {
     return [
-        'size'=>[96, 24, 320], 'tracking'=>[12, 0, 40], 'opacity'=>[100, 10, 100],
+        'size'=>[96, 24, 320], 'mobile_size'=>[0, 0, 320], 'tracking'=>[12, 0, 40], 'opacity'=>[100, 10, 100],
         'overlap'=>[40, 0, 96], 'reveal'=>[24, 0, 64], 'duration'=>[280, 0, 1200],
     ];
 }
@@ -24,6 +24,7 @@ function af_fastnews_normalize_header_logo(mixed $input): ?array
         'type'=>['text', 'image', 'svg'],
         'preset'=>['center', 'left', 'right', 'above', 'overlap', 'over-frame'],
         'align'=>['center', 'left', 'right'],
+        'mobile_position'=>['inherit', 'top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'],
         'subtitle_style'=>['default', 'plain', 'muted'],
         'tagline_style'=>['default', 'plain', 'accent'],
     ];

@@ -83,7 +83,7 @@ function af_atf_header_art(array $data, bool $preview = false): string
         if ($effects === null) throw new UnexpectedValueException('Недопустимые эффекты баннера.');
         $image = af_atf_header_absolute_url($data['banner_url'] ?: $default);
         return '<div class="atf-index__hero-surface atf-index__hero-surface--effects" aria-hidden="true" style="'
-            .af_atf_header_escape(af_atf_background_tokens($effects, $image)).'">'
+            .af_atf_header_escape(af_atf_background_tokens($effects, $image).'--afn-effect-focus:'.$effects['x'].'% '.$effects['y'].'%;').'">'
             .af_atf_background_layer().'</div>';
     }
     return '<div class="atf-index__hero-surface" aria-hidden="true"><img class="atf-index__banner-art" src="'
@@ -118,6 +118,11 @@ function af_atf_header_art_style(array $data): string
         if ($data['banner_url'] !== '') $style .= '--atf-index-banner-image:none;';
     }
 
+    if ($data['show_banner']) {
+        foreach ($data['banner_focus'] ?? [] as $device => $point) {
+            $style .= '--afn-focus-'.$device.':'.$point['x'].'% '.$point['y'].'%;';
+        }
+    }
     return $style;
 }
 
@@ -162,7 +167,7 @@ function af_atf_render_header(array $data, string $audience, bool $preview = fal
 
 
 /** The provider prepares content; only ATF places it inside the shared frame. */
-function af_atf_render_header_panel(array $header, string $audience, bool $preview = false, ?string $visualFamily = null, ?string $previewMode = null): string
+function af_atf_render_header_panel(array $header, string $audience, bool $preview = false, ?string $visualFamily = null): string
 {
     $panel = $header['panel'] ?? null;
     $provider = dirname(__DIR__).'/fastnews/header-panel-render.php';
@@ -172,11 +177,12 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
 
     $family = af_atf_resolve_visual_family($visualFamily);
     $appearance = $family['header'];
-    $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons']);
+    $guestPreview = $preview && $audience === 'guest' && !empty($GLOBALS['mybb']->user['uid']);
+    $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview);
     if ($modules === null) return af_atf_render_header($header, $audience, $preview, true, $visualFamily);
-    if (!empty($panel['composition']) || isset($header['logo']) || $previewMode !== null) {
+    if (!empty($panel['composition']) || isset($header['logo'])) {
         require_once __DIR__.'/header-zones.php';
-        return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $previewMode);
+        return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily);
     }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';

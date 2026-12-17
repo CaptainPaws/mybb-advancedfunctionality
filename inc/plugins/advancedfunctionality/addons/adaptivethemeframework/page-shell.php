@@ -301,7 +301,8 @@ CSS;
   body.atf-active.atf-index-page .atf-index .atf-subforums-chip { min-height: 2.25rem; }
   body.atf-active.atf-index-page .atf-index .atf-subforums-popover a { min-height: 2.75rem; align-items: center; }
   body.atf-active.atf-index-page :is(.atf-page-shell.atf-index, .atf-footer-composition) { box-sizing: border-box; }
-  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.atf-active.atf-index-page .atf-index__hero { --afn-focus:var(--afn-focus-tablet, var(--afn-focus-desktop)); }
+  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.atf-active.atf-index-page .atf-hero-panel__block:not([data-afn-style]) { grid-column: span 1; }
   body.atf-active.atf-index-page :is(.atf-hero-panel__banner, .atf-hero-panel__block--wide) { grid-column: 1 / -1; }
   body.atf-active.atf-index-page .af-fastnews-links {
@@ -365,6 +366,7 @@ CSS;
     padding-inline: 0;
     overflow-wrap: anywhere;
   }
+  body.atf-active.atf-index-page .atf-index__hero { --afn-focus:var(--afn-focus-mobile, var(--afn-focus-desktop)); }
   body.atf-active.atf-index-page .atf-index__welcome { max-width: 100%; }
   body.atf-active.atf-index-page .atf-index__branding h1 { font-size: clamp(1.55rem, 6vw, 2.4rem); letter-spacing: .11em; }
   body.atf-active.atf-index-page .atf-hero-panel { padding: .72rem; }
@@ -376,9 +378,9 @@ CSS;
     --afn-logo-hang: 0px;
     --afn-logo-lift: 0px;
   }
-  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone]) { grid-template-columns: minmax(0, 1fr); }
+  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) { grid-template-columns: minmax(0, 1fr); }
   body.atf-active.atf-index-page .atf-hero-panel__block:not([data-afn-style]) { grid-column: 1 / -1; }
-  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone]) > .atf-hero-panel__break { display: none; }
+  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) > .atf-hero-panel__break { display: none; }
 
   body.atf-active.atf-index-page { background-attachment: scroll; --atf-bg-page-height: 100lvh; }
 

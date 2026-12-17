@@ -37,12 +37,14 @@
         }
     }
 
-    const mobile = window.matchMedia(`(max-width: ${root.dataset.mobile}px)`);
-    const tablet = window.matchMedia(`(max-width: ${root.dataset.tablet}px)`);
-    let currentLayout = layouts.desktop;
+    const mobile = Number(root.dataset.mobile);
+    const tablet = Number(root.dataset.tablet);
+    let currentLayout = layouts[root.dataset.afnMode];
 
     function update() {
-        const mode = mobile.matches ? 'mobile' : (tablet.matches ? 'tablet' : 'desktop');
+        const width = root.clientWidth;
+        if (!width) return;
+        const mode = width <= mobile ? 'mobile' : (width <= tablet ? 'tablet' : 'desktop');
         const layout = layouts[mode];
         if (layout === currentLayout) return;
         currentLayout = layout;
@@ -75,7 +77,7 @@
         if (root.contains(focused) && !focused.closest('[hidden]')) focused.focus({ preventScroll: true });
     }
 
-    mobile.addEventListener('change', update);
-    tablet.addEventListener('change', update);
+    if ('ResizeObserver' in window) new ResizeObserver(update).observe(root);
+    else window.addEventListener('resize', update);
     update();
 })();

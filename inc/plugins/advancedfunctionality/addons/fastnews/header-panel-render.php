@@ -46,7 +46,7 @@ function af_fastnews_panel_target(string $url): array
 }
 
 /** Only published, viewable content can be projected outside its forum. */
-function af_fastnews_panel_can_view(int $fid, ?int $owner = null): bool
+function af_fastnews_panel_can_view(int $fid, ?int $owner = null, bool $guestPreview = false): bool
 {
     global $mybb;
     $forum = get_forum($fid);
@@ -58,12 +58,17 @@ function af_fastnews_panel_can_view(int $fid, ?int $owner = null): bool
         if (!$row || empty($row['active']) || empty($permissions['canview']) || !forum_password_validated($row, true)) return false;
         if ($owner !== null && (empty($permissions['canviewthreads'])
             || (!empty($permissions['canonlyviewownthreads']) && (!$owner || $owner !== (int)$mybb->user['uid'])))) return false;
+        if ($guestPreview) {
+            $guest = forum_permissions($parent, 0, 1);
+            if (!empty($row['password']) || empty($guest['canview']) || ($owner !== null
+                && (empty($guest['canviewthreads']) || !empty($guest['canonlyviewownthreads'])))) return false;
+        }
     }
     return true;
 }
 
 /** Resolve all widget references in batches; permissions stay request-local. */
-function af_fastnews_panel_data(array $blocks, array $news, array $links): array
+function af_fastnews_panel_data(array $blocks, array $news, array $links, bool $guestPreview = false): array
 {
     global $db;
     $ids = ['post'=>[], 'thread'=>[], 'user'=>[]];
@@ -83,7 +88,7 @@ function af_fastnews_panel_data(array $blocks, array $news, array $links): array
         [$kind,$id] = af_fastnews_panel_target($url) + ['',0];
         if ($id && isset($ids[$kind])) $ids[$kind][$id] = $id;
     }
-    $data = ['post'=>[], 'thread'=>[], 'user'=>[]];
+    $data = ['post'=>[], 'thread'=>[], 'user'=>[], 'guest_preview'=>$guestPreview];
     if ($ids['post']) {
         $query = $db->query('SELECT p.pid,p.tid,p.uid,p.username,p.message,p.dateline,t.fid,t.uid AS owner,t.subject,u.avatar,u.uid AS profile_uid
             FROM '.TABLE_PREFIX.'posts p JOIN '.TABLE_PREFIX.'threads t ON t.tid=p.tid
@@ -91,14 +96,14 @@ function af_fastnews_panel_data(array $blocks, array $news, array $links): array
             WHERE p.visible=1 AND t.visible=1 AND t.closed NOT LIKE \'moved|%\' AND p.pid IN ('.implode(',', $ids['post']).')', 1);
         if (!$query) throw new RuntimeException('Не удалось прочитать сообщения для шапки.');
         while ($row = $db->fetch_array($query)) {
-            if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['owner'])) $data['post'][(int)$row['pid']] = $row;
+            if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['owner'], $guestPreview)) $data['post'][(int)$row['pid']] = $row;
         }
     }
     if ($ids['thread']) {
         $query = $db->query("SELECT tid,fid,uid FROM ".TABLE_PREFIX."threads WHERE visible=1 AND closed NOT LIKE 'moved|%' AND tid IN (".implode(',', $ids['thread']).')', 1);
         if (!$query) throw new RuntimeException('Не удалось прочитать темы для шапки.');
         while ($row = $db->fetch_array($query)) {
-            if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['uid'])) $data['thread'][(int)$row['tid']] = true;
+            if (af_fastnews_panel_can_view((int)$row['fid'], (int)$row['uid'], $guestPreview)) $data['thread'][(int)$row['tid']] = true;
         }
     }
     if ($ids['user']) {
@@ -115,7 +120,7 @@ function af_fastnews_panel_url(string $url, array $data): string
     $target = af_fastnews_panel_target($url);
     if (!$target) return $url;
     [$kind,$id] = $target;
-    if ($kind === 'forum') return $id && af_fastnews_panel_can_view($id) ? $url : '';
+    if ($kind === 'forum') return $id && af_fastnews_panel_can_view($id, null, !empty($data['guest_preview'])) ? $url : '';
     return isset($data[$kind][$id]) ? $url : '';
 }
 
@@ -146,17 +151,17 @@ function af_fastnews_panel_avatar(string $url): string
     return af_fastnews_panel_image($url, 'af-fastnews-avatar') ?: af_fastnews_panel_image($default, 'af-fastnews-avatar');
 }
 
-function af_fastnews_panel_news_allowed(): bool
+function af_fastnews_panel_news_allowed(bool $guestPreview = false): bool
 {
     global $mybb;
     $groups = trim((string)($mybb->settings['af_fastnews_visible_for'] ?? ''));
-    return !empty($mybb->settings['af_fastnews_enabled']) && ($groups === '' || is_member($groups));
+    return !empty($mybb->settings['af_fastnews_enabled']) && af_fastnews_panel_group_matches($groups, $guestPreview);
 }
 
 /** The existing publisher and the header widget read the same announcement collection. */
 function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy): string
 {
-    if (!af_fastnews_panel_news_allowed()) return '';
+    if (!af_fastnews_panel_news_allowed(!empty($data['guest_preview']))) return '';
     uasort($entries, static fn(array $a, array $b): int => $b['params']['pinned'] <=> $a['params']['pinned']);
     $raw = af_fastnews_get_raw();
     // Outside the header, retain FastNews' existing administrator-authored markup.
@@ -218,7 +223,7 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
         case 'links':
             if (!$header['show_links']) return '';
             $items = '';
-            $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
+            $audience = !empty($data['guest_preview']) || empty($mybb->user['uid']) ? 'guest' : 'member';
             foreach ($header['links'] as $link) {
                 if (!$link['active'] || !in_array($link['audience'], ['all',$audience], true)) continue;
                 $url = af_fastnews_panel_url($link['url'], $data);
@@ -264,14 +269,15 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
 }
 
 /** ATF receives ordered, prepared descriptors. A null result requests the legacy header. */
-function af_fastnews_header_modules(array $header, ?array $panel, array $links = [], array $buttons = []): ?array
+function af_fastnews_header_modules(array $header, ?array $panel, array $links = [], array $buttons = [], bool $guestPreview = false): ?array
 {
     if ($panel === null) return null;
-    $blocks = array_filter($panel['blocks'], 'af_fastnews_panel_visible');
+    $visible = static fn(array $entry): bool => af_fastnews_panel_visible($entry, $guestPreview);
+    $blocks = array_filter($panel['blocks'], $visible);
     $hasLinks = in_array('links', array_column($blocks, 'type'), true);
     $hasNews = in_array('news', array_column($blocks, 'type'), true);
-    $entries = $hasNews ? array_filter($panel['news'], 'af_fastnews_panel_visible') : [];
-    $data = af_fastnews_panel_data($blocks, $entries, $hasLinks && $header['show_links'] ? $header['links'] : []);
+    $entries = $hasNews ? array_filter($panel['news'], $visible) : [];
+    $data = af_fastnews_panel_data($blocks, $entries, $hasLinks && $header['show_links'] ? $header['links'] : [], $guestPreview);
     $news = $hasNews ? af_fastnews_panel_news($entries, $data, true) : '';
     $out = [];
     foreach ($blocks as $id => $block) {
