@@ -1,9 +1,9 @@
 'use strict';
 
 (() => {
-  const form = document.querySelector('[data-af-fastnews-panel-form]');
-  const preview = form?.querySelector('[data-af-fastnews-image-preview]');
-  if (!preview || typeof afAtfBindBackgroundUpload !== 'function') return;
+  const preview = document.querySelector('[data-af-fastnews-image-preview]');
+  const form = preview?.closest('[data-af-fastnews-panel-form]');
+  if (!form || typeof afAtfBindBackgroundUpload !== 'function') return;
   afAtfBindBackgroundUpload(form, url => {
     const source = url || preview.dataset.savedImage;
     preview.hidden = !source;

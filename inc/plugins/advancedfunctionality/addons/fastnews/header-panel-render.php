@@ -160,7 +160,7 @@ function af_fastnews_panel_news_allowed(bool $guestPreview = false): bool
 }
 
 /** The existing publisher and the header widget read the same announcement collection. */
-function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy): string
+function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy, string $mode = 'compact'): string
 {
     if (!af_fastnews_panel_news_allowed(!empty($data['guest_preview']))) return '';
     uasort($entries, static fn(array $a, array $b): int => $b['params']['pinned'] <=> $a['params']['pinned']);
@@ -171,7 +171,7 @@ function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy): 
         : af_fastnews_parse_message($raw);
     $html = '';
     foreach ($entries as $entry) {
-        if (!af_fastnews_panel_visible($entry)) continue;
+        if (!af_fastnews_panel_visible($entry, !empty($data['guest_preview']))) continue;
         $p = $entry['params'];
         $url = af_fastnews_panel_url($p['url'], $data);
         if ($p['url'] !== '' && $url === '') continue;
@@ -185,8 +185,12 @@ function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy): 
             .($title !== '' ? '<strong>'.$title.'</strong>' : '')
             .($p['date'] !== '' ? '<time datetime="'.$p['date'].'">'.$p['date'].'</time>' : '')
             .$image.($p['text'] !== '' ? '<p>'.af_fastnews_panel_text($p['text']).'</p>' : '').'</article>';
+        if ($mode === 'single') return $html;
     }
-    return $legacy.$html === '' ? '' : '<div class="af-fastnews-news-list" tabindex="0">'.$legacy.$html.'</div>';
+    $content = $legacy.$html;
+    if (trim($content) === '') return '';
+    return $mode === 'compact'
+        ? '<div class="af-fastnews-news-list" tabindex="0">'.$content.'</div>' : $content;
 }
 
 function af_fastnews_panel_block(array $block, array $header, array $data, string $newsHtml,
@@ -292,10 +296,15 @@ function af_fastnews_header_modules(array $header, ?array $panel, array $links =
     $hasNews = in_array('news', array_column($blocks, 'type'), true);
     $entries = $hasNews ? array_filter($panel['news'], $visible) : [];
     $data = af_fastnews_panel_data($blocks, $entries, $hasLinks && $header['show_links'] ? $header['links'] : [], $guestPreview);
-    $news = $hasNews ? af_fastnews_panel_news($entries, $data, true) : '';
+    $newsByMode = [];
     $out = [];
     foreach ($blocks as $id => $block) {
         try {
+            $news = '';
+            if ($block['type'] === 'news') {
+                $mode = $block['params']['mode'] ?? 'compact';
+                $news = $newsByMode[$mode] ??= af_fastnews_panel_news($entries, $data, true, $mode);
+            }
             $html = af_fastnews_panel_block($block, $header, $data, $news, $links, $buttons, $legacyLinks);
         } catch (Throwable $error) {
             if (defined('IN_ADMINCP') && IN_ADMINCP) {

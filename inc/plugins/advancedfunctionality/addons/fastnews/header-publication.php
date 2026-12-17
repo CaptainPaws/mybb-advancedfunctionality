@@ -49,7 +49,7 @@ function af_fastnews_header_restore(string $revision): void
     flash_message(af_fastnews_lang('hdr_previous_restored'), 'success');
 }
 
-function af_fastnews_header_actions(array $draft, string $url, bool $editing): void
+function af_fastnews_header_actions(array $draft, string $url, bool $editing, string $editorId = 'fastnews-block-editor'): void
 {
     global $mybb;
     $store = af_fastnews_header_store();
@@ -82,7 +82,7 @@ function af_fastnews_header_actions(array $draft, string $url, bool $editing): v
         .$e(af_fastnews_lang('published')).' '
         .(empty($published['revision']) ? '—' : '<code>'.$e(substr($published['revision'], 0, 8)).'</code>')
         .'</p><div class="af-acp-actions">'
-        .'<button class="af-acp-primary" type="submit" name="op"'.($editing ? ' form="fastnews-block-editor" value="save"' : ' value="save_layout"').'>'.htmlspecialchars_uni(af_fastnews_lang('hdr_save_draft')).'</button>'
+        .'<button class="af-acp-primary" type="submit" name="op"'.($editing ? ' form="'.$e($editorId).'" value="save"' : ' value="save_layout"').'>'.htmlspecialchars_uni(af_fastnews_lang('hdr_save_draft')).'</button>'
         .'<button type="submit" name="op" value="publish"'.(!$canPublish ? ' disabled' : '').'>'.htmlspecialchars_uni(af_fastnews_lang('hdr_publish')).'</button>'
         .AF_Admin_UI::link($url, af_fastnews_lang('hdr_discard'))
         .'<button type="submit" name="op" value="restore"'.(!$canRestore ? ' disabled' : '').'>'.htmlspecialchars_uni(af_fastnews_lang('hdr_restore_action')).'</button>'

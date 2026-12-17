@@ -18,11 +18,26 @@ function af_fastnews_panel_widths(): array
     return [12=>af_fastnews_lang('full_width'), 6=>af_fastnews_lang('hdr_half'), 4=>af_fastnews_lang('hdr_third'), 8=>af_fastnews_lang('hdr_two_thirds'), 3=>af_fastnews_lang('hdr_quarter')];
 }
 
+function af_fastnews_panel_news_modes(): array
+{
+    return [
+        'single'=>af_fastnews_lang('hdr_news_single'),
+        'list'=>af_fastnews_lang('hdr_news_list'),
+        'compact'=>af_fastnews_lang('hdr_news_compact'),
+    ];
+}
+
+function af_fastnews_panel_announcement_has_content(array $entry): bool
+{
+    return $entry['title'] !== '' || $entry['params']['text'] !== '' || $entry['params']['image'] !== '';
+}
+
 /** One schema drives ACP fields, validation and existing settings reads. */
 function af_fastnews_panel_fields(string $type): array
 {
     return match ($type) {
         'text' => ['text'=>[af_fastnews_lang('text'), 'text', 3000], 'welcome'=>[af_fastnews_lang('hdr_use_welcome'), 'flag', 0]],
+        'news' => ['mode'=>[af_fastnews_lang('hdr_news_mode'), 'news_mode', 0]],
         'post' => ['source'=>[af_fastnews_lang('hdr_post_source'), 'textline', 1024], 'length'=>[af_fastnews_lang('hdr_excerpt_length'), 'number', 280],
             'comment'=>[af_fastnews_lang('hdr_comment'), 'text', 600], 'award'=>[af_fastnews_lang('hdr_award_period'), 'textline', 120]],
         'links' => ['columns'=>[af_fastnews_lang('hdr_columns'), 'number', 2]],
@@ -38,6 +53,10 @@ function af_fastnews_panel_fields(string $type): array
 
 function af_fastnews_panel_value(mixed $value, string $kind, int $limit): mixed
 {
+    if ($kind === 'news_mode') {
+        if ($value === null || $value === '') return 'compact';
+        return in_array($value, ['single', 'list', 'compact'], true) ? $value : '';
+    }
     if ($kind === 'flag') return in_array($value, [true, 1, '1'], true);
     if ($kind === 'number') {
         $value = is_scalar($value) && ctype_digit((string)$value) ? (int)$value : $limit;
