@@ -222,8 +222,12 @@ function af_fastnews_panel_block(array $block, array $header, array $data, strin
                 if (!$link['active'] || !in_array($link['audience'], ['all',$audience], true)) continue;
                 $url = af_fastnews_panel_url($link['url'], $data);
                 if ($url === '') continue;
-                $items .= '<a href="'.$e(af_fastnews_panel_absolute($url)).'"'.($link['new_tab'] ? ' target="_blank" rel="noopener noreferrer"' : '').'>'
-                    .af_fastnews_panel_icon($link['icon']).'<span>'.$e($link['label'])
+                $style = $link['style'] ?? 'text';
+                $effect = $link['effect'] ?? 'inherit';
+                $icon = $link['icon'] ?: ($style === 'icon' ? 'fa-solid fa-link' : '');
+                $items .= '<a data-afn-link="'.$e($style).'" data-afn-effect="'.$e($effect).'" href="'
+                    .$e(af_fastnews_panel_absolute($url)).'"'.($link['new_tab'] ? ' target="_blank" rel="noopener noreferrer"' : '').'>'
+                    .af_fastnews_panel_icon($icon).'<span>'.$e($link['label'])
                     .($link['description'] !== '' ? '<small>'.$e($link['description']).'</small>' : '').'</span></a>';
             }
             return $items === '' ? '' : '<div class="af-fastnews-links" data-columns="'.$p['columns'].'">'.$items.'</div>';

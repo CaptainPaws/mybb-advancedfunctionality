@@ -37,6 +37,17 @@ function af_forum_header_audiences(): array
     return ['all' => 'Все', 'guest' => 'Гости', 'member' => 'Авторизованные'];
 }
 
+function af_forum_header_link_styles(): array
+{
+    return ['text'=>'Текст', 'button'=>'Кнопка', 'badge'=>'Плашка', 'line'=>'Акцентная линия', 'icon'=>'С иконкой'];
+}
+
+function af_forum_header_link_effects(): array
+{
+    return ['inherit'=>'Как у семейства ATF', 'none'=>'Без эффекта', 'color'=>'Цвет', 'glow'=>'Свечение',
+        'line'=>'Акцентная линия', 'lift'=>'Подъём', 'surface'=>'Поверхность'];
+}
+
 /** Validate URLs before normalizing them against the forum base URL. */
 function af_forum_header_url(string $value): ?string
 {
@@ -125,12 +136,22 @@ function af_forum_header_validate(array $input): array
             $errors[] = 'В шапке можно разместить до 24 ссылок.';
             break;
         }
+        $appearance = [];
+        foreach (['style'=>af_forum_header_link_styles(), 'effect'=>af_forum_header_link_effects()] as $key => $choices) {
+            if (!array_key_exists($key, $row)) continue;
+            $value = $row[$key];
+            if (!is_string($value) || !isset($choices[$value])) {
+                $errors[] = 'Проверьте оформление ссылки №'.$number.'.';
+                continue;
+            }
+            $appearance[$key] = $value;
+        }
         $data['links'][] = [
             'label' => $label, 'url' => $url, 'icon' => $icon, 'order' => (int)$order, 'audience' => $audience,
             'description' => is_string($row['description'] ?? null) && strlen(trim($row['description'])) <= 360 ? trim($row['description']) : '',
             'active' => in_array($row['active'] ?? false, [true, '1', 1], true),
             'new_tab' => in_array($row['new_tab'] ?? false, [true, '1', 1], true),
-        ];
+        ] + $appearance;
     }
     usort($data['links'], static fn(array $a, array $b): int => $a['order'] <=> $b['order']);
     return [$data, array_values(array_unique($errors))];

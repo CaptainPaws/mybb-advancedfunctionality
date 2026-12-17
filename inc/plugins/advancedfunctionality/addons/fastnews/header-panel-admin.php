@@ -196,7 +196,10 @@ final class AF_Fastnews_Panel_Admin
         if ($header['show_links'] && $header['links']) {
             $blocks['b000000000003'] = af_fastnews_panel_record(['title'=>'Полезные ссылки'], 'links');
         }
-        return ['version'=>1, 'blocks'=>$blocks, 'news'=>[]];
+        return [
+            'version'=>2, 'blocks'=>$blocks, 'news'=>[],
+            'composition'=>['base'=>['b000000000001'=>['zone'=>'hero']]],
+        ];
     }
 
     private static function change(array $snapshot, array &$stored, array &$panel, string $collection, string $id, string $base, bool $visual): string

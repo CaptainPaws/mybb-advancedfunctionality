@@ -99,6 +99,8 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             .'<label>Аудитория '.$select($prefix.'[audience]', af_forum_header_audiences(), $value($row, 'audience')).'</label> '
             .$check($prefix.'[active]', 'Активна', $row['active'] ?? false).' '
             .$check($prefix.'[new_tab]', 'Новая вкладка', $row['new_tab'] ?? false);
+        echo ' <label>Оформление '.$select($prefix.'[style]', af_forum_header_link_styles(), $row['style'] ?? 'text').'</label> '
+            .'<label>Эффект '.$select($prefix.'[effect]', af_forum_header_link_effects(), $row['effect'] ?? 'inherit').'</label>';
         if (!$new) {
             echo '<div class="atf-acp-actions"><button class="button" type="button" data-atf-move="-1">Выше</button>'
                 .'<button class="button" type="button" data-atf-move="1">Ниже</button>'

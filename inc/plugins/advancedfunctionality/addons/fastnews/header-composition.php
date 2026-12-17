@@ -39,7 +39,7 @@ function af_fastnews_normalize_display_patch(mixed $input, bool $allowResponsive
             'text_align' => in_array($value, ['start', 'center', 'end'], true),
             'hide_title' => is_bool($value),
             'padding' => is_int($value) && $value >= 0 && $value <= 64,
-            'style' => in_array($value, ['default', 'plain', 'surface'], true),
+            'style' => in_array($value, ['default', 'plain', 'surface', 'transparent', 'separator', 'glass', 'card', 'framed'], true),
             'layer' => is_int($value) && $value >= 0 && $value <= 100,
             'visible' => is_bool($value),
             default => false,
@@ -88,9 +88,10 @@ function af_fastnews_resolve_composition(array $panel, ?string $family = null, ?
     $breakpoint ??= '';
     $index = 0;
     foreach ($panel['blocks'] as $id => $block) {
+        $bare = $block['type'] === 'links' || ($block['type'] === 'text' && !empty($block['params']['welcome']));
         $defaults = [
             'zone'=>'panel', 'order'=>$index++, 'position'=>$block['position'], 'width'=>$block['width'],
-            'style'=>'default', 'layer'=>0, 'visible'=>true,
+            'style'=>$bare ? 'transparent' : 'default', 'layer'=>0, 'visible'=>true,
         ];
         $common = $base[$id] ?? [];
         $preset = $overrides[$id] ?? [];
