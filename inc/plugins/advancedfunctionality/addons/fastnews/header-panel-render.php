@@ -156,7 +156,7 @@ function af_fastnews_panel_news_allowed(bool $guestPreview = false): bool
 {
     global $mybb;
     $groups = trim((string)($mybb->settings['af_fastnews_visible_for'] ?? ''));
-    return !empty($mybb->settings['af_fastnews_enabled']) && af_fastnews_panel_group_matches($groups, $guestPreview);
+    return af_fastnews_news_enabled() && af_fastnews_panel_group_matches($groups, $guestPreview);
 }
 
 /** The existing publisher and the header widget read the same announcement collection. */

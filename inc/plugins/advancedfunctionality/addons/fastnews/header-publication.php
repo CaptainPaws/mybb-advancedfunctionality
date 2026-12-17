@@ -11,19 +11,23 @@ function af_fastnews_header_publish(string $revision, string $publishedRevision)
     if (!hash_equals($draft['revision'], $revision)) throw new RuntimeException('Черновик изменился. Обновите страницу.');
     $snapshot = ['header'=>af_fastnews_header_validate($draft['data']['header']), 'stamp'=>bin2hex(random_bytes(16))];
     $store = af_fastnews_header_store();
-    $store->transaction(static function () use ($store, $snapshot, $revision, $publishedRevision): void {
+    $committedRevision = $store->transaction(static function () use ($store, $snapshot, $revision, $publishedRevision): string {
         // Advance the draft revision to lock this exact snapshot against concurrent editing.
         if ($store->update('draft', $snapshot, $revision)['status'] !== 'saved') {
             throw new RuntimeException('Не удалось зафиксировать ревизию черновика.');
         }
         $published = $store->read('published', [], true);
-        if ($published['source'] !== 'current' || !hash_equals($published['revision'], $publishedRevision)
-            || $store->update('published', $snapshot, $publishedRevision)['status'] !== 'saved') {
-            throw new RuntimeException('Не удалось подтвердить публикацию. Действующая версия сохранена.');
+        if ($published['source'] !== 'current' || !hash_equals($published['revision'], $publishedRevision)) {
+            throw new RuntimeException('FastNews publication revision mismatch: '.$published['source'].' / '.($published['reason'] ?? 'conflict'));
         }
+        $result = $store->update('published', $snapshot, $publishedRevision);
+        if ($result['status'] !== 'saved') {
+            throw new RuntimeException('FastNews publication write failed: '.$result['status']);
+        }
+        return $result['revision'];
     });
-    log_admin_action('fastnews', 'publish forum header');
-    flash_message('Черновик шапки опубликован.', 'success');
+    log_admin_action('fastnews', 'publish forum header', $committedRevision);
+    flash_message(af_fastnews_builder_text('Шапка опубликована. Ревизия', 'Header published. Revision').' '.substr($committedRevision, 0, 8), 'success');
 }
 
 function af_fastnews_header_restore(string $revision): void

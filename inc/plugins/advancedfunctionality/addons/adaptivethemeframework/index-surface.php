@@ -57,17 +57,19 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
 {
     global $mybb;
     $marker = '<!--atf-index-frame-library-->';
-    if (!str_contains($page, $marker)) return;
+    $decorateForum = str_contains($page, $marker);
 
     $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
     $header = af_atf_index_header_markup($page, $audience);
-    $headerMarkup = $header['<!--atf-index-hero-->'] ?? '';
-    if (str_starts_with($headerMarkup, '<section class="atf-hero-panel"')
-        || str_starts_with($headerMarkup, '<div class="atf-header-zones" data-afn-news-owner="1"')) {
-        // Flat panels retain their historical ownership; zoned layouts replace only news they already render.
-        $page = (string)preg_replace('~<!--af_fastnews-->.*?<!--/af_fastnews-->~s', '', $page);
+    foreach ($header as $markup) {
+        if (str_starts_with($markup, '<section class="atf-hero-panel"')
+            || str_starts_with($markup, '<div class="atf-header-zones" data-afn-news-owner="1"')) {
+            $page = (string)preg_replace('~<!--af_fastnews-->.*?<!--/af_fastnews-->~s', '', $page);
+            break;
+        }
     }
     $page = strtr($page, [$marker => ''] + $header);
+    if (!$decorateForum) return;
 
     // Forumbits already reflect MyBB's permissions, sort order and visibility.
     $page = (string)preg_replace_callback(
