@@ -116,7 +116,7 @@ function af_fastnews_builder_sources(array $panel, string $id, string $family, s
     return $source;
 }
 
-function af_fastnews_builder_fields(array $panel, string $id, string $family, string $device): string
+function af_fastnews_builder_fields(array $panel, string $id, string $family, string $device, string $visibility, string $additional): string
 {
     $e = 'htmlspecialchars_uni';
     $t = 'af_fastnews_lang';
@@ -131,9 +131,12 @@ function af_fastnews_builder_fields(array $panel, string $id, string $family, st
     $scope = $family === '' ? $t('shared_composition')
         : af_atf_visual_family_label($family);
     $scope .= ' · '.af_fastnews_builder_devices()[$device];
-    $html = '<fieldset class="af-acp-panel"><legend>'.$t('placement_and_appearance').'</legend>'
-        .'<input type="hidden" name="edit_display" value="1"><p><strong>'.$e($scope).'</strong></p>'
-        .'<p>'.$t('clear_a_value_to_restore_inheritance_the_hint_shows_the_value_without_an_override_at_this_level').'</p><div class="atf-acp-fields">';
+    $groups = [
+        'hdr_editor_placement'=>'', 'hdr_editor_appearance'=>'',
+        'hdr_editor_visibility'=>$visibility, 'hdr_editor_advanced'=>$additional,
+    ];
+    $html = '<input type="hidden" name="edit_display" value="1"><p class="af-fastnews-scope">'
+        .$e($scope).' · '.$e($t('hdr_inheritance_hint')).'</p>';
     $fields = af_fastnews_builder_display_fields();
     foreach ($fields as $key => [$label, $options]) {
         $name = 'display['.$key.']';
@@ -146,24 +149,38 @@ function af_fastnews_builder_fields(array $panel, string $id, string $family, st
         $hint = $inherited === null ? $t('default')
             : (string)($numeric ? $inherited : ($options[$inherited] ?? $inherited));
         $source = $sources[$key] ?? $t('base_value_or_atf_recommendation');
-        $state = $value === '' ? $t('inherited').' · '.$source : $t('overridden').' · '.$scope;
+        $state = $value === '' ? $t('inherited').' · '.$source.' · '.$hint : $t('overridden').' · '.$scope;
+        $indicator = '<span class="af-fastnews-field-state" title="'.$e($state).'" aria-label="'.$e($state).'">'
+            .($value === '' ? '↳' : '●').'</span>';
+        $group = match ($key) {
+            'zone', 'anchor', 'position', 'width', 'order'=>'hdr_editor_placement',
+            'visible'=>'hdr_editor_visibility',
+            'layer'=>'hdr_editor_advanced',
+            default=>'hdr_editor_appearance',
+        };
         if ($key === 'anchor') {
-            $html .= '<fieldset class="af-fastnews-anchor" data-afn-anchor="'.$e($fallback['zone'] ?? 'panel').'"><legend>'.$e($label).'</legend><p>'.$e($state).'</p>'
-                .af_fastnews_builder_radio($name, '', $t('inherit').' · '.$hint, $value)
-                .af_fastnews_builder_radio($name, 'flow', $options['flow'], $value).'<div class="af-fastnews-anchor-grid">';
+            $control = '<fieldset class="af-fastnews-anchor" data-afn-anchor="'.$e($fallback['zone'] ?? 'panel').'"><legend>'
+                .$e($label).' '.$indicator.'</legend><div class="af-fastnews-anchor-options">'
+                .af_fastnews_builder_radio($name, '', $t('inherit'), $value)
+                .af_fastnews_builder_radio($name, 'flow', $options['flow'], $value).'</div><div class="af-fastnews-anchor-grid">';
             foreach (AF_FASTNEWS_HERO_ANCHORS as $anchor) {
-                $html .= af_fastnews_builder_radio($name, $anchor, $options[$anchor], $value);
+                $control .= '<label title="'.$e($options[$anchor]).'"><input type="radio" name="'.$e($name).'" value="'.$e($anchor)
+                    .'" aria-label="'.$e($options[$anchor]).'"'.($anchor === $value ? ' checked' : '').'></label>';
             }
-            $html .= '</div></fieldset>';
+            $groups[$group] .= $control.'</div></fieldset>';
         } elseif ($numeric) {
-            $html .= '<label>'.$e($label).' <input type="number" name="'.$name.'" min="'.$options[0].'" max="'.$options[1]
-                .'" value="'.$e($value).'" placeholder="'.$e($hint).'"><small>'.$e($state.' · '.$hint).'</small></label>';
+            $groups[$group] .= '<label>'.$e($label).' '.$indicator.' <input type="number" name="'.$name.'" min="'.$options[0]
+                .'" max="'.$options[1].'" value="'.$e($value).'" placeholder="'.$e($hint).'"></label>';
         } else {
-            $html .= '<div>'.af_fastnews_builder_select($name, $label, [''=>$t('inherit').' · '.$hint] + $options, $value)
-                .'<small>'.$e($state).'</small></div>';
+            $groups[$group] .= '<div class="af-fastnews-select-state">'
+                .af_fastnews_builder_select($name, $label, [''=>$t('inherit').' · '.$hint] + $options, $value).$indicator.'</div>';
         }
     }
-    return $html.'</div></fieldset>';
+    foreach ($groups as $key => $controls) {
+        $html .= '<details class="af-fastnews-editor-group"><summary>'.$e($t($key)).'</summary>'
+            .'<div class="af-fastnews-editor-fields">'.$controls.'</div></details>';
+    }
+    return $html;
 }
 
 function af_fastnews_builder_select(string $name, string $label, array $options, string $selected): string
@@ -183,7 +200,7 @@ function af_fastnews_builder_radio(string $name, string $value, string $label, s
         .($value === $selected ? ' checked' : '').'>'.$diagram.' '.$e($label).'</label>';
 }
 
-function af_fastnews_builder_logo(array $header, string $url, string $fields, bool $uploads): void
+function af_fastnews_builder_logo(array $header, string $url, string $fields, bool $uploads, bool $unsaved = false): void
 {
     $t = 'af_fastnews_lang';
     $e = 'htmlspecialchars_uni';
@@ -194,7 +211,7 @@ function af_fastnews_builder_logo(array $header, string $url, string $fields, bo
         'overlap'=>$t('overlap'), 'over-frame'=>$t('over_the_frame')];
     $baseStyles = ['default'=>$t('default'), 'plain'=>$t('plain')];
 
-    echo '<form id="fastnews-logo" class="af-acp-panel" data-afn-logo method="post" enctype="multipart/form-data" action="'
+    echo '<form id="fastnews-logo" class="af-acp-panel" data-afn-logo'.($unsaved ? ' data-afn-unsaved' : '').' method="post" enctype="multipart/form-data" action="'
         .$e($url.'#fastnews-logo').'">'.$fields.'<h2>'.$t('logo').'</h2>'
         .af_fastnews_builder_select('logo[type]', $t('logo_type'),
             ['legacy'=>$t('default_branding'), 'text'=>$t('text'), 'image'=>$t('image'), 'svg'=>'SVG'],
@@ -265,7 +282,11 @@ function af_fastnews_builder_logo(array $header, string $url, string $fields, bo
             .$t('show').' '.$label.'</label>'
             .af_fastnews_builder_select('logo['.$style.']', $t('style').' · '.$label, $options, $logo[$style]);
     }
-    echo '</div></div><button class="af-acp-primary" name="op" value="save_logo">'.$t('save_logo_to_draft').'</button></form>';
+    echo '</div></div><div class="af-acp-actions"><button class="af-acp-primary" name="op" value="save_logo">'
+        .$t('save_logo_to_draft').'</button>';
+    if ($uploads) echo '<button name="op" value="preview_logo" formaction="'.$e($url.'#fastnews-panel-preview').'">'
+        .$t('hdr_preview_unsaved').'</button>';
+    echo '</div></form>';
 }
 
 function af_fastnews_builder_save_logo(array &$header, bool $uploads, array &$files): void
