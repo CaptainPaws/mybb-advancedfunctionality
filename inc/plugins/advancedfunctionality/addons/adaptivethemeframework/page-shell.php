@@ -55,7 +55,17 @@ function af_adaptivethemeframework_ensure_page_settings(): void
     foreach (af_atf_style_setting_definitions() as $key => [$title, $description, $type, $default]) {
         af_ensure_setting($group, $key, $title, $description, $type, $default, $order++, true);
     }
+    af_atf_ensure_visual_family_default_setting();
     if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
+}
+
+/** Register the default independently of the accent/background settings. */
+function af_atf_ensure_visual_family_default_setting(): void
+{
+    af_load_addon_lang('adaptivethemeframework', true);
+    af_ensure_setting('af_adaptivethemeframework', 'af_atf_visual_family_default',
+        af_atf_header_lang('visual_family_default'), af_atf_header_lang('visual_family_default_hint'),
+        'text', 'gothic', 22, true);
 }
 
 /** Promote an existing full-page semantic root, without touching children or DB ownership. */

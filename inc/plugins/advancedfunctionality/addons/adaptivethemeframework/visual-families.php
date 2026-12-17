@@ -52,25 +52,41 @@ function af_atf_visual_family_registry(): array
     ];
 }
 
-/** Resolve the page preference once. Only registered, accepted families can be active. */
+function af_atf_ready_visual_families(): array
+{
+    return array_filter(af_atf_visual_family_registry(), static fn(array $family): bool =>
+        !empty($family['ready']) && isset($family['design'], $family['header']));
+}
+
+function af_atf_default_visual_family(): string
+{
+    $requested = (string)($GLOBALS['mybb']->settings['af_atf_visual_family_default'] ?? '');
+    return isset(af_atf_ready_visual_families()[$requested]) ? $requested : 'gothic';
+}
+
+/** Resolve the account or guest preference without normalizing the stored selection. */
 function af_atf_active_visual_family(): string
 {
-    static $resolved;
-    if ($resolved !== null) return $resolved;
-    // Seed before invoking providers so reading the current family inside a hook is safe.
-    $resolved = 'gothic';
-    $requested = $resolved;
-    if (isset($GLOBALS['plugins'])) $requested = $GLOBALS['plugins']->run_hooks('af_atf_active_visual_family', $requested);
-    $resolved = af_atf_resolve_visual_family(is_string($requested) && $requested !== '' ? $requested : 'gothic')['id'];
-    return $resolved;
+    if (isset($GLOBALS['af_atf_active_family'])) return $GLOBALS['af_atf_active_family'];
+    $default = af_atf_default_visual_family();
+    // Seed before calling providers that may read the current family from the hook.
+    $GLOBALS['af_atf_active_family'] = $default;
+    $preferences = function_exists('af_adaptivethemeframework_presentation_preferences')
+        ? af_adaptivethemeframework_presentation_preferences() : [];
+    $requested = $preferences['visual_family'] ?? '';
+    $ready = af_atf_ready_visual_families();
+    if (isset($ready[$requested])) return $GLOBALS['af_atf_active_family'] = $requested;
+    if ($requested !== '') return $default;
+    if (isset($GLOBALS['plugins'])) $requested = $GLOBALS['plugins']->run_hooks('af_atf_active_visual_family', $default);
+    if (is_string($requested) && isset($ready[$requested])) return $GLOBALS['af_atf_active_family'] = $requested;
+    return $GLOBALS['af_atf_active_family'];
 }
 
 function af_atf_resolve_visual_family(?string $requested = null): array
 {
     $registry = af_atf_visual_family_registry();
     $requested = $requested === null || $requested === '' ? af_atf_active_visual_family() : $requested;
-    $id = !empty($registry[$requested]['ready']) && isset($registry[$requested]['design'], $registry[$requested]['header'])
-        ? $requested : 'gothic';
+    $id = isset(af_atf_ready_visual_families()[$requested]) ? $requested : af_atf_default_visual_family();
     $profile = $registry[$id];
     if ($id !== 'gothic') {
         $profile['header'] = array_replace_recursive($registry['gothic']['header'], $profile['header']);
