@@ -25,7 +25,10 @@ function af_fastnews_normalize_display_patch(mixed $input, bool $allowResponsive
                 if ($normalized === null) return null;
                 if ($normalized !== []) $responsive[$breakpoint] = $normalized;
             }
-            if ($responsive !== []) $patch[$key] = $responsive;
+            if ($responsive !== []) {
+                ksort($responsive);
+                $patch[$key] = $responsive;
+            }
             continue;
         }
 
@@ -47,6 +50,7 @@ function af_fastnews_normalize_display_patch(mixed $input, bool $allowResponsive
         if (!$valid) return null;
         $patch[$key] = $value;
     }
+    ksort($patch);
     return $patch;
 }
 
@@ -77,6 +81,13 @@ function af_fastnews_normalize_composition(mixed $input, array $blocks): ?array
             else $composition['families'][$name][$id] = $normalized;
         }
     }
+    if (isset($composition['base'])) ksort($composition['base']);
+    if (isset($composition['families'])) {
+        foreach ($composition['families'] as &$entries) ksort($entries);
+        unset($entries);
+        ksort($composition['families']);
+    }
+    ksort($composition);
     return $composition;
 }
 

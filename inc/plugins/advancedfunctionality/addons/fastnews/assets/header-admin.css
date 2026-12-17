@@ -99,3 +99,9 @@
 }
 .af-fastnews-preview-window:modal > iframe { block-size:100%; }
 .af-fastnews-preview-window:modal > button { position:fixed; z-index:1; inset: .5rem .5rem auto auto; }
+
+#fastnews-block-editor [data-af-fastnews-image-preview] {
+  max-inline-size:100%;
+  max-block-size:14rem;
+  object-fit:contain;
+}

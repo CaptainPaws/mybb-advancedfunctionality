@@ -63,8 +63,8 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     $header = af_atf_index_header_markup($page, $audience);
     $headerMarkup = $header['<!--atf-index-hero-->'] ?? '';
     if (str_starts_with($headerMarkup, '<section class="atf-hero-panel"')
-        || str_starts_with($headerMarkup, '<div class="atf-header-zones"')) {
-        // The published composition owns the homepage slot; leave other pages and the stock header alone.
+        || str_starts_with($headerMarkup, '<div class="atf-header-zones" data-afn-news-owner="1"')) {
+        // Flat panels retain their historical ownership; zoned layouts replace only news they already render.
         $page = (string)preg_replace('~<!--af_fastnews-->.*?<!--/af_fastnews-->~s', '', $page);
     }
     $page = strtr($page, [$marker => ''] + $header);

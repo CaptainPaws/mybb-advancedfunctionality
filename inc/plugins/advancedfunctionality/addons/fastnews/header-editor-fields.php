@@ -33,6 +33,9 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
         }
     }
     if ($type === 'banner') {
+        if (is_array($retry['banner_focus'] ?? null)) {
+            $draft['banner_focus'] = $retry['banner_focus'];
+        }
         echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Основная информация</legend>';
         foreach (['title' => 'Название', 'subtitle' => 'Подзаголовок', 'description' => 'Описание'] as $key => $label) {
             echo '<p class="atf-acp-field"><label>'.$label.' <input class="textbox" type="text" name="atf_header['.$key.']" value="'.$e($value($draft, $key)).'"></label> '
@@ -55,6 +58,7 @@ function af_fastnews_header_editor_fields(string $type, array $draft, bool $hasE
             echo '<fieldset><legend>'.$e($label).'</legend>';
             foreach (['x'=>'X, %', 'y'=>'Y, %'] as $axis => $caption) {
                 $point = $draft['banner_focus'][$device] ?? [];
+                if (!is_array($point)) $point = [];
                 echo '<label>'.$caption.' <input type="number" min="0" max="100" name="atf_header[banner_focus]['
                     .$device.']['.$axis.']" value="'.$e($value($point, $axis)).'"></label> ';
             }
