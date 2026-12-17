@@ -5,6 +5,7 @@
     const layouts = JSON.parse(root.dataset.atfHeaderComposition);
     const frame = root.querySelector('.atf-header-zones__frame');
     const hero = root.querySelector('.atf-header-zones__hero');
+    const hasHeroBrand = !!hero.querySelector(':scope > [data-afn-hero-brand]');
     const grids = [
         hero.querySelector(':scope > [data-afn-zone="hero"]'),
         frame.querySelector(':scope > [data-afn-zone="panel"]'),
@@ -54,7 +55,7 @@
         for (const [id, block] of blocks) {
             if (!used.has(id)) parked.append(block);
         }
-        hero.hidden = grids[0].hidden;
+        hero.hidden = grids[0].hidden && !hasHeroBrand;
         frame.hidden = hero.hidden && grids[1].hidden;
         if (root.contains(focused) && !focused.closest('[hidden]')) focused.focus({ preventScroll: true });
     }

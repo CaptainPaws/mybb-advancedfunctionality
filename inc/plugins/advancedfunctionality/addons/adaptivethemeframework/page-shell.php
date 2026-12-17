@@ -368,6 +368,10 @@ CSS;
   body.atf-active.atf-index-page .atf-index__welcome { max-width: 100%; }
   body.atf-active.atf-index-page .atf-index__branding h1 { font-size: clamp(1.55rem, 6vw, 2.4rem); letter-spacing: .11em; }
   body.atf-active.atf-index-page .atf-hero-panel { padding: .72rem; }
+  body.atf-active.atf-index-page .atf-header-zones[data-logo-mobile-flat] {
+    --afn-logo-hang: 0px;
+    --afn-logo-lift: 0px;
+  }
   body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone]) { grid-template-columns: minmax(0, 1fr); }
   body.atf-active.atf-index-page .atf-hero-panel__block:not([data-afn-style]) { grid-column: 1 / -1; }
   body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone]) > .atf-hero-panel__break { display: none; }
