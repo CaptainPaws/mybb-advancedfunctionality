@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="ru" data-atf-visual-family="fantasy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATF-VF-03.1 · Fantasy — визуальный демонстратор</title>
+<!-- Изолированный демонстратор дизайна. Не подключается к форуму.
+     Спрайт fantasy.svg встроен ниже один раз на документ (маркер инжекции).
+     Реестр не изменён: fantasy.ready=false. -->
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/adaptivethemeframework.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/ornaments.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/index.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/navigation.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/compose.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/modals.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/fantasy.css">
+<style>
+  /* Демонстрационная обвязка: не входит в поставляемый CSS семейства. */
+  body { margin: 0; background: var(--atf-color-page, #060c15); }
+  .demo-toolbar {
+    position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: .75rem 1.25rem;
+    align-items: center; padding: .65rem 1rem; background: #171009f2; border-bottom: 1px solid var(--atf-color-border);
+    color: var(--atf-color-text); font: 500 .82rem/1.4 var(--atf-font-family);
+  }
+  .demo-toolbar fieldset { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 0; padding: 0; border: 0; }
+  .demo-toolbar legend { padding: 0; margin-inline-end: .35rem; color: var(--atf-color-text-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
+  .demo-toolbar button {
+    min-height: 1.9rem; padding: .2rem .6rem; color: var(--atf-color-text); font: inherit; cursor: pointer;
+    background: var(--atf-color-surface); border: 1px solid var(--atf-color-border); border-radius: 3px;
+  }
+  .demo-toolbar button[aria-pressed="true"] { border-color: var(--atf-theme-accent, #a76af2); box-shadow: inset 0 0 0 1px var(--atf-theme-accent, #a76af2); }
+  .demo-toolbar button:focus-visible { outline: 2px solid var(--atf-color-link); outline-offset: 2px; }
+  .demo-swatch { width: 1.9rem; padding: 0 !important; }
+  .demo-swatch i { display: block; width: 100%; height: 1.1rem; border-radius: 2px; }
+  .demo-toolbar input[type="range"] { width: 7rem; accent-color: var(--atf-theme-accent, #a76af2); }
+  .demo-toolbar output { min-width: 4.5rem; color: var(--atf-color-text-muted); }
+  .demo-stage-wrap { padding: 2.5rem 1rem 4rem; }
+  .demo-stage { position: relative; margin-inline: auto; transition: max-width .2s ease; }
+  .demo-stage > *:not(.atf-frame) { position: relative; }
+  .demo-note { max-width: 75rem; margin: 0 auto 1rem; color: var(--atf-color-text-muted); font: .8rem/1.5 var(--atf-font-family); }
+  .demo-section { margin-block: 2.25rem; }
+  .demo-section > h2 { margin: 0 0 .9rem; color: var(--atf-color-text); font: 700 1.05rem/1.3 var(--atf-font-heading); letter-spacing: .02em; }
+  .demo-section > h2 small { color: var(--atf-color-text-muted); font: 400 .75rem/1.3 var(--atf-font-family); }
+  .demo-header { position: relative; margin-top: 3rem; padding: 1.4rem 1.6rem 1.6rem; }
+  .demo-banner {
+    display: grid; place-items: center; min-height: 7rem; margin-bottom: 1rem; border-radius: 6px;
+    background: radial-gradient(120% 140% at 50% 0, #3c2e20, #171009 70%);
+    color: var(--atf-color-text); font: 700 1.5rem/1.2 var(--atf-font-heading); text-align: center;
+  }
+  .demo-header-block { position: relative; display: flex; flex-wrap: wrap; gap: .9rem; align-items: center; padding: .9rem 1.1rem; background: var(--atf-color-surface); }
+  .demo-category { position: relative; padding-bottom: .8rem; margin-block: 1.6rem 1rem; }
+  .demo-category h3 { margin: 0; color: var(--atf-color-text); font: 700 .95rem/1.3 var(--atf-font-heading); text-transform: uppercase; letter-spacing: .08em; }
+  .demo-forum { position: relative; display: grid; grid-template-columns: auto minmax(0,1fr); gap: .8rem; align-items: start; }
+  .demo-forum__icon { position: relative; display: block; width: 48px; height: 48px; }
+  .demo-forum .atf-frame-icon { position: absolute; inset: 0; z-index: 1; margin: auto; width: 22px; height: 22px; color: var(--atf-color-link); }
+  .demo-forum h4 { margin: 0 0 .25rem; font: 700 .95rem/1.3 var(--atf-font-family); }
+  .demo-forum p { margin: 0 0 .5rem; color: var(--atf-color-text-muted); font-size: .82rem; }
+  .demo-metric { position: relative; padding: .7rem .9rem; background: var(--atf-color-page-subtle); }
+  .demo-metric dt { color: var(--atf-color-text-muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+  .demo-metric dd { margin: .15rem 0 0; color: var(--atf-color-text); font: 700 1.15rem/1.2 var(--atf-font-heading); }
+  .demo-columns { display: grid; grid-template-columns: minmax(0,1fr) 15rem; gap: 1.25rem; align-items: start; }
+  .demo-rail { position: relative; padding: 1.4rem 1rem; background: var(--atf-color-page-subtle); }
+  .demo-rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+  .demo-rail a { display: flex; gap: .55rem; align-items: center; padding: .45rem .55rem; color: var(--atf-color-text-muted); text-decoration: none; border-radius: 6px; font-size: .85rem; }
+  .demo-rail a:hover { color: var(--atf-color-text); background: rgb(255 255 255 / 4%); }
+  .demo-rail a[aria-current="page"] { color: var(--atf-color-text); background: rgb(255 255 255 / 6%); box-shadow: inset 2px 0 0 var(--atf-theme-accent, #a76af2); }
+  .demo-drawer { position: relative; padding: 1rem 1.1rem; background: var(--atf-color-surface); }
+  .demo-modal-box { position: relative; padding: 1.25rem; background: rgb(0 0 0 / 55%); border-radius: 8px; }
+  .demo-modal-box .atf-modal-dialog { width: min(34rem, 100%); max-height: none; margin-inline: auto; }
+  .demo-avatar-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: end; }
+  .demo-avatar-frame { position: relative; padding: 7px; }
+  .demo-avatar-frame .atf-avatar { --atf-avatar-size: 6rem; }
+  .demo-avatar-compact .atf-avatar { --atf-avatar-size: 3rem; }
+  .demo-post { position: relative; display: grid; grid-template-columns: 11rem minmax(0,1fr); gap: 1.1rem; padding: 1.2rem; background: var(--atf-color-surface); }
+  .demo-post__author { display: grid; gap: .6rem; justify-items: center; text-align: center; }
+  .demo-post__divider { position: relative; height: 22px; margin-block: .4rem; }
+  .demo-post__divider .atf-frame--separator { top: 50%; }
+  .demo-post__gem { position: absolute; inset: 0; margin: auto; width: 16px; height: 22px; }
+  .demo-post__body p { margin: 0 0 .8rem; color: var(--atf-color-text); font-size: .9rem; }
+  .demo-signature { position: relative; margin-top: 1rem; padding: .8rem 1rem; color: var(--atf-color-text-muted); font-size: .8rem; background: var(--atf-color-page-subtle); }
+  .demo-kit { display: grid; gap: 1rem; }
+  .demo-kit__row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .demo-kit .atf-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .demo-popover { position: static !important; inset: auto !important; width: 16rem; }
+  .demo-popover ul { list-style: none; margin: 0; padding: 0; }
+  .demo-popover a { display: block; padding: .35rem .5rem; color: var(--atf-color-link); text-decoration: none; font-size: .85rem; }
+  .demo-separator { position: relative; height: 1px; margin-block: 1.4rem; }
+  .demo-materials { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .8rem; }
+  .demo-materials figure { margin: 0; }
+  .demo-materials svg { display: block; width: 100%; height: 56px; border-radius: 4px; border: 1px solid var(--atf-color-border); }
+  .demo-materials figcaption { margin-top: .3rem; color: var(--atf-color-text-muted); font-size: .75rem; }
+  .demo-magic-row { display: flex; flex-wrap: wrap; gap: 1.2rem; align-items: center; margin-top: 1rem; }
+  .demo-magic-row .demo-gem { position: relative; width: 24px; height: 32px; }
+  .demo-magic-row .demo-insert { position: relative; width: 114px; height: 22px; }
+  .demo-magic-row .demo-medallion { position: relative; width: 48px; height: 48px; }
+  .demo-checklist { max-width: 75rem; margin: 2rem auto 0; padding: 1.2rem 1.4rem; color: var(--atf-color-text); background: var(--atf-color-surface); border: 1px solid var(--atf-color-border); border-radius: 6px; font: .85rem/1.6 var(--atf-font-family); }
+  .demo-checklist h2 { margin: 0 0 .6rem; font: 700 1rem/1.3 var(--atf-font-heading); }
+  .demo-checklist li { margin-block: .25rem; }
+  @media (max-width: 64rem) { .demo-columns { grid-template-columns: minmax(0,1fr); } .demo-post { grid-template-columns: minmax(0,1fr); } }
+  @media (prefers-reduced-motion: reduce) { .demo-stage { transition: none; } }
+</style>
+</head>
+<body class="atf-active atf-page atf-index-page">
+<svg xmlns="http://www.w3.org/2000/svg" class="atf-frame-library" width="0" height="0" aria-hidden="true" focusable="false">
+  <!-- ATF-VF-03.1 Fantasy modular sprite. Prefix atf-fantasy-.
+       Rail cross-sections, viewBoxes and joint tangents match the shared frame
+       geometry in ornaments.css (14/64 deep rails, 2/14 card rails). Corners are
+       never stretched; only edges and verticals use preserveAspectRatio="none".
+       Base band follows the atf-profile metal token chain; the family material
+       (carved noble wood, silver and bronze inlay, leaves) is layered on top and
+       is never recolored by the user accent. Magic stones and runic inserts
+       inherit the accent through currentColor. Elven organic geometry: flowing
+       vines, elongated leaves, graceful arches, natural symmetry.
+       No external resources, scripts or heavy filters. -->
+  <defs>
+    <linearGradient id="atf-fantasy-wood" x2="100%" y2="100%">
+      <stop stop-color="#5a3d26"/><stop offset=".2" stop-color="#a97c50"/>
+      <stop offset=".4" stop-color="#7a5433"/><stop offset=".58" stop-color="#c49a6c"/>
+      <stop offset=".78" stop-color="#6b4a2f"/><stop offset="1" stop-color="#4a3220"/>
+    </linearGradient>
+    <linearGradient id="atf-fantasy-wood-v" x2="0%" y2="100%">
+      <stop stop-color="#c49a6c"/><stop offset=".32" stop-color="#8a6242"/>
+      <stop offset=".7" stop-color="#4a3220"/><stop offset="1" stop-color="#2e1f14"/>
+    </linearGradient>
+    <linearGradient id="atf-fantasy-silver" x2="100%" y2="100%">
+      <stop stop-color="#565e66"/><stop offset=".2" stop-color="#e8ecf0"/>
+      <stop offset=".42" stop-color="#9aa4ad"/><stop offset=".6" stop-color="#f4f7fa"/>
+      <stop offset=".8" stop-color="#6e767e"/><stop offset="1" stop-color="#4a525a"/>
+    </linearGradient>
+    <linearGradient id="atf-fantasy-bronze" x2="0%" y2="100%">
+      <stop stop-color="#b08d5e"/><stop offset=".4" stop-color="#7a6248"/>
+      <stop offset=".75" stop-color="#4a3a28"/><stop offset="1" stop-color="#d2b084"/>
+    </linearGradient>
+    <linearGradient id="atf-fantasy-recess" x2="0%" y2="100%">
+      <stop stop-color="#5a4a38"/><stop offset=".4" stop-color="#241a12"/>
+      <stop offset=".78" stop-color="#171009"/><stop offset="1" stop-color="#3c2e20"/>
+    </linearGradient>
+    <linearGradient id="atf-fantasy-leaf-g" x2="100%" y2="60%">
+      <stop stop-color="#24401f"/><stop offset=".3" stop-color="#6f9a4e"/>
+      <stop offset=".55" stop-color="#3f6b35"/><stop offset=".8" stop-color="#8fbf6a"/>
+      <stop offset="1" stop-color="#2e4a2a"/>
+    </linearGradient>
+    <linearGradient id="atf-fantasy-sheen" x2="0%" y2="100%">
+      <stop stop-color="#ffffff" stop-opacity=".12"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".26"/>
+    </linearGradient>
+    <linearGradient id="atf-fantasy-stone" x2="35%" y2="100%">
+      <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
+      <stop offset=".45" style="stop-color:var(--atf-theme-accent,#a76af2)"/>
+      <stop offset="1" style="stop-color:var(--atf-theme-accent-dark,#463076)"/>
+    </linearGradient>
+    <radialGradient id="atf-fantasy-well" cx="48%" cy="36%" r="64%">
+      <stop stop-color="#3c2e20"/><stop offset=".56" stop-color="#20160e"/>
+      <stop offset="1" stop-color="#120c07"/>
+    </radialGradient>
+    <g id="atf-fantasy-leaf">
+      <path fill="url(#atf-fantasy-leaf-g)" stroke="#1c2a16" stroke-width=".45" d="M0 0C4-3.2 9-3.4 13 0C9 3.4 4 3.2 0 0Z"/>
+      <path fill="none" stroke="#b8d99a" stroke-width=".4" opacity=".8" d="M1.2 0H11.6"/>
+      <path fill="none" stroke="#1c2a16" stroke-width=".3" opacity=".7" d="M4-1.4L5.4 0M7-1.6L8.4 0M4 1.4L5.4 0M7 1.6L8.4 0"/>
+    </g>
+    <g id="atf-fantasy-vine">
+      <path fill="none" stroke="url(#atf-fantasy-bronze)" stroke-width="1.6" stroke-linecap="round" d="M0 0C6-2 10-6 12-12C13-16 12-20 9-22C7-23 5-22 5-20C5-18 7-17 8-18"/>
+      <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".55" stroke-linecap="round" opacity=".9" d="M.6-.6C6-2.6 9.6-6.4 11.4-12"/>
+    </g>
+  </defs>
+
+  <!-- Corner: shared band cross-section with silver inlay channel and bronze
+       step; carved wood crescent, interlaced vines, leaves and one magic stone. -->
+  <symbol id="atf-fantasy-corner" viewBox="0 0 64 64">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-fantasy-wood)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-fantasy-silver)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-fantasy-bronze)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-fantasy-sheen)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="none" stroke="#2e1f14" stroke-width=".5" opacity=".5" d="M64 2.5H39A36.5 36.5 0 0 0 2.5 39v25M64 10H39A29 29 0 0 0 10 39v25"/>
+    <path fill="#2e1f14" d="M0 39C0 17 17 0 39 0L39 6.4C20.5 6.4 6.4 20.5 6.4 39Z"/>
+    <path fill="url(#atf-fantasy-wood-v)" stroke="#2e1f14" stroke-width=".6" d="M1 39C1 17.6 17.6 1 39 1L39 5.4C20 5.4 5.4 20 5.4 39Z"/>
+    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width="1" d="M2.6 39C2.6 18.4 18.4 2.6 39 2.6"/>
+    <path fill="none" stroke="#2e1f14" stroke-width=".55" opacity=".8" d="M4.4 30C5.6 20 12 11 22 7M30 4.4C20 5.6 11 12 7 22"/>
+    <use href="#atf-fantasy-vine" transform="translate(7 31) rotate(8)"/>
+    <use href="#atf-fantasy-vine" transform="matrix(0 1 1 0 0 0) translate(7 31) rotate(8)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(9 25) rotate(-38) scale(1.05)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(25 9) rotate(-52) scale(1.05)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(15 17) rotate(-45) scale(.8)"/>
+    <use href="#atf-fantasy-gem" class="atf-spark" x="5.4" y="3.6" width="10.4" height="13.9" transform="rotate(45 10.6 10.55)"/>
+  </symbol>
+
+  <!-- Straight rail: carved wood band, silver inlay, bronze step, grain waves. -->
+  <symbol id="atf-fantasy-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
+    <path fill="url(#atf-fantasy-wood)" d="M0 1.65h200V14H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
+    <path fill="url(#atf-fantasy-silver)" d="M0 4.8h200V14H0Z"/>
+    <path fill="url(#atf-fantasy-bronze)" d="M0 8.55h200V14H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
+    <path fill="url(#atf-fantasy-sheen)" d="M0 0h200V14H0Z"/>
+    <path fill="none" stroke="#2e1f14" stroke-width=".5" opacity=".45" d="M0 2.4C30 2 60 2.9 100 2.4C140 1.9 170 2.8 200 2.4M0 9.6C30 9.2 60 10.1 100 9.6C140 9.1 170 10 200 9.6"/>
+    <path fill="none" stroke="#c49a6c" stroke-width=".35" opacity=".35" d="M0 3C30 2.6 60 3.5 100 3C140 2.5 170 3.4 200 3M0 10.2C30 9.8 60 10.7 100 10.2C140 9.7 170 10.6 200 10.2"/>
+    <path fill="none" stroke="#f4f7fa" stroke-width=".4" opacity=".5" d="M0 5.4h200"/>
+    <path fill="none" stroke="#2e1f14" stroke-width=".45" opacity=".6" d="M0 8.2h200"/>
+  </symbol>
+  <symbol id="atf-fantasy-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
+    <use href="#atf-fantasy-edge" width="200" height="14" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <!-- Runic insert: carved wood plaque, recessed channel, accent runes, leaf tips. -->
+  <symbol id="atf-fantasy-insert" viewBox="0 0 64 12">
+    <path fill="#2e1f14" d="M0 6C4 2 8 1 12 1H52C56 1 60 2 64 6C60 10 56 11 52 11H12C8 11 4 10 0 6Z"/>
+    <path fill="url(#atf-fantasy-wood-v)" stroke="#2e1f14" stroke-width=".45" d="M2 6C5 2.8 8 2 12 2H52C56 2 59 2.8 62 6C59 9.2 56 10 52 10H12C8 10 5 9.2 2 6Z"/>
+    <path fill="url(#atf-fantasy-recess)" d="M10 6C13 3.6 16 3 20 3H44C48 3 51 3.6 54 6C51 8.4 48 9 44 9H20C16 9 13 8.4 10 6Z"/>
+    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".4" opacity=".85" d="M11 6C14 4 17 3.5 20 3.5H44C47 3.5 50 4 53 6"/>
+    <g class="atf-spark" fill="none" stroke="currentColor" stroke-width=".7" stroke-linecap="round">
+      <path d="M24 4.4v3.2M22.4 5.2l3.2 1.6M32 4.4v3.2M30.4 6h3.2M40 4.4v3.2M38.4 4.8l3.2 2.4"/>
+    </g>
+    <use href="#atf-fantasy-leaf" transform="translate(4.5 6) rotate(180) scale(.62)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(59.5 6) scale(.62)"/>
+  </symbol>
+  <symbol id="atf-fantasy-side-insert" viewBox="0 0 12 64">
+    <use href="#atf-fantasy-insert" width="64" height="12" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <!-- Magic stone: leaf-cut gem in a silver rim with bronze calyx leaves. -->
+  <symbol id="atf-fantasy-gem" viewBox="0 0 24 32">
+    <path fill="url(#atf-fantasy-silver)" stroke="#2e1f14" stroke-width=".55" d="M12 0C18 6 23 11 23 16C23 21 18 26 12 32C6 26 1 21 1 16C1 11 6 6 12 0Z"/>
+    <path fill="url(#atf-fantasy-recess)" d="M12 3C16.6 7.6 20.4 11.6 20.4 16C20.4 20.4 16.6 24.4 12 29C7.4 24.4 3.6 20.4 3.6 16C3.6 11.6 7.4 7.6 12 3Z"/>
+    <g class="atf-spark">
+      <path fill="currentColor" d="M12 4.8C15.8 8.6 18.6 12 18.6 16C18.6 20 15.8 23.4 12 27.2C8.2 23.4 5.4 20 5.4 16C5.4 12 8.2 8.6 12 4.8Z"/>
+      <path class="atf-facet-light" d="M12 4.8C13.8 7 15 9.4 15.4 12L12 16L5.4 16C5.4 12 8.2 8.6 12 4.8ZM12 16L15.4 20L12 27.2L8.6 20Z" opacity=".8"/>
+      <path class="atf-facet-dark" d="M12 4.8C15.8 8.6 18.6 12 18.6 16L15.4 12ZM15.4 20L18.6 16C18.6 20 15.8 23.4 12 27.2Z"/>
+      <path fill="url(#atf-fantasy-stone)" opacity=".55" d="M12 4.8C15.8 8.6 18.6 12 18.6 16L15.4 12L12 16L8.6 12Z"/>
+      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".85" d="M12 6.6L13.2 11L8.2 13.4Z"/>
+      <path fill="none" stroke="var(--atf-frame-crystal-glint,#f8f7ff)" stroke-width=".5" stroke-linecap="round" d="M7.6 13.6L10.4 8.8"/>
+    </g>
+    <path fill="none" stroke="#f4f7fa" stroke-width=".45" opacity=".8" d="M3.6 16C3.6 11.6 7.4 7.6 12 3"/>
+    <use href="#atf-fantasy-leaf" transform="translate(12 1.6) rotate(-115) scale(.5)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(12 30.4) rotate(65) scale(.5)"/>
+  </symbol>
+
+  <!-- Crest: elven arch crown. Graceful ogee arch, interlaced branch wings
+       meeting the rail at y=25, leaves, magic stone and runic tongue. -->
+  <symbol id="atf-fantasy-crest" viewBox="0 0 104 66">
+    <g id="atf-fantasy-crest-half">
+      <path fill="none" stroke="#2e1f14" stroke-width="2.6" stroke-linecap="round" d="M0 25C10 24 18 22 24 18C30 14 34 10 36 4C38 12 42 18 48 22"/>
+      <path fill="none" stroke="url(#atf-fantasy-bronze)" stroke-width="1.8" stroke-linecap="round" d="M0 25C10 24 18 22 24 18C30 14 34 10 36 4C38 12 42 18 48 22"/>
+      <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".6" stroke-linecap="round" opacity=".9" d="M2 24.4C11 23.4 18 21.4 24 17.4C29 14 33 10 35.4 5"/>
+      <path fill="none" stroke="url(#atf-fantasy-bronze)" stroke-width="1.2" stroke-linecap="round" d="M14 23C16 18 20 15 25 14C22 17 20 20 19 23"/>
+      <use href="#atf-fantasy-leaf" transform="translate(10 22) rotate(-24) scale(.95)"/>
+      <use href="#atf-fantasy-leaf" transform="translate(24 15) rotate(-40) scale(.9)"/>
+      <use href="#atf-fantasy-leaf" transform="translate(33 8) rotate(-62) scale(.8)"/>
+      <use href="#atf-fantasy-leaf" transform="translate(43 19) rotate(20) scale(.75)"/>
+    </g>
+    <use href="#atf-fantasy-crest-half" transform="translate(104 0) scale(-1 1)"/>
+    <path fill="#2e1f14" d="M52 0C56 8 62 12 66 16C64 26 58 34 56 42L52 66L48 42C46 34 40 26 38 16C42 12 48 8 52 0Z"/>
+    <path fill="url(#atf-fantasy-wood-v)" stroke="#2e1f14" stroke-width=".6" d="M52 1.4C55.6 8.6 61 12.4 64.6 16.2C62.8 25.6 57.4 33.4 55.4 41.4L52 63L48.6 41.4C46.6 33.4 41.2 25.6 39.4 16.2C43 12.4 48.4 8.6 52 1.4Z"/>
+    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".9" d="M52 5C55 10.4 59.4 13.6 62 16.6C60.4 24.6 55.6 32 53.8 39.4L52 56"/>
+    <path fill="none" stroke="#2e1f14" stroke-width=".5" opacity=".7" d="M42 17C44 24 48 31 49.6 38M60 17C58 24 55 30 53.6 36"/>
+    <use href="#atf-fantasy-gem" class="atf-spark" x="45" y="10" width="14" height="18.7"/>
+    <g class="atf-spark" fill="none" stroke="currentColor" stroke-width=".6" stroke-linecap="round" opacity=".9">
+      <path d="M50.4 44v4M48.8 45.2l3.2 1.6M53.6 44v4M52 45.6h3.2"/>
+    </g>
+    <use href="#atf-fantasy-leaf" transform="translate(40 14) rotate(150) scale(.7)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(64 14) rotate(30) scale(.7)"/>
+  </symbol>
+
+  <!-- Clasp: interlaced branch knot with a magic stone; rail meets at y=20. -->
+  <symbol id="atf-fantasy-clasp" viewBox="0 0 64 34">
+    <path fill="none" stroke="#2e1f14" stroke-width="3" stroke-linecap="round" d="M2 20C14 18 22 14 32 6C42 14 50 18 62 20M2 20C14 22 22 26 32 32C42 26 50 22 62 20"/>
+    <path fill="none" stroke="url(#atf-fantasy-bronze)" stroke-width="2.1" stroke-linecap="round" d="M2 20C14 18 22 14 32 6C42 14 50 18 62 20M2 20C14 22 22 26 32 32C42 26 50 22 62 20"/>
+    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".65" stroke-linecap="round" opacity=".9" d="M4 19.4C15 17.4 22 13.6 32 6.8C42 13.6 49 17.4 60 19.4M4 20.6C15 22.6 22 26.4 32 31.2C42 26.4 49 22.6 60 20.6"/>
+    <use href="#atf-fantasy-leaf" transform="translate(12 17) rotate(-160) scale(.8)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(52 17) rotate(-20) scale(.8)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(14 24) rotate(160) scale(.7)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(50 24) rotate(20) scale(.7)"/>
+    <use href="#atf-fantasy-gem" class="atf-spark" x="24" y="8.5" width="16" height="21.3"/>
+  </symbol>
+
+  <!-- Category end: leaf-bud bracket, simplified plant motif. -->
+  <symbol id="atf-fantasy-category-end" viewBox="0 0 12 30" preserveAspectRatio="none">
+    <path fill="url(#atf-fantasy-wood-v)" stroke="#2e1f14" stroke-width=".5" d="M12 0H8C4 6 1 10 0 15C1 20 4 24 8 30H12V28H8.6C5 23 2.6 19.4 1.8 15C2.6 10.6 5 7 8.6 2H12Z"/>
+    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".7" d="M11 2H8.4C4.8 7 2.4 10.8 1.6 15C2.4 19.2 4.8 23 8.4 28H11"/>
+    <use href="#atf-fantasy-leaf" transform="translate(3 15) rotate(180) scale(.6)"/>
+  </symbol>
+
+  <!-- Card rail: shared 2/14 cross-section, wood face, silver inlay, bronze step. -->
+  <symbol id="atf-fantasy-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V2H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
+    <path fill="url(#atf-fantasy-wood)" d="M0 0.23h200V2H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 0.48h200V2H0Z"/>
+    <path fill="url(#atf-fantasy-silver)" d="M0 0.73h200V2H0Z"/>
+    <path fill="url(#atf-fantasy-bronze)" d="M0 1.21h200V2H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
+  </symbol>
+  <symbol id="atf-fantasy-card-vertical" viewBox="0 0 2 200" preserveAspectRatio="none">
+    <use href="#atf-fantasy-card-edge" width="200" height="2" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+  <symbol id="atf-fantasy-card-corner" viewBox="0 0 14 14">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-fantasy-wood)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-fantasy-silver)" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-fantasy-bronze)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
+    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".5" stroke-linecap="round" d="M1.6 6.4C3 4.4 4.4 3 6.4 1.6"/>
+    <use href="#atf-fantasy-leaf" transform="translate(2.6 5.4) rotate(-45) scale(.42)"/>
+  </symbol>
+
+  <!-- Forum icon medallion: elven silver ring with leaf pairs and bronze vine. -->
+  <symbol id="atf-fantasy-medallion" viewBox="0 0 48 48">
+    <circle cx="24" cy="24" r="22" fill="none" stroke="#2e1f14" stroke-width="2.4"/>
+    <circle cx="24" cy="24" r="22" fill="none" stroke="url(#atf-fantasy-silver)" stroke-width="1.7"/>
+    <circle cx="24" cy="24" r="19.6" fill="none" stroke="url(#atf-fantasy-bronze)" stroke-width="1"/>
+    <circle cx="24" cy="24" r="18.4" fill="#171009" stroke="#2e1f14" stroke-width="1"/>
+    <circle cx="24" cy="24" r="17.8" fill="url(#atf-fantasy-well)" stroke="url(#atf-fantasy-wood)" stroke-width="1.2"/>
+    <path fill="none" stroke="#f4f7fa" stroke-opacity=".7" stroke-width=".7" d="M9 18A16.5 16.5 0 0 1 37 12.8"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".8" d="M15.6 38.6A16.5 16.5 0 0 0 33.4 37"/>
+    <use href="#atf-fantasy-leaf" transform="translate(17.6 3.2) scale(.6)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(44.8 17.6) rotate(90) scale(.6)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(30.4 44.8) rotate(180) scale(.6)"/>
+    <use href="#atf-fantasy-leaf" transform="translate(3.2 30.4) rotate(-90) scale(.6)"/>
+    <use href="#atf-fantasy-gem" class="atf-spark" x="20.4" y="0.6" width="7.2" height="9.6"/>
+  </symbol>
+
+  <!-- Interface icons: shared semantic stroke set, unchanged geometry. -->
+  <symbol id="atf-fantasy-icon-star" viewBox="0 0 24 24"><path d="m12 2 1.8 7.8L20 5l-4.8 6.2L22 12l-6.8 1.8L20 20l-6.2-4.8L12 22l-1.8-6.8L4 20l4.8-6.2L2 12l6.8-.8L4 5l6.2 4.8Z"/></symbol>
+  <symbol id="atf-fantasy-icon-chat" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2v4l5-4h9a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2ZM6 9h12M6 13h8"/></symbol>
+  <symbol id="atf-fantasy-icon-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H5V2h1Zm8 0v6h5M8 12h8m-8 4h8"/></symbol>
+  <symbol id="atf-fantasy-icon-pen" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16Zm1-5 4 4M14 6l4 4"/></symbol>
+  <symbol id="atf-fantasy-icon-user" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2Zm18-12v8m-4-4h8"/></symbol>
+  <symbol id="atf-fantasy-icon-cup" viewBox="0 0 24 24"><path d="M6 2h12v7a6 6 0 0 1-12 0V2Zm0 2H2v3a4 4 0 0 0 4 4m12-7h4v3a4 4 0 0 1-4 4m-6 4v5m-5 1h10"/></symbol>
+  <symbol id="atf-fantasy-icon-chart" viewBox="0 0 24 24"><path d="M3 21h19M6 17v-5m5 5V5m5 12v-8m5 8V2"/></symbol>
+</svg>
+
+
+<div class="demo-toolbar" role="region" aria-label="Параметры демонстрации">
+  <fieldset id="demo-accent">
+    <legend>Акцент</legend>
+    <button type="button" class="demo-swatch" data-accent="#a76af2" aria-pressed="true" title="Аметист (штатный)"><i style="background:#a76af2"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#4fa3ff" aria-pressed="false" title="Лёд"><i style="background:#4fa3ff"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#3fd08c" aria-pressed="false" title="Изумруд"><i style="background:#3fd08c"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#e0556a" aria-pressed="false" title="Рубин"><i style="background:#e0556a"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#d9a441" aria-pressed="false" title="Золото"><i style="background:#d9a441"></i></button>
+  </fieldset>
+  <fieldset id="demo-level">
+    <legend>Насыщенность</legend>
+    <button type="button" data-level="ornate" aria-pressed="true">Ornate</button>
+    <button type="button" data-level="standard" aria-pressed="false">Standard</button>
+    <button type="button" data-level="compact" aria-pressed="false">Compact</button>
+  </fieldset>
+  <fieldset id="demo-width">
+    <legend>Ширина</legend>
+    <button type="button" data-width="1920" aria-pressed="true">1920</button>
+    <button type="button" data-width="1440" aria-pressed="false">1440</button>
+    <button type="button" data-width="1200" aria-pressed="false">1200</button>
+    <button type="button" data-width="1024" aria-pressed="false">1024</button>
+    <button type="button" data-width="834" aria-pressed="false">834</button>
+    <button type="button" data-width="768" aria-pressed="false">768</button>
+    <button type="button" data-width="480" aria-pressed="false">480</button>
+    <button type="button" data-width="390" aria-pressed="false">390</button>
+    <button type="button" data-width="375" aria-pressed="false">375</button>
+    <button type="button" data-width="320" aria-pressed="false">320</button>
+    <output id="demo-width-out">1920 px</output>
+  </fieldset>
+  <fieldset>
+    <legend>Свечение</legend>
+    <input type="range" id="demo-glow" min="0" max="1.5" step="0.1" value="1" aria-label="Сила свечения магических элементов">
+    <output id="demo-glow-out">1.0</output>
+  </fieldset>
+</div>
+
+<div class="demo-stage-wrap">
+  <p class="demo-note">Демонстратор ATF-VF-03.1: модульный спрайт <code>fantasy.svg</code> монтируется один раз; рамка каждой роли собирается тем же алгоритмом, что <code>frames.php</code>. Реестр не изменён: <code>fantasy.ready=false</code>. Дерево, серебро, бронза и листья не перекрашиваются акцентом; магические камни и руны наследуют его.</p>
+
+  <div class="pun atf-page-shell atf-pun-frame demo-stage" id="demo-stage" data-demo-frame="page">
+    <section class="demo-header" data-demo-frame="header" aria-label="Шапка">
+      <div class="demo-banner">Чертоги Эллониан · шапка HERO</div>
+      <div class="demo-header-block" data-demo-frame="header-block">
+        <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Портрет участника" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%233c2e20'/%3E%3Ccircle%20cx='48'%20cy='38'%20r='17'%20fill='%23a97c50'/%3E%3Cpath%20d='M16%2096c4-26%2016-36%2032-36s28%2010%2032%2036Z'%20fill='%23a97c50'/%3E%3C/svg%3E"></span></span>
+        <div>
+          <strong>Добро пожаловать, хранитель рощи.</strong>
+          <div class="atf-meta"><span>Сообщений: 1 284</span><span>Репутация: 312</span><span>В сети</span></div>
+        </div>
+        <div class="atf-card__actions" style="margin-inline-start:auto">
+          <button type="button" class="atf-button">Новая тема</button>
+          <button type="button" class="atf-button atf-button--secondary">Профиль</button>
+        </div>
+      </div>
+      <div class="demo-separator" data-demo-frame="header-separator" role="presentation"></div>
+    </section>
+
+    <div class="demo-category" data-demo-frame="category">
+      <h3>Категория · Рощи и чертоги</h3>
+    </div>
+
+    <div class="atf-grid demo-section">
+      <article class="atf-card demo-forum" data-demo-frame="forum">
+        <span class="demo-forum__icon" data-demo-frame="forum-status">
+          <svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-fantasy-icon-chat"/></svg>
+        </span>
+        <div>
+          <h4><a href="#">Чертог «Серебряный лист»</a></h4>
+          <p>Обсуждения, песни и сказания у очага. Последнее сообщение — сегодня в 21:14.</p>
+          <div class="atf-meta"><span class="atf-chip">Тем: 342</span><span class="atf-chip">Сообщений: 5 120</span></div>
+        </div>
+      </article>
+      <article class="atf-card demo-forum" data-demo-frame="forum">
+        <span class="demo-forum__icon" data-demo-frame="forum-status">
+          <svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-fantasy-icon-file"/></svg>
+        </span>
+        <div>
+          <h4><a href="#">Летописи и своды законов</a></h4>
+          <p>Официальные документы, указы и хроники событий рощи.</p>
+          <div class="atf-meta"><span class="atf-chip">Тем: 58</span><span class="atf-chip">Сообщений: 402</span></div>
+        </div>
+      </article>
+    </div>
+
+    <section class="demo-section" aria-label="Карточки пользователей и персонажей">
+      <h2>Участники и персонажи <small>рамка card, аватары, чипы статусов</small></h2>
+      <div class="atf-grid">
+        <article class="atf-card" data-demo-frame="card" style="position:relative; display:grid; gap:.8rem;">
+          <div style="display:flex; gap:.8rem; align-items:center;">
+            <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Портрет участника" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%232e2216'/%3E%3Ccircle%20cx='48'%20cy='36'%20r='16'%20fill='%23c49a6c'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23c49a6c'/%3E%3C/svg%3E"></span></span>
+            <div><a href="#"><strong>Хранитель Ольгерд</strong></a>
+              <div class="atf-meta"><span class="atf-chip">Хранитель</span><span class="atf-chip">В сети</span></div></div>
+          </div>
+          <p style="margin:0; color:var(--atf-color-text-muted); font-size:.82rem;">Сообщений: 2 411 · Репутация: 312</p>
+          <div class="atf-card__actions"><button type="button" class="atf-button atf-button--secondary">Профиль</button><button type="button" class="atf-button atf-button--link">Сообщение</button></div>
+        </article>
+        <article class="atf-card" data-demo-frame="card" style="position:relative; display:grid; gap:.8rem;">
+          <div style="display:flex; gap:.8rem; align-items:center;">
+            <span class="demo-avatar-frame" data-demo-frame="card" style="padding:5px;"><span class="atf-avatar" style="--atf-avatar-size:4rem;"><img alt="Портрет персонажа" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%233c2e20'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23d2b084'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23d2b084'/%3E%3C/svg%3E"></span></span>
+            <div><a href="#"><strong>Серафина из Серебряной рощи</strong></a>
+              <div class="atf-meta"><span class="atf-chip">Персонаж · следопыт</span></div></div>
+          </div>
+          <p style="margin:0; color:var(--atf-color-text-muted); font-size:.82rem;">Лист персонажа: утверждён · Инвентарь: 12 слотов</p>
+          <div class="atf-card__actions"><button type="button" class="atf-button atf-button--secondary">Лист</button><button type="button" class="atf-button atf-button--link">Инвентарь</button></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="demo-section" data-demo-frame="statistics" aria-label="Статистика" style="position:relative; padding:1.3rem 1.4rem;">
+      <h2 style="margin:0 0 .9rem; font:700 1rem/1.3 var(--atf-font-heading);">Статистика рощи</h2>
+      <dl class="atf-stat-grid">
+        <div class="demo-metric" data-demo-frame="metric"><dt>Всего тем</dt><dd>1 284</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Сообщений</dt><dd>48 302</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Участников</dt><dd>964</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Рекорд онлайн</dt><dd>312</dd></div>
+      </dl>
+      <div class="demo-separator" data-demo-frame="separator" role="presentation"></div>
+      <p class="atf-meta" style="margin:0"><span>Новейший участник: <a href="#">Серафина</a></span><span>Сегодня родились: 3</span></p>
+    </section>
+
+    <div class="demo-columns demo-section">
+      <div>
+        <section class="demo-section" aria-label="Постбит">
+          <h2>Постбит <small>рамка card, разделитель-ветвь с камнем, подпись compact</small></h2>
+          <article class="demo-post" data-demo-frame="card">
+            <div class="demo-post__author">
+              <span class="demo-avatar-frame" data-demo-frame="card"><span class="atf-avatar"><img alt="Портрет автора" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%232e2216'/%3E%3Ccircle%20cx='48'%20cy='36'%20r='16'%20fill='%23c49a6c'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23c49a6c'/%3E%3C/svg%3E"></span></span>
+              <a href="#"><strong>Хранитель Ольгерд</strong></a>
+              <div class="atf-meta" style="justify-content:center"><span class="atf-chip">Хранитель</span><span class="atf-chip">Сообщений: 2 411</span></div>
+            </div>
+            <div class="demo-post__body">
+              <div class="atf-meta"><span>Сегодня, 20:42</span><span>#1</span></div>
+              <div class="demo-post__divider" role="presentation">
+                <span data-demo-frame="separator"></span>
+                <span class="demo-post__gem" data-demo-frame="gem"></span>
+              </div>
+              <p>Врата северной рощи запечатаны до рассвета. Стража удвоена, а руны на арке снова светятся тем самым светом, что мы видели прошлой зимой.</p>
+              <p>Прошу всех хранителей отписаться в этой теме до полуночи. Кто не успеет — тот дежурит у ворот в следующую смену.</p>
+              <div class="atf-card__actions">
+                <button type="button" class="atf-button atf-button--secondary">Цитата</button>
+                <button type="button" class="atf-button atf-button--secondary">Ответить</button>
+                <button type="button" class="atf-button atf-button--link">Пожаловаться</button>
+              </div>
+              <div class="demo-signature" data-demo-frame="drawer">«Свет не гаснет — он лишь ждёт достойного хранителя.»</div>
+            </div>
+          </article>
+        </section>
+
+        <section class="demo-section demo-kit" aria-label="Компоненты UI">
+          <h2>Компоненты <small>кнопки, вкладки, ссылки, поля, чипы, popover</small></h2>
+          <div class="demo-kit__row">
+            <button type="button" class="atf-button">Основная</button>
+            <button type="button" class="atf-button atf-button--secondary">Вторичная</button>
+            <button type="button" class="atf-button atf-button--danger">Опасная</button>
+            <button type="button" class="atf-button atf-button--link">Ссылка-действие</button>
+            <button type="button" class="atf-button" disabled>Отключена</button>
+          </div>
+          <nav class="atf-tabs" aria-label="Вкладки">
+            <a class="atf-tabs__item atf-tabs__item--active" href="#" aria-current="page">Обзор</a>
+            <a class="atf-tabs__item" href="#">Сообщения</a>
+            <a class="atf-tabs__item" href="#">Репутация</a>
+            <a class="atf-tabs__item" href="#">Настройки</a>
+          </nav>
+          <p style="margin:0; font-size:.9rem;">Обычная <a href="#">ссылка в тексте</a>, наведение и фокус наследуют акцент пользователя.</p>
+          <div class="atf-form-section" style="max-width:26rem;">
+            <div class="atf-form-row">
+              <label class="atf-form-row__label" for="demo-field">Заголовок темы</label>
+              <input id="demo-field" class="textbox" type="text" value="Врата северной рощи">
+              <span class="atf-form-row__hint">Поле наследует фокус-кольцо ATF.</span>
+            </div>
+            <div class="atf-form-row">
+              <label class="atf-form-row__label" for="demo-select">Раздел</label>
+              <select id="demo-select"><option>Чертог</option><option>Летописи</option><option>Роща</option></select>
+            </div>
+          </div>
+          <div class="demo-kit__row">
+            <span class="atf-chip">Закреплено</span><span class="atf-chip">Опрос</span><span class="atf-chip">Важно</span>
+            <span class="atf-status atf-chip" style="color:#7fd08c;border-color:#3f6b4a;">Открыто</span>
+            <span class="atf-status atf-chip" style="color:#ff9b9b;border-color:#6b3f3f;">Закрыто</span>
+          </div>
+          <div class="atf-subforums-popover demo-popover" aria-label="Подфорумы (пример)">
+            <ul>
+              <li><a href="#">Подфорум: Оружейная</a></li>
+              <li><a href="#">Подфорум: Библиотека</a></li>
+              <li><a href="#">Подфорум: Скрипторий</a></li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <nav class="demo-rail" data-demo-frame="navigation" aria-label="Вертикальная навигация">
+          <ul>
+            <li><a href="#" aria-current="page"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-fantasy-icon-star"/></svg>Главная</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-fantasy-icon-chat"/></svg>Форум</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-fantasy-icon-user"/></svg>Участники</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-fantasy-icon-chart"/></svg>Статистика</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-fantasy-icon-cup"/></svg>Награды</a></li>
+          </ul>
+        </nav>
+        <div class="demo-section">
+          <div class="demo-drawer" data-demo-frame="drawer" aria-label="Мобильная панель (compact)">
+            <strong style="font-size:.85rem;">Панель пользователя</strong>
+            <div class="atf-meta" style="margin-top:.4rem;"><span>ЛС: 2</span><span>Уведомления: 5</span></div>
+          </div>
+        </div>
+        <div class="demo-section">
+          <div class="demo-modal-box">
+            <div class="atf-modal-dialog atf-modal-framed" data-demo-frame="modal" role="dialog" aria-modal="false" aria-label="Пример модального окна">
+              <header class="atf-modal-header"><h3 class="atf-modal-title">Подтверждение</h3><button type="button" class="atf-button atf-button--secondary atf-modal-close">Закрыть</button></header>
+              <div class="atf-modal-body"><p style="margin:0;font-size:.88rem;">Запечатать врата до рассвета? Действие можно отменить в течение часа.</p></div>
+              <footer class="atf-modal-footer"><div class="atf-modal-actions"><button type="button" class="atf-button atf-button--secondary">Отмена</button><button type="button" class="atf-button">Подтвердить</button></div></footer>
+            </div>
+          </div>
+        </div>
+        <div class="demo-section demo-avatar-row">
+          <span class="demo-avatar-frame" data-demo-frame="card"><span class="atf-avatar"><img alt="Большой портрет" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%233c2e20'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23d2b084'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23d2b084'/%3E%3C/svg%3E"></span></span>
+          <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Компактный портрет" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%233c2e20'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23d2b084'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23d2b084'/%3E%3C/svg%3E"></span></span>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <section class="demo-section" aria-label="Материалы при разных акцентах">
+    <h2>Материалы <small>дерево, серебро, бронза и листья не зависят от акцента; магия наследует его</small></h2>
+    <div class="demo-materials">
+      <figure><svg viewBox="0 0 96 56" aria-hidden="true"><rect width="96" height="56" fill="url(#atf-fantasy-wood)"/><path d="M0 14C24 12 48 16 96 14M0 30C24 28 48 32 96 30M0 44C24 42 48 46 96 44" stroke="#2e1f14" stroke-width=".8" fill="none" opacity=".5"/></svg><figcaption>Резное благородное дерево</figcaption></figure>
+      <figure><svg viewBox="0 0 96 56" aria-hidden="true"><rect width="96" height="56" fill="url(#atf-fantasy-silver)"/></svg><figcaption>Серебряная инкрустация</figcaption></figure>
+      <figure><svg viewBox="0 0 96 56" aria-hidden="true"><rect width="96" height="56" fill="url(#atf-fantasy-bronze)"/></svg><figcaption>Тёмная бронза</figcaption></figure>
+      <figure><svg viewBox="0 0 96 56" aria-hidden="true"><rect width="96" height="56" fill="#20160e"/><g transform="translate(10 28) scale(2.2)"><use href="#atf-fantasy-leaf"/></g><g transform="translate(40 20) rotate(-20) scale(1.8)"><use href="#atf-fantasy-leaf"/></g><g transform="translate(44 38) rotate(15) scale(1.6)"><use href="#atf-fantasy-leaf"/></g></svg><figcaption>Листья и ветви (материал)</figcaption></figure>
+    </div>
+    <div class="demo-magic-row">
+      <span class="demo-gem" data-demo-frame="gem"></span>
+      <span class="demo-insert" data-demo-frame="insert"></span>
+      <span class="demo-medallion" data-demo-frame="forum-status"></span>
+      <span class="atf-meta">Магический камень, руническая вставка и медальон: свечение наследует выбранный акцент (переключите образцы выше).</span>
+    </div>
+  </section>
+
+  <section class="demo-checklist" aria-label="Ручной чек-лист приёмки">
+    <h2>Ручной чек-лист приёмки (ATF-VF-03.1)</h2>
+    <ol>
+      <li>Композиция узнаваемо эльфийская: плавные органические линии, переплетения ветвей, вытянутые листья, изящные арки; нет копирования геометрии Gothic и броневых пластин Grimdark.</li>
+      <li>Материалы: резное дерево с тонкой текстурой, серебряные и бронзовые вставки; нет мультяшных досок и чрезмерно яркого золота.</li>
+      <li>Смена акцента (5 образцов) меняет только магические камни, руны и свечение; дерево, серебро, бронза и листья не перекрашиваются.</li>
+      <li>Свечение 0…1.5 локальное, от магических элементов; нет доминирующего неона и технологических сегментов.</li>
+      <li>Сепараторы читаются как переплетённые ветви / тонкая металлическая инкрустация; категория — нижний сепаратор без замкнутой рамки.</li>
+      <li>Уровни Ornate / Standard / Compact: углы не растягиваются, стыки рельсов без разрывов; малые компоненты используют упрощённые растительные мотивы без потери узнаваемости.</li>
+      <li>Ширины 1920/1440/1200/1024/834/768/480/390/375/320: нет горизонтального скролла, контент и действия доступны, декор не перекрывает текст и не перехватывает ввод.</li>
+      <li>Клавиатура: фокус-кольца видимы; prefers-reduced-motion отключает переходы.</li>
+      <li>Реестр не изменён: fantasy.ready=false; публичный Gothic, warp.svg и gothic.svg не тронуты; семейство не объявлено готовым.</li>
+    </ol>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var PREFIX = 'atf-fantasy-';
+  /* Сборка рамки повторяет af_adaptivethemeframework_frame() из frames.php. */
+  function piece(part, position) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'atf-frame__piece atf-frame__' + part + (position ? ' atf-frame__' + position : ''));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#' + PREFIX + part);
+    use.setAttribute('width', '100%');
+    use.setAttribute('height', '100%');
+    svg.appendChild(use);
+    return svg;
+  }
+  function frame(variant, role) {
+    var span = document.createElement('span');
+    span.className = 'atf-frame atf-frame--' + variant;
+    span.setAttribute('aria-hidden', 'true');
+    if (role) span.setAttribute('data-atf-frame-role', role);
+    if (['ornate', 'pun', 'statistics', 'navigation', 'metric'].indexOf(variant) !== -1) {
+      var hasBottomClasp = ['ornate', 'statistics', 'navigation'].indexOf(variant) !== -1;
+      ['top', 'bottom'].forEach(function (s) {
+        if (s === 'bottom' && hasBottomClasp) {
+          span.appendChild(piece('edge', 'bottom atf-frame__edge--start'));
+          span.appendChild(piece('edge', 'bottom atf-frame__edge--end'));
+        } else {
+          span.appendChild(piece('edge', s));
+        }
+        if (variant === 'ornate') {
+          ['outer-start', 'inner-start', 'inner-end', 'outer-end'].forEach(function (p) {
+            span.appendChild(piece('insert', s + ' atf-frame__' + p));
+          });
+        }
+      });
+      ['left', 'right'].forEach(function (s) {
+        span.appendChild(piece('vertical', s));
+        if (variant !== 'metric') span.appendChild(piece('side-insert', s));
+      });
+      ['tl', 'tr', 'bl', 'br'].forEach(function (c) { span.appendChild(piece('corner', c)); });
+      if (variant === 'ornate') {
+        span.appendChild(piece('crest', 'top'));
+        span.appendChild(piece('clasp', 'bottom'));
+      } else if (variant === 'statistics') {
+        span.appendChild(piece('insert', 'top atf-frame__center'));
+        span.appendChild(piece('clasp', 'bottom'));
+      } else if (variant === 'navigation') {
+        span.appendChild(piece('clasp', 'top'));
+        span.appendChild(piece('clasp', 'bottom'));
+      }
+    } else if (['card', 'standard', 'compact', 'modal'].indexOf(variant) !== -1) {
+      ['top', 'bottom'].forEach(function (s) { span.appendChild(piece('card-edge', s)); });
+      ['left', 'right'].forEach(function (s) { span.appendChild(piece('card-vertical', s)); });
+      ['tl', 'tr', 'bl', 'br'].forEach(function (c) { span.appendChild(piece('card-corner', c)); });
+    } else if (variant === 'category') {
+      span.appendChild(piece('category-end', 'left'));
+      span.appendChild(piece('category-end', 'right'));
+      span.appendChild(piece('gem', ''));
+    } else if (variant === 'icon') {
+      span.appendChild(piece('medallion', ''));
+    } else if (variant === 'gem' || variant === 'insert') {
+      span.appendChild(piece(variant, ''));
+    }
+    return span;
+  }
+  var ROLES = {
+    page: 'pun', category: 'category', forum: 'card', card: 'card', statistics: 'statistics',
+    metric: 'metric', navigation: 'navigation', drawer: 'compact', modal: 'modal',
+    separator: 'separator', 'forum-status': 'icon', header: 'ornate', 'header-block': 'card',
+    'header-separator': 'separator', gem: 'gem', insert: 'insert'
+  };
+  var LEVEL_HEADER = { ornate: 'ornate', standard: 'statistics', compact: 'card' };
+  var LEVEL_PAGE = { ornate: 'pun', standard: 'pun', compact: 'card' };
+  var level = 'ornate';
+  function mount() {
+    document.querySelectorAll('[data-demo-frame]').forEach(function (host) {
+      var role = host.getAttribute('data-demo-frame');
+      var variant = ROLES[role] || 'card';
+      if (role === 'header') variant = LEVEL_HEADER[level];
+      if (role === 'page') variant = LEVEL_PAGE[level];
+      var old = host.querySelector(':scope > .atf-frame[data-atf-frame-role="' + role + '"]');
+      if (old) old.remove();
+      host.appendChild(frame(variant, role));
+    });
+  }
+  function press(group, btn) {
+    group.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+  }
+  function applyAccent(color) {
+    var root = document.documentElement.style;
+    root.setProperty('--atf-theme-accent', color);
+    root.setProperty('--atf-theme-accent-light', 'color-mix(in srgb, ' + color + ', white 55%)');
+    root.setProperty('--atf-theme-accent-dark', 'color-mix(in srgb, ' + color + ', #100a1c 67%)');
+  }
+  document.getElementById('demo-accent').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-accent]');
+    if (!btn) return;
+    applyAccent(btn.getAttribute('data-accent'));
+    press(this, btn);
+  });
+  document.getElementById('demo-level').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-level]');
+    if (!btn) return;
+    level = btn.getAttribute('data-level');
+    press(this, btn);
+    mount();
+  });
+  var stage = document.getElementById('demo-stage');
+  var widthOut = document.getElementById('demo-width-out');
+  document.getElementById('demo-width').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-width]');
+    if (!btn) return;
+    var w = btn.getAttribute('data-width');
+    stage.style.maxWidth = w + 'px';
+    widthOut.textContent = w + ' px';
+    press(this, btn);
+  });
+  var glow = document.getElementById('demo-glow');
+  glow.addEventListener('input', function () {
+    document.documentElement.style.setProperty('--atf-theme-glow-strength', glow.value);
+    document.getElementById('demo-glow-out').textContent = Number(glow.value).toFixed(1);
+  });
+  applyAccent('#a76af2');
+  mount();
+})();
+</script>
+</body>
+</html>
