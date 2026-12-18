@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="ru" data-atf-visual-family="astral">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATF-VF-05.1 · Astral — визуальный демонстратор</title>
+<!-- Изолированный демонстратор дизайна. Не подключается к форуму.
+     Спрайт astral.svg встроен ниже один раз на документ (маркер инжекции).
+     Реестр не изменён: astral.ready=false. Фон страницы в демонстраторе —
+     простая подложка обвязки: поверхности семейства полупрозрачны и не
+     принуждают галактику; пользовательский фон остаётся независимым. -->
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/adaptivethemeframework.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/ornaments.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/index.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/navigation.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/compose.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/modals.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/astral.css">
+<style>
+  /* Демонстрационная обвязка: не входит в поставляемый CSS семейства. */
+  body { margin: 0; background: var(--atf-color-page, #060c15); }
+  .demo-toolbar {
+    position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: .75rem 1.25rem;
+    align-items: center; padding: .65rem 1rem; background: #070b12f2; border-bottom: 1px solid var(--atf-color-border);
+    color: var(--atf-color-text); font: 500 .82rem/1.4 var(--atf-font-family);
+  }
+  .demo-toolbar fieldset { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 0; padding: 0; border: 0; }
+  .demo-toolbar legend { padding: 0; margin-inline-end: .35rem; color: var(--atf-color-text-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
+  .demo-toolbar button {
+    min-height: 1.9rem; padding: .2rem .6rem; color: var(--atf-color-text); font: inherit; cursor: pointer;
+    background: var(--atf-color-surface); border: 1px solid var(--atf-color-border); border-radius: 999px;
+  }
+  .demo-toolbar button[aria-pressed="true"] { border-color: var(--atf-theme-accent, #a76af2); box-shadow: inset 0 0 0 1px var(--atf-theme-accent, #a76af2); }
+  .demo-toolbar button:focus-visible { outline: 2px solid var(--atf-color-link); outline-offset: 2px; }
+  .demo-swatch { width: 1.9rem; padding: 0 !important; }
+  .demo-swatch i { display: block; width: 100%; height: 1.1rem; border-radius: 999px; }
+  .demo-toolbar input[type="range"] { width: 7rem; accent-color: var(--atf-theme-accent, #a76af2); }
+  .demo-toolbar output { min-width: 4.5rem; color: var(--atf-color-text-muted); }
+  .demo-stage-wrap { padding: 2.5rem 1rem 4rem; background: linear-gradient(180deg, #0b1220, #060a12 60%, #04070c); }
+  .demo-stage { position: relative; margin-inline: auto; transition: max-width .2s ease; }
+  .demo-stage > *:not(.atf-frame) { position: relative; }
+  .demo-note { max-width: 75rem; margin: 0 auto 1rem; color: var(--atf-color-text-muted); font: .8rem/1.5 var(--atf-font-family); }
+  .demo-section { margin-block: 2.25rem; }
+  .demo-section > h2 { margin: 0 0 .9rem; color: var(--atf-color-text); font: 700 1.05rem/1.3 var(--atf-font-heading); letter-spacing: .02em; }
+  .demo-section > h2 small { color: var(--atf-color-text-muted); font: 400 .75rem/1.3 var(--atf-font-family); }
+  .demo-header { position: relative; margin-top: 3rem; padding: 1.4rem 1.6rem 1.6rem; }
+  .demo-banner {
+    display: grid; place-items: center; min-height: 7rem; margin-bottom: 1rem; border-radius: 10px;
+    background: radial-gradient(120% 140% at 50% 0, #141a26, #04070c 70%);
+    color: var(--atf-color-text); font: 700 1.5rem/1.2 var(--atf-font-heading); text-align: center;
+  }
+  .demo-header-block { position: relative; display: flex; flex-wrap: wrap; gap: .9rem; align-items: center; padding: .9rem 1.1rem; background: rgb(10 14 22 / 72%); }
+  .demo-category { position: relative; padding-bottom: .8rem; margin-block: 1.6rem 1rem; }
+  .demo-category h3 { margin: 0; color: var(--atf-color-text); font: 700 .95rem/1.3 var(--atf-font-heading); text-transform: uppercase; letter-spacing: .08em; }
+  .demo-forum { position: relative; display: grid; grid-template-columns: auto minmax(0,1fr); gap: .8rem; align-items: start; }
+  .demo-forum__icon { position: relative; display: block; width: 48px; height: 48px; }
+  .demo-forum .atf-frame-icon { position: absolute; inset: 0; z-index: 1; margin: auto; width: 22px; height: 22px; color: var(--atf-color-link); }
+  .demo-forum h4 { margin: 0 0 .25rem; font: 700 .95rem/1.3 var(--atf-font-family); }
+  .demo-forum p { margin: 0 0 .5rem; color: var(--atf-color-text-muted); font-size: .82rem; }
+  .demo-metric { position: relative; padding: .7rem .9rem; background: rgb(7 11 18 / 62%); }
+  .demo-metric dt { color: var(--atf-color-text-muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+  .demo-metric dd { margin: .15rem 0 0; color: var(--atf-color-text); font: 700 1.15rem/1.2 var(--atf-font-heading); }
+  .demo-columns { display: grid; grid-template-columns: minmax(0,1fr) 15rem; gap: 1.25rem; align-items: start; }
+  .demo-rail { position: relative; padding: 1.4rem 1rem; background: rgb(7 11 18 / 62%); }
+  .demo-rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+  .demo-rail a { display: flex; gap: .55rem; align-items: center; padding: .45rem .55rem; color: var(--atf-color-text-muted); text-decoration: none; border-radius: 999px; font-size: .85rem; }
+  .demo-rail a:hover { color: var(--atf-color-text); background: rgb(255 255 255 / 4%); }
+  .demo-rail a[aria-current="page"] { color: var(--atf-color-text); background: rgb(255 255 255 / 6%); box-shadow: inset 2px 0 0 var(--atf-theme-accent, #a76af2); }
+  .demo-drawer { position: relative; padding: 1rem 1.1rem; background: rgb(10 14 22 / 72%); }
+  .demo-modal-box { position: relative; padding: 1.25rem; background: rgb(0 0 0 / 55%); border-radius: 12px; }
+  .demo-modal-box .atf-modal-dialog { width: min(34rem, 100%); max-height: none; margin-inline: auto; }
+  .demo-avatar-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: end; }
+  .demo-avatar-frame { position: relative; padding: 7px; }
+  .demo-avatar-frame .atf-avatar { --atf-avatar-size: 6rem; }
+  .demo-avatar-compact .atf-avatar { --atf-avatar-size: 3rem; }
+  .demo-post { position: relative; display: grid; grid-template-columns: 11rem minmax(0,1fr); gap: 1.1rem; padding: 1.2rem; background: rgb(10 14 22 / 72%); }
+  .demo-post__author { display: grid; gap: .6rem; justify-items: center; text-align: center; }
+  .demo-post__divider { position: relative; height: 22px; margin-block: .4rem; }
+  .demo-post__divider .atf-frame--separator { top: 50%; }
+  .demo-post__gem { position: absolute; inset: 0; margin: auto; width: 16px; height: 22px; }
+  .demo-post__body p { margin: 0 0 .8rem; color: var(--atf-color-text); font-size: .9rem; }
+  .demo-signature { position: relative; margin-top: 1rem; padding: .8rem 1rem; color: var(--atf-color-text-muted); font-size: .8rem; background: rgb(7 11 18 / 62%); }
+  .demo-kit { display: grid; gap: 1rem; }
+  .demo-kit__row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .demo-kit .atf-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .demo-popover { position: static !important; inset: auto !important; width: 16rem; }
+  .demo-popover ul { list-style: none; margin: 0; padding: 0; }
+  .demo-popover a { display: block; padding: .35rem .5rem; color: var(--atf-color-link); text-decoration: none; font-size: .85rem; }
+  .demo-separator { position: relative; height: 1px; margin-block: 1.4rem; }
+  .demo-magic-row { display: flex; flex-wrap: wrap; gap: 1.2rem; align-items: center; margin-top: 1rem; }
+  .demo-magic-row .demo-gem { position: relative; width: 24px; height: 32px; }
+  .demo-magic-row .demo-insert { position: relative; width: 114px; height: 22px; }
+  .demo-magic-row .demo-medallion { position: relative; width: 48px; height: 48px; }
+  .demo-checklist { max-width: 75rem; margin: 2rem auto 0; padding: 1.2rem 1.4rem; color: var(--atf-color-text); background: rgb(10 14 22 / 72%); border: 1px solid var(--atf-color-border); border-radius: 10px; font: .85rem/1.6 var(--atf-font-family); }
+  .demo-checklist h2 { margin: 0 0 .6rem; font: 700 1rem/1.3 var(--atf-font-heading); }
+  .demo-checklist li { margin-block: .25rem; }
+  @media (max-width: 64rem) { .demo-columns { grid-template-columns: minmax(0,1fr); } .demo-post { grid-template-columns: minmax(0,1fr); } }
+  @media (prefers-reduced-motion: reduce) { .demo-stage { transition: none; } }
+</style>
+</head>
+<body class="atf-active atf-page atf-index-page">
+<svg xmlns="http://www.w3.org/2000/svg" class="atf-frame-library" width="0" height="0" aria-hidden="true" focusable="false">
+  <!-- ATF-VF-05.1 Astral modular sprite. Prefix atf-astral-.
+       Rail cross-sections, viewBoxes and joint tangents match the shared frame
+       geometry in ornaments.css (14/64 deep rails, 2/14 card rails). Corners are
+       never stretched; only edges and verticals use preserveAspectRatio="none".
+       Celestial geometry: orbital arcs, concentric astrolabe scales, constellation
+       clusters, geometric star nodes. Thin metal contours keep their own material;
+       dark surfaces stay translucent so the user background remains independent.
+       Light lines and star nodes inherit the user accent through currentColor.
+       No tech panels, no massive plates, no random star scatter, no galaxy fill,
+       no rotating orbits or particle animation. No external resources or scripts. -->
+  <defs>
+    <linearGradient id="atf-astral-veil" x2="0%" y2="100%">
+      <stop stop-color="#0a0e16" stop-opacity=".62"/><stop offset=".5" stop-color="#070b12" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#04070c" stop-opacity=".66"/>
+    </linearGradient>
+    <linearGradient id="atf-astral-brass" x2="100%" y2="100%">
+      <stop stop-color="#8a6f42"/><stop offset=".25" stop-color="#d8bc8a"/>
+      <stop offset=".5" stop-color="#a98d5e"/><stop offset=".75" stop-color="#e8d4a8"/>
+      <stop offset="1" stop-color="#7a6248"/>
+    </linearGradient>
+    <linearGradient id="atf-astral-line" x2="0%" y2="100%">
+      <stop stop-color="#e8d4a8"/><stop offset=".5" stop-color="#a98d5e"/>
+      <stop offset="1" stop-color="#6b5836"/>
+    </linearGradient>
+    <radialGradient id="atf-astral-well" cx="50%" cy="42%" r="62%">
+      <stop stop-color="#141a26" stop-opacity=".85"/><stop offset=".6" stop-color="#0a0e16" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#04070c" stop-opacity=".95"/>
+    </radialGradient>
+    <linearGradient id="atf-astral-star" x2="35%" y2="100%">
+      <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
+      <stop offset=".5" style="stop-color:var(--atf-theme-accent,#a76af2)"/>
+      <stop offset="1" style="stop-color:var(--atf-theme-accent-dark,#463076)"/>
+    </linearGradient>
+    <g id="atf-astral-star4">
+      <path fill="currentColor" d="M0-6L1.5-1.5L6 0L1.5 1.5L0 6L-1.5 1.5L-6 0L-1.5-1.5Z"/>
+      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".9" d="M0-3.4L.8-.8L3.4 0L.8 .8L0 3.4L-.8 .8L-3.4 0L-.8-.8Z"/>
+    </g>
+    <g id="atf-astral-constellation">
+      <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" opacity=".9" d="M0 0L5-3L11-1L15-6M5-3L7 3L11-1"/>
+      <path fill="url(#atf-astral-brass)" d="M0 0m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0ZM5-3m-.8 0a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0ZM11-1m-.9 0a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0ZM15-6m-.7 0a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0ZM7 3m-.7 0a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0Z"/>
+    </g>
+  </defs>
+
+  <!-- Corner: translucent band with thin metal contours; concentric quarter
+       arcs, radial trajectories, scale ticks, constellation and one star node. -->
+  <symbol id="atf-astral-corner" viewBox="0 0 64 64">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-astral-veil)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-astral-veil)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".8" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
+    <path fill="url(#atf-astral-veil)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".5" opacity=".6" d="M64 7.6H39A31.4 31.4 0 0 0 7.6 39v25"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".55" opacity=".95" d="M0 34A34 34 0 0 1 34 0M0 29A29 29 0 0 1 29 0M0 24A24 24 0 0 1 24 0"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" opacity=".85" d="M2 2L24 24M2 14L14 2M14 2L2 14M6 30L30 6"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5" d="M3.4 26.5l2.8.9M6.2 19.5l2.6 1.4M10.4 13.4l2.2 2M16.4 8.6l1.7 2.4M23.4 5.2l1.1 2.7M26.5 3.4l.9 2.8"/>
+    <use href="#atf-astral-constellation" transform="translate(6 20) rotate(-8) scale(.9)"/>
+    <circle cx="10.5" cy="10.5" r="4.6" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5"/>
+    <circle cx="10.5" cy="10.5" r="6.4" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".35" opacity=".7"/>
+    <use href="#atf-astral-star4" class="atf-spark" transform="translate(10.5 10.5) scale(.85)"/>
+  </symbol>
+
+  <!-- Straight rail: translucent veil, thin brass contour with scale ticks,
+       one thin light line and four structured star points. -->
+  <symbol id="atf-astral-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
+    <path fill="url(#atf-astral-veil)" d="M0 1.65h200V14H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
+    <path fill="url(#atf-astral-veil)" d="M0 4.8h200V14H0Z"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".8" d="M0 6.6h200"/>
+    <path fill="url(#atf-astral-veil)" d="M0 8.55h200V14H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5" opacity=".85" d="M10 5.2v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".5" opacity=".6" d="M0 7.6h200"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M25 5.4l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7Zm50 0l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7Zm50 0l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7Zm50 0l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7Z"/>
+    </g>
+  </symbol>
+  <symbol id="atf-astral-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
+    <use href="#atf-astral-edge" width="200" height="14" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <!-- Astrolabe insert: double thin contour, orbital arc, scale ticks, three
+       star points and circle nodes at the ends. -->
+  <symbol id="atf-astral-insert" viewBox="0 0 64 12">
+    <path fill="url(#atf-astral-veil)" d="M4 2H60L64 6L60 10H4L0 6Z"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".6" d="M4 2H60L64 6L60 10H4L0 6Z"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" opacity=".8" d="M6 3.4H58M6 8.6H58"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5" d="M14 8.4A12 12 0 0 1 38 8.4M26 8.4A12 12 0 0 1 50 8.4"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" d="M10 4.6v1.2m4-1.2v1.2m4-1.2v1.2m24-1.2v1.2m4-1.2v1.2m4-1.2v1.2"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M20 4.6l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6Zm12 0l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6Zm12 0l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6Z"/>
+    </g>
+    <circle cx="4" cy="6" r="1.5" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5"/>
+    <circle cx="60" cy="6" r="1.5" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5"/>
+  </symbol>
+  <symbol id="atf-astral-side-insert" viewBox="0 0 12 64">
+    <use href="#atf-astral-insert" width="64" height="12" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <!-- Star node: geometric four-point star in concentric rings with an orbital
+       ellipse crossing and scale ticks. No gothic setting. -->
+  <symbol id="atf-astral-gem" viewBox="0 0 24 32">
+    <circle cx="12" cy="16" r="10.5" fill="url(#atf-astral-well)" stroke="url(#atf-astral-brass)" stroke-width=".6"/>
+    <circle cx="12" cy="16" r="7.5" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" opacity=".85"/>
+    <ellipse cx="12" cy="16" rx="11.5" ry="4.2" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" opacity=".9" transform="rotate(-24 12 16)"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" d="M12 4v2.4M12 25.6V28M1.5 16h2.4M20.1 16h2.4"/>
+    <g class="atf-spark">
+      <path fill="currentColor" d="M12 6L14.2 13.8L22 16L14.2 18.2L12 26L9.8 18.2L2 16L9.8 13.8Z"/>
+      <path fill="url(#atf-astral-star)" opacity=".6" d="M12 6L14.2 13.8L12 16L9.8 13.8Z"/>
+      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".9" d="M12 10.6L13.2 14.8L17.4 16L13.2 17.2L12 21.4L10.8 17.2L6.6 16L10.8 14.8Z"/>
+    </g>
+    <circle cx="20.6" cy="9.4" r=".9" fill="url(#atf-astral-brass)"/>
+    <circle cx="3.4" cy="22.6" r=".7" fill="url(#atf-astral-brass)"/>
+  </symbol>
+
+  <!-- Crest: central astrolabe node with concentric scales and radial sectors;
+       orbital wing arcs with dotted trajectories and constellations meet the
+       rail at y=25; crown arc above, star tongue below. -->
+  <symbol id="atf-astral-crest" viewBox="0 0 104 66">
+    <g id="atf-astral-crest-half">
+      <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".8" d="M0 25C12 24 22 21 30 16C36 12 40 8 42 3"/>
+      <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" opacity=".85" d="M0 22C12 21 21 18 28 14"/>
+      <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5" stroke-dasharray="1 3" d="M6 27C16 26 26 22 34 17C40 13 44 9 46 5"/>
+      <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" d="M14 24A16 16 0 0 1 30 12M22 20A10 10 0 0 1 32 10"/>
+      <use href="#atf-astral-constellation" transform="translate(10 18) rotate(-14) scale(.85)"/>
+      <circle cx="30" cy="16" r="1.6" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45"/>
+      <path class="atf-spark" fill="currentColor" d="M30 14.6l.4 1 1 .4-1 .4-.4 1-.4-1-1-.4 1-.4Z"/>
+    </g>
+    <use href="#atf-astral-crest-half" transform="translate(104 0) scale(-1 1)"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".7" d="M40 6A16 16 0 0 1 64 6"/>
+    <path class="atf-spark" fill="currentColor" d="M52 0l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/>
+    <circle cx="52" cy="24" r="16" fill="url(#atf-astral-well)" stroke="url(#atf-astral-brass)" stroke-width=".7"/>
+    <circle cx="52" cy="24" r="12" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" opacity=".9"/>
+    <circle cx="52" cy="24" r="8" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" opacity=".8"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" opacity=".85" d="M52 8V40M36 24H68M40.7 12.7L63.3 35.3M63.3 12.7L40.7 35.3"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" d="M52 8v2m6.9-1.1l-1 1.7m5.2 3.4l-1.7 1m3.6 6.9h-2m1.1 6.9l-1.7-1m-3.4 5.2l-1-1.7m-6.9 3.6v-2m-6.9 1.1l1-1.7m-5.2-3.4l1.7-1m-3.6-6.9h2m-1.1-6.9l1.7 1m3.4-5.2l1 1.7"/>
+    <g class="atf-spark">
+      <use href="#atf-astral-star4" transform="translate(52 24) scale(1.15)"/>
+    </g>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5" d="M52 40V56"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" stroke-dasharray="1 3" d="M48 42V54M56 42V54"/>
+    <path class="atf-spark" fill="currentColor" d="M52 58l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7Z"/>
+  </symbol>
+
+  <!-- Clasp: bottom astrolabe node with crossing orbital arcs; rail at y=20. -->
+  <symbol id="atf-astral-clasp" viewBox="0 0 64 34">
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".8" d="M0 20C10 19 18 16 24 12C28 9 30 6 32 3C34 6 36 9 40 12C46 16 54 19 64 20"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" opacity=".85" d="M0 20C10 21 18 24 24 27C28 29 30 31 32 33C34 31 36 29 40 27C46 24 54 21 64 20"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" stroke-dasharray="1 3" d="M4 18C14 17 22 14 28 10M60 18C50 17 42 14 36 10"/>
+    <circle cx="32" cy="19" r="10" fill="url(#atf-astral-well)" stroke="url(#atf-astral-brass)" stroke-width=".6"/>
+    <circle cx="32" cy="19" r="6.5" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" opacity=".85"/>
+    <ellipse cx="32" cy="19" rx="14" ry="4.6" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" opacity=".9" transform="rotate(-14 32 19)"/>
+    <g class="atf-spark">
+      <use href="#atf-astral-star4" transform="translate(32 19) scale(.9)"/>
+    </g>
+    <circle cx="12" cy="18" r="1.2" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4"/>
+    <circle cx="52" cy="18" r="1.2" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4"/>
+    <path class="atf-spark" fill="currentColor" d="M12 16.9l.3.8.8.3-.8.3-.3.8-.3-.8-.8-.3.8-.3Zm40 0l.3.8.8.3-.8.3-.3.8-.3-.8-.8-.3.8-.3Z"/>
+  </symbol>
+
+  <!-- Category end: thin double bracket with quarter arc and one star point. -->
+  <symbol id="atf-astral-category-end" viewBox="0 0 12 30" preserveAspectRatio="none">
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".8" d="M12 1H7C3.4 6 1.4 10.4 1 15C1.4 19.6 3.4 24 7 29H12"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" opacity=".8" d="M12 3H8C5 7.4 3.4 11 3 15C3.4 19 5 22.6 8 27H12"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" d="M2 10A8 8 0 0 1 2 20"/>
+    <path class="atf-spark" fill="currentColor" d="M2.4 13.6l.4 1 1 .4-1 .4-.4 1-.4-1-1-.4 1-.4Z"/>
+  </symbol>
+
+  <!-- Card rail: compact simplified contour, thin brass line, no scatter. -->
+  <symbol id="atf-astral-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V2H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
+    <path fill="url(#atf-astral-veil)" d="M0 0.23h200V2H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 0.48h200V2H0Z"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" d="M0 0.95h200"/>
+    <path fill="url(#atf-astral-veil)" d="M0 1.21h200V2H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".25" opacity=".55" d="M0 1.3h200"/>
+  </symbol>
+  <symbol id="atf-astral-card-vertical" viewBox="0 0 2 200" preserveAspectRatio="none">
+    <use href="#atf-astral-card-edge" width="200" height="2" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+  <symbol id="atf-astral-card-corner" viewBox="0 0 14 14">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-astral-veil)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" d="M14 0.95H7.4L0.95 7.4V14"/>
+    <path fill="url(#atf-astral-veil)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".35" opacity=".9" d="M1.2 6.2A6 6 0 0 1 6.2 1.2"/>
+    <path class="atf-spark" fill="currentColor" d="M3.6 2.6l.35.95.95.35-.95.35-.35.95-.35-.95-.95-.35.95-.35Z"/>
+  </symbol>
+
+  <!-- Forum icon medallion: astrolabe ring with scale divisions, four star
+       nodes, translucent well and a small constellation arc. -->
+  <symbol id="atf-astral-medallion" viewBox="0 0 48 48">
+    <circle cx="24" cy="24" r="22" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".8"/>
+    <circle cx="24" cy="24" r="19" fill="none" stroke="url(#atf-astral-brass)" stroke-width=".45" opacity=".9"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5" d="M24 2v3m8.5-1.5l-1.5 2.6m7.4 3.4l-2.6 1.5M46 24h-3m1.5 8.5l-2.6-1.5m-3.4 7.4l-1.5-2.6M24 46v-3m-8.5 1.5l1.5-2.6m-7.4-3.4l2.6-1.5M2 24h3m-1.5-8.5l2.6 1.5m3.4-7.4l1.5 2.6"/>
+    <circle cx="24" cy="24" r="16.5" fill="url(#atf-astral-well)" stroke="url(#atf-astral-brass)" stroke-width=".5"/>
+    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".35" opacity=".8" d="M12 18A14 14 0 0 1 34 14"/>
+    <use href="#atf-astral-constellation" transform="translate(14 15) rotate(-10) scale(.7)"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M24 1.4l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5Zm21.2 21.2l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5ZM24 43.8l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5ZM1.4 22.6l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5Z"/>
+    </g>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".5" opacity=".7" d="M15 37A14 14 0 0 0 33 37"/>
+  </symbol>
+
+  <!-- Interface icons: shared semantic stroke set, unchanged geometry. -->
+  <symbol id="atf-astral-icon-star" viewBox="0 0 24 24"><path d="m12 2 1.8 7.8L20 5l-4.8 6.2L22 12l-6.8 1.8L20 20l-6.2-4.8L12 22l-1.8-6.8L4 20l4.8-6.2L2 12l6.8-.8L4 5l6.2 4.8Z"/></symbol>
+  <symbol id="atf-astral-icon-chat" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2v4l5-4h9a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2ZM6 9h12M6 13h8"/></symbol>
+  <symbol id="atf-astral-icon-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H5V2h1Zm8 0v6h5M8 12h8m-8 4h8"/></symbol>
+  <symbol id="atf-astral-icon-pen" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16Zm1-5 4 4M14 6l4 4"/></symbol>
+  <symbol id="atf-astral-icon-user" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2Zm18-12v8m-4-4h8"/></symbol>
+  <symbol id="atf-astral-icon-cup" viewBox="0 0 24 24"><path d="M6 2h12v7a6 6 0 0 1-12 0V2Zm0 2H2v3a4 4 0 0 0 4 4m12-7h4v3a4 4 0 0 1-4 4m-6 4v5m-5 1h10"/></symbol>
+  <symbol id="atf-astral-icon-chart" viewBox="0 0 24 24"><path d="M3 21h19M6 17v-5m5 5V5m5 12v-8m5 8V2"/></symbol>
+</svg>
+
+
+<div class="demo-toolbar" role="region" aria-label="Параметры демонстрации">
+  <fieldset id="demo-accent">
+    <legend>Акцент</legend>
+    <button type="button" class="demo-swatch" data-accent="#a76af2" aria-pressed="true" title="Аметист (штатный)"><i style="background:#a76af2"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#4fa3ff" aria-pressed="false" title="Лёд"><i style="background:#4fa3ff"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#3fd08c" aria-pressed="false" title="Изумруд"><i style="background:#3fd08c"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#e0556a" aria-pressed="false" title="Рубин"><i style="background:#e0556a"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#d9a441" aria-pressed="false" title="Золото"><i style="background:#d9a441"></i></button>
+  </fieldset>
+  <fieldset id="demo-level">
+    <legend>Насыщенность</legend>
+    <button type="button" data-level="ornate" aria-pressed="true">Ornate</button>
+    <button type="button" data-level="standard" aria-pressed="false">Standard</button>
+    <button type="button" data-level="compact" aria-pressed="false">Compact</button>
+  </fieldset>
+  <fieldset id="demo-width">
+    <legend>Ширина</legend>
+    <button type="button" data-width="1920" aria-pressed="true">1920</button>
+    <button type="button" data-width="1440" aria-pressed="false">1440</button>
+    <button type="button" data-width="1200" aria-pressed="false">1200</button>
+    <button type="button" data-width="1024" aria-pressed="false">1024</button>
+    <button type="button" data-width="834" aria-pressed="false">834</button>
+    <button type="button" data-width="768" aria-pressed="false">768</button>
+    <button type="button" data-width="480" aria-pressed="false">480</button>
+    <button type="button" data-width="390" aria-pressed="false">390</button>
+    <button type="button" data-width="375" aria-pressed="false">375</button>
+    <button type="button" data-width="320" aria-pressed="false">320</button>
+    <output id="demo-width-out">1920 px</output>
+  </fieldset>
+  <fieldset>
+    <legend>Свечение</legend>
+    <input type="range" id="demo-glow" min="0" max="1.5" step="0.1" value="1" aria-label="Сила свечения звёздных узлов и световых линий">
+    <output id="demo-glow-out">1.0</output>
+  </fieldset>
+</div>
+
+<div class="demo-stage-wrap">
+  <p class="demo-note">Демонстратор ATF-VF-05.1: модульный спрайт <code>astral.svg</code> монтируется один раз; рамка каждой роли собирается тем же алгоритмом, что <code>frames.php</code>. Реестр не изменён: <code>astral.ready=false</code>. Поверхности полупрозрачны — подложка обвязки просвечивает; пользовательский фон остаётся независимым. Световые линии и звёздные узлы наследуют акцент; тонкий латунный контур сохраняет свой материал. Анимаций орбит и частиц нет.</p>
+
+  <div class="pun atf-page-shell atf-pun-frame demo-stage" id="demo-stage" data-demo-frame="page">
+    <section class="demo-header" data-demo-frame="header" aria-label="Шапка">
+      <div class="demo-banner">Обсерватория Эллон · шапка HERO</div>
+      <div class="demo-header-block" data-demo-frame="header-block">
+        <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Портрет участника" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23141a26'/%3E%3Ccircle%20cx='48'%20cy='38'%20r='17'%20fill='%23566179'/%3E%3Cpath%20d='M16%2096c4-26%2016-36%2032-36s28%2010%2032%2036Z'%20fill='%23566179'/%3E%3C/svg%3E"></span></span>
+        <div>
+          <strong>Добро пожаловать, наблюдатель.</strong>
+          <div class="atf-meta"><span>Сообщений: 1 284</span><span>Репутация: 312</span><span>В сети</span></div>
+        </div>
+        <div class="atf-card__actions" style="margin-inline-start:auto">
+          <button type="button" class="atf-button">Новая тема</button>
+          <button type="button" class="atf-button atf-button--secondary">Профиль</button>
+        </div>
+      </div>
+      <div class="demo-separator" data-demo-frame="header-separator" role="presentation"></div>
+    </section>
+
+    <div class="demo-category" data-demo-frame="category">
+      <h3>Категория · Небесные архивы</h3>
+    </div>
+
+    <div class="atf-grid demo-section">
+      <article class="atf-card demo-forum" data-demo-frame="forum">
+        <span class="demo-forum__icon" data-demo-frame="forum-status">
+          <svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-astral-icon-chat"/></svg>
+        </span>
+        <div>
+          <h4><a href="#">Круг «Открытая обсерватория»</a></h4>
+          <p>Наблюдения, сводки и обмен картами неба. Последнее сообщение — сегодня в 21:14.</p>
+          <div class="atf-meta"><span class="atf-chip">Тем: 342</span><span class="atf-chip">Сообщений: 5 120</span></div>
+        </div>
+      </article>
+      <article class="atf-card demo-forum" data-demo-frame="forum">
+        <span class="demo-forum__icon" data-demo-frame="forum-status">
+          <svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-astral-icon-file"/></svg>
+        </span>
+        <div>
+          <h4><a href="#">Эфемериды и своды таблиц</a></h4>
+          <p>Официальные документы, указы и журналы небесных событий.</p>
+          <div class="atf-meta"><span class="atf-chip">Тем: 58</span><span class="atf-chip">Сообщений: 402</span></div>
+        </div>
+      </article>
+    </div>
+
+    <section class="demo-section" aria-label="Карточки пользователей и персонажей">
+      <h2>Участники и персонажи <small>рамка card, аватары, чипы статусов</small></h2>
+      <div class="atf-grid">
+        <article class="atf-card" data-demo-frame="card" style="position:relative; display:grid; gap:.8rem;">
+          <div style="display:flex; gap:.8rem; align-items:center;">
+            <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Портрет участника" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%230a0e16'/%3E%3Ccircle%20cx='48'%20cy='36'%20r='16'%20fill='%238b96ad'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%238b96ad'/%3E%3C/svg%3E"></span></span>
+            <div><a href="#"><strong>Наблюдатель Ольгерд</strong></a>
+              <div class="atf-meta"><span class="atf-chip">Хранитель</span><span class="atf-chip">В сети</span></div></div>
+          </div>
+          <p style="margin:0; color:var(--atf-color-text-muted); font-size:.82rem;">Сообщений: 2 411 · Репутация: 312</p>
+          <div class="atf-card__actions"><button type="button" class="atf-button atf-button--secondary">Профиль</button><button type="button" class="atf-button atf-button--link">Сообщение</button></div>
+        </article>
+        <article class="atf-card" data-demo-frame="card" style="position:relative; display:grid; gap:.8rem;">
+          <div style="display:flex; gap:.8rem; align-items:center;">
+            <span class="demo-avatar-frame" data-demo-frame="card" style="padding:5px;"><span class="atf-avatar" style="--atf-avatar-size:4rem;"><img alt="Портрет персонажа" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23141a26'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23aeb8cc'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23aeb8cc'/%3E%3C/svg%3E"></span></span>
+            <div><a href="#"><strong>Серафина из Звёздного предела</strong></a>
+              <div class="atf-meta"><span class="atf-chip">Персонаж · следопыт</span></div></div>
+          </div>
+          <p style="margin:0; color:var(--atf-color-text-muted); font-size:.82rem;">Лист персонажа: утверждён · Инвентарь: 12 слотов</p>
+          <div class="atf-card__actions"><button type="button" class="atf-button atf-button--secondary">Лист</button><button type="button" class="atf-button atf-button--link">Инвентарь</button></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="demo-section" data-demo-frame="statistics" aria-label="Статистика" style="position:relative; padding:1.3rem 1.4rem;">
+      <h2 style="margin:0 0 .9rem; font:700 1rem/1.3 var(--atf-font-heading);">Статистика обсерватории</h2>
+      <dl class="atf-stat-grid">
+        <div class="demo-metric" data-demo-frame="metric"><dt>Всего тем</dt><dd>1 284</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Сообщений</dt><dd>48 302</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Участников</dt><dd>964</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Рекорд онлайн</dt><dd>312</dd></div>
+      </dl>
+      <div class="demo-separator" data-demo-frame="separator" role="presentation"></div>
+      <p class="atf-meta" style="margin:0"><span>Новейший участник: <a href="#">Серафина</a></span><span>Сегодня родились: 3</span></p>
+    </section>
+
+    <div class="demo-columns demo-section">
+      <div>
+        <section class="demo-section" aria-label="Постбит">
+          <h2>Постбит <small>рамка card, разделитель со звёздным узлом, подпись compact</small></h2>
+          <article class="demo-post" data-demo-frame="card">
+            <div class="demo-post__author">
+              <span class="demo-avatar-frame" data-demo-frame="card"><span class="atf-avatar"><img alt="Портрет автора" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%230a0e16'/%3E%3Ccircle%20cx='48'%20cy='36'%20r='16'%20fill='%238b96ad'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%238b96ad'/%3E%3C/svg%3E"></span></span>
+              <a href="#"><strong>Наблюдатель Ольгерд</strong></a>
+              <div class="atf-meta" style="justify-content:center"><span class="atf-chip">Хранитель</span><span class="atf-chip">Сообщений: 2 411</span></div>
+            </div>
+            <div class="demo-post__body">
+              <div class="atf-meta"><span>Сегодня, 20:42</span><span>#1</span></div>
+              <div class="demo-post__divider" role="presentation">
+                <span data-demo-frame="separator"></span>
+                <span class="demo-post__gem" data-demo-frame="gem"></span>
+              </div>
+              <p>Врата северной обсерватории закрыты до рассвета. Дозор удвоен, а световые линии на арке снова активны — та же траектория, что мы фиксировали прошлой зимой.</p>
+              <p>Прошу всех наблюдателей отписаться в этой теме до полуночи. Кто не успеет — тот дежурит у купола в следующую смену.</p>
+              <div class="atf-card__actions">
+                <button type="button" class="atf-button atf-button--secondary">Цитата</button>
+                <button type="button" class="atf-button atf-button--secondary">Ответить</button>
+                <button type="button" class="atf-button atf-button--link">Пожаловаться</button>
+              </div>
+              <div class="demo-signature" data-demo-frame="drawer">«Свет не гаснет — он лишь ждёт своего наблюдателя.»</div>
+            </div>
+          </article>
+        </section>
+
+        <section class="demo-section demo-kit" aria-label="Компоненты UI">
+          <h2>Компоненты <small>кнопки, вкладки, ссылки, поля, чипы, popover</small></h2>
+          <div class="demo-kit__row">
+            <button type="button" class="atf-button">Основная</button>
+            <button type="button" class="atf-button atf-button--secondary">Вторичная</button>
+            <button type="button" class="atf-button atf-button--danger">Опасная</button>
+            <button type="button" class="atf-button atf-button--link">Ссылка-действие</button>
+            <button type="button" class="atf-button" disabled>Отключена</button>
+          </div>
+          <nav class="atf-tabs" aria-label="Вкладки">
+            <a class="atf-tabs__item atf-tabs__item--active" href="#" aria-current="page">Обзор</a>
+            <a class="atf-tabs__item" href="#">Сообщения</a>
+            <a class="atf-tabs__item" href="#">Репутация</a>
+            <a class="atf-tabs__item" href="#">Настройки</a>
+          </nav>
+          <p style="margin:0; font-size:.9rem;">Обычная <a href="#">ссылка в тексте</a>, наведение и фокус наследуют акцент пользователя.</p>
+          <div class="atf-form-section" style="max-width:26rem;">
+            <div class="atf-form-row">
+              <label class="atf-form-row__label" for="demo-field">Заголовок темы</label>
+              <input id="demo-field" class="textbox" type="text" value="Врата северной обсерватории">
+              <span class="atf-form-row__hint">Поле наследует фокус-кольцо ATF.</span>
+            </div>
+            <div class="atf-form-row">
+              <label class="atf-form-row__label" for="demo-select">Раздел</label>
+              <select id="demo-select"><option>Круг</option><option>Эфемериды</option><option>Купол</option></select>
+            </div>
+          </div>
+          <div class="demo-kit__row">
+            <span class="atf-chip">Закреплено</span><span class="atf-chip">Опрос</span><span class="atf-chip">Важно</span>
+            <span class="atf-status atf-chip" style="color:#7fd08c;border-color:#3f6b4a;">Открыто</span>
+            <span class="atf-status atf-chip" style="color:#ff9b9b;border-color:#6b3f3f;">Закрыто</span>
+          </div>
+          <div class="atf-subforums-popover demo-popover" aria-label="Подфорумы (пример)">
+            <ul>
+              <li><a href="#">Подфорум: Оружейная</a></li>
+              <li><a href="#">Подфорум: Библиотека</a></li>
+              <li><a href="#">Подфорум: Скрипторий</a></li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <nav class="demo-rail" data-demo-frame="navigation" aria-label="Вертикальная навигация">
+          <ul>
+            <li><a href="#" aria-current="page"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-astral-icon-star"/></svg>Главная</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-astral-icon-chat"/></svg>Форум</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-astral-icon-user"/></svg>Участники</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-astral-icon-chart"/></svg>Статистика</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-astral-icon-cup"/></svg>Награды</a></li>
+          </ul>
+        </nav>
+        <div class="demo-section">
+          <div class="demo-drawer" data-demo-frame="drawer" aria-label="Мобильная панель (compact)">
+            <strong style="font-size:.85rem;">Панель пользователя</strong>
+            <div class="atf-meta" style="margin-top:.4rem;"><span>ЛС: 2</span><span>Уведомления: 5</span></div>
+          </div>
+        </div>
+        <div class="demo-section">
+          <div class="demo-modal-box">
+            <div class="atf-modal-dialog atf-modal-framed" data-demo-frame="modal" role="dialog" aria-modal="false" aria-label="Пример модального окна">
+              <header class="atf-modal-header"><h3 class="atf-modal-title">Подтверждение</h3><button type="button" class="atf-button atf-button--secondary atf-modal-close">Закрыть</button></header>
+              <div class="atf-modal-body"><p style="margin:0;font-size:.88rem;">Закрыть купол до рассвета? Действие можно отменить в течение часа.</p></div>
+              <footer class="atf-modal-footer"><div class="atf-modal-actions"><button type="button" class="atf-button atf-button--secondary">Отмена</button><button type="button" class="atf-button">Подтвердить</button></div></footer>
+            </div>
+          </div>
+        </div>
+        <div class="demo-section demo-avatar-row">
+          <span class="demo-avatar-frame" data-demo-frame="card"><span class="atf-avatar"><img alt="Большой портрет" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23141a26'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23aeb8cc'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23aeb8cc'/%3E%3C/svg%3E"></span></span>
+          <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Компактный портрет" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23141a26'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23aeb8cc'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23aeb8cc'/%3E%3C/svg%3E"></span></span>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <section class="demo-section" aria-label="Звёздные узлы при разных акцентах">
+    <h2>Звёздные узлы <small>свет и звёзды наследуют акцент; латунный контур и полупрозрачные поверхности прежние</small></h2>
+    <div class="demo-magic-row">
+      <span class="demo-gem" data-demo-frame="gem"></span>
+      <span class="demo-insert" data-demo-frame="insert"></span>
+      <span class="demo-medallion" data-demo-frame="forum-status"></span>
+      <span class="atf-meta">Звёздный узел, шкала астролябии и медальон: переключите образцы акцента выше — меняются только световые элементы и звёзды.</span>
+    </div>
+  </section>
+
+  <section class="demo-checklist" aria-label="Ручной чек-лист приёмки">
+    <h2>Ручной чек-лист приёмки (ATF-VF-05.1)</h2>
+    <ol>
+      <li>Композиция небесная и отличима от Cyberpunk/Gothic/Grimdark/Fantasy: орбитальные дуги, концентрические шкалы, астролябии, созвездия, геометрические звёзды; нет техно-панелей и массивных пластин.</li>
+      <li>Поверхности тёмные полупрозрачные: подложка просвечивает; принудительного фона с галактикой нет; пользовательский фон независим.</li>
+      <li>Смена акцента (5 образцов) меняет только световые линии и звёздные узлы; тонкий металлический контур сохраняет материал; обязательной фиолетовой/синей палитры нет.</li>
+      <li>Звёзды структурированы (узлы, созвездия, шкалы): нет случайного заполнения интерфейса звёздами.</li>
+      <li>Нет постоянных вращающихся орбит и тяжёлых анимированных частиц; состояния используют только штатные короткие переходы; prefers-reduced-motion отключает их.</li>
+      <li>Крупные рамки: сложная небесная геометрия в углах и центральных узлах; компактные: упрощённые дуги, звёздные точки, тонкие контуры.</li>
+      <li>Уровни Ornate / Standard / Compact: углы не растягиваются, стыки рельсов без разрывов, нижний рельс сходится под узлом.</li>
+      <li>Ширины 1920/1440/1200/1024/834/768/480/390/375/320: нет горизонтального скролла, контент и действия доступны, декор не перекрывает текст и не перехватывает ввод.</li>
+      <li>Категория — нижний декоративный сепаратор с тонкими концами и звёздной точкой, без замкнутой рамки.</li>
+      <li>Клавиатура: фокус-кольца видимы; реестр не изменён (astral.ready=false); публичный Gothic и спрайты других семейств не тронуты; семейство не объявлено готовым.</li>
+    </ol>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var PREFIX = 'atf-astral-';
+  /* Сборка рамки повторяет af_adaptivethemeframework_frame() из frames.php. */
+  function piece(part, position) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'atf-frame__piece atf-frame__' + part + (position ? ' atf-frame__' + position : ''));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#' + PREFIX + part);
+    use.setAttribute('width', '100%');
+    use.setAttribute('height', '100%');
+    svg.appendChild(use);
+    return svg;
+  }
+  function frame(variant, role) {
+    var span = document.createElement('span');
+    span.className = 'atf-frame atf-frame--' + variant;
+    span.setAttribute('aria-hidden', 'true');
+    if (role) span.setAttribute('data-atf-frame-role', role);
+    if (['ornate', 'pun', 'statistics', 'navigation', 'metric'].indexOf(variant) !== -1) {
+      var hasBottomClasp = ['ornate', 'statistics', 'navigation'].indexOf(variant) !== -1;
+      ['top', 'bottom'].forEach(function (s) {
+        if (s === 'bottom' && hasBottomClasp) {
+          span.appendChild(piece('edge', 'bottom atf-frame__edge--start'));
+          span.appendChild(piece('edge', 'bottom atf-frame__edge--end'));
+        } else {
+          span.appendChild(piece('edge', s));
+        }
+        if (variant === 'ornate') {
+          ['outer-start', 'inner-start', 'inner-end', 'outer-end'].forEach(function (p) {
+            span.appendChild(piece('insert', s + ' atf-frame__' + p));
+          });
+        }
+      });
+      ['left', 'right'].forEach(function (s) {
+        span.appendChild(piece('vertical', s));
+        if (variant !== 'metric') span.appendChild(piece('side-insert', s));
+      });
+      ['tl', 'tr', 'bl', 'br'].forEach(function (c) { span.appendChild(piece('corner', c)); });
+      if (variant === 'ornate') {
+        span.appendChild(piece('crest', 'top'));
+        span.appendChild(piece('clasp', 'bottom'));
+      } else if (variant === 'statistics') {
+        span.appendChild(piece('insert', 'top atf-frame__center'));
+        span.appendChild(piece('clasp', 'bottom'));
+      } else if (variant === 'navigation') {
+        span.appendChild(piece('clasp', 'top'));
+        span.appendChild(piece('clasp', 'bottom'));
+      }
+    } else if (['card', 'standard', 'compact', 'modal'].indexOf(variant) !== -1) {
+      ['top', 'bottom'].forEach(function (s) { span.appendChild(piece('card-edge', s)); });
+      ['left', 'right'].forEach(function (s) { span.appendChild(piece('card-vertical', s)); });
+      ['tl', 'tr', 'bl', 'br'].forEach(function (c) { span.appendChild(piece('card-corner', c)); });
+    } else if (variant === 'category') {
+      span.appendChild(piece('category-end', 'left'));
+      span.appendChild(piece('category-end', 'right'));
+      span.appendChild(piece('gem', ''));
+    } else if (variant === 'icon') {
+      span.appendChild(piece('medallion', ''));
+    } else if (variant === 'gem' || variant === 'insert') {
+      span.appendChild(piece(variant, ''));
+    }
+    return span;
+  }
+  var ROLES = {
+    page: 'pun', category: 'category', forum: 'card', card: 'card', statistics: 'statistics',
+    metric: 'metric', navigation: 'navigation', drawer: 'compact', modal: 'modal',
+    separator: 'separator', 'forum-status': 'icon', header: 'ornate', 'header-block': 'card',
+    'header-separator': 'separator', gem: 'gem', insert: 'insert'
+  };
+  var LEVEL_HEADER = { ornate: 'ornate', standard: 'statistics', compact: 'card' };
+  var LEVEL_PAGE = { ornate: 'pun', standard: 'pun', compact: 'card' };
+  var level = 'ornate';
+  function mount() {
+    document.querySelectorAll('[data-demo-frame]').forEach(function (host) {
+      var role = host.getAttribute('data-demo-frame');
+      var variant = ROLES[role] || 'card';
+      if (role === 'header') variant = LEVEL_HEADER[level];
+      if (role === 'page') variant = LEVEL_PAGE[level];
+      var old = host.querySelector(':scope > .atf-frame[data-atf-frame-role="' + role + '"]');
+      if (old) old.remove();
+      host.appendChild(frame(variant, role));
+    });
+  }
+  function press(group, btn) {
+    group.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+  }
+  function applyAccent(color) {
+    var root = document.documentElement.style;
+    root.setProperty('--atf-theme-accent', color);
+    root.setProperty('--atf-theme-accent-light', 'color-mix(in srgb, ' + color + ', white 55%)');
+    root.setProperty('--atf-theme-accent-dark', 'color-mix(in srgb, ' + color + ', #100a1c 67%)');
+  }
+  document.getElementById('demo-accent').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-accent]');
+    if (!btn) return;
+    applyAccent(btn.getAttribute('data-accent'));
+    press(this, btn);
+  });
+  document.getElementById('demo-level').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-level]');
+    if (!btn) return;
+    level = btn.getAttribute('data-level');
+    press(this, btn);
+    mount();
+  });
+  var stage = document.getElementById('demo-stage');
+  var widthOut = document.getElementById('demo-width-out');
+  document.getElementById('demo-width').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-width]');
+    if (!btn) return;
+    var w = btn.getAttribute('data-width');
+    stage.style.maxWidth = w + 'px';
+    widthOut.textContent = w + ' px';
+    press(this, btn);
+  });
+  var glow = document.getElementById('demo-glow');
+  glow.addEventListener('input', function () {
+    document.documentElement.style.setProperty('--atf-theme-glow-strength', glow.value);
+    document.getElementById('demo-glow-out').textContent = Number(glow.value).toFixed(1);
+  });
+  applyAccent('#a76af2');
+  mount();
+})();
+</script>
+</body>
+</html>
