@@ -156,7 +156,12 @@ function af_atf_visual_family_registry(): array
                 // ATF-VF-00-R2: family-owned composition. Asymmetric insert
                 // count/positions, one side insert, no forced central crystal;
                 // chamfered corner junction lives in cyberpunk.css geometry.
+                // ATF-VF-04-R1: category is a HUD separator line with tech ends;
+                // no mandatory central gem anywhere in the family.
                 'compositions'=>[
+                    'category'=>[
+                        ['category-end', 'left'], ['category-end', 'right'],
+                    ],
                     'ornate'=>[
                         ['edge', 'top'],
                         ['edge', 'bottom atf-frame__edge--start'],

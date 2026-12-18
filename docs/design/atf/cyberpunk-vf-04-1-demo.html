@@ -98,17 +98,18 @@
 </head>
 <body class="atf-active atf-page atf-index-page">
 <svg xmlns="http://www.w3.org/2000/svg" class="atf-frame-library" width="0" height="0" aria-hidden="true" focusable="false">
-  <!-- ATF-VF-04.1 Cyberpunk modular sprite. Prefix atf-cyberpunk-.
-       Rail cross-sections, viewBoxes and joint tangents match the shared frame
-       geometry in ornaments.css (14/64 deep rails, 2/14 card rails). Corners are
-       never stretched; only edges and verticals use preserveAspectRatio="none".
-       Base band follows the atf-profile metal token chain; the family material
-       (matte composite, dark tech panels, metal inserts) is layered on top.
-       Light channels and segments inherit the user accent through currentColor
-       and stay segmentary: never a continuous neon outline. Digital markings are
-       abstract ticks and dot matrices, not fake functional indicators.
-       Chamfered corners, tech cutouts, asymmetric segments, stepped contours,
-       line breaks. No external resources, scripts or heavy filters. -->
+  <!-- ATF-VF-04-R1 Cyberpunk: figured HUD geometry after the user references.
+       Chamfered broken contours, stepped notches and protrusions, asymmetric
+       segments, multi-layer contours, neon light tracks and local glowing
+       accents driven by the user accent (currentColor), tech markings and HUD
+       aesthetic. No rounded gothic corners, no mandatory central gem, no four
+       identical plaques, verticals are independent (not rotated horizontals).
+       Junction contract: corner tangent arms stay a plain 14-deep band from
+       28/64 of the cap; rail figured features live in the middle zone only.
+       Inner chamfer x+y=56 keeps content clear of the cut corner and protrusions
+       (diagonal inner point 28/64 of cap > shell padding). Corners and segments
+       never stretch; only rails use preserveAspectRatio="none".
+       No external resources, scripts or heavy filters. -->
   <defs>
     <linearGradient id="atf-cyberpunk-composite" x2="0%" y2="100%">
       <stop stop-color="#3a4148"/><stop offset=".35" stop-color="#262c33"/>
@@ -127,10 +128,9 @@
       <stop stop-color="#ffffff" stop-opacity=".07"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
       <stop offset="1" stop-color="#000000" stop-opacity=".22"/>
     </linearGradient>
-    <linearGradient id="atf-cyberpunk-core" x2="35%" y2="100%">
-      <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
-      <stop offset=".45" style="stop-color:var(--atf-theme-accent,#a76af2)"/>
-      <stop offset="1" style="stop-color:var(--atf-theme-accent-dark,#463076)"/>
+    <linearGradient id="atf-cyberpunk-matte-h" x2="100%" y2="0%">
+      <stop stop-color="#ffffff" stop-opacity=".07"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".22"/>
     </linearGradient>
     <radialGradient id="atf-cyberpunk-well" cx="48%" cy="36%" r="64%">
       <stop stop-color="#232a32"/><stop offset=".56" stop-color="#12161c"/>
@@ -144,33 +144,35 @@
     </g>
   </defs>
 
-  <!-- Corner: shared band cross-section with recessed light channel; stepped
-       chamfer bracket, tech cutout, hatch ticks, dot matrix, accent segment. -->
+  <!-- Corner: figured chamfer with stepped notch, spandrel protrusion,
+       multi-layer contour, neon track and HUD ticks. Inner chamfer x+y=56
+       keeps the content safe area clear; arms plain for exact rail junctions. -->
   <symbol id="atf-cyberpunk-corner" viewBox="0 0 64 64">
-    <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-cyberpunk-metal)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-cyberpunk-matte)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="9 15" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
-    <path fill="#0d1116" d="M0 0H26L34 8V12H12V34H8L0 26Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".7" d="M1 1H25.4L33 8.6V11H11V33H8.6L1 25.4Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".9" d="M3 3H24L30 9M3 3V24L9 30"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M16 2.4h7v2.6h-7Z"/>
-    <path fill="none" stroke="#9aa4ad" stroke-width=".5" opacity=".8" d="M17 3.7h5"/>
-    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width="1.6" d="M26 3L32 9"/>
-    <use href="#atf-cyberpunk-hatch" transform="translate(15 15) scale(.8)"/>
-    <use href="#atf-cyberpunk-dots" transform="translate(4 15) scale(.8)"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".6" d="M0 44V32L6 26M44 0H32L26 6"/>
-    <path fill="#0d1116" d="M0 36h14v1.2H0Zm36-36h1.2v14H36Z"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H28L0 28V64H14V42L42 14H64Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H28.28L0.68 28.28V64H14V42L42 14H64Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" d="M64 1.65H28.68L1.65 28.68V64H14V42L42 14H64Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H29.47L3.55 29.47V64H14V42L42 14H64Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M64 4.8H29.99L4.8 29.99V64H14V42L42 14H64Z"/>
+    <path fill="url(#atf-cyberpunk-metal)" d="M64 8.55H31.54L8.55 31.54V64H14V42L42 14H64Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H32.58L11.05 32.58V64H14V42L42 14H64Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H33.03L12.15 33.03V64H14V42L42 14H64Z"/>
+    <path fill="url(#atf-cyberpunk-matte)" d="M64 0H28L0 28V64H14V42L42 14H64Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" opacity=".8" d="M0 22L22 0"/>
+    <path fill="#0d1116" d="M4 38L38 4H46L12 46H4Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".7" d="M5 37.4L37.4 5H44.6L11.4 44.6H5Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".8" d="M7 36L36 7"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M22 16l5-5 3 3-5 5Zm8 8l5-5 3 3-5 5Z"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".45" opacity=".8" d="M23.5 15.5l3.5-3.5M31.5 23.5l3.5-3.5"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".6" d="M8 16L16 8L20 12L12 20Z"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="10 8" d="M14 34L34 14"/>
+    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M40 2h1.2v3H40Zm8 0h1.2v3h-1.2Zm8 0h1.2v3h-1.2ZM2 40h3v1.2H2Zm0 8h3v1.2H2Zm0 8h3v1.2H2Z"/>
+    <use href="#atf-cyberpunk-hatch" transform="translate(10 10) rotate(45) scale(.6)"/>
+    <use href="#atf-cyberpunk-dots" transform="translate(4 4) scale(.8)"/>
+    <path fill="#0d1116" d="M0 34h14v1.2H0ZM34 0h1.2v14H34Z"/>
   </symbol>
 
-  <!-- Straight rail: matte composite band, recessed channel with segmentary
-       accent lights, metal step, tech ticks and line breaks. -->
+  <!-- Horizontal rail: plain band at the joints, figured middle zone with
+       cutouts, inward tabs, broken contour, neon track and HUD barcode. -->
   <symbol id="atf-cyberpunk-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
     <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
@@ -181,19 +183,40 @@
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
     <path fill="url(#atf-cyberpunk-matte)" d="M0 0h200V14H0Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M46 0h10v2.6H46Zm44 0h8v2.6h-8Zm44 0h12v2.6h-12Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".4" d="M64 14h12v3.2H64Zm42 0h10v3.2h-10Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".6" d="M30 2.2H56L60 4.2H96L100 2.2H140L144 4.2H170"/>
     <g class="atf-spark" fill="currentColor">
-      <path d="M12 5.6h9v2H12Zm52 0h6v2h-6Zm58 0h12v2h-12Zm52 0h7v2h-7Z"/>
+      <path d="M70 5.6h9v2H70Zm30 0h6v2h-6Zm30 0h12v2h-12Z"/>
     </g>
-    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M40 3.55h1v1.25h-1Zm50 0h1v1.25h-1Zm50 0h1v1.25h-1Zm-100 6.25h1v1.25h-1Zm50 0h1v1.25h-1Zm50 0h1v1.25h-1Z"/>
-    <path fill="#0d1116" d="M70 0h8v0.68h-8Zm60 11.05h9V12.15h-9Z"/>
+    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M150 8.6h1v2.4h-1Zm3 0h1v2.4h-1Zm2 0h1v2.4h-1Zm4 0h1v2.4h-1Z"/>
+    <path fill="#0d1116" d="M70 0h8v0.68h-8ZM130 11.05h9v1.1h-9Z"/>
     <path fill="none" stroke="#9aa4ad" stroke-width=".4" opacity=".5" d="M0 9.2h200"/>
   </symbol>
+
+  <!-- Vertical rail: independent figured column (not a rotated horizontal). -->
   <symbol id="atf-cyberpunk-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
-    <use href="#atf-cyberpunk-edge" width="200" height="14" transform="matrix(0 1 1 0 0 0)"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h14V200H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0.68 0h13.32V200H0.68Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" d="M1.65 0h12.35V200H1.65Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M3.55 0h10.45V200H3.55Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M4.8 0h9.2V200H4.8Z"/>
+    <path fill="url(#atf-cyberpunk-metal)" d="M8.55 0h5.45V200H8.55Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M11.05 0h2.95V200H11.05Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M12.15 0h1.85V200H12.15Z"/>
+    <path fill="url(#atf-cyberpunk-matte-h)" d="M0 0h14V200H0Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M0 46h2.6v10H0Zm0 44h2.6v8H0Zm0 44h2.6v12H0Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".4" d="M14 64v12h3.2V64Zm0 42v10h3.2v-10Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".6" d="M2.2 30V56L4.2 60V96L2.2 100V140L4.2 144V170"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M5.6 70h2v9h-2Zm0 30h2v6h-2Zm0 30h2v12h-2Z"/>
+    </g>
+    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M8.6 150h2.4v1H8.6Zm0 3h2.4v1H8.6Zm0 2h2.4v1H8.6Zm0 4h2.4v1H8.6Z"/>
+    <path fill="#0d1116" d="M0 70h0.68v8H0ZM11.05 130h1.1v9h-1.1Z"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".4" opacity=".5" d="M9.2 0v200"/>
   </symbol>
 
-  <!-- Tech insert: asymmetric chamfered plate, recessed channel, two accent
-       segments, hatch ticks and dot matrix (abstract marking). -->
+  <!-- Asymmetric HUD segment (single central ornament for statistics). -->
   <symbol id="atf-cyberpunk-insert" viewBox="0 0 64 12">
     <path fill="#0d1116" d="M0 6L6 1H40L46 4H58L64 6L58 11H24L18 8H6Z"/>
     <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".45" d="M2 6L7 2H39.4L45.4 5H57L62 6L57 10H24.6L18.6 7H7Z"/>
@@ -205,29 +228,21 @@
     <use href="#atf-cyberpunk-dots" transform="translate(5 4) scale(.6)"/>
     <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" d="M8 2.6H38M26 9.4H56"/>
   </symbol>
+
+  <!-- Independent vertical HUD drop (not a rotated insert). -->
   <symbol id="atf-cyberpunk-side-insert" viewBox="0 0 12 64">
-    <use href="#atf-cyberpunk-insert" width="64" height="12" transform="matrix(0 1 1 0 0 0)"/>
-  </symbol>
-
-  <!-- Core node: chamfered octagon in metal frame, recessed well, accent core
-       with flat tech facets. No gothic setting, no gem cut. -->
-  <symbol id="atf-cyberpunk-gem" viewBox="0 0 24 32">
-    <path fill="url(#atf-cyberpunk-metal)" stroke="#0d1116" stroke-width=".6" d="M8 0H16L24 8V24L16 32H8L0 24V8Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M9 2.6H15L21.4 9V23L15 29.4H9L2.6 23V9Z"/>
-    <g class="atf-spark">
-      <path fill="currentColor" d="M12 5.4L18 11.4V20.6L12 26.6L6 20.6V11.4Z"/>
-      <path class="atf-facet-light" d="M12 5.4L18 11.4H12L6 11.4ZM12 16H18V20.6L12 26.6Z" opacity=".75"/>
-      <path class="atf-facet-dark" d="M18 11.4V16H12ZM6 16V20.6L12 26.6V16Z"/>
-      <path fill="url(#atf-cyberpunk-core)" opacity=".5" d="M12 5.4L18 11.4H12L6 11.4Z"/>
-      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".85" d="M9 9h4v1.4H9Z"/>
-      <path fill="none" stroke="var(--atf-frame-crystal-glint,#f8f7ff)" stroke-width=".5" d="M8 13.4h3"/>
+    <path fill="#0d1116" d="M6 0L11 5V24L8 30V52L6 64L4 52V30L1 24V5Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".45" d="M6 1.4L10 5.4V23.4L7 29.4V51.4L6 62L5 51.4V29.4L2 23.4V5.4Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M4.6 8H7.4V20H4.6Zm0 24H7.4V44H4.6Z"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M4.8 10h2.4v6H4.8Zm0 26h2.4v5H4.8Z"/>
     </g>
-    <path fill="none" stroke="#9aa4ad" stroke-width=".5" opacity=".8" d="M9 2.6H15L21.4 9"/>
-    <path fill="url(#atf-cyberpunk-metal)" d="M11 1h2v1.6h-2Zm11 10h1.6v2H22ZM11 29.4h2V31h-2ZM.4 11H2v2H.4Z"/>
+    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M3 48h1.4v1H3Zm0 3h1.4v1H3Zm5.6-3H10v1H8.6Zm0 3H10v1H8.6Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" d="M6 2V6M6 58V62"/>
   </symbol>
 
-  <!-- Crest: asymmetric engineering crown. Stepped wing plates, chamfered
-       central node with accent core, light dashes, dot matrix, stepped tongue.
+  <!-- Crest: asymmetric HUD crown. Stepped wing plates, chamfered central
+       bracket with neon slits (no gem), dot matrix, barcode, stepped tongue.
        Shoulders meet the rail at y=25. -->
   <symbol id="atf-cyberpunk-crest" viewBox="0 0 104 66">
     <path fill="#0d1116" d="M0 25H16L22 19H34L40 12L46 16L44 28L36 34H20L10 28H0Z"/>
@@ -245,8 +260,9 @@
     <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".7" d="M42 6H62L67 11M36 12V24L43 31"/>
     <g class="atf-spark" fill="currentColor">
       <path d="M44 1.6h6v2.2h-6Zm10 0h10v2.2h-10Z"/>
+      <path d="M48 14h8v3H48Zm0 6h5v3h-5Z"/>
     </g>
-    <use href="#atf-cyberpunk-gem" class="atf-spark" x="45" y="8" width="14" height="18.7"/>
+    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M58 14h1v3h-1Zm2 0h1v3h-1Zm2 0h1v3h-1Z"/>
     <use href="#atf-cyberpunk-dots" transform="translate(36 18) scale(.6)"/>
     <path fill="#0d1116" d="M46 36H58L56 48L52 66L48 48Z"/>
     <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".5" d="M47 37H57L55 47.6L52 63L49 47.6Z"/>
@@ -254,7 +270,7 @@
     <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" d="M48 38H56"/>
   </symbol>
 
-  <!-- Clasp: chamfered bottom node with accent core; rail meets at y=20. -->
+  <!-- Clasp: chamfered bottom HUD node with neon core slits; rail at y=20. -->
   <symbol id="atf-cyberpunk-clasp" viewBox="0 0 64 34">
     <path fill="#0d1116" d="M0 20L10 16L20 12L26 6H38L44 12L54 16L64 20L54 24L44 28L38 32H26L20 28L10 24Z"/>
     <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".55" d="M1 20L10.6 16.4L20.6 12.4L26.6 7H37.4L43.4 12.4L53.4 16.4L63 20L53.4 23.6L43.4 27.6L37.4 31H26.6L20.6 27.6L10.6 23.6Z"/>
@@ -262,8 +278,8 @@
     <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".7" d="M4 19L12 16L21 12M60 19L52 16L43 12"/>
     <g class="atf-spark" fill="currentColor">
       <path d="M6 18.6h6v2.8H6Zm46 0h6v2.8h-6Z"/>
+      <path d="M28 15h8v3.4H28Zm0 5.4h5v3h-5Z"/>
     </g>
-    <use href="#atf-cyberpunk-gem" class="atf-spark" x="24" y="8.5" width="16" height="21.3"/>
     <use href="#atf-cyberpunk-hatch" transform="translate(14 17) scale(.5)"/>
     <use href="#atf-cyberpunk-hatch" transform="translate(44 17) scale(.5)"/>
   </symbol>
@@ -275,7 +291,7 @@
     <path class="atf-spark" fill="currentColor" d="M1.6 13h2.2v4H1.6Z"/>
   </symbol>
 
-  <!-- Card rail: shared 2/14 cross-section, recessed channel, segmentary light. -->
+  <!-- Card rail: simplified HUD contour, shared 2/14 cross-section. -->
   <symbol id="atf-cyberpunk-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
     <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V2H0Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
@@ -286,7 +302,7 @@
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
     <g class="atf-spark" fill="currentColor">
-      <path d="M20 0.73h8v0.48h-8Zm80 0h6v0.48h-6Zm60 0h9v0.48h-9Z"/>
+      <path d="M60 0.73h8v0.48h-8Zm40 0h6v0.48h-6Zm40 0h9v0.48h-9Z"/>
     </g>
   </symbol>
   <symbol id="atf-cyberpunk-card-vertical" viewBox="0 0 2 200" preserveAspectRatio="none">
@@ -306,8 +322,8 @@
     <path fill="url(#atf-cyberpunk-recess)" d="M6.2 1.2h2.4v1H6.2Z"/>
   </symbol>
 
-  <!-- Forum icon medallion: chamfered octagon ring, tech well, accent arc
-       segments, corner ticks. No astrological circles. -->
+  <!-- Forum icon medallion: chamfered octagon HUD ring, tech well, accent arc
+       segments, corner ticks. -->
   <symbol id="atf-cyberpunk-medallion" viewBox="0 0 48 48">
     <path fill="url(#atf-cyberpunk-metal)" stroke="#0d1116" stroke-width=".7" d="M16 1H32L47 16V32L32 47H16L1 32V16Z"/>
     <path fill="url(#atf-cyberpunk-composite)" d="M17 3.4H31L44.6 17V31L31 44.6H17L3.4 31V17Z"/>
@@ -368,7 +384,7 @@
 </div>
 
 <div class="demo-stage-wrap">
-  <p class="demo-note">Демонстратор ATF-VF-04.1: модульный спрайт <code>cyberpunk.svg</code> монтируется один раз; рамка каждой роли собирается тем же алгоритмом, что <code>frames.php</code>. Реестр не изменён: <code>cyberpunk.ready=false</code>. Световые сегменты наследуют акцент и остаются сегментарными; маркировка абстрактная (насечки и dot-матрицы), без имитации функциональных индикаторов. Переходы состояний короткие; при prefers-reduced-motion отключены. ATF-VF-00-R2: углы — ломаный chamfer-контур с точным сопряжением рельсов (joint 28/64 капа угла), композиция ornate асимметрична и повторяет design.compositions реестра.</p>
+  <p class="demo-note">Демонстратор ATF-VF-04.1: модульный спрайт <code>cyberpunk.svg</code> монтируется один раз; рамка каждой роли собирается тем же алгоритмом, что <code>frames.php</code>. Реестр не изменён: <code>cyberpunk.ready=false</code>. Световые сегменты наследуют акцент и остаются сегментарными; маркировка абстрактная (насечки и dot-матрицы), без имитации функциональных индикаторов. Переходы состояний короткие; при prefers-reduced-motion отключены. ATF-VF-00-R2: углы — ломаный chamfer-контур с точным сопряжением рельсов (joint 28/64 капа угла), композиция ornate асимметрична и повторяет design.compositions реестра. ATF-VF-04-R1: фигурная HUD-геометрия по референсам — ступенчатые вырезы и выступы, многослойные контуры, неоновые дорожки и локальные свечения от пользовательского акцента, технологическая маркировка; вертикали самостоятельные, обязательного центрального камня нет, контент не попадает под скошенные углы (внутренняя фаска 56/64).</p>
 
   <div class="pun atf-page-shell atf-pun-frame demo-stage" id="demo-stage" data-demo-frame="page">
     <section class="demo-header" data-demo-frame="header" aria-label="Шапка">
@@ -566,12 +582,14 @@
   <section class="demo-checklist" aria-label="Ручной чек-лист приёмки">
     <h2>Ручной чек-лист приёмки (ATF-VF-04.1)</h2>
     <ol>
-      <li>Композиция технологическая и отличима от Gothic/Grimdark/Fantasy: скошенные углы, вырезы, асимметричные сегменты, ступенчатые контуры, разрывы линий; нет арок, растений, камней в готической оправе и астрологических кругов.</li>
+      <li>Фигурная HUD-геометрия по референсам: скошенные ломаные контуры, ступенчатые вырезы и выступы, асимметричные сегменты, многослойные контуры, неоновые дорожки, технологические обозначения; нет скруглённых готических углов, обязательного центрального камня и четырёх одинаковых накладок.</li>
+      <li>Горизонталь и вертикаль — единая фигурная композиция; вертикальные украшения самостоятельные, не поворот горизонтальных.</li>
+      <li>Контент не попадает под скошенные углы и выступы: внутренняя фаска 56/64 капа, выступы рельсов внутрь не глубже безопасной области; углы и сегменты не растягиваются при изменении контейнера.</li>
       <li>Материалы: матовый композит, тёмные техпанели, металлические вставки; нет жёстко заданной кислотной палитры.</li>
       <li>Смена акцента (5 образцов) меняет только световые сегменты/каналы и ядра; свечение сегментарное, не покрывает интерфейс и не ухудшает читаемость.</li>
       <li>Маркировка абстрактная (насечки, dot-матрицы, штрихи): нет имитации функциональных индикаторов, не связанных с реальными данными.</li>
       <li>Состояния: hover/focus/active дают короткие CSS-переходы; нет бесконечного мерцания, постоянного glitch и тяжёлых JS-эффектов; prefers-reduced-motion отключает переходы.</li>
-      <li>Уровни Ornate / Standard / Compact: углы не растягиваются, стыки рельсов без разрывов; световые сегменты остаются сегментами на любой ширине.</li>
+      <li>Уровни Ornate / Standard / Compact и card/modal: соответствующая сложность геометрии (полная HUD-композиция шапки/оболочки, упрощённые HUD-контуры компактных компонентов); стыки рельсов без разрывов; световые сегменты остаются сегментами на любой ширине.</li>
       <li>Ширины 1920/1440/1200/1024/834/768/480/390/375/320: нет горизонтального скролла, контент и действия доступны, декор не перекрывает текст и не перехватывает ввод.</li>
       <li>Категория — нижний декоративный сепаратор с тех-концами и световым сегментом, без замкнутой рамки.</li>
       <li>Клавиатура: фокус-кольца видимы на кнопках, вкладках, полях и ссылках.</li>
@@ -598,9 +616,13 @@
     svg.appendChild(use);
     return svg;
   }
-  /* Зеркало design.compositions реестра (ATF-VF-00-R2): асимметричные
-     вставки, одна боковая вставка, без принудительного центрального кристалла. */
+  /* Зеркало design.compositions реестра (ATF-VF-00-R2 / ATF-VF-04-R1):
+     асимметричные вставки, одна боковая вставка, категория без камня,
+     без принудительного центрального кристалла. */
   var COMPOSITIONS = {
+    category: [
+      ['category-end', 'left'], ['category-end', 'right']
+    ],
     ornate: [
       ['edge', 'top'],
       ['edge', 'bottom atf-frame__edge--start'],
