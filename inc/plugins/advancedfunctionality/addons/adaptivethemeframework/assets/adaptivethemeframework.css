@@ -63,9 +63,16 @@ body.atf-active {
 
   /* Compact controls and floating surfaces inherit the active family. */
   --atf-ui-border: var(--atf-family-border, var(--atf-family-card-border, var(--atf-color-border)));
-  --atf-ui-field: var(--atf-family-control-surface, var(--atf-family-card-surface, var(--atf-color-surface)));
+  --atf-ui-tint: color-mix(in srgb, var(--atf-color-accent) 9%, transparent);
+  --atf-ui-panel: linear-gradient(var(--atf-ui-tint), var(--atf-ui-tint)), var(--atf-family-panel-paint, var(--atf-panel-paint));
+  --atf-ui-card: color-mix(in srgb, var(--atf-color-accent) 9%, var(--atf-family-card-surface, var(--atf-family-surface, var(--atf-color-surface))));
+  --atf-ui-field: color-mix(in srgb, var(--atf-color-accent) 7%, var(--atf-family-control-surface, var(--atf-family-card-surface, var(--atf-color-surface))));
+  --atf-ui-link: var(--atf-family-link-color, var(--atf-color-link));
+  --atf-ui-button-surface: var(--atf-family-button-surface, var(--atf-theme-accent-light, var(--atf-color-accent)));
+  --atf-ui-button-text: var(--atf-family-button-text, var(--atf-color-accent-contrast));
+  --atf-ui-button-border: var(--atf-family-button-border, var(--atf-ui-border));
   --atf-ui-radius: var(--atf-family-button-radius, var(--atf-radius-sm));
-  --atf-ui-floating: var(--atf-family-menu-surface, var(--atf-family-card-surface, var(--atf-color-surface-raised)));
+  --atf-ui-floating: color-mix(in srgb, var(--atf-color-accent) 9%, var(--atf-family-menu-surface, var(--atf-family-card-surface, var(--atf-color-surface-raised))));
   --atf-ui-floating-border: var(--atf-family-menu-border, var(--atf-ui-border));
   --atf-ui-floating-radius: var(--atf-family-card-radius, var(--atf-radius-md));
   --atf-ui-selected: color-mix(in srgb, var(--atf-color-accent) 18%, var(--atf-ui-field));
@@ -95,7 +102,7 @@ body.atf-active:not([data-af-layout="content-only"]):has(.atf-page-shell) .wrapp
 body.atf-active a:where(:any-link),
 body.atf-active .thead a:where(:any-link),
 body.atf-active .tcat a:where(:any-link) {
-  color: var(--atf-family-link-color, var(--atf-color-link));
+  color: var(--atf-ui-link);
 }
 body.atf-active a:where(:any-link):where(:hover, :focus-visible) {
   text-decoration: underline;
@@ -134,7 +141,7 @@ body.atf-active .pun.atf-page-shell :is(
 
 /* Plain surface fallback for a shell without SVG decoration. */
 body.atf-active .pun.atf-page-shell:not(.atf-pun-frame, .atf-page-shell *) {
-  background: var(--atf-family-panel-paint, var(--atf-panel-paint));
+  background: var(--atf-ui-panel);
   border-radius: 0;
   overflow-wrap: anywhere;
 }
@@ -143,7 +150,7 @@ body.atf-active .atf-section { margin-block: var(--atf-space-6); }
 
 body.atf-active .atf-card {
   padding: var(--atf-space-5);
-  background: var(--atf-family-card-surface, var(--atf-family-surface, var(--atf-color-surface)));
+  background: var(--atf-ui-card);
   border: 1px solid var(--atf-family-card-border, var(--atf-family-border, var(--atf-color-border)));
   border-radius: var(--atf-family-card-radius, var(--atf-radius-lg));
 }
@@ -185,7 +192,9 @@ body.atf-active .atf-avatar {
   display: block;
   flex: 0 0 auto;
   box-sizing: border-box;
-  inline-size: var(--atf-avatar-size, var(--atf-family-avatar-size, 3rem));
+  --atf-avatar-box-size: var(--atf-avatar-size, var(--atf-family-avatar-size, 3rem));
+  inline-size: var(--atf-avatar-box-size);
+  block-size: var(--atf-avatar-box-size);
   aspect-ratio: 1;
   object-fit: var(--aa-avatar-fit, cover);
   object-position: var(--aa-avatar-position, center);
@@ -193,18 +202,40 @@ body.atf-active .atf-avatar {
   border: 1px solid var(--atf-ui-border);
   border-radius: var(--atf-family-avatar-radius, var(--atf-ui-floating-radius));
 }
-body.atf-active .atf-avatar > :is(a, span, img, svg):not(.atf-frame, [data-atf-frame-role]),
-body.atf-active .atf-avatar > :is(a, span):not(.atf-frame, [data-atf-frame-role]) > img {
+/* The media box follows the frame radius; provider decorations keep their own geometry. */
+body.atf-active .atf-avatar:not(:has(.af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame, .atf-gothic-frame)) {
+  overflow: hidden;
+}
+body.atf-active .atf-avatar a:focus-visible {
+  outline-offset: -2px;
+}
+
+body.atf-active .atf-avatar:not(:has(.af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame, .atf-gothic-frame))
+  :where(a, .apa_inline, .apa_avatar, .af-avatar, picture) {
   display: block;
   inline-size: 100%;
   block-size: 100%;
   max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+body.atf-active .atf-avatar:not(:has(.af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame, .atf-gothic-frame))
+  :where(img, svg:not(.atf-frame svg)) {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
   border-radius: inherit;
   object-fit: var(--aa-avatar-fit, cover);
   object-position: var(--aa-avatar-position, center);
-}
-body.atf-active .atf-avatar:not(:has(.af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame)) > :is(a, span):not(.atf-frame, [data-atf-frame-role]) {
-  overflow: hidden;
+  scale: var(--aa-avatar-scale, none);
+  transform-origin: var(--aa-avatar-position, center);
 }
 
 body.atf-active .atf-list,
@@ -239,13 +270,13 @@ body.atf-active .atf-button {
   gap: var(--atf-space-2);
   box-sizing: border-box;
   padding-inline: var(--atf-control-padding-inline);
-  color: var(--atf-family-button-text, var(--atf-color-accent-contrast));
+  color: var(--atf-ui-button-text);
   font: inherit;
   font-weight: var(--atf-font-weight-medium);
   text-decoration: none;
   cursor: pointer;
-  background: var(--atf-family-button-surface, var(--atf-theme-accent-light, var(--atf-color-accent)));
-  border: var(--atf-control-border-width) solid var(--atf-family-button-border, transparent);
+  background: var(--atf-ui-button-surface);
+  border: var(--atf-control-border-width) solid var(--atf-ui-button-border);
   border-radius: var(--atf-family-button-radius, var(--atf-radius-md));
 }
 
@@ -352,7 +383,7 @@ body.atf-active :where(.popup_menu .popup_item, [role="menuitem"]):where(:hover,
   background-color: var(--atf-ui-selected);
 }
 body.atf-active :where(.atf-panel, .atf-card, .tborder) {
-  background-color: var(--atf-family-card-surface, var(--atf-color-surface));
+  background-color: var(--atf-ui-card);
   border-color: var(--atf-ui-border);
   border-radius: var(--atf-ui-floating-radius);
 }

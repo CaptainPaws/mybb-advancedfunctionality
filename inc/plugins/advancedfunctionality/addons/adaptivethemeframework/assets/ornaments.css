@@ -133,7 +133,7 @@ body.atf-active .atf-pun-frame::before,
     var(--atf-panel-middle) calc(100% - var(--atf-panel-tangent)), var(--atf-panel-tangent) calc(100% - var(--atf-panel-middle)),
     var(--atf-panel-inset) calc(100% - var(--atf-panel-shoulder)), var(--atf-panel-inset) var(--atf-panel-shoulder),
     var(--atf-panel-tangent) var(--atf-panel-middle), var(--atf-panel-middle) var(--atf-panel-tangent));
-  background:var(--atf-family-panel-paint, var(--atf-panel-paint, linear-gradient(180deg, #101b2a, #0a111e 15rem)));
+  background:var(--atf-ui-panel);
 }
 
 :root {

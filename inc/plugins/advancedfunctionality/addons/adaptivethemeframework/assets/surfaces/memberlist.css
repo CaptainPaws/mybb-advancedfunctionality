@@ -10,10 +10,7 @@ body.atf-active .atf-userlist__letters a,
 body.atf-active .atf-userlist__sort a{display:inline-flex;align-items:center;justify-content:center;min-width:2rem;min-height:2rem;padding:var(--atf-space-1) var(--atf-space-2);border:1px solid var(--atf-color-border);border-radius:var(--atf-radius)}
 body.atf-active .atf-user-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr));gap:var(--atf-space-4)}
 body.atf-active .atf-user-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:var(--atf-space-3);min-width:0}
-body.atf-active .atf-user-card__avatar{position:relative;width:4rem;height:4rem;aspect-ratio:1/1;align-self:start;overflow:hidden;border-radius:0;flex:0 0 4rem}
-body.atf-active .atf-user-card__avatar :is(a,span):not(.atf-user-card__online-indicator){display:block;width:100%;height:100%;border-radius:0!important}
-body.atf-active .atf-user-card__avatar img,
-body.atf-active .atf-user-card__image{display:block;width:100%!important;height:100%!important;max-width:none;object-fit:cover;object-position:center;border-radius:0!important}
+body.atf-active .atf-user-card__avatar{--atf-avatar-size:4rem;align-self:start}
 body.atf-active .atf-userlist .atf-user-card__online-indicator{position:absolute;top:4px;right:4px;width:8px;height:8px;border:1px solid var(--atf-color-surface);border-radius:50%;background:#31945a;box-sizing:border-box}
 body.atf-active .atf-user-card__name{margin:0;font-size:var(--atf-font-size-lg);overflow-wrap:anywhere}
 body.atf-active .atf-user-card__body{min-width:0;overflow-wrap:anywhere}
