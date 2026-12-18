@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" color="#b56b53" style="--atf-theme-accent:#b56b53"><rect width="320" height="160" rx="8" fill="#111722"/><defs>
+    <linearGradient id="atf-grimdark-steel" x2="100%" y2="100%">
+      <stop stop-color="#23282e"/><stop offset=".18" stop-color="#6e767e"/>
+      <stop offset=".36" stop-color="#3a4046"/><stop offset=".52" stop-color="#8b939b"/>
+      <stop offset=".7" stop-color="#2b3138"/><stop offset=".86" stop-color="#565e66"/>
+      <stop offset="1" stop-color="#1a1e23"/>
+    </linearGradient>
+    <linearGradient id="atf-grimdark-plate" x2="0%" y2="100%">
+      <stop stop-color="#9aa2aa"/><stop offset=".3" stop-color="#565e66"/>
+      <stop offset=".68" stop-color="#262c33"/><stop offset="1" stop-color="#14181d"/>
+    </linearGradient>
+    <linearGradient id="atf-grimdark-brass" x2="100%" y2="100%">
+      <stop stop-color="#57452a"/><stop offset=".2" stop-color="#c9a86a"/>
+      <stop offset=".42" stop-color="#8a6f42"/><stop offset=".6" stop-color="#e0c088"/>
+      <stop offset=".8" stop-color="#6b5836"/><stop offset="1" stop-color="#4a3a22"/>
+    </linearGradient>
+    <linearGradient id="atf-grimdark-bronze" x2="0%" y2="100%">
+      <stop stop-color="#7a6248"/><stop offset=".4" stop-color="#4a3a28"/>
+      <stop offset=".75" stop-color="#2e2418"/><stop offset="1" stop-color="#93765a"/>
+    </linearGradient>
+    <linearGradient id="atf-grimdark-recess" x2="0%" y2="100%">
+      <stop stop-color="#4a5058"/><stop offset=".4" stop-color="#14181d"/>
+      <stop offset=".78" stop-color="#0b0e12"/><stop offset="1" stop-color="#333940"/>
+    </linearGradient>
+    <linearGradient id="atf-grimdark-sheen" x2="0%" y2="100%">
+      <stop stop-color="#ffffff" stop-opacity=".14"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".3"/>
+    </linearGradient>
+    <radialGradient id="atf-grimdark-oxide" cx="50%" cy="50%" r="50%">
+      <stop stop-color="#3f7d6d" stop-opacity=".55"/><stop offset=".7" stop-color="#2c5a4e" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#2c5a4e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="atf-grimdark-enamel" x2="35%" y2="100%">
+      <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
+      <stop offset=".45" style="stop-color:var(--atf-theme-accent,#a76af2)"/>
+      <stop offset="1" style="stop-color:var(--atf-theme-accent-dark,#463076)"/>
+    </linearGradient>
+    <radialGradient id="atf-grimdark-well" cx="48%" cy="36%" r="64%">
+      <stop stop-color="#3a4046"/><stop offset=".56" stop-color="#181c21"/>
+      <stop offset="1" stop-color="#0b0e12"/>
+    </radialGradient>
+    <g id="atf-grimdark-rivet">
+      <circle r="2.2" fill="url(#atf-grimdark-brass)" stroke="#14181d" stroke-width=".6"/>
+      <circle cx="-.6" cy="-.6" r=".7" fill="#e8d9b0" opacity=".8"/>
+      <path d="M-1.4 1.2A1.9 1.9 0 0 0 1.4 1.2" fill="none" stroke="#14181d" stroke-width=".5" opacity=".7"/>
+    </g>
+    <g id="atf-grimdark-cog">
+      <path fill="url(#atf-grimdark-brass)" stroke="#14181d" stroke-width=".7" d="M0-16L3-13L6-15L7-11L11-11L11-7L15-6L13-3L16 0L13 3L15 6L11 7L11 11L7 11L6 15L3 13L0 16L-3 13L-6 15L-7 11L-11 11L-11 7L-15 6L-13 3L-16 0L-13-3L-15-6L-11-7L-11-11L-7-11L-6-15L-3-13Z"/>
+      <circle r="11" fill="url(#atf-grimdark-steel)" stroke="#14181d" stroke-width=".8"/>
+      <circle r="8.5" fill="url(#atf-grimdark-recess)" stroke="#8a6f42" stroke-width=".8"/>
+    </g>
+  <symbol id="atf-grimdark-corner" viewBox="0 0 64 64">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-face,#6b747f)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-grimdark-brass)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-grimdark-bronze)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-grimdark-sheen)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="#14181d" d="M0 0H46V8H38V12H12V38H8V46H0Z"/>
+    <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".8" d="M1 1H45V7H37V11H11V37H7V45H1Z"/>
+    <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width="1.3" d="M43 4H4V43"/>
+    <path fill="none" stroke="#9aa2aa" stroke-width=".6" opacity=".8" d="M2 2H44M2 2V44"/>
+    <path fill="none" stroke="#14181d" stroke-width=".7" d="M37 9H13V33M9 37V13"/>
+    <path fill="none" stroke="#8b939b" stroke-width=".45" opacity=".6" d="M36 10H14V32"/>
+    <ellipse cx="29" cy="29" rx="8" ry="6" fill="url(#atf-grimdark-oxide)" opacity=".5"/>
+    <path fill="#2c5a4e" opacity=".35" d="M20 34l3-1 1 2-3 1Zm12-16l2-1 1 2-2 1Z"/>
+    <use href="#atf-grimdark-rivet" x="6" y="6"/>
+    <use href="#atf-grimdark-rivet" x="40" y="5"/>
+    <use href="#atf-grimdark-rivet" x="5" y="40"/>
+    <use href="#atf-grimdark-rivet" x="24" y="6"/>
+    <use href="#atf-grimdark-rivet" x="6" y="24"/>
+    <g transform="translate(21 21) scale(.45)">
+      <use href="#atf-grimdark-cog"/>
+    </g>
+  </symbol><symbol id="atf-grimdark-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
+    <path fill="var(--atf-profile-face,#6b747f)" d="M0 1.65h200V14H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
+    <path fill="url(#atf-grimdark-brass)" d="M0 4.8h200V14H0Z"/>
+    <path fill="url(#atf-grimdark-bronze)" d="M0 8.55h200V14H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
+    <path fill="url(#atf-grimdark-sheen)" d="M0 0h200V14H0Z"/>
+    <path fill="#14181d" opacity=".55" d="M25 3.55h.9V11.05H25Zm25 0h.9V11.05H50Zm25 0h.9V11.05H75Zm25 0h.9V11.05H100Zm25 0h.9V11.05H125Zm25 0h.9V11.05H150Zm25 0h.9V11.05H175Z"/>
+    <path fill="#8b939b" opacity=".35" d="M25.9 3.55h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Z"/>
+    <path fill="#14181d" opacity=".8" d="M0 6.2h200v.8H0Z"/>
+    <path fill="#e0c088" opacity=".4" d="M0 7.2h200v.5H0Z"/>
+  </symbol><symbol id="atf-grimdark-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
+    <use href="#atf-grimdark-edge" width="200" height="14" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol><symbol id="atf-grimdark-crest" viewBox="0 0 104 66">
+    <g id="atf-grimdark-crest-half">
+      <path fill="#14181d" d="M0 25H14L20 19H30L36 11L45 16L43 31L34 40C30 31 26 29 20 29H8L2 27Z"/>
+      <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".6" d="M0 25H14L20 20H29L36 12L44 16L42 30L34 38C30 30 26 28 20 28H8L2 26Z"/>
+      <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width="1.1" d="M2 24H14L20 22H28L35 15"/>
+      <path fill="none" stroke="#9aa2aa" stroke-width=".5" opacity=".75" d="M3 26H18L24 24"/>
+      <path fill="none" stroke="#14181d" stroke-width=".7" d="M12 28H20C26 28 30 31 33 35"/>
+      <path fill="url(#atf-grimdark-bronze)" d="M20 20H29L36 12L39 14L31 23H20Z"/>
+      <use href="#atf-grimdark-rivet" x="8" y="24"/>
+      <use href="#atf-grimdark-rivet" x="24" y="24"/>
+      <ellipse cx="30" cy="30" rx="6" ry="4" fill="url(#atf-grimdark-oxide)" opacity=".4"/>
+    </g>
+    <use href="#atf-grimdark-crest-half" transform="translate(104 0) scale(-1 1)"/>
+    <path fill="#14181d" d="M38 5H66L70 12H34Z"/>
+    <path fill="url(#atf-grimdark-brass)" stroke="#14181d" stroke-width=".6" d="M39 6H65L68 11H36Z"/>
+    <g class="atf-spark">
+      <path fill="currentColor" d="M43 7.6h2.4v1.8H43Zm15.6 0h2.4v1.8h-2.4Z"/>
+    </g>
+    <path fill="#14181d" d="M45 42H59L57 55L52 66L47 55Z"/>
+    <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".6" d="M46 43H58L56 54L52 64L48 54Z"/>
+    <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width=".9" d="M48 45H56L54 53L52 60"/>
+    <g transform="translate(52 26)">
+      <use href="#atf-grimdark-cog"/>
+      <path fill="url(#atf-grimdark-brass)" stroke="#14181d" stroke-width=".6" d="M0-7.5C4-7.5 7-4.6 7-1.2C7 1.4 5.4 3.4 3.4 4.4L2.6 7H-2.6L-3.4 4.4C-5.4 3.4-7 1.4-7-1.2C-7-4.6-4-7.5 0-7.5Z"/>
+      <circle cx="-2.6" cy="-1.6" r="1.5" fill="#0b0e12"/>
+      <circle cx="2.6" cy="-1.6" r="1.5" fill="#0b0e12"/>
+      <path fill="#0b0e12" d="M0 .4L1.2 2.6H-1.2Z"/>
+      <path fill="none" stroke="#14181d" stroke-width=".5" d="M-1.6 4.6v2M0 4.6v2.2M1.6 4.6v2"/>
+      <path fill="none" stroke="#e0c088" stroke-width=".45" opacity=".8" d="M-4.6-4.4C-3-6-1-6.8 0-6.8"/>
+    </g>
+    <use href="#atf-grimdark-rivet" transform="translate(36 9) scale(.7)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(68 9) scale(.7)"/>
+  </symbol></defs><use href="#atf-grimdark-edge" x="38" y="10" width="244" height="10" /><use href="#atf-grimdark-edge" x="38" y="140" width="244" height="10" transform="translate(0 290) scale(1 -1)"/><use href="#atf-grimdark-vertical" x="10" y="38" width="10" height="84" /><use href="#atf-grimdark-vertical" x="300" y="38" width="10" height="84" /><use href="#atf-grimdark-corner" x="9" y="9" width="34" height="34" /><use href="#atf-grimdark-corner" x="9" y="9" width="34" height="34" transform="translate(320 0) scale(-1 1)"/><use href="#atf-grimdark-corner" x="9" y="9" width="34" height="34" transform="translate(0 160) scale(1 -1)"/><use href="#atf-grimdark-corner" x="9" y="9" width="34" height="34" transform="translate(320 160) scale(-1 -1)"/><use href="#atf-grimdark-crest" x="130" y="0" width="60" height="42" /><path d="M88 63h144M105 83h110m-94 14h78" stroke="#525c6f" stroke-width="5" stroke-linecap="round"/><path d="M139 118h42" stroke="#b56b53" opacity=".65" stroke-width="8" stroke-linecap="round"/></svg>

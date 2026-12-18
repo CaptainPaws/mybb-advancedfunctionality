@@ -1299,7 +1299,8 @@ function af_advancedmenu_render_theme_widget(array $item = []): string
             $content .= (string)$provider($item);
         }
     }
-    return $content.af_advancedmenu_render_style_editor();
+    return $content.af_advancedmenu_render_style_editor()
+        .(function_exists('af_atf_family_controls') ? af_atf_family_controls() : '');
 }
 
 /** ATF supplies the allowed choices and the persistence contract. */

@@ -39,10 +39,7 @@ function af_atf_visual_family_registry(): array
     return [
         'gothic'=>[
             'label'=>af_atf_visual_family_label('gothic'), 'ready'=>true,
-            // ATF-VF-01.2: integrated ATF-VF-01.1 composition. Public documents keep
-            // the baseline profile until manual acceptance flips 'accepted'; ACP and
-            // admin live previews resolve the integrated design below.
-            'accepted'=>false,
+            // The public WARP baseline remains until ACP approves this design.
             'design'=>[
                 'sprite'=>['file'=>'gothic.svg', 'prefix'=>'atf-gothic-'],
                 'frames'=>$frames,
@@ -63,10 +60,38 @@ function af_atf_visual_family_registry(): array
                 'header'=>$header,
             ],
         ],
-        'grimdark'=>['label'=>af_atf_visual_family_label('grimdark'), 'ready'=>false, 'design'=>null, 'header'=>null],
-        'cyberpunk'=>['label'=>af_atf_visual_family_label('cyberpunk'), 'ready'=>false, 'design'=>null, 'header'=>null],
-        'astral'=>['label'=>af_atf_visual_family_label('astral'), 'ready'=>false, 'design'=>null, 'header'=>null],
-        'fantasy'=>['label'=>af_atf_visual_family_label('fantasy'), 'ready'=>false, 'design'=>null, 'header'=>null],
+        'grimdark'=>[
+            'label'=>af_atf_visual_family_label('grimdark'), 'ready'=>false,
+            'design'=>[
+                'sprite'=>['file'=>'grimdark.svg', 'prefix'=>'atf-grimdark-'],
+                'frames'=>$frames, 'css'=>['assets/grimdark.css'],
+            ],
+            'header'=>$header,
+        ],
+        'cyberpunk'=>[
+            'label'=>af_atf_visual_family_label('cyberpunk'), 'ready'=>false,
+            'design'=>[
+                'sprite'=>['file'=>'cyberpunk.svg', 'prefix'=>'atf-cyberpunk-'],
+                'frames'=>$frames, 'css'=>['assets/cyberpunk.css'],
+            ],
+            'header'=>$header,
+        ],
+        'astral'=>[
+            'label'=>af_atf_visual_family_label('astral'), 'ready'=>false,
+            'design'=>[
+                'sprite'=>['file'=>'astral.svg', 'prefix'=>'atf-astral-'],
+                'frames'=>$frames, 'css'=>['assets/astral.css'],
+            ],
+            'header'=>$header,
+        ],
+        'fantasy'=>[
+            'label'=>af_atf_visual_family_label('fantasy'), 'ready'=>false,
+            'design'=>[
+                'sprite'=>['file'=>'fantasy.svg', 'prefix'=>'atf-fantasy-'],
+                'frames'=>$frames, 'css'=>['assets/fantasy.css'],
+            ],
+            'header'=>$header,
+        ],
         'minimal'=>[
             'label'=>af_atf_visual_family_label('minimal'), 'ready'=>false,
             // ATF-VF-06.1: CSS-only composition. No sprite and no SVG stubs: every
@@ -114,33 +139,136 @@ function af_atf_visual_family_registry(): array
     ];
 }
 
+/** Defaults preserve the already deployed Gothic artwork until an explicit approval. */
+function af_atf_family_public_policy(): array
+{
+    $raw = json_decode((string)($GLOBALS['mybb']->settings['af_atf_visual_family_public'] ?? ''), true);
+    return is_array($raw) && isset($raw['public']) && is_array($raw['public'])
+        ? $raw : ['public'=>['gothic'], 'gothic_integrated'=>false];
+}
+
 function af_atf_ready_visual_families(): array
 {
-    return array_filter(af_atf_visual_family_registry(), static fn(array $family): bool =>
-        !empty($family['ready']) && isset($family['design'], $family['header']));
+    $registry = af_atf_visual_family_registry();
+    $policy = af_atf_family_public_policy();
+    $public = array_intersect_key(af_atf_previewable_visual_families(),
+        array_fill_keys(array_filter($policy['public'], 'is_string'), true));
+    if (in_array('gothic', $policy['public'], true)
+        && (empty($policy['gothic_integrated']) || !isset($public['gothic']))) {
+        $public['gothic'] = $registry['gothic'];
+    }
+    return $public ?: ['gothic'=>$registry['gothic']];
 }
 
-/** Families with implemented resources, previewable regardless of the public ready flag. */
+/** A technical preview depends on the installed, readable packaged resources. */
 function af_atf_previewable_visual_families(): array
 {
-    return array_filter(af_atf_visual_family_registry(), static fn(array $family): bool =>
-        isset($family['design'], $family['header']));
+    static $available;
+    if ($available !== null) return $available;
+    return $available = array_filter(af_atf_visual_family_registry(), static function (array $profile): bool {
+        if (!isset($profile['design'], $profile['header'])) return false;
+        $design = $profile['design'];
+        $files = $design['css'] ?? [];
+        if (empty($design['css_only'])) {
+            if (empty($design['sprite']['file'])) return false;
+            $files[] = 'assets/frames/'.$design['sprite']['file'];
+        }
+        foreach ($files as $file) {
+            if (!is_file(__DIR__.'/'.$file) || !is_readable(__DIR__.'/'.$file) || !filesize(__DIR__.'/'.$file)) return false;
+        }
+        return true;
+    });
 }
 
-/** Per-admin temporary live preview cookie; never written to preferences or settings. */
+/** Use the same module ACL as the ACP route, including MyBB's super-admin override. */
+function af_atf_can_preview_families(): bool
+{
+    global $mybb;
+    $uid = (int)($mybb->user['uid'] ?? 0);
+    if (!$uid) return false;
+    if (is_super_admin($uid)) return true;
+    if (empty($mybb->usergroup['cancp'])) return false;
+    $file = af_admin_absdir().'/inc/functions.php';
+    if (!function_exists('get_admin_permissions') && is_readable($file)) require_once $file;
+    return function_exists('get_admin_permissions')
+        && !empty(get_admin_permissions($uid)['advancedfunctionality']['index']);
+}
+
+/** Bind the preview to the current account and MyBB front-end session. */
+function af_atf_family_preview_signature(string $payload): string
+{
+    global $mybb, $session;
+    $loginKey = (string)($mybb->user['loginkey'] ?? '');
+    $sid = (string)($session->sid ?? '');
+    if ($loginKey === '' || ($sid === '' || $sid === '0')) return '';
+    return hash_hmac('sha256', $payload.':'.(int)$mybb->user['uid'].':'.$sid, $loginKey);
+}
+
 function af_atf_visual_family_live_preview(): ?string
 {
-    static $resolved = false;
-    static $id = null;
+    static $resolved = false, $id = null;
     if ($resolved) return $id;
     $resolved = true;
     global $mybb;
-    if (defined('IN_ADMINCP') || empty($mybb->user['uid']) || empty($mybb->usergroup['cancp'])) return $id = null;
-    if (!function_exists('af_adaptivethemeframework_presentation_is_active')
-        || !af_adaptivethemeframework_presentation_is_active()) return $id = null;
-    $raw = (string)($mybb->cookies['atf_vf_preview'] ?? '');
-    if (!preg_match('/^[a-z][a-z0-9_-]{0,47}$/D', $raw)) return $id = null;
-    return $id = isset(af_atf_previewable_visual_families()[$raw]) ? $raw : null;
+    if (defined('IN_ADMINCP') || !af_adaptivethemeframework_presentation_is_active()) return null;
+    $raw = $mybb->cookies['atf_vf_preview'] ?? '';
+    if (!is_string($raw) || !preg_match('/^([a-z]+):([0-9]{1,12}):([a-f0-9]{64})$/D', $raw, $matches)) return null;
+    [, $family, $expiry, $signature] = $matches;
+    $expected = af_atf_family_preview_signature($family.':'.$expiry);
+    if ((int)$expiry < TIME_NOW || $expected === '' || !hash_equals($expected, $signature)
+        || !af_atf_can_preview_families() || !isset(af_atf_previewable_visual_families()[$family])) return null;
+    return $id = $family;
+}
+
+function af_atf_family_preview_endpoint(): string
+{
+    return rtrim((string)$GLOBALS['mybb']->settings['bburl'], '/').'/misc.php?action=atf_family_preview';
+}
+
+/** MyBB uses different CSRF tokens in ACP and on the front end. */
+function af_atf_family_acp_ticket(string $family, string $expiry): string
+{
+    global $mybb;
+    $key = (string)($mybb->user['loginkey'] ?? '');
+    $secret = (string)($mybb->settings['internal']['encryption_key'] ?? '');
+    return $key === '' || $secret === '' ? '' : hash_hmac('sha256',
+        'atf-acp-preview:'.$family.':'.$expiry.':'.(int)$mybb->user['uid'].':'.$key, $secret);
+}
+
+function af_atf_family_preview_request(): void
+{
+    global $mybb;
+    $id = $mybb->get_input('family');
+    $payload = $id.':'.(TIME_NOW + 7200);
+    $signature = af_atf_family_preview_signature($payload);
+    $csrf = verify_post_check($mybb->get_input('my_post_key'), true);
+    if (!$csrf && $id !== '') {
+        $expiry = $mybb->get_input('ticket_expiry');
+        $ticket = $mybb->get_input('ticket');
+        if (ctype_digit($expiry) && (int)$expiry >= TIME_NOW && (int)$expiry <= TIME_NOW + 900 && $ticket !== '') {
+            $csrf = hash_equals(af_atf_family_acp_ticket($id, $expiry), $ticket);
+        }
+    }
+    if ($mybb->request_method !== 'post' || !af_atf_can_preview_families()
+        || !af_adaptivethemeframework_presentation_is_active()
+        || !$csrf
+        || ($id !== '' && ($signature === '' || !isset(af_atf_previewable_visual_families()[$id])))) {
+        http_response_code(403);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Cache-Control: private, no-store');
+        af_load_addon_lang('adaptivethemeframework', false);
+        echo af_atf_header_lang('visual_family_unavailable');
+        exit;
+    }
+    my_setcookie('atf_vf_preview', $id === '' ? '' : $payload.':'.$signature,
+        $id === '' ? -3600 : -1, true, 'Lax');
+    header('Cache-Control: private, no-store');
+    if ($mybb->get_input('ajax') === '1') {
+        http_response_code(204);
+        exit;
+    }
+    header('Location: '.rtrim((string)$mybb->settings['bburl'], '/').'/index.php', true, 303);
+    exit;
 }
 
 /** Previews (ACP documents and the admin live preview) see integrated designs. */
@@ -152,13 +280,22 @@ function af_atf_visual_family_preview_context(): bool
 function af_atf_default_visual_family(): string
 {
     $requested = (string)($GLOBALS['mybb']->settings['af_atf_visual_family_default'] ?? '');
-    return isset(af_atf_ready_visual_families()[$requested]) ? $requested : 'gothic';
+    $ready = af_atf_ready_visual_families();
+    if (isset($ready[$requested])) return $requested;
+    static $reported = false;
+    if ($requested !== '' && !$reported) {
+        $reported = true;
+        error_log('[ATF] Configured default visual family unavailable; public fallback used.');
+    }
+    return (string)array_key_first($ready);
 }
 
 /** Resolve the account or guest preference without normalizing the stored selection. */
 function af_atf_active_visual_family(): string
 {
     if (isset($GLOBALS['af_atf_active_family'])) return $GLOBALS['af_atf_active_family'];
+    $preview = af_atf_visual_family_live_preview();
+    if ($preview !== null) return $GLOBALS['af_atf_active_family'] = $preview;
     $default = af_atf_default_visual_family();
     // Seed before calling providers that may read the current family from the hook.
     $GLOBALS['af_atf_active_family'] = $default;
@@ -167,12 +304,12 @@ function af_atf_active_visual_family(): string
     $requested = $preferences['visual_family'] ?? '';
     $ready = af_atf_ready_visual_families();
     if (isset($ready[$requested])) return $GLOBALS['af_atf_active_family'] = $requested;
-    if ($requested !== '') return $default;
+    if ($requested !== '') {
+        error_log('[ATF] Visual family preference unavailable; default profile used.');
+        return $default;
+    }
     if (isset($GLOBALS['plugins'])) $requested = $GLOBALS['plugins']->run_hooks('af_atf_active_visual_family', $default);
     if (is_string($requested) && isset($ready[$requested])) $GLOBALS['af_atf_active_family'] = $requested;
-    // The admin live preview overrides only this administrator's current request.
-    $preview = af_atf_visual_family_live_preview();
-    if ($preview !== null) return $GLOBALS['af_atf_active_family'] = $preview;
     return $GLOBALS['af_atf_active_family'];
 }
 
@@ -190,11 +327,54 @@ function af_atf_resolve_visual_family(?string $requested = null): array
     }
     // Public documents keep the approved baseline until manual acceptance; a single
     // effective profile per document means one frame per component, never both.
-    if (!$preview && empty($profile['accepted']) && isset($profile['baseline'])) {
+    if (isset($profile['baseline']) && (!isset(af_atf_previewable_visual_families()[$id])
+        || (!$preview && empty(af_atf_family_public_policy()['gothic_integrated'])))) {
         $profile['design'] = $profile['baseline']['design'];
         $profile['header'] = $profile['baseline']['header'];
     }
     return ['id'=>$id] + $profile;
+}
+
+function af_atf_family_thumbnail(string $id): string
+{
+    if (!isset(af_atf_visual_family_registry()[$id])) return '';
+    $path = '/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/family-thumbnails/'.$id.'.svg';
+    return '<img class="af-atf-family-thumb" loading="lazy" decoding="async" alt="" src="'
+        .htmlspecialchars_uni(af_asset_build_url($path)).'">';
+}
+
+function af_atf_family_controls(): string
+{
+    global $mybb;
+    if (!af_adaptivethemeframework_presentation_is_active()) return '';
+    af_load_addon_lang('adaptivethemeframework', false);
+    $e = 'htmlspecialchars_uni';
+    $t = 'af_atf_header_lang';
+    $public = af_atf_ready_visual_families();
+    $admin = af_atf_can_preview_families();
+    $choices = $admin ? $public + af_atf_previewable_visual_families() : $public;
+    $active = af_atf_active_visual_family();
+    $preview = af_atf_visual_family_live_preview();
+    $css = '/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/family-cards.css';
+    $html = '<link rel="stylesheet" href="'.$e(af_asset_build_url($css)).'">'
+        .'<form class="af-atf-family-controls" data-atf-family-controls method="post" action="'.$e(af_atf_family_preview_endpoint()).'">'
+        .'<input type="hidden" name="my_post_key" value="'.$e((string)$mybb->post_code).'">'
+        .'<fieldset><legend>'.$e($t('vf_composition')).'</legend><p>'.$e($t('vf_choose')).'</p><div class="af-atf-family-grid">';
+    foreach ($choices as $id => $profile) {
+        $selected = $id === $active;
+        $experimental = !isset($public[$id]);
+        $html .= '<button type="button" class="af-atf-family-card" aria-pressed="'.($selected ? 'true' : 'false').'" '
+            .($experimental ? 'data-atf-family-preview' : 'data-atf-family-save').'="'.$e($id).'">'
+            .af_atf_family_thumbnail($id).'<span>'.$e($profile['label']).'</span>'
+            .($experimental ? '<small>'.$e($t('vf_preview')).'</small>' : '').'</button>';
+    }
+    $html .= '</div><div class="af-atf-family-actions"><span>'.$e($t('vf_selected', af_atf_visual_family_label($active))).'</span>'
+        .'<button type="button" data-atf-family-save="">'.$e($t('vf_default')).'</button>';
+    if ($admin && empty(af_atf_family_public_policy()['gothic_integrated']) && isset(af_atf_previewable_visual_families()['gothic'])) {
+        $html .= '<button type="button" data-atf-family-preview="gothic">'.$e($t('vf_preview').' · '.af_atf_visual_family_label('gothic')).'</button>';
+    }
+    if ($preview !== null) $html .= '<button type="button" data-atf-family-preview="">'.$e($t('vf_stop')).'</button>';
+    return $html.'</div><p role="status" aria-live="polite"></p></fieldset></form>';
 }
 
 /** Attach an already resolved family to a full document, including isolated previews. */

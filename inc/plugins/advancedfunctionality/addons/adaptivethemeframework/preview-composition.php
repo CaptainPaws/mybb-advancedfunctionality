@@ -7,88 +7,30 @@ function af_atf_preview_composition_markup(string $family, string $viewport, str
 {
     $e = 'af_atf_header_escape';
     $frame = static fn(string $role): string => af_atf_component_frame($role, $family);
-    $icon = static fn(string $name): string => af_adaptivethemeframework_frame_icon($name);
-    $avatar = $e(af_adaptivethemeframework_default_avatar_url());
-    $header = array_replace(af_forum_header_defaults(), [
-        'title'=>'Шапка форума', 'show_subtitle'=>false, 'show_description'=>false, 'show_welcome'=>true,
-    ]);
+    $t = static fn(string $key): string => af_atf_header_escape(af_atf_header_lang($key));
+    $header = af_atf_header_settings();
     $previewMode = in_array($viewport, ['tablet', 'mobile'], true) ? $viewport : null;
-    $html = af_atf_render_header_panel($header, 'member', true, $family, $previewMode);
-
-    $forumCard = static function (string $title, string $description, string $iconName) use ($frame, $icon, $avatar, $e): string {
-        return '<article class="atf-forum-card">'.$frame('forum')
-            .'<div class="atf-forum-card__status">'.$frame('forum-status').$icon($iconName).'</div>'
-            .'<div class="atf-forum-card__identity"><h4 class="atf-forum-card__title"><a href="#atf-family-preview">'.$e($title).'</a></h4>'
-            .'<p class="atf-forum-card__description">'.$e($description).'</p></div>'
-            .'<div class="atf-forum-card__lastpost">'.$frame('separator').'<div class="atf-forum-lastpost">'
-            .'<span class="atf-forum-lastpost__avatar"><img src="'.$avatar.'" alt=""></span>'
-            .'<span class="atf-forum-lastpost__thread">Последняя тема: Врата северной башни</span></div></div></article>';
-    };
+    $html = '<div class="af-am-rail">'.$frame('navigation').'<span>'.$t('vf_sample_navigation').'</span></div>'
+        .af_atf_render_header_panel($header, 'member', true, $family, $previewMode);
     $html .= '<section class="atf-forum-category"><div class="atf-forum-category__header">'.$frame('category')
-        .'<span class="atf-forum-category__title atf-forum-category__identity">Архивы королевства</span>'
-        .'<span class="atf-forum-category__count">2 форума</span><span aria-hidden="true">⌃</span></div>'
-        .'<div class="atf-forum-category__forums atf-grid">'
-        .$forumCard('Таверна «Сломанный меч»', 'Обсуждения, истории и байки у очага.', 'chat')
-        .$forumCard('Летописи и своды правил', 'Официальные документы, указы и хроники событий.', 'file')
-        .'</div></section>';
-
-    $html .= '<section class="atf-index__statistics">'.$frame('statistics')
-        .'<h2 class="atf-index__statistics-title">Статистика королевства</h2>'
-        .'<dl class="atf-stat-grid">'
-        .'<div>'.$frame('metric').'<dt>Всего тем</dt><dd>1 284</dd></div>'
-        .'<div>'.$frame('metric').'<dt>Сообщений</dt><dd>48 302</dd></div>'
-        .'<div>'.$frame('metric').'<dt>Участников</dt><dd>964</dd></div>'
-        .'<div>'.$frame('metric').'<dt>Рекорд онлайн</dt><dd>312</dd></div>'
-        .'</dl>'.$frame('separator')
-        .'<p class="atf-meta"><span>Новейший участник: <a href="#atf-family-preview">Серафина</a></span><span>Сегодня родились: 3</span></p></section>';
-
-    $personCard = static function (string $name, string $role, string $note) use ($frame, $avatar, $e): string {
-        return '<article class="atf-card">'.$frame('card')
-            .'<div class="atf-card__identity"><span class="atf-avatar"><img src="'.$avatar.'" alt=""></span>'
-            .'<div><a class="atf-card__title" href="#atf-family-preview">'.$e($name).'</a>'
-            .'<div class="atf-meta"><span class="atf-chip">'.$e($role).'</span><span class="atf-chip">В сети</span></div></div></div>'
-            .'<p class="atf-card__body">'.$e($note).'</p>'
-            .'<div class="atf-card__actions"><button type="button" class="atf-button atf-button--secondary">Профиль</button>'
-            .'<button type="button" class="atf-button atf-button--link">Сообщение</button></div></article>';
-    };
-    $html .= '<section class="atf-section"><h2>Участники и персонажи</h2><div class="atf-grid">'
-        .$personCard('Магистр Ольгерд', 'Хранитель', 'Сообщений: 2 411 · Репутация: 312')
-        .$personCard('Серафина из Зимнего предела', 'Персонаж · следопыт', 'Лист персонажа: утверждён · Инвентарь: 12 слотов')
-        .'</div></section>';
-
-    $html .= '<section class="atf-section"><h2>Компоненты</h2><div class="atf-stack">'
-        .'<div class="atf-card__actions"><button type="button" class="atf-button">Основная</button>'
-        .'<button type="button" class="atf-button atf-button--secondary">Вторичная</button>'
-        .'<button type="button" class="atf-button atf-button--danger">Опасная</button>'
-        .'<button type="button" class="atf-button atf-button--link">Ссылка-действие</button>'
-        .'<button type="button" class="atf-button" disabled>Отключена</button></div>'
-        .'<nav class="atf-tabs" aria-label="Вкладки предпросмотра">'
-        .'<a class="atf-tabs__item atf-tabs__item--active" href="#atf-family-preview" aria-current="page">Обзор</a>'
-        .'<a class="atf-tabs__item" href="#atf-family-preview">Сообщения</a>'
-        .'<a class="atf-tabs__item" href="#atf-family-preview">Репутация</a></nav>'
-        .'<div class="atf-form-section"><div class="atf-form-row"><label class="atf-form-row__label" for="atf-preview-field">Заголовок темы</label>'
-        .'<input id="atf-preview-field" class="textbox" type="text" value="Врата северной башни">'
-        .'<span class="atf-form-row__hint">Поле наследует фокус-кольцо ATF.</span></div></div>'
-        .'<div class="atf-card__actions"><span class="atf-chip">Закреплено</span><span class="atf-chip">Опрос</span>'
-        .'<span class="atf-status atf-chip" style="color:#7fd08c;border-color:#3f6b4a;">Открыто</span>'
-        .'<span class="atf-status atf-chip" style="color:#ff9b9b;border-color:#6b3f3f;">Закрыто</span></div>'
-        .'<div class="atf-card__actions">'.$frame('gem').$frame('insert')
-        .'<span class="atf-meta">Компактные украшения: камень и вставка</span></div>'
-        .'</div></section>';
-
-    $html .= '<section class="atf-section"><h2>Панель и модальное окно</h2><div class="atf-grid">'
-        .'<aside class="atf-card">'.$frame('drawer').'<strong>Панель пользователя</strong>'
-        .'<div class="atf-meta"><span>ЛС: 2</span><span>Уведомления: 5</span></div></aside>'
-        .'<div class="atf-modal-dialog atf-modal-framed" role="dialog" aria-modal="false" aria-label="Пример модального окна">'
-        .$frame('modal').'<header class="atf-modal-header"><h3 class="atf-modal-title">Подтверждение</h3>'
-        .'<button type="button" class="atf-button atf-button--secondary atf-modal-close">Закрыть</button></header>'
-        .'<div class="atf-modal-body"><p>Запечатать врата до рассвета? Действие можно отменить в течение часа.</p></div>'
-        .'<footer class="atf-modal-footer"><div class="atf-modal-actions">'
-        .'<button type="button" class="atf-button atf-button--secondary">Отмена</button>'
-        .'<button type="button" class="atf-button">Подтвердить</button></div></footer></div>'
-        .'</div></section>';
-
-    $html .= '<div class="atf-section">'.$frame('separator').'</div>';
+        .'<h2 class="atf-forum-category__title">'.$t('vf_sample_category').'</h2></div>'
+        .'<div class="atf-forum-category__forums atf-grid">';
+    foreach (['chat'=>'vf_sample_forum', 'file'=>'vf_sample_archive'] as $icon => $label) {
+        $html .= '<article class="atf-forum-card">'.$frame('forum')
+            .'<div class="atf-forum-card__status">'.$frame('forum-status').af_adaptivethemeframework_frame_icon($icon, $family).'</div>'
+            .'<div class="atf-forum-card__identity"><h3 class="atf-forum-card__title">'.$t($label).'</h3>'
+            .'<p class="atf-forum-card__description">'.$t('vf_sample_topic').'</p></div></article>';
+    }
+    $html .= '</div></section><section class="atf-index__statistics">'.$frame('statistics')
+        .'<h2 class="atf-index__statistics-title">'.$t('vf_sample_statistics').'</h2>'
+        .'<dl class="atf-stat-grid"><div>'.$frame('metric').'<dt>'.$t('vf_sample_topics').'</dt><dd>1 284</dd></div>'
+        .'<div>'.$frame('metric').'<dt>'.$t('vf_sample_members').'</dt><dd>964</dd></div></dl>'.$frame('separator').'</section>';
+    $html .= '<section class="atf-section"><div class="atf-grid"><aside class="atf-card">'.$frame('drawer')
+        .'<h3>'.$t('vf_sample_profile').'</h3><img class="atf-avatar" src="'.$e(af_adaptivethemeframework_default_avatar_url()).'" alt=""></aside>'
+        .'<div class="atf-modal-dialog atf-modal-framed" role="group" aria-label="'.$t('vf_sample_dialog').'">'
+        .$frame('modal').'<header class="atf-modal-header"><h3 class="atf-modal-title">'.$t('vf_sample_dialog').'</h3></header>'
+        .'<div class="atf-modal-body"><button type="button" class="atf-button">'.$t('vf_sample_confirm').'</button> '
+        .'<button type="button" class="atf-button atf-button--secondary">'.$t('vf_sample_cancel').'</button></div></div></div></section>';
     return '<div class="atf-index atf-forum-layout--'.$e($layout).'">'.$html.'</div>';
 }
 
@@ -119,8 +61,8 @@ function af_atf_preview_composition_document(string $markup, array $preset, stri
     }
     $widths = ['desktop'=>'1440px', 'tablet'=>'834px', 'mobile'=>'390px', 'full'=>'100%'];
     $width = $widths[$viewport] ?? $widths['desktop'];
-    $page = '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        .'<title>ATF visual family preview</title>'.$styles
+    $page = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+        .'<title>'.$e(af_atf_header_lang('visual_family_preview_tab')).'</title>'.$styles
         .'<style>html{'.af_atf_style_tokens($preset).'}body.atf-active{margin:0;box-sizing:border-box;'
         .'background:var(--atf-color-page);color:var(--atf-color-text);color-scheme:dark}'
         .'body.atf-active[data-afn-scheme="light"]{color-scheme:light;--atf-color-page:#f6f6f4;'
