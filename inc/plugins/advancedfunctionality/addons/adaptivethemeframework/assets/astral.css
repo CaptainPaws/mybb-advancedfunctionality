@@ -1,0 +1,124 @@
+/* ATF-VF-05.1 Astral family styles (celestial / astrolabe geometry).
+   Pre-integration delivery: loaded by the isolated demonstrator and, after
+   acceptance, by the registry profile (design.css). Scoped to the resolved family
+   attribute so accent, background, scheme, Grid/Full-width and semantic colors
+   stay owned by user preferences and shared ATF tokens.
+   Material identity: dark translucent surfaces (the user background stays
+   independent and visible through them), thin metal contours, light lines and
+   star nodes. Light lines and stars inherit the user accent; the thin brass
+   contour keeps its own material. No mandatory purple/blue palette, no galaxy
+   fill, no rotating orbits, no particle animation; states are static or use the
+   shared short transitions only.
+   Token map below is the design.tokens candidate for the integration task. */
+
+html[data-atf-visual-family="astral"] body.atf-active {
+  --atf-family-frame-accent: var(--atf-theme-accent, #a76af2);
+  --atf-family-frame-radius: 10px;
+  --atf-family-card-radius: 10px;
+  --atf-family-button-radius: 999px;
+  --atf-family-modal-radius: 12px;
+  /* Translucent veil: no opaque paint and no galaxy imagery, so the user's
+     background remains the page surface underneath. */
+  --atf-family-panel-paint:
+    radial-gradient(60% 38% at 50% 0, rgb(255 255 255 / 4%), transparent 72%),
+    linear-gradient(180deg, rgb(10 14 22 / 72%), rgb(7 11 18 / 62%) 46%, rgb(4 7 12 / 78%));
+  /* Separator: thin brass contour with a star-light center. */
+  --atf-family-separator-paint: linear-gradient(90deg, transparent,
+    color-mix(in srgb, #a98d5e, transparent 45%) 22%,
+    #d8bc8a 38%,
+    color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent-light, var(--atf-theme-accent, #a76af2)))
+      clamp(0%, calc(66% * var(--atf-theme-glow-strength, 1)), 100%), #e8d4a8) 50%,
+    #d8bc8a 62%,
+    color-mix(in srgb, #a98d5e, transparent 45%) 78%, transparent);
+  /* Primary action: translucent orbital pill with a thin light edge. */
+  --atf-family-button-surface: linear-gradient(180deg, rgb(20 26 38 / 78%), rgb(10 14 22 / 82%) 55%, rgb(4 7 12 / 88%));
+  --atf-family-button-text: var(--atf-theme-accent-light, var(--atf-color-accent));
+  --atf-family-button-border: color-mix(in srgb, var(--atf-theme-accent, #a76af2), #a98d5e 40%);
+  --atf-family-button-secondary-surface: linear-gradient(180deg, rgb(32 40 54 / 72%), rgb(16 22 32 / 78%) 55%, rgb(8 12 18 / 84%));
+  --atf-family-link-color: var(--atf-theme-accent-light, var(--atf-color-link));
+}
+
+/* Buttons: thin contour pill with an inner light line; shared states stay. */
+html[data-atf-visual-family="astral"] body.atf-active .atf-button {
+  box-shadow: inset 0 1px 0 rgb(232 212 168 / 18%), inset 0 -1px 0 rgb(0 0 0 / 40%),
+    inset 0 0 0 1px rgb(4 7 12 / 50%);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--atf-theme-accent, #a76af2) 30%, transparent);
+}
+html[data-atf-visual-family="astral"] body.atf-active .atf-button--secondary {
+  color: var(--atf-color-text);
+  border-color: color-mix(in srgb, #a98d5e, transparent 25%);
+  box-shadow: inset 0 1px 0 rgb(232 212 168 / 12%), inset 0 -1px 0 rgb(0 0 0 / 38%);
+  text-shadow: none;
+}
+html[data-atf-visual-family="astral"] body.atf-active .atf-button--danger {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), inset 0 -1px 0 rgb(0 0 0 / 40%);
+  text-shadow: none;
+}
+html[data-atf-visual-family="astral"] body.atf-active .atf-button--link {
+  box-shadow: none;
+  text-shadow: none;
+}
+
+/* Tabs and navigation: orbital pills; active gets a thin star-light edge. */
+html[data-atf-visual-family="astral"] body.atf-active :is(.atf-tabs__item, .atf-ucp-navigation__item a, .atf-modcp-navigation__item a) {
+  border-radius: var(--atf-family-button-radius, 999px);
+  box-shadow: inset 0 1px 0 rgb(232 212 168 / 10%);
+}
+html[data-atf-visual-family="astral"] body.atf-active :is(.atf-tabs__item[aria-current="page"], .atf-tabs__item--active, .atf-ucp-navigation__item.is-active a) {
+  border-color: color-mix(in srgb, var(--atf-theme-accent, #a76af2), #a98d5e 30%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--atf-theme-accent, #a76af2) 35%, transparent),
+    inset 0 -2px 0 color-mix(in srgb, var(--atf-theme-accent, #a76af2) 60%, transparent);
+}
+
+/* Fields: translucent recessed well with a thin brass lip. */
+html[data-atf-visual-family="astral"] body.atf-active :is(.atf-form-row :is(input, select, textarea), .textbox) {
+  border-radius: 8px;
+  background: rgb(4 7 12 / 55%);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 45%), inset 0 -1px 0 rgb(232 212 168 / 10%);
+}
+
+/* Chips: thin orbital tags; semantic status colors untouched. */
+html[data-atf-visual-family="astral"] body.atf-active .atf-chip {
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--atf-color-border, #3a485b), #a98d5e 35%);
+  box-shadow: inset 0 1px 0 rgb(232 212 168 / 8%);
+}
+
+/* Popovers: translucent panel with a thin brass contour. */
+html[data-atf-visual-family="astral"] body.atf-active :is(.atf-subforums-popover, [popover]) {
+  border-radius: 10px;
+  border-color: color-mix(in srgb, #a98d5e, transparent 20%);
+  background: rgb(7 11 18 / 92%);
+  box-shadow: inset 0 1px 0 rgb(232 212 168 / 12%), 0 .5rem 1.4rem rgb(2 4 8 / 80%);
+}
+
+/* Avatars: circular viewport with a thin astrolabe ring. */
+html[data-atf-visual-family="astral"] body.atf-active .atf-avatar {
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(4 7 12 / 80%), 0 0 0 2px color-mix(in srgb, #a98d5e, transparent 15%),
+    0 0 0 4px rgb(4 7 12 / 45%);
+}
+
+/* Postbit and signature shells follow family tokens. */
+html[data-atf-visual-family="astral"] body.atf-active :is(.atf-post, .atf-signature-surface, .atf-ornate) .atf-gothic-frame {
+  border-color: var(--atf-family-frame-border, var(--atf-post-metal, #535b60));
+}
+
+/* Category separator: thin brass contour with star-light center. */
+html[data-atf-visual-family="astral"] body.atf-active .atf-frame--category::before {
+  background: linear-gradient(90deg,
+    rgb(10 14 22 / 60%), #a98d5e 25%,
+    color-mix(in srgb, #d8bc8a, var(--atf-separator-color, var(--atf-theme-accent, #a76af2)) 50%) 44%,
+    color-mix(in srgb, #e8d4a8, var(--atf-separator-glow, var(--atf-theme-accent-light, #d5d8e2))
+      clamp(0%, calc(66% * var(--atf-theme-glow-strength, 1)), 100%)) 50%,
+    color-mix(in srgb, #d8bc8a, var(--atf-separator-color, var(--atf-theme-accent, #a76af2)) 50%) 56%,
+    #a98d5e 75%, rgb(10 14 22 / 60%));
+}
+
+/* Decor never intercepts input; reduced motion removes state transitions. */
+html[data-atf-visual-family="astral"] body.atf-active [data-atf-frame-role] { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-atf-visual-family="astral"] body.atf-active :is(.atf-button, .atf-tabs__item, .atf-ucp-navigation__item a, .atf-chip, a) {
+    transition: none;
+  }
+}
