@@ -59,8 +59,7 @@ function af_atf_visual_family_registry(): array
                 'compositions'=>[
                     'ornate'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -75,8 +74,7 @@ function af_atf_visual_family_registry(): array
                     ],
                     'statistics'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -85,8 +83,7 @@ function af_atf_visual_family_registry(): array
                     ],
                     'navigation'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -111,8 +108,7 @@ function af_atf_visual_family_registry(): array
                 'compositions'=>[
                     'ornate'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -127,8 +123,7 @@ function af_atf_visual_family_registry(): array
                     ],
                     'statistics'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -137,8 +132,7 @@ function af_atf_visual_family_registry(): array
                     ],
                     'navigation'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -164,8 +158,7 @@ function af_atf_visual_family_registry(): array
                     ],
                     'ornate'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'],
                         ['vertical', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -199,8 +192,7 @@ function af_atf_visual_family_registry(): array
                 'compositions'=>[
                     'ornate'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -215,8 +207,7 @@ function af_atf_visual_family_registry(): array
                     ],
                     'statistics'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
@@ -225,8 +216,7 @@ function af_atf_visual_family_registry(): array
                     ],
                     'navigation'=>[
                         ['edge', 'top'],
-                        ['edge', 'bottom atf-frame__edge--start'],
-                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['edge', 'bottom'],
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],

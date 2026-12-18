@@ -136,11 +136,16 @@ body.atf-active .atf-pun-frame::before,
   background:var(--atf-family-panel-paint, var(--atf-panel-paint, linear-gradient(180deg, #101b2a, #0a111e 15rem)));
 }
 
+:root {
+  --atf-card-corner-size: 14px;
+  --atf-compact-corner-size: 9px;
+}
+
 .atf-frame-library { position:absolute; width:0; height:0; overflow:hidden; }
 /* Only rails and separators stretch. Corners, joints and crystals keep
    their design proportions on both short and wide containers. */
 .atf-frame {
-  --atf-frame-corner-cap: var(--atf-family-frame-corner-cap, 48cqi);
+  --atf-frame-corner-cap: min(48cqi, 48cqb, var(--atf-family-frame-corner-cap, 48cqi));
   --atf-svg-corner: min(36px, var(--atf-frame-corner-cap));
   --atf-profile-shadow: var(--atf-frame-metal-shadow, #121922);
   --atf-profile-lip: var(--atf-frame-metal-light, #c2c8ce);
@@ -150,14 +155,10 @@ body.atf-active .atf-pun-frame::before,
   --atf-profile-return: color-mix(in srgb, var(--atf-profile-face), var(--atf-profile-dark) 35%);
   --atf-profile-rim: color-mix(in srgb, var(--atf-profile-face), var(--atf-profile-lip) 65%);
   --atf-profile-inner: color-mix(in srgb, var(--atf-profile-shadow), var(--atf-profile-dark) 35%);
-  /* Rail depth and corner scale use the same SVG cross section (14 of 64).
-     Overlap only the straight tangents, with room for device-pixel rounding.
-     ATF-VF-00-R2: every geometry knob below is family-overridable at the
-     .atf-frame scope (family CSS or registry tokens); defaults keep the
-     shipped arc-band junction math. Chamfered families override the joint
-     to their own tangent start (see ATF_FRAME_GEOMETRY_CONTRACT). */
+  /* The rail underlaps only the straight end of the corner. Scaling
+     against both axes also keeps the opposing corners apart on short panels. */
   --atf-profile-depth: calc(14 / 64);
-  --atf-profile-joint: var(--atf-family-frame-joint, calc(var(--atf-svg-corner) - min(2px, var(--atf-svg-corner) / 4)));
+  --atf-profile-joint: var(--atf-family-frame-joint, calc(var(--atf-svg-corner) - min(1px, var(--atf-svg-corner) / 16)));
   --atf-svg-rail: calc(var(--atf-svg-corner) * var(--atf-profile-depth));
   --atf-clasp-width: min(var(--atf-svg-clasp, 58px), 80cqi);
   --atf-clasp-gap: calc(var(--atf-clasp-width) * var(--atf-family-clasp-gap, 12) / var(--atf-family-clasp-units, 64));
@@ -166,7 +167,7 @@ body.atf-active .atf-pun-frame::before,
   display:block;
   z-index:2;
   inset:var(--atf-family-frame-inset, 0);
-  container-type:inline-size;
+  container-type:size;
   pointer-events:none;
 }
 .atf-frame__piece {
@@ -180,6 +181,8 @@ body.atf-active .atf-pun-frame::before,
   height:100%;
   background:none;
   overflow:visible;
+  transform-box:border-box;
+  transform-origin:center;
 }
 .atf-spark { filter:drop-shadow(0 0 calc(3px * var(--atf-theme-glow-strength, 1)) var(--atf-frame-accent-glow)); }
 /* Personal decoration colors apply to the accent channels of system frames. */
@@ -196,6 +199,7 @@ body.atf-active .atf-pun-frame::before,
 .atf-frame__corner, .atf-frame__card-corner {
   width: var(--atf-svg-corner);
   height: var(--atf-svg-corner);
+  z-index: 1;
 }
 .atf-frame__tl { top:0; left:0; }
 .atf-frame__tr { top:0; right:0; transform:scaleX(-1); }
@@ -233,27 +237,21 @@ body.atf-active .atf-pun-frame::before,
    different node viewBox override meet/tail/units together with the ratio. */
 .atf-frame__clasp.atf-frame__top {
   top:calc(var(--atf-svg-rail) / 2);
+  z-index:2;
   transform:translate(-50%, calc(-100% * var(--atf-family-clasp-meet, 20) / var(--atf-family-clasp-units-h, 34)));
 }
 .atf-frame__clasp.atf-frame__bottom {
   bottom:calc(var(--atf-svg-rail) / 2);
-  z-index:1;
+  z-index:2;
   transform:translate(-50%, calc(100% * var(--atf-family-clasp-tail, 14) / var(--atf-family-clasp-units-h, 34)));
 }
-/* End the lower rails inside the shoulders of the clasp. The center
-   contains no rail geometry and needs no composited mask. */
+/* Explicit split rails remain available to custom compositions. */
 .atf-frame__edge:is(.atf-frame__edge--start, .atf-frame__edge--end) {
   inset-inline:auto;
   width:max(0px, calc(50% - var(--atf-clasp-gap) - var(--atf-profile-joint)));
 }
 .atf-frame__edge.atf-frame__edge--start { inset-inline-start:var(--atf-profile-joint); }
 .atf-frame__edge.atf-frame__edge--end { inset-inline-end:var(--atf-profile-joint); }
-.atf-frame__edge.atf-frame__top:has(~ .atf-frame__clasp.atf-frame__top) {
-  mask-image:linear-gradient(90deg,
-    #000 calc(50% - var(--atf-clasp-gap)),
-    transparent calc(50% - var(--atf-clasp-gap)) calc(50% + var(--atf-clasp-gap)),
-    #000 calc(50% + var(--atf-clasp-gap)));
-}
 .atf-frame__insert {
   width:min(var(--atf-frame-insert-max-width, 114px), 12%);
   height:auto;
@@ -302,14 +300,10 @@ body.atf-active .atf-pun-frame::before,
 }
 .atf-frame--metric { --atf-svg-corner:min(14px, var(--atf-frame-corner-cap)); }
 .atf-frame--card, .atf-frame--standard, .atf-frame--compact, .atf-frame--modal {
-  --atf-svg-corner:min(14px, var(--atf-frame-corner-cap));
+  --atf-svg-corner:min(var(--atf-card-corner-size), var(--atf-frame-corner-cap));
   --atf-profile-depth:calc(2 / 14);
 }
-.atf-frame--compact { --atf-svg-corner:min(9px, var(--atf-frame-corner-cap)); }
-.atf-frame--modal .atf-frame__card-corner {
-  filter:drop-shadow(0 0 calc(2px * var(--atf-theme-glow-strength, 1))
-    color-mix(in srgb, var(--atf-frame-accent-glow) 50%, transparent));
-}
+.atf-frame--compact { --atf-svg-corner:min(var(--atf-compact-corner-size), var(--atf-frame-corner-cap)); }
 .atf-frame--icon { z-index:0; }
 .atf-frame--separator, .atf-frame--category, .atf-modal-framed {
   --atf-frame-separator-paint:linear-gradient(90deg, transparent, #65758782 26%,
@@ -356,4 +350,23 @@ body.atf-active .atf-pun-frame::before,
   box-sizing: border-box;
   border: 1px solid var(--atf-family-frame-border, var(--atf-color-border));
   border-radius: var(--atf-family-frame-radius, var(--atf-radius-sm));
+}
+/* Reuse the nominal card and compact corner sizes for their backing surfaces. */
+:where(.atf-forum-card, .atf-modal-framed) {
+  --atf-surface-frame-clip: none;
+  --atf-surface-frame-radius: 0;
+}
+:where(.atf-forum-card, .atf-modal-framed):has(> :is(.atf-frame--card, .atf-frame--standard, .atf-frame--modal, .atf-frame--compact):not(.atf-frame--plain)) {
+  --atf-surface-frame-cut: calc(var(--atf-card-corner-size) / 2);
+  --atf-surface-frame-clip: polygon(
+    var(--atf-surface-frame-cut) 0, calc(100% - var(--atf-surface-frame-cut)) 0,
+    100% var(--atf-surface-frame-cut), 100% calc(100% - var(--atf-surface-frame-cut)),
+    calc(100% - var(--atf-surface-frame-cut)) 100%, var(--atf-surface-frame-cut) 100%,
+    0 calc(100% - var(--atf-surface-frame-cut)), 0 var(--atf-surface-frame-cut));
+}
+:where(.atf-forum-card, .atf-modal-framed):has(> .atf-frame--compact:not(.atf-frame--plain)) {
+  --atf-surface-frame-cut: calc(var(--atf-compact-corner-size) / 2);
+}
+:where(.atf-forum-card, .atf-modal-framed):has(> .atf-frame--plain) {
+  --atf-surface-frame-radius: var(--atf-family-frame-radius, var(--atf-radius-sm));
 }

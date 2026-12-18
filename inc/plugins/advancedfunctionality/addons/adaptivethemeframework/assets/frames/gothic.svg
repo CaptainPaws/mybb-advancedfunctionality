@@ -26,10 +26,6 @@
       <stop style="stop-color:var(--atf-profile-lip,#c2c8ce)"/><stop offset=".35" style="stop-color:var(--atf-profile-face,#6b747f)"/>
       <stop offset=".72" style="stop-color:var(--atf-profile-dark,#303841)"/><stop offset="1" style="stop-color:var(--atf-profile-shadow,#121922)"/>
     </linearGradient>
-    <linearGradient id="atf-gothic-rail-sheen" x2="0%" y2="100%">
-      <stop stop-color="#ffffff" stop-opacity=".16"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity=".28"/>
-    </linearGradient>
     <linearGradient id="atf-gothic-stone" x2="35%" y2="100%">
       <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
       <stop offset=".45" style="stop-color:var(--atf-theme-accent,#a76af2)"/>
@@ -62,7 +58,8 @@
     <path fill="var(--atf-profile-return,#4a545f)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-gothic-rail-sheen)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" opacity=".8" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".5" opacity=".45" d="M64 7.55H39A31.45 31.45 0 0 0 7.55 39v25"/>
     <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M0 39A39 39 0 0 1 39 0L39 4.8A34.2 34.2 0 0 0 4.8 39Z"/>
     <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".7" d="M1.2 39A37.8 37.8 0 0 1 39 1.2"/>
     <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".8" d="M4.8 39A34.2 34.2 0 0 1 39 4.8"/>
@@ -96,7 +93,6 @@
     <path fill="var(--atf-profile-return,#4a545f)" d="M0 8.55h200V14H0Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
-    <path fill="url(#atf-gothic-rail-sheen)" d="M0 0h200V14H0Z"/>
     <path fill="var(--atf-profile-shadow,#121922)" opacity=".8" d="M0 6.1h200v1H0Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" opacity=".45" d="M0 7.3h200v.5H0Z"/>
   </symbol>

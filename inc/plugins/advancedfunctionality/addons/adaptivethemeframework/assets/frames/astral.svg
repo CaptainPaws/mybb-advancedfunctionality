@@ -47,11 +47,11 @@
   <symbol id="atf-astral-corner" viewBox="0 0 64 64">
     <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-astral-veil)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-astral-veil)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".8" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
-    <path fill="url(#atf-astral-veil)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="none" stroke="#a98d5e" stroke-width=".8" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".5" opacity=".6" d="M64 7.6H39A31.4 31.4 0 0 0 7.6 39v25"/>
@@ -64,16 +64,16 @@
     <use href="#atf-astral-star4" class="atf-spark" transform="translate(10.5 10.5) scale(.85)"/>
   </symbol>
 
-  <!-- Straight rail: translucent veil, thin brass contour with scale ticks,
+  <!-- Straight rail: even veil, thin brass contour with scale ticks,
        one thin light line and four structured star points. -->
   <symbol id="atf-astral-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
     <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
-    <path fill="url(#atf-astral-veil)" d="M0 1.65h200V14H0Z"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M0 1.65h200V14H0Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
-    <path fill="url(#atf-astral-veil)" d="M0 4.8h200V14H0Z"/>
-    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".8" d="M0 6.6h200"/>
-    <path fill="url(#atf-astral-veil)" d="M0 8.55h200V14H0Z"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M0 4.8h200V14H0Z"/>
+    <path fill="none" stroke="#a98d5e" stroke-width=".8" d="M0 6.6h200"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M0 8.55h200V14H0Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
     <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".5" opacity=".85" d="M10 5.2v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4m10-1.4v1.4"/>
@@ -177,10 +177,10 @@
   <symbol id="atf-astral-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
     <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V2H0Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
-    <path fill="url(#atf-astral-veil)" d="M0 0.23h200V2H0Z"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M0 0.23h200V2H0Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M0 0.48h200V2H0Z"/>
-    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" d="M0 0.95h200"/>
-    <path fill="url(#atf-astral-veil)" d="M0 1.21h200V2H0Z"/>
+    <path fill="none" stroke="#a98d5e" stroke-width=".4" d="M0 0.95h200"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M0 1.21h200V2H0Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
     <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".25" opacity=".55" d="M0 1.3h200"/>
@@ -191,12 +191,13 @@
   <symbol id="atf-astral-card-corner" viewBox="0 0 14 14">
     <path fill="var(--atf-profile-shadow,#121922)" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-astral-veil)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
-    <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".4" d="M14 0.95H7.4L0.95 7.4V14"/>
-    <path fill="url(#atf-astral-veil)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="none" stroke="#a98d5e" stroke-width=".4" d="M14 0.95H7.4L0.95 7.4V14"/>
+    <path fill="#0a0e16" fill-opacity=".62" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width=".25" opacity=".55" d="M14 1.3H7.538L1.3 7.538V14"/>
     <path fill="none" stroke="url(#atf-astral-brass)" stroke-width=".35" opacity=".9" d="M1.2 6.2A6 6 0 0 1 6.2 1.2"/>
     <path class="atf-spark" fill="currentColor" d="M3.6 2.6l.35.95.95.35-.95.35-.35.95-.35-.95-.95-.35.95-.35Z"/>
   </symbol>

@@ -166,14 +166,15 @@ body.atf-active .atf-modal-framed::before {
   content:"";
   position:absolute;
   z-index:-1;
-  inset:1px;
+  inset:var(--atf-family-frame-inset, 0);
   pointer-events:none;
   background:var(--atf-family-modal-surface, var(--atf-modal-surface-color, var(--atf-color-surface, #fff)));
-  border-radius:var(--atf-family-modal-radius, var(--atf-ui-floating-radius));
+  border-radius:var(--atf-surface-frame-radius, 0);
+  clip-path:var(--atf-surface-frame-clip, none);
 }
 body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed) > :is([data-atf-frame-role="modal"], [data-atf-frame-role="drawer"], .atf-frame--modal) {
   position:absolute;
-  inset:0;
+  inset:var(--atf-family-frame-inset, 0);
   z-index:2;
   pointer-events:none;
 }
@@ -181,7 +182,6 @@ body.atf-active #af_aas_modal > .atf-modal-framed { --atf-modal-surface-color:va
 body.atf-active #af_aam_modal > .atf-modal-framed { --atf-modal-surface-color:var(--aam-bg); }
 body.atf-active #af-am-user-drawer.atf-modal-framed::before {
   background: var(--af-am-surface);
-  border-radius: var(--atf-ui-floating-radius);
 }
 
 body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed)
