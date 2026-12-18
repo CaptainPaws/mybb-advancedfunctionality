@@ -114,17 +114,18 @@ body.atf-active .atf-form-row__hint,
 body.atf-active .atf-form-row__error { font-size: var(--atf-font-size-sm); }
 body.atf-active .atf-form-row__hint { color: var(--atf-color-text-muted); }
 body.atf-active .atf-form-row__error { color: #ff9b9b; }
-body.atf-active .atf-form-row :is(input, select, textarea) {
+body.atf-active .atf-form-row :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea) {
   box-sizing: border-box;
   min-height: var(--atf-control-height);
   padding: var(--atf-space-2) var(--atf-space-3);
   color: var(--atf-color-text);
   font: inherit;
-  background: var(--atf-color-page-subtle);
-  border: var(--atf-control-border-width) solid var(--atf-color-border);
-  border-radius: var(--atf-radius-md);
+  background-color: var(--atf-ui-field);
+  border-width: var(--atf-control-border-width);
+  border-style: solid;
+  border-radius: var(--atf-ui-radius);
 }
-body.atf-active .atf-form-row :is(input, select, textarea):focus-visible { outline: 0; border-color: var(--atf-color-accent); box-shadow: var(--atf-focus-ring); }
+body.atf-active .atf-form-row :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea):focus-visible { outline: 0; border-color: var(--atf-color-accent); box-shadow: var(--atf-focus-ring); }
 body.atf-active .atf-form-section { min-width: 0; }
 body.atf-active .atf-form-section { display: grid; gap: var(--atf-space-4); }
 body.atf-active .atf-form-section > h2 { margin: 0; font-size: var(--atf-font-size-lg); }
@@ -151,7 +152,7 @@ body.atf-active .atf-page form :is(input[type="text"], input[type="email"], inpu
 body.atf-active .atf-page form :is(textarea, select[multiple]) { width: 100%; }
 body.atf-active .atf-page form textarea { resize: vertical; }
 body.atf-active .atf-page form :is(input, select, textarea):disabled,
-body.atf-active .atf-page form :is(input, textarea)[readonly] { cursor: not-allowed; opacity: .65; background-color: var(--atf-color-page-subtle); }
+body.atf-active .atf-page form :is(input, textarea)[readonly] { cursor: not-allowed; opacity: var(--atf-ui-disabled-opacity); background-color: var(--atf-ui-card); }
 body.atf-active .atf-page .atf-form-choice,
 body.atf-active .atf-page .atf-form-row__choice { display: inline-flex; align-items: flex-start; gap: var(--atf-space-2); min-width: 0; }
 body.atf-active .atf-page :is(.atf-form-choice, .atf-form-row__choice, .atf-form-row__choices) :is(input[type="checkbox"], input[type="radio"]) {

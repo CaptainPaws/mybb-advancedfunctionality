@@ -55,7 +55,7 @@ body.atf-active .atf-search-results__auxiliary .selectall {
   padding: var(--atf-space-2) var(--atf-space-3);
   color: var(--atf-color-text-muted);
   font-size: var(--atf-font-size-sm);
-  background: var(--atf-color-page-subtle);
+  background: var(--atf-ui-field);
   border: 1px solid var(--atf-color-border);
   border-radius: var(--atf-radius-sm);
 }
@@ -124,7 +124,7 @@ body.atf-active .atf-search-inlinemod select {
   padding: var(--atf-space-2) var(--atf-space-3);
   color: var(--atf-color-text);
   font: inherit;
-  background: var(--atf-color-page-subtle);
+  background: var(--atf-ui-field);
   border: 1px solid var(--atf-color-border);
   border-radius: var(--atf-radius-md);
 }

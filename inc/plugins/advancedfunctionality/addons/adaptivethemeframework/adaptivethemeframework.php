@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.14');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.15');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -1633,7 +1633,7 @@ function af_adaptivethemeframework_compose_postbit(array &$post): void
     if (empty($post['af_atf_is_preview'])) {
         $post['af_atf_meta_line'] = '<div class="atf-post__meta-line">'
             . '<span class="atf-post__permalink">' . (string)($post['posturl'] ?? '') . '</span>'
-            . '<time class="post_date atf-post__date"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> ' . (string)($post['postdate'] ?? '') . '</time>'
+            . '<span class="post_date atf-post__date"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> ' . (string)($post['postdate'] ?? '') . '</span>'
             . af_adaptivethemeframework_post_meta_actions($post['af_post_char_count_formatted'], (string)($post['af_atf_slots']['post.actions'] ?? ''))
             . '</div>';
     }

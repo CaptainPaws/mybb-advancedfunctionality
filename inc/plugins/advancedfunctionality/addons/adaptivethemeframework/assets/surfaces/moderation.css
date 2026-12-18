@@ -20,7 +20,7 @@ body.atf-active .atf-moderation__header,
 body.atf-active .atf-moderation__panel,
 body.atf-active .atf-moderation__actions {
   min-width: 0;
-  background: color-mix(in srgb, var(--atf-color-page-subtle) 88%, transparent);
+  background: color-mix(in srgb, var(--atf-ui-card) 88%, transparent);
   border: 1px solid var(--atf-color-border);
   border-radius: var(--atf-radius-lg);
 }

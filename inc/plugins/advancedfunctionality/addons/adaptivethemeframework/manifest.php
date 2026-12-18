@@ -6,7 +6,7 @@ return [
     'id' => 'adaptivethemeframework',
     'name' => 'Adaptive Theme Framework',
     'description' => 'Presentation framework for adaptive AF component-slot layouts.',
-    'version' => '0.49.14',
+    'version' => '0.49.15',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'adaptivethemeframework.php',
     'admin' => [
@@ -129,7 +129,7 @@ return [
         [
             'id' => 'surface_compose',
             'file' => 'assets/surfaces/compose.css',
-            'attach' => [['file' => 'showthread.php'], ['file' => 'newreply.php'], ['file' => 'newthread.php'], ['file' => 'editpost.php'], ['file' => 'private.php'], ['file' => 'usercp.php'], ['file' => 'modcp.php'], ['file' => 'member.php'], ['file' => 'memberlist.php'], ['file' => 'userlist.php'], ['file' => 'polls.php'], ['file' => 'moderation.php'], ['file' => 'search.php'], ['file' => 'misc.php']],
+            'attach' => [['file' => 'showthread.php'], ['file' => 'newreply.php'], ['file' => 'newthread.php'], ['file' => 'editpost.php'], ['file' => 'private.php'], ['file' => 'usercp.php'], ['file' => 'usercp2.php'], ['file' => 'modcp.php'], ['file' => 'member.php'], ['file' => 'memberlist.php'], ['file' => 'userlist.php'], ['file' => 'polls.php'], ['file' => 'moderation.php'], ['file' => 'search.php'], ['file' => 'misc.php']],
             'enabled_setting' => 'af_adaptivethemeframework_enabled',
         ],
         [

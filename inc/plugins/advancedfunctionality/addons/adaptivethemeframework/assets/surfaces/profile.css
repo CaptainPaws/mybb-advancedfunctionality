@@ -2,7 +2,7 @@
 
 body.atf-active.atf-profile-page .atf-profile {
   --af-profile-accent: var(--af-element-accent, var(--atf-color-accent));
-  --af-profile-accent-soft: var(--af-element-soft, rgba(130, 201, 255, .14));
+  --af-profile-accent-soft: var(--af-element-soft, color-mix(in srgb, var(--atf-color-accent) 14%, transparent));
   --af-profile-accent-strong: var(--af-element-main, var(--atf-color-accent));
   --af-profile-accent-border: var(--af-element-border, var(--atf-color-border));
   --af-profile-accent-gradient: linear-gradient(112deg, var(--af-profile-accent-soft), color-mix(in srgb, var(--atf-color-surface-raised) 80%, transparent) 72%);
@@ -35,7 +35,7 @@ body.atf-active.atf-profile-page .atf-profile-hero {
     0 0 18px var(--af-profile-accent-soft, transparent);
 }
 body.atf-active.atf-profile-page .atf-profile-hero__avatar { width: clamp(5rem, 12vw, 8rem); min-width: 0; margin-bottom: calc(var(--atf-space-6) * -1); z-index: 1; }
-body.atf-active.atf-profile-page .atf-profile-hero__avatar img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border: 3px solid var(--atf-color-surface); border-radius: 50%; box-shadow: var(--atf-shadow-md); }
+body.atf-active.atf-profile-page .atf-profile-hero__avatar img { display: block; width: 100%; aspect-ratio: 1; box-sizing: border-box; object-fit: var(--aa-avatar-fit, cover); object-position: var(--aa-avatar-position, center); border: 2px solid var(--atf-ui-border); border-radius: var(--atf-family-avatar-radius, var(--atf-ui-radius)); box-shadow: var(--atf-family-avatar-shadow, none); }
 body.atf-active.atf-profile-page .atf-profile-hero__identity { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--atf-space-2); width: 100%; min-width: 0; }
 body.atf-active.atf-profile-page .atf-profile-hero__name { width: 100%; min-width: 0; font-size: clamp(1.875rem, 4vw, 2.625rem); font-weight: var(--atf-font-weight-bold); line-height: 1.1; overflow-wrap: anywhere; }
 body.atf-active.atf-profile-page .atf-profile-hero__title { width: 100%; min-width: 0; font-size: var(--atf-font-size-sm); line-height: 1.4; }
@@ -54,7 +54,7 @@ body.atf-active.atf-profile-page .atf-profile-nav__item.is-active {
   background: linear-gradient(180deg, var(--af-profile-accent-soft, transparent), transparent);
   box-shadow: inset 0 -2px 0 var(--af-profile-accent-strong, var(--atf-color-accent));
 }
-body.atf-active.atf-profile-page .atf-profile__panel { min-width: 0; padding: var(--atf-space-5); background: var(--atf-color-surface); border: 1px solid var(--atf-color-border); border-radius: var(--atf-radius-lg); }
+body.atf-active.atf-profile-page .atf-profile__panel { min-width: 0; padding: var(--atf-space-5); background: var(--atf-ui-card); border: 1px solid var(--atf-ui-border); border-radius: var(--atf-ui-floating-radius); }
 body.atf-active.atf-profile-page .atf-profile__panel {
   border-color: color-mix(in srgb, var(--af-profile-accent-border, var(--atf-color-border)) 58%, var(--atf-color-border));
 }
@@ -308,7 +308,6 @@ body.atf-active.atf-profile-page .atf-profile-hero {
 }
 body.atf-active.atf-profile-page .atf-profile-hero { border-color: var(--af-element-border, var(--atf-color-border)); }
 body.atf-active.atf-profile-page .atf-profile-hero__avatar { margin-bottom: -20px; }
-body.atf-active.atf-profile-page .atf-profile-hero__avatar img { border-width: 2px; }
 body.atf-active.atf-profile-page .atf-profile-hero__name { color: var(--af-profile-accent, var(--atf-color-text)); font-size: clamp(1.5rem, 3.4vw, 2.25rem); }
 body.atf-active.atf-profile-page .atf-profile-hero__identity { gap: 5px; }
 body.atf-active.atf-profile-page .atf-profile-hero__meta { gap: 4px 10px; font-size: 12px; }
@@ -317,9 +316,6 @@ body.atf-active.atf-profile-page .atf-profile__workspace,
 body.atf-active.atf-profile-page .atf-profile__content { gap: 10px; }
 body.atf-active.atf-profile-page .atf-profile__panel {
   padding: 12px;
-  border-radius: 5px;
-  background-image: linear-gradient(145deg, rgb(255 255 255 / 2%), transparent 45%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 3%);
 }
 body.atf-active.atf-profile-page .atf-profile__panel > :not(:empty) + :not(:empty) { margin-block-start: 10px; }
 body.atf-active.atf-profile-page .atf-profile-nav { gap: 3px; }

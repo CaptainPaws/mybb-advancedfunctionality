@@ -11,7 +11,7 @@ body.atf-active .atf-userlist__sort a{display:inline-flex;align-items:center;jus
 body.atf-active .atf-user-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr));gap:var(--atf-space-4)}
 body.atf-active .atf-user-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:var(--atf-space-3);min-width:0}
 body.atf-active .atf-user-card__avatar{--atf-avatar-size:4rem;align-self:start}
-body.atf-active .atf-userlist .atf-user-card__online-indicator{position:absolute;top:4px;right:4px;width:8px;height:8px;border:1px solid var(--atf-color-surface);border-radius:50%;background:#31945a;box-sizing:border-box}
+body.atf-active .atf-userlist .atf-user-card__online-indicator{position:absolute;top:4px;right:4px;width:8px;height:8px;border:1px solid var(--atf-color-surface);border-radius:50%;background:var(--atf-status-success);box-sizing:border-box}
 body.atf-active .atf-user-card__name{margin:0;font-size:var(--atf-font-size-lg);overflow-wrap:anywhere}
 body.atf-active .atf-user-card__body{min-width:0;overflow-wrap:anywhere}
 body.atf-active .atf-user-card__role{display:flex;flex-wrap:wrap;align-items:center;gap:var(--atf-space-2);margin-block:var(--atf-space-1) var(--atf-space-3);color:var(--atf-color-text-muted)}
@@ -21,7 +21,7 @@ body.atf-active .atf-user-card__meta :is(dt,dd){margin:0;overflow-wrap:anywhere}
 body.atf-active .atf-user-card__meta dt{color:var(--atf-color-text-muted);font-size:var(--atf-font-size-sm)}
 body.atf-active .atf-user-card__actions:empty{display:none}
 body.atf-active .atf-userlist__filters{display:grid;gap:var(--atf-space-3)}
-body.atf-active .atf-userlist__filters .atf-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:var(--atf-space-3)}
+body.atf-active .atf-userlist__filters .atf-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:var(--atf-space-3)}
 body.atf-active .atf-userlist__filters label{display:grid;gap:var(--atf-space-1)}
 body.atf-active .atf-userlist__filters :is(input[type="text"],input[type="number"],select){box-sizing:border-box;width:100%;min-width:0}
 body.atf-active .atf-userlist__filters,
