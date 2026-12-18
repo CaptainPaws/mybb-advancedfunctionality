@@ -368,7 +368,7 @@
 </div>
 
 <div class="demo-stage-wrap">
-  <p class="demo-note">Демонстратор ATF-VF-04.1: модульный спрайт <code>cyberpunk.svg</code> монтируется один раз; рамка каждой роли собирается тем же алгоритмом, что <code>frames.php</code>. Реестр не изменён: <code>cyberpunk.ready=false</code>. Световые сегменты наследуют акцент и остаются сегментарными; маркировка абстрактная (насечки и dot-матрицы), без имитации функциональных индикаторов. Переходы состояний короткие; при prefers-reduced-motion отключены.</p>
+  <p class="demo-note">Демонстратор ATF-VF-04.1: модульный спрайт <code>cyberpunk.svg</code> монтируется один раз; рамка каждой роли собирается тем же алгоритмом, что <code>frames.php</code>. Реестр не изменён: <code>cyberpunk.ready=false</code>. Световые сегменты наследуют акцент и остаются сегментарными; маркировка абстрактная (насечки и dot-матрицы), без имитации функциональных индикаторов. Переходы состояний короткие; при prefers-reduced-motion отключены. ATF-VF-00-R2: углы — ломаный chamfer-контур с точным сопряжением рельсов (joint 28/64 капа угла), композиция ornate асимметрична и повторяет design.compositions реестра.</p>
 
   <div class="pun atf-page-shell atf-pun-frame demo-stage" id="demo-stage" data-demo-frame="page">
     <section class="demo-header" data-demo-frame="header" aria-label="Шапка">
@@ -585,9 +585,10 @@
   'use strict';
   var PREFIX = 'atf-cyberpunk-';
   /* Сборка рамки повторяет af_adaptivethemeframework_frame() из frames.php. */
-  function piece(part, position) {
+  function piece(part, position, style) {
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'atf-frame__piece atf-frame__' + part + (position ? ' atf-frame__' + position : ''));
+    if (style) svg.setAttribute('style', style);
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('focusable', 'false');
     var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
@@ -597,12 +598,32 @@
     svg.appendChild(use);
     return svg;
   }
+  /* Зеркало design.compositions реестра (ATF-VF-00-R2): асимметричные
+     вставки, одна боковая вставка, без принудительного центрального кристалла. */
+  var COMPOSITIONS = {
+    ornate: [
+      ['edge', 'top'],
+      ['edge', 'bottom atf-frame__edge--start'],
+      ['edge', 'bottom atf-frame__edge--end'],
+      ['vertical', 'left'],
+      ['vertical', 'right'],
+      ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+      ['insert', 'top atf-frame__center', 'left:22%;width:min(96px,14%)'],
+      ['insert', 'top atf-frame__center', 'left:74%;width:min(72px,10%)'],
+      ['insert', 'bottom atf-frame__center', 'left:46%;width:min(88px,12%)'],
+      ['side-insert', 'left'],
+      ['crest', 'top'],
+      ['clasp', 'bottom']
+    ]
+  };
   function frame(variant, role) {
     var span = document.createElement('span');
     span.className = 'atf-frame atf-frame--' + variant;
     span.setAttribute('aria-hidden', 'true');
     if (role) span.setAttribute('data-atf-frame-role', role);
-    if (['ornate', 'pun', 'statistics', 'navigation', 'metric'].indexOf(variant) !== -1) {
+    if (COMPOSITIONS[variant]) {
+      COMPOSITIONS[variant].forEach(function (p) { span.appendChild(piece(p[0], p[1] || '', p[2] || '')); });
+    } else if (['ornate', 'pun', 'statistics', 'navigation', 'metric'].indexOf(variant) !== -1) {
       var hasBottomClasp = ['ornate', 'statistics', 'navigation'].indexOf(variant) !== -1;
       ['top', 'bottom'].forEach(function (s) {
         if (s === 'bottom' && hasBottomClasp) {
