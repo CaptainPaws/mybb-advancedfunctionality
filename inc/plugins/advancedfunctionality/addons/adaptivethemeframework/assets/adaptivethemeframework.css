@@ -61,6 +61,17 @@ body.atf-active {
   --atf-control-border-width: 1px;
   --atf-focus-ring: 0 0 0 3px color-mix(in srgb, var(--atf-color-accent) 35%, transparent);
 
+  /* Compact controls and floating surfaces inherit the active family. */
+  --atf-ui-border: var(--atf-family-border, var(--atf-family-card-border, var(--atf-color-border)));
+  --atf-ui-field: var(--atf-family-control-surface, var(--atf-family-card-surface, var(--atf-color-surface)));
+  --atf-ui-radius: var(--atf-family-button-radius, var(--atf-radius-sm));
+  --atf-ui-floating: var(--atf-family-menu-surface, var(--atf-family-card-surface, var(--atf-color-surface-raised)));
+  --atf-ui-floating-border: var(--atf-family-menu-border, var(--atf-ui-border));
+  --atf-ui-floating-radius: var(--atf-family-card-radius, var(--atf-radius-md));
+  --atf-ui-selected: color-mix(in srgb, var(--atf-color-accent) 18%, var(--atf-ui-field));
+  --atf-status-error: #b33a3a;
+  --atf-status-success: #39885f;
+
   /* Named responsive contract (media queries below mirror these values). */
   --atf-breakpoint-desktop: 75rem;
   --atf-breakpoint-tablet: 64rem;
@@ -170,16 +181,31 @@ body.atf-active .atf-card__actions--danger { margin-inline-start: auto; }
 body.atf-active .atf-status { display: inline-flex; flex: 0 0 auto; align-items: center; max-width: 100%; }
 
 body.atf-active .atf-avatar {
+  position: relative;
   display: block;
   flex: 0 0 auto;
-  width: var(--atf-family-avatar-size, var(--atf-avatar-size, 3rem));
-  height: var(--atf-family-avatar-size, var(--atf-avatar-size, 3rem));
+  box-sizing: border-box;
+  inline-size: var(--atf-avatar-size, var(--atf-family-avatar-size, 3rem));
   aspect-ratio: 1;
+  object-fit: var(--aa-avatar-fit, cover);
+  object-position: var(--aa-avatar-position, center);
+  box-shadow: var(--atf-family-avatar-shadow, none);
+  border: 1px solid var(--atf-ui-border);
+  border-radius: var(--atf-family-avatar-radius, var(--atf-ui-floating-radius));
+}
+body.atf-active .atf-avatar > :is(a, span, img, svg):not(.atf-frame, [data-atf-frame-role]),
+body.atf-active .atf-avatar > :is(a, span):not(.atf-frame, [data-atf-frame-role]) > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  border-radius: inherit;
+  object-fit: var(--aa-avatar-fit, cover);
+  object-position: var(--aa-avatar-position, center);
+}
+body.atf-active .atf-avatar:not(:has(.af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame)) > :is(a, span):not(.atf-frame, [data-atf-frame-role]) {
   overflow: hidden;
 }
-body.atf-active .atf-avatar > :is(a, span, .af-avatar),
-body.atf-active .atf-avatar :is(img, svg) { display: block; width: 100%; height: 100%; }
-body.atf-active .atf-avatar :is(img, svg) { max-width: none; object-fit: cover; object-position: center; }
 
 body.atf-active .atf-list,
 body.atf-active .atf-list__items,
@@ -226,7 +252,7 @@ body.atf-active .atf-button {
 body.atf-active .atf-button:hover { filter: brightness(1.08); }
 body.atf-active .atf-button:focus-visible { outline: 0; box-shadow: var(--atf-focus-ring); }
 body.atf-active .atf-button--secondary { color: var(--atf-color-text); background: var(--atf-family-button-secondary-surface, var(--atf-color-surface-raised)); border-color: var(--atf-family-border, var(--atf-color-border)); }
-body.atf-active .atf-button--danger { color: #fff; background: #b33a3a; border-color: transparent; }
+body.atf-active .atf-button--danger { color: #fff; background: var(--atf-status-error); border-color: transparent; }
 body.atf-active .atf-button--link { min-height: auto; padding: 0; color: var(--atf-theme-accent-light, var(--atf-color-accent)); background: transparent; border: 0; }
 body.atf-active .atf-button[disabled],
 body.atf-active .atf-button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.55; }
@@ -238,9 +264,9 @@ body.atf-active .atf-chip {
   padding-inline: var(--atf-space-3);
   color: var(--atf-color-text-muted);
   font-size: var(--atf-font-size-sm);
-  background: var(--atf-color-page-subtle);
-  border: 1px solid var(--atf-color-border);
-  border-radius: var(--atf-radius-pill);
+  background: var(--atf-ui-field);
+  border: 1px solid var(--atf-ui-border);
+  border-radius: var(--atf-ui-radius);
 }
 
 body.atf-active .atf-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -281,3 +307,63 @@ body.atf-active > [data-atf-seasonal-layer] {
 body.atf-active > [data-atf-seasonal-layer] * { pointer-events: none; }
 body.atf-active > [data-atf-seasonal-layer="rear"] { z-index: -1; }
 body.atf-active > [data-atf-seasonal-layer="front"] { z-index: 2; }
+
+/* Native MyBB controls and shared AF fragments. Preserve native input affordances. */
+body.atf-active :where(.textbox, textarea, select, input[type="text"], input[type="password"],
+    input[type="email"], input[type="search"], input[type="url"], input[type="number"],
+    input[type="tel"], input[type="date"], input[type="time"], input[type="datetime-local"]) {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  color: var(--atf-color-text);
+  background-color: var(--atf-ui-field);
+  border: 1px solid var(--atf-ui-border);
+  border-radius: var(--atf-ui-radius);
+}
+body.atf-active :where(.button, button[type="submit"], input[type="submit"], input[type="button"]),
+body.atf-active input::file-selector-button {
+  color: var(--atf-family-button-text, var(--atf-color-text));
+  background: var(--atf-family-button-surface, var(--atf-ui-field));
+  border: 1px solid var(--atf-family-button-border, var(--atf-ui-border));
+  border-radius: var(--atf-ui-radius);
+}
+body.atf-active :where(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--atf-color-accent);
+}
+body.atf-active :where(button, input:not([type="hidden"]), select, textarea, summary, [role="tab"]):focus-visible {
+  outline: 2px solid var(--atf-color-accent);
+  outline-offset: 2px;
+}
+body.atf-active :where(.button, .atf-button, button[type="submit"], input[type="submit"]):not(:disabled, [aria-disabled="true"]):active {
+  filter: brightness(.92);
+}
+body.atf-active :where(button, input, select, textarea):disabled { cursor: not-allowed; }
+body.atf-active :where(.button, button[type="submit"], input[type="submit"]):not(:disabled, [aria-disabled="true"]):hover {
+  border-color: var(--atf-color-accent);
+}
+body.atf-active :where([role="tab"], .atf-tabs__item) { border-start-start-radius: var(--atf-ui-radius); border-start-end-radius: var(--atf-ui-radius); }
+body.atf-active :where([role="tab"][aria-selected="true"], .atf-tabs__item--active) { background-color: var(--atf-ui-selected); }
+body.atf-active :where(.popup_menu, .atf-popover, [popover], .atf-tooltip, .modal, dialog) {
+  color: var(--atf-color-text);
+  background-color: var(--atf-ui-floating);
+  border-color: var(--atf-ui-floating-border);
+  border-radius: var(--atf-ui-floating-radius);
+}
+body.atf-active :where(.popup_menu .popup_item, [role="menuitem"]):where(:hover, :focus-visible) {
+  background-color: var(--atf-ui-selected);
+}
+body.atf-active :where(.atf-panel, .atf-card, .tborder) {
+  background-color: var(--atf-family-card-surface, var(--atf-color-surface));
+  border-color: var(--atf-ui-border);
+  border-radius: var(--atf-ui-floating-radius);
+}
+body.atf-active :where(.atf-chip, .atf-status) {
+  border-radius: var(--atf-ui-radius);
+}
+body.atf-active :where(input, textarea, select)[aria-invalid="true"] { border-color: var(--atf-status-error); }
+body.atf-active :is(.atf-chip, .atf-status)[data-state="error"] { box-shadow: inset 0 0 0 1px var(--atf-status-error); }
+body.atf-active :is(.atf-chip, .atf-status)[data-state="success"] { box-shadow: inset 0 0 0 1px var(--atf-status-success); }
+body.atf-active hr:where(:not([class])) {
+  block-size: 1px;
+  border: 0;
+  background: var(--atf-family-separator-paint, var(--atf-ui-border));
+}

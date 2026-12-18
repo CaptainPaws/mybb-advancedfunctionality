@@ -17,9 +17,10 @@
 
   function decorateShell(shell) {
     if (!document.body.classList.contains('atf-active') || shell.closest(personalSelector)) return;
-    var template = document.getElementById('atf-modal-frame-template');
+    var role = shell.id === 'af-am-user-drawer' ? 'drawer' : 'modal';
+    var template = document.getElementById('atf-' + role + '-frame-template');
     if (!template || !template.content.firstElementChild
-        || shell.querySelector(':scope > [data-atf-frame-role="modal"], :scope > .atf-frame--modal')) return;
+        || shell.querySelector(':scope > .atf-frame, :scope > [data-atf-frame-role]')) return;
     shell.prepend(template.content.cloneNode(true));
     shell.classList.add('atf-modal-framed');
   }
@@ -27,6 +28,14 @@
   function decorateWithin(node) {
     if (node.matches(shellSelector)) decorateShell(node);
     Array.prototype.forEach.call(node.querySelectorAll(shellSelector), decorateShell);
+    var dialogs = '[role="dialog"][aria-modal="true"]';
+    function markSurface(dialog) {
+      if (dialog.closest(providerSelector) && !dialog.closest(personalSelector) && !dialog.matches(shellSelector)) {
+        dialog.classList.add('atf-provider-dialog');
+      }
+    }
+    if (node.matches(dialogs)) markSurface(node);
+    node.querySelectorAll(dialogs).forEach(markSurface);
   }
 
   function mount(root) {
@@ -54,7 +63,7 @@
     if (!node || node.nodeType !== 1) return;
     var target = host();
     // Ignore observer records caused by our own move into the canonical host.
-    if (!target || node === target || node.matches('[data-atf-frame-role="modal"], .atf-frame--modal')) return;
+    if (!target || node === target || node.matches('.atf-frame, [data-atf-frame-role]')) return;
     if (node.parentNode !== target) {
       if (node.matches(providerSelector)) mount(node);
       Array.prototype.forEach.call(node.querySelectorAll(providerSelector), mount);

@@ -115,9 +115,9 @@ html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-subforums-popove
 }
 
 /* Avatars: simple rounded viewport with a hairline ring. */
-html[data-atf-visual-family="minimal"] body.atf-active .atf-avatar {
-  border-radius: var(--atf-family-card-radius, 6px);
-  box-shadow: 0 0 0 1px var(--atf-family-frame-border, var(--atf-color-border-strong));
+html[data-atf-visual-family="minimal"] body.atf-active {
+  --atf-family-avatar-radius: var(--atf-family-card-radius, 6px);
+  --atf-family-avatar-shadow: 0 0 0 1px var(--atf-family-frame-border, var(--atf-color-border-strong));
 }
 
 /* Postbit and signature shells follow family tokens. */

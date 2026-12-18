@@ -59,9 +59,9 @@ html[data-atf-visual-family="gothic"] body.atf-active :is(.atf-subforums-popover
 
 /* Avatars: metal viewport ring. Large portraits additionally receive the
    shared card frame from the renderer; compact ones keep the ring only. */
-html[data-atf-visual-family="gothic"] body.atf-active .atf-avatar {
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px var(--atf-profile-shadow, #121922), 0 0 0 2px color-mix(in srgb, var(--atf-profile-face, #6b747f), transparent 35%);
+html[data-atf-visual-family="gothic"] body.atf-active {
+  --atf-family-avatar-radius: 2px;
+  --atf-family-avatar-shadow: 0 0 0 1px var(--atf-profile-shadow, #121922), 0 0 0 2px color-mix(in srgb, var(--atf-profile-face, #6b747f), transparent 35%);
 }
 
 /* Postbit and signature shells: the legacy CSS frame follows family tokens. */
