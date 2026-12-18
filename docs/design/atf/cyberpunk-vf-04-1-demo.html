@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="ru" data-atf-visual-family="cyberpunk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATF-VF-04.1 · Cyberpunk — визуальный демонстратор</title>
+<!-- Изолированный демонстратор дизайна. Не подключается к форуму.
+     Спрайт cyberpunk.svg встроен ниже один раз на документ (маркер инжекции).
+     Реестр не изменён: cyberpunk.ready=false. -->
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/adaptivethemeframework.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/ornaments.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/index.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/navigation.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/compose.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/modals.css">
+<link rel="stylesheet" href="../../../inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/cyberpunk.css">
+<style>
+  /* Демонстрационная обвязка: не входит в поставляемый CSS семейства. */
+  body { margin: 0; background: var(--atf-color-page, #060c15); }
+  .demo-toolbar {
+    position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: .75rem 1.25rem;
+    align-items: center; padding: .65rem 1rem; background: #0d1116f2; border-bottom: 1px solid var(--atf-color-border);
+    color: var(--atf-color-text); font: 500 .82rem/1.4 var(--atf-font-family);
+  }
+  .demo-toolbar fieldset { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 0; padding: 0; border: 0; }
+  .demo-toolbar legend { padding: 0; margin-inline-end: .35rem; color: var(--atf-color-text-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
+  .demo-toolbar button {
+    min-height: 1.9rem; padding: .2rem .6rem; color: var(--atf-color-text); font: inherit; cursor: pointer;
+    background: var(--atf-color-surface); border: 1px solid var(--atf-color-border); border-radius: 2px;
+  }
+  .demo-toolbar button[aria-pressed="true"] { border-color: var(--atf-theme-accent, #a76af2); box-shadow: inset 0 0 0 1px var(--atf-theme-accent, #a76af2); }
+  .demo-toolbar button:focus-visible { outline: 2px solid var(--atf-color-link); outline-offset: 2px; }
+  .demo-swatch { width: 1.9rem; padding: 0 !important; }
+  .demo-swatch i { display: block; width: 100%; height: 1.1rem; border-radius: 2px; }
+  .demo-toolbar input[type="range"] { width: 7rem; accent-color: var(--atf-theme-accent, #a76af2); }
+  .demo-toolbar output { min-width: 4.5rem; color: var(--atf-color-text-muted); }
+  .demo-stage-wrap { padding: 2.5rem 1rem 4rem; }
+  .demo-stage { position: relative; margin-inline: auto; transition: max-width .2s ease; }
+  .demo-stage > *:not(.atf-frame) { position: relative; }
+  .demo-note { max-width: 75rem; margin: 0 auto 1rem; color: var(--atf-color-text-muted); font: .8rem/1.5 var(--atf-font-family); }
+  .demo-section { margin-block: 2.25rem; }
+  .demo-section > h2 { margin: 0 0 .9rem; color: var(--atf-color-text); font: 700 1.05rem/1.3 var(--atf-font-heading); letter-spacing: .02em; }
+  .demo-section > h2 small { color: var(--atf-color-text-muted); font: 400 .75rem/1.3 var(--atf-font-family); }
+  .demo-header { position: relative; margin-top: 3rem; padding: 1.4rem 1.6rem 1.6rem; }
+  .demo-banner {
+    display: grid; place-items: center; min-height: 7rem; margin-bottom: 1rem; border-radius: 2px;
+    background: radial-gradient(120% 140% at 50% 0, #232a32, #070a0e 70%);
+    color: var(--atf-color-text); font: 700 1.5rem/1.2 var(--atf-font-heading); text-align: center;
+  }
+  .demo-header-block { position: relative; display: flex; flex-wrap: wrap; gap: .9rem; align-items: center; padding: .9rem 1.1rem; background: var(--atf-color-surface); }
+  .demo-category { position: relative; padding-bottom: .8rem; margin-block: 1.6rem 1rem; }
+  .demo-category h3 { margin: 0; color: var(--atf-color-text); font: 700 .95rem/1.3 var(--atf-font-heading); text-transform: uppercase; letter-spacing: .08em; }
+  .demo-forum { position: relative; display: grid; grid-template-columns: auto minmax(0,1fr); gap: .8rem; align-items: start; }
+  .demo-forum__icon { position: relative; display: block; width: 48px; height: 48px; }
+  .demo-forum .atf-frame-icon { position: absolute; inset: 0; z-index: 1; margin: auto; width: 22px; height: 22px; color: var(--atf-color-link); }
+  .demo-forum h4 { margin: 0 0 .25rem; font: 700 .95rem/1.3 var(--atf-font-family); }
+  .demo-forum p { margin: 0 0 .5rem; color: var(--atf-color-text-muted); font-size: .82rem; }
+  .demo-metric { position: relative; padding: .7rem .9rem; background: var(--atf-color-page-subtle); }
+  .demo-metric dt { color: var(--atf-color-text-muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+  .demo-metric dd { margin: .15rem 0 0; color: var(--atf-color-text); font: 700 1.15rem/1.2 var(--atf-font-heading); }
+  .demo-columns { display: grid; grid-template-columns: minmax(0,1fr) 15rem; gap: 1.25rem; align-items: start; }
+  .demo-rail { position: relative; padding: 1.4rem 1rem; background: var(--atf-color-page-subtle); }
+  .demo-rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+  .demo-rail a { display: flex; gap: .55rem; align-items: center; padding: .45rem .55rem; color: var(--atf-color-text-muted); text-decoration: none; border-radius: 2px; font-size: .85rem; }
+  .demo-rail a:hover { color: var(--atf-color-text); background: rgb(255 255 255 / 4%); }
+  .demo-rail a[aria-current="page"] { color: var(--atf-color-text); background: rgb(255 255 255 / 6%); box-shadow: inset 2px 0 0 var(--atf-theme-accent, #a76af2); }
+  .demo-drawer { position: relative; padding: 1rem 1.1rem; background: var(--atf-color-surface); }
+  .demo-modal-box { position: relative; padding: 1.25rem; background: rgb(0 0 0 / 55%); border-radius: 4px; }
+  .demo-modal-box .atf-modal-dialog { width: min(34rem, 100%); max-height: none; margin-inline: auto; }
+  .demo-avatar-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: end; }
+  .demo-avatar-frame { position: relative; padding: 7px; }
+  .demo-avatar-frame .atf-avatar { --atf-avatar-size: 6rem; }
+  .demo-avatar-compact .atf-avatar { --atf-avatar-size: 3rem; }
+  .demo-post { position: relative; display: grid; grid-template-columns: 11rem minmax(0,1fr); gap: 1.1rem; padding: 1.2rem; background: var(--atf-color-surface); }
+  .demo-post__author { display: grid; gap: .6rem; justify-items: center; text-align: center; }
+  .demo-post__divider { position: relative; height: 22px; margin-block: .4rem; }
+  .demo-post__divider .atf-frame--separator { top: 50%; }
+  .demo-post__gem { position: absolute; inset: 0; margin: auto; width: 16px; height: 22px; }
+  .demo-post__body p { margin: 0 0 .8rem; color: var(--atf-color-text); font-size: .9rem; }
+  .demo-signature { position: relative; margin-top: 1rem; padding: .8rem 1rem; color: var(--atf-color-text-muted); font-size: .8rem; background: var(--atf-color-page-subtle); }
+  .demo-kit { display: grid; gap: 1rem; }
+  .demo-kit__row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .demo-kit .atf-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .demo-popover { position: static !important; inset: auto !important; width: 16rem; }
+  .demo-popover ul { list-style: none; margin: 0; padding: 0; }
+  .demo-popover a { display: block; padding: .35rem .5rem; color: var(--atf-color-link); text-decoration: none; font-size: .85rem; }
+  .demo-separator { position: relative; height: 1px; margin-block: 1.4rem; }
+  .demo-magic-row { display: flex; flex-wrap: wrap; gap: 1.2rem; align-items: center; margin-top: 1rem; }
+  .demo-magic-row .demo-gem { position: relative; width: 24px; height: 32px; }
+  .demo-magic-row .demo-insert { position: relative; width: 114px; height: 22px; }
+  .demo-magic-row .demo-medallion { position: relative; width: 48px; height: 48px; }
+  .demo-checklist { max-width: 75rem; margin: 2rem auto 0; padding: 1.2rem 1.4rem; color: var(--atf-color-text); background: var(--atf-color-surface); border: 1px solid var(--atf-color-border); border-radius: 2px; font: .85rem/1.6 var(--atf-font-family); }
+  .demo-checklist h2 { margin: 0 0 .6rem; font: 700 1rem/1.3 var(--atf-font-heading); }
+  .demo-checklist li { margin-block: .25rem; }
+  @media (max-width: 64rem) { .demo-columns { grid-template-columns: minmax(0,1fr); } .demo-post { grid-template-columns: minmax(0,1fr); } }
+  @media (prefers-reduced-motion: reduce) { .demo-stage { transition: none; } }
+</style>
+</head>
+<body class="atf-active atf-page atf-index-page">
+<svg xmlns="http://www.w3.org/2000/svg" class="atf-frame-library" width="0" height="0" aria-hidden="true" focusable="false">
+  <!-- ATF-VF-04.1 Cyberpunk modular sprite. Prefix atf-cyberpunk-.
+       Rail cross-sections, viewBoxes and joint tangents match the shared frame
+       geometry in ornaments.css (14/64 deep rails, 2/14 card rails). Corners are
+       never stretched; only edges and verticals use preserveAspectRatio="none".
+       Base band follows the atf-profile metal token chain; the family material
+       (matte composite, dark tech panels, metal inserts) is layered on top.
+       Light channels and segments inherit the user accent through currentColor
+       and stay segmentary: never a continuous neon outline. Digital markings are
+       abstract ticks and dot matrices, not fake functional indicators.
+       Chamfered corners, tech cutouts, asymmetric segments, stepped contours,
+       line breaks. No external resources, scripts or heavy filters. -->
+  <defs>
+    <linearGradient id="atf-cyberpunk-composite" x2="0%" y2="100%">
+      <stop stop-color="#3a4148"/><stop offset=".35" stop-color="#262c33"/>
+      <stop offset=".72" stop-color="#181d23"/><stop offset="1" stop-color="#10141a"/>
+    </linearGradient>
+    <linearGradient id="atf-cyberpunk-metal" x2="100%" y2="100%">
+      <stop stop-color="#4a525a"/><stop offset=".22" stop-color="#9aa4ad"/>
+      <stop offset=".45" stop-color="#565e66"/><stop offset=".62" stop-color="#c2c8ce"/>
+      <stop offset=".82" stop-color="#3a4148"/><stop offset="1" stop-color="#262c33"/>
+    </linearGradient>
+    <linearGradient id="atf-cyberpunk-recess" x2="0%" y2="100%">
+      <stop stop-color="#2b323a"/><stop offset=".4" stop-color="#0d1116"/>
+      <stop offset=".78" stop-color="#070a0e"/><stop offset="1" stop-color="#1c2229"/>
+    </linearGradient>
+    <linearGradient id="atf-cyberpunk-matte" x2="0%" y2="100%">
+      <stop stop-color="#ffffff" stop-opacity=".07"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".22"/>
+    </linearGradient>
+    <linearGradient id="atf-cyberpunk-core" x2="35%" y2="100%">
+      <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
+      <stop offset=".45" style="stop-color:var(--atf-theme-accent,#a76af2)"/>
+      <stop offset="1" style="stop-color:var(--atf-theme-accent-dark,#463076)"/>
+    </linearGradient>
+    <radialGradient id="atf-cyberpunk-well" cx="48%" cy="36%" r="64%">
+      <stop stop-color="#232a32"/><stop offset=".56" stop-color="#12161c"/>
+      <stop offset="1" stop-color="#070a0e"/>
+    </radialGradient>
+    <g id="atf-cyberpunk-hatch">
+      <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width="1" d="M0 6L6 0M3 6L9 0M6 6L12 0M9 6L15 0"/>
+    </g>
+    <g id="atf-cyberpunk-dots">
+      <path fill="url(#atf-cyberpunk-metal)" d="M0 0h1.4v1.4H0Zm3 0h1.4v1.4H3Zm6 0h1.4v1.4H6Zm0 3h1.4v1.4H6Zm3 0h1.4v1.4H9Zm0 3h1.4v1.4H9Zm-3 0h1.4v1.4H6Zm-6 0h1.4v1.4H0Zm0-3h1.4v1.4H0Z"/>
+    </g>
+  </defs>
+
+  <!-- Corner: shared band cross-section with recessed light channel; stepped
+       chamfer bracket, tech cutout, hatch ticks, dot matrix, accent segment. -->
+  <symbol id="atf-cyberpunk-corner" viewBox="0 0 64 64">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-cyberpunk-metal)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="url(#atf-cyberpunk-matte)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="9 15" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
+    <path fill="#0d1116" d="M0 0H26L34 8V12H12V34H8L0 26Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".7" d="M1 1H25.4L33 8.6V11H11V33H8.6L1 25.4Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".9" d="M3 3H24L30 9M3 3V24L9 30"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M16 2.4h7v2.6h-7Z"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".5" opacity=".8" d="M17 3.7h5"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width="1.6" d="M26 3L32 9"/>
+    <use href="#atf-cyberpunk-hatch" transform="translate(15 15) scale(.8)"/>
+    <use href="#atf-cyberpunk-dots" transform="translate(4 15) scale(.8)"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".6" d="M0 44V32L6 26M44 0H32L26 6"/>
+    <path fill="#0d1116" d="M0 36h14v1.2H0Zm36-36h1.2v14H36Z"/>
+  </symbol>
+
+  <!-- Straight rail: matte composite band, recessed channel with segmentary
+       accent lights, metal step, tech ticks and line breaks. -->
+  <symbol id="atf-cyberpunk-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" d="M0 1.65h200V14H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M0 4.8h200V14H0Z"/>
+    <path fill="url(#atf-cyberpunk-metal)" d="M0 8.55h200V14H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
+    <path fill="url(#atf-cyberpunk-matte)" d="M0 0h200V14H0Z"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M12 5.6h9v2H12Zm52 0h6v2h-6Zm58 0h12v2h-12Zm52 0h7v2h-7Z"/>
+    </g>
+    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M40 3.55h1v1.25h-1Zm50 0h1v1.25h-1Zm50 0h1v1.25h-1Zm-100 6.25h1v1.25h-1Zm50 0h1v1.25h-1Zm50 0h1v1.25h-1Z"/>
+    <path fill="#0d1116" d="M70 0h8v0.68h-8Zm60 11.05h9V12.15h-9Z"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".4" opacity=".5" d="M0 9.2h200"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
+    <use href="#atf-cyberpunk-edge" width="200" height="14" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <!-- Tech insert: asymmetric chamfered plate, recessed channel, two accent
+       segments, hatch ticks and dot matrix (abstract marking). -->
+  <symbol id="atf-cyberpunk-insert" viewBox="0 0 64 12">
+    <path fill="#0d1116" d="M0 6L6 1H40L46 4H58L64 6L58 11H24L18 8H6Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".45" d="M2 6L7 2H39.4L45.4 5H57L62 6L57 10H24.6L18.6 7H7Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M10 6L13 3.6H36L39 5.4H50L52 6L50 8.4H26L23 6.6H13Z"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M14 4.6h7v2.8h-7Zm24 0h5v2.8h-5Z"/>
+    </g>
+    <use href="#atf-cyberpunk-hatch" transform="translate(44 3) scale(.55)"/>
+    <use href="#atf-cyberpunk-dots" transform="translate(5 4) scale(.6)"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" d="M8 2.6H38M26 9.4H56"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-side-insert" viewBox="0 0 12 64">
+    <use href="#atf-cyberpunk-insert" width="64" height="12" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+
+  <!-- Core node: chamfered octagon in metal frame, recessed well, accent core
+       with flat tech facets. No gothic setting, no gem cut. -->
+  <symbol id="atf-cyberpunk-gem" viewBox="0 0 24 32">
+    <path fill="url(#atf-cyberpunk-metal)" stroke="#0d1116" stroke-width=".6" d="M8 0H16L24 8V24L16 32H8L0 24V8Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M9 2.6H15L21.4 9V23L15 29.4H9L2.6 23V9Z"/>
+    <g class="atf-spark">
+      <path fill="currentColor" d="M12 5.4L18 11.4V20.6L12 26.6L6 20.6V11.4Z"/>
+      <path class="atf-facet-light" d="M12 5.4L18 11.4H12L6 11.4ZM12 16H18V20.6L12 26.6Z" opacity=".75"/>
+      <path class="atf-facet-dark" d="M18 11.4V16H12ZM6 16V20.6L12 26.6V16Z"/>
+      <path fill="url(#atf-cyberpunk-core)" opacity=".5" d="M12 5.4L18 11.4H12L6 11.4Z"/>
+      <path fill="var(--atf-frame-crystal-glint,#f8f7ff)" opacity=".85" d="M9 9h4v1.4H9Z"/>
+      <path fill="none" stroke="var(--atf-frame-crystal-glint,#f8f7ff)" stroke-width=".5" d="M8 13.4h3"/>
+    </g>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".5" opacity=".8" d="M9 2.6H15L21.4 9"/>
+    <path fill="url(#atf-cyberpunk-metal)" d="M11 1h2v1.6h-2Zm11 10h1.6v2H22ZM11 29.4h2V31h-2ZM.4 11H2v2H.4Z"/>
+  </symbol>
+
+  <!-- Crest: asymmetric engineering crown. Stepped wing plates, chamfered
+       central node with accent core, light dashes, dot matrix, stepped tongue.
+       Shoulders meet the rail at y=25. -->
+  <symbol id="atf-cyberpunk-crest" viewBox="0 0 104 66">
+    <path fill="#0d1116" d="M0 25H16L22 19H34L40 12L46 16L44 28L36 34H20L10 28H0Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".55" d="M0 25H15.4L21.4 20H33.4L39.4 13L45 16.6L43 27.4L35.4 33H20.4L10.4 27H0Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".8" d="M2 24H15L21 21H33L38 15"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M22 22h10v3H22Z"/>
+    <use href="#atf-cyberpunk-hatch" transform="translate(8 21) scale(.6)"/>
+    <path fill="#0d1116" d="M104 25H90L84 20H74L68 14L62 18L64 28L72 33H88L96 28H104Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".55" d="M104 25H90.6L84.6 21H74.6L68.6 15L63 18.6L65 27.4L72.6 32H88.6L96.6 27H104Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".8" d="M102 24H91L85 22H75L70 16"/>
+    <use href="#atf-cyberpunk-dots" transform="translate(86 21) scale(.7)"/>
+    <path fill="#0d1116" d="M40 4H64L70 10V26L62 34H42L34 26V10Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".6" d="M41 5H63L69 11V25L61.4 33H42.6L35 25V11Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M44 8H60L65 13V23L59 29H45L39 23V13Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".7" d="M42 6H62L67 11M36 12V24L43 31"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M44 1.6h6v2.2h-6Zm10 0h10v2.2h-10Z"/>
+    </g>
+    <use href="#atf-cyberpunk-gem" class="atf-spark" x="45" y="8" width="14" height="18.7"/>
+    <use href="#atf-cyberpunk-dots" transform="translate(36 18) scale(.6)"/>
+    <path fill="#0d1116" d="M46 36H58L56 48L52 66L48 48Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".5" d="M47 37H57L55 47.6L52 63L49 47.6Z"/>
+    <path class="atf-spark" fill="currentColor" d="M50.6 40h2.8v6h-2.8Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" d="M48 38H56"/>
+  </symbol>
+
+  <!-- Clasp: chamfered bottom node with accent core; rail meets at y=20. -->
+  <symbol id="atf-cyberpunk-clasp" viewBox="0 0 64 34">
+    <path fill="#0d1116" d="M0 20L10 16L20 12L26 6H38L44 12L54 16L64 20L54 24L44 28L38 32H26L20 28L10 24Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".55" d="M1 20L10.6 16.4L20.6 12.4L26.6 7H37.4L43.4 12.4L53.4 16.4L63 20L53.4 23.6L43.4 27.6L37.4 31H26.6L20.6 27.6L10.6 23.6Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M14 20L22 16L27 11H37L42 16L50 20L42 24L37 28H27L22 24Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".7" d="M4 19L12 16L21 12M60 19L52 16L43 12"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M6 18.6h6v2.8H6Zm46 0h6v2.8h-6Z"/>
+    </g>
+    <use href="#atf-cyberpunk-gem" class="atf-spark" x="24" y="8.5" width="16" height="21.3"/>
+    <use href="#atf-cyberpunk-hatch" transform="translate(14 17) scale(.5)"/>
+    <use href="#atf-cyberpunk-hatch" transform="translate(44 17) scale(.5)"/>
+  </symbol>
+
+  <!-- Category end: stepped tech bracket with one accent segment. -->
+  <symbol id="atf-cyberpunk-category-end" viewBox="0 0 12 30" preserveAspectRatio="none">
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".5" d="M12 0H6L0 15L6 30H12V27H7L2 15L7 3H12Z"/>
+    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".7" d="M11 2H7L2.6 15L7 28H11"/>
+    <path class="atf-spark" fill="currentColor" d="M1.6 13h2.2v4H1.6Z"/>
+  </symbol>
+
+  <!-- Card rail: shared 2/14 cross-section, recessed channel, segmentary light. -->
+  <symbol id="atf-cyberpunk-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V2H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" d="M0 0.23h200V2H0Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M0 0.48h200V2H0Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M0 0.73h200V2H0Z"/>
+    <path fill="url(#atf-cyberpunk-metal)" d="M0 1.21h200V2H0Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
+    <g class="atf-spark" fill="currentColor">
+      <path d="M20 0.73h8v0.48h-8Zm80 0h6v0.48h-6Zm60 0h9v0.48h-9Z"/>
+    </g>
+  </symbol>
+  <symbol id="atf-cyberpunk-card-vertical" viewBox="0 0 2 200" preserveAspectRatio="none">
+    <use href="#atf-cyberpunk-card-edge" width="200" height="2" transform="matrix(0 1 1 0 0 0)"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-card-corner" viewBox="0 0 14 14">
+    <path fill="var(--atf-profile-shadow,#121922)" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-cyberpunk-metal)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".3" d="M0.4 6.6L6.6 0.4L8.6 2.4L2.4 8.6Z"/>
+    <path class="atf-spark" fill="currentColor" d="M3.4 4.6L4.6 3.4L5.4 4.2L4.2 5.4Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M6.2 1.2h2.4v1H6.2Z"/>
+  </symbol>
+
+  <!-- Forum icon medallion: chamfered octagon ring, tech well, accent arc
+       segments, corner ticks. No astrological circles. -->
+  <symbol id="atf-cyberpunk-medallion" viewBox="0 0 48 48">
+    <path fill="url(#atf-cyberpunk-metal)" stroke="#0d1116" stroke-width=".7" d="M16 1H32L47 16V32L32 47H16L1 32V16Z"/>
+    <path fill="url(#atf-cyberpunk-composite)" d="M17 3.4H31L44.6 17V31L31 44.6H17L3.4 31V17Z"/>
+    <path fill="url(#atf-cyberpunk-recess)" d="M18.4 6H29.6L42 18.4V29.6L29.6 42H18.4L6 29.6V18.4Z"/>
+    <path fill="#070a0e" d="M19.4 8H28.6L40 19.4V28.6L28.6 40H19.4L8 28.6V19.4Z"/>
+    <path fill="url(#atf-cyberpunk-well)" d="M20 9H28L39 20V28L28 39H20L9 28V20Z"/>
+    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="7 11" d="M20 9H28L39 20V28L28 39H20L9 28V20Z"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".6" opacity=".8" d="M17 3.4H31L44.6 17"/>
+    <path fill="url(#atf-cyberpunk-metal)" d="M23 1.6h2v2h-2Zm21.4 21.4h2v2h-2ZM23 44.4h2v2h-2ZM1.6 23h2v2h-2Z"/>
+    <use href="#atf-cyberpunk-dots" transform="translate(35 35) scale(.7)"/>
+  </symbol>
+
+  <!-- Interface icons: shared semantic stroke set, unchanged geometry. -->
+  <symbol id="atf-cyberpunk-icon-star" viewBox="0 0 24 24"><path d="m12 2 1.8 7.8L20 5l-4.8 6.2L22 12l-6.8 1.8L20 20l-6.2-4.8L12 22l-1.8-6.8L4 20l4.8-6.2L2 12l6.8-.8L4 5l6.2 4.8Z"/></symbol>
+  <symbol id="atf-cyberpunk-icon-chat" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2v4l5-4h9a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2ZM6 9h12M6 13h8"/></symbol>
+  <symbol id="atf-cyberpunk-icon-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H5V2h1Zm8 0v6h5M8 12h8m-8 4h8"/></symbol>
+  <symbol id="atf-cyberpunk-icon-pen" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16Zm1-5 4 4M14 6l4 4"/></symbol>
+  <symbol id="atf-cyberpunk-icon-user" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2Zm18-12v8m-4-4h8"/></symbol>
+  <symbol id="atf-cyberpunk-icon-cup" viewBox="0 0 24 24"><path d="M6 2h12v7a6 6 0 0 1-12 0V2Zm0 2H2v3a4 4 0 0 0 4 4m12-7h4v3a4 4 0 0 1-4 4m-6 4v5m-5 1h10"/></symbol>
+  <symbol id="atf-cyberpunk-icon-chart" viewBox="0 0 24 24"><path d="M3 21h19M6 17v-5m5 5V5m5 12v-8m5 8V2"/></symbol>
+</svg>
+
+
+<div class="demo-toolbar" role="region" aria-label="Параметры демонстрации">
+  <fieldset id="demo-accent">
+    <legend>Акцент</legend>
+    <button type="button" class="demo-swatch" data-accent="#a76af2" aria-pressed="true" title="Аметист (штатный)"><i style="background:#a76af2"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#4fa3ff" aria-pressed="false" title="Лёд"><i style="background:#4fa3ff"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#3fd08c" aria-pressed="false" title="Изумруд"><i style="background:#3fd08c"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#e0556a" aria-pressed="false" title="Рубин"><i style="background:#e0556a"></i></button>
+    <button type="button" class="demo-swatch" data-accent="#d9a441" aria-pressed="false" title="Золото"><i style="background:#d9a441"></i></button>
+  </fieldset>
+  <fieldset id="demo-level">
+    <legend>Насыщенность</legend>
+    <button type="button" data-level="ornate" aria-pressed="true">Ornate</button>
+    <button type="button" data-level="standard" aria-pressed="false">Standard</button>
+    <button type="button" data-level="compact" aria-pressed="false">Compact</button>
+  </fieldset>
+  <fieldset id="demo-width">
+    <legend>Ширина</legend>
+    <button type="button" data-width="1920" aria-pressed="true">1920</button>
+    <button type="button" data-width="1440" aria-pressed="false">1440</button>
+    <button type="button" data-width="1200" aria-pressed="false">1200</button>
+    <button type="button" data-width="1024" aria-pressed="false">1024</button>
+    <button type="button" data-width="834" aria-pressed="false">834</button>
+    <button type="button" data-width="768" aria-pressed="false">768</button>
+    <button type="button" data-width="480" aria-pressed="false">480</button>
+    <button type="button" data-width="390" aria-pressed="false">390</button>
+    <button type="button" data-width="375" aria-pressed="false">375</button>
+    <button type="button" data-width="320" aria-pressed="false">320</button>
+    <output id="demo-width-out">1920 px</output>
+  </fieldset>
+  <fieldset>
+    <legend>Свечение</legend>
+    <input type="range" id="demo-glow" min="0" max="1.5" step="0.1" value="1" aria-label="Сила свечения световых сегментов">
+    <output id="demo-glow-out">1.0</output>
+  </fieldset>
+</div>
+
+<div class="demo-stage-wrap">
+  <p class="demo-note">Демонстратор ATF-VF-04.1: модульный спрайт <code>cyberpunk.svg</code> монтируется один раз; рамка каждой роли собирается тем же алгоритмом, что <code>frames.php</code>. Реестр не изменён: <code>cyberpunk.ready=false</code>. Световые сегменты наследуют акцент и остаются сегментарными; маркировка абстрактная (насечки и dot-матрицы), без имитации функциональных индикаторов. Переходы состояний короткие; при prefers-reduced-motion отключены.</p>
+
+  <div class="pun atf-page-shell atf-pun-frame demo-stage" id="demo-stage" data-demo-frame="page">
+    <section class="demo-header" data-demo-frame="header" aria-label="Шапка">
+      <div class="demo-banner">Сектор 7 · шапка HERO</div>
+      <div class="demo-header-block" data-demo-frame="header-block">
+        <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Портрет участника" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23232a32'/%3E%3Ccircle%20cx='48'%20cy='38'%20r='17'%20fill='%23565e66'/%3E%3Cpath%20d='M16%2096c4-26%2016-36%2032-36s28%2010%2032%2036Z'%20fill='%23565e66'/%3E%3C/svg%3E"></span></span>
+        <div>
+          <strong>Добро пожаловать, оператор.</strong>
+          <div class="atf-meta"><span>Сообщений: 1 284</span><span>Репутация: 312</span><span>В сети</span></div>
+        </div>
+        <div class="atf-card__actions" style="margin-inline-start:auto">
+          <button type="button" class="atf-button">Новая тема</button>
+          <button type="button" class="atf-button atf-button--secondary">Профиль</button>
+        </div>
+      </div>
+      <div class="demo-separator" data-demo-frame="header-separator" role="presentation"></div>
+    </section>
+
+    <div class="demo-category" data-demo-frame="category">
+      <h3>Категория · Архивы сектора</h3>
+    </div>
+
+    <div class="atf-grid demo-section">
+      <article class="atf-card demo-forum" data-demo-frame="forum">
+        <span class="demo-forum__icon" data-demo-frame="forum-status">
+          <svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-cyberpunk-icon-chat"/></svg>
+        </span>
+        <div>
+          <h4><a href="#">Узел «Открытый канал»</a></h4>
+          <p>Обсуждения, сводки и обмен данными. Последнее сообщение — сегодня в 21:14.</p>
+          <div class="atf-meta"><span class="atf-chip">Тем: 342</span><span class="atf-chip">Сообщений: 5 120</span></div>
+        </div>
+      </article>
+      <article class="atf-card demo-forum" data-demo-frame="forum">
+        <span class="demo-forum__icon" data-demo-frame="forum-status">
+          <svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-cyberpunk-icon-file"/></svg>
+        </span>
+        <div>
+          <h4><a href="#">Реестры и протоколы</a></h4>
+          <p>Официальные документы, указы и журналы событий сектора.</p>
+          <div class="atf-meta"><span class="atf-chip">Тем: 58</span><span class="atf-chip">Сообщений: 402</span></div>
+        </div>
+      </article>
+    </div>
+
+    <section class="demo-section" aria-label="Карточки пользователей и персонажей">
+      <h2>Участники и персонажи <small>рамка card, аватары, чипы статусов</small></h2>
+      <div class="atf-grid">
+        <article class="atf-card" data-demo-frame="card" style="position:relative; display:grid; gap:.8rem;">
+          <div style="display:flex; gap:.8rem; align-items:center;">
+            <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Портрет участника" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23181d23'/%3E%3Ccircle%20cx='48'%20cy='36'%20r='16'%20fill='%239aa4ad'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%239aa4ad'/%3E%3C/svg%3E"></span></span>
+            <div><a href="#"><strong>Оператор Ольгерд</strong></a>
+              <div class="atf-meta"><span class="atf-chip">Хранитель</span><span class="atf-chip">В сети</span></div></div>
+          </div>
+          <p style="margin:0; color:var(--atf-color-text-muted); font-size:.82rem;">Сообщений: 2 411 · Репутация: 312</p>
+          <div class="atf-card__actions"><button type="button" class="atf-button atf-button--secondary">Профиль</button><button type="button" class="atf-button atf-button--link">Сообщение</button></div>
+        </article>
+        <article class="atf-card" data-demo-frame="card" style="position:relative; display:grid; gap:.8rem;">
+          <div style="display:flex; gap:.8rem; align-items:center;">
+            <span class="demo-avatar-frame" data-demo-frame="card" style="padding:5px;"><span class="atf-avatar" style="--atf-avatar-size:4rem;"><img alt="Портрет персонажа" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23232a32'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23c2c8ce'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23c2c8ce'/%3E%3C/svg%3E"></span></span>
+            <div><a href="#"><strong>Серафина из Нижнего сектора</strong></a>
+              <div class="atf-meta"><span class="atf-chip">Персонаж · следопыт</span></div></div>
+          </div>
+          <p style="margin:0; color:var(--atf-color-text-muted); font-size:.82rem;">Лист персонажа: утверждён · Инвентарь: 12 слотов</p>
+          <div class="atf-card__actions"><button type="button" class="atf-button atf-button--secondary">Лист</button><button type="button" class="atf-button atf-button--link">Инвентарь</button></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="demo-section" data-demo-frame="statistics" aria-label="Статистика" style="position:relative; padding:1.3rem 1.4rem;">
+      <h2 style="margin:0 0 .9rem; font:700 1rem/1.3 var(--atf-font-heading);">Статистика сектора</h2>
+      <dl class="atf-stat-grid">
+        <div class="demo-metric" data-demo-frame="metric"><dt>Всего тем</dt><dd>1 284</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Сообщений</dt><dd>48 302</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Участников</dt><dd>964</dd></div>
+        <div class="demo-metric" data-demo-frame="metric"><dt>Рекорд онлайн</dt><dd>312</dd></div>
+      </dl>
+      <div class="demo-separator" data-demo-frame="separator" role="presentation"></div>
+      <p class="atf-meta" style="margin:0"><span>Новейший участник: <a href="#">Серафина</a></span><span>Сегодня родились: 3</span></p>
+    </section>
+
+    <div class="demo-columns demo-section">
+      <div>
+        <section class="demo-section" aria-label="Постбит">
+          <h2>Постбит <small>рамка card, разделитель с ядром, подпись compact</small></h2>
+          <article class="demo-post" data-demo-frame="card">
+            <div class="demo-post__author">
+              <span class="demo-avatar-frame" data-demo-frame="card"><span class="atf-avatar"><img alt="Портрет автора" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23181d23'/%3E%3Ccircle%20cx='48'%20cy='36'%20r='16'%20fill='%239aa4ad'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%239aa4ad'/%3E%3C/svg%3E"></span></span>
+              <a href="#"><strong>Оператор Ольгерд</strong></a>
+              <div class="atf-meta" style="justify-content:center"><span class="atf-chip">Хранитель</span><span class="atf-chip">Сообщений: 2 411</span></div>
+            </div>
+            <div class="demo-post__body">
+              <div class="atf-meta"><span>Сегодня, 20:42</span><span>#1</span></div>
+              <div class="demo-post__divider" role="presentation">
+                <span data-demo-frame="separator"></span>
+                <span class="demo-post__gem" data-demo-frame="gem"></span>
+              </div>
+              <p>Шлюзы северного периметра закрыты до рассвета. Патруль удвоен, а световые каналы на арке снова активны — тот же режим, что мы фиксировали прошлой зимой.</p>
+              <p>Прошу всех операторов отписаться в этой теме до полуночи. Кто не успеет — тот дежурит у шлюзов в следующую смену.</p>
+              <div class="atf-card__actions">
+                <button type="button" class="atf-button atf-button--secondary">Цитата</button>
+                <button type="button" class="atf-button atf-button--secondary">Ответить</button>
+                <button type="button" class="atf-button atf-button--link">Пожаловаться</button>
+              </div>
+              <div class="demo-signature" data-demo-frame="drawer">«Канал не гаснет — он лишь ждёт авторизованного оператора.»</div>
+            </div>
+          </article>
+        </section>
+
+        <section class="demo-section demo-kit" aria-label="Компоненты UI">
+          <h2>Компоненты и состояния <small>hover/focus: короткие переходы; кнопки, вкладки, поля, чипы, popover</small></h2>
+          <div class="demo-kit__row">
+            <button type="button" class="atf-button">Основная</button>
+            <button type="button" class="atf-button atf-button--secondary">Вторичная</button>
+            <button type="button" class="atf-button atf-button--danger">Опасная</button>
+            <button type="button" class="atf-button atf-button--link">Ссылка-действие</button>
+            <button type="button" class="atf-button" disabled>Отключена</button>
+          </div>
+          <nav class="atf-tabs" aria-label="Вкладки">
+            <a class="atf-tabs__item atf-tabs__item--active" href="#" aria-current="page">Обзор</a>
+            <a class="atf-tabs__item" href="#">Сообщения</a>
+            <a class="atf-tabs__item" href="#">Репутация</a>
+            <a class="atf-tabs__item" href="#">Настройки</a>
+          </nav>
+          <p style="margin:0; font-size:.9rem;">Обычная <a href="#">ссылка в тексте</a>, наведение и фокус наследуют акцент пользователя.</p>
+          <div class="atf-form-section" style="max-width:26rem;">
+            <div class="atf-form-row">
+              <label class="atf-form-row__label" for="demo-field">Заголовок темы</label>
+              <input id="demo-field" class="textbox" type="text" value="Шлюзы северного периметра">
+              <span class="atf-form-row__hint">Поле наследует фокус-кольцо ATF.</span>
+            </div>
+            <div class="atf-form-row">
+              <label class="atf-form-row__label" for="demo-select">Раздел</label>
+              <select id="demo-select"><option>Узел</option><option>Реестры</option><option>Периметр</option></select>
+            </div>
+          </div>
+          <div class="demo-kit__row">
+            <span class="atf-chip">Закреплено</span><span class="atf-chip">Опрос</span><span class="atf-chip">Важно</span>
+            <span class="atf-status atf-chip" style="color:#7fd08c;border-color:#3f6b4a;">Открыто</span>
+            <span class="atf-status atf-chip" style="color:#ff9b9b;border-color:#6b3f3f;">Закрыто</span>
+          </div>
+          <div class="atf-subforums-popover demo-popover" aria-label="Подфорумы (пример)">
+            <ul>
+              <li><a href="#">Подфорум: Оружейная</a></li>
+              <li><a href="#">Подфорум: Библиотека</a></li>
+              <li><a href="#">Подфорум: Скрипторий</a></li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <nav class="demo-rail" data-demo-frame="navigation" aria-label="Вертикальная навигация">
+          <ul>
+            <li><a href="#" aria-current="page"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-cyberpunk-icon-star"/></svg>Главная</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-cyberpunk-icon-chat"/></svg>Форум</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-cyberpunk-icon-user"/></svg>Участники</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-cyberpunk-icon-chart"/></svg>Статистика</a></li>
+            <li><a href="#"><svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atf-cyberpunk-icon-cup"/></svg>Награды</a></li>
+          </ul>
+        </nav>
+        <div class="demo-section">
+          <div class="demo-drawer" data-demo-frame="drawer" aria-label="Мобильная панель (compact)">
+            <strong style="font-size:.85rem;">Панель пользователя</strong>
+            <div class="atf-meta" style="margin-top:.4rem;"><span>ЛС: 2</span><span>Уведомления: 5</span></div>
+          </div>
+        </div>
+        <div class="demo-section">
+          <div class="demo-modal-box">
+            <div class="atf-modal-dialog atf-modal-framed" data-demo-frame="modal" role="dialog" aria-modal="false" aria-label="Пример модального окна">
+              <header class="atf-modal-header"><h3 class="atf-modal-title">Подтверждение</h3><button type="button" class="atf-button atf-button--secondary atf-modal-close">Закрыть</button></header>
+              <div class="atf-modal-body"><p style="margin:0;font-size:.88rem;">Закрыть шлюзы до рассвета? Действие можно отменить в течение часа.</p></div>
+              <footer class="atf-modal-footer"><div class="atf-modal-actions"><button type="button" class="atf-button atf-button--secondary">Отмена</button><button type="button" class="atf-button">Подтвердить</button></div></footer>
+            </div>
+          </div>
+        </div>
+        <div class="demo-section demo-avatar-row">
+          <span class="demo-avatar-frame" data-demo-frame="card"><span class="atf-avatar"><img alt="Большой портрет" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23232a32'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23c2c8ce'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23c2c8ce'/%3E%3C/svg%3E"></span></span>
+          <span class="demo-avatar-compact"><span class="atf-avatar"><img alt="Компактный портрет" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20fill='%23232a32'/%3E%3Ccircle%20cx='48'%20cy='37'%20r='16'%20fill='%23c2c8ce'/%3E%3Cpath%20d='M14%2096c5-27%2017-37%2034-37s29%2010%2034%2037Z'%20fill='%23c2c8ce'/%3E%3C/svg%3E"></span></span>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <section class="demo-section" aria-label="Световые каналы при разных акцентах">
+    <h2>Световые каналы <small>сегментарное свечение наследует акцент; композит и металл остаются прежними</small></h2>
+    <div class="demo-magic-row">
+      <span class="demo-gem" data-demo-frame="gem"></span>
+      <span class="demo-insert" data-demo-frame="insert"></span>
+      <span class="demo-medallion" data-demo-frame="forum-status"></span>
+      <span class="atf-meta">Ядро, технологическая вставка и медальон: переключите образцы акцента выше — меняются только световые сегменты.</span>
+    </div>
+  </section>
+
+  <section class="demo-checklist" aria-label="Ручной чек-лист приёмки">
+    <h2>Ручной чек-лист приёмки (ATF-VF-04.1)</h2>
+    <ol>
+      <li>Композиция технологическая и отличима от Gothic/Grimdark/Fantasy: скошенные углы, вырезы, асимметричные сегменты, ступенчатые контуры, разрывы линий; нет арок, растений, камней в готической оправе и астрологических кругов.</li>
+      <li>Материалы: матовый композит, тёмные техпанели, металлические вставки; нет жёстко заданной кислотной палитры.</li>
+      <li>Смена акцента (5 образцов) меняет только световые сегменты/каналы и ядра; свечение сегментарное, не покрывает интерфейс и не ухудшает читаемость.</li>
+      <li>Маркировка абстрактная (насечки, dot-матрицы, штрихи): нет имитации функциональных индикаторов, не связанных с реальными данными.</li>
+      <li>Состояния: hover/focus/active дают короткие CSS-переходы; нет бесконечного мерцания, постоянного glitch и тяжёлых JS-эффектов; prefers-reduced-motion отключает переходы.</li>
+      <li>Уровни Ornate / Standard / Compact: углы не растягиваются, стыки рельсов без разрывов; световые сегменты остаются сегментами на любой ширине.</li>
+      <li>Ширины 1920/1440/1200/1024/834/768/480/390/375/320: нет горизонтального скролла, контент и действия доступны, декор не перекрывает текст и не перехватывает ввод.</li>
+      <li>Категория — нижний декоративный сепаратор с тех-концами и световым сегментом, без замкнутой рамки.</li>
+      <li>Клавиатура: фокус-кольца видимы на кнопках, вкладках, полях и ссылках.</li>
+      <li>Реестр не изменён: cyberpunk.ready=false; публичный Gothic и спрайты других семейств не тронуты; семейство не объявлено готовым.</li>
+    </ol>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var PREFIX = 'atf-cyberpunk-';
+  /* Сборка рамки повторяет af_adaptivethemeframework_frame() из frames.php. */
+  function piece(part, position) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'atf-frame__piece atf-frame__' + part + (position ? ' atf-frame__' + position : ''));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#' + PREFIX + part);
+    use.setAttribute('width', '100%');
+    use.setAttribute('height', '100%');
+    svg.appendChild(use);
+    return svg;
+  }
+  function frame(variant, role) {
+    var span = document.createElement('span');
+    span.className = 'atf-frame atf-frame--' + variant;
+    span.setAttribute('aria-hidden', 'true');
+    if (role) span.setAttribute('data-atf-frame-role', role);
+    if (['ornate', 'pun', 'statistics', 'navigation', 'metric'].indexOf(variant) !== -1) {
+      var hasBottomClasp = ['ornate', 'statistics', 'navigation'].indexOf(variant) !== -1;
+      ['top', 'bottom'].forEach(function (s) {
+        if (s === 'bottom' && hasBottomClasp) {
+          span.appendChild(piece('edge', 'bottom atf-frame__edge--start'));
+          span.appendChild(piece('edge', 'bottom atf-frame__edge--end'));
+        } else {
+          span.appendChild(piece('edge', s));
+        }
+        if (variant === 'ornate') {
+          ['outer-start', 'inner-start', 'inner-end', 'outer-end'].forEach(function (p) {
+            span.appendChild(piece('insert', s + ' atf-frame__' + p));
+          });
+        }
+      });
+      ['left', 'right'].forEach(function (s) {
+        span.appendChild(piece('vertical', s));
+        if (variant !== 'metric') span.appendChild(piece('side-insert', s));
+      });
+      ['tl', 'tr', 'bl', 'br'].forEach(function (c) { span.appendChild(piece('corner', c)); });
+      if (variant === 'ornate') {
+        span.appendChild(piece('crest', 'top'));
+        span.appendChild(piece('clasp', 'bottom'));
+      } else if (variant === 'statistics') {
+        span.appendChild(piece('insert', 'top atf-frame__center'));
+        span.appendChild(piece('clasp', 'bottom'));
+      } else if (variant === 'navigation') {
+        span.appendChild(piece('clasp', 'top'));
+        span.appendChild(piece('clasp', 'bottom'));
+      }
+    } else if (['card', 'standard', 'compact', 'modal'].indexOf(variant) !== -1) {
+      ['top', 'bottom'].forEach(function (s) { span.appendChild(piece('card-edge', s)); });
+      ['left', 'right'].forEach(function (s) { span.appendChild(piece('card-vertical', s)); });
+      ['tl', 'tr', 'bl', 'br'].forEach(function (c) { span.appendChild(piece('card-corner', c)); });
+    } else if (variant === 'category') {
+      span.appendChild(piece('category-end', 'left'));
+      span.appendChild(piece('category-end', 'right'));
+      span.appendChild(piece('gem', ''));
+    } else if (variant === 'icon') {
+      span.appendChild(piece('medallion', ''));
+    } else if (variant === 'gem' || variant === 'insert') {
+      span.appendChild(piece(variant, ''));
+    }
+    return span;
+  }
+  var ROLES = {
+    page: 'pun', category: 'category', forum: 'card', card: 'card', statistics: 'statistics',
+    metric: 'metric', navigation: 'navigation', drawer: 'compact', modal: 'modal',
+    separator: 'separator', 'forum-status': 'icon', header: 'ornate', 'header-block': 'card',
+    'header-separator': 'separator', gem: 'gem', insert: 'insert'
+  };
+  var LEVEL_HEADER = { ornate: 'ornate', standard: 'statistics', compact: 'card' };
+  var LEVEL_PAGE = { ornate: 'pun', standard: 'pun', compact: 'card' };
+  var level = 'ornate';
+  function mount() {
+    document.querySelectorAll('[data-demo-frame]').forEach(function (host) {
+      var role = host.getAttribute('data-demo-frame');
+      var variant = ROLES[role] || 'card';
+      if (role === 'header') variant = LEVEL_HEADER[level];
+      if (role === 'page') variant = LEVEL_PAGE[level];
+      var old = host.querySelector(':scope > .atf-frame[data-atf-frame-role="' + role + '"]');
+      if (old) old.remove();
+      host.appendChild(frame(variant, role));
+    });
+  }
+  function press(group, btn) {
+    group.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+  }
+  function applyAccent(color) {
+    var root = document.documentElement.style;
+    root.setProperty('--atf-theme-accent', color);
+    root.setProperty('--atf-theme-accent-light', 'color-mix(in srgb, ' + color + ', white 55%)');
+    root.setProperty('--atf-theme-accent-dark', 'color-mix(in srgb, ' + color + ', #100a1c 67%)');
+  }
+  document.getElementById('demo-accent').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-accent]');
+    if (!btn) return;
+    applyAccent(btn.getAttribute('data-accent'));
+    press(this, btn);
+  });
+  document.getElementById('demo-level').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-level]');
+    if (!btn) return;
+    level = btn.getAttribute('data-level');
+    press(this, btn);
+    mount();
+  });
+  var stage = document.getElementById('demo-stage');
+  var widthOut = document.getElementById('demo-width-out');
+  document.getElementById('demo-width').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-width]');
+    if (!btn) return;
+    var w = btn.getAttribute('data-width');
+    stage.style.maxWidth = w + 'px';
+    widthOut.textContent = w + ' px';
+    press(this, btn);
+  });
+  var glow = document.getElementById('demo-glow');
+  glow.addEventListener('input', function () {
+    document.documentElement.style.setProperty('--atf-theme-glow-strength', glow.value);
+    document.getElementById('demo-glow-out').textContent = Number(glow.value).toFixed(1);
+  });
+  applyAccent('#a76af2');
+  mount();
+})();
+</script>
+</body>
+</html>
