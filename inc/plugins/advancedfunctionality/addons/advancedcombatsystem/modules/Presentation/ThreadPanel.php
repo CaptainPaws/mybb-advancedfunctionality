@@ -54,6 +54,7 @@ final class AF_ACS_ThreadPanel
 
     private static function frame(): string
     {
+        if (function_exists('af_atf_component_frame')) return af_atf_component_frame('card');
         return function_exists('af_adaptivethemeframework_gothic_frame') ? af_adaptivethemeframework_gothic_frame() : '';
     }
 

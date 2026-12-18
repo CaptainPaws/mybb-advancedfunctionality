@@ -1,6 +1,6 @@
 <div id="quickreply_spinner" class="showthread_spinner" style="display: none"><img src="{$theme['imgdir']}/spinner.gif" alt="" /></div>
 {$moderation_notice}
-<form method="post" action="newreply.php?tid={$tid}&amp;processed=1" name="quick_reply_form" id="quick_reply_form" class="atf-card atf-editor atf-quick-reply atf-ornate">
+<form method="post" action="newreply.php?tid={$tid}&amp;processed=1" name="quick_reply_form" id="quick_reply_form" class="atf-card atf-editor atf-quick-reply">
   <input type="hidden" name="my_post_key" value="{$mybb->post_code}" />
   <input type="hidden" name="subject" value="RE: {$reply_subject}" />
   <input type="hidden" name="action" value="do_newreply" />
@@ -10,7 +10,7 @@
   <input type="hidden" name="from_page" value="{$page}" />
   <input type="hidden" name="tid" value="{$tid}" />
   <input type="hidden" name="method" value="quickreply" />
-  <span class="atf-gothic-frame" aria-hidden="true"><i class="atf-gothic-corner atf-gothic-corner--tl"></i><i class="atf-gothic-corner atf-gothic-corner--tr"></i><i class="atf-gothic-corner atf-gothic-corner--bl"></i><i class="atf-gothic-corner atf-gothic-corner--br"></i></span>
+  <!--atf-thread-editor-frame-->
   <header class="atf-quick-reply__header"><strong>{$lang->quick_reply}</strong><span class="smalltext">{$lang->message_note}</span></header>
   <div style="{$collapsed['quickreply_e']}" id="quickreply_e" class="atf-quick-reply__body">
     <div class="atf-quick-reply__editor"><textarea rows="8" cols="80" name="message" id="message" tabindex="1"></textarea></div>

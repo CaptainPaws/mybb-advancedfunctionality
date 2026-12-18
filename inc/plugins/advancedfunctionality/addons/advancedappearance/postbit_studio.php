@@ -153,7 +153,11 @@ function af_aa_postbit_compile(int $uid,array $s,bool $preview=false,?string $si
         $suffix=$selector===''?'':' '.$selector;
         $rule=[];
         if ($key==='decoration') {
-            if (isset($v['gem_color'])) $rule[]='--aa-gem-color:'.$v['gem_color'].';';
+            if (isset($v['gem_color'])) {
+                $rule[]='--aa-gem-color:'.$v['gem_color'].';';
+                $rule[]='--aa-frame-facet-light:color-mix(in srgb,var(--aa-gem-color) 45%,white);';
+                $rule[]='--aa-frame-facet-dark:color-mix(in srgb,var(--aa-gem-color) 33%,black);';
+            }
             if (isset($v['gem_glow'])) $rule[]='--aa-gem-glow:'.$v['gem_glow'].'px;';
         }
         foreach (['text_align'=>'text-align','padding'=>'padding','text_color'=>'color','font_size'=>'font-size','font_weight'=>'font-weight','font_style'=>'font-style','line_height'=>'line-height','letter_spacing'=>'letter-spacing'] as $field=>$property) {

@@ -41,11 +41,18 @@ function af_atf_component_frame(string $role, ?string $requested = null): string
     $family = af_atf_resolve_visual_family($requested);
     $roles = $family['design']['frames'] ?? [];
     $fallback = af_atf_visual_family_registry()['gothic']['design']['frames'];
+    // Layout-specific roles reuse the existing geometry and active family sprite.
+    $sharedRole = match ($role) {
+        'post', 'thread-banner' => 'card',
+        'post-plaque', 'post-signature', 'post-reputation', 'thread-editor' => 'drawer',
+        'post-divider', 'signature-divider' => 'separator',
+        default => $role,
+    };
     $variant = match ($role) {
         'header'=>$family['header']['frames']['outer'],
         'header-block'=>$family['header']['frames']['block'],
         'header-separator'=>$family['header']['separator'],
-        default=>array_key_exists($role, $roles) ? $roles[$role] : ($fallback[$role] ?? null),
+        default=>array_key_exists($role, $roles) ? $roles[$role] : (array_key_exists($sharedRole, $roles) ? $roles[$sharedRole] : ($fallback[$sharedRole] ?? null)),
     };
     if (!is_string($variant)) return '';
     $frame = af_adaptivethemeframework_frame($variant, $family['id']);

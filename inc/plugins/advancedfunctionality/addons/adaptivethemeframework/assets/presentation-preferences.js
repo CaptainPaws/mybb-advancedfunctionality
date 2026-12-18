@@ -275,16 +275,7 @@
 /* Explicitly called by lazy feature dialogs; no DOM observer or editor runtime. */
 window.afAtfDecorateSurface = function (surface) {
   if (!surface || !document.body.classList.contains('atf-active')) return;
-  surface.classList.add('atf-ornate');
-  if (surface.querySelector(':scope > .atf-gothic-frame')) return;
-  var frame = document.createElement('span');
-  frame.className = 'atf-gothic-frame'; frame.setAttribute('aria-hidden', 'true');
-  ['tl', 'tr', 'bl', 'br'].forEach(function (corner) {
-    var node = document.createElement('i');
-    node.className = 'atf-gothic-corner atf-gothic-corner--' + corner;
-    frame.appendChild(node);
-  });
-  surface.appendChild(frame);
+  surface.classList.add('atf-interactive-surface');
 };
 document.addEventListener('toggle', function (event) {
   if (!event.target.matches?.('details[data-atf-quick-settings]')) return;
@@ -426,7 +417,6 @@ document.addEventListener('toggle', function (event) {
 
 /* Native parser/AJAX owners render content. ATF adds decoration and refreshes only scores. */
 (() => {
-  const quotes = 'blockquote.mycode_quote:not(.af-aqr-tquote), blockquote.af-aqr-spoiler';
   const handledResults = new WeakSet();
   function refreshReputation(result) {
     if (handledResults.has(result)) return;
@@ -456,8 +446,6 @@ document.addEventListener('toggle', function (event) {
   }
   function enhance(root) {
     if (!document.body.classList.contains('atf-active') || root.nodeType !== 1) return;
-    if (root.matches(quotes)) window.afAtfDecorateSurface?.(root);
-    root.querySelectorAll(quotes).forEach(node => window.afAtfDecorateSurface?.(node));
     if (root.matches('[data-atf-reputation-result]')) refreshReputation(root);
     root.querySelectorAll('[data-atf-reputation-result]').forEach(refreshReputation);
   }
