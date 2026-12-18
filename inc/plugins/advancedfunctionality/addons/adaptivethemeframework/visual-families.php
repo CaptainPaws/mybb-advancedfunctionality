@@ -105,6 +105,46 @@ function af_atf_visual_family_registry(): array
             'design'=>[
                 'sprite'=>['file'=>'grimdark.svg', 'prefix'=>'atf-grimdark-'],
                 'frames'=>$frames, 'css'=>['assets/grimdark.css'],
+                // ATF-VF-02-R1: monotype plaques inherited from Gothic removed;
+                // verticals are independent (rail column + banner drop); statistics
+                // keeps a single central plaque by composition need.
+                'compositions'=>[
+                    'ornate'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['crest', 'top'],
+                        ['clasp', 'bottom'],
+                    ],
+                    'pun'=>[
+                        ['edge', 'top'], ['edge', 'bottom'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                    ],
+                    'statistics'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['insert', 'top atf-frame__center'],
+                        ['clasp', 'bottom'],
+                    ],
+                    'navigation'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['clasp', 'top'], ['clasp', 'bottom'],
+                    ],
+                ],
             ],
             'header'=>$header,
         ],

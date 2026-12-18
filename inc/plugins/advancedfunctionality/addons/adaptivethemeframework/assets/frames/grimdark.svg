@@ -73,19 +73,32 @@
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="url(#atf-grimdark-sheen)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="#14181d" d="M0 0H46V8H38V12H12V38H8V46H0Z"/>
-    <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".8" d="M1 1H45V7H37V11H11V37H7V45H1Z"/>
-    <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width="1.3" d="M43 4H4V43"/>
-    <path fill="none" stroke="#9aa2aa" stroke-width=".6" opacity=".8" d="M2 2H44M2 2V44"/>
-    <path fill="none" stroke="#14181d" stroke-width=".7" d="M37 9H13V33M9 37V13"/>
-    <path fill="none" stroke="#8b939b" stroke-width=".45" opacity=".6" d="M36 10H14V32"/>
+    <!-- ATF-VF-02-R1: flanges stop before the joint overlap and leave the brass
+         inlay channel open, so corner and rail share one continuous material;
+         groove hairline and glint repeat the edge offsets exactly. -->
+    <path fill="none" stroke="#14181d" stroke-width="1" opacity=".8" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
+    <path fill="none" stroke="#e0c088" stroke-width=".5" opacity=".4" d="M64 7.45H39A31.55 31.55 0 0 0 7.45 39v25"/>
+    <path fill="#14181d" d="M0 0H40L44 4V4.8H4.8V44H4L0 40Z"/>
+    <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".7" d="M.8 .8H39.4L43 4.4V4.8H4.8V43.4H4.4L.8 39.8Z"/>
+    <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width=".9" d="M41 3H3V41"/>
+    <path fill="none" stroke="#9aa2aa" stroke-width=".5" opacity=".8" d="M1.6 1.6H39M1.6 1.6V39"/>
+    <path fill="none" stroke="#14181d" stroke-width=".6" d="M12 1.4l2 2.2 2-2.2M24 1.4l2 2.2 2-2.2M1.4 12l2.2 2-2.2 2M1.4 24l2.2 2-2.2 2"/>
+    <path fill="#14181d" d="M60 8.55H39A30.45 30.45 0 0 0 8.55 39v21H14V39A25 25 0 0 1 39 14h21Z"/>
+    <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".6" d="M60 9.3H39A29.7 29.7 0 0 0 9.3 39v20.7H14V39A25 25 0 0 1 39 14h20.7Z"/>
+    <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width=".7" d="M60 10H39A29 29 0 0 0 10 39v20"/>
+    <use href="#atf-grimdark-rivet" transform="translate(7 2.4) scale(1.05)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(22 2.4) scale(1.05)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(37 2.6) scale(1.05)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(2.4 7) scale(1.05)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(2.4 22) scale(1.05)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(2.6 37) scale(1.05)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(11 46) scale(.9)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(11 58) scale(.9)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(46 11) scale(.9)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(58 11) scale(.9)"/>
     <ellipse cx="29" cy="29" rx="8" ry="6" fill="url(#atf-grimdark-oxide)" opacity=".5"/>
     <path fill="#2c5a4e" opacity=".35" d="M20 34l3-1 1 2-3 1Zm12-16l2-1 1 2-2 1Z"/>
-    <use href="#atf-grimdark-rivet" x="6" y="6"/>
-    <use href="#atf-grimdark-rivet" x="40" y="5"/>
-    <use href="#atf-grimdark-rivet" x="5" y="40"/>
-    <use href="#atf-grimdark-rivet" x="24" y="6"/>
-    <use href="#atf-grimdark-rivet" x="6" y="24"/>
+    <path fill="none" stroke="#14181d" stroke-width=".6" opacity=".7" d="M6 8l4-4M10 10l5-5M14 12l5-5"/>
     <g transform="translate(21 21) scale(.45)">
       <use href="#atf-grimdark-cog"/>
     </g>
@@ -107,8 +120,25 @@
     <path fill="#14181d" opacity=".8" d="M0 6.2h200v.8H0Z"/>
     <path fill="#e0c088" opacity=".4" d="M0 7.2h200v.5H0Z"/>
   </symbol>
+  <!-- ATF-VF-02-R1: independent vertical rail — own plate column with the same
+       cross-section offsets, mid-length rivets and engraving (not a rotation). -->
   <symbol id="atf-grimdark-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
-    <use href="#atf-grimdark-edge" width="200" height="14" transform="matrix(0 1 1 0 0 0)"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h14V200H0Z"/>
+    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0.68 0h13.32V200H0.68Z"/>
+    <path fill="var(--atf-profile-face,#6b747f)" d="M1.65 0h12.35V200H1.65Z"/>
+    <path fill="var(--atf-profile-dark,#303841)" d="M3.55 0h10.45V200H3.55Z"/>
+    <path fill="url(#atf-grimdark-brass)" d="M4.8 0h9.2V200H4.8Z"/>
+    <path fill="url(#atf-grimdark-bronze)" d="M8.55 0h5.45V200H8.55Z"/>
+    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M11.05 0h2.95V200H11.05Z"/>
+    <path fill="var(--atf-profile-inner,#1c242d)" d="M12.15 0h1.85V200H12.15Z"/>
+    <path fill="none" stroke="#14181d" stroke-width="1" opacity=".8" d="M6.6 0v200"/>
+    <path fill="none" stroke="#e0c088" stroke-width=".5" opacity=".4" d="M7.45 0v200"/>
+    <path fill="#14181d" opacity=".55" d="M3.55 50h1.25v.9H3.55Zm0 50h1.25v.9H3.55Zm0 50h1.25v.9H3.55Z"/>
+    <path fill="#8b939b" opacity=".35" d="M4.8 50h.5v.9h-.5Zm0 50h.5v.9h-.5Zm0 50h.5v.9h-.5Z"/>
+    <path fill="none" stroke="#14181d" stroke-width=".6" d="M4 78l3 3 3-3M4 118l3 3 3-3"/>
+    <use href="#atf-grimdark-rivet" transform="translate(7 60) scale(.95)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(7 100) scale(.95)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(7 140) scale(.95)"/>
   </symbol>
 
   <!-- Insert: brass plate segment, rivets, engraved chevrons, two lamp points. -->
@@ -125,8 +155,17 @@
     <use href="#atf-grimdark-rivet" transform="translate(7 6) scale(.7)"/>
     <use href="#atf-grimdark-rivet" transform="translate(57 6) scale(.7)"/>
   </symbol>
+  <!-- ATF-VF-02-R1: independent vertical banner drop — riveted plate with brass
+       trim and a pointed foot, not a rotated horizontal plaque. -->
   <symbol id="atf-grimdark-side-insert" viewBox="0 0 12 64">
-    <use href="#atf-grimdark-insert" width="64" height="12" transform="matrix(0 1 1 0 0 0)"/>
+    <path fill="#14181d" d="M2 0H10L11 4V44L6 52L1 44V4Z"/>
+    <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".5" d="M2.6 .8H9.4L10.2 4.4V43.4L6 50.4L1.8 43.4V4.4Z"/>
+    <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width=".8" d="M4 3H8V42L6 45.5L4 42Z"/>
+    <path fill="none" stroke="#14181d" stroke-width=".6" d="M4 26l2 2 2-2M4 32l2 2 2-2"/>
+    <use href="#atf-grimdark-rivet" transform="translate(6 7) scale(.8)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(6 19) scale(.8)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(6 37) scale(.8)"/>
+    <path fill="url(#atf-grimdark-brass)" stroke="#14181d" stroke-width=".4" d="M6 52L4 46H8Z"/>
   </symbol>
 
   <!-- Sigil seal: octagonal brass seal, rivets, accent enamel core. -->
@@ -171,15 +210,26 @@
     <path fill="#14181d" d="M45 42H59L57 55L52 66L47 55Z"/>
     <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".6" d="M46 43H58L56 54L52 64L48 54Z"/>
     <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width=".9" d="M48 45H56L54 53L52 60"/>
-    <g transform="translate(52 26)">
+    <!-- ATF-VF-02-R1: heraldic reliquary — chamfered shield over a cog halo with
+         a solemn geometric skull emblem (slot eyes, engraved teeth), riveted.
+         Original WARP heraldry; no franchise symbols, no caricature. -->
+    <g transform="translate(52 24)">
       <use href="#atf-grimdark-cog"/>
-      <path fill="url(#atf-grimdark-brass)" stroke="#14181d" stroke-width=".6" d="M0-7.5C4-7.5 7-4.6 7-1.2C7 1.4 5.4 3.4 3.4 4.4L2.6 7H-2.6L-3.4 4.4C-5.4 3.4-7 1.4-7-1.2C-7-4.6-4-7.5 0-7.5Z"/>
-      <circle cx="-2.6" cy="-1.6" r="1.5" fill="#0b0e12"/>
-      <circle cx="2.6" cy="-1.6" r="1.5" fill="#0b0e12"/>
-      <path fill="#0b0e12" d="M0 .4L1.2 2.6H-1.2Z"/>
-      <path fill="none" stroke="#14181d" stroke-width=".5" d="M-1.6 4.6v2M0 4.6v2.2M1.6 4.6v2"/>
-      <path fill="none" stroke="#e0c088" stroke-width=".45" opacity=".8" d="M-4.6-4.4C-3-6-1-6.8 0-6.8"/>
     </g>
+    <path fill="#14181d" d="M42 8H62L66 12V26L58 36H46L38 26V12Z"/>
+    <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".7" d="M43 9H61L65 13V25L57.4 35H46.6L39 25V13Z"/>
+    <path fill="url(#atf-grimdark-recess)" d="M45.5 11.5H58.5L62 15V24L55.5 32.5H48.5L42 24V15Z"/>
+    <path fill="none" stroke="url(#atf-grimdark-brass)" stroke-width=".8" d="M44 10H60L63.5 13.5V24.5L56.5 33.5H47.5L40.5 24.5V13.5Z"/>
+    <path fill="url(#atf-grimdark-brass)" stroke="#14181d" stroke-width=".6" d="M52 13.5C56.4 13.5 59.6 16.6 59.6 20.6C59.6 23.4 58 25.6 55.8 26.8L55 30.2H49L48.2 26.8C46 25.6 44.4 23.4 44.4 20.6C44.4 16.6 47.6 13.5 52 13.5Z"/>
+    <path fill="#0b0e12" d="M47.6 19.4h3.2v2.6h-3.2Zm5.6 0h3.2v2.6h-3.2Z"/>
+    <path fill="#0b0e12" d="M52 23.2l1.3 2.4h-2.6Z"/>
+    <path fill="none" stroke="#14181d" stroke-width=".55" d="M49.8 27.4v2.4M52 27.4v2.6M54.2 27.4v2.4"/>
+    <path fill="none" stroke="#e0c088" stroke-width=".5" opacity=".8" d="M46.4 17.2C47.8 15.4 49.8 14.4 52 14.4"/>
+    <path fill="none" stroke="#14181d" stroke-width=".5" opacity=".8" d="M45.5 22.5C46.5 24.5 48 26 49.5 26.8M58.5 22.5C57.5 24.5 56 26 54.5 26.8"/>
+    <use href="#atf-grimdark-rivet" transform="translate(41.5 12) scale(.7)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(62.5 12) scale(.7)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(41.5 25) scale(.7)"/>
+    <use href="#atf-grimdark-rivet" transform="translate(62.5 25) scale(.7)"/>
     <use href="#atf-grimdark-rivet" transform="translate(36 9) scale(.7)"/>
     <use href="#atf-grimdark-rivet" transform="translate(68 9) scale(.7)"/>
   </symbol>
