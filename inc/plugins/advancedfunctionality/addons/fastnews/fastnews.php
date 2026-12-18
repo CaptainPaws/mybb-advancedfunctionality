@@ -13,6 +13,7 @@ if (!defined('AF_ADDONS')) { die('AdvancedFunctionality core required'); }
  * Храним массив: ['content' => '...', 'updated' => TIME_NOW]
  */
 require_once __DIR__.'/header-content.php';
+require_once __DIR__.'/header-visibility.php';
 require_once __DIR__.'/activity-statistics.php';
 
 define('AF_FASTNEWS_CACHE_KEY', 'af_fastnews');
@@ -57,6 +58,7 @@ function af_fastnews_upgrade(bool $syncTasks = true): bool
     require_once __DIR__.'/header-migration.php';
     if (!af_fastnews_header_migrate()) return false;
     af_fastnews_ensure_news_setting();
+    af_fastnews_ensure_header_visibility_setting();
     require_once __DIR__.'/activity-install.php';
     af_fastnews_activity_install();
     if ($syncTasks) AF_Task_Manager::requireSync('upgrade', 'fastnews');

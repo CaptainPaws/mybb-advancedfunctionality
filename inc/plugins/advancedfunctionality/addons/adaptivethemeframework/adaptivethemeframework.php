@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.1');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.2');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -2098,6 +2098,7 @@ function af_adaptivethemeframework_pre_output(string &$page): void
         $page = (string)preg_replace_callback('~<body\b[^>]*>~i',
             static fn(array $match): string => $match[0].af_adaptivethemeframework_frame_library(), $page, 1);
     }
+    if (!defined('THIS_SCRIPT') || THIS_SCRIPT !== 'index.php') af_atf_place_public_header($page);
 }
 
 /** Decorate existing shell and navigation after the AF output providers. */

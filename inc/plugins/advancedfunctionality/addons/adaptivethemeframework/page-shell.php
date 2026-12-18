@@ -275,7 +275,7 @@ body.atf-active.af-rwd-enabled .atf-page-shell.atf-index {
   }
 }
 CSS;
-    if (($surface ?? (defined('THIS_SCRIPT') ? THIS_SCRIPT : '')) === 'index.php') {
+    if (($surface ?? (defined('THIS_SCRIPT') ? THIS_SCRIPT : '')) === 'index.php' || (function_exists('af_fastnews_show_header_on_page') && af_fastnews_show_header_on_page($page))) {
         $stackedForumCard = <<<CSS
     --atf-index-card-columns: auto minmax(0, 1fr);
     --atf-index-card-areas: "art art" "status identity" ". stats" ". subforums" "lastpost lastpost";
@@ -335,9 +335,9 @@ CSS;
   body.atf-active.atf-index-page .atf-index .atf-subforums-chip { min-height: 2.25rem; }
   body.atf-active.atf-index-page .atf-index .atf-subforums-popover a { min-height: 2.75rem; align-items: center; }
   body.atf-active.atf-index-page :is(.atf-page-shell.atf-index, .atf-footer-composition) { box-sizing: border-box; }
-  body.atf-active.atf-index-page .atf-index__hero { --afn-focus:var(--afn-focus-tablet, var(--afn-focus-desktop)); }
-  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  body.atf-active.atf-index-page .atf-hero-panel__block:not([data-afn-style]) { grid-column: span 1; }
+  body.atf-active .atf-index__hero { --afn-focus:var(--afn-focus-tablet, var(--afn-focus-desktop)); }
+  body.atf-active .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.atf-active .atf-hero-panel__block:not([data-afn-style]) { grid-column: span 1; }
   body.atf-active.atf-index-page :is(.atf-hero-panel__banner, .atf-hero-panel__block--wide) { grid-column: 1 / -1; }
   body.atf-active.atf-index-page .af-fastnews-links {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -379,15 +379,15 @@ CSS;
     max-width: 100%;
     padding-inline: 0;
   }
-  body.atf-active.atf-index-page .atf-hero-panel,
-  body.atf-active.atf-index-page .atf-index__hero,
+  body.atf-active .atf-hero-panel,
+  body.atf-active .atf-index__hero,
   body.atf-active.atf-index-page .atf-forum-category__header {
     box-sizing: border-box;
     min-width: 0;
     max-width: 100%;
   }
-  body.atf-active.atf-index-page .atf-index__branding,
-  body.atf-active.atf-index-page .atf-index__welcome { width: 100%; }
+  body.atf-active .atf-index__branding,
+  body.atf-active .atf-index__welcome { width: 100%; }
   body.atf-active.atf-index-page .atf-index .atf-forum-category__forums { row-gap: .55rem; }
   body.atf-active.atf-index-page .atf-index .atf-forum-card__title { white-space: normal; }
   body.atf-active.atf-index-page.atf-forum-layout--full .atf-index .atf-forum-card {
@@ -400,21 +400,21 @@ CSS;
     padding-inline: 0;
     overflow-wrap: anywhere;
   }
-  body.atf-active.atf-index-page .atf-index__hero { --afn-focus:var(--afn-focus-mobile, var(--afn-focus-desktop)); }
-  body.atf-active.atf-index-page .atf-index__welcome { max-width: 100%; }
-  body.atf-active.atf-index-page .atf-index__branding h1 { font-size: clamp(1.55rem, 6vw, 2.4rem); letter-spacing: .11em; }
-  body.atf-active.atf-index-page .atf-hero-panel { padding: .72rem; }
-  body.atf-active.atf-index-page .atf-header-zones[data-afn-mode="desktop"] [data-afn-style] {
+  body.atf-active .atf-index__hero { --afn-focus:var(--afn-focus-mobile, var(--afn-focus-desktop)); }
+  body.atf-active .atf-index__welcome { max-width: 100%; }
+  body.atf-active .atf-index__branding h1 { font-size: clamp(1.55rem, 6vw, 2.4rem); letter-spacing: .11em; }
+  body.atf-active .atf-hero-panel { padding: .72rem; }
+  body.atf-active .atf-header-zones[data-afn-mode="desktop"] [data-afn-style] {
     grid-column:1 / -1;
     grid-row:auto;
   }
-  body.atf-active.atf-index-page .atf-header-zones[data-logo-mobile-flat] {
+  body.atf-active .atf-header-zones[data-logo-mobile-flat] {
     --afn-logo-hang: 0px;
     --afn-logo-lift: 0px;
   }
-  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) { grid-template-columns: minmax(0, 1fr); }
-  body.atf-active.atf-index-page .atf-hero-panel__block:not([data-afn-style]) { grid-column: 1 / -1; }
-  body.atf-active.atf-index-page .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) > .atf-hero-panel__break { display: none; }
+  body.atf-active .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) { grid-template-columns: minmax(0, 1fr); }
+  body.atf-active .atf-hero-panel__block:not([data-afn-style]) { grid-column: 1 / -1; }
+  body.atf-active .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) > .atf-hero-panel__break { display: none; }
 
   body.atf-active.atf-index-page { background-attachment: scroll; --atf-bg-page-height: 100lvh; }
 
