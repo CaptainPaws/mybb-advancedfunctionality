@@ -34,6 +34,14 @@ function af_atf_visual_family_registry(): array
         ['hull-track', 'top'], ['hull-track', 'bottom'], ['hull-side-track', 'right'],
         ['hull-nw'], ['hull-ne'], ['hull-sw'], ['hull-se'],
     ];
+    $fantasyWood = [
+        ['edge', 'top'], ['edge', 'bottom'], ['vertical', 'left'], ['vertical', 'right'],
+        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+    ];
+    $fantasySilver = [
+        ['card-edge', 'top'], ['card-edge', 'bottom'], ['card-vertical', 'left'], ['card-vertical', 'right'],
+        ['card-corner', 'tl'], ['card-corner', 'tr'], ['card-corner', 'bl'], ['card-corner', 'br'],
+    ];
     $header = [
         'frames'=>['outer'=>'ornate', 'block'=>'card'],
         'separator'=>'separator',
@@ -179,41 +187,16 @@ function af_atf_visual_family_registry(): array
             'label'=>af_atf_visual_family_label('fantasy'), 'ready'=>false,
             'design'=>[
                 'sprite'=>['file'=>'fantasy.svg', 'prefix'=>'atf-fantasy-'],
-                'frames'=>$frames, 'css'=>['assets/fantasy.css'],
-                // ATF-VF-03-R1: organic composition — no repeating plaques or
-                // couplings; verticals are independent (rail column + hanging sprig).
+                'frames'=>$frames + ['post-portrait'=>'portrait'],
+                'css'=>['assets/fantasy.css'],
                 'compositions'=>[
-                    'ornate'=>[
-                        ['edge', 'top'],
-                        ['edge', 'bottom'],
-                        ['vertical', 'left'], ['vertical', 'right'],
-                        ['side-insert', 'left'], ['side-insert', 'right'],
-                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
-                        ['crest', 'top'],
-                        ['clasp', 'bottom'],
-                    ],
-                    'pun'=>[
-                        ['edge', 'top'], ['edge', 'bottom'],
-                        ['vertical', 'left'], ['vertical', 'right'],
-                        ['side-insert', 'left'], ['side-insert', 'right'],
-                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
-                    ],
-                    'statistics'=>[
-                        ['edge', 'top'],
-                        ['edge', 'bottom'],
-                        ['vertical', 'left'], ['vertical', 'right'],
-                        ['side-insert', 'left'], ['side-insert', 'right'],
-                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
-                        ['clasp', 'top'], ['clasp', 'bottom'],
-                    ],
-                    'navigation'=>[
-                        ['edge', 'top'],
-                        ['edge', 'bottom'],
-                        ['vertical', 'left'], ['vertical', 'right'],
-                        ['side-insert', 'left'], ['side-insert', 'right'],
-                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
-                        ['clasp', 'top'], ['clasp', 'bottom'],
-                    ],
+                    'ornate'=>[...$fantasyWood, ['canopy', 'top'], ['braid', 'bottom']],
+                    'pun'=>$fantasyWood, 'portrait'=>$fantasyWood,
+                    'statistics'=>[...$fantasySilver, ['braid', 'top'], ['braid', 'bottom']],
+                    'card'=>$fantasySilver, 'standard'=>$fantasySilver, 'modal'=>$fantasySilver,
+                    'compact'=>$fantasySilver, 'metric'=>$fantasySilver, 'navigation'=>$fantasySilver,
+                    'category'=>[['category-end', 'left'], ['category-end', 'right'], ['braid', 'bottom']],
+                    'separator'=>[['braid', 'center']],
                 ],
             ],
             'header'=>$header,
