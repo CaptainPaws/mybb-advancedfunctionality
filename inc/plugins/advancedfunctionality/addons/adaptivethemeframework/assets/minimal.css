@@ -1,0 +1,147 @@
+/* ATF-VF-06.1 Minimal family profile (CSS-only composition).
+   Minimal is a complete family, not ATF-off: every component role resolves
+   through the shared renderer's plain CSS contour (atf-frame--plain) and CSS
+   separators; no SVG stubs exist. Shared semantic stroke icons still come from
+   the packaged Gothic library mounted by frame_library().
+   Pre-integration delivery: loaded by the isolated demonstrator and, after
+   acceptance, by the registry profile (design.css). Scoped to the resolved family
+   attribute so accent, background, scheme, Grid/Full-width and semantic colors
+   stay owned by user preferences and shared ATF tokens.
+   Material: clean matte surfaces, neutral substrates, delicate gradients, thin
+   contrast borders, restrained shadows, clear interactive states. No mandatory
+   monochrome palette: the user accent drives controls and small accent lines.
+   Token values live in the registry design.tokens; this file carries component
+   treatments, hierarchy and state clarity only. */
+
+/* Plain contours: one thin contrast border, restrained shadow, no ornaments. */
+html[data-atf-visual-family="minimal"] body.atf-active .atf-frame--plain {
+  border-width: 1px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 16%);
+}
+html[data-atf-visual-family="minimal"] body.atf-active [data-atf-frame-role="page"].atf-frame--plain {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+}
+/* Category is a bottom separator line, not a closed frame. */
+html[data-atf-visual-family="minimal"] body.atf-active [data-atf-frame-role="category"].atf-frame--separator {
+  top: auto;
+  bottom: 0;
+}
+/* Forum status medallion: a clean circle, no gem and no gothic residue. */
+html[data-atf-visual-family="minimal"] body.atf-active [data-atf-frame-role="forum-status"].atf-frame--plain {
+  border-radius: 50%;
+  box-shadow: none;
+}
+/* Compact frames stay hairline: no shadow stacking on small surfaces. */
+html[data-atf-visual-family="minimal"] body.atf-active :is([data-atf-frame-role="metric"], [data-atf-frame-role="drawer"]).atf-frame--plain {
+  box-shadow: none;
+}
+
+/* Buttons: matte accent fill, crisp border and clear hover/focus/active states. */
+html[data-atf-visual-family="minimal"] body.atf-active .atf-button {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease, filter .15s ease;
+}
+html[data-atf-visual-family="minimal"] body.atf-active .atf-button:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 22%);
+}
+html[data-atf-visual-family="minimal"] body.atf-active .atf-button:active {
+  filter: brightness(.97);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 25%);
+}
+html[data-atf-visual-family="minimal"] body.atf-active .atf-button:focus-visible {
+  outline: 2px solid var(--atf-family-link-color, var(--atf-color-link));
+  outline-offset: 2px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
+}
+html[data-atf-visual-family="minimal"] body.atf-active .atf-button--secondary {
+  border-color: var(--atf-family-card-border, var(--atf-color-border));
+  box-shadow: none;
+}
+html[data-atf-visual-family="minimal"] body.atf-active .atf-button--secondary:hover {
+  border-color: var(--atf-family-frame-border, var(--atf-color-border-strong));
+}
+html[data-atf-visual-family="minimal"] body.atf-active .atf-button[disabled],
+html[data-atf-visual-family="minimal"] body.atf-active .atf-button[aria-disabled="true"] {
+  box-shadow: none;
+  filter: none;
+}
+
+/* Hierarchy: tabs and navigation read as a quiet row with a clear active edge. */
+html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-tabs__item, .atf-ucp-navigation__item a, .atf-modcp-navigation__item a) {
+  border-radius: var(--atf-family-button-radius, 6px);
+  border: 1px solid transparent;
+  transition: color .15s ease, border-color .15s ease, background-color .15s ease;
+}
+html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-tabs__item:hover, .atf-ucp-navigation__item a:hover) {
+  background: color-mix(in srgb, var(--atf-color-surface-raised, #293545), transparent 55%);
+}
+html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-tabs__item[aria-current="page"], .atf-tabs__item--active, .atf-ucp-navigation__item.is-active a) {
+  border-color: var(--atf-family-card-border, var(--atf-color-border));
+  box-shadow: inset 0 -2px 0 var(--atf-family-frame-accent, var(--atf-color-accent));
+}
+
+/* Fields: matte substrate, thin border, unmistakable focus and error states. */
+html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-form-row :is(input, select, textarea), .textbox) {
+  border-radius: var(--atf-family-button-radius, 6px);
+  background: color-mix(in srgb, var(--atf-color-surface, #101d2d), black 12%);
+  border: 1px solid var(--atf-family-card-border, var(--atf-color-border));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 14%);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-form-row :is(input, select, textarea), .textbox):hover {
+  border-color: var(--atf-family-frame-border, var(--atf-color-border-strong));
+}
+html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-form-row :is(input, select, textarea), .textbox):focus-visible {
+  border-color: var(--atf-family-frame-accent, var(--atf-color-accent));
+}
+html[data-atf-visual-family="minimal"] body.atf-active .atf-form-row :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: #b33a3a;
+}
+
+/* Chips and statuses: quiet tags; semantic colors untouched. */
+html[data-atf-visual-family="minimal"] body.atf-active .atf-chip {
+  border-radius: 4px;
+  background: var(--atf-color-page-subtle, #0b1422);
+  border: 1px solid var(--atf-family-card-border, var(--atf-color-border));
+  box-shadow: none;
+}
+
+/* Popovers: separated surface with a thin contrast edge and restrained shadow. */
+html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-subforums-popover, [popover]) {
+  border-radius: var(--atf-family-modal-radius, 8px);
+  border: 1px solid var(--atf-family-frame-border, var(--atf-color-border-strong));
+  box-shadow: 0 4px 12px rgb(0 0 0 / 28%);
+}
+
+/* Avatars: simple rounded viewport with a hairline ring. */
+html[data-atf-visual-family="minimal"] body.atf-active .atf-avatar {
+  border-radius: var(--atf-family-card-radius, 6px);
+  box-shadow: 0 0 0 1px var(--atf-family-frame-border, var(--atf-color-border-strong));
+}
+
+/* Postbit and signature shells follow family tokens. */
+html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-post, .atf-signature-surface, .atf-ornate) .atf-gothic-frame {
+  border-color: var(--atf-family-frame-border, var(--atf-post-metal, #535b60));
+  box-shadow: none;
+}
+
+/* Light scheme: the same tokens resolve against light surfaces; strengthen the
+   hairline contrast and soften shadows so hierarchy stays readable. */
+html[data-atf-visual-family="minimal"] body.atf-active[data-afn-scheme="light"] .atf-frame--plain {
+  box-shadow: 0 1px 2px rgb(20 24 30 / 10%);
+}
+html[data-atf-visual-family="minimal"] body.atf-active[data-afn-scheme="light"] .atf-button {
+  box-shadow: 0 1px 2px rgb(20 24 30 / 14%);
+}
+html[data-atf-visual-family="minimal"] body.atf-active[data-afn-scheme="light"] :is(.atf-subforums-popover, [popover]) {
+  box-shadow: 0 4px 12px rgb(20 24 30 / 16%);
+}
+
+/* Decor never intercepts input; reduced motion removes state transitions. */
+html[data-atf-visual-family="minimal"] body.atf-active [data-atf-frame-role] { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-atf-visual-family="minimal"] body.atf-active :is(.atf-button, .atf-tabs__item, .atf-ucp-navigation__item a, .atf-form-row :is(input, select, textarea), .textbox, a) {
+    transition: none;
+  }
+}

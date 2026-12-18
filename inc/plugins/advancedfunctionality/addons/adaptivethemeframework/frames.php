@@ -25,7 +25,11 @@ function af_adaptivethemeframework_frame_library(?string $requested = null): str
 
 function af_atf_frame_symbol(string $part, string $family): string
 {
-    foreach (array_unique([$family, 'gothic']) as $id) {
+    // CSS-only families resolve every role through the plain CSS contour and
+    // must not inherit Gothic ornaments; shared stroke icons stay available
+    // through af_adaptivethemeframework_frame_icon().
+    $cssOnly = !empty(af_atf_resolve_visual_family($family)['design']['css_only']);
+    foreach ($cssOnly ? [$family] : array_unique([$family, 'gothic']) as $id) {
         $sprite = af_atf_frame_sprite($id);
         $symbol = $sprite['prefix'].$part;
         if (isset($sprite['symbols'][$symbol])) return $symbol;
@@ -150,7 +154,15 @@ function af_adaptivethemeframework_decorate_navigation(string &$page): void
 
 function af_adaptivethemeframework_frame_icon(string $icon): string
 {
-    $symbol = af_atf_frame_symbol('icon-'.$icon, af_atf_active_visual_family());
-    return $symbol === '' ? '' : '<svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-        .'<use href="#'.$symbol.'"/></svg>';
+    // Semantic stroke icons are shared interface glyphs: CSS-only families keep
+    // them from the packaged Gothic library, which frame_library() still mounts.
+    foreach (array_unique([af_atf_active_visual_family(), 'gothic']) as $family) {
+        $sprite = af_atf_frame_sprite($family);
+        $symbol = $sprite['prefix'].'icon-'.$icon;
+        if (isset($sprite['symbols'][$symbol])) {
+            return '<svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+                .'<use href="#'.$symbol.'"/></svg>';
+        }
+    }
+    return '';
 }
