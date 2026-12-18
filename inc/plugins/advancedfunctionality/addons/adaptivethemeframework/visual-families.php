@@ -67,7 +67,50 @@ function af_atf_visual_family_registry(): array
         'cyberpunk'=>['label'=>af_atf_visual_family_label('cyberpunk'), 'ready'=>false, 'design'=>null, 'header'=>null],
         'astral'=>['label'=>af_atf_visual_family_label('astral'), 'ready'=>false, 'design'=>null, 'header'=>null],
         'fantasy'=>['label'=>af_atf_visual_family_label('fantasy'), 'ready'=>false, 'design'=>null, 'header'=>null],
-        'minimal'=>['label'=>af_atf_visual_family_label('minimal'), 'ready'=>false, 'design'=>null, 'header'=>null],
+        'minimal'=>[
+            'label'=>af_atf_visual_family_label('minimal'), 'ready'=>false,
+            // ATF-VF-06.1: CSS-only composition. No sprite and no SVG stubs: every
+            // role resolves through the renderer's plain CSS contour; separators
+            // stay CSS gradients. Shared stroke icons come from the Gothic library.
+            'design'=>[
+                'sprite'=>null,
+                'css_only'=>true,
+                'frames'=>[
+                    'page'=>'pun', 'category'=>'separator', 'forum'=>'card', 'card'=>'card', 'statistics'=>'statistics',
+                    'metric'=>'metric', 'navigation'=>'navigation', 'drawer'=>'compact', 'modal'=>'modal',
+                    'separator'=>'separator', 'forum-status'=>'icon',
+                ],
+                'tokens'=>[
+                    'frame-accent'=>'var(--atf-theme-accent, #a76af2)',
+                    'frame-border'=>'var(--atf-color-border-strong, #607089)',
+                    'frame-radius'=>'6px', 'card-radius'=>'6px', 'button-radius'=>'6px', 'modal-radius'=>'8px',
+                    'panel-paint'=>'linear-gradient(180deg, color-mix(in srgb, var(--atf-color-surface, #101d2d), white 3%), var(--atf-color-surface, #101d2d) 42%, color-mix(in srgb, var(--atf-color-surface, #101d2d), black 7%))',
+                    'card-surface'=>'var(--atf-color-surface, #101d2d)',
+                    'card-border'=>'var(--atf-color-border, #3a485b)',
+                    'separator-paint'=>'linear-gradient(90deg, transparent, var(--atf-color-border, #3a485b) 10%, color-mix(in srgb, var(--atf-color-border, #3a485b), var(--atf-separator-color, var(--atf-theme-accent, #a76af2)) 35%) 46%, color-mix(in srgb, var(--atf-color-border, #3a485b), var(--atf-separator-color, var(--atf-theme-accent, #a76af2)) 35%) 54%, var(--atf-color-border, #3a485b) 90%, transparent)',
+                    'button-surface'=>'var(--atf-theme-accent-light, var(--atf-color-accent, #8fb7ff))',
+                    'button-secondary-surface'=>'var(--atf-color-surface-raised, #293545)',
+                    'modal-surface'=>'var(--atf-color-surface, #101d2d)',
+                    'modal-border'=>'var(--atf-color-border, #3a485b)',
+                    'modal-backdrop'=>'rgb(0 0 0 / 55%)',
+                ],
+                'css'=>['assets/minimal.css'],
+            ],
+            'header'=>[
+                'frames'=>['outer'=>'card', 'block'=>'card'],
+                'separator'=>'separator',
+                'links'=>['style'=>'text', 'effect'=>'surface'],
+                'buttons'=>['style'=>'button', 'effect'=>'surface'],
+                'composition'=>[
+                    'base'=>['anchor'=>'flow'],
+                    'types'=>['banner'=>['zone'=>'hero'], 'links'=>['style'=>'transparent']],
+                ],
+                'decorative_areas'=>[
+                    'rear'=>['above'=>'page-background', 'below'=>'rear-logo'],
+                    'front'=>['above'=>'header-content', 'below'=>'frame-ornaments'],
+                ],
+            ],
+        ],
     ];
 }
 
