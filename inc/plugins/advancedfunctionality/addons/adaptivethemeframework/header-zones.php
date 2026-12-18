@@ -19,6 +19,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     $hasLogoInside = $logoMarkup['inside'] !== '';
 
     $layouts = [];
+    $backgrounds = [];
     $renderable = [];
     $ornaments = [];
     $titles = [];
@@ -36,6 +37,12 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
                     unset($entries[$id]);
                     continue;
                 }
+                // An image-only banner enables the surface without occupying a grid cell.
+                if ($module['type'] === 'banner' && $branding === '' && trim($module['html']) === '') {
+                    $backgrounds[$mode] = true;
+                    unset($entries[$id]);
+                    continue;
+                }
                 $renderable[$id] = true;
                 if ($module['type'] === 'news') $ownsNews = true;
                 if ($display['style'] === 'framed') $ornaments[$id] = true;
@@ -49,7 +56,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
             }
         }
         unset($entries);
-        $hasHero = $hasHero || !empty($zones['hero']);
+        $hasHero = $hasHero || !empty($zones['hero']) || isset($backgrounds[$mode]);
         $layouts[$mode] = $zones;
     }
     if (!$renderable && !$hasLogoInside && $logoMarkup['before'] === '') return '';
@@ -100,16 +107,19 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         }
         unset($band);
         foreach (['panel', 'below'] as $zone) {
-            $layout[$zone] = array_map('af_atf_header_grid_attributes', $layout[$zone]);
+            $layout[$zone] = array_map('af_atf_header_grid_attributes', af_atf_header_grid_flow($layout[$zone]));
         }
+        $layout['background'] = isset($backgrounds[$mode]);
     }
     unset($layout);
 
     $initialMode = isset($layouts[$previewMode ?? '']) ? $previewMode : 'desktop';
     $initial = $layouts[$initialMode];
-    $heroVisible = $hasLogoInside || !empty($initial['hero']);
+    $artOnly = $initial['background'] && !$hasLogoInside && !$initial['hero'];
+    $heroVisible = $hasLogoInside || $initial['background'] || !empty($initial['hero']);
     $grids = [];
-    foreach ($initial as $zone => $entries) {
+    foreach (['hero', 'panel', 'below'] as $zone) {
+        $entries = $initial[$zone];
         if ($zone === 'hero') {
             $html = '';
             foreach ($entries as $band => $items) {
@@ -131,7 +141,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     $watermark = $logo === '' ? '' : '<img class="atf-header-zones__watermark" src="'
         .$e(af_atf_header_absolute_url($logo)).'" alt="" aria-hidden="true">';
     $style = af_atf_header_art_style($header);
-    $script = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/header-zones.js');
+    $script = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/header-zones.js').'&atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
     return '<div class="atf-header-zones"'.($ownsNews ? ' data-afn-news-owner="1"' : '')
         .' data-afn-mode="'.$e($initialMode).'"'
         .($previewMode === $initialMode ? ' data-afn-preview-mode="'.$e($initialMode).'"' : '')
@@ -140,7 +150,7 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         .'" data-tablet="'.$breakpoints['af_atf_breakpoint_tablet'].'"'.$logoMarkup['attributes'].'>'.$logoMarkup['before']
         .'<section class="atf-hero-panel atf-header-zones__frame" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('region')).'"'
         .(!$heroVisible && !$initial['panel'] ? ' hidden' : '').'>'
-        .$watermark.'<div class="atf-header-zones__hero"'.(!$heroVisible ? ' hidden' : '')
+        .$watermark.'<div class="atf-header-zones__hero"'.($artOnly ? ' data-afn-art-only' : '').(!$heroVisible ? ' hidden' : '')
         .($style === '' ? '' : ' style="'.$e($style).'"').'>'.$art
         .($hasLogoInside ? '<div class="atf-header-logo" data-afn-hero-brand>'.$logoMarkup['inside'].'</div>' : '')
         .$grids['hero'].'</div>'
@@ -153,7 +163,6 @@ function af_atf_header_grid_items(array $entries, array &$blocks): string
 {
     $html = '';
     foreach ($entries as $id => $display) {
-        if ($display['break']) $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
         $html .= af_atf_header_zone_block($id, $blocks[$id], $display);
         unset($blocks[$id]);
     }
