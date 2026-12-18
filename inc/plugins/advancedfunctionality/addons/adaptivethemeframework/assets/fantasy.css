@@ -49,33 +49,35 @@ html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-forum-card, .atf
   --atf-surface-frame-radius: 4px;
 }
 
-.atf-frame__canopy, .atf-frame__braid {
+/* Keep a bounded viewBox-sized viewport even if ornaments.css loads last. */
+.atf-frame > :is(.atf-frame__canopy, .atf-frame__braid) {
+  --atf-fantasy-ornament-width: min(100px, 42cqi);
+  --atf-fantasy-ornament-ratio: calc(144 / 24);
   z-index: 2;
   left: 50%;
-  width: min(100px, 42%);
-  height: auto;
-  aspect-ratio: 144 / 24;
+  width: var(--atf-fantasy-ornament-width);
+  height: calc(var(--atf-fantasy-ornament-width) / var(--atf-fantasy-ornament-ratio));
   transform: translate(-50%, 50%);
 }
-.atf-frame__canopy {
-  width: min(140px, 46%);
-  aspect-ratio: 144 / 38;
+.atf-frame > .atf-frame__canopy {
+  --atf-fantasy-ornament-width: min(140px, 46cqi);
+  --atf-fantasy-ornament-ratio: calc(144 / 38);
   top: calc(var(--atf-svg-rail) / 2);
   transform: translate(-50%, -55%);
 }
-.atf-frame__braid.atf-frame__top {
+.atf-frame > .atf-frame__braid.atf-frame__top {
   top: calc(var(--atf-svg-rail) / 2);
   transform: translate(-50%, -50%);
 }
-.atf-frame__braid.atf-frame__bottom { bottom: calc(var(--atf-svg-rail) / 2); }
-.atf-frame__braid.atf-frame__center {
+.atf-frame > .atf-frame__braid.atf-frame__bottom { bottom: calc(var(--atf-svg-rail) / 2); }
+.atf-frame > .atf-frame__braid.atf-frame__center {
   top: 50%;
-  width: min(88px, 32%);
+  --atf-fantasy-ornament-width: min(88px, 32cqi);
   transform: translate(-50%, -50%);
 }
-.atf-frame--category .atf-frame__braid.atf-frame__bottom {
+.atf-frame--category > .atf-frame__braid.atf-frame__bottom {
   bottom: .5px;
-  width: min(116px, 33%);
+  --atf-fantasy-ornament-width: min(116px, 33cqi);
 }
 html[data-atf-visual-family="fantasy"] body.atf-active .atf-frame--category::before {
   height: 1px;
