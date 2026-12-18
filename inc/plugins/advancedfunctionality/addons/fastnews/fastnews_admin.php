@@ -168,8 +168,8 @@ class AF_Admin_Fastnews
 
         $saved = false;
 
-        if ($mybb->request_method === 'post' && $mybb->get_input('form') === 'settings') {
-            verify_post_check($mybb->get_input('my_post_key'));
+        if ($mybb->request_method === 'post' && $mybb->get_input('form') === 'settings'
+            && verify_post_check($mybb->get_input('my_post_key'), true)) {
 
             $enabled = (int)$mybb->get_input('af_fastnews_news_enabled');
             $groups  = trim((string)$mybb->get_input('af_fastnews_visible_for'));
@@ -177,6 +177,11 @@ class AF_Admin_Fastnews
             af_fastnews_ensure_news_setting();
             self::update_setting('af_fastnews_news_enabled', $enabled === 1 ? '1' : '0');
             self::update_setting('af_fastnews_visible_for', $groups);
+            if (is_array($mybb->input['afn_header_pages'] ?? null)) {
+                af_fastnews_ensure_header_visibility_setting();
+                $overrides = af_fastnews_header_visibility_overrides($mybb->input['afn_header_pages']);
+                self::update_setting('af_fastnews_header_pages', json_encode((object)$overrides, JSON_THROW_ON_ERROR));
+            }
 
             af_rebuild_and_reload_settings();
 
@@ -212,6 +217,23 @@ class AF_Admin_Fastnews
         echo '      <input type="text" name="af_fastnews_visible_for" value="'.htmlspecialchars_uni($groups).'" style="width:100%;" />';
         echo '      <div class="description">'.htmlspecialchars_uni($lang->af_fastnews_visible_for_desc ?? af_fastnews_lang('hdr_all_groups_hint')).'</div>';
         echo '    </div>';
+
+        $escape = 'htmlspecialchars_uni';
+        $visibility = af_fastnews_header_page_visibility();
+        echo '<fieldset><legend>'.$escape(af_fastnews_lang('header_pages')).'</legend>'
+            .'<p>'.$escape(af_fastnews_lang('header_pages_hint')).'</p>';
+        foreach (af_fastnews_header_page_defaults() as $context => $default) {
+            $value = $visibility[$context] ?? '';
+            $options = [''=>af_fastnews_lang($default ? 'header_pages_default_on' : 'header_pages_default_off'),
+                '1'=>$lang->yes, '0'=>$lang->no];
+            echo '<div class="row"><label>'.$escape(af_fastnews_lang('header_page_'.$context))
+                .' <select name="afn_header_pages['.$context.']">';
+            foreach ($options as $key => $label) {
+                echo '<option value="'.$key.'"'.((string)$key === $value ? ' selected' : '').'>'.$escape($label).'</option>';
+            }
+            echo '</select></label></div>';
+        }
+        echo '</fieldset>';
 
         echo '    <div class="row" style="margin-top:10px; display:flex; gap:8px; align-items:center;">';
         echo '      <input type="submit" class="button" value="'.htmlspecialchars_uni($txt_save).'" />';

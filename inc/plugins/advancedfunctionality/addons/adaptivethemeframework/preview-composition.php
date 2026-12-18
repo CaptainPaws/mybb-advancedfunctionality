@@ -42,6 +42,7 @@ function af_atf_preview_composition_document(string $markup, array $preset, stri
         'adaptivethemeframework/assets/ornaments.css',
         'adaptivethemeframework/assets/background-layer.css',
         'adaptivethemeframework/assets/surfaces/index.css',
+        'adaptivethemeframework/assets/surfaces/header.css',
         'adaptivethemeframework/assets/surfaces/navigation.css',
         'adaptivethemeframework/assets/surfaces/compose.css',
         'adaptivethemeframework/assets/surfaces/modals.css',

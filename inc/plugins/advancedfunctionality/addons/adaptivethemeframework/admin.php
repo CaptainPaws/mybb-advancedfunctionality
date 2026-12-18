@@ -51,6 +51,7 @@ class AF_Admin_Adaptivethemeframework
             case 'presets':
                 require_once __DIR__.'/admin-presets.php';
                 self::previewAssets();
+                self::asset('surfaces/header.css');
                 AF_ATF_Admin_Presets::dispatch();
                 break;
             case 'forums':
@@ -67,6 +68,7 @@ class AF_Admin_Adaptivethemeframework
                 require_once __DIR__.'/admin-backgrounds.php';
                 self::previewAssets();
                 self::asset('background-layer.css');
+                self::asset('surfaces/header.css');
                 AF_ATF_Admin_Backgrounds::dispatch();
                 break;
             default:

@@ -33,6 +33,7 @@ function af_fastnews_preview_document(string $markup, array $preset, array $cont
         'adaptivethemeframework/assets/ornaments.css',
         'adaptivethemeframework/assets/background-layer.css',
         'adaptivethemeframework/assets/surfaces/index.css',
+        'adaptivethemeframework/assets/surfaces/header.css',
     ];
     $assets = [...$requiredAssets, 'advancedfontawesome/assets/font-awesome-6/css/all.min.css'];
     $rail = !empty($mybb->settings['af_advancedmenu_enabled']) && af_is_addon_enabled('advancedmenu');

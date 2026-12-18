@@ -24,6 +24,48 @@ function af_atf_header_settings(?string &$revision = null): array
     return af_forum_header_defaults();
 }
 
+/** Place the same published composition on native and addon document shells. */
+function af_atf_place_public_header(string &$page): void
+{
+    if (!function_exists('af_fastnews_show_header_on_page') || !af_is_addon_enabled('fastnews')
+        || str_contains($page, '<!--afn-public-header-->') || !af_fastnews_show_header_on_page($page)) return;
+
+    // Find a content anchor before reading blocks or building any module assets.
+    if (!preg_match('~<(?:main|div)\b[^>]*(?:\sid=(["\'])content\1|\sclass=(["\'])[^"\']*\batf-page-shell\b[^"\']*\2)[^>]*>~i',
+        $page, $slot, PREG_OFFSET_CAPTURE)
+        && !preg_match('~<main\b[^>]*>~i', $page, $slot, PREG_OFFSET_CAPTURE)) return;
+
+    $revision = null;
+    try {
+        $audience = empty($GLOBALS['mybb']->user['uid']) ? 'guest' : 'member';
+        $markup = af_atf_render_header_panel(af_atf_header_settings($revision), $audience);
+        $position = $slot[0][1] + strlen($slot[0][0]);
+        $header = $markup === '' ? '' : '<div class="afn-page-header">'.$markup.'</div>';
+        $page = substr_replace($page, '<!--afn-public-header-->'.$header, $position, 0);
+        if ($header !== '') af_atf_attach_shared_header_styles($page);
+        $page = af_atf_remove_owned_legacy_news($page, $markup);
+    } catch (Throwable $error) {
+        af_fastnews_header_diagnostic('render_public_header', $error, ['revision'=>$revision, 'fallback'=>'omitted']);
+    }
+}
+
+function af_atf_attach_shared_header_styles(string &$page): void
+{
+    if (str_contains($page, 'data-atf-header-styles')) return;
+    $url = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/header.css');
+    $link = '<link rel="stylesheet" data-atf-header-styles href="'.af_atf_header_escape($url).'">';
+    $page = (string)preg_replace_callback('~</head>~i', static fn(array $tag): string => $link.$tag[0], $page, 1);
+}
+
+function af_atf_remove_owned_legacy_news(string $page, string $header): string
+{
+    if (str_starts_with($header, '<section class="atf-hero-panel"')
+        || str_starts_with($header, '<div class="atf-header-zones" data-afn-news-owner="1"')) {
+        return (string)preg_replace('~<!--af_fastnews-->.*?<!--/af_fastnews-->~s', '', $page);
+    }
+    return $page;
+}
+
 /** Keep the optional header isolated from the rest of the index. */
 function af_atf_index_header_markup(string $page, string $audience): array
 {
@@ -41,6 +83,12 @@ function af_atf_index_header_markup(string $page, string $audience): array
         $page,
         $match
     )) $legacySlot = $match[0];
+
+    if (af_is_addon_enabled('fastnews') && function_exists('af_fastnews_show_header_on_page')
+        && !af_fastnews_show_header_on_page($page)) {
+        if ($legacySlot !== null) $markers[$legacySlot] = '';
+        return $markers;
+    }
 
     foreach ([true, false] as $custom) {
         $revision = null;

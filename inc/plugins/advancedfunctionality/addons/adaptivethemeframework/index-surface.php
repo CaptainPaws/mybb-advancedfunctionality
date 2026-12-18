@@ -60,12 +60,17 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     $decorateForum = str_contains($page, $marker);
 
     $audience = empty($mybb->user['uid']) ? 'guest' : 'member';
-    $header = af_atf_index_header_markup($page, $audience);
-    foreach ($header as $markup) {
-        if (str_starts_with($markup, '<section class="atf-hero-panel"')
-            || str_starts_with($markup, '<div class="atf-header-zones" data-afn-news-owner="1"')) {
-            $page = (string)preg_replace('~<!--af_fastnews-->.*?<!--/af_fastnews-->~s', '', $page);
-            break;
+    if (!str_contains($page, '<!--atf-index-hero-->')
+        && !str_contains($page, '<!--atf-index-banner-art-->')
+        && !str_contains($page, '<!--atf-index-hero-frame-->')) {
+        af_atf_place_public_header($page);
+        $header = [];
+    } else {
+        $header = af_atf_index_header_markup($page, $audience);
+        foreach ($header as $markup) {
+            if ($markup === '') continue;
+            af_atf_attach_shared_header_styles($page);
+            $page = af_atf_remove_owned_legacy_news($page, $markup);
         }
     }
     $page = strtr($page, [$marker => ''] + $header);
