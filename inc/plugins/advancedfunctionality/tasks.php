@@ -44,7 +44,8 @@ final class AF_Task_Manager
     {
         $issues = [];
         foreach ($results as $id => $result) {
-            if (isset($result['reason'])) $issues[] = $id.' '.$result['status'].' ('.$result['reason'].')';
+            if (isset($result['reason'])) $issues[] = $id.' '.$result['status'].' ('.$result['reason'].')'.
+                (isset($result['detail']) ? ' '.$result['detail'] : '');
         }
         return $issues ? implode(', ', $issues) : null;
     }
@@ -56,7 +57,7 @@ final class AF_Task_Manager
         try {
             if ($duplicate) throw new RuntimeException('DECLARATION_ID_CONFLICT');
             if (!preg_match('/\Aaf_[a-z0-9_]{1,47}\z/D', $id)
-                || ($task['source'] ?? '') !== 'tasks/'.$id.'.php') {
+                || !in_array($task['source'] ?? '', ['tasks/'.$id.'.php', 'tasks/task_'.$id.'.php'], true)) {
                 throw new RuntimeException('INVALID_DECLARATION');
             }
             $directory = MYBB_ROOT.'inc/tasks/';
@@ -75,14 +76,26 @@ final class AF_Task_Manager
             }
             $status = self::reconcile($operation, $meta, $id, $task, $target, $needsTask);
             $previous = af_read_addon_lifecycle_diagnostic($owner);
-            if (($previous['stage'] ?? null) === 'task_sync:'.$id) af_clear_addon_lifecycle_diagnostic($owner);
+            if ($status === 'LEGACY_MIGRATED') {
+                af_store_addon_lifecycle_diagnostic($owner, $operation, 'task_migration:'.$id,
+                    new RuntimeException('LEGACY_MIGRATED'));
+            } elseif (($previous['stage'] ?? null) === 'task_sync:'.$id) {
+                af_clear_addon_lifecycle_diagnostic($owner);
+            }
             return ['status'=>$status];
         } catch (Throwable $error) {
-            $reason = $error instanceof RuntimeException && preg_match('/\A[A-Z_]+\z/D', $error->getMessage())
-                ? $error->getMessage() : 'TASK_OPERATION_FAILED';
+            [$reason, $detail] = array_pad(explode('|', $error instanceof RuntimeException ? $error->getMessage() : '', 2), 2, null);
+            if (!preg_match('/\A[A-Z_]+\z/D', $reason)) {
+                $reason = 'TASK_OPERATION_FAILED';
+                $detail = null;
+            }
+            if ($reason === 'TASK_FILE_CONFLICT' && $detail === null) {
+                $detail = 'inc/tasks/'.$id.'.php (file or ownership metadata changed during synchronization; legacy proof could not be reused)';
+            }
             $status = str_ends_with($reason, '_CONFLICT') ? 'CONFLICT' : 'ERROR';
-            af_store_addon_lifecycle_diagnostic($owner, $operation, 'task_sync:'.$id, new RuntimeException($reason));
-            return ['status'=>$status, 'reason'=>$reason];
+            af_store_addon_lifecycle_diagnostic($owner, $operation, 'task_sync:'.$id,
+                new RuntimeException($reason.($detail === null ? '' : ' '.$detail)));
+            return ['status'=>$status, 'reason'=>$reason, 'detail'=>$detail];
         } finally {
             if (is_resource($lock)) fclose($lock);
         }
@@ -105,15 +118,22 @@ final class AF_Task_Manager
         $ownership = $saved === null ? [] : json_decode($saved, true, 512, JSON_THROW_ON_ERROR);
         if (($ownership['owner'] ?? null) !== $meta['id']) $ownership = [];
         $source = $meta['path'].$task['source'];
-        $bytes = self::readOptional($source);
-        if (($bytes === null || $bytes === '') && $operation !== 'uninstall') {
-            throw new RuntimeException('TASK_SOURCE_MISSING');
-        }
+        $sourceLabel = 'inc/plugins/advancedfunctionality/addons/'.$meta['id'].'/'.$task['source'];
+        $bytes = $operation === 'uninstall'
+            ? (!is_link($source) && is_readable($source) && is_file($source) ? self::readOptional($source) : null)
+            : self::source($source, $sourceLabel, $meta['id']);
         $wanted = $bytes === null ? null : hash('sha256', $bytes);
-        $installed = self::readOptional($target);
+        $targetLabel = 'inc/tasks/'.$id.'.php';
+        try {
+            $installed = self::readOptional($target);
+        } catch (RuntimeException $error) {
+            if ($error->getMessage() !== 'TASK_FILE_CONFLICT') throw $error;
+            throw new RuntimeException('TASK_FILE_CONFLICT|'.$targetLabel.' (symlink or non-regular file; legacy check not applicable)');
+        }
         $digest = $installed === null ? null : hash('sha256', $installed);
-        if ($installed !== null && !self::ownsFile($installed, $wanted, $ownership, $task)) {
-            throw new RuntimeException('TASK_FILE_CONFLICT');
+        $provenance = $installed === null ? null : self::provenance($installed, $wanted, $ownership, $task);
+        if ($installed !== null && $provenance === null) {
+            throw new RuntimeException('TASK_FILE_CONFLICT|'.$targetLabel.' (no matching ownership receipt or historical code fingerprint)');
         }
 
         // Older AAS installed the script with a task_ prefix although its DB row used the canonical name.
@@ -122,7 +142,7 @@ final class AF_Task_Manager
             $path = dirname($target).'/'.$alias.'.php';
             if (!is_link($path) && is_file($path)) {
                 $legacy = self::readOptional($path);
-                if ($legacy !== null && self::ownsFile($legacy, $wanted, $ownership, $task)) {
+                if ($legacy !== null && self::provenance($legacy, $wanted, $ownership, $task) !== null) {
                     $aliases[$path] = hash('sha256', $legacy);
                 }
             }
@@ -157,7 +177,7 @@ final class AF_Task_Manager
         $prepare = $task['prepare'] ?? null;
         // Atomic replacement does not change code already loaded by a running
         // task. Keep all scheduler state intact, even when replacing its file.
-        if ($prepare && $needsTask && ($digest !== $wanted || !$row)) {
+        if ($prepare && $needsTask && !$row) {
             require_once $meta['bootstrap'];
             $prepare();
         }
@@ -177,6 +197,7 @@ final class AF_Task_Manager
             self::writeFile($receipt, json_encode($record, JSON_THROW_ON_ERROR), $saved === null ? null : hash('sha256', $saved), 0600);
         }
         foreach ($aliases as $path => $hash) self::removeFile($path, $hash);
+        if ($provenance === 'legacy' || $aliases) return 'LEGACY_MIGRATED';
         if (!$needsTask && $digest === $wanted && !$aliases) return 'SKIPPED';
         if ($needsTask && (!$row || $installed === null)) return 'CREATED';
         return $digest !== $wanted || $aliases ? 'UPDATED' : 'CURRENT';
@@ -248,11 +269,43 @@ final class AF_Task_Manager
         if ((int)$row['locked'] > TIME_NOW - 300) throw new RuntimeException('TASK_RUNNING_RETRY');
     }
 
-    private static function ownsFile(string $bytes, ?string $wanted, array $ownership, array $task): bool
+    private static function source(string $path, string $label, string $owner): string
+    {
+        try {
+            $bytes = self::readOptional($path);
+        } catch (RuntimeException $error) {
+            $why = $error->getMessage() === 'TASK_FILE_CONFLICT' ? 'symlink or non-regular file' : 'read failed';
+            throw new RuntimeException('TASK_SOURCE_MISSING|'.$owner.' / '.$label.' ('.$why.')');
+        }
+        if ($bytes === null || trim($bytes) === '') {
+            $why = $bytes === null
+                ? (is_dir(dirname($path)) ? 'file missing or inaccessible to PHP' : 'source directory missing or inaccessible to PHP')
+                : 'empty file';
+            throw new RuntimeException('TASK_SOURCE_MISSING|'.$owner.' / '.$label.' ('.$why.')');
+        }
+        if (!str_contains($bytes, "function_exists('af_task_runtime_available')")) {
+            throw new RuntimeException('TASK_SOURCE_MISSING|'.$owner.' / '.$label.' (obsolete source without the AF runtime guard)');
+        }
+        return $bytes;
+    }
+
+    private static function provenance(string $bytes, ?string $wanted, array $ownership, array $task): ?string
     {
         $hash = hash('sha256', $bytes);
-        return $hash === $wanted || $hash === ($ownership['hash'] ?? null)
-            || in_array(hash('sha256', str_replace("\r\n", "\n", $bytes)), $task['legacy_sha256'] ?? [], true);
+        if ($hash === $wanted) return 'current';
+        if ($hash === ($ownership['hash'] ?? null)) return 'receipt';
+        $normalized = str_replace("\r\n", "\n", $bytes);
+        if (in_array(hash('sha256', $normalized), $task['legacy_sha256'] ?? [], true)) return 'legacy';
+
+        // Preserve every code token, including literal contents and token boundaries.
+        // Only the BOM, PHP opening-tag spacing, comments and whitespace tokens vary.
+        $tokens = token_get_all(str_starts_with($normalized, "\xEF\xBB\xBF") ? substr($normalized, 3) : $normalized);
+        $code = [];
+        foreach ($tokens as $token) {
+            if (is_array($token) && in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) continue;
+            $code[] = is_array($token) ? ($token[0] === T_OPEN_TAG ? '<?php' : $token[1]) : $token;
+        }
+        return in_array(hash('sha256', serialize($code)), $task['legacy_tokens_sha256'] ?? [], true) ? 'legacy' : null;
     }
 
     private static function readOptional(string $path): ?string

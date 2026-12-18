@@ -232,6 +232,14 @@ final class AF_AGE_SecurityGuard
             $placement = $active ? AF_AGE_RuntimePlacement::discover($instance) : null;
             $state = $active ? self::placementStatus($instance, $placement)
                 : ['status' => 'BLOCKED', 'reason' => 'ADDON_INACTIVE'];
+            if ($state['status'] === 'VERIFIED') {
+                require_once __DIR__.'/maintenance_task.php';
+                $diagnostic = af_read_addon_lifecycle_diagnostic('advancedgameengine');
+                if (($diagnostic['stage'] ?? '') === 'task_sync:'.AF_AGE_MaintenanceTask::FILE
+                    || !AF_AGE_MaintenanceTask::shimCurrent() || AF_AGE_MaintenanceTask::task() === null) {
+                    $state = ['status' => 'BLOCKED', 'reason' => 'MAINTENANCE_TASK_UNAVAILABLE'];
+                }
+            }
         } catch (Throwable) {
             $state = ['status' => 'BLOCKED', 'reason' => 'STORAGE_OR_CONTEXT'];
         }

@@ -5,12 +5,16 @@ return [
     'name' => 'AdvancedCombatSystem',
     'tasks' => [
         'af_acs_notifications' => [
-            'source' => 'tasks/af_acs_notifications.php',
+            'source' => 'tasks/task_af_acs_notifications.php',
             'title' => 'ACS: AAM outbox',
             'description' => 'Bounded idempotent notification delivery; no combat execution',
             'minute' => '*', 'hour' => '*', 'enabled' => 1, 'logging' => 1,
             'legacy_sha256' => [
                 '21bb7419c4b7c4d2831a4ee0e91a7a0ad3c0f5ef524c644ad7a1cf44fd688b24',
+            ],
+            'legacy_tokens_sha256' => [
+                '8cdcebd0084d9c3c41ee1bbed5a9867b4776f575a68395c93653c4bf7cdf9697',
+                'a70aa265c290725d8ffa54b091dd0d577b999c31b1d98993ff7f4abce99e49af',
             ],
         ],
     ],

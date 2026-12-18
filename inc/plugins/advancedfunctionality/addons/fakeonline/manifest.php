@@ -18,6 +18,11 @@ return [
                 '479dbe7789b04060f05ee86d6440293a6667b91b54b755733b900cc138d37bf6',
                 '7f77661a81e5162ff1f36f453107a2761a24a2d150ef5efa8fee4a1bec9ad62f',
             ],
+            'legacy_tokens_sha256' => [
+                '81ed73400f230d2609e73de2ff603da12505984fb3035a89902658162066a6fa',
+                '88b3cfc4257cc0cec3df0a37bf32306dc9e747738af674c900c891f9f31d9ada',
+                'bf3f970410ca1b482b277f7b3b229a9a6dc7694b6801b9b8e903404c812ca0f7',
+            ],
         ],
     ],
     'version'  => '1.0.0',

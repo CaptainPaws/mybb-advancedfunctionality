@@ -11,6 +11,10 @@ return [
             'legacy_sha256' => [
                 'b9ebf416827702adf75f8dc96c5159f6793499482cc3d152fd14c9719023410e',
             ],
+            'legacy_tokens_sha256' => [
+                '84d4cc414d1c84af94cb6f2579129b50ce3f4a294888fcd238de21b170e5ae2b',
+                'ed722936ea9fda895501759296466f44ff4bdbe47f34c0747abf356033985373',
+            ],
         ],
     ],
     'version'     => '1.0.5',
