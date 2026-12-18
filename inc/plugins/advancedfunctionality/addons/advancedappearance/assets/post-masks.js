@@ -19,18 +19,19 @@
  function clearReserve(state){state.input.value='';try{localStorage.removeItem(state.key);sessionStorage.removeItem(state.key+':pending');}catch(_){}}
  function notice(root,message){let el=root.querySelector('.af-aa-mask-notice');if(!el){el=document.createElement('p');el.className='af-aa-mask-notice';el.setAttribute('role','status');root.append(el);}el.textContent=message;}
  // ATF owns frame siblings inside the avatar container; runtime HTML owns only the media.
+ const avatarDecoration='.atf-frame,[data-atf-frame-role],.atf-gothic-frame,.af-apui-postbit-avatar-frame,.af-apui-profile-avatar-frame';
  function updateAvatar(avatar,html){
   if(!avatar||typeof html!=='string')return;
   const incoming=document.createElement('template');incoming.innerHTML=html;
   // Preview restores can include the original container contents, including its frame.
-  Array.from(incoming.content.children).filter(el=>el.matches('.atf-gothic-frame')).forEach(el=>el.remove());
+  incoming.content.querySelectorAll(avatarDecoration).forEach(el=>el.remove());
   const mediaRoot=avatar.querySelector(':scope > .atf-post__secondary-avatar-media')||avatar;
   const wrapped=incoming.content.querySelector('.atf-post__secondary-avatar-media');
   if(wrapped)incoming.content.replaceChildren(...wrapped.childNodes);
-  const media=Array.from(mediaRoot.childNodes).filter(el=>!el.matches?.('.atf-gothic-frame'));
+  const media=Array.from(mediaRoot.childNodes).filter(el=>!el.matches?.(avatarDecoration));
   const current=document.createElement('template');media.forEach(el=>current.content.append(el.cloneNode(true)));
   if(current.innerHTML===incoming.innerHTML)return;
-  const frame=Array.from(mediaRoot.children).find(el=>el.matches('.atf-gothic-frame'));
+  const frame=Array.from(mediaRoot.children).find(el=>el.matches(avatarDecoration));
   media.forEach(el=>el.remove());mediaRoot.insertBefore(incoming.content,frame||null);
  }
  async function refresh(pid){if(pendingRefresh.has(pid))return pendingRefresh.get(pid);const task=(async()=>{const root=document.getElementById('post_'+pid);if(!root||number(root.dataset.authorUid)!==seed.uid)return;const data=await api('runtime',{pid,tid:0,fid:0});if(!root.isConnected)return;

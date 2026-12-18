@@ -39,7 +39,7 @@ body.atf-active .atf-signature-surface .atf-post__signature-arrow { width: 6px; 
 body.atf-active .atf-post .atf-post__signature-spoiler[open] > summary .atf-post__signature-arrow,
 body.atf-active .atf-signature-surface .atf-post__signature-spoiler[open] > summary .atf-post__signature-arrow { transform: translateY(3px) rotate(225deg); }
 body.atf-active .atf-post .atf-post__signature-frame,
-body.atf-active .atf-signature-surface .atf-post__signature-frame { --atf-corner-size: 22px; position: relative; min-width: 0; border: 1px solid var(--atf-ui-border); margin-top: .4rem; border-radius: var(--atf-ui-radius); background: var(--atf-family-panel-paint, var(--atf-ui-field)); }
+body.atf-active .atf-signature-surface .atf-post__signature-frame { --atf-corner-size: 22px; position: relative; min-width: 0; border: 1px solid var(--atf-ui-border); margin-top: .4rem; border-radius: var(--atf-ui-radius); background: var(--atf-ui-panel); }
 body.atf-active .atf-post .atf-post__signature-frame > .atf-post__signature,
 body.atf-active .atf-signature-surface .atf-post__signature-frame > .atf-post__signature { margin: 0; padding: .65rem .85rem; overflow-wrap: anywhere; }
 body.atf-active .atf-post .atf-post__signature-frame > .atf-gothic-frame,

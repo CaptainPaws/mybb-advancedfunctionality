@@ -69,8 +69,8 @@ body.atf-active div.error {
   max-width: 100%;
   padding: var(--atf-space-4);
   color: var(--atf-color-text);
-  background: color-mix(in srgb, #b33a3a 16%, var(--atf-color-surface));
-  border: 1px solid color-mix(in srgb, #b33a3a 55%, var(--atf-color-border));
+  background: color-mix(in srgb, var(--atf-status-error) 16%, var(--atf-color-surface));
+  border: 1px solid color-mix(in srgb, var(--atf-status-error) 55%, var(--atf-color-border));
   border-radius: var(--atf-radius-md);
   overflow-wrap: anywhere;
 }

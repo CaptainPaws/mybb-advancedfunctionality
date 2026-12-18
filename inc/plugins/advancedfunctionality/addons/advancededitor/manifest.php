@@ -5,7 +5,7 @@
 return [
     'id'       => 'advancededitor',
     'name'     => 'Advanced Editor',
-    'version'  => '1.1.9',
+    'version'  => '1.1.10',
     'author'   => 'CaptainPaws',
     'bootstrap'=> 'advancededitor.php',
 

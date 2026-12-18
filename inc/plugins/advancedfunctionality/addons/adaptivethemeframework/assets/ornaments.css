@@ -133,7 +133,7 @@ body.atf-active .atf-pun-frame::before,
     var(--atf-panel-middle) calc(100% - var(--atf-panel-tangent)), var(--atf-panel-tangent) calc(100% - var(--atf-panel-middle)),
     var(--atf-panel-inset) calc(100% - var(--atf-panel-shoulder)), var(--atf-panel-inset) var(--atf-panel-shoulder),
     var(--atf-panel-tangent) var(--atf-panel-middle), var(--atf-panel-middle) var(--atf-panel-tangent));
-  background:var(--atf-ui-panel);
+  background:linear-gradient(var(--atf-ui-tint), var(--atf-ui-tint)), var(--atf-family-panel-paint, var(--atf-panel-paint));
 }
 
 :root {
@@ -170,6 +170,12 @@ body.atf-active .atf-pun-frame::before,
   container-type:size;
   pointer-events:none;
 }
+/* Unknown parts get a small viewport. Only roles explicitly opting into a
+   full viewport may grow to the frame box. Low specificity is intentional. */
+:where(.atf-frame__piece) {
+  width: min(1rem, 100%);
+  height: min(1rem, 100%);
+}
 .atf-frame__piece {
   --atf-frame-accent-light: var(--atf-theme-accent-light, color-mix(in srgb, var(--atf-theme-accent), white 55%));
   --atf-frame-accent-dark: var(--atf-theme-accent-dark, color-mix(in srgb, var(--atf-theme-accent), #100a1c 67%));
@@ -177,9 +183,8 @@ body.atf-active .atf-pun-frame::before,
   color:var(--atf-family-frame-accent, var(--atf-theme-accent));
   display:block;
   position:absolute;
-  width:100%;
-  height:100%;
   background:none;
+  pointer-events:none;
   overflow:visible;
   transform-box:border-box;
   transform-origin:center;
@@ -272,7 +277,7 @@ body.atf-active .atf-pun-frame::before,
 .atf-frame--ornate .atf-frame__side-insert { top:35%; }
 .atf-frame--statistics .atf-frame__side-insert { top:69%; }
 .atf-frame__gem { max-width:24px; max-height:32px; }
-.atf-frame__category-end { inset-block:0; width:12px; }
+.atf-frame__category-end { inset-block:0; width:12px; height:100%; }
 .atf-frame--category .atf-frame__gem {
   inset:50% auto auto 12px;
   width:13px;
@@ -308,6 +313,7 @@ body.atf-active .atf-pun-frame::before,
 }
 .atf-frame--compact { --atf-svg-corner:min(var(--atf-compact-corner-size), var(--atf-frame-corner-cap)); }
 .atf-frame--icon { z-index:0; }
+.atf-frame--icon > .atf-frame__medallion { inset:0; width:100%; height:100%; }
 .atf-frame--separator, .atf-frame--category, .atf-modal-framed {
   --atf-frame-separator-paint:linear-gradient(90deg, transparent, #65758782 26%,
     color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent-light, var(--atf-theme-accent)))
@@ -335,7 +341,8 @@ body.atf-active .atf-pun-frame::before,
 }
 .atf-frame--gem, .atf-frame--insert { display:grid; place-items:center; }
 .atf-frame--gem .atf-frame__gem, .atf-frame--insert .atf-frame__insert { position:relative; }
-.atf-frame--insert .atf-frame__insert { width:min(114px, 85%); }
+.atf-frame--gem > .atf-frame__gem { width:min(24px, 100%); height:min(32px, 100%); }
+.atf-frame--insert .atf-frame__insert { width:min(114px, 85%); height:auto; }
 .atf-frame-icon {
   display: inline-block;
   width: 1.1em;

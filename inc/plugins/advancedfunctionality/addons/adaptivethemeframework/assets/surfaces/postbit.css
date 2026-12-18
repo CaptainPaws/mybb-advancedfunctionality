@@ -566,7 +566,7 @@ body.atf-active .atf-post__primary-avatar-media .author_avatar > a {
   overflow: hidden !important;
   border-radius: 50% !important;
 }
-body.atf-active .atf-post__primary-avatar-media :is(img, svg):not(.atf-frame svg) {
+body.atf-active .atf-post__primary-avatar-media img:not(:is(.atf-frame, .af-apui-postbit-avatar-frame, .af-apui-profile-avatar-frame) img) {
   position: absolute !important;
   top: 0 !important;
   left: 0 !important;
@@ -580,7 +580,7 @@ body.atf-active .atf-post__primary-avatar-media :is(img, svg):not(.atf-frame svg
   object-position: var(--aa-avatar-position, center center) !important;
   transform: scale(max(var(--aa-avatar-min-scale, 1), var(--aa-avatar-scale, 1))) !important;
   transform-origin: var(--aa-avatar-position, center center) !important;
-  border-radius: 50% !important;
+  border-radius: inherit;
 }
 body.atf-active .atf-post__content {
   position: relative;
@@ -880,13 +880,13 @@ body.atf-active .atf-post__profile-fields .af-apf-postbit-field--fid4 p { margin
 body.atf-active .atf-post.af-atf-display .atf-post__statistics .af-apui-postbit-rail { width: 100%; margin: 0; }
 body.atf-active .atf-post.af-atf-display .atf-post__statistics .author_statistics.af-apui-postbit-userdetails {
   display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5rem), 1fr));
   gap: 0;
   width: 100%;
   padding: .5rem .2rem !important;
   border: 1px solid var(--atf-ui-border) !important;
   border-radius: var(--atf-ui-radius);
-  background: var(--aa-statistics-background, var(--atf-family-panel-paint, var(--atf-ui-field))) !important;
+  background: var(--aa-statistics-background, var(--atf-ui-panel)) !important;
   box-shadow: none;
   overflow: visible;
 }
@@ -952,7 +952,7 @@ body.atf-active .atf-post.af-atf-display .atf-post__plaque-end {
   padding: 0;
   min-width: 0;
   border-block-start: 1px solid var(--atf-ui-border);
-  background: var(--atf-family-panel-paint, var(--atf-ui-field));
+  background: var(--atf-ui-panel);
 }
 body.atf-active .atf-post.af-atf-display .atf-post__plaque-end:not(:has(.af-apui-postbit-plaque)) { display: none; }
 body.atf-active .atf-post.af-atf-display .atf-post__plaque-end .af-apui-postbit-plaque {
@@ -1045,7 +1045,7 @@ body.atf-active .atf-post.af-atf-display .atf-post__meta-line {
   border: 0;
   border-block-end: 1px solid var(--atf-ui-border);
   border-radius: 0;
-  background: var(--aa-metadata-background, var(--atf-family-panel-paint, var(--atf-ui-field))) !important;
+  background: var(--aa-metadata-background, var(--atf-ui-panel)) !important;
   color: var(--atf-color-text);
   font-size: .875rem;
   text-align: start;
@@ -1143,7 +1143,7 @@ body.atf-active .popup_menu[id^="edit_post_"][id$="_popup"] a.popup_item:is(:hov
 /* Native MyBB.reputation / submitReputation modal: keep its form, tokens and
    controls. No replacement dialog or JavaScript runtime is introduced. */
 body.atf-active .modal:has(form[action*="reputation.php"]) {
-  color-scheme: dark;
+  color-scheme: inherit;
   box-sizing: border-box;
   width: 480px;
   max-width: calc(100vw - 32px);
@@ -1275,7 +1275,7 @@ body.atf-active blockquote.af-aqr-spoiler {
   margin: .65rem 0;
   padding: .75rem .9rem;
   color: var(--atf-color-text) !important;
-  background: var(--atf-family-panel-paint, var(--atf-ui-field)) !important;
+  background: var(--atf-ui-panel) !important;
   background-position: center;
   background-size: cover;
   border: 1px solid var(--atf-color-border-strong, var(--atf-color-border));
