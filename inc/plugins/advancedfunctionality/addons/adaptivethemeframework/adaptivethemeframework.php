@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.3');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.4');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -2098,20 +2098,36 @@ function af_adaptivethemeframework_pre_output(string &$page): void
         $page = (string)preg_replace_callback('~<body\b[^>]*>~i',
             static fn(array $match): string => $match[0].af_adaptivethemeframework_frame_library(), $page, 1);
     }
-    if (!defined('THIS_SCRIPT') || THIS_SCRIPT !== 'index.php') af_atf_place_public_header($page);
+    // AF's buffered fallback does not visit the late MyBB output hook.
+    if (($GLOBALS['plugins']->current_hook ?? '') !== 'pre_output_page') {
+        $script = defined('THIS_SCRIPT') ? THIS_SCRIPT : '';
+        af_adaptivethemeframework_promote_native_shell($page, $script);
+        if ($script !== 'index.php') af_atf_place_public_header($page);
+    }
 }
 
 /** Decorate existing shell and navigation after the AF output providers. */
 function af_adaptivethemeframework_mark_page(string &$page): void
 {
-    if (stripos($page, '</head>') === false || stripos($page, '<body') === false || af_should_skip_preoutput()) return;
+    if (stripos($page, '</head>') === false || stripos($page, '<body') === false || af_should_skip_preoutput()) {
+        if (function_exists('af_fastnews_trace_public_header') && af_is_addon_enabled('fastnews')) {
+            af_fastnews_trace_public_header([
+                'page_context'=>'excluded', 'visibility'=>'excluded', 'slot'=>'unchecked',
+                'render'=>'skipped', 'publication'=>'unchecked', 'placement_reason'=>'route_or_response_excluded',
+            ]);
+        }
+        return;
+    }
     af_adaptivethemeframework_pre_output($page);
     $script = defined('THIS_SCRIPT') ? (string)THIS_SCRIPT : '';
     if ($script === 'index.php') af_adaptivethemeframework_decorate_index($page);
     if (!preg_match('~<body\b[^>]*\bdata-af-layout=(["\'])content-only\1~i', $page)) {
         af_adaptivethemeframework_promote_native_shell($page, $script);
+        if ($script !== 'index.php') af_atf_place_public_header($page);
         af_adaptivethemeframework_decorate_pun($page);
         af_adaptivethemeframework_decorate_navigation($page);
+    } elseif ($script !== 'index.php') {
+        af_atf_place_public_header($page);
     }
     if (in_array($script, ['index.php', 'forumdisplay.php'], true) && strpos($page, '<atf-forum-avatar') !== false) {
         $page = (string)preg_replace_callback(

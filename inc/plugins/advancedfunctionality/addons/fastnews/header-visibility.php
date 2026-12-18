@@ -44,7 +44,7 @@ function af_fastnews_header_page_context(string $page): ?string
     return match ($script) {
         'index.php' => $action === '' ? 'index' : null,
         'forumdisplay.php' => $action === '' ? 'forum' : null,
-        'showthread.php' => in_array($action, ['', 'linear', 'threaded', 'nextnewest', 'nextoldest', 'newpost', 'lastpost'], true) ? 'thread' : null,
+        'showthread.php' => in_array($action, ['', 'thread', 'linear', 'threaded', 'nextnewest', 'nextoldest', 'newpost', 'lastpost'], true) ? 'thread' : null,
         'member.php' => $action === 'profile' ? 'profile' : null,
         'kb.php' => in_array($action, ['', 'kb', 'view', 'kb_help'], true) ? $kb : null,
         'shop.php' => in_array($action, ['', 'shop', 'category', 'shop_category', 'cart', 'shop_cart'], true) ? 'shop' : null,

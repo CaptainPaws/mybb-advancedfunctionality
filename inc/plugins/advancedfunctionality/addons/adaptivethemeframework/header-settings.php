@@ -24,29 +24,70 @@ function af_atf_header_settings(?string &$revision = null): array
     return af_forum_header_defaults();
 }
 
-/** Place the same published composition on native and addon document shells. */
+/** Place the published composition after the owning shell has been resolved. */
 function af_atf_place_public_header(string &$page): void
 {
-    if (!function_exists('af_fastnews_show_header_on_page') || !af_is_addon_enabled('fastnews')
-        || str_contains($page, '<!--afn-public-header-->') || !af_fastnews_show_header_on_page($page)) return;
+    $marker = '<!--atf-public-header-->';
+    if (!function_exists('af_fastnews_show_header_on_page') || !af_is_addon_enabled('fastnews')) {
+        $page = str_replace($marker, '', $page);
+        return;
+    }
+    if (str_contains($page, '<!--afn-public-header-->')) return;
 
-    // Find a content anchor before reading blocks or building any module assets.
-    if (!preg_match('~<(?:main|div)\b[^>]*(?:\sid=(["\'])content\1|\sclass=(["\'])[^"\']*\batf-page-shell\b[^"\']*\2)[^>]*>~i',
-        $page, $slot, PREG_OFFSET_CAPTURE)
-        && !preg_match('~<main\b[^>]*>~i', $page, $slot, PREG_OFFSET_CAPTURE)) return;
+    $context = af_fastnews_header_page_context($page);
+    $visibility = $context === null ? 'excluded' : (af_fastnews_show_header_on_page($page) ? 'enabled' : 'disabled');
+    $position = strpos($page, $marker);
+    $slot = $position === false ? 'missing' : 'semantic';
+    $slotLength = $position === false ? 0 : strlen($marker);
+    if ($position === false && preg_match('~<(?:main|div)\b[^>]*\sclass=(["\'])[^"\']*\batf-page-shell\b[^"\']*\1[^>]*>~i',
+        $page, $shell, PREG_OFFSET_CAPTURE)) {
+        $slot = 'shell';
+        $position = $shell[0][1] + strlen($shell[0][0]);
+    }
+    if ($position === false && preg_match('~<(?:main|div)\b[^>]*\sid=(["\'])content\1[^>]*>~i',
+        $page, $shell, PREG_OFFSET_CAPTURE)) {
+        $slot = 'native_content';
+        $position = $shell[0][1] + strlen($shell[0][0]);
+    }
+    if ($position === false && preg_match('~<main\b[^>]*>~i', $page, $shell, PREG_OFFSET_CAPTURE)) {
+        $slot = 'legacy_main';
+        $position = $shell[0][1] + strlen($shell[0][0]);
+    }
+
+    $trace = [
+        'page_context'=>$context ?? 'excluded', 'visibility'=>$visibility, 'slot'=>$slot,
+        'render'=>'skipped', 'publication'=>'unchecked',
+    ];
+    if ($visibility !== 'enabled' || $position === false) {
+        $reason = match ($visibility) {
+            'excluded'=>'route_or_response_excluded',
+            'disabled'=>'visibility_disabled',
+            default=>'slot_missing',
+        };
+        if ($slotLength) $page = str_replace($marker, '', $page);
+        af_fastnews_trace_public_header($trace + ['placement_reason'=>$reason]);
+        return;
+    }
 
     $revision = null;
     try {
         $audience = empty($GLOBALS['mybb']->user['uid']) ? 'guest' : 'member';
-        $markup = af_atf_render_header_panel(af_atf_header_settings($revision), $audience);
-        $position = $slot[0][1] + strlen($slot[0][0]);
-        $header = $markup === '' ? '' : '<div class="afn-page-header">'.$markup.'</div>';
-        $page = substr_replace($page, '<!--afn-public-header-->'.$header, $position, 0);
-        if ($header !== '') af_atf_attach_shared_header_styles($page);
+        $header = af_atf_header_settings($revision);
+        $trace['publication'] = $revision === null ? 'legacy_or_default' : 'revision';
+        $markup = af_atf_render_header_panel($header, $audience);
+        $result = $markup === '' ? '' : '<div class="afn-page-header">'.$markup.'</div>';
+        $page = substr_replace($page, '<!--afn-public-header-->'.$result, $position, $slotLength);
+        if ($result !== '') af_atf_attach_shared_header_styles($page);
         $page = af_atf_remove_owned_legacy_news($page, $markup);
+        $trace['render'] = $result === '' ? 'empty' : 'inserted';
+        $trace['placement_reason'] = $result === '' ? 'empty_composition' : 'placed';
     } catch (Throwable $error) {
-        af_fastnews_header_diagnostic('render_public_header', $error, ['revision'=>$revision, 'fallback'=>'omitted']);
+        if ($slotLength) $page = str_replace($marker, '', $page);
+        $trace['render'] = 'failed';
+        $trace['placement_reason'] = 'renderer_failed';
+        af_fastnews_header_diagnostic('render_public_header', $error, $trace + ['revision'=>$revision, 'fallback'=>'omitted']);
     }
+    af_fastnews_trace_public_header($trace + ['revision'=>$revision]);
 }
 
 function af_atf_attach_shared_header_styles(string &$page): void
@@ -67,8 +108,9 @@ function af_atf_remove_owned_legacy_news(string $page, string $header): string
 }
 
 /** Keep the optional header isolated from the rest of the index. */
-function af_atf_index_header_markup(string $page, string $audience): array
+function af_atf_index_header_markup(string $page, string $audience, ?string &$revision = null): array
 {
+    $revision = null;
     $hero = '<!--atf-index-hero-->';
     $art = '<!--atf-index-banner-art-->';
     $frame = '<!--atf-index-hero-frame-->';
@@ -269,7 +311,8 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         : '';
     if ($zoned) {
         af_forum_header_require('adaptivethemeframework/header-zones.php');
-        return af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $preview ? $previewMode : null).$navigationScript;
+        $markup = af_atf_render_header_zones($header, $panel, $modules, $family, $preview, $visualFamily, $preview ? $previewMode : null);
+        return $markup === '' ? '' : $markup.$navigationScript;
     }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';

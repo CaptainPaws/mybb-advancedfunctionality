@@ -47,6 +47,14 @@ function af_fastnews_diagnostics_render(): void
     }
     echo '</section>';
 
+    $ticket = af_fastnews_header_trace_ticket(intdiv(TIME_NOW, 900));
+    if ($ticket !== '') {
+        echo '<section class="af-acp-panel"><h2>'.$e($t('diag_header_placement')).'</h2>'
+            .'<p>'.$e($t('diag_header_placement_hint')).'</p>';
+        af_fastnews_diagnostic_copy(['afn_header_trace='.$ticket], 1, true);
+        echo '</section>';
+    }
+
     $entries = af_fastnews_diagnostic_journal();
     if ($entries === null) {
         echo '<p class="error" role="alert">'.$e($t('diag_unavailable')).'</p>';

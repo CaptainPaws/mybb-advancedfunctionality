@@ -21,7 +21,7 @@ return [
             ],
         ],
     ],
-    'version'     => '1.7.5',
+    'version'     => '1.7.6',
     'bootstrap'   => 'fastnews.php',
 
     'lang' => [
@@ -133,6 +133,8 @@ return [
                 'af_fastnews_diag_cleared' => 'Журнал диагностики очищен.',
                 'af_fastnews_diag_context' => 'Контекст',
                 'af_fastnews_diag_copied' => 'Диагностика скопирована.',
+                'af_fastnews_diag_header_placement' => 'Размещение опубликованной шапки',
+                'af_fastnews_diag_header_placement_hint' => 'Добавьте параметр к URL проверяемой страницы, открытой под тем же аккаунтом. Используйте ? или &. Затем обновите диагностику и найдите этап public_header_placement. Ссылка действует до конца текущего 15-минутного интервала.',
                 'af_fastnews_diag_fs_title' => 'Зависимости рендерера',
                 'af_fastnews_diag_fs_hint' => 'Проверка выполняется в текущем веб-процессе PHP. Повторный запуск обновляет отчёт. Абсолютные пути и исходные предупреждения PHP не выводятся.',
                 'af_fastnews_diag_fs_probe' => 'Проверить зависимости',
@@ -709,6 +711,8 @@ return [
                 'af_fastnews_diag_cleared' => 'The diagnostic journal was cleared.',
                 'af_fastnews_diag_context' => 'Context',
                 'af_fastnews_diag_copied' => 'Diagnostics copied.',
+                'af_fastnews_diag_header_placement' => 'Published header placement',
+                'af_fastnews_diag_header_placement_hint' => 'Append this parameter using ? or & to the forum URL you want to inspect while signed in to the same account. Reload diagnostics and find public_header_placement. The link expires at the end of the current 15-minute interval.',
                 'af_fastnews_diag_fs_title' => 'Renderer dependencies',
                 'af_fastnews_diag_fs_hint' => 'The current PHP web process runs these checks. Run them again to refresh the report. Absolute paths and raw PHP warnings are hidden.',
                 'af_fastnews_diag_fs_probe' => 'Check dependencies',
