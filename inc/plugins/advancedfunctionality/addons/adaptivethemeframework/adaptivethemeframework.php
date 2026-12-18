@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.48.32');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.0');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -382,6 +382,7 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
             'active'=>af_atf_active_visual_family(), 'default'=>af_atf_default_visual_family(),
             'choices'=>array_map(static fn(array $profile): string => $profile['label'], af_atf_ready_visual_families()),
             'endpoint'=>$base.'/misc.php?action=atf_presentation_preference',
+            'preview'=>af_atf_visual_family_live_preview(),
             'unavailable'=>af_atf_header_lang('visual_family_unavailable'),
             'failure'=>af_atf_header_lang('visual_family_save_failed'),
         ];
@@ -465,7 +466,8 @@ function af_adaptivethemeframework_sidebar_save_request(): array
 function af_adaptivethemeframework_save_presentation_preference(): void
 {
     global $db, $mybb;
-    if (($mybb->get_input('action') ?? '') !== 'atf_presentation_preference') return;
+    if ($mybb->get_input('action') === 'atf_family_preview') af_atf_family_preview_request();
+    if ($mybb->get_input('action') !== 'atf_presentation_preference') return;
     if ($mybb->get_input('preference_key') !== '') {
         [$status, $body] = af_adaptivethemeframework_presentation_save_request((string)$mybb->get_input('preference_key'));
         http_response_code($status);

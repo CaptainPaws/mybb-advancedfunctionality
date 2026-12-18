@@ -19,21 +19,18 @@ function af_atf_frame_sprite(string $family): array
 function af_adaptivethemeframework_frame_library(?string $requested = null): string
 {
     $id = af_atf_resolve_visual_family($requested)['id'];
-    $gothic = af_atf_frame_sprite('gothic')['markup'];
-    return $id === 'gothic' ? $gothic : $gothic.af_atf_frame_sprite($id)['markup'];
+    if (!empty(af_atf_resolve_visual_family($id)['design']['css_only'])) {
+        $icons = af_atf_shared_frame_icons();
+        return '<svg class="atf-frame-library" width="0" height="0" aria-hidden="true">'.$icons.'</svg>';
+    }
+    return af_atf_frame_sprite($id)['markup'];
 }
 
 function af_atf_frame_symbol(string $part, string $family): string
 {
-    // CSS-only families resolve every role through the plain CSS contour and
-    // must not inherit Gothic ornaments; shared stroke icons stay available
-    // through af_adaptivethemeframework_frame_icon().
-    $cssOnly = !empty(af_atf_resolve_visual_family($family)['design']['css_only']);
-    foreach ($cssOnly ? [$family] : array_unique([$family, 'gothic']) as $id) {
-        $sprite = af_atf_frame_sprite($id);
-        $symbol = $sprite['prefix'].$part;
-        if (isset($sprite['symbols'][$symbol])) return $symbol;
-    }
+    $sprite = af_atf_frame_sprite($family);
+    $symbol = $sprite['prefix'].$part;
+    if (isset($sprite['symbols'][$symbol])) return $symbol;
     return '';
 }
 
@@ -152,17 +149,27 @@ function af_adaptivethemeframework_decorate_navigation(string &$page): void
     $page = str_replace($rail, $rail.af_atf_component_frame('navigation'), $page);
 }
 
-function af_adaptivethemeframework_frame_icon(string $icon): string
+function af_atf_shared_frame_icons(): string
 {
-    // Semantic stroke icons are shared interface glyphs: CSS-only families keep
-    // them from the packaged Gothic library, which frame_library() still mounts.
-    foreach (array_unique([af_atf_active_visual_family(), 'gothic']) as $family) {
-        $sprite = af_atf_frame_sprite($family);
-        $symbol = $sprite['prefix'].'icon-'.$icon;
-        if (isset($sprite['symbols'][$symbol])) {
-            return '<svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-                .'<use href="#'.$symbol.'"/></svg>';
-        }
+    static $icons;
+    if ($icons !== null) return $icons;
+    $file = __DIR__.'/assets/frames/warp.svg';
+    $markup = is_readable($file) ? (string)@file_get_contents($file) : '';
+    preg_match_all('~<symbol id="atf-warp-icon-[a-z0-9-]+".*?</symbol>~s', $markup, $matches);
+    return $icons = implode('', $matches[0]);
+}
+
+function af_adaptivethemeframework_frame_icon(string $icon, ?string $requested = null): string
+{
+    $profile = af_atf_resolve_visual_family($requested);
+    if (!preg_match('/^[a-z0-9-]+$/D', $icon)) return '';
+    if (!empty($profile['design']['css_only'])) {
+        $symbol = 'atf-warp-icon-'.$icon;
+        if (!str_contains(af_atf_shared_frame_icons(), 'id="'.$symbol.'"')) return '';
+    } else {
+        $symbol = af_atf_frame_symbol('icon-'.$icon, $profile['id']);
+        if ($symbol === '') return '';
     }
-    return '';
+    return '<svg class="atf-frame-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+        .'<use href="#'.$symbol.'"/></svg>';
 }

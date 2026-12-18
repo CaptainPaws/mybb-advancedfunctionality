@@ -66,6 +66,8 @@ function af_atf_ensure_visual_family_default_setting(): void
     af_ensure_setting('af_adaptivethemeframework', 'af_atf_visual_family_default',
         af_atf_header_lang('visual_family_default'), af_atf_header_lang('visual_family_default_hint'),
         'text', 'gothic', 22, true);
+    af_ensure_setting('af_adaptivethemeframework', 'af_atf_visual_family_public',
+        af_atf_header_lang('vf_public'), af_atf_header_lang('visual_family_preview_hint'), 'text', '', 23, true);
 }
 
 /** Promote an existing full-page semantic root, without touching children or DB ownership. */
@@ -422,10 +424,13 @@ function af_adaptivethemeframework_inject_preview_banner(string &$page): void
 {
     $preview = af_atf_visual_family_live_preview();
     if ($preview === null || strpos($page, 'data-atf-family-preview-banner') !== false) return;
-    $url = 'index.php?module=advancedfunctionality&af_view=adaptivethemeframework&atf_tab=families';
+    if (!headers_sent()) header('Cache-Control: private, no-store');
+    $e = 'htmlspecialchars_uni';
     $banner = '<div data-atf-family-preview-banner role="status">'
-        .htmlspecialchars_uni(af_atf_header_lang('visual_family_preview_banner', af_atf_visual_family_label($preview)))
-        .' <a href="'.htmlspecialchars_uni($url).'">'.htmlspecialchars_uni(af_atf_header_lang('visual_family_preview_manage')).'</a></div>';
+        .$e(af_atf_header_lang('visual_family_preview_banner', af_atf_visual_family_label($preview)))
+        .'<form data-atf-family-controls method="post" action="'.$e(af_atf_family_preview_endpoint()).'">'
+        .'<input type="hidden" name="my_post_key" value="'.$e((string)$GLOBALS['mybb']->post_code).'">'
+        .'<button name="family" value="" data-atf-family-preview="">'.$e(af_atf_header_lang('vf_stop')).'</button><span role="status" aria-live="polite"></span></form></div>';
     $page = (string)preg_replace_callback('~<body\b[^>]*>~i', static fn(array $m): string => $m[0].$banner, $page, 1);
     $page = (string)preg_replace_callback('~</head>~i', static fn() => '<style data-atf-family-preview-banner-css>'
         .'[data-atf-family-preview-banner]{position:fixed;top:0;left:0;right:0;z-index:2000;display:flex;flex-wrap:wrap;'

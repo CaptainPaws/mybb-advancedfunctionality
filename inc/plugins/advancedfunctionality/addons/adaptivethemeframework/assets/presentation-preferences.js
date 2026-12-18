@@ -96,6 +96,36 @@
     };
   }
 
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('[data-atf-family-save], [data-atf-family-preview]');
+    const form = button?.closest('[data-atf-family-controls]');
+    if (!form || !familyConfig) return;
+    event.preventDefault();
+    if (form.getAttribute('aria-busy') === 'true') return;
+    form.setAttribute('aria-busy', 'true');
+    const postKey = form.elements.my_post_key.value;
+    const setPreview = async family => {
+      const response = await fetch(form.action, {
+        method: 'POST', credentials: 'same-origin',
+        body: new URLSearchParams({family, my_post_key: postKey, ajax: '1'})
+      });
+      if (!response.ok) throw new Error(familyConfig.failure);
+    };
+    try {
+      if (button.hasAttribute('data-atf-family-preview')) {
+        await setPreview(button.dataset.atfFamilyPreview);
+        window.location.reload();
+      } else {
+        if (familyConfig.preview) await setPreview('');
+        await window.ATFVisualFamily.save(button.dataset.atfFamilySave, postKey);
+      }
+    } catch (_) {
+      const status = form.querySelector('[role="status"]');
+      if (status) status.textContent = familyConfig.failure;
+      form.removeAttribute('aria-busy');
+    }
+  });
+
   function initializeStyleEditor() {
     const editors = Array.from(document.querySelectorAll('[data-atf-style-editor]'));
     if (!styleConfig || !editors.length) return;

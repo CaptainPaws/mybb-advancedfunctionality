@@ -22,7 +22,7 @@ class AF_Admin_Adaptivethemeframework
             'backgrounds' => ['Фоновые изображения', 'Текущая коллекция пользовательских фонов.', 'filesystem'],
             'diagnostics' => ['Диагностика', 'Состояние реестров оформления и кеша настроек.', 'diagnostics'],
             'forums' => ['Оформление форумов', 'Изображения и эффекты карточек форумов.', 'overview'],
-            'families' => ['Визуальные семейства', 'Целостный предпросмотр композиции и временный предпросмотр на форуме.', 'platform'],
+            'families' => [af_atf_header_lang('visual_family_preview_tab'), af_atf_header_lang('visual_family_preview_hint'), 'platform'],
         ];
         $tab = $mybb->get_input('atf_tab');
         if ($tab === 'header' && af_is_addon_enabled('fastnews')) {
@@ -59,6 +59,7 @@ class AF_Admin_Adaptivethemeframework
                 af_atf_forum_image_admin_dispatch();
                 break;
             case 'families':
+                self::asset('family-cards.css');
                 require_once __DIR__.'/admin-visual-families.php';
                 af_atf_admin_visual_families_dispatch();
                 break;
@@ -112,16 +113,7 @@ class AF_Admin_Adaptivethemeframework
             'af_atf_style_editor'=>['Редактор стиля','Показывать редактор во вкладке «Тема».','1'],
             'af_atf_style_accents'=>['Выбор пресетов','Разрешить пользователям выбирать акцент.','1'],
         ];
-        if ($mybb->request_method === 'post' && $mybb->get_input('atf_action') === 'visual_family_default') {
-            verify_post_check($mybb->get_input('my_post_key'));
-            $family = $mybb->get_input('af_atf_visual_family_default');
-            if (isset(af_atf_ready_visual_families()[$family])) {
-                af_atf_ensure_visual_family_default_setting();
-                self::saveSettings(['af_atf_visual_family_default'=>$family], 'general');
-                return;
-            }
-            echo '<p class="error">'.htmlspecialchars_uni(af_atf_header_lang('visual_family_unavailable')).'</p>';
-        } elseif ($mybb->request_method === 'post') {
+        if ($mybb->request_method === 'post') {
             verify_post_check($mybb->get_input('my_post_key'));
             foreach ($definitions as $key => $definition) $values[$key] = $mybb->get_input($key);
             foreach ($toggles as $key => $definition) $values[$key] = $mybb->get_input($key) === '1' ? '1' : '0';
@@ -156,18 +148,6 @@ class AF_Admin_Adaptivethemeframework
         echo '</div>';
         $form->end();
 
-        $familyForm = new Form(self::url('general'), 'post');
-        echo $familyForm->generate_hidden_field('my_post_key', $mybb->post_code)
-            .$familyForm->generate_hidden_field('atf_action', 'visual_family_default');
-        $label = af_atf_header_lang('visual_family_default');
-        $container = new FormContainer($label);
-        $key = 'af_atf_visual_family_default';
-        $options = array_map(static fn(array $family): string => $family['label'], af_atf_ready_visual_families());
-        $container->output_row($label, af_atf_header_lang('visual_family_default_hint'),
-            $familyForm->generate_select_box($key, $options, af_atf_default_visual_family(), ['id'=>$key]), $key);
-        $container->end();
-        $familyForm->output_submit_wrapper([$familyForm->generate_submit_button(af_atf_header_lang('visual_family_save'))]);
-        $familyForm->end();
     }
 
 }
