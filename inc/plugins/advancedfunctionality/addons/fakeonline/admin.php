@@ -178,8 +178,8 @@ class AF_Admin_Fakeonline
             define('AF_FAKEONLINE_TASK_DB_FILE', 'af_fakeonline');
         }
 
-        // 2) Подключаем task-файл (реальный путь, как запускает MyBB)
-        $taskFile = MYBB_ROOT . 'inc/tasks/' . (defined('AF_FAKEONLINE_TASK_FILE') ? AF_FAKEONLINE_TASK_FILE : 'af_fakeonline.php');
+        // Use the bundled provider for manual controls even if task deployment failed.
+        $taskFile = __DIR__.'/tasks/af_fakeonline.php';
         if (is_file($taskFile)) {
             require_once $taskFile;
         }

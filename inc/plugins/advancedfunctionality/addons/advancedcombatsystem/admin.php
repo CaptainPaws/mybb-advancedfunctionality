@@ -60,6 +60,8 @@ class AF_Admin_Advancedcombatsystem
                 else { throw new RuntimeException('ACS_UNKNOWN_COMMAND'); }
                 if (!$success) { throw new RuntimeException('ACS_LIFECYCLE_FAILED'); }
                 echo '<p>'.self::esc($command === 'save_settings' ? 'Настройки ACS сохранены.' : $lang->af_advancedcombatsystem_success).'</p>';
+            } catch (AF_Task_Sync_Failure $error) {
+                echo '<div class="error">'.self::esc($lang->sprintf($lang->af_task_sync_failed, $error->getMessage())).'</div>';
             } catch (Throwable $error) {
                 $safe = preg_match('/\AACS_[A-Z_]+(?: \[error_id=[a-f0-9]{32}\])?\z/D', $error->getMessage()) ? $error->getMessage() : 'ACS_DATABASE_ERROR';
                 $message = match ($safe) {

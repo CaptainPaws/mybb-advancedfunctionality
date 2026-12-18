@@ -4,10 +4,13 @@ if (!defined('IN_MYBB')) {
     die('This file cannot be accessed directly.');
 }
 
-require_once MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/advancedalertsandmentions/advancedalertsandmentions.php';
-
 function task_af_aam_cleanup($task): void
 {
+    if (!function_exists('af_task_runtime_available') || !af_task_runtime_available('advancedalertsandmentions')) return;
+    $source = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/advancedalertsandmentions/advancedalertsandmentions.php';
+    if (!is_readable($source)) return;
+    require_once $source;
+
     global $lang;
 
     if (!isset($lang->af_aam_name)) {

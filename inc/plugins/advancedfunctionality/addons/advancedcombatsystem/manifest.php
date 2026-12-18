@@ -3,6 +3,17 @@
 return [
     'id' => 'advancedcombatsystem',
     'name' => 'AdvancedCombatSystem',
+    'tasks' => [
+        'af_acs_notifications' => [
+            'source' => 'tasks/af_acs_notifications.php',
+            'title' => 'ACS: AAM outbox',
+            'description' => 'Bounded idempotent notification delivery; no combat execution',
+            'minute' => '*', 'hour' => '*', 'enabled' => 1, 'logging' => 1,
+            'legacy_sha256' => [
+                '21bb7419c4b7c4d2831a4ee0e91a7a0ad3c0f5ef524c644ad7a1cf44fd688b24',
+            ],
+        ],
+    ],
     'version' => '0.19.1',
     'author' => 'CaptainPaws',
     'description' => 'Combat mechanics, lifecycle, archive and statistics implemented; UI in development. Installed acceptance is not certified; production publication remains gated.',

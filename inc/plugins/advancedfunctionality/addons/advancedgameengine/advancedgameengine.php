@@ -13,23 +13,22 @@ function af_advancedgameengine_install(): void
 
     require_once __DIR__.'/modules/configuration.php';
     AF_AGE_Configuration::install();
-    require_once __DIR__.'/modules/guard_storage.php';
-    require_once __DIR__.'/modules/maintenance_task.php';
-    try {
-        AF_AGE_MaintenanceTask::register();
-    } catch (Throwable) {
-        // The regular AGE lifecycle remains usable. ACP shows registration status.
-    }
 }
 
-// AF persists the disabled flag before this callback.
-function af_advancedgameengine_deactivate(): void
+function af_advancedgameengine_prepare_maintenance_task(): void
 {
-    require_once __DIR__.'/modules/guard_storage.php';
-    require_once __DIR__.'/modules/maintenance_task.php';
-    try {
-        AF_AGE_MaintenanceTask::deactivate();
-    } catch (Throwable) {
-        // The task also checks both enabled flags on entry.
+    if (!defined('IN_ADMINCP') || !IN_ADMINCP || !function_exists('posix_geteuid') || posix_geteuid() <= 0) {
+        throw new RuntimeException('MAINTENANCE_TASK_UNAVAILABLE');
     }
+    require_once __DIR__.'/modules/guard_storage.php';
+    $storage = new AF_AGE_GuardStorage();
+    $storage->locked(static function () use ($storage): array {
+        $storage->initialize();
+        return [];
+    });
+}
+
+function af_advancedgameengine_uninstall(): void
+{
+    AF_Task_Manager::requireSync('uninstall', 'advancedgameengine');
 }

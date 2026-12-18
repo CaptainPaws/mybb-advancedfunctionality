@@ -309,29 +309,6 @@ function af_advancedalertsandmentions_is_installed(): bool
     return $db->table_exists(AF_AAM_TABLE_ALERTS) && $db->table_exists(AF_AAM_TABLE_TYPES);
 }
 
-function af_aam_install_task_file(): void
-{
-    $source = MYBB_ROOT . AF_AAM_BASE . 'tasks/task_af_aam_cleanup.php';
-    $destination = MYBB_ROOT . 'inc/tasks/af_aam_cleanup.php';
-
-    if (!file_exists($source) || !is_readable($source) || !is_dir(dirname($destination))) {
-        return;
-    }
-
-    $contents = file_get_contents($source);
-    if ($contents === false) {
-        return;
-    }
-
-    $dstHash = file_exists($destination) ? md5_file($destination) : '';
-    $srcHash = md5($contents);
-
-    $shouldWrite = (!file_exists($destination) || !$dstHash || $dstHash !== $srcHash);
-    if ($shouldWrite) {
-        @file_put_contents($destination, $contents);
-    }
-}
-
 function af_advancedalertsandmentions_install(): void
 {
     global $db, $lang;
@@ -633,40 +610,16 @@ function af_advancedalertsandmentions_install(): void
     af_aam_ensure_mycode();
     af_aam_install_templates();
     af_aam_cleanup_legacy_types();
-    af_aam_install_task_file();
 
     require_once __DIR__.'/combat_delivery.php';
     af_aam_install_combat_delivery();
 
-    // таск автоочистки по неактивности
-    require_once MYBB_ROOT . 'inc/functions_task.php';
-    $existingTask = $db->fetch_field(
-        $db->simple_select('tasks', 'tid', "file='af_aam_cleanup'"),
-        'tid'
-    );
-
-    if (!$existingTask) {
-        $task = [
-            'title'       => 'AF AAM: Inactive users cleanup',
-            'description' => 'Удаление уведомлений неактивных пользователей',
-            'file'        => 'af_aam_cleanup',
-            'minute'      => '0',
-            'hour'        => '3',
-            'day'         => '*',
-            'month'       => '*',
-            'weekday'     => '*',
-            'enabled'     => 1,
-            'logging'     => 1,
-        ];
-
-        $task['nextrun'] = fetch_next_run($task);
-        $db->insert_query('tasks', $task);
-    }
 }
 
 
 function af_advancedalertsandmentions_uninstall(): void
 {
+    AF_Task_Manager::requireSync('uninstall', 'advancedalertsandmentions');
     global $db, $cache;
 
     if ($db->table_exists(AF_AAM_TABLE_ALERTS)) {
@@ -710,13 +663,6 @@ function af_advancedalertsandmentions_uninstall(): void
 
     if ($cache) {
         $cache->delete('af_aam_last_autoclean');
-    }
-
-    $db->delete_query('tasks', "file='af_aam_cleanup'");
-
-    $taskFile = MYBB_ROOT . 'inc/tasks/af_aam_cleanup.php';
-    if (file_exists($taskFile)) {
-        @unlink($taskFile);
     }
 
     rebuild_settings();

@@ -9,6 +9,18 @@ return [
     'type'        => 'addon',
     'name'        => 'Advanced Alerts and Mentions',
     'description' => 'Система уведомлений и @упоминаний пользователей, интегрированная в AdvancedFunctionality.',
+    'tasks' => [
+        'af_aam_cleanup' => [
+            'source' => 'tasks/af_aam_cleanup.php',
+            'title' => 'AF AAM: Inactive users cleanup',
+            'description' => 'Удаление уведомлений неактивных пользователей',
+            'minute' => '0', 'hour' => '3', 'enabled' => 1, 'logging' => 1,
+            'legacy_sha256' => [
+                'ca4e92c0773b816caf38101001a364650b8752ef0357971cf32021691f226976',
+                'cdefe871a60a16b0f5dd7ca8e1c9df1450d104f9aad9f5be77ff85621287e1ba',
+            ],
+        ],
+    ],
     'version'     => '1.1.2',
     'compatibility' => '18*',
     'author'   => 'CaptainPaws',

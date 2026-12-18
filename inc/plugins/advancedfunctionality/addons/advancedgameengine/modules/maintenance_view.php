@@ -23,7 +23,9 @@ final class AF_AGE_MaintenanceView
         try {
             AF_AGE_MaintenanceTask::register();
         } catch (Throwable) {
-            AF_AGE_View::notice($labels['maintenance_registration_failed']);
+            $diagnostic = af_read_addon_lifecycle_diagnostic('advancedgameengine');
+            AF_AGE_View::notice($labels['maintenance_registration_failed']
+                .(isset($diagnostic['message']) ? ' '.$diagnostic['message'] : ''));
         }
     }
 

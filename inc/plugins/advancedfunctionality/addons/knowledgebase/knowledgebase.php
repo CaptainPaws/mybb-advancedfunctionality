@@ -1542,24 +1542,6 @@ function af_kb_ensure_default_mechanic_mode_setting(int $gid, string $title, str
 }
 
 /* -------------------- INSTALL / UNINSTALL -------------------- */
-function af_kb_ensure_reservation_cleanup_task(): void
-{
-    global $db;
-    if (!is_object($db) || !$db->table_exists('tasks')) return;
-    $existing = (int)$db->fetch_field($db->simple_select('tasks', 'tid', "file='af_kb_reservation_cleanup'", ['limit' => 1]), 'tid');
-    if ($existing > 0) return;
-    require_once MYBB_ROOT . 'inc/functions_task.php';
-    $task = [
-        'title' => 'AF KB: Character reservation cleanup',
-        'description' => 'Releases expired canon Character reservations.',
-        'file' => 'af_kb_reservation_cleanup',
-        'minute' => '15', 'hour' => '*', 'day' => '*', 'month' => '*', 'weekday' => '*',
-        'enabled' => 1, 'logging' => 1,
-    ];
-    $task['nextrun'] = fetch_next_run($task);
-    $db->insert_query('tasks', $task);
-}
-
 function af_knowledgebase_install(): bool
 {
     global $db, $lang;
@@ -1854,20 +1836,19 @@ SQL;
     af_kb_ensure_schema();
     af_kb_seed_defaults();
     af_kb_ensure_alias_file();
-    af_kb_ensure_reservation_cleanup_task();
 
     return true;
 }
 
 function af_knowledgebase_uninstall(): bool
 {
+    AF_Task_Manager::requireSync('uninstall', 'knowledgebase');
     global $db;
     // DO NOT DROP KB TABLES OR DELETE ENTRIES ON UNINSTALL (Hanna requirement)
 
     $db->delete_query('settings', "name IN ('af_knowledgebase_enabled','af_kb_public_catalog','af_kb_nav_link_enabled','af_kb_assets_blacklist','af_kb_editor_groups','af_kb_types_manage_groups','af_kb_atf_map','af_kb_manage_groups','af_kb_categories_enabled','af_kb_categories_require_primary','af_kb_categories_ui_position','af_kb_categories_ui','af_kb_default_mechanic_mode')");
     $db->delete_query('settinggroups', "name='af_knowledgebase'");
     $db->delete_query('templates', "title LIKE 'knowledgebase_%'");
-    $db->delete_query('tasks', "file='af_kb_reservation_cleanup'");
 
     af_kb_remove_alias_file_if_owned();
 
@@ -1924,7 +1905,6 @@ function af_knowledgebase_activate(): bool
     af_kb_ensure_schema();
     af_kb_seed_defaults();
     af_kb_ensure_alias_file();
-    af_kb_ensure_reservation_cleanup_task();
     return true;
 }
 

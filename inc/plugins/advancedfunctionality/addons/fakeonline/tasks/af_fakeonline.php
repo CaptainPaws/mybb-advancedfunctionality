@@ -12,6 +12,8 @@ if (!defined('IN_MYBB')) {
 
 function task_af_fakeonline($task): void
 {
+    if (!function_exists('af_task_runtime_available') || !af_task_runtime_available('fakeonline')) return;
+
     global $db, $mybb;
 
     // Фича выключена — ничего не делаем

@@ -90,6 +90,8 @@ function af_advancedcombatsystem_lifecycle(string $operation, callable $command)
         $command();
         af_clear_addon_lifecycle_diagnostic('advancedcombatsystem');
         return true;
+    } catch (AF_Task_Sync_Failure $error) {
+        throw $error;
     } catch (Throwable $error) {
         $context = [];
         if ($error instanceof AF_ACS_LifecycleFailure) {
@@ -121,8 +123,7 @@ function af_advancedcombatsystem_install(): bool
     return af_advancedcombatsystem_lifecycle('install', static function () {
         af_advancedcombatsystem_migrations()->run();
         af_advancedcombatsystem_session_settings();
-        require_once __DIR__.'/modules/Administration/NotificationTask.php';
-        af_advancedcombatsystem_install_notification_task();
+        AF_Task_Manager::requireSync('install', 'advancedcombatsystem');
     });
 }
 
@@ -148,8 +149,7 @@ function af_advancedcombatsystem_upgrade(): bool
     return af_advancedcombatsystem_lifecycle('upgrade', static function () {
         af_advancedcombatsystem_migrations()->run();
         af_advancedcombatsystem_session_settings();
-        require_once __DIR__.'/modules/Administration/NotificationTask.php';
-        af_advancedcombatsystem_install_notification_task();
+        AF_Task_Manager::requireSync('upgrade', 'advancedcombatsystem');
     });
 }
 
@@ -157,6 +157,7 @@ function af_advancedcombatsystem_uninstall(string $confirmation = ''): bool
 {
     return af_advancedcombatsystem_lifecycle('uninstall', static function () use ($confirmation) {
         af_advancedcombatsystem_migrations()->uninstall($confirmation);
+        AF_Task_Manager::requireSync('uninstall', 'advancedcombatsystem');
     });
 }
 
