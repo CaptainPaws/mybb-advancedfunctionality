@@ -108,10 +108,7 @@ function af_adaptivethemeframework_frame(string $variant, ?string $requested = n
         if ($variant === 'ornate') {
             $parts .= $piece('crest', 'top')
                 .$piece('clasp', 'bottom');
-        } elseif ($variant === 'statistics') {
-            $parts .= $piece('insert', 'top atf-frame__center')
-                .$piece('clasp', 'bottom');
-        } elseif ($variant === 'navigation') {
+        } elseif (in_array($variant, ['statistics', 'navigation'], true)) {
             foreach (['top', 'bottom'] as $side) $parts .= $piece('clasp', $side);
         }
     } elseif (in_array($variant, ['card', 'standard', 'compact', 'modal'], true)) {

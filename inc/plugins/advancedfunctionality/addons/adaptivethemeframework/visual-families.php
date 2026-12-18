@@ -54,8 +54,7 @@ function af_atf_visual_family_registry(): array
                 ],
                 'css'=>['assets/gothic.css'],
                 // ATF-VF-01-R1: repeating horizontal plaques removed from ornate;
-                // vertical overlays are organic carved drops (sprite side-insert);
-                // statistics keeps a single central top ornament by composition need.
+                // vertical overlays use carved drops (sprite side-insert).
                 'compositions'=>[
                     'ornate'=>[
                         ['edge', 'top'],
@@ -78,8 +77,7 @@ function af_atf_visual_family_registry(): array
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
-                        ['insert', 'top atf-frame__center'],
-                        ['clasp', 'bottom'],
+                        ['clasp', 'top'], ['clasp', 'bottom'],
                     ],
                     'navigation'=>[
                         ['edge', 'top'],
@@ -103,8 +101,7 @@ function af_atf_visual_family_registry(): array
                 'sprite'=>['file'=>'grimdark.svg', 'prefix'=>'atf-grimdark-'],
                 'frames'=>$frames, 'css'=>['assets/grimdark.css'],
                 // ATF-VF-02-R1: monotype plaques inherited from Gothic removed;
-                // verticals are independent (rail column + banner drop); statistics
-                // keeps a single central plaque by composition need.
+                // verticals are independent (rail column + banner drop).
                 'compositions'=>[
                     'ornate'=>[
                         ['edge', 'top'],
@@ -127,8 +124,7 @@ function af_atf_visual_family_registry(): array
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
-                        ['insert', 'top atf-frame__center'],
-                        ['clasp', 'bottom'],
+                        ['clasp', 'top'], ['clasp', 'bottom'],
                     ],
                     'navigation'=>[
                         ['edge', 'top'],
@@ -148,8 +144,7 @@ function af_atf_visual_family_registry(): array
                 'sprite'=>['file'=>'cyberpunk.svg', 'prefix'=>'atf-cyberpunk-'],
                 'frames'=>$frames, 'css'=>['assets/cyberpunk.css'],
                 // ATF-VF-00-R2: family-owned composition. Asymmetric insert
-                // count/positions, one side insert, no forced central crystal;
-                // chamfered corner junction lives in cyberpunk.css geometry.
+                // count/positions, one side insert and no forced central crystal.
                 // ATF-VF-04-R1: category is a HUD separator line with tech ends;
                 // no mandatory central gem anywhere in the family.
                 'compositions'=>[
@@ -187,8 +182,7 @@ function af_atf_visual_family_registry(): array
                 'sprite'=>['file'=>'fantasy.svg', 'prefix'=>'atf-fantasy-'],
                 'frames'=>$frames, 'css'=>['assets/fantasy.css'],
                 // ATF-VF-03-R1: organic composition — no repeating plaques or
-                // couplings; verticals are independent (rail column + hanging
-                // sprig); statistics keeps a single leaf spray by composition need.
+                // couplings; verticals are independent (rail column + hanging sprig).
                 'compositions'=>[
                     'ornate'=>[
                         ['edge', 'top'],
@@ -211,8 +205,7 @@ function af_atf_visual_family_registry(): array
                         ['vertical', 'left'], ['vertical', 'right'],
                         ['side-insert', 'left'], ['side-insert', 'right'],
                         ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
-                        ['insert', 'top atf-frame__center'],
-                        ['clasp', 'bottom'],
+                        ['clasp', 'top'], ['clasp', 'bottom'],
                     ],
                     'navigation'=>[
                         ['edge', 'top'],
