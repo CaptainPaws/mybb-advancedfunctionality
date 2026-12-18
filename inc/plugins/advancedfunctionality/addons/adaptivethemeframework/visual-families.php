@@ -188,6 +188,46 @@ function af_atf_visual_family_registry(): array
             'design'=>[
                 'sprite'=>['file'=>'fantasy.svg', 'prefix'=>'atf-fantasy-'],
                 'frames'=>$frames, 'css'=>['assets/fantasy.css'],
+                // ATF-VF-03-R1: organic composition — no repeating plaques or
+                // couplings; verticals are independent (rail column + hanging
+                // sprig); statistics keeps a single leaf spray by composition need.
+                'compositions'=>[
+                    'ornate'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['crest', 'top'],
+                        ['clasp', 'bottom'],
+                    ],
+                    'pun'=>[
+                        ['edge', 'top'], ['edge', 'bottom'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                    ],
+                    'statistics'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['insert', 'top atf-frame__center'],
+                        ['clasp', 'bottom'],
+                    ],
+                    'navigation'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['clasp', 'top'], ['clasp', 'bottom'],
+                    ],
+                ],
             ],
             'header'=>$header,
         ],
