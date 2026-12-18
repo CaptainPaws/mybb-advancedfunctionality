@@ -125,6 +125,12 @@ function af_fastnews_diagnostic_context(array $context): array
     $safe = [];
     $enums = [
         'zone'=>['hero','panel','below'],
+        'page_context'=>array_merge(['excluded'], function_exists('af_fastnews_header_page_defaults') ? array_keys(af_fastnews_header_page_defaults()) : []),
+        'visibility'=>['enabled','disabled','excluded'],
+        'slot'=>['semantic','shell','native_content','legacy_main','index','missing','unchecked'],
+        'render'=>['inserted','empty','failed','skipped'],
+        'publication'=>['revision','legacy_or_default','unchecked'],
+        'placement_reason'=>['route_or_response_excluded','visibility_disabled','slot_missing','empty_composition','renderer_failed','placed'],
         'fallback'=>['default','omitted','legacy_setting','split_markers','installed_template','previous'],
         'family'=>array_merge(['scope'], function_exists('af_atf_visual_family_registry')
             ? array_keys(af_atf_visual_family_registry()) : []),
@@ -173,6 +179,32 @@ function af_fastnews_header_diagnostic(string $stage, Throwable $error, array $c
         error_log('[AF FastNews header] journal unavailable; error_id='.$id);
     }
     return $id;
+}
+
+/** An ACP-issued ticket authorizes only an entry in the existing diagnostic journal. */
+function af_fastnews_header_trace_ticket(int $window): string
+{
+    global $mybb;
+    $uid = (int)($mybb->user['uid'] ?? 0);
+    $secret = (string)($mybb->settings['internal']['encryption_key'] ?? '');
+    if ($uid <= 0 || $secret === '') return '';
+    return hash_hmac('sha256', 'afn-header-placement:'.$uid.':'.$window, $secret);
+}
+
+function af_fastnews_trace_public_header(array $context): void
+{
+    global $mybb;
+    static $recorded = false;
+    if ($recorded || defined('IN_ADMINCP') || !$mybb->get_input('afn_header_trace')) return;
+    $ticket = $mybb->get_input('afn_header_trace');
+    $expected = af_fastnews_header_trace_ticket(intdiv(TIME_NOW, 900));
+    if ($expected === '' || !hash_equals($expected, $ticket)
+        || !function_exists('af_atf_can_preview_families') || !af_atf_can_preview_families()) return;
+    $recorded = true;
+    af_fastnews_diagnostic_journal([
+        'error_id'=>bin2hex(random_bytes(8)), 'recorded_at'=>TIME_NOW, 'stage'=>'public_header_placement',
+        'exception'=>'', 'message'=>'', 'file'=>'', 'line'=>0, 'context'=>af_fastnews_diagnostic_context($context),
+    ]);
 }
 
 function af_fastnews_diagnostic_url(string $id = ''): string

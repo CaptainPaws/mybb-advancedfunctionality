@@ -66,7 +66,23 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
         af_atf_place_public_header($page);
         $header = [];
     } else {
-        $header = af_atf_index_header_markup($page, $audience);
+        $revision = null;
+        $header = af_atf_index_header_markup($page, $audience, $revision);
+        if (function_exists('af_fastnews_trace_public_header') && af_is_addon_enabled('fastnews')) {
+            $context = af_fastnews_header_page_context($page);
+            $enabled = af_fastnews_show_header_on_page($page);
+            $rendered = (bool)array_filter($header);
+            af_fastnews_trace_public_header([
+                'page_context'=>$context ?? 'excluded',
+                'visibility'=>$context === null ? 'excluded' : ($enabled ? 'enabled' : 'disabled'),
+                'slot'=>'index',
+                'publication'=>$enabled ? ($revision === null ? 'legacy_or_default' : 'revision') : 'unchecked',
+                'render'=>$enabled ? ($rendered ? 'inserted' : 'empty') : 'skipped',
+                'placement_reason'=>$context === null ? 'route_or_response_excluded'
+                    : ($enabled ? ($rendered ? 'placed' : 'empty_composition') : 'visibility_disabled'),
+                'revision'=>$revision,
+            ]);
+        }
         foreach ($header as $markup) {
             if ($markup === '') continue;
             af_atf_attach_shared_header_styles($page);
