@@ -1,0 +1,117 @@
+/* ATF-VF-03.1 Fantasy family styles (Middle-earth / elven architecture).
+   Pre-integration delivery: loaded by the isolated demonstrator and, after
+   acceptance, by the registry profile (design.css). Scoped to the resolved family
+   attribute so accent, background, scheme, Grid/Full-width and semantic colors
+   stay owned by user preferences and shared ATF tokens.
+   Material identity: carved noble wood with fine grain, silver and bronze inlay,
+   interlaced branches and elongated leaves. Wood and leaves are never recolored
+   by the user accent; magic stones and runic inserts inherit it (currentColor).
+   Token map below is the design.tokens candidate for the integration task. */
+
+html[data-atf-visual-family="fantasy"] body.atf-active {
+  --atf-family-frame-accent: var(--atf-theme-accent, #a76af2);
+  --atf-family-frame-radius: 6px;
+  --atf-family-card-radius: 6px;
+  --atf-family-button-radius: 6px;
+  --atf-family-modal-radius: 8px;
+  /* Carved dark wood: fine grain lines + warm recess light over the page gradient. */
+  --atf-family-panel-paint:
+    radial-gradient(10rem 6rem at 18% 6%, rgb(196 154 108 / 6%), transparent 70%),
+    radial-gradient(8rem 5rem at 84% 94%, rgb(122 84 51 / 8%), transparent 70%),
+    repeating-linear-gradient(92deg, rgb(46 31 20 / 22%) 0 1px, transparent 1px 4px, rgb(196 154 108 / 5%) 4px 5px, transparent 5px 9px),
+    linear-gradient(180deg, #241a12, var(--atf-color-page-subtle, #0b1422) 46%, #171009);
+  /* Separator: interlaced branch / thin metal inlay with a magic center. */
+  --atf-family-separator-paint: linear-gradient(90deg, transparent,
+    color-mix(in srgb, #7a6248, transparent 35%) 20%,
+    #b08d5e 34%,
+    color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent-light, var(--atf-theme-accent, #a76af2)))
+      clamp(0%, calc(58% * var(--atf-theme-glow-strength, 1)), 100%), #e8ecf0) 50%,
+    #b08d5e 66%,
+    color-mix(in srgb, #7a6248, transparent 35%) 80%, transparent);
+  /* Primary action: carved wood plate with silver lip; accent stays in magic only. */
+  --atf-family-button-surface: linear-gradient(180deg, #c49a6c, #a97c50 42%, #7a5433 78%, #5a3d26);
+  --atf-family-button-text: #f4ead8;
+  --atf-family-button-border: #9aa4ad;
+  --atf-family-button-secondary-surface: linear-gradient(180deg, #3c2e20, #2e2216 46%, #20160e 88%, #171009);
+  --atf-family-link-color: var(--atf-theme-accent-light, var(--atf-color-link));
+}
+
+/* Buttons: carved bevel with natural recess shadow; states stay shared. */
+html[data-atf-visual-family="fantasy"] body.atf-active .atf-button {
+  box-shadow: inset 0 1px 0 rgb(255 244 220 / 30%), inset 0 -2px 0 rgb(23 16 9 / 55%), 0 2px 3px rgb(0 0 0 / 45%);
+  text-shadow: 0 1px 1px rgb(23 16 9 / 60%);
+}
+html[data-atf-visual-family="fantasy"] body.atf-active .atf-button--secondary {
+  color: var(--atf-color-text);
+  border-color: #7a6248;
+  box-shadow: inset 0 1px 0 rgb(232 236 240 / 12%), inset 0 -2px 0 rgb(0 0 0 / 46%);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 55%);
+}
+html[data-atf-visual-family="fantasy"] body.atf-active .atf-button--danger {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -2px 0 rgb(0 0 0 / 42%);
+  text-shadow: none;
+}
+html[data-atf-visual-family="fantasy"] body.atf-active .atf-button--link {
+  box-shadow: none;
+  text-shadow: none;
+}
+
+/* Tabs and navigation: organic pills with a silver active inlay edge. */
+html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-tabs__item, .atf-ucp-navigation__item a, .atf-modcp-navigation__item a) {
+  border-radius: var(--atf-family-button-radius, 6px);
+  box-shadow: inset 0 1px 0 rgb(255 244 220 / 8%), inset 0 -1px 0 rgb(0 0 0 / 32%);
+}
+html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-tabs__item[aria-current="page"], .atf-tabs__item--active, .atf-ucp-navigation__item.is-active a) {
+  border-color: #9aa4ad;
+  box-shadow: inset 0 0 0 1px rgb(232 236 240 / 30%), inset 0 -2px 0 #b08d5e;
+}
+
+/* Fields: recessed carved well; shared focus ring stays. */
+html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-form-row :is(input, select, textarea), .textbox) {
+  border-radius: 4px;
+  box-shadow: inset 0 2px 5px rgb(23 16 9 / 55%), inset 0 -1px 0 rgb(255 244 220 / 7%);
+}
+
+/* Chips: bronze-edged leaf tags; semantic status colors untouched. */
+html[data-atf-visual-family="fantasy"] body.atf-active .atf-chip {
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--atf-color-border, #3a485b), #b08d5e 40%);
+  box-shadow: inset 0 1px 0 rgb(255 244 220 / 8%), inset 0 -1px 0 rgb(0 0 0 / 30%);
+}
+
+/* Popovers: wood plate with silver inlay trim. */
+html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-subforums-popover, [popover]) {
+  border-radius: 6px;
+  border-color: #9aa4ad;
+  box-shadow: inset 0 1px 0 rgb(255 244 220 / 10%), inset 0 0 0 1px rgb(23 16 9 / 45%), 0 .5rem 1.3rem rgb(10 7 4 / 82%);
+}
+
+/* Avatars: silver ring with bronze outer vine. */
+html[data-atf-visual-family="fantasy"] body.atf-active .atf-avatar {
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px #2e1f14, 0 0 0 2px #9aa4ad, 0 0 0 3px rgb(122 98 72 / 75%);
+}
+
+/* Postbit and signature shells follow family tokens. */
+html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-post, .atf-signature-surface, .atf-ornate) .atf-gothic-frame {
+  border-color: var(--atf-family-frame-border, var(--atf-post-metal, #535b60));
+}
+
+/* Category separator: wood-silver-branch node paint. */
+html[data-atf-visual-family="fantasy"] body.atf-active .atf-frame--category::before {
+  background: linear-gradient(90deg,
+    #2e2216, #7a5433 25%,
+    color-mix(in srgb, #b08d5e, var(--atf-separator-color, var(--atf-theme-accent, #a76af2)) 46%) 44%,
+    color-mix(in srgb, #e8ecf0, var(--atf-separator-glow, var(--atf-theme-accent-light, #d5d8e2))
+      clamp(0%, calc(60% * var(--atf-theme-glow-strength, 1)), 100%)) 50%,
+    color-mix(in srgb, #b08d5e, var(--atf-separator-color, var(--atf-theme-accent, #a76af2)) 46%) 56%,
+    #7a5433 75%, #2e2216);
+}
+
+/* Decor never intercepts input; reduced motion removes state transitions. */
+html[data-atf-visual-family="fantasy"] body.atf-active [data-atf-frame-role] { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-button, .atf-tabs__item, .atf-ucp-navigation__item a, .atf-chip, a) {
+    transition: none;
+  }
+}
