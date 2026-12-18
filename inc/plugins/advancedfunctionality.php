@@ -29,6 +29,7 @@ define('AF_THEME_BUNDLE_LOGICAL_ID', 'advancedstyles');
 define('AF_THEME_BUNDLE_NAME', 'advancedstyles.css');
 
 require_once AF_BASE.'config/store.php';
+require_once AF_BASE.'tasks.php';
 
 
 
@@ -49,7 +50,7 @@ function advancedfunctionality_info()
         'website'       => '',
         'author'        => 'CaptainPaws',
         'authorsite'    => 'https://github.com/CaptainPaws',
-        'version'       => '1.1.0',
+        'version'       => '1.2.0',
         'compatibility' => '18*',
         'codename'      => AF_PLUGIN_ID
     ];
@@ -129,6 +130,8 @@ function advancedfunctionality_activate()
     // Шлюз: обновляем runtime в корне форума из stub
     af_ensure_gateway_runtime(true);
 
+    af_finish_core_task_operation('activate');
+
     // Кэш
     af_write_cache('last_activation', (string)TIME_NOW);
 
@@ -142,6 +145,7 @@ function advancedfunctionality_activate()
 function advancedfunctionality_uninstall()
 {
     global $db;
+    af_finish_core_task_operation('uninstall');
 
     $gid = af_find_gid('af_core');
     if ($gid) {
@@ -173,7 +177,27 @@ function advancedfunctionality_uninstall()
 
 function advancedfunctionality_deactivate()
 {
+    // Retrofit guards into known legacy files even when deactivating directly
+    // after uploading the new release.
+    af_finish_core_task_operation('deactivate');
     af_write_cache('needs_refresh', '1');
+}
+
+/** MyBB 1.8.41 ignores lifecycle return values and otherwise flashes success. */
+function af_finish_core_task_operation(string $operation): void
+{
+    global $lang;
+    $failure = AF_Task_Manager::failure(AF_Task_Manager::sync($operation));
+    if ($failure === null) return;
+
+    af_ensure_core_languages(true);
+    $lang->load('advancedfunctionality');
+    $message = $lang->sprintf($lang->af_task_sync_failed ?? 'MyBB task synchronization failed ({1}).', htmlspecialchars_uni($failure));
+    if (defined('IN_ADMINCP') && function_exists('flash_message') && function_exists('admin_redirect')) {
+        flash_message($message, 'error');
+        admin_redirect('index.php?module=config-plugins');
+    }
+    error_log('[AF tasks] '.$failure);
 }
 
 /* ========================= LANG LOAD ========================= */
@@ -424,6 +448,9 @@ class AF_Admin
                     $message = $diagnostic
                         ? af_format_addon_lifecycle_diagnostic($diagnostic)
                         : 'Addon activation failed without a lifecycle diagnostic.';
+                    if (isset($error) && $error instanceof AF_Task_Sync_Failure) {
+                        $message = $lang->sprintf($lang->af_task_sync_failed, $error->getMessage());
+                    }
                     if ($addon === 'advancedinventory') {
                         $message .= match ($diagnostic['message'] ?? '') {
                             'INV_SCHEMA_NOT_READY' => ' Проверьте ACP → AdvancedInventory → Подготовка схемы для ACS.',
@@ -435,8 +462,12 @@ class AF_Admin
                     flash_message(htmlspecialchars_uni($message), 'error');
                 }
             } elseif ($action === 'disable') {
-                self::disableAddon($addon);
-                flash_message($lang->af_addon_disabled, 'success');
+                try {
+                    self::disableAddon($addon);
+                    flash_message($lang->af_addon_disabled, 'success');
+                } catch (AF_Task_Sync_Failure $error) {
+                    flash_message(htmlspecialchars_uni($lang->sprintf($lang->af_task_sync_failed, $error->getMessage())), 'error');
+                }
             }
 
             admin_redirect('index.php?module='.AF_PLUGIN_ID.'&_='.TIME_NOW);
@@ -1267,6 +1298,7 @@ class AF_Admin
             af_clear_addon_lifecycle_diagnostic($id);
             $GLOBALS['af_adaptivethemeframework_activation_stage'] = 'load_addon';
         }
+        $wasEnabled = self::isAddonEnabled($id);
         $bootstrap = self::addonBootstrap($id);
         if (!$bootstrap || !is_file($bootstrap)) {
             if ($id === 'advancedinventory') throw new RuntimeException('INV_BOOTSTRAP_UNAVAILABLE');
@@ -1319,6 +1351,16 @@ class AF_Admin
             $fn = 'af_'.$id.'_install';
             if (function_exists($fn)) { $fn(); }
         }
+        $stage = 'task_sync';
+        try {
+            AF_Task_Manager::requireSync('enable', $id, true);
+        } catch (AF_Task_Sync_Failure $error) {
+            if (!$wasEnabled) {
+                self::ensureEnabledSetting($id, 0);
+                af_rebuild_and_reload_settings();
+            }
+            throw $error;
+        }
         if ($isAtf) { $GLOBALS['af_adaptivethemeframework_activation_stage'] = 'persist_enabled_setting'; }
         $stage = 'persist_enabled_setting';
         self::ensureEnabledSetting($id, 1);
@@ -1331,6 +1373,7 @@ class AF_Admin
 
     public static function disableAddon(string $id): void
     {
+        AF_Task_Manager::requireSync('deactivate', $id);
         self::ensureEnabledSetting($id, 0);
         af_rebuild_and_reload_settings();
         af_disable_theme_stylesheet_sources($id);
@@ -2013,6 +2056,7 @@ function af_ensure_core_languages(bool $force = false): void
             'af_btn_disable'   => 'Отключить',
             'af_open_settings' => 'Открыть параметры',
             'af_addon_enabled' => 'Аддон включён.',
+            'af_task_sync_failed' => 'Синхронизация задач MyBB не завершена ({1}). Сведения сохранены в диагностике жизненного цикла AF.',
             'af_addon_disabled'=> 'Аддон отключён.',
             'af_author'        => 'Автор',
             'af_admin_menu_overview' => 'Обзор аддонов',
@@ -2159,6 +2203,7 @@ function af_ensure_core_languages(bool $force = false): void
             'af_btn_disable'   => 'Disable',
             'af_open_settings' => 'Open settings',
             'af_addon_enabled' => 'Addon enabled.',
+            'af_task_sync_failed' => 'MyBB task synchronization did not complete ({1}). See the AF lifecycle diagnostic.',
             'af_addon_disabled'=> 'Addon disabled.',
             'af_author'        => 'Author',
             'af_admin_menu_overview' => 'Addons overview',

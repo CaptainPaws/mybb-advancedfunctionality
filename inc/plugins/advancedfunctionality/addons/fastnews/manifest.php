@@ -5,6 +5,18 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Блок коротких новостей/объявлений. Вставка в шаблоны: {$fastnews}.',
+    'tasks' => [
+        'af_activity_statistics' => [
+            'source' => 'tasks/af_activity_statistics.php',
+            'title' => 'AF FastNews: activity statistics',
+            'description' => 'Periodically updates cached activity rankings.',
+            'language' => ['af_fastnews_activity_task_title', 'af_fastnews_activity_task_description'],
+            'minute' => '0,15,30,45', 'hour' => '*', 'enabled' => 1, 'logging' => 1,
+            'legacy_sha256' => [
+                'd4fd6b504f81ee0970c366aa779f7df8bcd1b836db3ff21f0c160456c0f51315',
+            ],
+        ],
+    ],
     'version'     => '1.7.3',
     'bootstrap'   => 'fastnews.php',
 

@@ -291,10 +291,7 @@ function af_advancedaccountswitcher_install()
     // вшиваем {$af_aas_header_button} в header_welcomeblock_member
     af_aas_tpl_insert_header_button_placeholder();
 
-    // 4) Таск cleanup
-    af_aas_install_task();
-
-    // 4.5) userlist.php alias (в корень форума)
+    // 4) userlist.php alias (в корень форума)
     af_aas_install_userlist_alias();
 
     // 5) Rebuild settings
@@ -307,6 +304,7 @@ function af_advancedaccountswitcher_install()
 
 function af_advancedaccountswitcher_uninstall()
 {
+    AF_Task_Manager::requireSync('uninstall', 'advancedaccountswitcher');
     global $db;
 
     // Таблицы
@@ -328,9 +326,6 @@ function af_advancedaccountswitcher_uninstall()
 
     // Шаблоны
     af_aas_remove_templates();
-
-    // Таск: удаляем запись из tasks
-    $db->delete_query('tasks', "file='af_aas_cleanup'");
 
     // userlist.php alias (удаляем только если он наш)
     af_aas_remove_userlist_alias();
@@ -2066,63 +2061,6 @@ function af_aas_remove_templates()
 {
     global $db;
     $db->delete_query('templates', "title LIKE 'af_aas_%'");
-}
-
-function af_aas_install_task()
-{
-    global $db, $lang;
-
-    af_aas_load_lang(true);
-
-    $src = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/advancedaccountswitcher/tasks/task_af_aas_cleanup.php';
-
-    $dstDir = MYBB_ROOT . 'inc/tasks';
-    $dst    = $dstDir . '/task_af_aas_cleanup.php';
-
-    if (!is_dir($dstDir)) {
-        @mkdir($dstDir, 0755, true);
-    }
-
-    if (!file_exists($src)) {
-        return;
-    }
-
-    $srcCode = file_get_contents($src);
-    if ($srcCode === false || trim($srcCode) === '') {
-        return;
-    }
-
-    $needWrite = true;
-    if (file_exists($dst)) {
-        $dstCode = file_get_contents($dst);
-        if ($dstCode !== false && hash('sha256', $dstCode) === hash('sha256', $srcCode)) {
-            $needWrite = false;
-        }
-    }
-
-    if ($needWrite) {
-        @file_put_contents($dst, $srcCode);
-    }
-
-    $exists = (int)$db->fetch_field(
-        $db->simple_select('tasks', 'tid', "file='af_aas_cleanup'", ['limit' => 1]),
-        'tid'
-    );
-
-    if ($exists <= 0) {
-        $db->insert_query('tasks', [
-            'title'       => (string)$lang->af_aas_task_title,
-            'description' => (string)$lang->af_aas_task_desc,
-            'file'        => 'af_aas_cleanup',
-            'minute'      => '0',
-            'hour'        => '3',
-            'day'         => '*',
-            'month'       => '*',
-            'weekday'     => '*',
-            'enabled'     => 1,
-            'logging'     => 1,
-        ]);
-    }
 }
 
 

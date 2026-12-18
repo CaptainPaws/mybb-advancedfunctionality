@@ -44,7 +44,7 @@ function af_fastnews_install()
     if (af_fastnews_cache_read() === false) {
         af_fastnews_cache_write('[b]Новости:[/b] Добро пожаловать!');
     }
-    if (!af_fastnews_upgrade()) return false;
+    if (!af_fastnews_upgrade(false)) return false;
 
     if (function_exists('rebuild_settings')) {
         rebuild_settings();
@@ -52,13 +52,14 @@ function af_fastnews_install()
 }
 
 
-function af_fastnews_upgrade(): bool
+function af_fastnews_upgrade(bool $syncTasks = true): bool
 {
     require_once __DIR__.'/header-migration.php';
     if (!af_fastnews_header_migrate()) return false;
     af_fastnews_ensure_news_setting();
     require_once __DIR__.'/activity-install.php';
     af_fastnews_activity_install();
+    if ($syncTasks) AF_Task_Manager::requireSync('upgrade', 'fastnews');
     return true;
 }
 
@@ -69,6 +70,7 @@ function af_fastnews_activate(): bool
 
 function af_fastnews_uninstall()
 {
+    AF_Task_Manager::requireSync('uninstall', 'fastnews');
     global $db, $cache;
 
     // Удаляем settings группы/настроек (только служебные, без контента)
@@ -84,9 +86,7 @@ function af_fastnews_uninstall()
 
     // Удаляем datacache
     af_fastnews_cache_delete();
-    $db->delete_query('tasks', "file='af_activity_statistics'");
     $cache->delete(AF_ACTIVITY_STATISTICS_CACHE);
-    $cache->update_tasks();
 
     if (function_exists('rebuild_settings')) {
         rebuild_settings();

@@ -6,6 +6,19 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Дополнительные аккаунты (альты) с быстрым переключением без перелогина: создание, привязка существующих, отвязка, контроль по группам.',
+    'tasks' => [
+        'af_aas_cleanup' => [
+            'source' => 'tasks/af_aas_cleanup.php',
+            'title' => 'AF AAS cleanup',
+            'description' => 'Cleanup for Advanced Account Switcher: shadow sessions, broken links.',
+            'language' => ['af_aas_task_title', 'af_aas_task_desc'],
+            'minute' => '0', 'hour' => '3', 'enabled' => 1, 'logging' => 1,
+            'legacy_files' => ['task_af_aas_cleanup'],
+            'legacy_sha256' => [
+                '641c9bfdf574115c723f5ae5bccc4259d9d382c16234a9dc283bd45dbf5c39c7',
+            ],
+        ],
+    ],
     'version'     => '1.2.4',
     'bootstrap'   => 'advancedaccountswitcher.php',
 

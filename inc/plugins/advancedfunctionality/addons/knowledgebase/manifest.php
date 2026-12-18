@@ -2,6 +2,17 @@
 return [
     'id'          => 'knowledgebase',
     'name'        => 'База знаний',
+    'tasks' => [
+        'af_kb_reservation_cleanup' => [
+            'source' => 'tasks/af_kb_reservation_cleanup.php',
+            'title' => 'AF KB: Character reservation cleanup',
+            'description' => 'Releases expired canon Character reservations.',
+            'minute' => '15', 'hour' => '*', 'enabled' => 1, 'logging' => 1,
+            'legacy_sha256' => [
+                'b9ebf416827702adf75f8dc96c5159f6793499482cc3d152fd14c9719023410e',
+            ],
+        ],
+    ],
     'version'     => '1.0.5',
     'author'      => 'AdvancedFunctionality',
     'authorsite'  => '',

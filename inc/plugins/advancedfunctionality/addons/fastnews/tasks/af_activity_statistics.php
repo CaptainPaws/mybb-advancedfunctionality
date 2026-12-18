@@ -3,9 +3,11 @@ if (!defined('IN_MYBB')) die('No direct access');
 
 function task_af_activity_statistics(array $task): void
 {
-    global $mybb;
-    if (!defined('AF_ADDONS') || empty($mybb->settings['af_fastnews_enabled'])) return;
-    require_once AF_ADDONS.'fastnews/fastnews.php';
+    if (!function_exists('af_task_runtime_available') || !af_task_runtime_available('fastnews')) return;
+
+    $source = AF_ADDONS.'fastnews/fastnews.php';
+    if (!is_readable($source)) return;
+    require_once $source;
     af_load_addon_lang('fastnews', false);
     try {
         $count = af_activity_statistics_refresh();

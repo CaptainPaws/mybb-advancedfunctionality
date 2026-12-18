@@ -32,9 +32,6 @@ function af_fakeonline_init(): void
     }
     $ensured = true;
 
-    // В AF activate() может не вызываться, поэтому ставим таск по месту.
-    af_fakeonline_runtime_ensure_task();
-
     // ── Fix WOL ("Кто онлайн") только для фейковых сессий ───────────────
     if (isset($plugins) && is_object($plugins) && method_exists($plugins, 'add_hook')) {
         // Правим activity/location если MyBB определил как "login/unknown"
@@ -90,11 +87,8 @@ function af_fakeonline_is_installed(): bool
 
 function af_fakeonline_uninstall(): void
 {
+    AF_Task_Manager::requireSync('uninstall', 'fakeonline');
     global $db;
-
-    // Удаляем задачу из tasks и файл (если наш)
-    af_fakeonline_unregister_task();
-    af_fakeonline_remove_task_file_if_ours();
 
     // Удаляем настройки
     af_fakeonline_remove_settings();
@@ -112,19 +106,7 @@ function af_fakeonline_activate(): void
     af_fakeonline_ensure_settings();
     af_fakeonline_rebuild_settings_safe();
 
-    // Кладём task-файл из assets в /inc/tasks
-    af_fakeonline_deploy_task_file();
-
-    // Регистрируем/включаем задачу
-    af_fakeonline_register_or_enable_task();
-}
-
-function af_fakeonline_deactivate(): void
-{
-    // Отключаем задачу, и по желанию можно удалить файл
-    af_fakeonline_disable_task();
-    // Если хочешь оставлять файл — закомментируй строку ниже
-    af_fakeonline_remove_task_file_if_ours();
+    AF_Task_Manager::requireSync('activate', AF_FAKEONLINE_ID, true);
 }
 
 /* ────────────────────────────────────────────────────────────── */
@@ -267,190 +249,6 @@ function af_fakeonline_rebuild_settings_safe(): void
 /* ────────────────────────────────────────────────────────────── */
 /* Task deploy + register                                           */
 /* ────────────────────────────────────────────────────────────── */
-function af_fakeonline_deploy_task_file(): bool
-{
-    $src = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/' . AF_FAKEONLINE_ID . '/assets/' . AF_FAKEONLINE_TASK_FILE;
-
-    $dstDir = MYBB_ROOT . 'inc/tasks';
-    $dst    = $dstDir . '/' . AF_FAKEONLINE_TASK_FILE;
-
-    if (!is_dir($dstDir)) {
-        @mkdir($dstDir, 0755, true);
-    }
-
-    if (!file_exists($src)) {
-        return false;
-    }
-
-    $srcCode = file_get_contents($src);
-    if ($srcCode === false || trim($srcCode) === '') {
-        return false;
-    }
-
-    $needWrite = true;
-    if (file_exists($dst)) {
-        $dstCode = file_get_contents($dst);
-        if ($dstCode !== false && hash('sha256', $dstCode) === hash('sha256', $srcCode)) {
-            $needWrite = false;
-        }
-    }
-
-    if ($needWrite) {
-        $ok = @file_put_contents($dst, $srcCode);
-        return $ok !== false;
-    }
-
-    return true;
-}
-
-
-function af_fakeonline_remove_task_file_if_ours(): void
-{
-    $paths = [
-        MYBB_ROOT . 'inc/tasks/' . AF_FAKEONLINE_TASK_FILE,      // новый: af_fakeonline.php
-        MYBB_ROOT . 'inc/tasks/task_af_fakeonline.php',          // старый хвост, на всякий случай
-    ];
-
-    foreach ($paths as $dst) {
-        if (!is_file($dst)) {
-            continue;
-        }
-
-        $data = @file_get_contents($dst);
-        if ($data === false) {
-            continue;
-        }
-
-        if (strpos($data, 'AF_FAKEONLINE_TASK_SIGNATURE') !== false) {
-            @unlink($dst);
-        }
-    }
-}
-
-function af_fakeonline_register_or_enable_task(): void
-{
-    global $db;
-
-    $good = defined('AF_FAKEONLINE_TASK_DB_FILE') ? AF_FAKEONLINE_TASK_DB_FILE : 'af_fakeonline';
-    $goodEsc = $db->escape_string($good);
-
-    // Частые “ошибочные” варианты, которые оставляют дубли в tasks
-    $bad = [
-        'task_af_fakeonline',
-        'task_af_fakeonline.php',
-        'af_fakeonline.php',
-        'fakeonline',
-    ];
-
-    // 1) Удаляем очевидно неверные записи
-    $badEsc = array_map([$db, 'escape_string'], $bad);
-    $badIn = "'" . implode("','", $badEsc) . "'";
-    $db->delete_query('tasks', "file IN ({$badIn}) AND file<>'{$goodEsc}'");
-
-    // 2) Если по правильному file всё равно есть дубли — оставляем одну, остальные удаляем
-    $tids = [];
-    $q = $db->simple_select('tasks', 'tid', "file='{$goodEsc}'", ['order_by' => 'tid', 'order_dir' => 'ASC']);
-    while ($r = $db->fetch_array($q)) {
-        $tids[] = (int)$r['tid'];
-    }
-    if (count($tids) > 1) {
-        $keep = array_shift($tids);
-        $del = implode(',', array_map('intval', $tids));
-        if ($del !== '') {
-            $db->delete_query('tasks', "tid IN ({$del}) AND tid<>'{$keep}'");
-        }
-    }
-
-    // каждую минуту (минимум для MyBB tasks; чаще штатно нельзя)
-    $minute = '*';
-
-    // хотим, чтобы после включения таск гарантированно стартовал в ближайшую минуту
-    $nextRun = TIME_NOW + 60;
-
-    // 3) Теперь гарантируем, что “правильная” задача существует и включена
-    $tid = (int)$db->fetch_field(
-        $db->simple_select('tasks', 'tid', "file='{$goodEsc}'", ['limit' => 1]),
-        'tid'
-    );
-
-    if ($tid > 0) {
-        $update = [
-            'enabled'  => 1,
-            'minute'   => $minute,
-            'hour'     => '*',
-            'day'      => '*',
-            'month'    => '*',
-            'weekday'  => '*',
-            'logging'  => 1,
-            'locked'   => 0,
-        ];
-
-        // Эти поля есть в стандартном MyBB 1.8 tasks
-        if ($db->field_exists('nextrun', 'tasks')) {
-            $update['nextrun'] = (int)$nextRun;
-        }
-        if ($db->field_exists('lastrun', 'tasks')) {
-            $update['lastrun'] = 0;
-        }
-
-        $db->update_query('tasks', $update, "tid='{$tid}'");
-        return;
-    }
-
-    $insert = [
-        'title'       => 'AF Fake Online',
-        'description' => 'Имитирует онлайн выбранных профилей (AdvancedFunctionality addon fakeonline).',
-        'file'        => $good,
-        'minute'      => $minute,
-        'hour'        => '*',
-        'day'         => '*',
-        'month'       => '*',
-        'weekday'     => '*',
-        'enabled'     => 1,
-        'logging'     => 1,
-        'locked'      => 0,
-    ];
-
-    if ($db->field_exists('nextrun', 'tasks')) {
-        $insert['nextrun'] = (int)$nextRun;
-    }
-    if ($db->field_exists('lastrun', 'tasks')) {
-        $insert['lastrun'] = 0;
-    }
-
-    $db->insert_query('tasks', $insert);
-}
-
-function af_fakeonline_disable_task(): void
-{
-    global $db;
-
-    $file = $db->escape_string(AF_FAKEONLINE_TASK_DB_FILE);
-
-    $tid = (int)$db->fetch_field(
-        $db->simple_select('tasks', 'tid', "file='{$file}'", ['limit' => 1]),
-        'tid'
-    );
-
-    if ($tid > 0) {
-        $db->update_query('tasks', ['enabled' => 0], "tid='{$tid}'");
-    }
-}
-
-function af_fakeonline_unregister_task(): void
-{
-    global $db;
-    $db->delete_query('tasks', "file='" . $db->escape_string(AF_FAKEONLINE_TASK_DB_FILE) . "'");
-}
-
-function af_fakeonline_runtime_ensure_task(): void
-{
-    // 1) Положить файл (если отсутствует/отличается — обновит)
-    af_fakeonline_deploy_task_file();
-
-    // 2) Записать/включить задачу в БД
-    af_fakeonline_register_or_enable_task();
-}
 
 function af_fakeonline_wol_is_fake_session(array $user_activity): bool
 {

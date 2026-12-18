@@ -7,6 +7,19 @@ if (!defined('IN_MYBB')) {
 return [
     'id' => 'advancedgameengine',
     'name' => 'AdvancedGameEngine',
+    'tasks' => [
+        'af_age_security_maintenance' => [
+            'source' => 'tasks/af_age_security_maintenance.php',
+            'title' => 'AdvancedGameEngine — Security Maintenance',
+            'description' => 'Performs scheduled security maintenance.',
+            'language' => ['af_advancedgameengine_maintenance_task_title', 'af_advancedgameengine_maintenance_task_description'],
+            'minute' => '17', 'hour' => '*', 'enabled' => 1, 'logging' => 1,
+            'prepare' => 'af_advancedgameengine_prepare_maintenance_task',
+            'legacy_sha256' => [
+                '5da9151a5b4400c07877bd5b5949424eebe0f2a75b625e0a9b0189ca93386eaf',
+            ],
+        ],
+    ],
     'version' => '0.1.0',
     'author' => 'CaptainPaws',
     'website' => 'https://github.com/CaptainPaws/mybb-advancedfunctionality',

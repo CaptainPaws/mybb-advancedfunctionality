@@ -6,6 +6,20 @@
 return [
     'id'       => 'fakeonline',
     'name'     => 'Фейковый онлайн',
+    'tasks' => [
+        'af_fakeonline' => [
+            'source' => 'tasks/af_fakeonline.php',
+            'title' => 'AF Fake Online',
+            'description' => 'Имитирует онлайн выбранных профилей (AdvancedFunctionality addon fakeonline).',
+            'minute' => '*', 'hour' => '*', 'enabled' => 1, 'logging' => 1,
+            'legacy_files' => ['task_af_fakeonline'],
+            'legacy_rows' => ['task_af_fakeonline', 'task_af_fakeonline.php', 'af_fakeonline.php', 'fakeonline'],
+            'legacy_sha256' => [
+                '479dbe7789b04060f05ee86d6440293a6667b91b54b755733b900cc138d37bf6',
+                '7f77661a81e5162ff1f36f453107a2761a24a2d150ef5efa8fee4a1bec9ad62f',
+            ],
+        ],
+    ],
     'version'  => '1.0.0',
     'author'   => 'CaptainPaws',
     'website'  => 'https://github.com/CaptainPaws',
