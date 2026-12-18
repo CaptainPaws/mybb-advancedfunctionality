@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.10');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.11');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -1598,7 +1598,7 @@ function af_adaptivethemeframework_preload_postbit_data(array &$post): void
 
 function af_adaptivethemeframework_compose_postbit(array &$post): void
 {
-    foreach (['post', 'post-plaque', 'post-reputation', 'post-divider'] as $role) {
+    foreach (['post', 'post-plaque', 'post-reputation', 'post-divider', 'post-portrait'] as $role) {
         $post['af_atf_frame_'.str_replace('-', '_', $role)] = af_atf_component_frame($role);
     }
     // Preserve the historical template field for third-party templates.

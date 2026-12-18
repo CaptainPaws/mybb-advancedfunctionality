@@ -1,238 +1,99 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="atf-frame-library" width="0" height="0" aria-hidden="true" focusable="false">
-  <!-- ATF-VF-04-R1 Cyberpunk: figured HUD geometry after the user references.
-       Chamfered broken contours, stepped notches and protrusions, asymmetric
-       segments, multi-layer contours, neon light tracks and local glowing
-       accents driven by the user accent (currentColor), tech markings and HUD
-       aesthetic. No rounded gothic corners, no mandatory central gem, no four
-       identical plaques, verticals are independent (not rotated horizontals).
-       Junction contract: corner tangent arms stay a plain 14-deep band from
-       28/64 of the cap; rail figured features live in the middle zone only.
-       Inner chamfer x+y=56 keeps content clear of the cut corner and protrusions
-       (diagonal inner point 28/64 of cap > shell padding). Corners and segments
-       never stretch; only rails use preserveAspectRatio="none".
-       No external resources, scripts or heavy filters. -->
+<svg xmlns="http://www.w3.org/2000/svg" class="atf-frame-library" width="0" height="0" aria-hidden="true">
+  <!-- Large corners are independent 48×48 tiles. All terminals exit at unit 8. -->
   <defs>
-    <linearGradient id="atf-cyberpunk-composite" x2="0%" y2="100%">
-      <stop stop-color="#3a4148"/><stop offset=".35" stop-color="#262c33"/>
-      <stop offset=".72" stop-color="#181d23"/><stop offset="1" stop-color="#10141a"/>
-    </linearGradient>
-    <linearGradient id="atf-cyberpunk-metal" x2="100%" y2="100%">
-      <stop stop-color="#4a525a"/><stop offset=".22" stop-color="#9aa4ad"/>
-      <stop offset=".45" stop-color="#565e66"/><stop offset=".62" stop-color="#c2c8ce"/>
-      <stop offset=".82" stop-color="#3a4148"/><stop offset="1" stop-color="#262c33"/>
-    </linearGradient>
-    <linearGradient id="atf-cyberpunk-recess" x2="0%" y2="100%">
-      <stop stop-color="#2b323a"/><stop offset=".4" stop-color="#0d1116"/>
-      <stop offset=".78" stop-color="#070a0e"/><stop offset="1" stop-color="#1c2229"/>
-    </linearGradient>
-    <radialGradient id="atf-cyberpunk-well" cx="48%" cy="36%" r="64%">
-      <stop stop-color="#232a32"/><stop offset=".56" stop-color="#12161c"/>
-      <stop offset="1" stop-color="#070a0e"/>
-    </radialGradient>
-    <g id="atf-cyberpunk-hatch">
-      <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width="1" d="M0 6L6 0M3 6L9 0M6 6L12 0M9 6L15 0"/>
-    </g>
-    <g id="atf-cyberpunk-dots">
-      <path fill="url(#atf-cyberpunk-metal)" d="M0 0h1.4v1.4H0Zm3 0h1.4v1.4H3Zm6 0h1.4v1.4H6Zm0 3h1.4v1.4H6Zm3 0h1.4v1.4H9Zm0 3h1.4v1.4H9Zm-3 0h1.4v1.4H6Zm-6 0h1.4v1.4H0Zm0-3h1.4v1.4H0Z"/>
-    </g>
+    <path id="atf-cyberpunk-path-nw" d="M48 8H20L8 20v10l7 7-7 7v4"/>
+    <path id="atf-cyberpunk-path-ne" d="M0 8h34l8 8-9 9 7 7v16"/>
+    <path id="atf-cyberpunk-path-sw" d="M8 0v13l10 10v8l9 9h21"/>
+    <path id="atf-cyberpunk-path-se" d="M40 0v15l-9 9v8l-8 8H0"/>
+    <path id="atf-cyberpunk-path-hud" d="M16 2H9L2 9v7"/>
+    <path id="atf-cyberpunk-path-portrait" vector-effect="non-scaling-stroke" d="M8 18 19 9h19l5-5h15l34 31v22l-8 8v29H27l-8-9v-9L8 65Z"/>
   </defs>
 
-  <!-- Corner: figured chamfer with stepped notch, spandrel protrusion,
-       multi-layer contour, neon track and HUD ticks. Inner chamfer x+y=56
-       keeps the content safe area clear; arms plain for exact rail junctions. -->
-  <symbol id="atf-cyberpunk-corner" viewBox="0 0 64 64">
-    <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H28L0 28V64H14V42L42 14H64Z"/>
-    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H28.28L0.68 28.28V64H14V42L42 14H64Z"/>
-    <path fill="#262c33" d="M64 1.65H28.68L1.65 28.68V64H14V42L42 14H64Z"/>
-    <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H29.47L3.55 29.47V64H14V42L42 14H64Z"/>
-    <path fill="#0d1116" d="M64 4.8H29.99L4.8 29.99V64H14V42L42 14H64Z"/>
-    <path fill="#565e66" d="M64 8.55H31.54L8.55 31.54V64H14V42L42 14H64Z"/>
-    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H32.58L11.05 32.58V64H14V42L42 14H64Z"/>
-    <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H33.03L12.15 33.03V64H14V42L42 14H64Z"/>
-    <path fill="none" stroke="#9aa4ad" stroke-width=".4" opacity=".5" d="M64 9.2H31.811L9.2 31.811V64"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" opacity=".8" d="M0 22L22 0"/>
-    <path fill="#0d1116" d="M4 38L38 4H46L12 46H4Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".7" d="M5 37.4L37.4 5H44.6L11.4 44.6H5Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".8" d="M7 36L36 7"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M22 16l5-5 3 3-5 5Zm8 8l5-5 3 3-5 5Z"/>
-    <path fill="none" stroke="#9aa4ad" stroke-width=".45" opacity=".8" d="M23.5 15.5l3.5-3.5M31.5 23.5l3.5-3.5"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".6" d="M8 16L16 8L20 12L12 20Z"/>
-    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="10 8" d="M14 34L34 14"/>
-    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M40 2h1.2v3H40Zm8 0h1.2v3h-1.2Zm8 0h1.2v3h-1.2ZM2 40h3v1.2H2Zm0 8h3v1.2H2Zm0 8h3v1.2H2Z"/>
-    <use href="#atf-cyberpunk-hatch" transform="translate(10 10) rotate(45) scale(.6)"/>
-    <use href="#atf-cyberpunk-dots" transform="translate(4 4) scale(.8)"/>
-    <path fill="#0d1116" d="M0 34h14v1.2H0ZM34 0h1.2v14H34Z"/>
+  <symbol id="atf-cyberpunk-hull-nw" viewBox="0 0 48 48">
+    <use href="#atf-cyberpunk-path-nw" class="cp-hull-bed"/>
+    <use href="#atf-cyberpunk-path-nw" class="cp-hull-signal"/>
+    <use href="#atf-cyberpunk-path-nw" class="cp-hull-core"/>
+    <path class="cp-trace" d="M1 36V17L17 1h24M16 31l-5-5v-4L23 11h11"/>
+    <path class="cp-pulse" d="M22 4h10l-2 2H20z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hull-ne" viewBox="0 0 48 48">
+    <use href="#atf-cyberpunk-path-ne" class="cp-hull-bed"/>
+    <use href="#atf-cyberpunk-path-ne" class="cp-hull-signal"/>
+    <use href="#atf-cyberpunk-path-ne" class="cp-hull-core"/>
+    <path class="cp-trace" d="M6 1h34l7 7v12l-7 7 7 7v10M24 13h8l4 4-9 9 6 6v9"/>
+    <path class="cp-pulse" d="M19 4h10l-2 2h-10zM43 35l3 3v5l-3-3z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hull-sw" viewBox="0 0 48 48">
+    <use href="#atf-cyberpunk-path-sw" class="cp-hull-bed"/>
+    <use href="#atf-cyberpunk-path-sw" class="cp-hull-signal"/>
+    <use href="#atf-cyberpunk-path-sw" class="cp-hull-core"/>
+    <path class="cp-trace" d="M1 5v12l10 10v8l12 12h19M14 4v7l11 11v6l6 6h13"/>
+    <path class="cp-pulse" d="M24 43h12l2 2H26z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hull-se" viewBox="0 0 48 48">
+    <use href="#atf-cyberpunk-path-se" class="cp-hull-bed"/>
+    <use href="#atf-cyberpunk-path-se" class="cp-hull-signal"/>
+    <use href="#atf-cyberpunk-path-se" class="cp-hull-core"/>
+    <path class="cp-trace" d="M47 5v13l-9 9v8L26 47H7M34 5v8l-9 9v7l-5 5H6"/>
+    <path class="cp-pulse" d="M29 43h-9l-2 2h9zM44 9h3v6l-3 3z"/>
   </symbol>
 
-  <!-- Horizontal rail: plain band at the joints, figured middle zone with
-       cutouts, inward tabs, broken contour, neon track and HUD barcode. -->
-  <symbol id="atf-cyberpunk-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
-    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
-    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
-    <path fill="#262c33" d="M0 1.65h200V14H0Z"/>
-    <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
-    <path fill="#0d1116" d="M0 4.8h200V14H0Z"/>
-    <path fill="#565e66" d="M0 8.55h200V14H0Z"/>
-    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
-    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M46 0h10v2.6H46Zm44 0h8v2.6h-8Zm44 0h12v2.6h-12Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".4" d="M64 14h12v3.2H64Zm42 0h10v3.2h-10Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".6" d="M30 2.2H56L60 4.2H96L100 2.2H140L144 4.2H170"/>
-    <g class="atf-spark" fill="currentColor">
-      <path d="M70 5.6h9v2H70Zm30 0h6v2h-6Zm30 0h12v2h-12Z"/>
-    </g>
-    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M150 8.6h1v2.4h-1Zm3 0h1v2.4h-1Zm2 0h1v2.4h-1Zm4 0h1v2.4h-1Z"/>
-    <path fill="#0d1116" d="M70 0h8v0.68h-8ZM130 11.05h9v1.1h-9Z"/>
-    <path fill="none" stroke="#9aa4ad" stroke-width=".4" opacity=".5" d="M0 9.2h200"/>
+  <!-- Rectangular rail viewports scale along their long axis only. -->
+  <symbol id="atf-cyberpunk-hull-rail" viewBox="0 0 160 16" preserveAspectRatio="none">
+    <path class="cp-bed-fill" d="M0 5h160v6H0z"/>
+    <path class="cp-pulse" d="M0 7h160v2H0z"/>
+    <path class="cp-core-fill" d="M0 7.5h160v1H0z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hull-track" viewBox="0 0 160 16">
+    <path class="cp-trace-fill" d="M16 2h28l6 3h22l4-3h24v1H76l-4 3H50l-6-3H16z"/>
+    <path class="cp-pulse" d="M97 3h21l-3 2H94zM125 11h15l3 2h-15z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hull-riser" viewBox="0 0 16 160" preserveAspectRatio="none">
+    <path class="cp-bed-fill" d="M5 0h6v160H5z"/>
+    <path class="cp-pulse" d="M7 0h2v160H7z"/>
+    <path class="cp-core-fill" d="M7.5 0h1v160h-1z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hull-side-track" viewBox="0 0 16 160">
+    <path class="cp-trace-fill" d="M2 17h1v28l3 5v20l-3 5v24H2V75l3-5V50l-3-5z"/>
+    <path class="cp-pulse" d="M11 101l2 3v15l-2-3z"/>
   </symbol>
 
-  <!-- Vertical rail: independent figured column (not a rotated horizontal). -->
-  <symbol id="atf-cyberpunk-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
-    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h14V200H0Z"/>
-    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0.68 0h13.32V200H0.68Z"/>
-    <path fill="#262c33" d="M1.65 0h12.35V200H1.65Z"/>
-    <path fill="var(--atf-profile-dark,#303841)" d="M3.55 0h10.45V200H3.55Z"/>
-    <path fill="#0d1116" d="M4.8 0h9.2V200H4.8Z"/>
-    <path fill="#565e66" d="M8.55 0h5.45V200H8.55Z"/>
-    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M11.05 0h2.95V200H11.05Z"/>
-    <path fill="var(--atf-profile-inner,#1c242d)" d="M12.15 0h1.85V200H12.15Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M0 46h2.6v10H0Zm0 44h2.6v8H0Zm0 44h2.6v12H0Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".4" d="M14 64v12h3.2V64Zm0 42v10h3.2v-10Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".6" d="M2.2 30V56L4.2 60V96L2.2 100V140L4.2 144V170"/>
-    <g class="atf-spark" fill="currentColor">
-      <path d="M5.6 70h2v9h-2Zm0 30h2v6h-2Zm0 30h2v12h-2Z"/>
-    </g>
-    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M8.6 150h2.4v1H8.6Zm0 3h2.4v1H8.6Zm0 2h2.4v1H8.6Zm0 4h2.4v1H8.6Z"/>
-    <path fill="#0d1116" d="M0 70h0.68v8H0ZM11.05 130h1.1v9h-1.1Z"/>
-    <path fill="none" stroke="#9aa4ad" stroke-width=".4" opacity=".5" d="M9.2 0v200"/>
+  <symbol id="atf-cyberpunk-hud-corner" viewBox="0 0 16 16">
+    <use href="#atf-cyberpunk-path-hud" class="cp-hud-bed"/>
+    <use href="#atf-cyberpunk-path-hud" class="cp-hud-line"/>
+    <path class="cp-trace" d="M7 2 2 7M16 6h-4l-6 6v4"/>
+    <path class="cp-pulse" d="M10 1.5h4v1h-5z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hud-rail" viewBox="0 0 160 4" preserveAspectRatio="none">
+    <path class="cp-bed-fill" d="M0 .75h160v2.5H0z"/>
+    <path class="cp-hud-fill" d="M0 1.5h160v1H0z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hud-signal" viewBox="0 0 32 4">
+    <path class="cp-pulse" d="M2 1.5h18l-2 1H0zM24 1.5h7l-2 1h-7z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-hud-riser" viewBox="0 0 4 160" preserveAspectRatio="none">
+    <path class="cp-bed-fill" d="M.75 0h2.5v160H.75z"/>
+    <path class="cp-hud-fill" d="M1.5 0h1v160h-1z"/>
   </symbol>
 
-  <!-- Asymmetric HUD segment (single central ornament for statistics). -->
+  <symbol id="atf-cyberpunk-portrait" viewBox="0 0 100 100" preserveAspectRatio="none">
+    <use href="#atf-cyberpunk-path-portrait" class="cp-hull-bed"/>
+    <use href="#atf-cyberpunk-path-portrait" class="cp-hull-signal"/>
+    <use href="#atf-cyberpunk-path-portrait" class="cp-hull-core"/>
+    <path class="cp-trace" d="M62 7h20v10l15 14v15M4 25v37l14 13M5 68h16l9 8v12l9 9h30l7-4M73 18l10 9h9"/>
+    <path class="cp-pulse" d="M79 22l5 4h-4l-5-4zM7 44h3v9H7zM87 67l3-3v8l-3 3zM34 90h13l-3 2H31z"/>
+  </symbol>
+
+  <symbol id="atf-cyberpunk-category-end" viewBox="0 0 12 32" preserveAspectRatio="none">
+    <path class="cp-trace" d="M12 2H7L2 7v18l5 5h5"/>
+    <path class="cp-pulse" d="M0 10h3v9H0zM6 26h6v2H8z"/>
+  </symbol>
+  <symbol id="atf-cyberpunk-medallion" viewBox="0 0 24 24">
+    <path class="cp-trace" d="M8 3h10l3 3v10l-5 5H6l-3-3V8z"/>
+    <path class="cp-pulse" d="M7 11h10v2H7zm3-4h4v2h-4zm0 8h4v2h-4z"/>
+  </symbol>
   <symbol id="atf-cyberpunk-insert" viewBox="0 0 64 12">
-    <path fill="#0d1116" d="M0 6L6 1H40L46 4H58L64 6L58 11H24L18 8H6Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".45" d="M2 6L7 2H39.4L45.4 5H57L62 6L57 10H24.6L18.6 7H7Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M10 6L13 3.6H36L39 5.4H50L52 6L50 8.4H26L23 6.6H13Z"/>
-    <g class="atf-spark" fill="currentColor">
-      <path d="M14 4.6h7v2.8h-7Zm24 0h5v2.8h-5Z"/>
-    </g>
-    <use href="#atf-cyberpunk-hatch" transform="translate(44 3) scale(.55)"/>
-    <use href="#atf-cyberpunk-dots" transform="translate(5 4) scale(.6)"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" d="M8 2.6H38M26 9.4H56"/>
+    <path class="cp-trace" d="M1 8h13l5-5h18l4 5h22"/>
+    <path class="cp-pulse" d="M21 5h14l2 2H19zM44 8h8l-2 2h-8z"/>
   </symbol>
-
-  <!-- Independent vertical HUD drop (not a rotated insert). -->
-  <symbol id="atf-cyberpunk-side-insert" viewBox="0 0 12 64">
-    <path fill="#0d1116" d="M6 0L11 5V24L8 30V52L6 64L4 52V30L1 24V5Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".45" d="M6 1.4L10 5.4V23.4L7 29.4V51.4L6 62L5 51.4V29.4L2 23.4V5.4Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M4.6 8H7.4V20H4.6Zm0 24H7.4V44H4.6Z"/>
-    <g class="atf-spark" fill="currentColor">
-      <path d="M4.8 10h2.4v6H4.8Zm0 26h2.4v5H4.8Z"/>
-    </g>
-    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M3 48h1.4v1H3Zm0 3h1.4v1H3Zm5.6-3H10v1H8.6Zm0 3H10v1H8.6Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" d="M6 2V6M6 58V62"/>
-  </symbol>
-
-  <!-- Crest: asymmetric HUD crown. Stepped wing plates, chamfered central
-       bracket with neon slits (no gem), dot matrix, barcode, stepped tongue.
-       Shoulders meet the rail at y=25. -->
-  <symbol id="atf-cyberpunk-crest" viewBox="0 0 104 66">
-    <path fill="#0d1116" d="M0 25H16L22 19H34L40 12L46 16L44 28L36 34H20L10 28H0Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".55" d="M0 25H15.4L21.4 20H33.4L39.4 13L45 16.6L43 27.4L35.4 33H20.4L10.4 27H0Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".8" d="M2 24H15L21 21H33L38 15"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M22 22h10v3H22Z"/>
-    <use href="#atf-cyberpunk-hatch" transform="translate(8 21) scale(.6)"/>
-    <path fill="#0d1116" d="M104 25H90L84 20H74L68 14L62 18L64 28L72 33H88L96 28H104Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".55" d="M104 25H90.6L84.6 21H74.6L68.6 15L63 18.6L65 27.4L72.6 32H88.6L96.6 27H104Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".8" d="M102 24H91L85 22H75L70 16"/>
-    <use href="#atf-cyberpunk-dots" transform="translate(86 21) scale(.7)"/>
-    <path fill="#0d1116" d="M40 4H64L70 10V26L62 34H42L34 26V10Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".6" d="M41 5H63L69 11V25L61.4 33H42.6L35 25V11Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M44 8H60L65 13V23L59 29H45L39 23V13Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".7" d="M42 6H62L67 11M36 12V24L43 31"/>
-    <g class="atf-spark" fill="currentColor">
-      <path d="M44 1.6h6v2.2h-6Zm10 0h10v2.2h-10Z"/>
-      <path d="M48 14h8v3H48Zm0 6h5v3h-5Z"/>
-    </g>
-    <path fill="url(#atf-cyberpunk-metal)" opacity=".85" d="M58 14h1v3h-1Zm2 0h1v3h-1Zm2 0h1v3h-1Z"/>
-    <use href="#atf-cyberpunk-dots" transform="translate(36 18) scale(.6)"/>
-    <path fill="#0d1116" d="M46 36H58L56 48L52 66L48 48Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".5" d="M47 37H57L55 47.6L52 63L49 47.6Z"/>
-    <path class="atf-spark" fill="currentColor" d="M50.6 40h2.8v6h-2.8Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" d="M48 38H56"/>
-  </symbol>
-
-  <!-- Clasp: chamfered bottom HUD node with neon core slits; rail at y=20. -->
-  <symbol id="atf-cyberpunk-clasp" viewBox="0 0 64 34">
-    <path fill="#0d1116" d="M0 20L10 16L20 12L26 6H38L44 12L54 16L64 20L54 24L44 28L38 32H26L20 28L10 24Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".55" d="M1 20L10.6 16.4L20.6 12.4L26.6 7H37.4L43.4 12.4L53.4 16.4L63 20L53.4 23.6L43.4 27.6L37.4 31H26.6L20.6 27.6L10.6 23.6Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M14 20L22 16L27 11H37L42 16L50 20L42 24L37 28H27L22 24Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".7" d="M4 19L12 16L21 12M60 19L52 16L43 12"/>
-    <g class="atf-spark" fill="currentColor">
-      <path d="M6 18.6h6v2.8H6Zm46 0h6v2.8h-6Z"/>
-      <path d="M28 15h8v3.4H28Zm0 5.4h5v3h-5Z"/>
-    </g>
-    <use href="#atf-cyberpunk-hatch" transform="translate(14 17) scale(.5)"/>
-    <use href="#atf-cyberpunk-hatch" transform="translate(44 17) scale(.5)"/>
-  </symbol>
-
-  <!-- Category end: stepped tech bracket with one accent segment. -->
-  <symbol id="atf-cyberpunk-category-end" viewBox="0 0 12 30" preserveAspectRatio="none">
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".5" d="M12 0H6L0 15L6 30H12V27H7L2 15L7 3H12Z"/>
-    <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".7" d="M11 2H7L2.6 15L7 28H11"/>
-    <path class="atf-spark" fill="currentColor" d="M1.6 13h2.2v4H1.6Z"/>
-  </symbol>
-
-  <!-- Card rail: simplified HUD contour, shared 2/14 cross-section. -->
-  <symbol id="atf-cyberpunk-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
-    <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V2H0Z"/>
-    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
-    <path fill="#262c33" d="M0 0.23h200V2H0Z"/>
-    <path fill="var(--atf-profile-dark,#303841)" d="M0 0.48h200V2H0Z"/>
-    <path fill="#0d1116" d="M0 0.73h200V2H0Z"/>
-    <path fill="#565e66" d="M0 1.21h200V2H0Z"/>
-    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
-    <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
-    <g class="atf-spark" fill="currentColor">
-      <path d="M60 0.73h8v0.48h-8Zm40 0h6v0.48h-6Zm40 0h9v0.48h-9Z"/>
-    </g>
-  </symbol>
-  <symbol id="atf-cyberpunk-card-vertical" viewBox="0 0 2 200" preserveAspectRatio="none">
-    <use href="#atf-cyberpunk-card-edge" width="200" height="2" transform="matrix(0 1 1 0 0 0)"/>
-  </symbol>
-  <symbol id="atf-cyberpunk-card-corner" viewBox="0 0 14 14">
-    <path fill="var(--atf-profile-shadow,#121922)" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
-    <path fill="var(--atf-profile-lip,#c2c8ce)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
-    <path fill="#262c33" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
-    <path fill="var(--atf-profile-dark,#303841)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
-    <path fill="#0d1116" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
-    <path fill="#565e66" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
-    <path fill="var(--atf-profile-rim,#9aa4ad)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
-    <path fill="var(--atf-profile-inner,#1c242d)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".3" d="M0.4 6.6L6.6 0.4L8.6 2.4L2.4 8.6Z"/>
-    <path class="atf-spark" fill="currentColor" d="M3.4 4.6L4.6 3.4L5.4 4.2L4.2 5.4Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M6.2 1.2h2.4v1H6.2Z"/>
-  </symbol>
-
-  <!-- Forum icon medallion: chamfered octagon HUD ring, tech well, accent arc
-       segments, corner ticks. -->
-  <symbol id="atf-cyberpunk-medallion" viewBox="0 0 48 48">
-    <path fill="url(#atf-cyberpunk-metal)" stroke="#0d1116" stroke-width=".7" d="M16 1H32L47 16V32L32 47H16L1 32V16Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" d="M17 3.4H31L44.6 17V31L31 44.6H17L3.4 31V17Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M18.4 6H29.6L42 18.4V29.6L29.6 42H18.4L6 29.6V18.4Z"/>
-    <path fill="#070a0e" d="M19.4 8H28.6L40 19.4V28.6L28.6 40H19.4L8 28.6V19.4Z"/>
-    <path fill="url(#atf-cyberpunk-well)" d="M20 9H28L39 20V28L28 39H20L9 28V20Z"/>
-    <path class="atf-spark" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="7 11" d="M20 9H28L39 20V28L28 39H20L9 28V20Z"/>
-    <path fill="none" stroke="#9aa4ad" stroke-width=".6" opacity=".8" d="M17 3.4H31L44.6 17"/>
-    <path fill="url(#atf-cyberpunk-metal)" d="M23 1.6h2v2h-2Zm21.4 21.4h2v2h-2ZM23 44.4h2v2h-2ZM1.6 23h2v2h-2Z"/>
-    <use href="#atf-cyberpunk-dots" transform="translate(35 35) scale(.7)"/>
-  </symbol>
-
-  <!-- Interface icons: shared semantic stroke set, unchanged geometry. -->
-  <symbol id="atf-cyberpunk-icon-star" viewBox="0 0 24 24"><path d="m12 2 1.8 7.8L20 5l-4.8 6.2L22 12l-6.8 1.8L20 20l-6.2-4.8L12 22l-1.8-6.8L4 20l4.8-6.2L2 12l6.8-.8L4 5l6.2 4.8Z"/></symbol>
-  <symbol id="atf-cyberpunk-icon-chat" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2v4l5-4h9a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2ZM6 9h12M6 13h8"/></symbol>
-  <symbol id="atf-cyberpunk-icon-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H5V2h1Zm8 0v6h5M8 12h8m-8 4h8"/></symbol>
-  <symbol id="atf-cyberpunk-icon-pen" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16Zm1-5 4 4M14 6l4 4"/></symbol>
-  <symbol id="atf-cyberpunk-icon-user" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2Zm18-12v8m-4-4h8"/></symbol>
-  <symbol id="atf-cyberpunk-icon-cup" viewBox="0 0 24 24"><path d="M6 2h12v7a6 6 0 0 1-12 0V2Zm0 2H2v3a4 4 0 0 0 4 4m12-7h4v3a4 4 0 0 1-4 4m-6 4v5m-5 1h10"/></symbol>
-  <symbol id="atf-cyberpunk-icon-chart" viewBox="0 0 24 24"><path d="M3 21h19M6 17v-5m5 5V5m5 12v-8m5 8V2"/></symbol>
 </svg>

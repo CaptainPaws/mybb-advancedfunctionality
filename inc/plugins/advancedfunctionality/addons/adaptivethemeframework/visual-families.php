@@ -22,6 +22,18 @@ function af_atf_visual_family_registry(): array
         'metric'=>'metric', 'navigation'=>'navigation', 'drawer'=>'compact', 'modal'=>'modal',
         'separator'=>'separator', 'forum-status'=>'icon',
     ];
+    // Cyberpunk owns its geometry while keeping the existing frame variants.
+    $cyberHud = [
+        ['hud-rail', 'top'], ['hud-rail', 'bottom'],
+        ['hud-riser', 'left'], ['hud-riser', 'right'], ['hud-signal', 'top'],
+        ['hud-corner', 'tl'], ['hud-corner', 'tr'], ['hud-corner', 'bl'], ['hud-corner', 'br'],
+    ];
+    $cyberHull = [
+        ['hull-rail', 'top'], ['hull-rail', 'bottom'],
+        ['hull-riser', 'left'], ['hull-riser', 'right'],
+        ['hull-track', 'top'], ['hull-track', 'bottom'], ['hull-side-track', 'right'],
+        ['hull-nw'], ['hull-ne'], ['hull-sw'], ['hull-se'],
+    ];
     $header = [
         'frames'=>['outer'=>'ornate', 'block'=>'card'],
         'separator'=>'separator',
@@ -142,28 +154,15 @@ function af_atf_visual_family_registry(): array
             'label'=>af_atf_visual_family_label('cyberpunk'), 'ready'=>false,
             'design'=>[
                 'sprite'=>['file'=>'cyberpunk.svg', 'prefix'=>'atf-cyberpunk-'],
-                'frames'=>$frames, 'css'=>['assets/cyberpunk.css'],
-                // ATF-VF-00-R2: family-owned composition. Asymmetric insert
-                // count/positions, one side insert and no forced central crystal.
-                // ATF-VF-04-R1: category is a HUD separator line with tech ends;
-                // no mandatory central gem anywhere in the family.
+                'frames'=>$frames + ['post-portrait'=>'portrait'],
+                'css'=>['assets/cyberpunk.css'],
                 'compositions'=>[
-                    'category'=>[
-                        ['category-end', 'left'], ['category-end', 'right'],
-                    ],
-                    'ornate'=>[
-                        ['edge', 'top'],
-                        ['edge', 'bottom'],
-                        ['vertical', 'left'],
-                        ['vertical', 'right'],
-                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
-                        ['insert', 'top atf-frame__center', 'left:22%;width:min(96px,14%)'],
-                        ['insert', 'top atf-frame__center', 'left:74%;width:min(72px,10%)'],
-                        ['insert', 'bottom atf-frame__center', 'left:46%;width:min(88px,12%)'],
-                        ['side-insert', 'left'],
-                        ['crest', 'top'],
-                        ['clasp', 'bottom'],
-                    ],
+                    'ornate'=>$cyberHull,
+                    'pun'=>$cyberHud, 'statistics'=>$cyberHud, 'navigation'=>$cyberHud,
+                    'metric'=>$cyberHud, 'card'=>$cyberHud, 'standard'=>$cyberHud,
+                    'compact'=>$cyberHud, 'modal'=>$cyberHud,
+                    'portrait'=>[['portrait']],
+                    'category'=>[['category-end', 'left'], ['category-end', 'right']],
                 ],
             ],
             'header'=>$header,

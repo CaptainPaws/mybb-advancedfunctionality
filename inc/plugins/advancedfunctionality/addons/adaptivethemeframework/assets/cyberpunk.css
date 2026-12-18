@@ -1,138 +1,177 @@
-/* ATF-VF-04.1 Cyberpunk family styles (technological, matte composite).
-   Pre-integration delivery: loaded by the isolated demonstrator and, after
-   acceptance, by the registry profile (design.css). Scoped to the resolved family
-   attribute so accent, background, scheme, Grid/Full-width and semantic colors
-   stay owned by user preferences and shared ATF tokens.
-   Material identity: matte composite surfaces, dark tech panels, metal inserts,
-   recessed light channels. Light segments inherit the user accent and stay
-   segmentary; no hardcoded acid palette, no fake functional indicators.
-   State changes use short CSS transitions only; no infinite flicker or glitch.
-   Token map below is the design.tokens candidate for the integration task. */
-
+/* Cyberpunk artwork. The family registry selects the geometry; ATF owns layout. */
 html[data-atf-visual-family="cyberpunk"] body.atf-active {
-  --atf-family-frame-accent: var(--atf-theme-accent, #a76af2);
+  --cp-accent: var(--atf-color-accent);
+  --cp-core: color-mix(in srgb, var(--cp-accent), white 72%);
+  --cp-trace: color-mix(in srgb, var(--cp-accent) 55%, #74797b);
+  --cp-polymer: #191a1d;
+  --cp-edge: #484b50;
+  --cp-hud: color-mix(in srgb, var(--cp-accent) 44%, var(--cp-edge));
+  --atf-family-frame-accent: var(--cp-accent);
+  --atf-family-frame-border: var(--cp-edge);
+  --atf-family-border: var(--cp-edge);
   --atf-family-frame-radius: 0;
-  --atf-family-card-radius: 2px;
-  --atf-family-button-radius: 2px;
-  --atf-family-modal-radius: 4px;
-  /* Matte composite panel: fine dot matrix + stepped sheen over the page gradient. */
-  --atf-family-panel-paint:
-    radial-gradient(rgb(154 164 173 / 7%) 1px, transparent 1.4px),
-    linear-gradient(180deg, rgb(255 255 255 / 3%), transparent 7rem),
-    linear-gradient(180deg, #12161c, var(--atf-color-page-subtle, #0b1422) 46%, #070a0e);
-  /* Separator: metal line with a hard accent segment in the middle. */
-  --atf-family-separator-paint: linear-gradient(90deg, transparent,
-    color-mix(in srgb, var(--atf-color-border-strong, #607089), transparent 40%) 18%,
-    #565e66 34%,
-    color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent, #a76af2))
-      clamp(0%, calc(72% * var(--atf-theme-glow-strength, 1)), 100%), #9aa4ad) 46%,
-    color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent, #a76af2))
-      clamp(0%, calc(72% * var(--atf-theme-glow-strength, 1)), 100%), #9aa4ad) 54%,
-    #565e66 66%,
-    color-mix(in srgb, var(--atf-color-border-strong, #607089), transparent 40%) 82%, transparent);
-  /* Primary action: dark tech panel with an accent light edge, not an acid flood. */
-  --atf-family-button-surface: linear-gradient(180deg, #3a4148, #262c33 46%, #181d23 88%, #10141a);
-  --atf-family-button-text: var(--atf-theme-accent-light, var(--atf-color-accent));
-  --atf-family-button-border: color-mix(in srgb, var(--atf-theme-accent, #a76af2), #565e66 45%);
-  --atf-family-button-secondary-surface: linear-gradient(180deg, #565e66, #3a4148 46%, #262c33 88%, #181d23);
+  --atf-family-card-radius: 0;
+  --atf-family-button-radius: 0;
+  --atf-family-modal-radius: 0;
+  --atf-family-panel-paint: linear-gradient(155deg, #232427, #121315 62%);
+  --atf-family-card-surface: var(--cp-polymer);
+  --atf-family-control-surface: #151618;
+  --atf-family-menu-surface: #1d1e21;
+  --atf-family-modal-surface: #1b1c1f;
+  --atf-family-button-surface: linear-gradient(165deg, #292a2d, #151618 75%);
+  --atf-family-button-secondary-surface: #212225;
+  --atf-family-button-text: var(--cp-core);
+  --atf-family-button-border: var(--cp-hud);
   --atf-family-link-color: var(--atf-theme-accent-light, var(--atf-color-link));
+  --atf-family-avatar-radius: 0;
+  --atf-family-avatar-shadow: none;
+  --atf-family-separator-paint: linear-gradient(90deg, transparent, var(--cp-edge) 9% 30%,
+    var(--cp-accent) 30% 43%, var(--cp-edge) 43% 72%, var(--cp-accent) 72% 78%, transparent);
 }
 
-/* Buttons: tech panel with a recessed light channel; short state transitions. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-button {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), inset 0 -2px 0 rgb(0 0 0 / 46%),
-    inset 0 0 0 1px rgb(7 10 14 / 60%);
-  text-shadow: 0 0 6px color-mix(in srgb, var(--atf-theme-accent, #a76af2) 35%, transparent);
-  transition: box-shadow .15s ease, border-color .15s ease, filter .15s ease;
-}
-html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-button:hover {
-  border-color: var(--atf-theme-accent, #a76af2);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -2px 0 rgb(0 0 0 / 46%),
-    inset 0 -3px 0 color-mix(in srgb, var(--atf-theme-accent, #a76af2) 65%, transparent);
-}
-html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-button:focus-visible {
-  border-color: var(--atf-theme-accent-light, var(--atf-color-accent));
-}
-html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-button--secondary {
-  color: var(--atf-color-text);
-  border-color: #565e66;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), inset 0 -2px 0 rgb(0 0 0 / 46%);
-  text-shadow: none;
-}
-html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-button--danger {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), inset 0 -2px 0 rgb(0 0 0 / 42%);
-  text-shadow: none;
-}
-html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-button--link {
-  box-shadow: none;
-  text-shadow: none;
+html[data-atf-visual-family="cyberpunk"] body.atf-active[data-afn-scheme="light"] {
+  --atf-family-panel-paint: linear-gradient(155deg, #f2f1ee, #e1dfdb);
+  --atf-family-card-surface: #eeedea;
+  --atf-family-control-surface: #f6f5f3;
+  --atf-family-menu-surface: #eeedea;
+  --atf-family-modal-surface: #eeedea;
+  --atf-family-button-surface: linear-gradient(165deg, #f5f4f0, #e4e2dc);
+  --atf-family-button-secondary-surface: #efeeea;
+  --atf-family-button-text: color-mix(in srgb, var(--cp-accent) 28%, #151618);
+  --atf-family-link-color: color-mix(in srgb, var(--cp-accent) 32%, #151618);
 }
 
-/* Tabs and navigation: squared tech plates, accent segment when active. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-tabs__item, .atf-ucp-navigation__item a, .atf-modcp-navigation__item a) {
-  border-radius: var(--atf-family-button-radius, 2px);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%), inset 0 -1px 0 rgb(0 0 0 / 36%);
-  transition: box-shadow .15s ease, border-color .15s ease, color .15s ease;
+/* SVG classes live on the source elements in the shared inline sprite. */
+.cp-hull-bed, .cp-hull-signal, .cp-hull-core, .cp-hud-bed, .cp-hud-line, .cp-trace {
+  fill: none;
+  stroke-linejoin: bevel;
 }
-html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-tabs__item[aria-current="page"], .atf-tabs__item--active, .atf-ucp-navigation__item.is-active a) {
-  border-color: color-mix(in srgb, var(--atf-theme-accent, #a76af2), #565e66 35%);
-  box-shadow: inset 0 -2px 0 var(--atf-theme-accent, #a76af2), inset 0 1px 0 rgb(255 255 255 / 8%);
+.cp-hull-bed { stroke: var(--cp-polymer); stroke-width: 6; }
+.cp-hull-signal { stroke: var(--cp-accent); stroke-width: 2; }
+.cp-hull-core { stroke: var(--cp-core); stroke-width: 1; }
+.cp-hud-bed { stroke: var(--cp-polymer); stroke-width: 2.5; }
+.cp-hud-line { stroke: var(--cp-hud); stroke-width: 1; }
+.cp-trace { stroke: var(--cp-trace); stroke-width: .8; }
+.cp-bed-fill { fill: var(--cp-polymer); }
+.cp-hud-fill { fill: var(--cp-hud); }
+.cp-core-fill { fill: var(--cp-core); }
+.cp-trace-fill { fill: var(--cp-trace); }
+.cp-pulse { fill: var(--cp-accent); }
+
+.atf-frame__hull-nw, .atf-frame__hull-ne, .atf-frame__hull-sw, .atf-frame__hull-se {
+  width: var(--cp-tile);
+  height: var(--cp-tile);
+  z-index: 1;
+}
+.atf-frame__hull-nw { top: 0; left: 0; }
+.atf-frame__hull-ne { top: 0; right: 0; }
+.atf-frame__hull-sw { bottom: 0; left: 0; }
+.atf-frame__hull-se { bottom: 0; right: 0; }
+.atf-frame__hull-rail, .atf-frame__hud-rail {
+  inset-inline: var(--cp-joint);
+  width: calc(100% - 2 * var(--cp-joint));
+  height: var(--cp-rail);
+}
+.atf-frame__hull-riser, .atf-frame__hud-riser {
+  inset-block: var(--cp-joint);
+  height: calc(100% - 2 * var(--cp-joint));
+  width: var(--cp-rail);
 }
 
-/* Fields: recessed tech well with metal lip; shared focus ring stays. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-form-row :is(input, select, textarea), .textbox) {
-  border-radius: 2px;
-  box-shadow: inset 0 2px 5px rgb(0 0 0 / 55%), inset 0 -1px 0 rgb(154 164 173 / 12%);
-  transition: border-color .15s ease, box-shadow .15s ease;
+/* Independent track viewports keep the ornament proportions as rails grow. */
+.atf-frame__hull-track {
+  width: min(160px, 44%);
+  height: auto;
+  aspect-ratio: 10;
+  left: 19%;
 }
-
-/* Chips: squared tech tags; semantic status colors untouched. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-chip {
-  border-radius: 2px;
-  border-color: color-mix(in srgb, var(--atf-color-border, #3a485b), #9aa4ad 30%);
-  box-shadow: inset 0 0 0 1px rgb(7 10 14 / 45%), inset 0 1px 0 rgb(255 255 255 / 6%);
+.atf-frame__hull-track.atf-frame__bottom { left: 42%; }
+.atf-frame__hull-side-track {
+  width: auto;
+  height: min(160px, 38%);
+  aspect-ratio: 1 / 10;
+  top: 28%;
 }
-
-/* Popovers: tech panel with metal trim and an accent top segment. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-subforums-popover, [popover]) {
-  border-radius: 2px;
-  border-color: #565e66;
-  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--atf-theme-accent, #a76af2) 60%, transparent),
-    inset 0 1px 0 rgb(255 255 255 / 8%), 0 .5rem 1.3rem rgb(4 6 9 / 85%);
+.atf-frame__hud-signal {
+  width: min(32px, 32%);
+  height: auto;
+  aspect-ratio: 8;
+  left: 23%;
 }
-
-/* Avatars: chamfered-look metal ring with corner ticks via layered shadows. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active {
-  --atf-family-avatar-radius: 2px;
-  --atf-family-avatar-shadow: 0 0 0 1px #0d1116, 0 0 0 2px #565e66,
-    2px 2px 0 0 color-mix(in srgb, var(--atf-theme-accent, #a76af2) 70%, transparent);
+html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-frame {
+  --cp-hud-size: 16px;
+  --cp-tile: min(var(--cp-hud-size), 30cqi, 35cqb);
+  --cp-joint: max(0px, calc(var(--cp-tile) - .35px));
+  --cp-rail: calc(var(--cp-tile) / 4);
 }
-
-/* Postbit and signature shells follow family tokens. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-post, .atf-signature-surface, .atf-ornate) .atf-gothic-frame {
-  border-color: var(--atf-family-frame-border, var(--atf-post-metal, #535b60));
+html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-frame--navigation, .atf-frame--compact, .atf-frame--metric) {
+  --cp-hud-size: 10px;
 }
-
-/* Category separator: metal line with hard accent segment. */
+html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-frame--ornate {
+  --cp-tile: min(48px, 22cqi, 34cqb);
+  --cp-joint: max(0px, calc(var(--cp-tile) - .35px));
+  --cp-rail: calc(var(--cp-tile) / 3);
+  filter: drop-shadow(0 0 calc(3px * var(--atf-theme-glow-strength, 1))
+    color-mix(in srgb, var(--cp-accent) 55%, transparent));
+}
+.atf-frame__hud-corner {
+  width: var(--cp-tile);
+  height: var(--cp-tile);
+  z-index: 1;
+}
 html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-frame--category::before {
-  background: linear-gradient(90deg,
-    #181d23, #565e66 25%,
-    color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent, #a76af2))
-      clamp(0%, calc(72% * var(--atf-theme-glow-strength, 1)), 100%), #9aa4ad) 44%,
-    color-mix(in srgb, var(--atf-separator-color, var(--atf-theme-accent, #a76af2))
-      clamp(0%, calc(72% * var(--atf-theme-glow-strength, 1)), 100%), #9aa4ad) 56%,
-    #565e66 75%, #181d23);
+  background: var(--atf-family-separator-paint);
+  height: 1px;
 }
 
-/* Tile the dot-matrix layer of the panel paint (ornaments owns the geometry). */
-html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-pun-frame, .atf-index__statistics)::before {
-  background-size: 14px 14px, auto, auto;
+/* Use the HUD's actual 9/16 diagonal for its existing backing surfaces. */
+html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-forum-card, .atf-modal-framed):has(> .atf-frame:not(.atf-frame--plain)) {
+  --atf-surface-frame-cut: 9px;
+}
+html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-modal-framed:has(> .atf-frame--compact) {
+  --atf-surface-frame-cut: 5.625px;
 }
 
-/* Decor never intercepts input; reduced motion removes all state transitions. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active [data-atf-frame-role] { pointer-events: none; }
-@media (prefers-reduced-motion: reduce) {
-  html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-button, .atf-tabs__item, .atf-ucp-navigation__item a, .atf-chip, .atf-form-row :is(input, select, textarea), .textbox, a) {
-    transition: none;
+/* Secondary portraits use a separate stepped silhouette. Clip media only. */
+html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-post.af-atf-display .atf-post__sidebar-inner
+  .atf-post__secondary-avatar:has(> [data-atf-frame-role="post-portrait"]) {
+  border: 0;
+  background: transparent;
+}
+html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-post__secondary-avatar:has(> [data-atf-frame-role="post-portrait"])
+  > .atf-post__secondary-avatar-media {
+  clip-path: polygon(8% 18%, 19% 9%, 38% 9%, 43% 4%, 58% 4%, 92% 35%,
+    92% 57%, 84% 65%, 84% 94%, 27% 94%, 19% 85%, 19% 76%, 8% 65%);
+}
+
+html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-post__primary-avatar:not(:has(.af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame, .atf-gothic-frame))
+  .atf-post__primary-avatar-media {
+  clip-path: polygon(13% 0, 100% 0, 100% 81%, 81% 100%, 0 100%, 0 13%);
+}
+html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-avatar:not(:has(.af-apui-profile-avatar-frame, .af-apui-postbit-avatar-frame, .atf-gothic-frame)) {
+  border: 0;
+  padding: 1px;
+  background: var(--cp-hud);
+  clip-path: polygon(13% 0, 100% 0, 100% 81%, 81% 100%, 0 100%, 0 13%);
+}
+
+/* Compact controls share thin seams and keep ATF focus/status colors. */
+html[data-atf-visual-family="cyberpunk"] body.atf-active
+  :is(.atf-button:not(.atf-button--danger, .atf-button--link), .af-fastnews-links > [data-afn-link="button"],
+      .atf-chip:not([data-state]), .atf-tabs__item, .atf-ucp-navigation__item a) {
+  border-radius: 0;
+  box-shadow: inset 0 1px var(--cp-edge);
+}
+html[data-atf-visual-family="cyberpunk"] body.atf-active
+  :is(.atf-button:not(.atf-button--danger, .atf-button--link), .af-fastnews-links > [data-afn-link="button"],
+      .atf-tabs__item--active, .atf-ucp-navigation__item.is-active a):is(:hover, :focus-visible, [aria-selected="true"]) {
+  box-shadow: inset 0 2px var(--cp-accent);
+}
+
+
+@media (max-width: 480px) {
+  html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-frame--ornate {
+    filter: none;
   }
+  .atf-frame__hull-side-track { display: none; }
 }
