@@ -6,14 +6,15 @@ if (!defined('IN_MYBB')) die('No direct access');
 function af_atf_frame_sprite(string $family): array
 {
     static $sprites = [];
-    if (isset($sprites[$family])) return $sprites[$family];
     // The effective profile drives the sprite: public baseline vs integrated preview.
     $entry = af_atf_resolve_visual_family($family)['design']['sprite'] ?? null;
     if (!$entry) return $sprites[$family] = ['markup'=>'', 'symbols'=>[], 'prefix'=>''];
+    $key = $entry['file'].':'.$entry['prefix'];
+    if (isset($sprites[$key])) return $sprites[$key];
     $path = __DIR__.'/assets/frames/'.$entry['file'];
     $markup = is_file($path) && is_readable($path) ? (@file_get_contents($path) ?: '') : '';
     preg_match_all('~<symbol\b[^>]*\sid=["\']([a-z0-9-]+)["\']~i', $markup, $matches);
-    return $sprites[$family] = ['markup'=>$markup, 'symbols'=>array_fill_keys($matches[1], true), 'prefix'=>$entry['prefix']];
+    return $sprites[$key] = ['markup'=>$markup, 'symbols'=>array_fill_keys($matches[1], true), 'prefix'=>$entry['prefix']];
 }
 
 function af_adaptivethemeframework_frame_library(?string $requested = null): string
@@ -61,8 +62,9 @@ function af_adaptivethemeframework_frame_piece(string $part, string $position = 
 function af_adaptivethemeframework_frame(string $variant, ?string $requested = null): string
 {
     static $frames = [];
-    $family = af_atf_resolve_visual_family($requested)['id'];
-    $key = $family.':'.$variant;
+    $profile = af_atf_resolve_visual_family($requested);
+    $family = $profile['id'];
+    $key = $family.':'.($profile['design']['sprite']['prefix'] ?? 'css').':'.$variant;
     if (isset($frames[$key])) return $frames[$key];
 
     $piece = static fn(string $part, string $position = ''): string => af_adaptivethemeframework_frame_piece($part, $position, $family);

@@ -199,8 +199,8 @@ function af_atf_family_preview_signature(string $payload): string
 {
     global $mybb, $session;
     $loginKey = (string)($mybb->user['loginkey'] ?? '');
-    $sid = (string)($session->sid ?? '');
-    if ($loginKey === '' || ($sid === '' || $sid === '0')) return '';
+    $sid = defined('IN_ADMINCP') ? ($mybb->cookies['sid'] ?? '') : ($session->sid ?? '');
+    if ($loginKey === '' || !is_string($sid) || $sid === '' || $sid === '0') return '';
     return hash_hmac('sha256', $payload.':'.(int)$mybb->user['uid'].':'.$sid, $loginKey);
 }
 
@@ -210,7 +210,7 @@ function af_atf_visual_family_live_preview(): ?string
     if ($resolved) return $id;
     $resolved = true;
     global $mybb;
-    if (defined('IN_ADMINCP') || !af_adaptivethemeframework_presentation_is_active()) return null;
+    if (!af_adaptivethemeframework_presentation_is_active()) return null;
     $raw = $mybb->cookies['atf_vf_preview'] ?? '';
     if (!is_string($raw) || !preg_match('/^([a-z]+):([0-9]{1,12}):([a-f0-9]{64})$/D', $raw, $matches)) return null;
     [, $family, $expiry, $signature] = $matches;
@@ -274,7 +274,20 @@ function af_atf_family_preview_request(): void
 /** Previews (ACP documents and the admin live preview) see integrated designs. */
 function af_atf_visual_family_preview_context(): bool
 {
-    return defined('IN_ADMINCP') || af_atf_visual_family_live_preview() !== null;
+    return $GLOBALS['af_atf_family_render_preview'] ?? (defined('IN_ADMINCP') || af_atf_visual_family_live_preview() !== null);
+}
+
+/** Keep markup, assets and frame caches in the same mode throughout a preview document. */
+function af_atf_with_family_render_mode(bool $preview, callable $render): void
+{
+    $previous = $GLOBALS['af_atf_family_render_preview'] ?? null;
+    $GLOBALS['af_atf_family_render_preview'] = $preview;
+    try {
+        $render();
+    } finally {
+        if ($previous === null) unset($GLOBALS['af_atf_family_render_preview']);
+        else $GLOBALS['af_atf_family_render_preview'] = $previous;
+    }
 }
 
 function af_atf_default_visual_family(): string
@@ -366,7 +379,7 @@ function af_atf_family_controls(): string
         $html .= '<button type="button" class="af-atf-family-card" aria-pressed="'.($selected ? 'true' : 'false').'" '
             .($experimental ? 'data-atf-family-preview' : 'data-atf-family-save').'="'.$e($id).'">'
             .af_atf_family_thumbnail($id).'<span>'.$e($profile['label']).'</span>'
-            .($experimental ? '<small>'.$e($t('vf_preview')).'</small>' : '').'</button>';
+            .($experimental ? '<small>'.$e($t('vf_unpublished_hint')).'</small>' : '').'</button>';
     }
     $html .= '</div><div class="af-atf-family-actions"><span>'.$e($t('vf_selected', af_atf_visual_family_label($active))).'</span>'
         .'<button type="button" data-atf-family-save="">'.$e($t('vf_default')).'</button>';
@@ -374,6 +387,9 @@ function af_atf_family_controls(): string
         $html .= '<button type="button" data-atf-family-preview="gothic">'.$e($t('vf_preview').' · '.af_atf_visual_family_label('gothic')).'</button>';
     }
     if ($preview !== null) $html .= '<button type="button" data-atf-family-preview="">'.$e($t('vf_stop')).'</button>';
+    if (count($public) < count(af_atf_previewable_visual_families())) {
+        $html .= '<small>'.$e($t('vf_availability_hint')).'</small>';
+    }
     return $html.'</div><p role="status" aria-live="polite"></p></fieldset></form>';
 }
 
@@ -399,7 +415,7 @@ function af_atf_mount_visual_family(string &$page, ?string $requested = null): v
     foreach ($family['design']['css'] ?? [] as $file) {
         $path = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/'.$file;
         if (is_file(MYBB_ROOT.$path)) {
-            $links .= '<link rel="stylesheet" href="'.htmlspecialchars_uni(af_asset_build_url('/'.$path)).'">';
+            $links .= '<link rel="stylesheet" href="'.htmlspecialchars_uni(af_asset_build_url('/'.$path).'&atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION)).'">';
         }
     }
     if ($tokens !== '' || $links !== '') {

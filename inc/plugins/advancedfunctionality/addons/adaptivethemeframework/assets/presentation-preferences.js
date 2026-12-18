@@ -54,7 +54,7 @@
       return document.cookie.split(/;\s*/).includes(pair);
     }
 
-    if (guest && familyConfig.cookie) {
+    if (guest && familyConfig.cookie && !familyConfig.hasCookie) {
       try {
         const saved = localStorage.getItem(storage.visual_family);
         // Mirror a prior browser preference for the next navigation. Do not

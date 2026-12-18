@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.0');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.1');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -366,7 +366,7 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
 {
     global $mybb;
     $base = rtrim((string)($mybb->settings['bburl'] ?? ''), '/');
-    $src = $base.'/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/presentation-preferences.js?v='.(string)filemtime(__DIR__.'/assets/presentation-preferences.js');
+    $src = $base.'/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/presentation-preferences.js?v='.(string)filemtime(__DIR__.'/assets/presentation-preferences.js').'&atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
     $style = '';
     if ($early) {
         $policy = af_atf_style_policy();
@@ -387,6 +387,7 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
             'failure'=>af_atf_header_lang('visual_family_save_failed'),
         ];
         if (empty($mybb->user['uid'])) {
+            $family['hasCookie'] = isset($mybb->cookies['atf_visual_family']);
             $family['cookie'] = [
                 'name'=>(string)($mybb->settings['cookieprefix'] ?? '').'atf_visual_family',
                 'path'=>(string)($mybb->settings['cookiepath'] ?? '/'),
@@ -2072,9 +2073,17 @@ function af_adaptivethemeframework_compose_thread_card(): void
     $thread['atf_modbit'] = af_adaptivethemeframework_topic_cell_content((string)($modbit ?? ''));
 }
 
-/** Add the activation marker and resolve server-rendered forum-card slots. */
-function af_adaptivethemeframework_mark_page(string &$page): void
+/** Shared document assets for both MyBB output_page and AF buffered HTML. */
+function af_adaptivethemeframework_pre_output(string &$page): void
 {
+    if (defined('IN_ADMINCP') || af_should_skip_preoutput()
+        || stripos($page, '</head>') === false || stripos($page, '<body') === false) return;
+
+    if (strpos($page, 'data-atf-preferences-bootstrap') === false && !headers_sent()) {
+        header('Vary: Cookie', false);
+        $cachePolicy = af_atf_visual_family_live_preview() !== null ? 'private, no-store' : 'private, no-cache';
+        header('Cache-Control: '.$cachePolicy, false);
+    }
     af_adaptivethemeframework_inject_page_settings($page);
     // Blocking head bootstrap resolves guest storage before any postbit is parsed.
     // Server state is also carried directly by the body for JS-disabled accounts.
@@ -2085,19 +2094,23 @@ function af_adaptivethemeframework_mark_page(string &$page): void
         $state = af_adaptivethemeframework_presentation_preferences()['postbit_sidebar_hidden'] ? 'hidden' : 'visible';
         $page = preg_replace('~<body\b(?![^>]*data-atf-postbit-sidebar)~i', '<body data-atf-postbit-sidebar="'.$state.'"', $page, 1);
     }
+    if (!str_contains($page, 'class="atf-frame-library"')) {
+        $page = (string)preg_replace_callback('~<body\b[^>]*>~i',
+            static fn(array $match): string => $match[0].af_adaptivethemeframework_frame_library(), $page, 1);
+    }
+}
+
+/** Decorate existing shell and navigation after the AF output providers. */
+function af_adaptivethemeframework_mark_page(string &$page): void
+{
+    if (stripos($page, '</head>') === false || stripos($page, '<body') === false || af_should_skip_preoutput()) return;
+    af_adaptivethemeframework_pre_output($page);
     $script = defined('THIS_SCRIPT') ? (string)THIS_SCRIPT : '';
     if ($script === 'index.php') af_adaptivethemeframework_decorate_index($page);
     if (!preg_match('~<body\b[^>]*\bdata-af-layout=(["\'])content-only\1~i', $page)) {
         af_adaptivethemeframework_promote_native_shell($page, $script);
         af_adaptivethemeframework_decorate_pun($page);
         af_adaptivethemeframework_decorate_navigation($page);
-    }
-    $stylePolicy = af_atf_style_policy();
-    if (($stylePolicy['accents'] || count($stylePolicy['backgrounds']) > 1 || str_contains($page, 'href="#atf-warp-')
-            || str_contains($page, 'class="atf-frame__piece ') || str_contains($page, 'class="atf-frame-icon"'))
-        && !str_contains($page, 'class="atf-frame-library"')) {
-        $page = (string)preg_replace_callback('~<body\b[^>]*>~i',
-            static fn(array $match): string => $match[0].af_adaptivethemeframework_frame_library(), $page, 1);
     }
     if (in_array($script, ['index.php', 'forumdisplay.php'], true) && strpos($page, '<atf-forum-avatar') !== false) {
         $page = (string)preg_replace_callback(
@@ -2182,46 +2195,6 @@ function af_adaptivethemeframework_mark_page(string &$page): void
     if ($bodyEnd === false) return;
     $body = substr($page, $bodyStart, $bodyEnd - $bodyStart + 1);
     if (strpos($body, 'data-atf-owned') !== false) return;
-    // Legacy/custom templates retain an opening-tag-only activation fallback.
-    if (strpos($body, 'atf-active') === false) {
-        $body = (string)preg_replace_callback(
-        '~<body\b([^>]*)>~i',
-        static function (array $match): string {
-            $attributes = $match[1];
-            if (preg_match('~\bclass\s*=\s*(["\'])(.*?)\1~is', $attributes, $classMatch, PREG_OFFSET_CAPTURE)) {
-                $classes = preg_split('~\s+~', trim($classMatch[2][0])) ?: [];
-                if (!in_array('atf-active', $classes, true)) {
-                    $classes[] = 'atf-active';
-                }
-                if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php') {
-                    $layout = ($GLOBALS['atf_forum_layout'] ?? 'full') === 'grid' ? 'grid' : 'full';
-                    $classes[] = 'atf-index-page';
-                    $classes[] = 'atf-forum-layout--'.$layout;
-                }
-                if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'moderation.php') {
-                    $classes[] = 'atf-moderation-page';
-                }
-                $replacement = 'class=' . $classMatch[1][0] . implode(' ', array_filter($classes)) . $classMatch[1][0];
-                $attributes = substr_replace($attributes, $replacement, (int)$classMatch[0][1], strlen($classMatch[0][0]));
-            } else {
-                $layoutClass = '';
-                if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'index.php') {
-                    $layout = ($GLOBALS['atf_forum_layout'] ?? 'full') === 'grid' ? 'grid' : 'full';
-                    $layoutClass = ' atf-index-page atf-forum-layout--'.$layout;
-                }
-                if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'moderation.php') {
-                    $layoutClass .= ' atf-moderation-page';
-                }
-                $attributes .= ' class="atf-active'.$layoutClass.'"';
-            }
-            return '<body' . $attributes . '>';
-        },
-        $body,
-        1
-    );
-
-        $page = substr_replace($page, $body, $bodyStart, $bodyEnd - $bodyStart + 1);
-    }
     if (strpos($page, 'id="atf-footer-composition"') === false) {
         $position = strripos($page, '</body');
         if ($position !== false) $page = substr_replace($page,

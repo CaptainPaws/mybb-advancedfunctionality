@@ -3,15 +3,14 @@
  *  Used by the ACP visual-family preview; no parallel composition renderer. */
 if (!defined('IN_MYBB')) die('No direct access');
 
-function af_atf_preview_composition_markup(string $family, string $viewport, string $layout): string
+function af_atf_preview_composition_markup(string $family): string
 {
     $e = 'af_atf_header_escape';
     $frame = static fn(string $role): string => af_atf_component_frame($role, $family);
     $t = static fn(string $key): string => af_atf_header_escape(af_atf_header_lang($key));
     $header = af_atf_header_settings();
-    $previewMode = in_array($viewport, ['tablet', 'mobile'], true) ? $viewport : null;
     $html = '<div class="af-am-rail">'.$frame('navigation').'<span>'.$t('vf_sample_navigation').'</span></div>'
-        .af_atf_render_header_panel($header, 'member', true, $family, $previewMode);
+        .af_atf_render_header_panel($header, 'member', true, $family);
     $html .= '<section class="atf-forum-category"><div class="atf-forum-category__header">'.$frame('category')
         .'<h2 class="atf-forum-category__title">'.$t('vf_sample_category').'</h2></div>'
         .'<div class="atf-forum-category__forums atf-grid">';
@@ -31,10 +30,10 @@ function af_atf_preview_composition_markup(string $family, string $viewport, str
         .$frame('modal').'<header class="atf-modal-header"><h3 class="atf-modal-title">'.$t('vf_sample_dialog').'</h3></header>'
         .'<div class="atf-modal-body"><button type="button" class="atf-button">'.$t('vf_sample_confirm').'</button> '
         .'<button type="button" class="atf-button atf-button--secondary">'.$t('vf_sample_cancel').'</button></div></div></div></section>';
-    return '<div class="atf-index atf-forum-layout--'.$e($layout).'">'.$html.'</div>';
+    return $html;
 }
 
-function af_atf_preview_composition_document(string $markup, array $preset, string $family, string $viewport, string $scheme): string
+function af_atf_preview_composition_document(string $markup, array $preset, string $family, string $viewport, string $scheme, string $layout): string
 {
     $e = 'af_atf_header_escape';
     $root = '/inc/plugins/advancedfunctionality/addons/';
@@ -75,7 +74,7 @@ function af_atf_preview_composition_document(string $markup, array $preset, stri
         .'.atf-stat-grid dt{color:var(--atf-color-text-muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em}'
         .'.atf-stat-grid dd{margin:.15rem 0 0;font:700 1.15rem/1.2 var(--atf-font-heading)}'
         .'.atf-modal-dialog{position:relative;margin:0}'
-        .'</style></head><body class="atf-active atf-index-page af-rwd-enabled" data-afn-scheme="'.$e($scheme).'">'
+        .'</style></head><body class="atf-active atf-index-page af-rwd-enabled atf-forum-layout--'.$e($layout).'" data-afn-scheme="'.$e($scheme).'">'
         .af_adaptivethemeframework_frame_library($family)
         .'<main class="pun atf-page-shell atf-index atf-pun-frame" style="max-width:'.$width.'">'
         .af_atf_component_frame('page', $family).$markup.'</main></body></html>';
