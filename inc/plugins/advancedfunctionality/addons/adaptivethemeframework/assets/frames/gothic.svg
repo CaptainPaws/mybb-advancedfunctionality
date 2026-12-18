@@ -74,6 +74,15 @@
     <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".4" d="M4 4L12.6 15L17 17L15 12.6Z"/>
     <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".7" d="M5.5 5.5L15.5 15.5"/>
     <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".5" d="M4.8 4.8L11 12.6"/>
+    <!-- ATF-VF-01-R1: architectural ogee points flanking the diagonal spike,
+         carved notches and extra metal curls; band cross-section untouched so
+         material and thickness stay identical to the rails. -->
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".5" d="M14.5 14.5C10 12 6 8 3.5 3.5C8 6 12 10 14.5 14.5Z"/>
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".5" d="M14.5 14.5C12 10 8 6 3.5 3.5C6 8 10 12 14.5 14.5Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".45" d="M5 5C8 7.5 11 10.5 13.5 13.5"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".7" d="M7.5 27l3.2 1M11 19.5l3 1.8M17 13l2.6 2.6M24.5 8.5l1.8 3M32 5.5l1 3.2"/>
+    <use href="#atf-gothic-curl" transform="translate(2 26) scale(.5)"/>
+    <use href="#atf-gothic-curl" transform="translate(26 2) scale(.5)"/>
     <use href="#atf-gothic-gem" class="atf-spark" x="5" y="3.4" width="11" height="14.7" transform="rotate(45 10.5 10.75)"/>
   </symbol>
 
@@ -106,8 +115,17 @@
     <circle cx="6.5" cy="6" r=".9" fill="var(--atf-profile-lip,#c2c8ce)"/>
     <circle cx="57.5" cy="6" r=".9" fill="var(--atf-profile-lip,#c2c8ce)"/>
   </symbol>
+  <!-- ATF-VF-01-R1: vertical overlay replaced by an organic carved drop
+       (thorn, curls, bead) instead of a rotated horizontal plaque. -->
   <symbol id="atf-gothic-side-insert" viewBox="0 0 12 64">
-    <use href="#atf-gothic-insert" width="64" height="12" transform="matrix(0 1 1 0 0 0)"/>
+    <path fill="var(--atf-profile-shadow,#121922)" d="M3 0H9L8 4C9 10 10 16 10 24C10 34 8 44 6 52C4 44 2 34 2 24C2 16 3 10 4 4Z"/>
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".4" d="M4.4 1H7.6L7 4C8 10 9 16 9 24C9 33 7.4 42 6 49C4.6 42 3 33 3 24C3 16 4 10 5 4Z"/>
+    <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M6 5V45"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".5" stroke-linecap="round" d="M6 14C2.5 16 1.5 20 3.5 22C4.5 23 6 22 6 20M6 14C9.5 16 10.5 20 8.5 22C7.5 23 6 22 6 20"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".45" stroke-linecap="round" d="M6 30C3.5 32 3 35 4.5 36.5C5.5 37.5 6.5 36.5 6 35M6 30C8.5 32 9 35 7.5 36.5C6.5 37.5 5.5 36.5 6 35"/>
+    <circle cx="6" cy="26" r="1.5" fill="var(--atf-profile-lip,#c2c8ce)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".4"/>
+    <path fill="url(#atf-gothic-bevel)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".5" d="M6 50L4 56L6 64L8 56Z"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".4" d="M6 52V61"/>
   </symbol>
 
   <!-- Faceted marquise stone: metal rim, recessed setting, accent core. -->
@@ -154,6 +172,18 @@
     <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".7" d="M41 22L43 15C47 12 50 8 52 2M45 33C48 38 50 44 51 50L52 58"/>
     <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".6" d="M61 22L59 16M57 33C55 38 53 44 52 50"/>
     <path fill="none" stroke="var(--atf-frame-accent-light,#e2b7ff)" stroke-width=".6" opacity=".5" d="M45 24L48 31L50 36L51 44M59 24L56 31"/>
+    <!-- ATF-VF-01-R1: expressive openwork filigree framing the crystal setting
+         (pointed arch, tracery curls, carved beads). The stone itself is kept. -->
+    <path fill="none" stroke="url(#atf-gothic-spine)" stroke-width="1.1" d="M45 13C47 8 50 5 52 3C54 5 57 8 59 13"/>
+    <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".45" d="M46.5 13C48.5 9 50.5 6.5 52 4.8C53.5 6.5 55.5 9 57.5 13"/>
+    <g id="atf-gothic-crest-filigree">
+      <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".55" stroke-linecap="round" d="M43 16C39 18 37 22 38.5 25.5C39.5 28 42.5 28.5 44 26.5C45 25 44 23 42 23"/>
+      <path fill="none" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".45" stroke-linecap="round" d="M42 18C40 20 39.5 23 40.5 25"/>
+      <path fill="none" stroke="var(--atf-profile-lip,#c2c8ce)" stroke-width=".5" stroke-linecap="round" d="M47 34C45 36 44.5 39 46.5 40.5C48 41.5 49.5 40 49 38.5"/>
+      <circle cx="41" cy="20" r="1.1" fill="var(--atf-profile-lip,#c2c8ce)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".35"/>
+      <circle cx="44" cy="29" r=".9" fill="var(--atf-profile-lip,#c2c8ce)" stroke="var(--atf-profile-shadow,#121922)" stroke-width=".3"/>
+    </g>
+    <use href="#atf-gothic-crest-filigree" transform="translate(104 0) scale(-1 1)"/>
     <g class="atf-spark">
       <path fill="url(#atf-gothic-stone)" d="M52 11L59 17L61 22L58 28L52 36L46 28L43 22L45 17Z"/>
       <path class="atf-facet-light" opacity=".78" d="M52 11L51 18L46 22L43 22L45 17ZM51 18L56 21L52 29L46 22Z"/>

@@ -53,6 +53,46 @@ function af_atf_visual_family_registry(): array
                     'button-secondary-surface'=>'linear-gradient(180deg, color-mix(in srgb, var(--atf-color-surface-raised, #293545), #c2c8ce 10%), var(--atf-color-surface-raised, #293545) 46%, color-mix(in srgb, var(--atf-color-surface-raised, #293545), black 34%))',
                 ],
                 'css'=>['assets/gothic.css'],
+                // ATF-VF-01-R1: repeating horizontal plaques removed from ornate;
+                // vertical overlays are organic carved drops (sprite side-insert);
+                // statistics keeps a single central top ornament by composition need.
+                'compositions'=>[
+                    'ornate'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['crest', 'top'],
+                        ['clasp', 'bottom'],
+                    ],
+                    'pun'=>[
+                        ['edge', 'top'], ['edge', 'bottom'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                    ],
+                    'statistics'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['insert', 'top atf-frame__center'],
+                        ['clasp', 'bottom'],
+                    ],
+                    'navigation'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'], ['vertical', 'right'],
+                        ['side-insert', 'left'], ['side-insert', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['clasp', 'top'], ['clasp', 'bottom'],
+                    ],
+                ],
             ],
             'header'=>$header,
             'baseline'=>[
