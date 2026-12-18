@@ -11,13 +11,17 @@ return [
     'description' => 'Система уведомлений и @упоминаний пользователей, интегрированная в AdvancedFunctionality.',
     'tasks' => [
         'af_aam_cleanup' => [
-            'source' => 'tasks/af_aam_cleanup.php',
+            'source' => 'tasks/task_af_aam_cleanup.php',
             'title' => 'AF AAM: Inactive users cleanup',
             'description' => 'Удаление уведомлений неактивных пользователей',
             'minute' => '0', 'hour' => '3', 'enabled' => 1, 'logging' => 1,
             'legacy_sha256' => [
                 'ca4e92c0773b816caf38101001a364650b8752ef0357971cf32021691f226976',
                 'cdefe871a60a16b0f5dd7ca8e1c9df1450d104f9aad9f5be77ff85621287e1ba',
+            ],
+            'legacy_tokens_sha256' => [
+                '4fd504a31e786c6ed520771b3f90a3c33ac0defca8d816e6b06603395bc9f94e',
+                '8603f829f245679f0bc8f875f48e0dc428971e029fc0671fda1948dd633cdfb5',
             ],
         ],
     ],

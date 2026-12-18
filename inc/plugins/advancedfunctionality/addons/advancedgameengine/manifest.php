@@ -18,6 +18,10 @@ return [
             'legacy_sha256' => [
                 '5da9151a5b4400c07877bd5b5949424eebe0f2a75b625e0a9b0189ca93386eaf',
             ],
+            'legacy_tokens_sha256' => [
+                '609c622c0e3777cfcb506d19a4e016416adb8e18d0107b35c7e46aa286237861',
+                '748264a5a19e08351aa260b746efbdb095cb63c30ff7862e3568c178f3c7c307',
+            ],
         ],
     ],
     'version' => '0.1.0',
@@ -734,6 +738,7 @@ return [
                 'af_advancedgameengine_guard_INVALIDATED' => 'Подтверждение отозвано.',
                 'af_advancedgameengine_guard_HTTP_EXPOSURE' => 'Зафиксирована HTTP-выдача. Закройте доступ и начните новую проверку после исправления.',
                 'af_advancedgameengine_guard_STORAGE_OR_CONTEXT' => 'Служебное состояние или безопасный контекст недоступны.',
+                'af_advancedgameengine_guard_MAINTENANCE_TASK_UNAVAILABLE' => 'Проверьте регистрацию и синхронизацию задачи обслуживания AGE.',
                 'af_advancedgameengine_guard_OPERATION_FAILED' => 'Операция Guard не завершилась. Проверьте состояние и очистку.',
                 'af_advancedgameengine_guard_STORAGE_INVALID' => 'Служебные данные Guard некорректны.',
                 'af_advancedgameengine_guard_STORAGE_UNAVAILABLE' => 'Служебное хранилище MySQLi недоступно.',
@@ -1684,6 +1689,7 @@ return [
                 'af_advancedgameengine_guard_INVALIDATED' => 'Attestation revoked.',
                 'af_advancedgameengine_guard_HTTP_EXPOSURE' => 'HTTP exposure was recorded. Deny access and repeat verification after remediation.',
                 'af_advancedgameengine_guard_STORAGE_OR_CONTEXT' => 'Storage or safe execution context is unavailable.',
+                'af_advancedgameengine_guard_MAINTENANCE_TASK_UNAVAILABLE' => 'Verify registration and synchronization of the AGE maintenance task.',
                 'af_advancedgameengine_guard_OPERATION_FAILED' => 'Guard operation did not finish. Check the saved state and cleanup.',
                 'af_advancedgameengine_guard_STORAGE_INVALID' => 'Guard state data is invalid.',
                 'af_advancedgameengine_guard_STORAGE_UNAVAILABLE' => 'MySQLi Guard storage is unavailable.',

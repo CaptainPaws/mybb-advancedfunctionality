@@ -50,7 +50,7 @@ function advancedfunctionality_info()
         'website'       => '',
         'author'        => 'CaptainPaws',
         'authorsite'    => 'https://github.com/CaptainPaws',
-        'version'       => '1.2.0',
+        'version'       => '1.2.1',
         'compatibility' => '18*',
         'codename'      => AF_PLUGIN_ID
     ];
@@ -186,18 +186,39 @@ function advancedfunctionality_deactivate()
 /** MyBB 1.8.41 ignores lifecycle return values and otherwise flashes success. */
 function af_finish_core_task_operation(string $operation): void
 {
-    global $lang;
+    global $plugins;
     $failure = AF_Task_Manager::failure(AF_Task_Manager::sync($operation));
     if ($failure === null) return;
 
+    if (!defined('IN_ADMINCP') || !function_exists('flash_message') || !function_exists('admin_redirect')) {
+        error_log('[AF tasks] '.$failure);
+        return;
+    }
+
+    $GLOBALS['af_task_sync_report'] = [$operation, $failure];
+    if ($operation === 'uninstall') {
+        af_report_core_task_operation();
+    } else {
+        // MyBB accepts named hooks and commits its plugin cache before this fires.
+        $plugins->add_hook('admin_config_plugins_'.$operation.'_commit', 'af_report_core_task_operation');
+    }
+}
+
+function af_report_core_task_operation(): void
+{
+    global $lang;
+    [$operation, $failure] = $GLOBALS['af_task_sync_report'];
     af_ensure_core_languages(true);
     $lang->load('advancedfunctionality');
-    $message = $lang->sprintf($lang->af_task_sync_failed ?? 'MyBB task synchronization failed ({1}).', htmlspecialchars_uni($failure));
-    if (defined('IN_ADMINCP') && function_exists('flash_message') && function_exists('admin_redirect')) {
-        flash_message($message, 'error');
-        admin_redirect('index.php?module=config-plugins');
-    }
-    error_log('[AF tasks] '.$failure);
+    $prefix = match ($operation) {
+        'activate' => $lang->af_task_plugin_active ?? 'AF is active. ',
+        'deactivate' => $lang->af_task_plugin_inactive ?? 'AF is inactive. ',
+        default => '',
+    };
+    $message = $lang->sprintf($lang->af_task_sync_failed ?? 'MyBB task synchronization failed ({1}).',
+        htmlspecialchars_uni($failure));
+    flash_message($prefix.$message, 'error');
+    admin_redirect('index.php?module=config-plugins');
 }
 
 /* ========================= LANG LOAD ========================= */
@@ -397,6 +418,7 @@ function af_format_addon_lifecycle_diagnostic(array $diagnostic): string
 
 class AF_Admin
 {
+    private static ?string $taskSyncFailure = null;
     public static function dispatch()
     {
         global $mybb, $page, $lang;
@@ -437,7 +459,7 @@ class AF_Admin
                     }
                 }
                 if ($enabled) {
-                    flash_message($lang->af_addon_enabled, 'success');
+                    self::flashTaskResult($lang->af_addon_enabled);
                 } else {
                     $diagnostic = af_read_addon_lifecycle_diagnostic($addon);
                     if ($diagnostic === null && $addon === 'advancedinventory' && isset($error)) {
@@ -464,7 +486,7 @@ class AF_Admin
             } elseif ($action === 'disable') {
                 try {
                     self::disableAddon($addon);
-                    flash_message($lang->af_addon_disabled, 'success');
+                    self::flashTaskResult($lang->af_addon_disabled);
                 } catch (AF_Task_Sync_Failure $error) {
                     flash_message(htmlspecialchars_uni($lang->sprintf($lang->af_task_sync_failed, $error->getMessage())), 'error');
                 }
@@ -1298,7 +1320,7 @@ class AF_Admin
             af_clear_addon_lifecycle_diagnostic($id);
             $GLOBALS['af_adaptivethemeframework_activation_stage'] = 'load_addon';
         }
-        $wasEnabled = self::isAddonEnabled($id);
+        self::$taskSyncFailure = null;
         $bootstrap = self::addonBootstrap($id);
         if (!$bootstrap || !is_file($bootstrap)) {
             if ($id === 'advancedinventory') throw new RuntimeException('INV_BOOTSTRAP_UNAVAILABLE');
@@ -1352,15 +1374,7 @@ class AF_Admin
             if (function_exists($fn)) { $fn(); }
         }
         $stage = 'task_sync';
-        try {
-            AF_Task_Manager::requireSync('enable', $id, true);
-        } catch (AF_Task_Sync_Failure $error) {
-            if (!$wasEnabled) {
-                self::ensureEnabledSetting($id, 0);
-                af_rebuild_and_reload_settings();
-            }
-            throw $error;
-        }
+        self::$taskSyncFailure = AF_Task_Manager::failure(AF_Task_Manager::sync('enable', $id, true));
         if ($isAtf) { $GLOBALS['af_adaptivethemeframework_activation_stage'] = 'persist_enabled_setting'; }
         $stage = 'persist_enabled_setting';
         self::ensureEnabledSetting($id, 1);
@@ -1373,7 +1387,7 @@ class AF_Admin
 
     public static function disableAddon(string $id): void
     {
-        AF_Task_Manager::requireSync('deactivate', $id);
+        self::$taskSyncFailure = AF_Task_Manager::failure(AF_Task_Manager::sync('deactivate', $id));
         self::ensureEnabledSetting($id, 0);
         af_rebuild_and_reload_settings();
         af_disable_theme_stylesheet_sources($id);
@@ -1388,6 +1402,17 @@ class AF_Admin
         if (function_exists($fn)) {
             $fn();
         }
+    }
+
+    private static function flashTaskResult(string $lifecycleMessage): void
+    {
+        global $lang;
+        if (self::$taskSyncFailure === null) {
+            flash_message($lifecycleMessage, 'success');
+            return;
+        }
+        flash_message(htmlspecialchars_uni($lifecycleMessage.' '
+            .$lang->sprintf($lang->af_task_sync_failed, self::$taskSyncFailure)), 'error');
     }
 
     public static function addonBootstrap(string $id): ?string
@@ -2057,6 +2082,8 @@ function af_ensure_core_languages(bool $force = false): void
             'af_open_settings' => 'Открыть параметры',
             'af_addon_enabled' => 'Аддон включён.',
             'af_task_sync_failed' => 'Синхронизация задач MyBB не завершена ({1}). Сведения сохранены в диагностике жизненного цикла AF.',
+            'af_task_plugin_active' => 'AF активирован. ',
+            'af_task_plugin_inactive' => 'AF отключён. ',
             'af_addon_disabled'=> 'Аддон отключён.',
             'af_author'        => 'Автор',
             'af_admin_menu_overview' => 'Обзор аддонов',
@@ -2204,6 +2231,8 @@ function af_ensure_core_languages(bool $force = false): void
             'af_open_settings' => 'Open settings',
             'af_addon_enabled' => 'Addon enabled.',
             'af_task_sync_failed' => 'MyBB task synchronization did not complete ({1}). See the AF lifecycle diagnostic.',
+            'af_task_plugin_active' => 'AF is active. ',
+            'af_task_plugin_inactive' => 'AF is inactive. ',
             'af_addon_disabled'=> 'Addon disabled.',
             'af_author'        => 'Author',
             'af_admin_menu_overview' => 'Addons overview',
