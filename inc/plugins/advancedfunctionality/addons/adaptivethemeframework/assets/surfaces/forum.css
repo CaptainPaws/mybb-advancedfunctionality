@@ -183,10 +183,7 @@ body.atf-active .atf-topic-card__stat { text-align: center; }
 body.atf-active .atf-topic-card__stat dt { font-size: 0.75rem; text-transform: uppercase; }
 body.atf-active .atf-topic-card__stat dd { margin: 0; color: var(--atf-color-text); font-weight: var(--atf-font-weight-bold); }
 body.atf-active .atf-topic-card__lastpost { display: flex; gap: var(--atf-space-3); align-items: center; padding-inline-start: var(--atf-space-4); border-inline-start: 1px solid var(--atf-color-border); }
-body.atf-active .atf-topic-card__avatar { flex: 0 0 3rem; width: 3rem; height: 3rem; overflow: hidden; }
-body.atf-active .atf-topic-card__avatar > *,
-body.atf-active .atf-topic-card__avatar .apa_avatar { display: block; width: 100%; height: 100%; }
-body.atf-active .atf-topic-card__avatar :is(img, svg) { display: block; width: 100%; height: 100%; max-width: 100%; object-fit: cover; object-position: center; }
+body.atf-active .atf-topic-card__avatar { --atf-avatar-size: 3rem; }
 body.atf-active .atf-topic-card__lastposter,
 body.atf-active .atf-topic-card__lasttime { display: block; overflow-wrap: anywhere; }
 body.atf-active .atf-topic-card__lasttime { font-size: var(--atf-font-size-sm); }
