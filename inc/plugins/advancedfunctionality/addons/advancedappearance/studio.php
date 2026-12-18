@@ -179,12 +179,17 @@ function af_aa_studio_preview_markup(int $uid, array $settings=[]): string {
         if ($built!=='') $signature=$built;
     }
     if ($signature==='') $signature='<p>Подпись персонажа · <a href="#">История продолжается</a></p>';
-    $signatureMarkup=af_adaptivethemeframework_signature_markup($signature,'appearance-preview',$fixture['af_atf_gothic_frame']);
-    $values=['af_atf_signature_html'=>$signatureMarkup,'af_atf_gothic_frame'=>$fixture['af_atf_gothic_frame'],'af_atf_post_reputation_html'=>$fixture['af_atf_post_reputation_html'],'pid'=>'appearance_preview','uid'=>(string)$uid,'af_aa_user_class'=>'af-aa-postbit-user-'.$uid,'af_atf_element'=>$key,
+    $signatureFrame = function_exists('af_atf_component_frame')
+        ? af_atf_component_frame('post-signature') : ($fixture['af_atf_gothic_frame'] ?? '');
+    $signatureMarkup=af_adaptivethemeframework_signature_markup($signature,'appearance-preview',$signatureFrame);
+    $values=['af_atf_signature_html'=>$signatureMarkup,'af_atf_post_reputation_html'=>$fixture['af_atf_post_reputation_html'],'pid'=>'appearance_preview','uid'=>(string)$uid,'af_aa_user_class'=>'af-aa-postbit-user-'.$uid,'af_atf_element'=>$key,
         'usertitle'=>htmlspecialchars_uni($status),'groupimage'=>'','userstars'=>'',
         'af_atf_primary_avatar'=>$fixture['af_atf_primary_avatar'],'af_atf_secondary_avatar'=>$fixture['af_atf_secondary_avatar'],'af_atf_meta_line'=>'<div class="atf-post__meta-line"><time class="atf-post__date">Сегодня</time><a href="#">#1</a><div class="atf-post__management postbit_buttons"><a class="atf-post__management-action" href="#" aria-label="Ответить"><i class="fa-solid fa-reply" aria-hidden="true"></i></a></div></div>',
         'message'=>'<h3>На границе миров</h3><p>Свет отражается в воде. Этот текст помогает выбрать шрифт и проверить читаемость оформления.</p><p><a href="#">Пример ссылки</a> и <strong>выделенный текст</strong>.</p>',
         'signature'=>$signature];
+    foreach ($fixture as $field => $value) {
+        if (str_starts_with($field, 'af_atf_frame_') || $field === 'af_atf_gothic_frame') $values[$field] = $value;
+    }
     $slots=['post.author.identity'=>$name,'post.author.character'=>'Персонаж','post.author.character_name'=>($fixture['af_apui_character_name_html']??$fixture['af_atf_slots']['post.author.character_name'])?:('<div class="atf-post__character-name">'.$name.'</div>'),
         'post.author.profile_fields'=>$fixture['af_apui_profile_fields_html']??$fixture['user_details'],'post.author.rail'=>$fixture['af_apui_rail_html']??af_aa_postbit_preview_statistics($user),'post.author.plaque'=>$plaque,'post.author.profile_actions'=>af_adaptivethemeframework_post_context($fixture)['post']['profile_actions_html'],'post.post_counter'=>'#1'];
     $source=file_get_contents($path);

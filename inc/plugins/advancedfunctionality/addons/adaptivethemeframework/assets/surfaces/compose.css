@@ -22,9 +22,9 @@ body.atf-active :is( .atf-page) :is(.thead, .tcat):has(+ * .sceditor-container) 
 body.atf-active .sceditor-container {
   overflow: visible;
   color: var(--atf-color-text);
-  background: var(--atf-color-surface);
-  border: 1px solid var(--atf-color-border) !important;
-  border-radius: var(--atf-radius-md);
+  background: var(--atf-ui-field);
+  border: 1px solid var(--atf-ui-border) !important;
+  border-radius: var(--atf-ui-floating-radius);
   box-shadow: none;
 }
 body.atf-active .sceditor-container .sceditor-toolbar {
@@ -34,10 +34,10 @@ body.atf-active .sceditor-container .sceditor-toolbar {
   box-sizing: border-box;
   min-height: 2.75rem;
   padding: .4rem;
-  background: var(--atf-color-page-subtle);
+  background: var(--atf-ui-field);
   border: 0;
-  border-block-end: 1px solid var(--atf-color-border);
-  border-radius: var(--atf-radius-md) var(--atf-radius-md) 0 0;
+  border-block-end: 1px solid var(--atf-ui-border);
+  border-radius: var(--atf-ui-floating-radius) var(--atf-ui-floating-radius) 0 0;
 }
 body.atf-active .sceditor-container .sceditor-group {
   display: inline-flex;
@@ -46,7 +46,7 @@ body.atf-active .sceditor-container .sceditor-group {
   padding-inline-end: .3rem;
   background: transparent;
   border: 0;
-  border-inline-end: 1px solid var(--atf-color-border);
+  border-inline-end: 1px solid var(--atf-ui-border);
 }
 body.atf-active .sceditor-container .sceditor-button {
   margin: 0;
@@ -54,12 +54,12 @@ body.atf-active .sceditor-container .sceditor-button {
   color: var(--atf-color-text-muted);
   background: transparent;
   border: 0;
-  border-radius: var(--atf-radius-sm);
+  border-radius: var(--atf-ui-radius);
 }
 body.atf-active .sceditor-container .sceditor-button:hover,
 body.atf-active .sceditor-container .sceditor-button.active {
   color: var(--atf-color-accent);
-  background: color-mix(in srgb, var(--atf-color-accent) 14%, transparent);
+  background: var(--atf-ui-selected);
 }
 body.atf-active .sceditor-container .sceditor-button:focus-visible {
   outline: 0;
@@ -71,16 +71,16 @@ body.atf-active .sceditor-container :is( textarea.sceditor-source) {
   width: 100% !important;
   color: var(--atf-color-text) !important;
   caret-color: var(--atf-color-accent);
-  background: var(--af-ae-editor-surface, var(--atf-color-surface)) !important;
+  background: var(--af-ae-editor-surface, var(--atf-ui-field)) !important;
   border: 0 !important;
-  border-radius: 0 0 var(--atf-radius-md) var(--atf-radius-md);
+  border-radius: 0 0 var(--atf-ui-floating-radius) var(--atf-ui-floating-radius);
   font: inherit;
 }
 body.atf-active .sceditor-dropdown {
   color: var(--atf-color-text);
-  background: var(--atf-color-surface);
-  border: 1px solid var(--atf-color-border);
-  border-radius: var(--atf-radius-md);
+  background: var(--atf-ui-floating);
+  border: 1px solid var(--atf-ui-floating-border);
+  border-radius: var(--atf-ui-floating-radius);
   box-shadow: var(--atf-shadow-md);
 }
 body.atf-active .af-ccp-wrap { margin: var(--atf-space-2) 0 0; }

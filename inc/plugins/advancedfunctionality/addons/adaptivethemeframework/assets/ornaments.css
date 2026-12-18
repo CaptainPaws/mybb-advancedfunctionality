@@ -182,6 +182,15 @@ body.atf-active .atf-pun-frame::before,
   overflow:visible;
 }
 .atf-spark { filter:drop-shadow(0 0 calc(3px * var(--atf-theme-glow-strength, 1)) var(--atf-frame-accent-glow)); }
+/* Personal decoration colors apply to the accent channels of system frames. */
+:is(.atf-post, .atf-signature-surface) [data-atf-frame-role] .atf-frame__piece {
+  color: var(--aa-gem-color, var(--atf-family-frame-accent, var(--atf-theme-accent)));
+  --atf-frame-accent-light: var(--aa-frame-facet-light, var(--atf-theme-accent-light, color-mix(in srgb, var(--atf-theme-accent), white 55%)));
+  --atf-frame-accent-dark: var(--aa-frame-facet-dark, var(--atf-theme-accent-dark, color-mix(in srgb, var(--atf-theme-accent), #100a1c 67%)));
+}
+:is(.atf-post, .atf-signature-surface) [data-atf-frame-role] .atf-spark {
+  filter: drop-shadow(0 0 var(--aa-gem-glow, calc(3px * var(--atf-theme-glow-strength, 1))) var(--aa-gem-color, var(--atf-frame-accent-glow)));
+}
 .atf-facet-light { fill:var(--atf-frame-accent-light); }
 .atf-facet-dark { fill:var(--atf-frame-accent-dark); }
 .atf-frame__corner, .atf-frame__card-corner {

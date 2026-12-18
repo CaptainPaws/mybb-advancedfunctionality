@@ -3,7 +3,7 @@
 return [
     'id'          => 'advancedappearance',
     'name'        => 'AdvancedAppearance',
-    'version'     => '1.6.10',
+    'version'     => '1.6.11',
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Каталог визуальных пресетов и назначения пользователям для APUI.',

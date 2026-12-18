@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.5');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.6');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -1598,9 +1598,14 @@ function af_adaptivethemeframework_preload_postbit_data(array &$post): void
 
 function af_adaptivethemeframework_compose_postbit(array &$post): void
 {
-    // One static corner shape in CSS, reflected four times; no per-post SVG IDs/runtime.
-    $post['af_atf_gothic_frame'] = af_adaptivethemeframework_gothic_frame();
-    $post['af_atf_signature_html']=af_adaptivethemeframework_signature_markup((string)($post['signature']??''),(string)($post['pid']??'preview'),$post['af_atf_gothic_frame']);
+    foreach (['post', 'post-plaque', 'post-reputation', 'post-divider'] as $role) {
+        $post['af_atf_frame_'.str_replace('-', '_', $role)] = af_atf_component_frame($role);
+    }
+    // Preserve the historical template field for third-party templates.
+    $post['af_atf_gothic_frame'] = $post['af_atf_frame_post'];
+    $post['af_atf_signature_html'] = af_adaptivethemeframework_signature_markup(
+        (string)($post['signature'] ?? ''), (string)($post['pid'] ?? 'preview')
+    );
     // Primary MyBB avatar and APF secondary avatar are separate surfaces.
     // Never overwrite $post['useravatar'] here.
     $post['posturl'] = af_adaptivethemeframework_posturl_checkbox_first((string)($post['posturl'] ?? ''));
@@ -1972,12 +1977,14 @@ function af_adaptivethemeframework_compose_showthread(): void
 {
     global $thread, $fid, $header, $posts, $quickreply, $moderationoptions, $pollbox,
            $multipage, $printthread, $sendthread, $addremovesubscription, $addpoll, $usersbrowsing;
-    global $atf_thread_breadcrumbs, $atf_thread_meta, $atf_thread_fields,
+    global $atf_thread_breadcrumbs, $atf_thread_meta, $atf_thread_fields, $atf_thread_banner_frame,
            $atf_thread_before_posts, $atf_thread_after_posts, $atf_thread_toolbar_actions, $atf_thread_before_quick_reply;
 
     if (!is_array($thread)) {
         return;
     }
+    $atf_thread_banner_frame = af_atf_component_frame('thread-banner');
+    $quickreply = str_replace('<!--atf-thread-editor-frame-->', af_atf_component_frame('thread-editor'), (string)$quickreply);
     af_adaptivethemeframework_compose_thread_browsers();
     $printthread = af_adaptivethemeframework_thread_tool((string)$printthread, '<path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM17 11h.01"/>');
     $sendthread = af_adaptivethemeframework_thread_tool((string)$sendthread, '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/>');

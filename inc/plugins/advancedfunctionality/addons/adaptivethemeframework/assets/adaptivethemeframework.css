@@ -367,3 +367,10 @@ body.atf-active hr:where(:not([class])) {
   border: 0;
   background: var(--atf-family-separator-paint, var(--atf-ui-border));
 }
+
+/* Lazy editor and reputation panels receive the same compact surface as popovers. */
+body.atf-active .atf-interactive-surface {
+  background: var(--atf-ui-floating);
+  border-color: var(--atf-ui-floating-border);
+  border-radius: var(--atf-ui-floating-radius);
+}
