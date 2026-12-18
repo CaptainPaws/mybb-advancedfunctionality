@@ -3,6 +3,8 @@
   --atf-index-link: var(--atf-color-link);
   --atf-index-heading: var(--atf-font-heading);
   --atf-index-panel: var(--atf-ui-panel);
+  inline-size: var(--atf-page-content-width);
+  margin-inline: auto;
   margin-block-end: var(--atf-space-4, 1rem);
 }
 .atf-index__hero {
