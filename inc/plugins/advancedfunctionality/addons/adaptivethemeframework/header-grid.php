@@ -40,7 +40,27 @@ function af_atf_header_grid_bands(array $entries): array
             }
         }
     }
+    $bands['flow'] = af_atf_header_grid_flow($bands['flow']);
     return array_filter($bands);
+}
+
+/** A new-row directive starts an occupied row, including after filtering blocks. */
+function af_atf_header_grid_flow(array $entries): array
+{
+    $row = 1;
+    $column = 1;
+    foreach ($entries as &$display) {
+        $span = $display['width'] === 'auto' ? 4 : $display['width'];
+        if ($column > 1 && (($display['position'] ?? '') === 'row' || $column + $span > 13)) {
+            ++$row;
+            $column = 1;
+        }
+        $display['row'] = $row;
+        $display['column'] = $column;
+        $column += $span;
+    }
+    unset($display);
+    return $entries;
 }
 
 function af_atf_header_grid_column(string $align, int $width): int
@@ -70,7 +90,6 @@ function af_atf_header_grid_attributes(array $display): array
     return [
         'css'=>af_atf_header_grid_properties($display),
         'style'=>$display['style'] ?? 'default',
-        'break'=>!isset($display['row']) && ($display['position'] ?? '') === 'row',
         'auto'=>($display['width'] ?? null) === 'auto',
         'hide_title'=>$display['hide_title'] ?? false,
     ];

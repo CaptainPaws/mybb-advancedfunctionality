@@ -414,7 +414,6 @@ CSS;
   }
   body.atf-active .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) { grid-template-columns: minmax(0, 1fr); }
   body.atf-active .atf-hero-panel__block:not([data-afn-style]) { grid-column: 1 / -1; }
-  body.atf-active .atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) > .atf-hero-panel__break { display: none; }
 
   body.atf-active.atf-index-page { background-attachment: scroll; --atf-bg-page-height: 100lvh; }
 

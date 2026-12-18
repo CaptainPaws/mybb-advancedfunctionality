@@ -105,7 +105,7 @@
   background:var(--atf-index-panel, var(--atf-color-page-subtle));
 }
 .atf-hero-panel__grid { display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:.48rem; }
-.atf-hero-panel__break { grid-column:1 / -1; height:0; margin-block:-.24rem; }
+.atf-hero-panel__grid:not([data-afn-zone], [data-afn-band]) + .atf-hero-panel__grid { margin-block-start:.48rem; }
 .atf-hero-panel__block {
   position:relative;
   grid-column:span var(--atf-hero-span, 12);
@@ -175,8 +175,14 @@
   pointer-events:none;
 }
 .atf-index__hero > .atf-index__hero-surface { mask-image:var(--afn-banner-mask, none); }
-.atf-header-zones__hero { position:relative; }
+.atf-header-zones__hero {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+}
 .atf-header-zones__hero:has(> .atf-index__hero-surface) { min-block-size:var(--afn-hero-height, 0px); }
+.atf-header-zones__hero[data-afn-art-only] { min-block-size:var(--afn-hero-height, 158px); }
 .atf-header-zones__hero > .atf-index__hero-surface {
   z-index:2;
   inset:0;
@@ -189,12 +195,7 @@
   isolation:isolate;
 }
 .atf-header-zones [data-afn-zone="hero"] {
-  min-block-size:var(--afn-hero-height, var(--atf-index-hero-height, 158px));
-  align-content:center;
   padding:var(--atf-index-hero-padding, 1.55rem 2rem);
-}
-.atf-header-zones__hero:not(:has(> .atf-index__hero-surface)) > [data-afn-zone="hero"] {
-  min-block-size:0;
 }
 .atf-header-zones__hero:not([hidden]) + [data-afn-zone="panel"],
 .atf-header-zones__frame:not([hidden]) + [data-afn-zone="below"] { margin-block-start:.48rem; }
@@ -279,21 +280,17 @@
   }
 }
 
-/* Band tracks retain their vertical anchors as content wraps or groups grow. */
+/* Only rendered bands occupy space. Anchors distribute existing free space. */
 .atf-header-zones__bands {
-  display:grid;
+  display:flex;
+  flex-direction:column;
   gap:.48rem;
-  align-content:center;
 }
-.atf-header-zones__bands:has(> :not([data-afn-band="flow"])) {
-  grid-template-rows:repeat(3, minmax(min-content, 1fr));
-  grid-auto-rows:auto;
-  align-content:stretch;
+.atf-header-zones__bands:has(> :is([data-afn-band="top"], [data-afn-band="middle"], [data-afn-band="bottom"])) {
+  flex:1 0 auto;
 }
-.atf-header-zones__bands > [data-afn-band="top"] { grid-row:1; align-self:start; }
-.atf-header-zones__bands > [data-afn-band="middle"] { grid-row:2; align-self:center; }
-.atf-header-zones__bands > [data-afn-band="bottom"] { grid-row:3; align-self:end; }
-.atf-header-zones__bands:has(> :not([data-afn-band="flow"])) > [data-afn-band="flow"] { grid-row:4; }
+.atf-header-zones__bands > [data-afn-band="middle"] { margin-block:auto; }
+.atf-header-zones__bands > [data-afn-band="bottom"] { margin-block-start:auto; }
 .atf-header-zones [data-afn-style] {
   grid-column:var(--afn-column, auto) / span var(--atf-hero-span, 12);
   grid-row:var(--afn-row, auto);
@@ -408,7 +405,6 @@
 }
 .atf-header-zones[data-afn-mode="mobile"] {
   --atf-index-hero-padding:.85rem .75rem;
-  --atf-index-hero-height:0px;
 }
 .atf-header-zones[data-afn-mode="mobile"][data-logo-preset] {
   --afn-logo-block:clamp(24px, 12cqi, var(--afn-mobile-logo-size, var(--afn-logo-size)));
@@ -427,17 +423,6 @@
   grid-template-columns:minmax(0, 1fr);
 }
 .atf-header-zones[data-afn-mode="mobile"] .atf-header-zones__frame { padding:.72rem; }
-.atf-header-zones__bands:has(> [data-afn-band^="brand-"]) {
-  grid-template-rows:auto repeat(3, minmax(min-content, 1fr)) auto auto;
-  gap:0;
-}
-.atf-header-zones__bands:has(> [data-afn-band^="brand-"]) > [data-afn-band="top"] { grid-row:2; }
-.atf-header-zones__bands:has(> [data-afn-band^="brand-"]) > [data-afn-band="middle"] { grid-row:3; }
-.atf-header-zones__bands:has(> [data-afn-band^="brand-"]) > [data-afn-band="bottom"] { grid-row:4; }
-.atf-header-zones__bands:has(> [data-afn-band^="brand-"]) > [data-afn-band="flow"] { grid-row:5; }
-.atf-header-zones__bands > [data-afn-band="brand-top"] { grid-row:1; }
-.atf-header-zones__bands > [data-afn-band="brand-bottom"] { grid-row:6; }
-
 .atf-index__hero,
 .atf-header-zones__hero { --afn-focus:var(--afn-focus-desktop); }
 .atf-header-zones[data-afn-mode="tablet"] .atf-header-zones__hero {

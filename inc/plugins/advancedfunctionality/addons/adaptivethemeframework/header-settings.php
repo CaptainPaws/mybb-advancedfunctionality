@@ -52,7 +52,7 @@ function af_atf_place_public_header(string &$page): void
 function af_atf_attach_shared_header_styles(string &$page): void
 {
     if (str_contains($page, 'data-atf-header-styles')) return;
-    $url = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/header.css');
+    $url = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/surfaces/header.css').'&atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
     $link = '<link rel="stylesheet" data-atf-header-styles href="'.af_atf_header_escape($url).'">';
     $page = (string)preg_replace_callback('~</head>~i', static fn(array $tag): string => $link.$tag[0], $page, 1);
 }
@@ -273,6 +273,7 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     }
     $banner = array_replace($header, ['show_welcome'=>false, 'show_links'=>false]);
     $e = 'af_atf_header_escape';
+    $rows = [];
     $html = '';
     foreach ($modules as $id => $module) {
         $isBanner = $module['type'] === 'banner';
@@ -280,7 +281,10 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         if ($content === '') continue;
         $title = !$isBanner && $module['title'] !== '' ? '<h2>'.$e($module['title']).'</h2>'
             .($module['type'] === 'links' && !$module['legacy_links'] ? '' : af_atf_component_frame('header-separator', $family['id'])) : '';
-        if ($module['position'] === 'row') $html .= '<div class="atf-hero-panel__break" aria-hidden="true"></div>';
+        if ($module['position'] === 'row' && $html !== '') {
+            $rows[] = $html;
+            $html = '';
+        }
         $span = (int)$module['width'];
         $class = 'atf-hero-panel__block'.($isBanner ? ' atf-hero-panel__banner' : '');
         if ($module['type'] === 'links' && !$module['legacy_links']) $class .= ' atf-hero-panel__links';
@@ -288,6 +292,9 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
         $html .= '<section id="atf-header-'.$e($id).'" class="'.$class.'"'
             .' style="--atf-hero-span:'.$span.'">'.$title.$content.'</section>';
     }
-    return $html === '' ? '' : '<section class="atf-hero-panel" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('region')).'">'
-        .af_atf_component_frame('header', $family['id']).'<div class="atf-hero-panel__grid">'.$html.'</div></section>'.$navigationScript;
+    if ($html === '') return '';
+    $rows[] = $html;
+    return '<section class="atf-hero-panel" aria-label="'.htmlspecialchars_uni(af_atf_header_lang('region')).'">'
+        .af_atf_component_frame('header', $family['id']).'<div class="atf-hero-panel__grid">'
+        .implode('</div><div class="atf-hero-panel__grid">', $rows).'</div></section>'.$navigationScript;
 }

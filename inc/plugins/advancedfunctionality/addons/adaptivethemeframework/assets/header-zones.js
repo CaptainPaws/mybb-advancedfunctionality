@@ -21,12 +21,6 @@
 
     function place(entries, target, used) {
         for (const [id, display] of Object.entries(entries)) {
-            if (display.break) {
-                const row = document.createElement('div');
-                row.className = 'atf-hero-panel__break';
-                row.setAttribute('aria-hidden', 'true');
-                target.append(row);
-            }
             const block = blocks.get(id);
             block.style.cssText = display.css;
             block.dataset.afnStyle = display.style;
@@ -72,7 +66,9 @@
         for (const [id, block] of blocks) {
             if (!used.has(id)) parked.append(block);
         }
-        hero.hidden = grids[0].hidden && !hasHeroBrand;
+        const emptyHero = grids[0].hidden && !hasHeroBrand;
+        hero.toggleAttribute('data-afn-art-only', emptyHero && layout.background);
+        hero.hidden = emptyHero && !layout.background;
         frame.hidden = hero.hidden && grids[1].hidden;
         if (root.contains(focused) && !focused.closest('[hidden]')) focused.focus({ preventScroll: true });
     }
