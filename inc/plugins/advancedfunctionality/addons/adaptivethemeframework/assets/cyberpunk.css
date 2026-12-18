@@ -38,6 +38,16 @@ html[data-atf-visual-family="cyberpunk"] body.atf-active {
   --atf-family-link-color: var(--atf-theme-accent-light, var(--atf-color-link));
 }
 
+/* ATF-VF-00-R2: chamfered-contour junction. The chamfer corner's tangent arms
+   become a full 14-deep band at 28/64 of the corner cap, so rails joint there
+   (+1px device-rounding room). Card variants keep the default joint: their
+   chamfer ends at 7/14, inside the default overlap. The clasp's opaque shoulders
+   are wider than the Gothic setting: opening 18/64 of the clasp width. */
+html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-frame:is(.atf-frame--ornate, .atf-frame--pun, .atf-frame--statistics, .atf-frame--navigation, .atf-frame--metric) {
+  --atf-family-frame-joint: calc(var(--atf-svg-corner) * 0.4375 + 1px);
+  --atf-family-clasp-gap: 18;
+}
+
 /* Buttons: tech panel with a recessed light channel; short state transitions. */
 html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-button {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), inset 0 -2px 0 rgb(0 0 0 / 46%),

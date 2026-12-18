@@ -52,11 +52,15 @@ function af_atf_component_frame(string $role, ?string $requested = null): string
     return $frame === '' ? '' : '<span data-atf-frame-role="'.$role.'"'.substr($frame, strlen('<span'));
 }
 
-function af_adaptivethemeframework_frame_piece(string $part, string $position = '', ?string $family = null): string
+function af_adaptivethemeframework_frame_piece(string $part, string $position = '', ?string $family = null, string $style = ''): string
 {
     $symbol = af_atf_frame_symbol($part, $family ?? af_atf_active_visual_family());
-    return $symbol === '' ? '' : '<svg class="atf-frame__piece atf-frame__'.$part.($position === '' ? '' : ' atf-frame__'.$position)
-        .'" aria-hidden="true" focusable="false"><use href="#'.$symbol.'" width="100%" height="100%"/></svg>';
+    if ($symbol === '') return '';
+    // Placement styles come only from the packaged registry (trusted code) and
+    // let a family position/count/asymmetrise ornaments without new renderers.
+    $attr = $style === '' ? '' : ' style="'.htmlspecialchars($style, ENT_QUOTES, 'UTF-8').'"';
+    return '<svg class="atf-frame__piece atf-frame__'.$part.($position === '' ? '' : ' atf-frame__'.$position)
+        .'"'.$attr.' aria-hidden="true" focusable="false"><use href="#'.$symbol.'" width="100%" height="100%"/></svg>';
 }
 
 function af_adaptivethemeframework_frame(string $variant, ?string $requested = null): string
@@ -69,7 +73,17 @@ function af_adaptivethemeframework_frame(string $variant, ?string $requested = n
 
     $piece = static fn(string $part, string $position = ''): string => af_adaptivethemeframework_frame_piece($part, $position, $family);
     $parts = '';
-    if (in_array($variant, ['ornate', 'pun', 'statistics', 'navigation', 'metric'], true)) {
+    // ATF-VF-00-R2: a family may declare its own composition per variant —
+    // an ordered list of [part, position, placement-style] placements. Roles
+    // still name component purpose; geometry stays family-owned. Without a
+    // composition the legacy presets below keep every shipped family intact.
+    $composition = $profile['design']['compositions'][$variant] ?? null;
+    if (is_array($composition)) {
+        foreach ($composition as $place) {
+            if (!is_array($place) || !isset($place[0]) || !is_string($place[0])) continue;
+            $parts .= af_adaptivethemeframework_frame_piece($place[0], $place[1] ?? '', $family, $place[2] ?? '');
+        }
+    } elseif (in_array($variant, ['ornate', 'pun', 'statistics', 'navigation', 'metric'], true)) {
         $hasBottomClasp = in_array($variant, ['ornate', 'statistics', 'navigation'], true);
         foreach (['top', 'bottom'] as $side) {
             if ($side === 'bottom' && $hasBottomClasp) {

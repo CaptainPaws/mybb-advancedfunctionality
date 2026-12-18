@@ -73,6 +73,25 @@ function af_atf_visual_family_registry(): array
             'design'=>[
                 'sprite'=>['file'=>'cyberpunk.svg', 'prefix'=>'atf-cyberpunk-'],
                 'frames'=>$frames, 'css'=>['assets/cyberpunk.css'],
+                // ATF-VF-00-R2: family-owned composition. Asymmetric insert
+                // count/positions, one side insert, no forced central crystal;
+                // chamfered corner junction lives in cyberpunk.css geometry.
+                'compositions'=>[
+                    'ornate'=>[
+                        ['edge', 'top'],
+                        ['edge', 'bottom atf-frame__edge--start'],
+                        ['edge', 'bottom atf-frame__edge--end'],
+                        ['vertical', 'left'],
+                        ['vertical', 'right'],
+                        ['corner', 'tl'], ['corner', 'tr'], ['corner', 'bl'], ['corner', 'br'],
+                        ['insert', 'top atf-frame__center', 'left:22%;width:min(96px,14%)'],
+                        ['insert', 'top atf-frame__center', 'left:74%;width:min(72px,10%)'],
+                        ['insert', 'bottom atf-frame__center', 'left:46%;width:min(88px,12%)'],
+                        ['side-insert', 'left'],
+                        ['crest', 'top'],
+                        ['clasp', 'bottom'],
+                    ],
+                ],
             ],
             'header'=>$header,
         ],
