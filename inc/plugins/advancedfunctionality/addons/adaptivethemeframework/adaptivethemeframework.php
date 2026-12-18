@@ -32,7 +32,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.4');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.5');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -2250,7 +2250,9 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
         if (!str_contains($page, 'class="atf-frame-library"')) {
             $modalFrame = af_adaptivethemeframework_frame_library();
         }
-        $modalFrame .= '<template id="atf-modal-frame-template">'.af_atf_component_frame('modal').'</template>';
+        foreach (['modal', 'drawer'] as $role) {
+            $modalFrame .= '<template id="atf-'.$role.'-frame-template">'.af_atf_component_frame($role).'</template>';
+        }
         static $manifest = null;
         if ($manifest === null) $manifest = require __DIR__ . '/manifest.php';
         foreach ($manifest['theme_stylesheets'] as $source) {

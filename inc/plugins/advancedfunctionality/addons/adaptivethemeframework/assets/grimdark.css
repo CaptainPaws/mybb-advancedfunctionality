@@ -86,9 +86,9 @@ html[data-atf-visual-family="grimdark"] body.atf-active :is(.atf-subforums-popov
 }
 
 /* Avatars: brass viewport ring. */
-html[data-atf-visual-family="grimdark"] body.atf-active .atf-avatar {
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px #14181d, 0 0 0 2px #8a6f42, 0 0 0 3px rgb(20 24 29 / 80%);
+html[data-atf-visual-family="grimdark"] body.atf-active {
+  --atf-family-avatar-radius: 2px;
+  --atf-family-avatar-shadow: 0 0 0 1px #14181d, 0 0 0 2px #8a6f42, 0 0 0 3px rgb(20 24 29 / 80%);
 }
 
 /* Postbit and signature shells follow family tokens. */

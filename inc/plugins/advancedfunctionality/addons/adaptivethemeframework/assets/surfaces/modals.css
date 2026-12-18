@@ -169,10 +169,9 @@ body.atf-active .atf-modal-framed::before {
   inset:1px;
   pointer-events:none;
   background:var(--atf-family-modal-surface, var(--atf-modal-surface-color, var(--atf-color-surface, #fff)));
-  clip-path:polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
-    calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  border-radius:var(--atf-family-modal-radius, var(--atf-ui-floating-radius));
 }
-body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed) > :is([data-atf-frame-role="modal"], .atf-frame--modal) {
+body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed) > :is([data-atf-frame-role="modal"], [data-atf-frame-role="drawer"], .atf-frame--modal) {
   position:absolute;
   inset:0;
   z-index:2;
@@ -180,7 +179,10 @@ body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-mo
 }
 body.atf-active #af_aas_modal > .atf-modal-framed { --atf-modal-surface-color:var(--aas-bg); }
 body.atf-active #af_aam_modal > .atf-modal-framed { --atf-modal-surface-color:var(--aam-bg); }
-body.atf-active #af-am-user-drawer.atf-modal-framed { --atf-modal-surface-color:var(--af-am-surface); }
+body.atf-active #af-am-user-drawer.atf-modal-framed::before {
+  background: var(--af-am-surface);
+  border-radius: var(--atf-ui-floating-radius);
+}
 
 body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-modal-framed, #af_aam_modal > .atf-modal-framed, #af-am-user-drawer.atf-modal-framed)
   *:is(.atf-modal-header, .af-aas-modal-head, .af-aam-modal-head, .af-am-drawer-header, .af-aas-add-view > header,
@@ -202,3 +204,12 @@ body.atf-active .atf-modal-framed *:is(.atf-modal-footer, .af-aas-modal-footer, 
   inset-block:0 auto;
 }
 body.atf-active .atf-modal-framed > .atf-modal-body { min-height:0; }
+
+
+/* The provider retains layout, behavior and any intentional content styles. */
+body.atf-active .atf-provider-dialog[role="dialog"] {
+  color: var(--atf-color-text);
+  background-color: var(--atf-family-modal-surface, var(--atf-ui-floating));
+  border-color: var(--atf-family-modal-border, var(--atf-ui-floating-border));
+  border-radius: var(--atf-family-modal-radius, var(--atf-ui-floating-radius));
+}

@@ -87,9 +87,9 @@ html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-subforums-popove
 }
 
 /* Avatars: silver ring with bronze outer vine. */
-html[data-atf-visual-family="fantasy"] body.atf-active .atf-avatar {
-  border-radius: 6px;
-  box-shadow: 0 0 0 1px #2e1f14, 0 0 0 2px #9aa4ad, 0 0 0 3px rgb(122 98 72 / 75%);
+html[data-atf-visual-family="fantasy"] body.atf-active {
+  --atf-family-avatar-radius: 6px;
+  --atf-family-avatar-shadow: 0 0 0 1px #2e1f14, 0 0 0 2px #9aa4ad, 0 0 0 3px rgb(122 98 72 / 75%);
 }
 
 /* Postbit and signature shells follow family tokens. */

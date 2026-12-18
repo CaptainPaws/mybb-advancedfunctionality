@@ -93,9 +93,9 @@ html[data-atf-visual-family="astral"] body.atf-active :is(.atf-subforums-popover
 }
 
 /* Avatars: circular viewport with a thin astrolabe ring. */
-html[data-atf-visual-family="astral"] body.atf-active .atf-avatar {
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgb(4 7 12 / 80%), 0 0 0 2px color-mix(in srgb, #a98d5e, transparent 15%),
+html[data-atf-visual-family="astral"] body.atf-active {
+  --atf-family-avatar-radius: 50%;
+  --atf-family-avatar-shadow: 0 0 0 1px rgb(4 7 12 / 80%), 0 0 0 2px color-mix(in srgb, #a98d5e, transparent 15%),
     0 0 0 4px rgb(4 7 12 / 45%);
 }
 

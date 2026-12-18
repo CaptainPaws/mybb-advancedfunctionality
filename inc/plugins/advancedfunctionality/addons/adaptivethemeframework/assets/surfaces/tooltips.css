@@ -15,9 +15,9 @@ body.atf-active .af-title-tip {
 body.atf-active .af-title-tip__inner {
   box-sizing: border-box;
   padding: 6px 10px;
-  border: 1px solid var(--atf-color-border-strong);
-  border-radius: var(--atf-radius-md);
-  background: color-mix(in srgb, var(--atf-color-surface-raised) 94%, #080b10);
+  border: 1px solid var(--atf-ui-floating-border);
+  border-radius: var(--atf-ui-floating-radius);
+  background: var(--atf-ui-floating);
   color: var(--atf-color-text);
   font: var(--atf-font-size-sm)/1.4 var(--atf-font-family);
   overflow-wrap: anywhere;
@@ -30,9 +30,9 @@ body.atf-active :is(.af-am-tooltip, .af-am-account-tooltip, .af-kb-tooltip) {
   max-width: min(280px, calc(100vw - 16px));
   max-height: calc(100dvh - 16px);
   overflow: auto;
-  border: 1px solid var(--atf-color-border-strong);
-  border-radius: var(--atf-radius-md);
-  background: color-mix(in srgb, var(--atf-color-surface-raised) 94%, #080b10);
+  border: 1px solid var(--atf-ui-floating-border);
+  border-radius: var(--atf-ui-floating-radius);
+  background: var(--atf-ui-floating);
   color: var(--atf-color-text);
   font-family: var(--atf-font-family);
   line-height: 1.4;

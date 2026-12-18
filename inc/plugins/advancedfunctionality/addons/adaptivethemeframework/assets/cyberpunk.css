@@ -112,9 +112,9 @@ html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-subforums-popo
 }
 
 /* Avatars: chamfered-look metal ring with corner ticks via layered shadows. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-avatar {
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px #0d1116, 0 0 0 2px #565e66,
+html[data-atf-visual-family="cyberpunk"] body.atf-active {
+  --atf-family-avatar-radius: 2px;
+  --atf-family-avatar-shadow: 0 0 0 1px #0d1116, 0 0 0 2px #565e66,
     2px 2px 0 0 color-mix(in srgb, var(--atf-theme-accent, #a76af2) 70%, transparent);
 }
 
