@@ -111,6 +111,23 @@ function af_adaptivethemeframework_promote_native_shell(string &$page, string $s
     );
 }
 
+/** Resolve the slot before the shell opener, including templates predating the slot. */
+function af_atf_before_page_shell_slot(string $page, string $marker): array
+{
+    $position = strpos($page, $marker);
+    if ($position !== false) return [$position, strlen($marker), 'semantic'];
+
+    $openers = [
+        'shell' => '~<(?:main|div|section)\b[^>]*\sclass\s*=\s*(["\'])[^"\']*(?<![^\s"\'])atf-page-shell(?=[\s"\'])[^"\']*\1[^>]*>~i',
+        'native_content' => '~<(?:main|div)\b[^>]*\sid\s*=\s*(["\'])content\1[^>]*>~i',
+        'legacy_main' => '~<main\b[^>]*>~i',
+    ];
+    foreach ($openers as $slot => $pattern) {
+        if (preg_match($pattern, $page, $shell, PREG_OFFSET_CAPTURE)) return [$shell[0][1], 0, $slot];
+    }
+    return [false, 0, 'missing'];
+}
+
 /** Small generated CSS in both Theme and File mode; no generated stylesheet bundle. */
 function af_adaptivethemeframework_inject_page_settings(string &$page, ?string $surface = null, ?string $visualFamily = null): void
 {

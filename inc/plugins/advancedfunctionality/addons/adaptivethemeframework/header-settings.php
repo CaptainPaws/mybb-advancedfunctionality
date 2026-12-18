@@ -27,32 +27,18 @@ function af_atf_header_settings(?string &$revision = null): array
 /** Place the published composition after the owning shell has been resolved. */
 function af_atf_place_public_header(string &$page): void
 {
-    $marker = '<!--atf-public-header-->';
-    if (!function_exists('af_fastnews_show_header_on_page') || !af_is_addon_enabled('fastnews')) {
+    // A leased template can still include the former slot inside PUN.
+    $page = str_replace('<!--atf-public-header-->', '', $page);
+    $marker = '<!--atf-before-page-shell-->';
+    if (str_contains($page, '<!--afn-public-header-->') || !function_exists('af_fastnews_show_header_on_page')
+        || !af_is_addon_enabled('fastnews')) {
         $page = str_replace($marker, '', $page);
         return;
     }
-    if (str_contains($page, '<!--afn-public-header-->')) return;
 
     $context = af_fastnews_header_page_context($page);
     $visibility = $context === null ? 'excluded' : (af_fastnews_show_header_on_page($page) ? 'enabled' : 'disabled');
-    $position = strpos($page, $marker);
-    $slot = $position === false ? 'missing' : 'semantic';
-    $slotLength = $position === false ? 0 : strlen($marker);
-    if ($position === false && preg_match('~<(?:main|div)\b[^>]*\sclass=(["\'])[^"\']*\batf-page-shell\b[^"\']*\1[^>]*>~i',
-        $page, $shell, PREG_OFFSET_CAPTURE)) {
-        $slot = 'shell';
-        $position = $shell[0][1] + strlen($shell[0][0]);
-    }
-    if ($position === false && preg_match('~<(?:main|div)\b[^>]*\sid=(["\'])content\1[^>]*>~i',
-        $page, $shell, PREG_OFFSET_CAPTURE)) {
-        $slot = 'native_content';
-        $position = $shell[0][1] + strlen($shell[0][0]);
-    }
-    if ($position === false && preg_match('~<main\b[^>]*>~i', $page, $shell, PREG_OFFSET_CAPTURE)) {
-        $slot = 'legacy_main';
-        $position = $shell[0][1] + strlen($shell[0][0]);
-    }
+    [$position, $slotLength, $slot] = af_atf_before_page_shell_slot($page, $marker);
 
     $trace = [
         'page_context'=>$context ?? 'excluded', 'visibility'=>$visibility, 'slot'=>$slot,
