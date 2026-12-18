@@ -133,7 +133,7 @@ html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-modal-framed:has(>
   --atf-surface-frame-cut: 5.625px;
 }
 
-.atf-frame--portrait > .atf-frame__portrait { inset: 0; }
+.atf-frame--portrait > .atf-frame__portrait { inset: 0; width: 100%; height: 100%; }
 
 /* Secondary portraits use a separate stepped silhouette. Clip media only. */
 html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-post.af-atf-display .atf-post__sidebar-inner

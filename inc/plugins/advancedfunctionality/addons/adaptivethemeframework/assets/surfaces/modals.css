@@ -1,7 +1,7 @@
 /* ATF modals surface. Ownership and routes: manifest.php. */
 
 body.atf-active .atf-modal-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:clamp(.625rem,3vw,2rem);background:var(--atf-family-modal-backdrop,rgb(0 0 0/.68));overflow:hidden}
-body.atf-active .atf-modal-dialog{position:relative;z-index:1010;display:flex;flex-direction:column;box-sizing:border-box;width:min(42rem,100%);max-width:100%;max-height:calc(100dvh - 2 * clamp(.625rem,3vw,2rem));min-width:0;background:var(--atf-family-modal-surface,var(--atf-family-surface,var(--atf-color-surface,#fff)));color:var(--atf-color-text,inherit);border-radius:var(--atf-family-modal-radius,var(--atf-radius,.5rem));overflow:hidden}
+body.atf-active .atf-modal-dialog{position:relative;z-index:1010;display:flex;flex-direction:column;box-sizing:border-box;width:min(42rem,100%);max-width:100%;max-height:calc(100dvh - 2 * clamp(.625rem,3vw,2rem));min-width:0;background:var(--atf-family-modal-surface,var(--atf-ui-floating));color:var(--atf-color-text,inherit);border-radius:var(--atf-family-modal-radius,var(--atf-radius,.5rem));overflow:hidden}
 body.atf-active .atf-modal-header,
 body.atf-active .atf-modal-footer{display:flex;align-items:center;gap:var(--atf-space-3);padding:var(--atf-space-3) var(--atf-space-4);flex:0 0 auto}
 body.atf-active .atf-modal-title{min-width:0;margin:0;overflow-wrap:anywhere}
@@ -168,7 +168,7 @@ body.atf-active .atf-modal-framed::before {
   z-index:-1;
   inset:var(--atf-family-frame-inset, 0);
   pointer-events:none;
-  background:var(--atf-family-modal-surface, var(--atf-modal-surface-color, var(--atf-color-surface, #fff)));
+  background:var(--atf-family-modal-surface, var(--atf-ui-floating));
   border-radius:var(--atf-surface-frame-radius, 0);
   clip-path:var(--atf-surface-frame-clip, none);
 }
@@ -178,8 +178,16 @@ body.atf-active *:is(.atf-modal-dialog.atf-modal-framed, #af_aas_modal > .atf-mo
   z-index:2;
   pointer-events:none;
 }
-body.atf-active #af_aas_modal > .atf-modal-framed { --atf-modal-surface-color:var(--aas-bg); }
-body.atf-active #af_aam_modal > .atf-modal-framed { --atf-modal-surface-color:var(--aam-bg); }
+body.atf-active #af_aas_modal {
+  --aas-bg: var(--atf-ui-floating);
+  --aas-soft: var(--atf-ui-card);
+  --aas-line: var(--atf-ui-floating-border);
+}
+body.atf-active #af_aam_modal {
+  --aam-bg: var(--atf-ui-floating);
+  --aam-soft: var(--atf-ui-card);
+  --aam-line: var(--atf-ui-floating-border);
+}
 body.atf-active #af-am-user-drawer.atf-modal-framed::before {
   background: var(--af-am-surface);
 }

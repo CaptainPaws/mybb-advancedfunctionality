@@ -13,7 +13,7 @@ body.atf-active {
   --atf-color-link: var(--atf-interface-link, var(--atf-theme-accent-light, var(--atf-color-accent)));
   --atf-color-border: #3a485b;
   --atf-color-border-strong: #607089;
-  --atf-panel-paint: linear-gradient(180deg, #15253a, var(--atf-color-page-subtle) 44%, #080f1b);
+  --atf-panel-paint: linear-gradient(180deg, var(--atf-color-surface), var(--atf-color-page-subtle) 65%, var(--atf-color-page));
 
   /* Shared page frame; deliberately independent of character element tokens. */
   --atf-frame-cut: 6px;
@@ -64,7 +64,13 @@ body.atf-active {
   /* Compact controls and floating surfaces inherit the active family. */
   --atf-ui-border: var(--atf-family-border, var(--atf-family-card-border, var(--atf-color-border)));
   --atf-ui-tint: color-mix(in srgb, var(--atf-color-accent) 9%, transparent);
-  --atf-ui-panel: linear-gradient(var(--atf-ui-tint), var(--atf-ui-tint)), var(--atf-family-panel-paint, var(--atf-panel-paint));
+  --atf-ui-panel: linear-gradient(var(--atf-ui-tint), var(--atf-ui-tint)), var(--atf-panel-paint);
+  --atf-ui-muted: var(--atf-color-text-muted);
+  --atf-ui-focus: var(--atf-ui-link);
+  --atf-ui-hover: color-mix(in srgb, var(--atf-color-accent) 11%, var(--atf-ui-field));
+  --atf-ui-pressed: color-mix(in srgb, var(--atf-color-accent) 23%, var(--atf-ui-field));
+  --atf-ui-disabled-opacity: .6;
+  --atf-ui-scrollbar: color-mix(in srgb, var(--atf-color-text-muted) 55%, var(--atf-ui-field));
   --atf-ui-card: color-mix(in srgb, var(--atf-color-accent) 9%, var(--atf-family-card-surface, var(--atf-family-surface, var(--atf-color-surface))));
   --atf-ui-field: color-mix(in srgb, var(--atf-color-accent) 7%, var(--atf-family-control-surface, var(--atf-family-card-surface, var(--atf-color-surface))));
   --atf-ui-link: var(--atf-family-link-color, var(--atf-color-link));
@@ -78,6 +84,9 @@ body.atf-active {
   --atf-ui-selected: color-mix(in srgb, var(--atf-color-accent) 18%, var(--atf-ui-field));
   --atf-status-error: #b33a3a;
   --atf-status-success: #39885f;
+  --atf-status-warning: #ad7529;
+  --atf-status-error-text: #fff;
+  color-scheme: dark;
 
   /* Named responsive contract (media queries below mirror these values). */
   --atf-breakpoint-desktop: 75rem;
@@ -85,6 +94,8 @@ body.atf-active {
   --atf-breakpoint-mobile: 48rem;
   --atf-breakpoint-narrow: 30rem;
 }
+
+body.atf-active[data-afn-scheme="light"] { color-scheme: light; }
 
 body.atf-active:not([data-af-layout="content-only"]) {
   background-color: var(--atf-family-page-surface, var(--atf-color-page));
@@ -283,10 +294,10 @@ body.atf-active .atf-button {
 body.atf-active .atf-button:hover { filter: brightness(1.08); }
 body.atf-active .atf-button:focus-visible { outline: 0; box-shadow: var(--atf-focus-ring); }
 body.atf-active .atf-button--secondary { color: var(--atf-color-text); background: var(--atf-family-button-secondary-surface, var(--atf-color-surface-raised)); border-color: var(--atf-family-border, var(--atf-color-border)); }
-body.atf-active .atf-button--danger { color: #fff; background: var(--atf-status-error); border-color: transparent; }
+body.atf-active .atf-button--danger { color: var(--atf-status-error-text); background: var(--atf-status-error); border-color: transparent; }
 body.atf-active .atf-button--link { min-height: auto; padding: 0; color: var(--atf-theme-accent-light, var(--atf-color-accent)); background: transparent; border: 0; }
 body.atf-active .atf-button[disabled],
-body.atf-active .atf-button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.55; }
+body.atf-active .atf-button[aria-disabled="true"] { cursor: not-allowed; opacity: var(--atf-ui-disabled-opacity); }
 
 body.atf-active .atf-chip {
   display: inline-flex;
@@ -342,7 +353,8 @@ body.atf-active > [data-atf-seasonal-layer="front"] { z-index: 2; }
 /* Native MyBB controls and shared AF fragments. Preserve native input affordances. */
 body.atf-active :where(.textbox, textarea, select, input[type="text"], input[type="password"],
     input[type="email"], input[type="search"], input[type="url"], input[type="number"],
-    input[type="tel"], input[type="date"], input[type="time"], input[type="datetime-local"]) {
+    input[type="tel"], input[type="date"], input[type="time"], input[type="datetime-local"],
+    input[type="month"], input[type="week"], input:not([type])) {
   box-sizing: border-box;
   max-inline-size: 100%;
   color: var(--atf-color-text);
@@ -350,24 +362,40 @@ body.atf-active :where(.textbox, textarea, select, input[type="text"], input[typ
   border: 1px solid var(--atf-ui-border);
   border-radius: var(--atf-ui-radius);
 }
-body.atf-active :where(.button, button[type="submit"], input[type="submit"], input[type="button"]),
+body.atf-active :where(.button, button[type="submit"], input[type="submit"], input[type="button"], input[type="reset"]),
 body.atf-active input::file-selector-button {
   color: var(--atf-family-button-text, var(--atf-color-text));
   background: var(--atf-family-button-surface, var(--atf-ui-field));
   border: 1px solid var(--atf-family-button-border, var(--atf-ui-border));
   border-radius: var(--atf-ui-radius);
 }
-body.atf-active :where(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+body.atf-active :where(input[type="checkbox"], input[type="radio"], input[type="range"], input[role="switch"], progress) {
   accent-color: var(--atf-color-accent);
 }
 body.atf-active :where(button, input:not([type="hidden"]), select, textarea, summary, [role="tab"]):focus-visible {
-  outline: 2px solid var(--atf-color-accent);
+  outline: 2px solid var(--atf-ui-focus);
   outline-offset: 2px;
 }
 body.atf-active :where(.button, .atf-button, button[type="submit"], input[type="submit"]):not(:disabled, [aria-disabled="true"]):active {
   filter: brightness(.92);
 }
-body.atf-active :where(button, input, select, textarea):disabled { cursor: not-allowed; }
+body.atf-active :where(button, input, select, textarea):disabled,
+body.atf-active :where(.atf-button, [role="tab"], [role="menuitem"])[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: var(--atf-ui-disabled-opacity);
+}
+body.atf-active :where(input, textarea)[readonly] { background-color: var(--atf-ui-card); }
+body.atf-active :where(select option, select optgroup) {
+  color: var(--atf-color-text);
+  background-color: var(--atf-ui-field);
+}
+body.atf-active :where(select[multiple] option:checked, [role="option"][aria-selected="true"]) {
+  background-color: var(--atf-ui-selected);
+}
+body.atf-active :where(input, textarea)::placeholder { color: var(--atf-ui-muted); }
+body.atf-active :where(input, select, textarea):not(:disabled, [readonly], [aria-invalid="true"]):hover {
+  border-color: var(--atf-ui-link);
+}
 body.atf-active :where(.button, button[type="submit"], input[type="submit"]):not(:disabled, [aria-disabled="true"]):hover {
   border-color: var(--atf-color-accent);
 }
@@ -379,20 +407,58 @@ body.atf-active :where(.popup_menu, .atf-popover, [popover], .atf-tooltip, .moda
   border-color: var(--atf-ui-floating-border);
   border-radius: var(--atf-ui-floating-radius);
 }
-body.atf-active :where(.popup_menu .popup_item, [role="menuitem"]):where(:hover, :focus-visible) {
-  background-color: var(--atf-ui-selected);
+body.atf-active :where(.popup_menu .popup_item, [role="menuitem"]):not([aria-disabled="true"]):where(:hover, :focus-visible) {
+  background-color: var(--atf-ui-hover);
 }
 body.atf-active :where(.atf-panel, .atf-card, .tborder) {
   background-color: var(--atf-ui-card);
   border-color: var(--atf-ui-border);
   border-radius: var(--atf-ui-floating-radius);
 }
-body.atf-active :where(.atf-chip, .atf-status) {
+body.atf-active :where(.atf-chip, .atf-status, .atf-badge) {
   border-radius: var(--atf-ui-radius);
 }
-body.atf-active :where(input, textarea, select)[aria-invalid="true"] { border-color: var(--atf-status-error); }
-body.atf-active :is(.atf-chip, .atf-status)[data-state="error"] { box-shadow: inset 0 0 0 1px var(--atf-status-error); }
-body.atf-active :is(.atf-chip, .atf-status)[data-state="success"] { box-shadow: inset 0 0 0 1px var(--atf-status-success); }
+body.atf-active :where(.atf-chip, .atf-status, .atf-badge, .atf-notice, input, textarea, select)[data-state="error"] { --atf-state-color: var(--atf-status-error); }
+body.atf-active :where(.atf-chip, .atf-status, .atf-badge, .atf-notice, input, textarea, select)[data-state="success"] { --atf-state-color: var(--atf-status-success); }
+body.atf-active :where(.atf-chip, .atf-status, .atf-badge, .atf-notice)[data-state="warning"] {
+  --atf-state-color: var(--atf-status-warning);
+}
+body.atf-active :where(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--atf-status-error);
+}
+body.atf-active :where(input, textarea, select)[data-state]:not([aria-invalid="true"]) {
+  border-color: var(--atf-state-color, var(--atf-ui-border));
+}
+body.atf-active :where(.atf-chip, .atf-status, .atf-badge, .atf-notice):is([data-state="error"], [data-state="success"], [data-state="warning"]) {
+  box-shadow: inset 0 0 0 1px var(--atf-state-color);
+}
+body.atf-active :where(.atf-buttons, .atf-form-actions) { gap: var(--atf-space-2); }
+body.atf-active :where(.popup_menu .popup_item, [role="menuitem"]):not([aria-disabled="true"]):active {
+  background-color: var(--atf-ui-pressed);
+}
+body.atf-active :where([role="switch"])[aria-checked="true"]:not(input) {
+  background-color: var(--atf-ui-selected);
+  border-color: var(--atf-ui-focus);
+}
+body.atf-active :where(.atf-empty-state, .atf-loading, .atf-notice) {
+  color: var(--atf-ui-muted);
+  background-color: var(--atf-ui-card);
+  border-radius: var(--atf-ui-floating-radius);
+}
+body.atf-active :where(.atf-loading, .atf-modal-loading)[aria-busy="true"] { cursor: progress; }
+body.atf-active :where(.atf-table-scroll, .atf-modal-body, .atf-popover, [popover], textarea) {
+  scrollbar-color: var(--atf-ui-scrollbar) var(--atf-ui-field);
+}
+body.atf-active :where(.tborder, .atf-table) :where(.thead, .tcat, thead) {
+  color: var(--atf-color-text);
+  background: var(--atf-ui-card);
+}
+body.atf-active :where(.atf-table, .tborder) :where(th, td) { border-color: var(--atf-ui-border); }
+body.atf-active :where(progress, meter) {
+  max-inline-size: 100%;
+  background-color: var(--atf-ui-field);
+  border-radius: var(--atf-ui-radius);
+}
 body.atf-active hr:where(:not([class])) {
   block-size: 1px;
   border: 0;

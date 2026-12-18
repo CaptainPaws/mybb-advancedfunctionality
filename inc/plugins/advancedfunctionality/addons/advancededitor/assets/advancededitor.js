@@ -1410,10 +1410,13 @@
       var shell = frame && frame.closest('[data-af-editor-shell="1"]');
       if (!shell && !document.body.classList.contains('atf-active')) return;
       var host = window.getComputedStyle(shell || document.body);
-      var surface = host.getPropertyValue('--af-ae-editor-surface').trim() || host.getPropertyValue('--atf-color-surface').trim() || host.backgroundColor || '#fff';
+      var surface = host.getPropertyValue('--af-ae-editor-surface').trim() || host.getPropertyValue('--atf-ui-field').trim() || host.getPropertyValue('--atf-color-surface').trim() || host.backgroundColor || '#fff';
       var text = host.getPropertyValue('--atf-color-text').trim() || host.color || '#333';
       var muted = host.getPropertyValue('--atf-color-text-muted').trim() || '#aeb5ca';
       var accent = host.getPropertyValue('--atf-color-accent').trim() || '#788dff';
+      var link = host.getPropertyValue('--atf-ui-link').trim() || accent;
+      var scrollbar = host.getPropertyValue('--atf-ui-scrollbar').trim() || muted;
+      var scheme = host.colorScheme || 'normal';
 
       // WYSIWYG lives in an iframe and cannot inherit typography from the
       // source textarea. Reuse the exact metrics captured before SCEditor init
@@ -1437,10 +1440,10 @@
         + ';caret-color:' + accent + ';font-family:' + family + ';font-size:' + size
         + ';font-weight:' + weight + ';line-height:' + lineHeight
         + ';letter-spacing:' + letterSpacing + ';margin:0;padding:0;box-sizing:border-box}'
-        + 'html body{background:' + surface + '!important;color:' + text + '!important;color-scheme:' + (document.body.classList.contains('atf-active') ? 'dark' : 'normal') + ';box-sizing:border-box;min-height:100%;padding:10px}'
+        + 'html body{background:' + surface + '!important;color:' + text + '!important;color-scheme:' + scheme + ';box-sizing:border-box;min-height:100%;padding:10px}'
         + 'html body p,html body table,html body code:before{color:inherit}blockquote>cite[hidden]{display:none!important}blockquote>cite{border-bottom:0!important}'
-        + 'a{color:' + accent + '}::placeholder{color:' + muted + ';opacity:.8}'
-        + '::-webkit-scrollbar-thumb{background:' + muted + ';border-radius:999px}';
+        + 'a{color:' + link + '}::placeholder{color:' + muted + ';opacity:.8}'
+        + '::-webkit-scrollbar-thumb{background:' + scrollbar + ';border-radius:999px}';
       head.appendChild(style);
     } catch (e) {}
   }

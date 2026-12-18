@@ -27,7 +27,7 @@ body.atf-active .atf-thread__header {
   isolation: isolate;
   overflow: hidden;
   margin-block-end: var(--atf-space-4);
-  background: var(--atf-family-panel-paint, var(--atf-ui-field));
+  background: var(--atf-ui-panel);
   border-radius: var(--atf-family-frame-radius, var(--atf-ui-radius));
 }
 body.atf-active .atf-thread__header-content { position: relative; z-index: 1; }
@@ -142,7 +142,7 @@ body.atf-active .atf-thread__quick-reply #quick_reply_form.atf-quick-reply {
   position: relative;
   padding: 0;
   overflow: visible;
-  background: var(--atf-family-panel-paint, var(--atf-ui-field));
+  background: var(--atf-ui-panel);
   border: 1px solid var(--atf-ui-border);
   border-radius: var(--atf-ui-radius);
   box-shadow: 0 .8rem 2rem rgb(0 0 0 / 14%);

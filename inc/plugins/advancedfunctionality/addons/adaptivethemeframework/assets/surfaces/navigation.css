@@ -176,7 +176,7 @@ body.atf-active .popup_menu.drop_go_page {
   border-radius: var(--atf-ui-radius);
   box-shadow: var(--atf-shadow-md);
   z-index: 100010;
-  color-scheme: dark;
+  color-scheme: inherit;
 }
 body.atf-active .drop_go_page form { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; }
 body.atf-active .drop_go_page label { flex-basis: 100%; padding-inline-end: 1.5rem; font-size: .8rem; }
