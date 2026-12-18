@@ -8,7 +8,7 @@ return [
     'description' => 'Дополнительные аккаунты (альты) с быстрым переключением без перелогина: создание, привязка существующих, отвязка, контроль по группам.',
     'tasks' => [
         'af_aas_cleanup' => [
-            'source' => 'tasks/af_aas_cleanup.php',
+            'source' => 'tasks/task_af_aas_cleanup.php',
             'title' => 'AF AAS cleanup',
             'description' => 'Cleanup for Advanced Account Switcher: shadow sessions, broken links.',
             'language' => ['af_aas_task_title', 'af_aas_task_desc'],
@@ -23,7 +23,7 @@ return [
             ],
         ],
     ],
-    'version'     => '1.2.4',
+    'version'     => '1.2.5',
     'bootstrap'   => 'advancedaccountswitcher.php',
 
 
