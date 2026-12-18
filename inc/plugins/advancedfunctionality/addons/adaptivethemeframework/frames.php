@@ -91,14 +91,8 @@ function af_adaptivethemeframework_frame(string $variant, ?string $requested = n
             $parts .= af_adaptivethemeframework_frame_piece($place[0], $place[1] ?? '', $family, $place[2] ?? '');
         }
     } elseif (in_array($variant, ['ornate', 'pun', 'statistics', 'navigation', 'metric'], true)) {
-        $hasBottomClasp = in_array($variant, ['ornate', 'statistics', 'navigation'], true);
         foreach (['top', 'bottom'] as $side) {
-            if ($side === 'bottom' && $hasBottomClasp) {
-                $parts .= $piece('edge', 'bottom atf-frame__edge--start')
-                    .$piece('edge', 'bottom atf-frame__edge--end');
-            } else {
-                $parts .= $piece('edge', $side);
-            }
+            $parts .= $piece('edge', $side);
             if ($variant === 'ornate') {
                 foreach (['outer-start', 'inner-start', 'inner-end', 'outer-end'] as $position) {
                     $parts .= $piece('insert', $side.' atf-frame__'.$position);

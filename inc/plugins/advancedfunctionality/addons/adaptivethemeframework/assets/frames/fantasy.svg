@@ -40,14 +40,6 @@
       <stop offset=".55" stop-color="#4a3220"/><stop offset=".8" stop-color="#8a6242"/>
       <stop offset="1" stop-color="#2e1f14"/>
     </linearGradient>
-    <linearGradient id="atf-fantasy-sheen" x2="0%" y2="100%">
-      <stop stop-color="#ffffff" stop-opacity=".12"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity=".26"/>
-    </linearGradient>
-    <linearGradient id="atf-fantasy-sheen-h" x2="100%" y2="0%">
-      <stop stop-color="#ffffff" stop-opacity=".12"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity=".26"/>
-    </linearGradient>
     <linearGradient id="atf-fantasy-stone" x2="35%" y2="100%">
       <stop style="stop-color:var(--atf-theme-accent-light,#e2b7ff)"/>
       <stop offset=".45" style="stop-color:var(--atf-theme-accent,#a76af2)"/>
@@ -88,14 +80,13 @@
   <symbol id="atf-fantasy-corner" viewBox="0 0 64 64">
     <path fill="#171009" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="#8a6242" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-fantasy-wood-v)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="#8a6242" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="#2e1f14" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-fantasy-recess)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-fantasy-wood)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="#241a12" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="#7a5433" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="#6b4a2f" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="#241a12" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-fantasy-sheen)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".55" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".55" d="M64 6.6H39A32.4 32.4 0 0 0 6.6 39v25"/>
     <path fill="none" stroke="#f4f7fa" stroke-width=".3" opacity=".5" d="M64 7.45H39A31.55 31.55 0 0 0 7.45 39v25"/>
     <path fill="none" stroke="#2e1f14" stroke-width=".4" opacity=".5" d="M64 2.6H39A36.4 36.4 0 0 0 2.6 39v25M64 9.8H39A29.2 29.2 0 0 0 9.8 39v25"/>
     <path fill="url(#atf-fantasy-wood-v)" stroke="#171009" stroke-width=".5" d="M42 5C30 7 20 13 13 23C9 29 7 35 7 41C11 35 15 29 21 23C29 15 35 11 42 9Z"/>
@@ -114,14 +105,13 @@
   <symbol id="atf-fantasy-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
     <path fill="#171009" d="M0 0h200V14H0Z"/>
     <path fill="#8a6242" d="M0 0.68h200V14H0Z"/>
-    <path fill="url(#atf-fantasy-wood-v)" d="M0 1.65h200V14H0Z"/>
+    <path fill="#8a6242" d="M0 1.65h200V14H0Z"/>
     <path fill="#2e1f14" d="M0 3.55h200V14H0Z"/>
-    <path fill="url(#atf-fantasy-recess)" d="M0 4.8h200V14H0Z"/>
-    <path fill="url(#atf-fantasy-wood)" d="M0 8.55h200V14H0Z"/>
+    <path fill="#241a12" d="M0 4.8h200V14H0Z"/>
+    <path fill="#7a5433" d="M0 8.55h200V14H0Z"/>
     <path fill="#6b4a2f" d="M0 11.05h200V14H0Z"/>
     <path fill="#241a12" d="M0 12.15h200V14H0Z"/>
-    <path fill="url(#atf-fantasy-sheen)" d="M0 0h200V14H0Z"/>
-    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".55" d="M0 6.6h200"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".55" d="M0 6.6h200"/>
     <path fill="none" stroke="#f4f7fa" stroke-width=".3" opacity=".5" d="M0 7.45h200"/>
     <path fill="none" stroke="#2e1f14" stroke-width=".4" opacity=".5" d="M0 2.6C30 2.2 60 3.1 100 2.6C140 2.1 170 3 200 2.6M0 9.8C30 9.4 60 10.3 100 9.8C140 9.3 170 10.2 200 9.8"/>
     <path fill="url(#atf-fantasy-leaf-g)" stroke="#171009" stroke-width=".3" d="M30 3.4c1.4.9 1.4 2.6 0 3.5c-1.4-.9-1.4-2.6 0-3.5Zm50 0c1.4.9 1.4 2.6 0 3.5c-1.4-.9-1.4-2.6 0-3.5Zm50 0c1.4.9 1.4 2.6 0 3.5c-1.4-.9-1.4-2.6 0-3.5Zm50 0c1.4.9 1.4 2.6 0 3.5c-1.4-.9-1.4-2.6 0-3.5Z"/>
@@ -131,14 +121,13 @@
   <symbol id="atf-fantasy-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
     <path fill="#171009" d="M0 0h14V200H0Z"/>
     <path fill="#8a6242" d="M0.68 0h13.32V200H0.68Z"/>
-    <path fill="url(#atf-fantasy-wood-v)" d="M1.65 0h12.35V200H1.65Z"/>
+    <path fill="#8a6242" d="M1.65 0h12.35V200H1.65Z"/>
     <path fill="#2e1f14" d="M3.55 0h10.45V200H3.55Z"/>
-    <path fill="url(#atf-fantasy-recess)" d="M4.8 0h9.2V200H4.8Z"/>
-    <path fill="url(#atf-fantasy-wood)" d="M8.55 0h5.45V200H8.55Z"/>
+    <path fill="#241a12" d="M4.8 0h9.2V200H4.8Z"/>
+    <path fill="#7a5433" d="M8.55 0h5.45V200H8.55Z"/>
     <path fill="#6b4a2f" d="M11.05 0h2.95V200H11.05Z"/>
     <path fill="#241a12" d="M12.15 0h1.85V200H12.15Z"/>
-    <path fill="url(#atf-fantasy-sheen-h)" d="M0 0h14V200H0Z"/>
-    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".55" d="M6.6 0v200"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".55" d="M6.6 0v200"/>
     <path fill="none" stroke="#f4f7fa" stroke-width=".3" opacity=".5" d="M7.45 0v200"/>
     <path fill="none" stroke="#2e1f14" stroke-width=".4" opacity=".5" d="M2.6 0C2.2 30 3.1 60 2.6 100C2.1 140 3 170 2.6 200M9.8 0C9.4 30 10.3 60 9.8 100C9.3 140 10.2 170 9.8 200"/>
     <path fill="url(#atf-fantasy-leaf-g)" stroke="#171009" stroke-width=".3" d="M3.4 30c.9 1.4 2.6 1.4 3.5 0c-.9-1.4-2.6-1.4-3.5 0Zm0 50c.9 1.4 2.6 1.4 3.5 0c-.9-1.4-2.6-1.4-3.5 0Zm0 50c.9 1.4 2.6 1.4 3.5 0c-.9-1.4-2.6-1.4-3.5 0Zm0 50c.9 1.4 2.6 1.4 3.5 0c-.9-1.4-2.6-1.4-3.5 0Z"/>
@@ -225,13 +214,13 @@
   <symbol id="atf-fantasy-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
     <path fill="#171009" d="M0 0h200V2H0Z"/>
     <path fill="#8a6242" d="M0 0.1h200V2H0Z"/>
-    <path fill="url(#atf-fantasy-wood-v)" d="M0 0.23h200V2H0Z"/>
+    <path fill="#8a6242" d="M0 0.23h200V2H0Z"/>
     <path fill="#2e1f14" d="M0 0.48h200V2H0Z"/>
-    <path fill="url(#atf-fantasy-recess)" d="M0 0.73h200V2H0Z"/>
-    <path fill="url(#atf-fantasy-wood)" d="M0 1.21h200V2H0Z"/>
+    <path fill="#241a12" d="M0 0.73h200V2H0Z"/>
+    <path fill="#7a5433" d="M0 1.21h200V2H0Z"/>
     <path fill="#6b4a2f" d="M0 1.57h200V2H0Z"/>
     <path fill="#241a12" d="M0 1.8h200V2H0Z"/>
-    <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".3" d="M0 0.95h200"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".3" d="M0 0.95h200"/>
   </symbol>
   <symbol id="atf-fantasy-card-vertical" viewBox="0 0 2 200" preserveAspectRatio="none">
     <use href="#atf-fantasy-card-edge" width="200" height="2" transform="matrix(0 1 1 0 0 0)"/>
@@ -239,12 +228,13 @@
   <symbol id="atf-fantasy-card-corner" viewBox="0 0 14 14">
     <path fill="#171009" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
     <path fill="#8a6242" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-fantasy-wood-v)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
+    <path fill="#8a6242" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
     <path fill="#2e1f14" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-fantasy-recess)" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-fantasy-wood)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="#241a12" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
+    <path fill="#7a5433" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
     <path fill="#6b4a2f" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
     <path fill="#241a12" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".3" d="M14 .95H7.393L.95 7.393V14"/>
     <path fill="none" stroke="url(#atf-fantasy-silver)" stroke-width=".4" stroke-linecap="round" d="M1.6 6.4C3 4.4 4.4 3 6.4 1.6"/>
     <use href="#atf-fantasy-leaf" transform="translate(2.6 5.4) rotate(-45) scale(.42)"/>
   </symbol>

@@ -32,10 +32,6 @@
       <stop stop-color="#4a5058"/><stop offset=".4" stop-color="#14181d"/>
       <stop offset=".78" stop-color="#0b0e12"/><stop offset="1" stop-color="#333940"/>
     </linearGradient>
-    <linearGradient id="atf-grimdark-sheen" x2="0%" y2="100%">
-      <stop stop-color="#ffffff" stop-opacity=".14"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity=".3"/>
-    </linearGradient>
     <radialGradient id="atf-grimdark-oxide" cx="50%" cy="50%" r="50%">
       <stop stop-color="#3f7d6d" stop-opacity=".55"/><stop offset=".7" stop-color="#2c5a4e" stop-opacity=".25"/>
       <stop offset="1" stop-color="#2c5a4e" stop-opacity="0"/>
@@ -68,11 +64,10 @@
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H39A38.32 38.32 0 0 0 0.68 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-face,#6b747f)" d="M64 1.65H39A37.35 37.35 0 0 0 1.65 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H39A35.45 35.45 0 0 0 3.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-grimdark-brass)" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-grimdark-bronze)" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="#8a6f42" d="M64 4.8H39A34.2 34.2 0 0 0 4.8 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
+    <path fill="#4a3a28" d="M64 8.55H39A30.45 30.45 0 0 0 8.55 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H39A27.95 27.95 0 0 0 11.05 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H39A26.85 26.85 0 0 0 12.15 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
-    <path fill="url(#atf-grimdark-sheen)" d="M64 0H39A39 39 0 0 0 0 39v25H14V39A25 25 0 0 1 39 14h25Z"/>
     <!-- ATF-VF-02-R1: flanges stop before the joint overlap and leave the brass
          inlay channel open, so corner and rail share one continuous material;
          groove hairline and glint repeat the edge offsets exactly. -->
@@ -110,14 +105,13 @@
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
     <path fill="var(--atf-profile-face,#6b747f)" d="M0 1.65h200V14H0Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
-    <path fill="url(#atf-grimdark-brass)" d="M0 4.8h200V14H0Z"/>
-    <path fill="url(#atf-grimdark-bronze)" d="M0 8.55h200V14H0Z"/>
+    <path fill="#8a6f42" d="M0 4.8h200V14H0Z"/>
+    <path fill="#4a3a28" d="M0 8.55h200V14H0Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
-    <path fill="url(#atf-grimdark-sheen)" d="M0 0h200V14H0Z"/>
     <path fill="#14181d" opacity=".55" d="M25 3.55h.9V11.05H25Zm25 0h.9V11.05H50Zm25 0h.9V11.05H75Zm25 0h.9V11.05H100Zm25 0h.9V11.05H125Zm25 0h.9V11.05H150Zm25 0h.9V11.05H175Z"/>
     <path fill="#8b939b" opacity=".35" d="M25.9 3.55h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Zm25 0h.5V11.05h-.5Z"/>
-    <path fill="#14181d" opacity=".8" d="M0 6.2h200v.8H0Z"/>
+    <path fill="#14181d" opacity=".8" d="M0 6.1h200v1H0Z"/>
     <path fill="#e0c088" opacity=".4" d="M0 7.2h200v.5H0Z"/>
   </symbol>
   <!-- ATF-VF-02-R1: independent vertical rail — own plate column with the same
@@ -127,8 +121,8 @@
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0.68 0h13.32V200H0.68Z"/>
     <path fill="var(--atf-profile-face,#6b747f)" d="M1.65 0h12.35V200H1.65Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M3.55 0h10.45V200H3.55Z"/>
-    <path fill="url(#atf-grimdark-brass)" d="M4.8 0h9.2V200H4.8Z"/>
-    <path fill="url(#atf-grimdark-bronze)" d="M8.55 0h5.45V200H8.55Z"/>
+    <path fill="#8a6f42" d="M4.8 0h9.2V200H4.8Z"/>
+    <path fill="#4a3a28" d="M8.55 0h5.45V200H8.55Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M11.05 0h2.95V200H11.05Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M12.15 0h1.85V200H12.15Z"/>
     <path fill="none" stroke="#14181d" stroke-width="1" opacity=".8" d="M6.6 0v200"/>
@@ -266,8 +260,8 @@
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
     <path fill="var(--atf-profile-face,#6b747f)" d="M0 0.23h200V2H0Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M0 0.48h200V2H0Z"/>
-    <path fill="url(#atf-grimdark-brass)" d="M0 0.73h200V2H0Z"/>
-    <path fill="url(#atf-grimdark-bronze)" d="M0 1.21h200V2H0Z"/>
+    <path fill="#8a6f42" d="M0 0.73h200V2H0Z"/>
+    <path fill="#4a3a28" d="M0 1.21h200V2H0Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
   </symbol>
@@ -279,8 +273,8 @@
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-face,#6b747f)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-grimdark-brass)" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-grimdark-bronze)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="#8a6f42" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
+    <path fill="#4a3a28" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
     <path fill="url(#atf-grimdark-plate)" stroke="#14181d" stroke-width=".3" d="M0.4 6.6L6.6 0.4L8.6 2.4L2.4 8.6Z"/>

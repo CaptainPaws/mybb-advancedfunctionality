@@ -25,14 +25,6 @@
       <stop stop-color="#2b323a"/><stop offset=".4" stop-color="#0d1116"/>
       <stop offset=".78" stop-color="#070a0e"/><stop offset="1" stop-color="#1c2229"/>
     </linearGradient>
-    <linearGradient id="atf-cyberpunk-matte" x2="0%" y2="100%">
-      <stop stop-color="#ffffff" stop-opacity=".07"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity=".22"/>
-    </linearGradient>
-    <linearGradient id="atf-cyberpunk-matte-h" x2="100%" y2="0%">
-      <stop stop-color="#ffffff" stop-opacity=".07"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity=".22"/>
-    </linearGradient>
     <radialGradient id="atf-cyberpunk-well" cx="48%" cy="36%" r="64%">
       <stop stop-color="#232a32"/><stop offset=".56" stop-color="#12161c"/>
       <stop offset="1" stop-color="#070a0e"/>
@@ -51,13 +43,13 @@
   <symbol id="atf-cyberpunk-corner" viewBox="0 0 64 64">
     <path fill="var(--atf-profile-shadow,#121922)" d="M64 0H28L0 28V64H14V42L42 14H64Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M64 0.68H28.28L0.68 28.28V64H14V42L42 14H64Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" d="M64 1.65H28.68L1.65 28.68V64H14V42L42 14H64Z"/>
+    <path fill="#262c33" d="M64 1.65H28.68L1.65 28.68V64H14V42L42 14H64Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M64 3.55H29.47L3.55 29.47V64H14V42L42 14H64Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M64 4.8H29.99L4.8 29.99V64H14V42L42 14H64Z"/>
-    <path fill="url(#atf-cyberpunk-metal)" d="M64 8.55H31.54L8.55 31.54V64H14V42L42 14H64Z"/>
+    <path fill="#0d1116" d="M64 4.8H29.99L4.8 29.99V64H14V42L42 14H64Z"/>
+    <path fill="#565e66" d="M64 8.55H31.54L8.55 31.54V64H14V42L42 14H64Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M64 11.05H32.58L11.05 32.58V64H14V42L42 14H64Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M64 12.15H33.03L12.15 33.03V64H14V42L42 14H64Z"/>
-    <path fill="url(#atf-cyberpunk-matte)" d="M64 0H28L0 28V64H14V42L42 14H64Z"/>
+    <path fill="none" stroke="#9aa4ad" stroke-width=".4" opacity=".5" d="M64 9.2H31.811L9.2 31.811V64"/>
     <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".5" opacity=".8" d="M0 22L22 0"/>
     <path fill="#0d1116" d="M4 38L38 4H46L12 46H4Z"/>
     <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".7" d="M5 37.4L37.4 5H44.6L11.4 44.6H5Z"/>
@@ -77,13 +69,12 @@
   <symbol id="atf-cyberpunk-edge" viewBox="0 0 200 14" preserveAspectRatio="none">
     <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V14H0Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.68h200V14H0Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" d="M0 1.65h200V14H0Z"/>
+    <path fill="#262c33" d="M0 1.65h200V14H0Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M0 3.55h200V14H0Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M0 4.8h200V14H0Z"/>
-    <path fill="url(#atf-cyberpunk-metal)" d="M0 8.55h200V14H0Z"/>
+    <path fill="#0d1116" d="M0 4.8h200V14H0Z"/>
+    <path fill="#565e66" d="M0 8.55h200V14H0Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 11.05h200V14H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 12.15h200V14H0Z"/>
-    <path fill="url(#atf-cyberpunk-matte)" d="M0 0h200V14H0Z"/>
     <path fill="url(#atf-cyberpunk-recess)" d="M46 0h10v2.6H46Zm44 0h8v2.6h-8Zm44 0h12v2.6h-12Z"/>
     <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".4" d="M64 14h12v3.2H64Zm42 0h10v3.2h-10Z"/>
     <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".6" d="M30 2.2H56L60 4.2H96L100 2.2H140L144 4.2H170"/>
@@ -99,13 +90,12 @@
   <symbol id="atf-cyberpunk-vertical" viewBox="0 0 14 200" preserveAspectRatio="none">
     <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h14V200H0Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0.68 0h13.32V200H0.68Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" d="M1.65 0h12.35V200H1.65Z"/>
+    <path fill="#262c33" d="M1.65 0h12.35V200H1.65Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M3.55 0h10.45V200H3.55Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M4.8 0h9.2V200H4.8Z"/>
-    <path fill="url(#atf-cyberpunk-metal)" d="M8.55 0h5.45V200H8.55Z"/>
+    <path fill="#0d1116" d="M4.8 0h9.2V200H4.8Z"/>
+    <path fill="#565e66" d="M8.55 0h5.45V200H8.55Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M11.05 0h2.95V200H11.05Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M12.15 0h1.85V200H12.15Z"/>
-    <path fill="url(#atf-cyberpunk-matte-h)" d="M0 0h14V200H0Z"/>
     <path fill="url(#atf-cyberpunk-recess)" d="M0 46h2.6v10H0Zm0 44h2.6v8H0Zm0 44h2.6v12H0Z"/>
     <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".4" d="M14 64v12h3.2V64Zm0 42v10h3.2v-10Z"/>
     <path fill="none" stroke="url(#atf-cyberpunk-metal)" stroke-width=".6" d="M2.2 30V56L4.2 60V96L2.2 100V140L4.2 144V170"/>
@@ -196,10 +186,10 @@
   <symbol id="atf-cyberpunk-card-edge" viewBox="0 0 200 2" preserveAspectRatio="none">
     <path fill="var(--atf-profile-shadow,#121922)" d="M0 0h200V2H0Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M0 0.1h200V2H0Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" d="M0 0.23h200V2H0Z"/>
+    <path fill="#262c33" d="M0 0.23h200V2H0Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M0 0.48h200V2H0Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M0 0.73h200V2H0Z"/>
-    <path fill="url(#atf-cyberpunk-metal)" d="M0 1.21h200V2H0Z"/>
+    <path fill="#0d1116" d="M0 0.73h200V2H0Z"/>
+    <path fill="#565e66" d="M0 1.21h200V2H0Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M0 1.57h200V2H0Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M0 1.8h200V2H0Z"/>
     <g class="atf-spark" fill="currentColor">
@@ -212,10 +202,10 @@
   <symbol id="atf-cyberpunk-card-corner" viewBox="0 0 14 14">
     <path fill="var(--atf-profile-shadow,#121922)" d="M14 0H7L0 7v7H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-lip,#c2c8ce)" d="M14 0.1H7.041L0.1 7.041v6.959H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-cyberpunk-composite)" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
+    <path fill="#262c33" d="M14 0.23H7.095L0.23 7.095v6.905H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-dark,#303841)" d="M14 0.48H7.199L0.48 7.199v6.801H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-cyberpunk-recess)" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
-    <path fill="url(#atf-cyberpunk-metal)" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
+    <path fill="#0d1116" d="M14 0.73H7.302L0.73 7.302v6.698H2V7.828L7.828 2H14Z"/>
+    <path fill="#565e66" d="M14 1.21H7.501L1.21 7.501v6.499H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-rim,#9aa4ad)" d="M14 1.57H7.65L1.57 7.65v6.35H2V7.828L7.828 2H14Z"/>
     <path fill="var(--atf-profile-inner,#1c242d)" d="M14 1.8H7.746L1.8 7.746v6.254H2V7.828L7.828 2H14Z"/>
     <path fill="url(#atf-cyberpunk-composite)" stroke="#0d1116" stroke-width=".3" d="M0.4 6.6L6.6 0.4L8.6 2.4L2.4 8.6Z"/>
