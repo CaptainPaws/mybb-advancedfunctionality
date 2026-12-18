@@ -7,7 +7,7 @@
 return [
     'id'          => 'advancedprofilefields',
     'name'        => 'AdvancedProfileFields',
-    'version'     => '1.1.0',
+    'version'     => '1.1.1',
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Системные и дополнительные поля профиля, включая независимый аватар персонажа.',

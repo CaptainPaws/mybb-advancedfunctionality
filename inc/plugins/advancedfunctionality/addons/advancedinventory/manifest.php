@@ -5,7 +5,7 @@ return [
     'author' => 'CaptainPaws',
     'authorsite' => 'https://github.com/CaptainPaws',
     'description' => 'Standalone user inventory for AdvancedFunctionality.',
-    'version' => '1.0.0',
+    'version' => '1.0.1',
     'bootstrap' => 'advancedinventory.php',
     'frontend' => [
         'mode' => 'contextual',

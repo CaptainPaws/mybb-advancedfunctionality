@@ -481,3 +481,11 @@ body.atf-active .atf-interactive-surface {
   border-color: var(--atf-ui-floating-border);
   border-radius: var(--atf-ui-floating-radius);
 }
+
+/* Activity tabs can be rendered in both a full page and a profile fragment. */
+body.atf-active .af-apc-tab {
+  background: var(--atf-ui-field);
+  border-color: var(--atf-ui-border);
+  border-radius: var(--atf-ui-radius);
+}
+body.atf-active .af-apc-tab.is-active { background: var(--atf-ui-selected); }

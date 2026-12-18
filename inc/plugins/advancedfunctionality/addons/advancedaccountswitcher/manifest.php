@@ -23,7 +23,7 @@ return [
             ],
         ],
     ],
-    'version'     => '1.2.5',
+    'version'     => '1.2.6',
     'bootstrap'   => 'advancedaccountswitcher.php',
 
 

@@ -31,7 +31,7 @@ body:not(.atf-active) .af-advancedgallery {
   opacity:1;
   border:1px solid rgba(255,255,255,.10);
   border-radius:10px;
-  background:rgba(255,255,255,.035);
+  background:var(--atf-ui-field,rgba(255,255,255,.035));
 }
 .ag-breadcrumbs a{
   color:inherit;
@@ -51,7 +51,7 @@ body:not(.atf-active) .af-advancedgallery {
   margin: 0 0 12px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255,255,255,.03);
+  background: var(--atf-ui-card, rgba(255,255,255,.03));
   border: 1px solid rgba(255,255,255,.08);
   width: 100%;
 }
@@ -119,7 +119,7 @@ body:not(.atf-active) .af-advancedgallery {
   align-self: stretch;
   border-radius: 14px;
   overflow: hidden;
-  background: rgba(255,255,255,.03);
+  background: var(--atf-ui-card, rgba(255,255,255,.03));
   border: 1px solid rgba(255,255,255,.08);
   box-shadow: 0 10px 26px rgba(0,0,0,.18);
 }
@@ -514,7 +514,7 @@ body:not(.atf-active) .af-advancedgallery {
   position: relative;
   max-width: 900px;
   margin: 15% auto;
-  background: rgba(20,20,20,.98);
+  background: var(--atf-ui-floating, rgba(20,20,20,.98));
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(255,255,255,.10);
@@ -554,7 +554,7 @@ body:not(.atf-active) .af-advancedgallery {
 
 .ag-picker-albums [data-album-id].is-active{
   border-color: rgba(120,180,255,.55);
-  background: rgba(120,180,255,.14);
+  background: var(--atf-ui-selected, rgba(120,180,255,.14));
 }
 
 .ag-picker-search{
@@ -575,7 +575,7 @@ body:not(.atf-active) .af-advancedgallery {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(255,255,255,.10);
-  background: rgba(255,255,255,.03);
+  background: var(--atf-ui-card, rgba(255,255,255,.03));
 }
 
 .ag-upload-tabs{
@@ -597,7 +597,7 @@ body:not(.atf-active) .af-advancedgallery {
 
 .ag-upload-tabs .ag-tab.ag-tab-active{
   border-color: rgba(120,180,255,.55);
-  background: rgba(120,180,255,.14);
+  background: var(--atf-ui-selected, rgba(120,180,255,.14));
 }
 
 .ag-picker-grid{
@@ -613,7 +613,7 @@ body:not(.atf-active) .af-advancedgallery {
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid rgba(255,255,255,.10);
-  background: rgba(255,255,255,.03);
+  background: var(--atf-ui-card, rgba(255,255,255,.03));
   display: flex;
   flex-direction: column;
 }
