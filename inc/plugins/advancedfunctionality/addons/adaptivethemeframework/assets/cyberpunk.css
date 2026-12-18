@@ -58,44 +58,45 @@ html[data-atf-visual-family="cyberpunk"] body.atf-active[data-afn-scheme="light"
 .cp-trace-fill { fill: var(--cp-trace); }
 .cp-pulse { fill: var(--cp-accent); }
 
-.atf-frame__hull-nw, .atf-frame__hull-ne, .atf-frame__hull-sw, .atf-frame__hull-se {
+.atf-frame > .atf-frame__hull-nw, .atf-frame > .atf-frame__hull-ne, .atf-frame > .atf-frame__hull-sw, .atf-frame > .atf-frame__hull-se {
   width: var(--cp-tile);
   height: var(--cp-tile);
   z-index: 1;
 }
-.atf-frame__hull-nw { top: 0; left: 0; }
-.atf-frame__hull-ne { top: 0; right: 0; }
-.atf-frame__hull-sw { bottom: 0; left: 0; }
-.atf-frame__hull-se { bottom: 0; right: 0; }
-.atf-frame__hull-rail, .atf-frame__hud-rail {
+.atf-frame > .atf-frame__hull-nw { top: 0; left: 0; }
+.atf-frame > .atf-frame__hull-ne { top: 0; right: 0; }
+.atf-frame > .atf-frame__hull-sw { bottom: 0; left: 0; }
+.atf-frame > .atf-frame__hull-se { bottom: 0; right: 0; }
+.atf-frame > .atf-frame__hull-rail, .atf-frame > .atf-frame__hud-rail {
   inset-inline: var(--cp-joint);
   width: calc(100% - 2 * var(--cp-joint));
   height: var(--cp-rail);
 }
-.atf-frame__hull-riser, .atf-frame__hud-riser {
+.atf-frame > .atf-frame__hull-riser, .atf-frame > .atf-frame__hud-riser {
   inset-block: var(--cp-joint);
   height: calc(100% - 2 * var(--cp-joint));
   width: var(--cp-rail);
 }
 
-/* Independent track viewports keep the ornament proportions as rails grow. */
-.atf-frame__hull-track {
-  width: min(160px, 44%);
-  height: auto;
-  aspect-ratio: 10;
+/* A child selector beats the shared 100% viewport regardless of stylesheet
+   order. Both axes use the same frame-relative size for each ornament. */
+.atf-frame > .atf-frame__hull-track {
+  --cp-track-width: min(160px, 44cqi);
+  width: var(--cp-track-width);
+  height: calc(var(--cp-track-width) / 10);
   left: 19%;
 }
-.atf-frame__hull-track.atf-frame__bottom { left: 42%; }
-.atf-frame__hull-side-track {
-  width: auto;
-  height: min(160px, 38%);
-  aspect-ratio: 1 / 10;
+.atf-frame > .atf-frame__hull-track.atf-frame__bottom { left: 42%; }
+.atf-frame > .atf-frame__hull-side-track {
+  --cp-side-length: min(160px, 38cqb);
+  width: calc(var(--cp-side-length) / 10);
+  height: var(--cp-side-length);
   top: 28%;
 }
-.atf-frame__hud-signal {
-  width: min(32px, 32%);
-  height: auto;
-  aspect-ratio: 8;
+.atf-frame > .atf-frame__hud-signal {
+  --cp-signal-width: min(32px, 32cqi);
+  width: var(--cp-signal-width);
+  height: calc(var(--cp-signal-width) / 8);
   left: 23%;
 }
 html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-frame {
@@ -114,7 +115,7 @@ html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-frame--ornate {
   filter: drop-shadow(0 0 calc(3px * var(--atf-theme-glow-strength, 1))
     color-mix(in srgb, var(--cp-accent) 55%, transparent));
 }
-.atf-frame__hud-corner {
+.atf-frame > .atf-frame__hud-corner {
   width: var(--cp-tile);
   height: var(--cp-tile);
   z-index: 1;
@@ -131,6 +132,8 @@ html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-forum-card, .a
 html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-modal-framed:has(> .atf-frame--compact) {
   --atf-surface-frame-cut: 5.625px;
 }
+
+.atf-frame--portrait > .atf-frame__portrait { inset: 0; }
 
 /* Secondary portraits use a separate stepped silhouette. Clip media only. */
 html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-post.af-atf-display .atf-post__sidebar-inner
