@@ -8,7 +8,7 @@ return [
     'id'          => 'charactersheets',
     'name'        => 'CharacterSheets',
     'description' => 'Автопринятие анкет, перенос в архив и триггер листа персонажа.',
-    'version'     => '1.0.0',
+    'version'     => '1.0.1',
     'author'      => 'CaptainPaws',
     'website'     => 'https://github.com/CaptainPaws',
     'bootstrap'   => 'charactersheets.php',

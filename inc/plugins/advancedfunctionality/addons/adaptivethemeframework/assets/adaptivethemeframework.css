@@ -351,6 +351,16 @@ body.atf-active > [data-atf-seasonal-layer="rear"] { z-index: -1; }
 body.atf-active > [data-atf-seasonal-layer="front"] { z-index: 2; }
 
 /* Native MyBB controls and shared AF fragments. Preserve native input affordances. */
+body.atf-active :where(input[type="file"], input[type="color"], input[type="range"]) {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  color: var(--atf-color-text);
+}
+body.atf-active :where(input[type="color"]) {
+  background: var(--atf-ui-field);
+  border: 1px solid var(--atf-ui-border);
+  border-radius: var(--atf-ui-radius);
+}
 body.atf-active :where(.textbox, textarea, select, input[type="text"], input[type="password"],
     input[type="email"], input[type="search"], input[type="url"], input[type="number"],
     input[type="tel"], input[type="date"], input[type="time"], input[type="datetime-local"],
@@ -362,7 +372,7 @@ body.atf-active :where(.textbox, textarea, select, input[type="text"], input[typ
   border: 1px solid var(--atf-ui-border);
   border-radius: var(--atf-ui-radius);
 }
-body.atf-active :where(.button, button[type="submit"], input[type="submit"], input[type="button"], input[type="reset"]),
+body.atf-active :where(.button, button[type="submit"], button[type="reset"], button:not([type], [class]), input[type="submit"], input[type="button"], input[type="reset"]),
 body.atf-active input::file-selector-button {
   color: var(--atf-family-button-text, var(--atf-color-text));
   background: var(--atf-family-button-surface, var(--atf-ui-field));
@@ -471,3 +481,11 @@ body.atf-active .atf-interactive-surface {
   border-color: var(--atf-ui-floating-border);
   border-radius: var(--atf-ui-floating-radius);
 }
+
+/* Activity tabs can be rendered in both a full page and a profile fragment. */
+body.atf-active .af-apc-tab {
+  background: var(--atf-ui-field);
+  border-color: var(--atf-ui-border);
+  border-radius: var(--atf-ui-radius);
+}
+body.atf-active .af-apc-tab.is-active { background: var(--atf-ui-selected); }

@@ -101,7 +101,7 @@ body.atf-active .af-kb-page .af-ac-search__field input[type="text"] {
 }
 body.atf-active .af-kb-page .af-ac-search__field input::placeholder { color: var(--atf-color-text-muted); opacity: .85; }
 body.atf-active .af-kb-page .af-ac-search__field:focus-within {
-  background: color-mix(in srgb, var(--atf-color-surface) 94%, transparent);
+  background: color-mix(in srgb, var(--atf-ui-card) 94%, transparent);
   border-color: var(--atf-color-accent);
   box-shadow: var(--atf-focus-ring);
 }
@@ -204,7 +204,7 @@ body.atf-active .af-kb-page .af-characters-catalog .af-kb-character-filter-field
   min-height: 2.5rem;
   padding: var(--atf-space-2) var(--atf-space-3);
   color: var(--atf-color-text);
-  background: var(--atf-color-page-subtle);
+  background: var(--atf-ui-field);
   border: 1px solid var(--atf-color-border);
   border-radius: var(--atf-radius-sm);
 }
@@ -239,7 +239,7 @@ body.atf-active .af-kb-page .af-characters-catalog .af-kb-char-card {
   padding: 0;
   overflow: hidden;
   color: var(--atf-color-text);
-  background: linear-gradient(155deg, color-mix(in srgb, var(--atf-color-surface) 94%, transparent), color-mix(in srgb, var(--atf-color-page-subtle) 96%, transparent));
+  background: linear-gradient(155deg, color-mix(in srgb, var(--atf-ui-card) 94%, transparent), color-mix(in srgb, var(--atf-color-page-subtle) 96%, transparent));
   border: 1px solid var(--atf-color-border-strong);
   border-radius: var(--atf-radius-md);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 3%), 0 8px 24px rgb(0 0 0 / 18%);
@@ -581,7 +581,7 @@ body.atf-active .af-kb-page .af-ac-character-detail .af-kb-char-profile__avatar 
   min-width: 0;
   min-height: 24rem;
   overflow: hidden;
-  background: var(--atf-color-page-subtle);
+  background: var(--atf-ui-field);
   border: 1px solid var(--atf-color-border);
   border-radius: var(--atf-radius-md);
 }

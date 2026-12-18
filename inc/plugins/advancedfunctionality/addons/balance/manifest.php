@@ -8,7 +8,7 @@ return [
     'id'          => 'balance',
     'name'        => 'Баланс',
     'description' => 'EXP + кредиты (игровая валюта): баланс, автоплатежи, ручные начисления и лог транзакций.',
-    'version'     => '1.0.0',
+    'version'     => '1.0.1',
     'author'      => 'CaptainPaws',
     'website'     => 'https://github.com/CaptainPaws',
     'bootstrap'   => 'balance.php',

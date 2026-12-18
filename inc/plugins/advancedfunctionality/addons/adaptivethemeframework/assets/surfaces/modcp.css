@@ -34,7 +34,7 @@ body.atf-active .atf-modcp-summary-card,
 body.atf-active .atf-modcp-list-card {
   min-width: 0;
   padding: var(--atf-space-4);
-  background: var(--atf-color-page-subtle);
+  background: var(--atf-ui-field);
   border: 1px solid var(--atf-color-border);
   border-radius: var(--atf-radius-md);
 }
@@ -105,7 +105,7 @@ body.atf-active .atf-modcp-empty {
   padding: var(--atf-space-5);
   color: var(--atf-color-text-muted);
   text-align: center;
-  background: var(--atf-color-page-subtle);
+  background: var(--atf-ui-field);
   border: 1px dashed var(--atf-color-border);
   border-radius: var(--atf-radius-md);
 }
@@ -180,7 +180,7 @@ body.atf-active .atf-modcp-reports__select-page {
 body.atf-active .atf-modcp-selectall {
   padding: var(--atf-space-3);
   text-align: center;
-  background: var(--atf-color-page-subtle);
+  background: var(--atf-ui-field);
   border: 1px solid var(--atf-color-border);
   border-radius: var(--atf-radius-md);
 }

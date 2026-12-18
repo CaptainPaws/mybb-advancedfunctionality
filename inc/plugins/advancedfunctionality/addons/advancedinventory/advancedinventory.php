@@ -1588,7 +1588,7 @@ function af_advancedinventory_render_tab(): void
     $af_inv_frame_title = htmlspecialchars_uni((string)($tabs[$tab] ?? $tab));
     $tpl = $templates->get('advancedinventory_entity_frame', 1, 0);
     if (trim($tpl) === '') {
-        $page = '<!DOCTYPE html><html><head><title>' . $af_inv_frame_title . '</title>' . $headerinclude . '</head><body class="af-inv-iframe-body">' . $af_inv_frame_content . '</body></html>';
+        $page = '<!DOCTYPE html><html><head><title>' . $af_inv_frame_title . '</title>' . $headerinclude . '</head><body class="af-inv-iframe-body" data-af-layout="content-only">' . $af_inv_frame_content . '</body></html>';
     } else {
         eval('$page = "' . $tpl . '";');
     }

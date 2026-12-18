@@ -3,7 +3,7 @@ return [
     'id' => 'advancedcharacters',
     'name' => 'AdvancedCharacters',
     'description' => 'Публичная витрина существующих персонажей Knowledge Base.',
-    'version' => '1.0.0',
+    'version' => '1.0.1',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'advancedcharacters.php',
     'frontend' => [

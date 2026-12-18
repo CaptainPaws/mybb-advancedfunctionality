@@ -31,7 +31,7 @@ body.atf-active .atf-forumdisplay__category {
   min-width: 0;
   margin-block: var(--atf-space-4);
   overflow: hidden;
-  background: color-mix(in srgb, var(--atf-color-page-subtle) 88%, transparent);
+  background: color-mix(in srgb, var(--atf-ui-card) 88%, transparent);
   border: 1px solid var(--atf-color-border);
   border-radius: var(--atf-radius-lg);
 }
@@ -185,7 +185,7 @@ body.atf-active .atf-topic-card__stat dd { margin: 0; color: var(--atf-color-tex
 body.atf-active .atf-topic-card__lastpost { display: flex; gap: var(--atf-space-3); align-items: center; padding-inline-start: var(--atf-space-4); border-inline-start: 1px solid var(--atf-color-border); }
 body.atf-active .atf-topic-card__avatar { --atf-avatar-size: 3rem; }
 body.atf-active .atf-topic-card__lastposter,
-body.atf-active .atf-topic-card__lasttime { display: block; overflow-wrap: anywhere; }
+body.atf-active .atf-topic-card__lasttime { display: block; overflow-wrap: normal; }
 body.atf-active .atf-topic-card__lasttime { font-size: var(--atf-font-size-sm); }
 @media (max-width: 48rem) {
   body.atf-active.atf-forum-layout--grid .atf-forumdisplay__subforum-cards,

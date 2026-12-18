@@ -51,7 +51,7 @@
   overflow: hidden;
   border: 1px solid var(--atf-border-color, rgba(255,255,255,.12));
   border-radius: var(--atf-radius-md, 10px);
-  background: var(--atf-surface-muted, rgba(0,0,0,.12));
+  background: var(--atf-ui-field, var(--atf-surface-muted, rgba(0,0,0,.12)));
 }
 .af-apf-secondary-avatar__preview img{
   display: block;

@@ -114,7 +114,7 @@ body.atf-active .atf-post__sidebar {
 body.atf-active .atf-post__sidebar > :not([data-af-element-effect]) ~ :not([data-af-element-effect]) { margin-block-start: var(--atf-space-4); }
 body.atf-active .atf-post__secondary-avatar { width: 100%; max-width: 17.5rem; margin-inline: auto; overflow: hidden; border-radius: var(--atf-radius-md); }
 body.atf-active .atf-post__secondary-avatar:empty { display: none; }
-body.atf-active .atf-post__secondary-avatar :is(img, svg),
+body.atf-active .atf-post__secondary-avatar-media img:not(:is(.atf-frame, .af-apui-postbit-avatar-frame, .af-apui-profile-avatar-frame) img),
 body.atf-active .atf-post__secondary-avatar-image { display: block; width: 100%; height: auto; max-width: 100%; object-fit: cover; object-position: center; }
 body.atf-active .atf-post__sidebar-heading { margin: 0 0 var(--atf-space-2); font-size: var(--atf-font-size-sm); text-transform: uppercase; letter-spacing: .08em; color: var(--atf-color-text-muted); }
 body.atf-active .atf-post__profile-fields .af-apf-postbit-field { display: block; }
@@ -944,7 +944,7 @@ body.atf-active .atf-post.af-atf-display .atf-post__sidebar-actions {
   padding: 0;
 }
 body.atf-active .atf-post.af-atf-display .atf-post__plaque-end {
-  --atf-corner-size: 24px;
+  isolation: isolate;
   position: relative;
   display: block;
   box-sizing: border-box;
@@ -967,6 +967,8 @@ body.atf-active .atf-post.af-atf-display .atf-post__plaque-end .af-apui-postbit-
   justify-self: stretch;
   min-width: 0;
   margin: 0 !important;
+  position: relative;
+  z-index: 3;
   padding: .75rem;
   border: 0;
   border-radius: 0;
@@ -1062,7 +1064,7 @@ body.atf-active .atf-post.af-atf-display .atf-post__management .atf-post__manage
 /* Keep native restore markup/handlers for MyBB, but omit this control from
    ATF metadata in every post state. */
 body.atf-active .atf-post .atf-post__meta-line :is(.postbit_qrestore, .postbit_restore, [id^="quick_restore_"]) { display: none !important; }
-body.atf-active .atf-post__date { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+body.atf-active .atf-post__date { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
 body.atf-active .atf-post__management { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 body.atf-active .atf-post__footer { grid-template-columns: minmax(0, 1fr) auto; min-height: 3.5rem; margin: var(--atf-space-4) 0 .75rem; }
 body.atf-active .atf-post.af-atf-display .atf-post__reputation-corner {
@@ -1307,8 +1309,13 @@ body.atf-active blockquote.af-aqr-spoiler > .af-aqr-spoiler-head { position: rel
 
 body.atf-active blockquote.mycode_quote > cite[hidden] { display: none !important; }
 
-/* The post frame overlays the author and body surfaces without catching input. */
-body.atf-active .atf-post > [data-atf-frame-role="post"] { z-index: 3; }
+/* Keep the outer decoration behind the occupied post regions. The portrait
+   keeps its own stacking context and family-specific cutout. */
+body.atf-active .atf-post { isolation: isolate; }
+body.atf-active .atf-post > [data-atf-frame-role="post"] { z-index: 0; }
+body.atf-active .atf-post__topbar,
+body.atf-active .atf-post__layout { position: relative; }
+body.atf-active .atf-post__secondary-avatar { isolation: isolate; }
 body.atf-active .atf-post.af-atf-display { border-radius: var(--atf-family-frame-radius, var(--atf-ui-radius)); }
 body.atf-active .atf-post__topbar,
 body.atf-active .atf-post__sidebar-inner {

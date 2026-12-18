@@ -183,11 +183,6 @@ body.atf-active #af_aas_modal {
   --aas-soft: var(--atf-ui-card);
   --aas-line: var(--atf-ui-floating-border);
 }
-body.atf-active #af_aam_modal {
-  --aam-bg: var(--atf-ui-floating);
-  --aam-soft: var(--atf-ui-card);
-  --aam-line: var(--atf-ui-floating-border);
-}
 body.atf-active #af-am-user-drawer.atf-modal-framed::before {
   background: var(--af-am-surface);
 }
