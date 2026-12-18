@@ -71,7 +71,7 @@ function af_atf_admin_visual_families_dispatch(): void
             .($id === $default ? ' · '.$e($t('vf_default')) : '').'</p><div class="af-acp-actions">';
         if ($available) {
             echo '<a href="'.$e(AF_Admin_Adaptivethemeframework::url('families',
-                ['atf_preview_family'=>$id] + array_intersect_key($mybb->input, array_flip(['atf_preview_viewport','atf_preview_layout','atf_preview_scheme','accent']))).'#atf-family-preview').'">'.$e($t('vf_preview')).'</a>';
+                ['atf_preview_family'=>$id] + array_intersect_key($mybb->input, array_flip(['atf_preview_viewport','atf_preview_layout','atf_preview_scheme','atf_preview_design','accent']))).'#atf-family-preview').'">'.$e($t('vf_preview')).'</a>';
         }
         echo '<form method="post" action="'.$e($base).'"><input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
             .'<input type="hidden" name="atf_preview_family" value="'.$e($id).'">';
@@ -87,7 +87,8 @@ function af_atf_admin_visual_families_dispatch(): void
     echo '</div>';
 
     $choices = [
-        'atf_preview_family'=>array_keys($previewFamilies ?: $registry),
+        'atf_preview_family'=>array_keys($previewFamilies + $public),
+        'atf_preview_design'=>['public', 'integrated'],
         'atf_preview_viewport'=>['desktop', 'tablet', 'mobile', 'full'],
         'atf_preview_layout'=>['grid', 'full'],
         'atf_preview_scheme'=>['dark', 'light'],
@@ -95,21 +96,27 @@ function af_atf_admin_visual_families_dispatch(): void
     $context = [];
     foreach ($choices as $key => $values) {
         $value = (string)$mybb->get_input($key);
-        $context[$key] = in_array($value, $values, true) ? $value : $values[0];
+        $fallback = $key === 'atf_preview_family' && in_array(af_atf_active_visual_family(), $values, true)
+            ? af_atf_active_visual_family() : $values[0];
+        $context[$key] = in_array($value, $values, true) ? $value : $fallback;
     }
     $policy = af_atf_style_policy();
     $accent = (string)$mybb->get_input('accent');
     if (!isset($policy['presets'][$accent])) $accent = $policy['defaults']['accent'];
     $preset = $policy['presets'][$accent];
     $family = $context['atf_preview_family'];
-    $previewable = isset(af_atf_previewable_visual_families()[$family]);
+    $integrated = $context['atf_preview_design'] === 'integrated' || !isset($public[$family]);
+    $previewable = isset(($integrated ? $previewFamilies : $public)[$family]);
     echo '<section class="af-acp-panel atf-acp-card"><h3>'.$e($t('vf_preview')).'</h3>'
         .'<p>'.$e($t('visual_family_preview_hint')).'</p>';
     echo '<form class="af-acp-actions" method="get" action="index.php#atf-family-preview">'
         .'<input type="hidden" name="module" value="advancedfunctionality">'
         .'<input type="hidden" name="af_view" value="adaptivethemeframework">'
         .'<input type="hidden" name="atf_tab" value="families">';
-    echo af_atf_admin_family_select('atf_preview_family', $t('visual_family_preview_tab'), array_map(static fn(array $p): string => $p['label'], $previewFamilies), $family)
+    echo af_atf_admin_family_select('atf_preview_family', $t('visual_family_preview_tab'), array_map(static fn(array $p): string => $p['label'], $previewFamilies + $public), $family)
+        .af_atf_admin_family_select('atf_preview_design', $t('vf_design'), [
+            'public'=>$t('vf_public_design'), 'integrated'=>$t('vf_integrated_design'),
+        ], $context['atf_preview_design'])
         .af_atf_admin_family_select('atf_preview_viewport', $t('vf_viewport'), [
             'desktop'=>$t('vf_desktop'), 'tablet'=>$t('vf_tablet'), 'mobile'=>$t('vf_mobile'), 'full'=>$t('vf_full'),
         ], $context['atf_preview_viewport'])
@@ -118,7 +125,7 @@ function af_atf_admin_visual_families_dispatch(): void
         .af_atf_admin_family_select('accent', $t('vf_accent'), array_map(static fn(array $item): string => $item['label'], $policy['presets']), $accent)
         .'<button type="submit">'.$e($t('vf_preview')).'</button></form>';
 
-    if ($previewable) {
+    if (isset($previewFamilies[$family])) {
         $expiry = (string)(TIME_NOW + 900);
         echo '<form method="post" target="_blank" rel="noopener" action="'.$e(af_atf_family_preview_endpoint()).'">'
             .'<input type="hidden" name="ticket_expiry" value="'.$e($expiry).'">'
@@ -133,8 +140,10 @@ function af_atf_admin_visual_families_dispatch(): void
     }
     try {
         require_once __DIR__.'/preview-composition.php';
-        $markup = af_atf_preview_composition_markup($family, $context['atf_preview_viewport'], $context['atf_preview_layout']);
-        $document = af_atf_preview_composition_document($markup, $preset, $family, $context['atf_preview_viewport'], $context['atf_preview_scheme']);
+        af_atf_with_family_render_mode($integrated, static function () use (&$document, $family, $context, $preset): void {
+            $markup = af_atf_preview_composition_markup($family);
+            $document = af_atf_preview_composition_document($markup, $preset, $family, $context['atf_preview_viewport'], $context['atf_preview_scheme'], $context['atf_preview_layout']);
+        });
         $width = ['desktop'=>'1440px', 'tablet'=>'834px', 'mobile'=>'390px', 'full'=>'100%'][$context['atf_preview_viewport']];
         echo '<div id="atf-family-preview" class="atf-acp-preview-surface" style="overflow:auto;padding:.6rem;background:var(--atf-color-page,#060c15)">'
             .'<iframe title="'.$e($t('visual_family_preview_tab')).'" sandbox style="width:'.$width.';max-width:none;height:80vh;border:1px solid #3a485b;border-radius:3px;background:#060c15" '

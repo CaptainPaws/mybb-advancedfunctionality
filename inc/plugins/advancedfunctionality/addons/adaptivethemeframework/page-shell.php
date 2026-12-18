@@ -116,6 +116,26 @@ function af_adaptivethemeframework_inject_page_settings(string &$page, ?string $
 {
     if (stripos($page, '</head>') === false || stripos($page, '<body') === false
         || strpos($page, 'data-atf-page-settings') !== false) return;
+    $page = (string)preg_replace_callback('~<body\b[^>]*>~i', static function (array $match) use ($surface): string {
+        $script = $surface ?? (defined('THIS_SCRIPT') ? THIS_SCRIPT : '');
+        $classes = ['atf-active'];
+        if ($script === 'index.php') {
+            $classes[] = 'atf-index-page';
+            if (!preg_match('/\batf-forum-layout--(?:grid|full)\b/', $match[0])) {
+                $classes[] = 'atf-forum-layout--'.($GLOBALS['atf_forum_layout'] ?? 'full');
+            }
+        } elseif ($script === 'moderation.php') {
+            $classes[] = 'atf-moderation-page';
+        }
+        if (!preg_match('~\sclass\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))~i', $match[0], $class, PREG_OFFSET_CAPTURE)) {
+            return substr($match[0], 0, -1).' class="'.implode(' ', $classes).'">';
+        }
+        $existing = $class[1][0] ?: ($class[2][0] ?? '');
+        if ($existing === '') $existing = $class[3][0] ?? '';
+        $existing = preg_split('/\s+/', trim($existing), -1, PREG_SPLIT_NO_EMPTY);
+        $value = htmlspecialchars(implode(' ', array_unique([...$existing, ...$classes])), ENT_QUOTES, 'UTF-8', false);
+        return substr_replace($match[0], ' class="'.$value.'"', $class[0][1], strlen($class[0][0]));
+    }, $page, 1);
     af_atf_mount_visual_family($page, $visualFamily);
     af_adaptivethemeframework_inject_preview_banner($page);
     $values = af_adaptivethemeframework_validate_page_settings((array)($GLOBALS['mybb']->settings ?? []));
@@ -422,9 +442,9 @@ CSS;
 /** Admin-only notice for the temporary live preview; guests never receive it. */
 function af_adaptivethemeframework_inject_preview_banner(string &$page): void
 {
+    if (defined('IN_ADMINCP')) return;
     $preview = af_atf_visual_family_live_preview();
     if ($preview === null || strpos($page, 'data-atf-family-preview-banner') !== false) return;
-    if (!headers_sent()) header('Cache-Control: private, no-store');
     $e = 'htmlspecialchars_uni';
     $banner = '<div data-atf-family-preview-banner role="status">'
         .$e(af_atf_header_lang('visual_family_preview_banner', af_atf_visual_family_label($preview)))

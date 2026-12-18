@@ -47,7 +47,7 @@ function af_fastnews_preview_document(string $markup, array $preset, array $cont
     }
     $language = af_fastnews_lang('locale');
     $classes = 'atf-active atf-index-page af-rwd-enabled'.($rail ? ' af-advancedmenu-layout' : '');
-    $page = '<!doctype html><html lang="'.$language.'"><head><meta charset="utf-8"><title>'
+    $page = '<!doctype html><html lang="'.$language.'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'
         .af_fastnews_lang('header_preview').'</title>'.$styles
         .'<style>html{'.af_atf_style_tokens($preset).'}body.atf-active{margin:0;box-sizing:border-box;'
         .'background:var(--atf-color-page);color:var(--atf-color-text);color-scheme:dark}'
@@ -98,7 +98,7 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
         }
         $scopeViewport = in_array($routing['afn_device'], ['tablet', 'mobile'], true) ? $routing['afn_device'] : 'desktop';
         $viewport = $context['afn_viewport'] === 'scope' ? $scopeViewport : $context['afn_viewport'];
-        $previewMode = $context['afn_viewport'] === 'scope' ? $scopeViewport : null;
+        $previewMode = $context['afn_viewport'] === 'scope' && $context['afn_source'] === 'draft' ? $scopeViewport : null;
         $diagnostic['family'] = $family;
         $diagnostic['viewport'] = $viewport;
         if (isset($header['panel'])) {
@@ -123,15 +123,21 @@ function af_fastnews_preview_render(array $header, array $context, array $routin
                 'scope'=>$t('follow_builder'), 'desktop'=>$t('desktop').' · 1440 px', 'tablet'=>$t('tablet').' · 834 px', 'mobile'=>$t('mobile').' · 390 px', 'full'=>$t('full_size'),
             ], $context['afn_viewport'])
             .'<button type="submit">'.$t('update_preview').'</button></form>';
-        if ($family !== null && !isset(af_atf_previewable_visual_families()[$family])) {
+        if ($family !== null && $family !== '' && !isset((af_atf_previewable_visual_families() + af_atf_ready_visual_families())[$family])) {
             echo '<p class="error" role="alert">'.$e($t('family_not_implemented', af_atf_visual_family_label($family))).'</p>';
             echo '</section>';
             return;
         }
         $stage = 'preview_render';
-        $markup = af_atf_render_header_panel($header, $context['afn_audience'], true, $family, $previewMode);
-        $stage = 'preview_document';
-        $document = af_fastnews_preview_document($markup ?: '<p>'.$t('no_visible_blocks').'</p>', $preset, $context, $family);
+        $integrated = $family !== null && $family !== '' && !isset(af_atf_ready_visual_families()[$family]);
+        $integrated = $integrated || af_atf_visual_family_live_preview() === ($family ?: af_atf_active_visual_family());
+        af_atf_with_family_render_mode($integrated, static function () use (
+            &$document, &$stage, $header, $context, $family, $previewMode, $preset, $t
+        ): void {
+            $markup = af_atf_render_header_panel($header, $context['afn_audience'], true, $family, $previewMode);
+            $stage = 'preview_document';
+            $document = af_fastnews_preview_document($markup ?: '<p>'.$t('no_visible_blocks').'</p>', $preset, $context, $family);
+        });
         echo '<dialog open class="af-fastnews-preview-window" data-afn-viewport="'.$e($viewport).'" data-afn-scope-viewport="'.$e($scopeViewport).'"'.($previewMode === null ? '' : ' data-afn-follow-scope').'>'
             .'<button type="button" data-afn-preview-close hidden>'.$t('close_full_size_preview').'</button>'
             .'<iframe sandbox="allow-scripts" title="'.$t('header_preview').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true).'"></iframe></dialog>';

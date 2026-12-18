@@ -507,7 +507,7 @@ final class AF_Fastnews_Panel_Admin
         $e = 'htmlspecialchars_uni';
         $t = 'af_fastnews_lang';
         $families = [''=>$t('shared_composition')];
-        $ready = af_atf_ready_visual_families();
+        $ready = af_atf_previewable_visual_families() + af_atf_ready_visual_families();
         foreach (af_atf_visual_family_registry() as $key => $profile) {
             $families[$key] = $profile['label'].(isset($ready[$key]) ? '' : ' · '.$t('resources_pending'));
         }
