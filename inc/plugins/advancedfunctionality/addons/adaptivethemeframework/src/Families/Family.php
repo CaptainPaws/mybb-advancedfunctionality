@@ -185,6 +185,25 @@ final class Family
         return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
     }
 
+    public function editTokens(string $name, array $patch, int $expected, callable $lookup): self
+    {
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $schema = \ATF\Tokens\Resolver::core();
+        $data = $this->rename($name, $expected)->config();
+        foreach ($patch as $key => $value) {
+            $rule = $schema[$key] ?? throw new DomainException('atf.unknown_token');
+            $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
+            if ($value === null) unset($data->tokens->{$group}->{$key});
+            elseif (is_string($value) && in_array($value, $rule['references'], true)) {
+                $data->tokens->{$group}->{$key} = (object)['ref'=>$value];
+            } elseif (is_string($value)) $data->tokens->{$group}->{$key} = $value;
+            else throw new DomainException('atf.token_value');
+        }
+        $draft = self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+        (new \ATF\Tokens\Resolver($schema))->resolve($draft->lineage($lookup));
+        return $draft;
+    }
+
     public function rename(string $name, int $expectedVersion): self
     {
         if (!$this->draft || $this->editVersion !== $expectedVersion) {

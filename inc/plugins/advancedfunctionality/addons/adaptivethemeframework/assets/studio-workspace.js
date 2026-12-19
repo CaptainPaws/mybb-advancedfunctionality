@@ -1,0 +1,73 @@
+'use strict';
+(() => {
+  const form = document.querySelector('[data-atf-draft]');
+  if (!form) return;
+  const fields = [...form.querySelectorAll('[name=name],[data-token]')];
+  const output = form.querySelector('output');
+  const read = () => fields.map(field => field.value);
+  let saved = read(), history = [saved], index = 0, timer, busy = false, blocked = false, last, time = 0;
+  const dirty = () => fields.some((field, i) => field.value !== saved[i]);
+  function schedule() {
+    clearTimeout(timer);
+    form.querySelector('[data-back]').disabled = !index;
+    form.querySelector('[data-forward]').disabled = index === history.length - 1;
+    if (blocked) return;
+    output.value = dirty() ? 'Есть изменения' : 'Сохранено';
+    if (dirty()) timer = setTimeout(save, 1800);
+  }
+  function change(field) {
+    const now = Date.now();
+    history.splice(index + 1);
+    if (last === field && now - time < 500 && index) history[index] = read();
+    else { history.push(read()); index++; }
+    if (history.length > 100) { history.shift(); index--; }
+    last = field;
+    time = now;
+    schedule();
+  }
+  form.addEventListener('input', event => {
+    if (fields.includes(event.target)) change(event.target);
+  });
+  form.addEventListener('click', event => {
+    if (event.target.matches('[data-reset]')) {
+      const field = event.target.closest('p').querySelector('input');
+      field.value = '';
+      change(field);
+    } else if (event.target.matches('[data-back],[data-forward]')) {
+      index += event.target.matches('[data-back]') ? -1 : 1;
+      fields.forEach((field, i) => { field.value = history[index][i]; });
+      last = null;
+      schedule();
+    }
+  });
+  async function save() {
+    clearTimeout(timer);
+    if (busy || blocked || !dirty() || !form.checkValidity()) return;
+    const current = read(), data = new FormData(form), patch = {};
+    fields.forEach((field, i) => {
+      if (field.dataset.token && current[i] !== saved[i]) patch[field.dataset.token] = current[i] || null;
+    });
+    data.set('patch', JSON.stringify(patch));
+    busy = true;
+    output.value = 'Сохранение…';
+    try {
+      const response = await fetch(form.action, {method:'POST', body:data, credentials:'same-origin'});
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
+      if (result.code === 422) { output.value = 'Проверьте имя и значения токенов'; return; }
+      if (!result.ok || result.data.editVersion !== Number(data.get('expectedVersion')) + 1) throw Error();
+      form.elements.expectedVersion.value = result.data.editVersion;
+      saved = current;
+      last = null;
+      schedule();
+    } catch {
+      blocked = true;
+      output.value = 'Запись не подтверждена. Скопируйте изменения и обновите страницу.';
+    } finally { busy = false; }
+  }
+  form.addEventListener('submit', event => { event.preventDefault(); save(); });
+  window.addEventListener('beforeunload', event => {
+    if (dirty() || busy) { event.preventDefault(); event.returnValue = ''; }
+  });
+  schedule();
+})();

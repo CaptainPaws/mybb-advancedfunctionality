@@ -90,6 +90,7 @@ final class FamilyStore
                     'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
                     'fonts.reset' => $base->withFont($role, null, $expected),
                     'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
+                    'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup),
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),
                     'families.clone' => $base->duplicate($slug, $name, $lookup,

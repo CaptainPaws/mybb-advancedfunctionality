@@ -1,0 +1,73 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Application;
+
+use AF_Admin_Adaptivethemeframework as Admin;
+use AF_Admin_UI as UI;
+use ATF\Tokens\Resolver;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Tokens/Resolver.php';
+
+final class Workspace
+{
+    public static function render(object $db, object $mybb): void
+    {
+        if (!StudioV1::allowed('view')) return;
+        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true
+            || !$db->table_exists('af_atf_family_revisions')) {
+            echo '<p>Схема Studio недоступна.</p>';
+            return;
+        }
+        $p = TABLE_PREFIX;
+        $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name
+            FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
+            ORDER BY f.slug,r.revision_no DESC LIMIT 200", true);
+        if (!$rows) throw new \RuntimeException();
+        $selected = null;
+        echo '<nav class="af-acp-panel" aria-label="Ревизии">';
+        while ($row = $db->fetch_array($rows)) {
+            echo UI::link(Admin::url('studio', ['snapshot'=>$row['id']]),
+                $row['name'].' · '.$row['revision_no'].' · '.$row['state']).' ';
+            if ((int)$row['id'] === $mybb->get_input('snapshot', \MyBB::INPUT_INT)) $selected = $row;
+        }
+        echo '</nav>';
+        $hidden = '<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">';
+        foreach (['source'=>'slug','revision'=>'revision_no','expectedVersion'=>'edit_version'] as $key=>$field) {
+            $hidden .= '<input type="hidden" name="'.$key.'" value="'.UI::e((string)($selected[$field] ?? '')).'">';
+        }
+        $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1')).'"';
+        if (StudioV1::allowed('create')) {
+            echo $form.'>'.$hidden.'<fieldset><legend>Новое семейство</legend>
+                <label>Имя <input name="name" maxlength="191" required></label>
+                <label>Идентификатор <input name="slug" required></label>
+                <select name="studio_action" aria-label="Источник"><option value="families.create">ATF Base</option>';
+            if ($selected) {
+                echo '<option value="families.clone">Копия выбранной ревизии</option>';
+                if ($selected['state'] !== 'draft') echo '<option value="families.inherit">Наследовать ревизию</option>';
+            }
+            echo '</select> <button>Создать черновик</button></fieldset></form>';
+        }
+        if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
+        $id = (int)$selected['id'];
+        $record = $db->fetch_array($db->write_query("SELECT config_json,edit_version FROM {$p}af_atf_family_revisions WHERE id={$id}"));
+        if ((int)$record['edit_version'] !== (int)$selected['edit_version']) throw new \DomainException();
+        $data = json_decode($record['config_json'], false, 64, JSON_THROW_ON_ERROR);
+        Admin::asset('studio-workspace.js');
+        echo $form.' data-atf-draft>'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
+            <label>Имя <input name="name" required maxlength="191" value="'.UI::e($data->name).'"></label>
+            <button type="button" data-back>Отменить</button> <button type="button" data-forward>Повторить</button>
+            <button>Сохранить</button> <output aria-live="polite">Сохранено</output>
+            <fieldset><legend>Easy · Цвета</legend>';
+        foreach (Resolver::core() as $key=>$rule) {
+            $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
+            $value = $data->tokens->{$group}->{$key} ?? null;
+            if (is_object($value)) $value = $value->ref ?? null;
+            echo '<p><label>'.UI::e($key).' <input data-token="'.UI::e($key).'" value="'.UI::e((string)$value).'"
+                placeholder="Наследовать"></label> <button type="button" data-reset>Сбросить</button></p>';
+        }
+        echo '</fieldset></form>';
+        echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
+    }
+}

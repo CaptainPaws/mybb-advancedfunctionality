@@ -100,7 +100,7 @@ final class StudioV1
                     'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.accept' => 'accept',
-                    'families.rename', 'build.compile' => 'edit',
+                    'families.edit', 'families.rename', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
@@ -182,7 +182,8 @@ final class StudioV1
                                         'palette' => $mybb->get_input('paletteRevision', \MyBB::INPUT_INT),
                                         'background' => $mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
                                         'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
-                                    ] : []);
+                                    ] : ($action === 'families.edit'
+                                        ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR) : []));
                             }
                             $status = 200;
                         } catch (\DomainException $error) {

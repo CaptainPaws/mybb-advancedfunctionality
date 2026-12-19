@@ -43,7 +43,7 @@ class AF_Admin_Adaptivethemeframework
                 echo AF_Admin_UI::link(self::url('studio_media', ['mediaId' => (int)$result['data']['mediaId']]),
                     $lang->atf_media_inspect);
             }
-            echo '<pre>'.htmlspecialchars_uni(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)).'</pre>';
+            echo '<pre data-atf-response>'.htmlspecialchars_uni(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)).'</pre>';
             return;
         }
         $sections = [
@@ -55,6 +55,9 @@ class AF_Admin_Adaptivethemeframework
             'families' => [af_atf_header_lang('visual_family_preview_tab'), af_atf_header_lang('visual_family_preview_hint'), 'platform'],
         ];
         require_once __DIR__.'/src/Application/StudioV1.php';
+        if (\ATF\Application\StudioV1::allowed('view')) {
+            $sections['studio'] = ['Theme Studio', 'Семейства и черновики', 'platform'];
+        }
         if (\ATF\Application\StudioV1::allowed('assets')) {
             $sections['studio_fonts'] = [$lang->atf_fonts_title, $lang->atf_fonts_hint, 'filesystem'];
         }
@@ -78,6 +81,14 @@ class AF_Admin_Adaptivethemeframework
         [$label, $hint, $icon] = $sections[$tab];
         AF_Admin_UI::heading($icon, $label, $hint);
         switch ($tab) {
+            case 'studio':
+                require_once __DIR__.'/src/Application/Workspace.php';
+                try {
+                    \ATF\Application\Workspace::render($db, $mybb);
+                } catch (Throwable $error) {
+                    echo '<p role="alert">Не удалось загрузить данные Studio.</p>';
+                }
+                break;
             case 'studio_fonts':
                 require_once __DIR__.'/src/Assets/EditorFonts.php';
                 $page = max(1, $mybb->get_input('page', MyBB::INPUT_INT));
