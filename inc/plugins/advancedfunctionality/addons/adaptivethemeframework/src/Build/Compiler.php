@@ -17,7 +17,7 @@ require_once dirname(__DIR__).'/Tokens/Resolver.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array

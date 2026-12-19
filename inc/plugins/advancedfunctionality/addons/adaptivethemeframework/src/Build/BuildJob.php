@@ -78,7 +78,8 @@ final class BuildJob
             SELECT id FROM {$p}af_atf_resource_revisions WHERE id IN ({$ids})
             UNION DISTINCT SELECT d.target_revision_id FROM graph
             JOIN {$p}af_atf_resource_dependencies d ON d.resource_revision_id=graph.id
-        ) SELECT g.id,v.digest,v.blob_hash,v.passport_json,v.status,r.type,r.state,b.status AS blob_status
+        ) SELECT g.id,v.digest,v.blob_hash,v.passport_json,v.status,r.type,r.state,r.portable_id,
+            b.status AS blob_status,b.bytes AS blob_bytes,b.mime AS blob_mime
             FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
             LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash ORDER BY g.id LIMIT 1025");
@@ -91,6 +92,16 @@ final class BuildJob
             }
             $revision = (int)$row['id'];
             $resources[$revision] = ['role' => $row['type'], 'digest' => $row['digest'], 'blob' => $row['blob_hash']];
+            $resources[$revision]['portableId'] = $row['portable_id'];
+            if ($row['blob_hash'] !== null) {
+                $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                $media = $passport['media'] ?? [];
+                if (($media['sha256'] ?? null) !== $row['blob_hash'] || ($media['mime'] ?? null) !== $row['blob_mime']
+                    || ($media['bytes'] ?? null) !== (int)$row['blob_bytes']) {
+                    throw new DomainException('atf.build_media_metadata');
+                }
+                $resources[$revision]['media'] = $media;
+            }
             if ($revision === $defaults['palette']) {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
                 $palette = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], (int)$family->internalId);

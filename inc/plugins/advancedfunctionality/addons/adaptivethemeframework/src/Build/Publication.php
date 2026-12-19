@@ -67,14 +67,25 @@ final class Publication
             $verified = (new ArtifactVerifier($storage))->verify($record);
             $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
             foreach ($manifest['resources'] as $resource) {
-                if ($resource['blob'] !== null) $storage->readPrivate($resource['blob'], 67108864);
+                if ($resource['blob'] === null) continue;
+                if (($resource['media']['sha256'] ?? null) !== $resource['blob']) {
+                    throw new DomainException('atf.publication_media');
+                }
+                $storage->publishDerivative($resource['media']);
             }
             $storage->publishCss($verified['css'], $record['css_digest']);
+            $ids = implode(',', array_map('intval', array_keys($manifest['resources'])));
+            $this->query("UPDATE {$p}resource_revisions SET status='available'
+                WHERE id IN ({$ids}) AND status='validated'");
+            $this->query("UPDATE {$p}family_revisions SET state='historical'
+                WHERE id={$previous} AND family_id={$family} AND state='active'");
+            $this->query("UPDATE {$p}family_revisions SET state='active'
+                WHERE id={$snapshot} AND family_id={$family} AND state IN ('historical','snapshot')");
             $next = $generation + 1;
             $this->query("INSERT INTO {$journal}
                 (family_id,generation,operation_id,snapshot_id,previous_operation,action,actor,request_id,created_at)
                 VALUES ({$family},{$next},{$operation},{$snapshot},{$old},'{$action}',{$actor},'{$request}',UNIX_TIMESTAMP())");
-            $this->query("UPDATE {$p}families SET active_revision_id={$snapshot},updated_at=UNIX_TIMESTAMP()
+            $this->query("UPDATE {$p}families SET active_revision_id={$snapshot},status='active',updated_at=UNIX_TIMESTAMP()
                 WHERE id={$family} AND COALESCE(active_revision_id,0)={$previous}");
             if ($previous !== $snapshot && $this->db->affected_rows() !== 1) {
                 throw new DomainException('atf.pointer_conflict');
