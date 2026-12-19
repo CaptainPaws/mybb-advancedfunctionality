@@ -40,7 +40,7 @@
   }
 
   const familyConfig = seed.dataset.atfFamilyConfig ? JSON.parse(seed.dataset.atfFamilyConfig) : null;
-    function writeFamilyCookie(value) {
+  function writeFamilyCookie(value) {
       // The server must see the choice before rendering SVG and component markup.
       const {name, path, domain, secure} = familyConfig.cookie;
       const pair = name + '=' + encodeURIComponent(value);
@@ -234,7 +234,14 @@
     function load(clear) {
       const slug = fields.family.value;
       const resources = clear || resetAll ? {} : saved.families?.[slug]?.resources || {};
-      for (const role of roles) populate(fields[role], model.choices[slug][role], resources[role], true);
+      for (const role of roles) {
+        const choices = model.choices[slug][role];
+        populate(fields[role], choices, resources[role], true);
+        if (typeof resources[role] === 'string' && !Object.hasOwn(choices, resources[role])) {
+          const keep = new Option('Недоступно · сохранить выбор', resources[role], false, true);
+          fields[role].add(keep);
+        }
+      }
     }
     function restore() {
       resetAll = false;

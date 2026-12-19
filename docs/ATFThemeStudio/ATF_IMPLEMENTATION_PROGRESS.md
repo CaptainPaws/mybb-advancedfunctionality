@@ -114,3 +114,5 @@
 06.1 · A20–28. src/Build/{BuildJob,Publication}.php, Infrastructure/StudioSchema.php. В af_atf_appearance_index сохраняются только проверенные варианты и defaults по операции. При повторном UUID отдаётся закреплённая ревизия по умолчанию либо последняя одобренная. Проверить отзыв и повторную сборку. Лимит 256 вариантов. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
 
 06.1 · A27–31. ATF src/Runtime/Panel.php, assets/presentation-preferences.js, adaptivethemeframework.php, forum-style.php и AdvancedMenu advancedmenu.php. При наличии активного индекса и runtime_v2_enabled панель сохраняет UUID, семейство и движение. Проверить отмену, сброс, конфликт, гостя и вход. Публичное применение вариантов ещё не включено. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
+
+06.1 · A27/131. src/Runtime/Panel.php и assets/presentation-preferences.js. Сохранить недоступный UUID можно только при его совпадении с прежним значением. Сброс оставляет исходные данные миграции. Проверить смену движения при карантине фона. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).

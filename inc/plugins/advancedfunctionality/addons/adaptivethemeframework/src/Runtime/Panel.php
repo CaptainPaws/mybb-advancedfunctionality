@@ -125,9 +125,14 @@ final class Panel
             }
             $choice = ['selected'=>$slug, 'families'=>[$slug=>['resources'=>$resources]]];
             $result = Appearance::resolve($model['index'], $model['default'], $choice, [], false);
-            if ($result['fallbacks']) throw new DomainException();
+            foreach ($result['fallbacks'] as $role=>$reason) {
+                $previous = $model['saved']['families'][$slug]['resources'][$role] ?? null;
+                if ($request->get_input('resetAll') === '1' || $previous !== $resources[$role]) {
+                    throw new DomainException();
+                }
+            }
             if ($request->get_input('resetAll') === '1') {
-                self::query("UPDATE {$p}af_atf_user_family_preferences SET preferences=JSON_OBJECT(),
+                self::query("UPDATE {$p}af_atf_user_family_preferences SET preferences=JSON_REMOVE(preferences,'$.resources','$.effects','$.darkening'),
                     edit_version=edit_version+1 WHERE uid={$uid}");
             }
             $json = $db->escape_string(json_encode(['resources'=>$resources], JSON_THROW_ON_ERROR));
