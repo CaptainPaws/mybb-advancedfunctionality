@@ -18,6 +18,10 @@ function task_af_atf_operations(array $task): void
             return \ATF\Assets\Media::configured($db)->process($job, $deadline);
         };
         $id = $queue->tick([
+            'compile_snapshot' => static function (array $job, float $deadline, int $limit) use ($db): int {
+                require_once AF_ADDONS.'adaptivethemeframework/src/Build/BuildJob.php';
+                return (new \ATF\Build\BuildJob($db))->process($job, $deadline, $limit);
+            },
             'raster' => $media,
             'svg_inspect' => $media,
             'inspect_schema' => static function (array $job) use ($db): int {

@@ -48,3 +48,13 @@
 03.3 · Family.php, FamilyStore.php и StudioV1.php сохраняют проверенный комплект ревизий в черновике через families.defaults. Требуются studio.assets, studio.edit, CSRF и CAS. Публикация должна повторно сверить комплект. Проверка git diff --cached --check.
 
 04.1 · IN_PROGRESS, независимая часть. src/Build/Compiler.php генерирует проверенные CSS и канонический манифест для закреплённых входов. [Отчёт](reports/04.1.md). Проверка git diff --cached --check. Коммит ATF-TS-04.1 Add deterministic compiler core. Входы полного графа и операция очереди следуют после завершения контрактов 03.
+
+04.1 · IN_PROGRESS. BuildJob, StudioV1, StudioSchema и задача MyBB фиксируют снимок, проверяют дайджест входов и сохраняют закрытые артефакты. Коммит ATF-TS-04.1 Queue compilation of immutable family snapshots. Проверка git diff --cached --check.
+
+04.1 · BuildJob.php и Compiler.php фиксируют определения компонентов, геометрию и политику в манифесте v2 и проверке входов очереди. git diff --cached --check. Статус IN_PROGRESS.
+
+04.2 · независимая часть IN_PROGRESS. ArtifactVerifier.php повторно проверяет сохранённые CSS и манифест, канонический хэш сборки, MIME и размер. BuildJob использует проверку перед успешным завершением операции. Публичный указатель и ручная приёмка не затронуты. Проверка git diff --cached --check.
+
+04.1 · BuildJob учитывает явные resourceRevisionId из разрешённой конфигурации, проверяет наличие всех корней и сверяет закрытые файлы графа по digest. Проверка git diff --cached --check. Статус IN_PROGRESS.
+
+04.2 · Acceptance.php, StudioSchema, StudioV1 и регистрация прав AF добавляют POST build.accept с CSRF и штатным разрешением atf_studio_accept. Запись привязана к точному хэшу успешно завершённой операции и проверенным закрытым артефактам. Повторный запрос сохраняет первоначального принимающего. Публичный указатель не изменяется. Проверка git diff --cached --check. Статус IN_PROGRESS.

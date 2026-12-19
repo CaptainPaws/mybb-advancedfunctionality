@@ -10,6 +10,16 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_build_acceptances' => "
+                operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+                build_hash CHAR(64) NOT NULL, actor INT UNSIGNED NOT NULL,
+                accepted_at BIGINT UNSIGNED NOT NULL",
+            'af_atf_build_artifacts' => "
+                operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+                snapshot_id BIGINT UNSIGNED NOT NULL,
+                input_digest CHAR(64) NOT NULL, build_hash CHAR(64) NOT NULL,
+                manifest_digest CHAR(64) NOT NULL, css_digest CHAR(64) NOT NULL,
+                KEY by_snapshot (snapshot_id)",
             'af_atf_operations' => "
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 kind VARCHAR(32) NOT NULL, actor INT UNSIGNED NOT NULL,

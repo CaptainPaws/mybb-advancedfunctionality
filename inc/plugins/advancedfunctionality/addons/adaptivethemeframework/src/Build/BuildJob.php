@@ -1,0 +1,218 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Build;
+
+use ATF\Assets\Catalog;
+use ATF\Assets\Compatibility;
+use ATF\Families\Family;
+use ATF\Families\Inheritance;
+use ATF\Infrastructure\Operations;
+use ATF\Infrastructure\Storage;
+use DomainException;
+use RuntimeException;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once __DIR__.'/Compiler.php';
+require_once __DIR__.'/ArtifactVerifier.php';
+require_once dirname(__DIR__).'/Assets/Catalog.php';
+require_once dirname(__DIR__).'/Assets/Compatibility.php';
+require_once dirname(__DIR__).'/Infrastructure/Operations.php';
+require_once dirname(__DIR__).'/Infrastructure/Storage.php';
+
+final class BuildJob
+{
+    public function __construct(private readonly object $db) {}
+
+    private function query(string $sql): mixed
+    {
+        $result = $this->db->write_query($sql, true);
+        if (!$result) throw new RuntimeException('atf.build_database');
+        return $result;
+    }
+
+    private function family(string $condition): array
+    {
+        $p = TABLE_PREFIX;
+        $row = $this->db->fetch_array($this->query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.config_json
+            FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
+            WHERE r.state IN ('snapshot','active','historical') AND ({$condition}) LIMIT 1"));
+        if (!$row) throw new DomainException('atf.build_snapshot');
+        return [Family::restore((int)$row['family_id'], (int)$row['revision_no'],
+            (int)$row['edit_version'], false, $row['config_json']), (int)$row['id']];
+    }
+
+    /** Explicit references are revision IDs, never mutable slugs or filesystem paths. */
+    private static function resourceRoots(mixed $value, array &$roots): void
+    {
+        if (!is_array($value) && !is_object($value)) return;
+        foreach ($value as $key => $child) {
+            if ($key === 'resourceRevisionId') {
+                if (!is_int($child) || $child < 1) throw new DomainException('atf.build_resource_reference');
+                $roots[$child] = $child;
+                if (count($roots) > 256) throw new DomainException('atf.build_resource_limit');
+            } else {
+                self::resourceRoots($child, $roots);
+            }
+        }
+    }
+
+    private function inputs(int $id): array
+    {
+        [$family] = $this->family("r.id={$id}");
+        $lookup = function (string $slug, int $revision): Family {
+            $key = $this->db->escape_string($slug);
+            return $this->family("f.slug='{$key}' AND r.revision_no={$revision}")[0];
+        };
+        $lineage = $family->lineage($lookup);
+        $config = Inheritance::flatten($lineage);
+        $catalog = new Catalog($this->db);
+        $compatibility = new Compatibility($catalog);
+        $defaults = $compatibility->verifyDefaults((int)$family->internalId, (array)$config->defaults);
+        $roots = [];
+        foreach ($defaults as $id) $roots[$id] = $id;
+        self::resourceRoots($config, $roots);
+        $ids = implode(',', $roots);
+        $p = TABLE_PREFIX;
+        $result = $this->query("WITH RECURSIVE graph(id) AS (
+            SELECT id FROM {$p}af_atf_resource_revisions WHERE id IN ({$ids})
+            UNION DISTINCT SELECT d.target_revision_id FROM graph
+            JOIN {$p}af_atf_resource_dependencies d ON d.resource_revision_id=graph.id
+        ) SELECT g.id,v.digest,v.blob_hash,v.passport_json,v.status,r.type,r.state,b.status AS blob_status
+            FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
+            LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+            LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash ORDER BY g.id LIMIT 1025");
+        $resources = $palette = [];
+        while ($row = $this->db->fetch_array($result)) {
+            if (count($resources) >= 1024 || !in_array($row['status'], ['validated','available'], true)
+                || in_array($row['state'], ['archived','quarantined'], true)
+                || ($row['blob_hash'] !== null && $row['blob_status'] !== 'validated')) {
+                throw new DomainException('atf.build_dependency');
+            }
+            $revision = (int)$row['id'];
+            $resources[$revision] = ['role' => $row['type'], 'digest' => $row['digest'], 'blob' => $row['blob_hash']];
+            if ($revision === $defaults['palette']) {
+                $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                $palette = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], (int)$family->internalId);
+            }
+            if ($revision === $defaults['header']) {
+                $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                $current = function_exists('af_fastnews_header_store')
+                    ? af_fastnews_header_store()->read('published', [], true) : [];
+                if (($current['source'] ?? null) !== 'current'
+                    || ($current['revision'] ?? null) !== ($passport['afnRevision'] ?? null)) {
+                    throw new DomainException('atf.build_header_changed');
+                }
+            }
+        }
+        if (array_diff_key($roots, $resources)) throw new DomainException('atf.build_missing_resource');
+        $frozen = [];
+        foreach ($lineage as $entry) {
+            $frozen[$entry->config()->id][$entry->revision] = $entry;
+        }
+        $snapshotLookup = static fn(string $slug, int $revision): ?Family => $frozen[$slug][$revision] ?? null;
+        require_once dirname(__DIR__).'/Components/VisualContract.php';
+        $contracts = \ATF\Components\VisualContract::catalog();
+        ksort($contracts, SORT_STRING);
+        $definitions = ['components' => $contracts, 'policyVersion' => 1];
+        foreach ((array)$config->components as $component => $override) {
+            if (empty($contracts[$component]['active'])) {
+                throw new DomainException('atf.build_component_unavailable');
+            }
+        }
+        require_once dirname(__DIR__).'/Frames/Geometry.php';
+        foreach ((array)$config->frames as $role => $frame) {
+            if (!$frame instanceof \stdClass || !is_string($frame->family ?? null)
+                || !is_numeric($frame->width ?? null) || !is_numeric($frame->height ?? null)
+                || !(($frame->passport ?? null) instanceof \stdClass)) {
+                throw new DomainException('atf.build_frame');
+            }
+            $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
+            $definitions['frames'][$role] = \ATF\Frames\Geometry::inspect(
+                $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height);
+        }
+        $digest = hash('sha256', json_encode([Compiler::VERSION,
+            array_map(static fn(Family $entry) => $entry->json, $lineage),
+            $defaults, $resources, $palette, $definitions], JSON_THROW_ON_ERROR));
+        return [$digest, $family, $snapshotLookup, $defaults, $resources, $palette, $definitions];
+    }
+
+    public function freezeDraft(string $slug, int $revision, int $version, int $actor): array
+    {
+        if ($actor < 1 || $version < 1 || $revision < 1) throw new DomainException('atf.build_input');
+        $p = TABLE_PREFIX;
+        $key = $this->db->escape_string($slug);
+        $this->query('START TRANSACTION');
+        try {
+            $family = $this->db->fetch_array($this->query("SELECT id FROM {$p}af_atf_families
+                WHERE slug='{$key}' AND origin='custom' FOR UPDATE"));
+            if (!$family) throw new DomainException('atf.build_family');
+            $familyId = (int)$family['id'];
+            $draft = $this->db->fetch_array($this->query("SELECT * FROM {$p}af_atf_family_revisions
+                WHERE family_id={$familyId} AND revision_no={$revision} AND state='draft' FOR UPDATE"));
+            if (!$draft || (int)$draft['edit_version'] !== $version) {
+                throw new DomainException('atf.immutable_or_stale');
+            }
+            $last = $this->db->fetch_array($this->query("SELECT MAX(revision_no) AS n
+                FROM {$p}af_atf_family_revisions WHERE family_id={$familyId}"));
+            $number = (int)$last['n'] + 1;
+            $draftId = (int)$draft['id'];
+            $this->query("INSERT INTO {$p}af_atf_family_revisions
+                (family_id,revision_no,schema_version,config_json,digest,parent_revision_id,
+                state,edit_version,author,created_at,updated_at)
+                SELECT family_id,{$number},schema_version,config_json,digest,parent_revision_id,
+                'snapshot',edit_version,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP()
+                FROM {$p}af_atf_family_revisions WHERE id={$draftId}");
+            $snapshot = (int)$this->db->insert_id();
+            $operation = $this->enqueue($snapshot, $actor);
+            $this->query('COMMIT');
+            return ['snapshotId' => $snapshot, 'revision' => $number, 'operationId' => $operation];
+        } catch (\Throwable $error) {
+            $this->db->write_query('ROLLBACK', true);
+            throw $error;
+        }
+    }
+
+    public function enqueue(int $snapshot, int $actor): int
+    {
+        if ($actor < 1 || !defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true
+            || !$this->db->table_exists('af_atf_build_artifacts')) {
+            throw new DomainException('atf.build_unavailable');
+        }
+        [$digest] = $this->inputs($snapshot);
+        return (new Operations($this->db))->enqueue('compile_snapshot', $actor, $snapshot, $digest, 'compiler-v'.Compiler::VERSION);
+    }
+
+    public function process(array $job, float $deadline, int $limit): int
+    {
+        $snapshot = (int)$job['target'];
+        [$digest, $family, $lookup, $defaults, $resources, $palette, $definitions] = $this->inputs($snapshot);
+        if (!hash_equals($job['input_digest'], $digest)) throw new DomainException('atf.build_inputs_changed');
+        $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
+        $storage = Storage::configured();
+        foreach ($resources as $resource) {
+            if ($resource['blob'] !== null) {
+                if (microtime(true) >= $deadline) throw new DomainException('atf.build_deadline');
+                $storage->readPrivate($resource['blob'], $limit);
+            }
+        }
+        $files = [];
+        foreach (['manifest', 'css'] as $key) {
+            if (microtime(true) >= $deadline) throw new DomainException('atf.build_deadline');
+            $bytes = $compiled[$key];
+            $files[$key] = hash('sha256', $bytes);
+            $storage->archive($storage->stage($bytes, $limit), $files[$key]);
+        }
+        $id = (int)$job['id'];
+        $table = TABLE_PREFIX.'af_atf_build_artifacts';
+        $this->query("INSERT INTO {$table} (operation_id,snapshot_id,input_digest,build_hash,manifest_digest,css_digest)
+            VALUES ({$id},{$snapshot},'{$digest}','{$compiled['hash']}','{$files['manifest']}','{$files['css']}')
+            ON DUPLICATE KEY UPDATE operation_id=operation_id");
+        $row = $this->db->fetch_array($this->query("SELECT build_hash,input_digest,manifest_digest,css_digest FROM {$table} WHERE operation_id={$id}"));
+        if (!$row || $row['input_digest'] !== $digest || $row['build_hash'] !== $compiled['hash']) {
+            throw new DomainException('atf.build_conflict');
+        }
+        (new ArtifactVerifier($storage))->verify($row);
+        return 100;
+    }
+}
