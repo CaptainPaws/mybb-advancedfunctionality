@@ -435,6 +435,10 @@ function af_adaptivethemeframework_presentation_save_request(string $key): array
     $uid = (int)($mybb->user['uid'] ?? 0);
     if ($uid <= 0) return [403, ['error'=>'Войдите в аккаунт.']];
     if (!verify_post_check($mybb->get_input('my_post_key'), true)) return [403, ['error'=>'Сессия устарела. Обновите страницу.']];
+    if ($key === 'appearance') {
+        require_once __DIR__.'/src/Runtime/Panel.php';
+        return \ATF\Runtime\Panel::save($mybb, $uid);
+    }
     if (!in_array($key, ['postbit_sidebar_hidden','forum_layout','forum_style','visual_family'], true)) return [422, ['error'=>'Недопустимая настройка.']];
     $value = $mybb->get_input($key);
     if ($key === 'visual_family') {

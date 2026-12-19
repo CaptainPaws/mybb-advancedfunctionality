@@ -40,6 +40,15 @@
   }
 
   const familyConfig = seed.dataset.atfFamilyConfig ? JSON.parse(seed.dataset.atfFamilyConfig) : null;
+    function writeFamilyCookie(value) {
+      // The server must see the choice before rendering SVG and component markup.
+      const {name, path, domain, secure} = familyConfig.cookie;
+      const pair = name + '=' + encodeURIComponent(value);
+      document.cookie = pair + '; Max-Age=31536000; Path=' + (path || '/') + '; SameSite=Lax'
+        + (domain ? '; Domain=' + domain : '') + (secure ? '; Secure' : '');
+      return document.cookie.split(/;\s*/).includes(pair);
+    }
+
   if (familyConfig) {
     storage.visual_family = 'af-presentation-preferences:v1:visual_family';
     const available = value => typeof value === 'string'
@@ -61,15 +70,6 @@
           }
         }
       } catch (_) { /* Keep all v1 keys and the server cookie. */ }
-    }
-
-    function writeFamilyCookie(value) {
-      // The server must see the choice before rendering SVG and component markup.
-      const {name, path, domain, secure} = familyConfig.cookie;
-      const pair = name + '=' + encodeURIComponent(value);
-      document.cookie = pair + '; Max-Age=31536000; Path=' + (path || '/') + '; SameSite=Lax'
-        + (domain ? '; Domain=' + domain : '') + (secure ? '; Secure' : '');
-      return document.cookie.split(/;\s*/).includes(pair);
     }
 
     if (guest && familyConfig.cookie && !familyConfig.hasCookie) {
@@ -210,7 +210,88 @@
   }
 
   document.documentElement.dataset.atfPostbitSidebar = initial.postbit_sidebar_hidden ? 'hidden' : 'visible';
+  function appearancePanel(form) {
+    if (form.dataset.bound) return;
+    form.dataset.bound = '1';
+    const model = JSON.parse(form.dataset.atfAppearance);
+    const fields = form.elements, status = form.querySelector('[role=status]');
+    const key = 'af-presentation-preferences:v2';
+    const roles = ['palette', 'background', 'header'];
+    let saved = model.saved, resetAll = false, pending = false;
+    if (guest) {
+      saved = {};
+      try {
+        const local = JSON.parse(localStorage.getItem(key));
+        if (local?.schemaVersion === 2) saved = local;
+      } catch (_) { /* No account data is used in guest mode. */ }
+    }
+    function populate(select, choices, selected, allowDefault) {
+      select.replaceChildren();
+      if (allowDefault) select.add(new Option('По умолчанию', ''));
+      for (const [id, label] of Object.entries(choices)) select.add(new Option(label, id));
+      if (Object.hasOwn(choices, selected)) select.value = selected;
+    }
+    function load(clear) {
+      const slug = fields.family.value;
+      const resources = clear || resetAll ? {} : saved.families?.[slug]?.resources || {};
+      for (const role of roles) populate(fields[role], model.choices[slug][role], resources[role], true);
+    }
+    function restore() {
+      resetAll = false;
+      const preferred = saved.selected || familyConfig?.selected;
+      populate(fields.family, model.names, Object.hasOwn(model.names, preferred) ? preferred : model.default, false);
+      fields.motion.value = ['minimal','moderate','full'].includes(saved.global?.motion) ? saved.global.motion : 'moderate';
+      load(false);
+      status.textContent = '';
+    }
+    fields.family.addEventListener('change', () => load(false));
+    form.addEventListener('reset', event => { event.preventDefault(); restore(); });
+    form.querySelectorAll('[data-clear]').forEach(button => button.addEventListener('click', () => {
+      if (button.dataset.clear === 'all') {
+        resetAll = true;
+        fields.family.value = model.default;
+        fields.motion.value = 'moderate';
+      }
+      load(true);
+      status.textContent = 'Сброс вступит в силу после применения';
+    }));
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (pending) return;
+      pending = true;
+      const slug = fields.family.value, data = new FormData(form);
+      data.set('version', model.version);
+      data.set('resetAll', resetAll ? '1' : '0');
+      form.querySelector('fieldset').disabled = true;
+      try {
+        if (guest) {
+          const resources = {};
+          for (const role of roles) if (fields[role].value) resources[role] = fields[role].value;
+          const families = resetAll ? {} : {...saved.families};
+          families[slug] = {...families[slug], resources};
+          const next = {schemaVersion:2, selected:slug, families, global:{...saved.global, motion:fields.motion.value}};
+          const previous = localStorage.getItem(key);
+          localStorage.setItem(key, JSON.stringify(next));
+          if (!familyConfig?.cookie || !writeFamilyCookie(slug)) {
+            if (previous === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, previous);
+            throw Error();
+          }
+        } else {
+          const response = await fetch(form.action, {method:'POST', credentials:'same-origin', body:data});
+          if (!response.ok || !(await response.json()).saved) throw Error();
+        }
+        location.reload();
+      } catch (_) {
+        pending = false;
+        form.querySelector('fieldset').disabled = false;
+        status.textContent = 'Не удалось сохранить. Обновите страницу и проверьте выбор.';
+      }
+    });
+    restore();
+  }
   function initialize() {
+    document.querySelectorAll('[data-atf-appearance]').forEach(appearancePanel);
     initializeStyleEditor();
     const forms = Array.from(document.querySelectorAll('[data-atf-layout-preferences]'));
     let saved = {...initial}, current = {...initial}, busy = false;

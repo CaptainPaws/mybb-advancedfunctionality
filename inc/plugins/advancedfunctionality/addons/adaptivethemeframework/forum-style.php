@@ -111,6 +111,14 @@ function af_atf_style_tokens(array $preset): string
 }
 
 /** Public read-only model consumed by AdvancedMenu. An empty model hides the editor. */
+function af_atf_appearance_panel(): string
+{
+    if (!defined('ATF_STUDIO_FLAGS') || empty(ATF_STUDIO_FLAGS['runtime_v2_enabled'])
+        || !af_adaptivethemeframework_presentation_is_active()) return '';
+    require_once __DIR__.'/src/Runtime/Panel.php';
+    return \ATF\Runtime\Panel::render();
+}
+
 function af_atf_style_editor_model(): array
 {
     global $mybb;
