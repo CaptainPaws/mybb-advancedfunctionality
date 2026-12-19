@@ -49,6 +49,23 @@ final class Workspace
             $hidden .= '<input type="hidden" name="'.$key.'" value="'.UI::e((string)($selected[$field] ?? '')).'">';
         }
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1')).'"';
+        if (StudioV1::allowed('security')) {
+            echo '<details><summary>Миграция</summary>';
+            echo UI::link(Admin::url('studio_v1', ['studio_action'=>'migration.plan']), 'Рассчитать план без записи');
+            echo $form.'>'.$hidden.'<label>SHA-256 источника <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
+                <button name="studio_action" value="migration.snapshot">M1 · Закрытый снимок</button>';
+            if (StudioV1::allowed('create')) echo '<button name="studio_action" value="migration.seed">M2 · Семейства</button>';
+            if (StudioV1::allowed('assets')) echo '<button name="studio_action" value="migration.library">M3 · Следующий ресурс</button>';
+            echo '<button name="studio_action" value="migration.preferences">M4 · Следующая группа пользователей</button></form>';
+            if ($db->table_exists('af_atf_migrations')) {
+                $runs = $db->write_query("SELECT source_digest,step,state,position_id FROM {$p}af_atf_migrations
+                    ORDER BY updated_at DESC LIMIT 20", true);
+                while ($runs && ($run = $db->fetch_array($runs))) {
+                    echo '<p>'.UI::e(implode(' · ', $run)).'</p>';
+                }
+            }
+            echo '</details>';
+        }
         if (StudioV1::allowed('create')) {
             echo $form.'>'.$hidden.'<fieldset><legend>Новое семейство</legend>
                 <label>Имя <input name="name" maxlength="191" required></label>

@@ -140,20 +140,10 @@ final class StudioV1
                             } elseif ($action === 'script.grant' || $action === 'script.revoke') {
                                 require_once __DIR__.'/ScriptTrust.php';
                                 $data = ScriptTrust::decide($db, $mybb, $action === 'script.grant');
-                            } elseif ($action === 'migration.library') {
-                                require_once dirname(__DIR__).'/Migration/Library.php';
-                                $data = \ATF\Migration\Library::step($db, $mybb->get_input('sourceDigest'),
-                                    $mybb->get_input('cursor', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
-                            } elseif ($action === 'migration.preferences') {
-                                require_once dirname(__DIR__).'/Migration/Preferences.php';
-                                $data = \ATF\Migration\Preferences::batch($db, $mybb->get_input('cursor', \MyBB::INPUT_INT));
-                            } elseif ($action === 'migration.seed') {
-                                require_once dirname(__DIR__).'/Migration/SystemSeeds.php';
-                                $data = \ATF\Migration\SystemSeeds::register($db, $mybb->get_input('sourceDigest'),
+                            } elseif (str_starts_with($action, 'migration.')) {
+                                require_once dirname(__DIR__).'/Migration/Journal.php';
+                                $data = \ATF\Migration\Journal::advance($db, $action, $mybb->get_input('sourceDigest'),
                                     (int)$mybb->user['uid']);
-                            } elseif ($action === 'migration.snapshot') {
-                                require_once dirname(__DIR__).'/Migration/Inventory.php';
-                                $data = \ATF\Migration\Inventory::plan($mybb->get_input('sourceDigest'));
                             } elseif ($action === 'build.publish' || $action === 'build.rollback') {
                                 require_once dirname(__DIR__).'/Build/Publication.php';
                                 $version = $mybb->get_input('expectedGeneration');
