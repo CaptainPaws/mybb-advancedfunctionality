@@ -10,6 +10,55 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_family_imports' => "
+                family_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, package_id CHAR(36) NOT NULL,
+                digest CHAR(64) NOT NULL, manifest JSON NOT NULL, actor INT UNSIGNED NOT NULL,
+                created_at BIGINT UNSIGNED NOT NULL, KEY by_package(package_id)",
+            'af_atf_backups' => "
+                operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, digest CHAR(64) NOT NULL,
+                actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL, KEY by_digest(digest)",
+            'af_atf_backup_blobs' => "
+                operation_id BIGINT UNSIGNED NOT NULL, digest CHAR(64) NOT NULL,
+                PRIMARY KEY(operation_id,digest), KEY by_digest(digest)",
+            'af_atf_migration_events' => "
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                source_digest CHAR(64) NOT NULL, version INT UNSIGNED NOT NULL,
+                step CHAR(2) NOT NULL, attempt CHAR(24) NOT NULL, state VARCHAR(24) NOT NULL,
+                position_id BIGINT UNSIGNED NOT NULL, diagnostic VARCHAR(64) NOT NULL,
+                actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+                KEY by_source(source_digest,version,step,id)",
+            'af_atf_migrations' => "
+                source_digest CHAR(64) NOT NULL, version INT UNSIGNED NOT NULL,
+                step CHAR(2) NOT NULL, state VARCHAR(24) NOT NULL, position_id BIGINT UNSIGNED NOT NULL,
+                actor INT UNSIGNED NOT NULL, updated_at BIGINT UNSIGNED NOT NULL,
+                PRIMARY KEY(source_digest,version,step)",
+            'af_atf_appearance_index' => "
+                operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, build_hash CHAR(64) NOT NULL,
+                choices JSON NOT NULL",
+            'af_atf_palette_imports' => "
+                family_id BIGINT UNSIGNED NOT NULL, revision_no INT UNSIGNED NOT NULL,
+                edit_version INT UNSIGNED NOT NULL, package_id CHAR(36) NOT NULL,
+                digest CHAR(64) NOT NULL, manifest JSON NOT NULL, colors JSON NOT NULL,
+                actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+                PRIMARY KEY(family_id,revision_no,edit_version), KEY by_package(package_id)",
+            'af_atf_script_trust' => "
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, revision_id BIGINT UNSIGNED NOT NULL,
+                digest CHAR(64) NOT NULL, build_hash CHAR(64) NOT NULL, allowed TINYINT UNSIGNED NOT NULL,
+                actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+                KEY by_script(revision_id,digest,build_hash,id)",
+            'af_atf_pending_preferences' => "
+                source_digest CHAR(64) NOT NULL, uid INT UNSIGNED NOT NULL, original JSON NOT NULL,
+                PRIMARY KEY(source_digest,uid), KEY by_user(uid)",
+            'af_atf_user_family_preferences' => "
+                uid INT UNSIGNED NOT NULL, family_id BIGINT UNSIGNED NOT NULL,
+                schema_version INT UNSIGNED NOT NULL, edit_version INT UNSIGNED NOT NULL,
+                preferences JSON NOT NULL, PRIMARY KEY(uid,family_id)",
+            'af_atf_publications' => "
+                family_id BIGINT UNSIGNED NOT NULL, generation BIGINT UNSIGNED NOT NULL,
+                operation_id BIGINT UNSIGNED NOT NULL, snapshot_id BIGINT UNSIGNED NOT NULL,
+                previous_operation BIGINT UNSIGNED NOT NULL, action VARCHAR(16) NOT NULL,
+                actor INT UNSIGNED NOT NULL, request_id CHAR(24) NOT NULL UNIQUE,
+                created_at BIGINT UNSIGNED NOT NULL, PRIMARY KEY(family_id,generation)",
             'af_atf_build_acceptances' => "
                 operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
                 build_hash CHAR(64) NOT NULL, actor INT UNSIGNED NOT NULL,

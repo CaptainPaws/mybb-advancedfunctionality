@@ -1779,6 +1779,7 @@ function advancedfunctionality_admin_permissions()
             'atf_studio_view' => 'ATF Studio · View',
             'atf_studio_create' => 'ATF Studio · Create families',
             'atf_studio_edit' => 'ATF Studio · Edit drafts',
+            'atf_studio_preview' => 'ATF Studio · Preview components',
             'atf_studio_assets' => 'ATF Studio · Manage and upload resources',
             'atf_studio_css' => 'ATF Studio · Edit CSS',
             'atf_studio_templates' => 'ATF Studio · Edit templates',

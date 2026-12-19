@@ -13,6 +13,13 @@ if (!defined('AF_ADDONS')) {
     die('AdvancedFunctionality core required');
 }
 
+function af_atf_surface_attributes(string $id): string
+{
+    if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
+    require_once __DIR__.'/src/Components/VisualContract.php';
+    return \ATF\Components\VisualContract::attributes($id);
+}
+
 require_once __DIR__ . '/ownership.php';
 require_once __DIR__ . '/page-shell.php';
 require_once __DIR__ . '/frames.php';
@@ -327,6 +334,23 @@ function af_adaptivethemeframework_preferences_available(): bool
     return $available;
 }
 
+/** Read-only policy for presentation providers. No effect on ownership or underlying game state. */
+function af_atf_viewer_policy(): ?array
+{
+    if (defined('IN_ADMINCP') || !defined('ATF_STUDIO_FLAGS') || (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) !== true
+        || !defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) return null;
+    require_once __DIR__.'/src/Runtime/Safety.php';
+    if (\ATF\Runtime\Safety::mode() !== 'normal') return ['hidePersonal'=>true,'motion'=>'minimal'];
+    global $mybb;
+    if (empty($mybb->user['uid'])) {
+        $motion = $mybb->cookies['atf_motion'] ?? '';
+        return ['hidePersonal'=>($mybb->cookies['atf_hide_personal'] ?? '') === '1',
+            'motion'=>in_array($motion, ['full','moderate','minimal'], true) ? $motion : 'moderate'];
+    }
+    $saved = af_adaptivethemeframework_presentation_preferences();
+    return ['hidePersonal'=>$saved['atf_hide_personal'] ?? false,'motion'=>$saved['atf_motion'] ?? 'moderate'];
+}
+
 function af_adaptivethemeframework_presentation_preferences(): array
 {
     global $db, $mybb;
@@ -341,11 +365,15 @@ function af_adaptivethemeframework_presentation_preferences(): array
     if (!af_adaptivethemeframework_preferences_available()) return $defaults;
     if (isset($GLOBALS['atf_presentation_preferences'][$uid])) return $GLOBALS['atf_presentation_preferences'][$uid];
     $query = $db->simple_select(AF_PRESENTATION_PREFERENCES_TABLE_NAME, 'preference_key, preference_value',
-        "uid='{$uid}' AND preference_key IN ('forum_layout','postbit_sidebar_hidden','forum_style','visual_family')");
+        "uid='{$uid}' AND preference_key IN ('forum_layout','postbit_sidebar_hidden','forum_style','visual_family','atf_motion','atf_hide_personal')");
     while ($row = $db->fetch_array($query)) {
         if ($row['preference_key'] === 'forum_layout' && in_array($row['preference_value'], ['full','grid'], true)) $defaults['forum_layout'] = $row['preference_value'];
         if ($row['preference_key'] === 'postbit_sidebar_hidden') $defaults['postbit_sidebar_hidden'] = $row['preference_value'] === '1';
         if ($row['preference_key'] === 'forum_style') $defaults['forum_style'] = af_atf_style_decode($row['preference_value']);
+        if ($row['preference_key'] === 'atf_motion' && in_array($row['preference_value'], ['full','moderate','minimal'], true)) {
+            $defaults['atf_motion'] = $row['preference_value'];
+        }
+        if ($row['preference_key'] === 'atf_hide_personal') $defaults['atf_hide_personal'] = $row['preference_value'] === '1';
         if ($row['preference_key'] === 'visual_family') $defaults['visual_family'] = (string)$row['preference_value'];
     }
     return $GLOBALS['atf_presentation_preferences'][$uid] = $defaults;
@@ -378,6 +406,7 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
             'english' => $policy['english'],
         ];
         $family = [
+            'policy'=>af_atf_viewer_policy(),
             'selected'=>af_adaptivethemeframework_presentation_preferences()['visual_family'],
             'active'=>af_atf_active_visual_family(), 'default'=>af_atf_default_visual_family(),
             'choices'=>array_map(static fn(array $profile): string => $profile['label'], af_atf_ready_visual_families()),
@@ -387,6 +416,7 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
             'failure'=>af_atf_header_lang('visual_family_save_failed'),
         ];
         if (empty($mybb->user['uid'])) {
+            $family['migratePreferences'] = defined('ATF_GUEST_PREFERENCE_MIGRATION') && ATF_GUEST_PREFERENCE_MIGRATION === true;
             $family['hasCookie'] = isset($mybb->cookies['atf_visual_family']);
             $family['cookie'] = [
                 'name'=>(string)($mybb->settings['cookieprefix'] ?? '').'atf_visual_family',
@@ -427,6 +457,10 @@ function af_adaptivethemeframework_presentation_save_request(string $key): array
     $uid = (int)($mybb->user['uid'] ?? 0);
     if ($uid <= 0) return [403, ['error'=>'Войдите в аккаунт.']];
     if (!verify_post_check($mybb->get_input('my_post_key'), true)) return [403, ['error'=>'Сессия устарела. Обновите страницу.']];
+    if ($key === 'appearance') {
+        require_once __DIR__.'/src/Runtime/Panel.php';
+        return \ATF\Runtime\Panel::save($mybb, $uid);
+    }
     if (!in_array($key, ['postbit_sidebar_hidden','forum_layout','forum_style','visual_family'], true)) return [422, ['error'=>'Недопустимая настройка.']];
     $value = $mybb->get_input($key);
     if ($key === 'visual_family') {
@@ -849,7 +883,7 @@ function af_adaptivethemeframework_render_pm_navigation(array $context): string
     $management .= $link('empty', 'private.php?action=empty', $label('atf_pm_clear_folders'));
     $management .= $link('export', 'private.php?action=export', $label('atf_pm_export'));
 
-    return '<nav class="atf-pm-navigation" aria-label="'.$label('private_messaging').'">'
+    return '<nav class="atf-pm-navigation"'.af_atf_surface_attributes('mybb.pm.navigation').' aria-label="'.$label('private_messaging').'">'
         .'<div class="atf-pm-navigation__group"><ul>'.$primary.'</ul></div>'
         .'<div class="atf-pm-navigation__group atf-pm-navigation__group--management"><ul>'.$management.'</ul></div>'
         .'</nav>';
@@ -992,7 +1026,7 @@ function af_adaptivethemeframework_render_profile_main(array $context): string
 
     $html = '';
     if ($profileFields !== '' || $contacts !== '') {
-        $html .= '<section class="atf-profile-native" aria-label="Дополнительная информация">';
+        $html .= '<section class="atf-profile-native"'.af_atf_surface_attributes('mybb.profile.fields').' aria-label="Дополнительная информация">';
         if ($profileFields !== '') {
             $html .= $profileFields;
         }
@@ -2283,7 +2317,7 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
     }
     return "\n<div id=\"atf-footer-composition\" class=\"atf-footer-composition\" data-atf-footer-components>"
         . $components . "</div>\n"
-        . '<div id="atf-global-modal-host" class="atf-global-modal-host" data-atf-modal-host aria-live="polite">'
+        . '<div id="atf-global-modal-host" class="atf-global-modal-host"'.af_atf_surface_attributes('atf.modal.host').' data-atf-modal-host aria-live="polite">'
         . $modals . "</div>\n" . $modalFrame . $scripts;
 }
 
@@ -2935,7 +2969,7 @@ function af_adaptivethemeframework_render_userlist(array $page): string
         // privacy-hidden link are intentionally indistinguishable to viewers.
         $masterHtml = '<div><dt>'.$e($page['labels']['master'] ?? '').'</dt><dd>'.$masterValue.'</dd></div>';
         $actions = af_adaptivethemeframework_render_slot('userlist.card.actions', $context);
-        $rows .= '<article class="atf-card atf-user-card is-presence-'.$presence.'" data-uid="'.$uid.'">'
+        $rows .= '<article class="atf-card atf-user-card is-presence-'.$presence.'" data-uid="'.$uid.'"'.af_atf_surface_attributes('mybb.userlist.card').'>'
             .'<div class="atf-user-card__avatar atf-avatar">'.(string)($user['avatar']['html'] ?? '').$presenceHtml.'</div>'
             .'<div class="atf-user-card__body atf-card__body"><h2 class="atf-user-card__name atf-card__title"><a href="'.$e($user['profile_url'] ?? '').'">'.$e($user['username_raw'] ?? '').'</a></h2>'
             .'<dl class="atf-user-card__meta atf-card__metadata"><div><dt>'.$e($page['labels']['registered'] ?? '').'</dt><dd><time datetime="'.$e($user['registered_at'] ?? '').'" title="'.$e($user['registered_title'] ?? '').'">'.$e($user['registered_text'] ?? '').'</time></dd></div>'

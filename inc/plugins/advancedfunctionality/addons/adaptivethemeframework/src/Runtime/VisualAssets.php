@@ -10,7 +10,8 @@ final class VisualAssets
     /** Call after an eligible slot rendered. Fragments only advertise dependencies to the host. */
     public static function collect(string $family, string $response, array $rendered): array
     {
-        if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true
+        require_once __DIR__.'/Safety.php';
+        if (Safety::mode() !== 'normal' || !defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true
             || defined('IN_ADMINCP') || !function_exists('af_frontend_asset_allowed')
             || !in_array($response, ['document', 'fragment', 'modal'], true)
             || !$rendered || $family !== af_atf_active_visual_family()) {

@@ -48,16 +48,77 @@ final class FamilyStore
         return $family;
     }
 
+    public function inspect(string $slug, int $revision, int $expected): array
+    {
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $family = $this->load($slug, $revision);
+        if ($family->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        $lineage = $family->lineage(fn(string $key, int $number): Family => $this->load($key, $number));
+        $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+        return ['config'=>$family->config(), 'resolved'=>\ATF\Families\Inheritance::flatten($lineage), 'tokens'=>$resolver->resolve($lineage)];
+    }
+
     public function save(string $action, string $slug, string $name, string $source,
         int $revision, int $expected, int $actor, string $correlation, string $role = '', string $fontId = '', array $defaults = []): array
     {
         $operation = fn() => $this->persist($action, $slug, $name, $source, $revision, $expected,
             $actor, $correlation, $role, $fontId, $defaults);
-        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone'], true)) {
+        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone', 'backup.restore'], true)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             return \AF_LocalFonts::locked($this->db, $operation);
         }
         return $operation();
+    }
+
+    /** Lock the draft before reading provenance. A different author package starts a new import. */
+    private function importPalette(Family $base, array $pack, int $expected, int $actor, callable $lookup): Family
+    {
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $table = TABLE_PREFIX.'af_atf_palette_imports';
+        $id = (int)$base->internalId;
+        $last = $this->db->fetch_array($this->write("SELECT package_id,colors FROM {$table}
+            WHERE family_id={$id} AND revision_no={$base->revision} ORDER BY edit_version DESC LIMIT 1 FOR UPDATE"));
+        $package = $pack['manifest']['id'];
+        $incoming = $pack['colors'];
+        $patch = $incoming;
+        if ($last && $last['package_id'] === $package) {
+            $prior = json_decode($last['colors'], true, 8, JSON_THROW_ON_ERROR);
+            $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+            $local = $resolver->resolve($base->lineage($lookup))['values'];
+            foreach ($incoming as $key=>$value) {
+                if ($local[$key] === $value || $value === ($prior[$key] ?? null)) {
+                    unset($patch[$key]);
+                } elseif ($local[$key] !== ($prior[$key] ?? null)) {
+                    throw new DomainException('atf.palette_merge_conflict');
+                }
+            }
+        }
+        $draft = $base->editTokens($base->config()->name, $patch, $expected, $lookup);
+        $metadata = $this->quote(json_encode($pack['manifest'], JSON_THROW_ON_ERROR));
+        $colors = $this->quote(json_encode($incoming, JSON_THROW_ON_ERROR));
+        $this->write("INSERT INTO {$table} (family_id,revision_no,edit_version,package_id,digest,manifest,colors,actor,created_at)
+            VALUES ({$id},{$draft->revision},{$draft->editVersion},".$this->quote($package).",".
+            $this->quote($pack['digest']).",{$metadata},{$colors},{$actor},UNIX_TIMESTAMP())");
+        return $draft;
+    }
+
+    private function restoreBackup(Family $base, array $row, callable $lookup): Family
+    {
+        if (!$base->draft || (int)$row['family_id'] !== $base->internalId) throw new DomainException('atf.backup_identity');
+        $draft = Family::restore($base->internalId, $base->revision, $base->editVersion+1, true, $row['config_json']);
+        $old = $draft->config();
+        $current = $base->config();
+        if ($old->portableId !== $current->portableId || $old->id !== $current->id || $old->extends != $current->extends
+            || $old->extensions != $current->extensions || $old->templates != $current->templates) {
+            throw new DomainException('atf.backup_scope');
+        }
+        foreach (($old->defaults->fonts ?? []) as $font) {
+            \ATF\Assets\EditorFonts::reference($font->id, $font->sha256);
+        }
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        (new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core()))->resolve($draft->lineage($lookup));
+        if (isset($old->defaults->palette)) $this->resourceDefaults($draft, (array)$old->defaults, $draft->editVersion);
+        return $draft;
     }
 
     private function resourceDefaults(Family $family, array $defaults, int $expected): Family
@@ -78,7 +139,9 @@ final class FamilyStore
         $this->write('START TRANSACTION');
         try {
             $parent = 'NULL';
-            if ($action === 'families.create') {
+            if ($action === 'package.family') {
+                $draft = Family::importPack($slug, $name, $defaults['family']);
+            } elseif ($action === 'families.create') {
                 $draft = Family::create($slug, $name);
             } else {
                 $base = $this->load($source, $revision);
@@ -90,6 +153,12 @@ final class FamilyStore
                     'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
                     'fonts.reset' => $base->withFont($role, null, $expected),
                     'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
+                    'backup.restore' => $this->restoreBackup($base, $defaults, $lookup),
+                    'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
+                    'families.template' => $base->template($defaults, $expected),
+                    'families.recipe' => $base->recipe($defaults, $expected),
+                    'families.layout' => $base->layout($defaults, $expected),
+                    'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup),
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),
                     'families.clone' => $base->duplicate($slug, $name, $lookup,
@@ -135,6 +204,15 @@ final class FamilyStore
                 }
                 $this->write("UPDATE {$families} SET name={$label},updated_at={$now}
                     WHERE id={$id} AND origin='custom' AND active_revision_id IS NULL");
+            }
+            if ($action === 'package.family') {
+                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                $catalog = new \ATF\Assets\Catalog($this->db);
+                foreach ($defaults['links'] as $role=>$target) $catalog->pin('draft', $id, $target, $role);
+                $metadata = $this->quote(json_encode($defaults['manifest'], JSON_THROW_ON_ERROR));
+                $this->write('INSERT INTO '.TABLE_PREFIX.'af_atf_family_imports
+                    (family_id,package_id,digest,manifest,actor,created_at) VALUES ('.$id.','.
+                    $this->quote($defaults['manifest']['id']).','.$this->quote($defaults['digest']).",{$metadata},{$actor},UNIX_TIMESTAMP())");
             }
             $before = isset($base) ? $this->quote(hash('sha256', $base->json)) : 'NULL';
             $this->write('INSERT INTO '.TABLE_PREFIX.'af_atf_audit_log

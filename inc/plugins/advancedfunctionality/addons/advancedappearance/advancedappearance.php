@@ -2026,6 +2026,11 @@ function af_aa_build_user_css_payload(int $uid): array
 
 function af_aa_render_page_css(array $uidsOnPage): string
 {
+    $viewerPolicy = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
+    if (!empty($viewerPolicy['hidePersonal'])) {
+        $viewer = (int)($GLOBALS['mybb']->user['uid'] ?? 0);
+        $uidsOnPage = array_filter($uidsOnPage, static fn($uid): bool => (int)$uid === $viewer);
+    }
     $uids = [];
     foreach ($uidsOnPage as $uid) {
         $uid = (int)$uid;

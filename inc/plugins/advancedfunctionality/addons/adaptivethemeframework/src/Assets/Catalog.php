@@ -7,6 +7,8 @@ use DomainException;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
+require_once __DIR__.'/HeaderAppearance.php';
+
 /** Internal writer for already authorized ACP/worker operations. No HTTP or runtime entry point. */
 final class Catalog
 {
@@ -112,7 +114,16 @@ final class Catalog
         return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
     }
 
-    private function appendRevision(int $resource, int $expected, array $passport, ?array $media): int
+    public function seedLegacy(string $type, string $key, array $passport, ?array $media): int
+    {
+        if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
+            || !\ATF\Application\StudioV1::allowed('assets') || !in_array($type, ['palette','background'], true)
+            || ($type === 'background') !== ($media !== null)) throw new DomainException('atf.seed_denied');
+        $slug = $this->key('legacy.'.$type.'.'.$key);
+        return $this->appendRevision(0, 0, $passport, $media, [$type, $slug]);
+    }
+
+    private function appendRevision(int $resource, int $expected, array $passport, ?array $media, ?array $seed = null): int
     {
         foreach (['name', 'license', 'author', 'source'] as $attribute) {
             $this->text($passport[$attribute] ?? null);
@@ -126,11 +137,32 @@ final class Catalog
         foreach ($passport['tags'] as $tag) {
             $this->text($tag);
         }
-        return $this->transaction(function () use ($resource, $expected, $passport, $edges, $media) {
+        return $this->transaction(function () use ($resource, $expected, $passport, $edges, $media, $seed) {
             $prefix = TABLE_PREFIX;
             $revisions = $prefix.'af_atf_resource_revisions';
+            if ($seed !== null) {
+                [$type,$slug] = $seed;
+                $previous = $this->db->fetch_array($this->query("SELECT r.origin,v.id,v.passport_json
+                    FROM {$prefix}af_atf_resources r LEFT JOIN {$revisions} v ON v.resource_id=r.id AND v.revision_no=1
+                    WHERE r.slug='{$slug}' FOR UPDATE"));
+                if ($previous) {
+                    $old = json_decode($previous['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
+                    if ($previous['origin'] !== 'system' || ($old['sourceDigest'] ?? null) !== $passport['sourceDigest']) {
+                        throw new DomainException('atf.seed_conflict');
+                    }
+                    return (int)$previous['id'];
+                }
+                $bytes = random_bytes(16);
+                $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
+                $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
+                $uuid = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+                $this->query("INSERT INTO {$prefix}af_atf_resources
+                    (portable_id,slug,type,origin,owner,state,created_at,updated_at)
+                    VALUES ('{$uuid}','{$slug}','{$type}','system','adaptivethemeframework','draft',UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+                $resource = (int)$this->db->insert_id();
+            }
             $identity = $this->row("SELECT * FROM {$prefix}af_atf_resources WHERE id={$resource} FOR UPDATE");
-            if ($identity['origin'] === 'system' || in_array($identity['state'], ['quarantined', 'archived'], true)) {
+            if (($identity['origin'] === 'system' && $seed === null) || in_array($identity['state'], ['quarantined', 'archived'], true)) {
                 throw new DomainException('atf.protected_resource');
             }
             $last = $this->row("SELECT MAX(revision_no) AS n FROM {$revisions} WHERE resource_id={$resource}");
@@ -233,10 +265,10 @@ final class Catalog
                     Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $family);
                     break;
                 case 'header':
-                    if ($resource['blob_hash'] !== null || !function_exists('af_fastnews_header_store')) {
+                    if ($resource['blob_hash'] !== null) {
                         throw new DomainException('atf.invalid_header');
                     }
-                    $published = af_fastnews_header_store()->read('published', [], true);
+                    $published = HeaderAppearance::published();
                     $expectedRevision = $passport['afnRevision'] ?? null;
                     if (($published['source'] ?? null) !== 'current' || !is_string($expectedRevision)
                         || !is_string($published['revision'] ?? null)
@@ -303,17 +335,26 @@ final class Catalog
     public function reviews(int $family): array
     {
         $p = TABLE_PREFIX;
-        $records = $this->query("SELECT c.*,r.type FROM {$p}af_atf_compatibility c
+        $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,
+            JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision FROM {$p}af_atf_compatibility c
             JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
             JOIN {$p}af_atf_resources r ON r.id=v.resource_id WHERE c.family_id={$family}
             AND r.type IN ('palette','background','header') ORDER BY c.resource_revision_id LIMIT 1025");
         $rows = [];
+        $published = null;
         while ($row = $this->db->fetch_array($records)) {
             if (count($rows) === 1024) {
                 throw new DomainException('atf.matrix_limit');
             }
+            if ($row['type'] === 'header') {
+                $published ??= HeaderAppearance::published();
+                if (($published['source'] ?? null) !== 'current' || !is_string($row['afn_revision'])
+                    || ($published['revision'] ?? null) !== $row['afn_revision']) {
+                    $row['technical'] = 'stale';
+                }
+            }
             $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
-                'role' => $row['type'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
+                'role' => $row['type'], 'slug' => $row['slug'], 'portableId' => $row['portable_id'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
                 'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
         }
         return $rows;
@@ -322,18 +363,36 @@ final class Catalog
     /** Recheck transitive dependencies off the public path before pin/build. */
     public function eligible(int $revision, bool $includeValidated = false): bool
     {
+        return $this->eligibility([$revision], $includeValidated)[$revision] ?? false;
+    }
+
+    /** Keep separate closures for different reviewed roots, even when dependencies are shared. */
+    public function eligibility(array $revisions, bool $includeValidated): array
+    {
+        if (!$revisions) return [];
+        if (count($revisions) > 1024) throw new DomainException('atf.matrix_limit');
+        foreach ($revisions as $revision) {
+            if (!is_int($revision) || $revision < 1) throw new DomainException('atf.invalid_dependency');
+        }
+        $ids = implode(',', $revisions);
         $p = TABLE_PREFIX;
         $states = $includeValidated ? "'available','validated'" : "'available'";
-        $row = $this->row("WITH RECURSIVE graph(id) AS (
-            SELECT id FROM {$p}af_atf_resource_revisions WHERE id={$revision}
+        $result = $this->query("WITH RECURSIVE graph(root_id,id) AS (
+            SELECT id,id FROM {$p}af_atf_resource_revisions WHERE id IN ({$ids})
             UNION DISTINCT
-            SELECT d.target_revision_id FROM graph g JOIN {$p}af_atf_resource_dependencies d
+            SELECT g.root_id,d.target_revision_id FROM graph g JOIN {$p}af_atf_resource_dependencies d
             ON d.resource_revision_id=g.id
-        ) SELECT COUNT(*) AS total, SUM(CASE WHEN v.status IN ({$states})
+        ) SELECT g.root_id,COUNT(*) AS total,SUM(CASE WHEN v.status IN ({$states})
+            AND r.state NOT IN ('archived','quarantined')
             AND (v.blob_hash IS NULL OR b.status='validated') THEN 0 ELSE 1 END) AS invalid
             FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
-            LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash");
-        return (int)$row['total'] > 0 && (int)$row['total'] <= 1024 && (int)$row['invalid'] === 0;
+            LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+            LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash GROUP BY g.root_id");
+        $eligible = [];
+        while ($row = $this->db->fetch_array($result)) {
+            $eligible[(int)$row['root_id']] = (int)$row['total'] <= 1024 && (int)$row['invalid'] === 0;
+        }
+        return $eligible;
     }
 
     public function pin(string $scope, int $source, int $revision, string $role): void

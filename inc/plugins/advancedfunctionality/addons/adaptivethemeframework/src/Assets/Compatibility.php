@@ -21,7 +21,10 @@ final class Compatibility
             throw new DomainException('atf.family_id');
         }
         $result = [];
-        foreach ($this->catalog->reviews($family) as $row) {
+        $reviews = $this->catalog->reviews($family);
+        $roots = array_filter($reviews, static fn(array $row): bool => $row['technical'] === 'valid');
+        $eligible = $this->catalog->eligibility(array_column($roots, 'revisionId'), $forBuild);
+        foreach ($reviews as $row) {
             if (($row['familyId'] ?? null) !== $family) {
                 continue;
             }
@@ -30,12 +33,12 @@ final class Compatibility
             if (!is_int($id) || $id < 1 || !in_array($role, self::ROLES, true) || isset($result[$id])) {
                 throw new DomainException('atf.compatibility_record');
             }
-            $technical = ($row['technical'] ?? null) === 'valid' && $this->catalog->eligible($id, $forBuild);
+            $technical = ($row['technical'] ?? null) === 'valid' && ($eligible[$id] ?? false);
             $art = $row['artistic'] ?? 'unreviewed';
             if (!in_array($art, ['compatible', 'incompatible', 'unreviewed'], true)) {
                 throw new DomainException('atf.artistic_status');
             }
-            $result[$id] = ['familyId' => $family, 'role' => $role, 'technical' => $technical,
+            $result[$id] = ['familyId' => $family, 'role' => $role, 'slug' => $row['slug'], 'portableId' => $row['portableId'], 'technical' => $technical,
                 'artistic' => $art, 'reason' => $row['reason'] ?? null,
                 'selectable' => $technical && $art === 'compatible' && ($row['enabled'] ?? false) === true];
         }

@@ -8,7 +8,7 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 final class StudioV1
 {
     private const RULES = [
-        'view' => [], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
+        'view' => [], 'preview' => ['preview_enabled'], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
         'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
         'javascript' => ['expert_mode_enabled', 'trusted_js_enabled'],
         'accept' => [], 'publish' => ['runtime_v2_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
@@ -19,7 +19,7 @@ final class StudioV1
     public static function enabled(string $key): bool
     {
         // Deployment gates cannot be bypassed by a profile or a request flag.
-        if (!in_array($key, ['studio_enabled', 'custom_families_enabled'], true)) {
+        if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled', 'package_import_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';
         }
         return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
@@ -63,6 +63,14 @@ final class StudioV1
                 $status = 200;
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
                     'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($action === 'migration.plan' && $mybb->request_method === 'get' && self::allowed('security')) {
+                try {
+                    require_once dirname(__DIR__).'/Migration/Inventory.php';
+                    $data = \ATF\Migration\Inventory::plan();
+                    $status = 200;
+                } catch (\Throwable $error) {
+                    $status = 503;
+                }
             } elseif ($action === 'fonts.list' && $mybb->request_method === 'get' && self::allowed('assets')) {
                 require_once dirname(__DIR__).'/Assets/EditorFonts.php';
                 try {
@@ -89,10 +97,20 @@ final class StudioV1
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
+                    'package.inspect', 'package.apply' => self::allowed('edit') ? 'import' : 'forbidden',
+                    'backup.create' => self::allowed('security') ? 'export' : 'forbidden',
+                    'backup.restore' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
+                    'package.palette' => 'export',
+                    'script.grant', 'script.revoke' => 'security',
+                    'migration.library', 'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
+                    'build.publish' => 'publish', 'build.rollback' => 'rollback',
+                    'build.system' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
-                    'families.rename', 'build.compile' => 'edit',
+                    'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'build.cancel', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
-                    'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
+                    'media.source' => self::allowed('templates') ? 'assets' : 'forbidden',
+                    'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
+                    'asset.create', 'asset.append', 'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -104,11 +122,76 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'build.accept') {
+                            if ($action === 'backup.create' || $action === 'backup.restore') {
+                                require_once dirname(__DIR__).'/Packages/Backup.php';
+                                $actor = (int)$mybb->user['uid'];
+                                if ($action === 'backup.create') {
+                                    $data = ['operationId'=>\ATF\Packages\Backup::enqueue($db, $actor)];
+                                } else {
+                                    $source = $mybb->get_input('source');
+                                    $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
+                                    $row = \ATF\Packages\Backup::draft($db, $mybb->get_input('digest'), $source, $revision);
+                                    $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '', $source,
+                                        $revision, $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), $actor, $diagnostic, '', '', $row);
+                                }
+                            } elseif ($action === 'asset.create' || $action === 'asset.append') {
+                                require_once __DIR__.'/AssetManager.php';
+                                $data = AssetManager::save($db, $mybb);
+                            } elseif ($action === 'package.inspect' || $action === 'package.apply') {
+                                require_once dirname(__DIR__).'/Packages/ThemePack.php';
+                                $data = \ATF\Packages\ThemePack::inspect($_FILES['package'] ?? [], $db);
+                                if ($action === 'package.apply') {
+                                    if (!hash_equals($data['digest'], $mybb->get_input('digest'))) {
+                                        throw new \DomainException('atf.package_stale');
+                                    }
+                                    $store = new \ATF\Infrastructure\FamilyStore($db);
+                                    $source = $mybb->get_input('source');
+                                    $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
+                                    $expected = $mybb->get_input('expectedVersion', \MyBB::INPUT_INT);
+                                    if (isset($data['family'])) {
+                                        if (!self::allowed('create') || !self::allowed('assets')) throw new \DomainException('atf.import_denied');
+                                        $data = $store->save('package.family', $mybb->get_input('slug'), $data['manifest']['name'],
+                                            '', 0, 0, (int)$mybb->user['uid'], $diagnostic, '', '', $data);
+                                    } else {
+                                        if ($source === '' || $revision < 1) throw new \DomainException('atf.package_select_draft');
+                                        $data = $store->save('package.apply', '', '', $source,
+                                            $revision, $expected, (int)$mybb->user['uid'], $diagnostic, '', '', $data);
+                                    }
+                                }
+                            } elseif ($action === 'package.palette') {
+                                require_once dirname(__DIR__).'/Packages/ThemePack.php';
+                                $data = \ATF\Packages\ThemePack::export(new \ATF\Infrastructure\FamilyStore($db), $mybb, $db);
+                            } elseif ($action === 'script.grant' || $action === 'script.revoke') {
+                                require_once __DIR__.'/ScriptTrust.php';
+                                $data = ScriptTrust::decide($db, $mybb, $action === 'script.grant');
+                            } elseif (str_starts_with($action, 'migration.')) {
+                                require_once dirname(__DIR__).'/Migration/Journal.php';
+                                $data = \ATF\Migration\Journal::advance($db, $action, $mybb->get_input('sourceDigest'),
+                                    (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.publish' || $action === 'build.rollback') {
+                                require_once dirname(__DIR__).'/Build/Publication.php';
+                                $version = $mybb->get_input('expectedGeneration');
+                                if (!ctype_digit($version)) throw new \DomainException('atf.pointer_version');
+                                $data = (new \ATF\Build\Publication($db))->switchBuild(
+                                    $action === 'build.rollback', $mybb->get_input('operationId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('buildHash'), (int)$version, (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.cancel') {
+                                require_once dirname(__DIR__).'/Infrastructure/Operations.php';
+                                $data = ['cancelled'=>(new \ATF\Infrastructure\Operations($db))->cancel(
+                                    $mybb->get_input('operationId', \MyBB::INPUT_INT), (int)$mybb->user['uid'], 'compile_snapshot')];
+                            } elseif ($action === 'build.accept') {
                                 require_once dirname(__DIR__).'/Build/Acceptance.php';
                                 $data = (new \ATF\Build\Acceptance($db))->record(
                                     $mybb->get_input('operationId', \MyBB::INPUT_INT),
                                     $mybb->get_input('buildHash'), (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.system') {
+                                require_once dirname(__DIR__).'/Build/BuildJob.php';
+                                $data = (new \ATF\Build\BuildJob($db))->freezeSystem($mybb->get_input('source'),
+                                    $mybb->get_input('revision', \MyBB::INPUT_INT), [
+                                        'palette'=>$mybb->get_input('paletteRevision', \MyBB::INPUT_INT),
+                                        'background'=>$mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
+                                        'header'=>$mybb->get_input('headerRevision', \MyBB::INPUT_INT),
+                                    ], (int)$mybb->user['uid']);
                             } elseif ($action === 'build.compile') {
                                 require_once dirname(__DIR__).'/Build/BuildJob.php';
                                 $data = (new \ATF\Build\BuildJob($db))->freezeDraft(
@@ -145,22 +228,46 @@ final class StudioV1
                                 $data = $action === 'media.submit'
                                     ? $media->submit($_FILES['media'] ?? [])
                                     : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
+                            } elseif ($action === 'media.source') {
+                                require_once dirname(__DIR__).'/Assets/Media.php';
+                                $data = \ATF\Assets\Media::configured($db)->submitSvgSource($mybb->get_input('svgSource'));
+                            } elseif ($action === 'families.template') {
+                                $slots = $mybb->get_input('slots');
+                                if (strlen($slots) > 8192) throw new \DomainException('atf.template_size');
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $diagnostic, '', '', ['component'=>$mybb->get_input('component'),
+                                        'slots'=>json_decode($slots, false, 4, JSON_THROW_ON_ERROR)]);
+                            } elseif ($action === 'families.recipe') {
+                                require_once __DIR__.'/RecipeEditor.php';
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $diagnostic, '', '', RecipeEditor::input($mybb));
                             } else {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
                                     $action, $mybb->get_input('slug'), $mybb->get_input('name'),
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic,
                                     $mybb->get_input('role'), $mybb->get_input('fontId'),
-                                    $action === 'families.defaults' ? [
+                                    $action === 'families.layout' ? [
+                                        'component'=>$mybb->get_input('component'), 'width'=>$mybb->get_input('width'),
+                                        'variant'=>$mybb->get_input('variant'), 'state'=>$mybb->get_input('state'),
+                                        'mode'=>$mybb->get_input('mode'), 'gap'=>$mybb->get_input('gap', \MyBB::INPUT_INT),
+                                        'columns'=>$mybb->get_input('columns', \MyBB::INPUT_INT),
+                                    ] : ($action === 'families.defaults' ? [
                                         'palette' => $mybb->get_input('paletteRevision', \MyBB::INPUT_INT),
                                         'background' => $mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
                                         'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
-                                    ] : []);
+                                    ] : ($action === 'families.edit'
+                                        ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR) : [])));
                             }
                             $status = 200;
                         } catch (\DomainException $error) {
                             $status = match ($error->getMessage()) {
-                                'atf.immutable_or_stale', 'atf.slug_taken' => 409,
+                                'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
+                                'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
                                 default => 422,

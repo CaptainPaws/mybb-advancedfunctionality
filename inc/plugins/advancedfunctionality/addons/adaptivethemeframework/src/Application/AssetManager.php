@@ -1,0 +1,140 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Application;
+
+use AF_Admin_UI as UI;
+use ATF\Assets\Catalog;
+use ATF\Assets\HeaderAppearance;
+use ATF\Tokens\Resolver;
+use DomainException;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Assets/Catalog.php';
+require_once dirname(__DIR__).'/Tokens/Resolver.php';
+
+final class AssetManager
+{
+    private const TYPES = ['palette'=>'Палитра', 'background'=>'Фон', 'header'=>'Шапка'];
+
+    public static function save(object $db, object $request): array
+    {
+        $catalog = new Catalog($db);
+        $type = $request->get_input('type');
+        if (!isset(self::TYPES[$type])) throw new DomainException('atf.resource_role');
+        if ($request->get_input('studio_action') === 'asset.create') {
+            $bytes = random_bytes(16);
+            $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
+            $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
+            $uuid = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+            return ['resourceId'=>$catalog->create($uuid, $request->get_input('slug'), $type, 'adaptivethemeframework')];
+        }
+        $id = $request->get_input('resourceId', \MyBB::INPUT_INT);
+        $version = $request->get_input('resourceVersion', \MyBB::INPUT_INT);
+        $p = TABLE_PREFIX;
+        $row = $db->fetch_array($db->write_query("SELECT type FROM {$p}af_atf_resources WHERE id={$id}"));
+        if (!$row || $row['type'] !== $type) throw new DomainException('atf.resource_role');
+        $passport = ['schemaVersion'=>1, 'description'=>$request->get_input('description'), 'tags'=>[], 'dependencies'=>[]];
+        foreach (['name','author','license','source'] as $key) $passport[$key] = $request->get_input('asset_'.$key);
+        if ($type === 'background') {
+            $revision = $catalog->admitMedia($id, $version, $request->get_input('mediaId', \MyBB::INPUT_INT),
+                (int)$request->user['uid'], $passport);
+        } else {
+            if ($type === 'header') {
+                $live = HeaderAppearance::published();
+                $passport['afnRevision'] = $live['revision'] ?? '';
+                HeaderAppearance::project($live, $passport['afnRevision']);
+            } else {
+                foreach (Resolver::core() as $key=>$rule) {
+                    if (in_array('palette', $rule['scopes'], true)) {
+                        $passport['colors'][$key] = $request->get_input(str_replace('.', '_', $key));
+                    }
+                }
+                require_once dirname(__DIR__).'/Assets/Compatibility.php';
+                \ATF\Assets\Compatibility::palette($passport['colors'], [], 0);
+            }
+            $revision = $catalog->append($id, $version, $passport);
+        }
+        return ['revisionId'=>$revision];
+    }
+
+    public static function render(object $db, object $request, int $family, string $form): void
+    {
+        $token = '<input type="hidden" name="my_post_key" value="'.UI::e($request->post_code).'">';
+        $p = TABLE_PREFIX;
+        $actor = (int)$request->user['uid'];
+        echo '<details><summary>Каталог ресурсов</summary>'.$form.'>'.$token.'
+            <label>Идентификатор <input name="slug" required></label><select name="type" aria-label="Тип">';
+        foreach (self::TYPES as $type=>$label) echo '<option value="'.$type.'">'.$label.'</option>';
+        echo '</select><button name="studio_action" value="asset.create">Создать ресурс</button></form>';
+        if (defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true) {
+            echo $form.' enctype="multipart/form-data">'.$token.'
+                <input type="file" name="media" required accept="image/png,image/jpeg,image/webp,image/avif">
+                <button name="studio_action" value="media.submit">Загрузить фон</button></form>';
+        }
+        $svg = $db->write_query("SELECT id,state FROM {$p}af_atf_media WHERE actor={$actor}
+            AND mime='image/svg+xml' ORDER BY id DESC LIMIT 30", true);
+        while ($svg && ($row = $db->fetch_array($svg))) {
+            $id = (int)$row['id'];
+            if ($row['state'] === 'review') {
+                echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio_media', ['mediaId'=>$id]), 'SVG #'.$id);
+            } elseif (in_array($row['state'], ['isolated','quarantined'], true)) {
+                echo $form.'>'.$token.'<input type="hidden" name="mediaId" value="'.$id.'">
+                    <button name="studio_action" value="media.reprocess_svg">Повторная проверка SVG #'.$id.'</button></form>';
+            }
+        }
+        $media = $db->write_query("SELECT id FROM {$p}af_atf_media WHERE actor={$actor} AND state='review'
+            AND mime<>'image/svg+xml' ORDER BY id DESC LIMIT 50", true);
+        $options = '';
+        while ($media && ($row = $db->fetch_array($media))) {
+            $id = (int)$row['id'];
+            $options .= '<option value="'.$id.'">#'.$id.'</option>';
+        }
+        $resources = $db->write_query("SELECT r.id,r.slug,r.type,r.origin,MAX(v.revision_no) AS version
+            FROM {$p}af_atf_resources r LEFT JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
+            WHERE r.state NOT IN ('archived','quarantined') AND r.type IN ('palette','background','header')
+            GROUP BY r.id,r.slug,r.type,r.origin ORDER BY r.id DESC LIMIT 100", true);
+        while ($resources && ($row = $db->fetch_array($resources))) {
+            if ($row['origin'] === 'system') continue;
+            $type = $row['type'];
+            echo '<details><summary>'.self::TYPES[$type].' · '.UI::e($row['slug']).'</summary>'.$form.'>'.$token.'
+                <input type="hidden" name="resourceId" value="'.(int)$row['id'].'">
+                <input type="hidden" name="resourceVersion" value="'.(int)$row['version'].'">
+                <input type="hidden" name="type" value="'.$type.'">';
+            foreach (['name'=>'Название','author'=>'Автор','license'=>'Лицензия','source'=>'Источник'] as $key=>$label) {
+                echo '<label>'.$label.' <input name="asset_'.$key.'" maxlength="191" required></label> ';
+            }
+            if ($type === 'palette') {
+                foreach (Resolver::core() as $key=>$rule) {
+                    if (!in_array('palette', $rule['scopes'], true)) continue;
+                    echo '<label>'.$key.' <input type="color" name="'.str_replace('.', '_', $key).'" value="'.$rule['default'].'"></label>';
+                }
+            } elseif ($type === 'background') {
+                echo '<label>Загрузка <select name="mediaId" required>'.$options.'</select></label>';
+            } else echo '<p>Будет закреплена опубликованная ревизия FastNews.</p>';
+            echo '<button name="studio_action" value="asset.append">Добавить ревизию</button></form></details>';
+        }
+        $rows = $db->write_query("SELECT v.id,r.slug,c.artistic,c.edit_version FROM {$p}af_atf_resource_revisions v
+            JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+            LEFT JOIN {$p}af_atf_compatibility c ON c.resource_revision_id=v.id AND c.family_id={$family}
+            WHERE r.type IN ('palette','background','header') AND v.status IN ('draft','validated','available')
+            ORDER BY v.id DESC LIMIT 100", true);
+        while ($rows && ($row = $db->fetch_array($rows))) {
+            echo $form.'>'.$token.UI::e($row['slug']).' · #'.(int)$row['id'].'
+                <input type="hidden" name="familyId" value="'.$family.'">
+                <input type="hidden" name="revisionId" value="'.(int)$row['id'].'">';
+            if ($row['edit_version'] === null) {
+                echo '<button name="studio_action" value="compatibility.prepare">Проверить совместимость</button>';
+            } else {
+                echo ' · '.UI::e($row['artistic']).'
+                    <input type="hidden" name="expectedVersion" value="'.(int)$row['edit_version'].'">
+                    <select name="artistic" required aria-label="Художественное решение"><option value="">Выберите</option>
+                    <option>compatible</option><option>incompatible</option><option>unreviewed</option></select>
+                    <label>Причина <input name="reason" required maxlength="191"></label>
+                    <button name="studio_action" value="compatibility.review">Записать решение</button>';
+            }
+            echo '</form>';
+        }
+        echo '</details>';
+    }
+}

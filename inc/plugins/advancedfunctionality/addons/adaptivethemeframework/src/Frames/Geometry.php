@@ -10,7 +10,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 /** Compile-time local coordinates in CSS pixels. No arbitrary CSS or inline SVG. */
 final class Geometry
 {
-    private const ROLES = ['page', 'category', 'forum', 'card', 'statistics', 'metric', 'navigation',
+    public const ROLES = ['page', 'category', 'forum', 'card', 'statistics', 'metric', 'navigation',
         'drawer', 'modal', 'separator', 'forum-status', 'header', 'header-block', 'header-separator',
         'post', 'thread-banner', 'post-plaque', 'post-signature', 'post-reputation',
         'thread-editor', 'post-divider', 'signature-divider'];

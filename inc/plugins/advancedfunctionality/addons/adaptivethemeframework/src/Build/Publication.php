@@ -1,0 +1,118 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Build;
+
+use ATF\Application\StudioV1;
+use ATF\Infrastructure\Storage;
+use DomainException;
+use RuntimeException;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+require_once __DIR__.'/BuildJob.php';
+
+/** The last committed journal entry is the pointer generation. Serialize on the family. */
+final class Publication
+{
+    public function __construct(private readonly object $db) {}
+
+    private function query(string $sql): mixed
+    {
+        $result = $this->db->write_query($sql, true);
+        if (!$result) throw new RuntimeException('atf.publication_database');
+        return $result;
+    }
+
+    public function switchBuild(bool $rollback, int $operation, string $hash, int $generation, int $actor): array
+    {
+        $action = $rollback ? 'rollback' : 'publish';
+        if (!StudioV1::allowed($action) || $actor < 1 || $generation < 0 || $operation < 1
+            || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
+            throw new DomainException('atf.publication_input');
+        }
+        $p = TABLE_PREFIX.'af_atf_';
+        $journal = $p.'publications';
+        $request = bin2hex(random_bytes(12));
+        $this->query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
+        $this->query('START TRANSACTION');
+        try {
+            $record = $this->db->fetch_array($this->query("SELECT a.*,r.family_id,r.digest,r.edit_version,
+                f.active_revision_id,f.origin FROM {$p}build_artifacts a
+                JOIN {$p}build_acceptances c ON c.operation_id=a.operation_id AND c.build_hash=a.build_hash
+                JOIN {$p}operations o ON o.id=a.operation_id AND o.state='done' AND o.kind='compile_snapshot'
+                    AND o.input_digest=a.input_digest AND o.target=a.snapshot_id
+                JOIN {$p}family_revisions r ON r.id=a.snapshot_id
+                JOIN {$p}families f ON f.id=r.family_id
+                WHERE a.operation_id={$operation} AND a.build_hash='{$hash}' FOR UPDATE"));
+            if (!$record) throw new DomainException('atf.publication_unaccepted');
+            $family = (int)$record['family_id'];
+            $snapshot = (int)$record['snapshot_id'];
+            $last = $this->db->fetch_array($this->query("SELECT * FROM {$journal}
+                WHERE family_id={$family} ORDER BY generation DESC LIMIT 1 FOR UPDATE"));
+            $old = (int)($last['operation_id'] ?? 0);
+            $previous = (int)($last['snapshot_id'] ?? 0);
+            if ((int)($last['generation'] ?? 0) !== $generation || $previous !== (int)$record['active_revision_id']
+                || $old === $operation || ($rollback && (int)($last['previous_operation'] ?? 0) !== $operation)) {
+                throw new DomainException('atf.pointer_conflict');
+            }
+            if (!$rollback && $record['origin'] === 'system') {
+                $latest = $this->db->fetch_array($this->query("SELECT id FROM {$p}family_revisions
+                    WHERE family_id={$family} AND revision_no>1 ORDER BY revision_no DESC LIMIT 1 FOR UPDATE"));
+                if (!$latest || (int)$latest['id'] !== $snapshot) throw new DomainException('atf.publication_stale');
+            } elseif (!$rollback) {
+                $draft = $this->db->fetch_array($this->query("SELECT digest,edit_version FROM {$p}family_revisions
+                    WHERE family_id={$family} AND state='draft' ORDER BY revision_no DESC LIMIT 1 FOR UPDATE"));
+                if (!$draft || $draft['digest'] !== $record['digest'] || $draft['edit_version'] !== $record['edit_version']) {
+                    throw new DomainException('atf.publication_stale');
+                }
+            }
+            (new BuildJob($this->db))->assertCurrent($snapshot, $record['input_digest']);
+            $storage = Storage::configured();
+            $verified = (new ArtifactVerifier($storage))->verify($record);
+            $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
+            foreach ($manifest['resources'] as $resource) {
+                if ($resource['blob'] === null) continue;
+                if (($resource['media']['sha256'] ?? null) !== $resource['blob']) {
+                    throw new DomainException('atf.publication_media');
+                }
+                $storage->publishDerivative($resource['media']);
+            }
+            $storage->publishCss($verified['css'], $record['css_digest']);
+            $ids = implode(',', array_map('intval', array_keys($manifest['resources'])));
+            $this->query("UPDATE {$p}resource_revisions SET status='available'
+                WHERE id IN ({$ids}) AND status='validated'");
+            $this->query("UPDATE {$p}family_revisions SET state='historical'
+                WHERE id={$previous} AND family_id={$family} AND state='active'");
+            $this->query("UPDATE {$p}family_revisions SET state='active'
+                WHERE id={$snapshot} AND family_id={$family} AND state IN ('historical','snapshot')");
+            $this->query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
+                SELECT 'build',{$operation},v.id,r.type FROM {$p}resource_revisions v
+                JOIN {$p}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
+                ON DUPLICATE KEY UPDATE source_id={$operation}");
+            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults']];
+            $json = $this->db->escape_string(Compiler::canonicalJson($projection));
+            $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)
+                VALUES ({$operation},'{$hash}','{$json}') ON DUPLICATE KEY UPDATE choices='{$json}'");
+            $next = $generation + 1;
+            $this->query("INSERT INTO {$journal}
+                (family_id,generation,operation_id,snapshot_id,previous_operation,action,actor,request_id,created_at)
+                VALUES ({$family},{$next},{$operation},{$snapshot},{$old},'{$action}',{$actor},'{$request}',UNIX_TIMESTAMP())");
+            $this->query("UPDATE {$p}families SET active_revision_id={$snapshot},status='active',updated_at=UNIX_TIMESTAMP()
+                WHERE id={$family} AND COALESCE(active_revision_id,0)={$previous}");
+            if ($previous !== $snapshot && $this->db->affected_rows() !== 1) {
+                throw new DomainException('atf.pointer_conflict');
+            }
+            $this->query('COMMIT');
+        } catch (\Throwable $error) {
+            $this->db->write_query('ROLLBACK', true);
+            $check = $this->query("SELECT family_id,generation FROM {$journal} WHERE request_id='{$request}'");
+            $committed = $this->db->fetch_array($check);
+            if (!$committed) throw $error;
+            $family = (int)$committed['family_id'];
+            $next = (int)$committed['generation'];
+        }
+        global $cache;
+        if (isset($cache)) $cache->delete('af_atf_pointer_'.$family);
+        return ['familyId' => $family, 'generation' => $next, 'operationId' => $operation];
+    }
+}

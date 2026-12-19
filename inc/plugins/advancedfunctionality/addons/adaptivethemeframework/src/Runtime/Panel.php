@@ -1,0 +1,207 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Runtime;
+
+use DomainException;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once __DIR__.'/Safety.php';
+require_once __DIR__.'/Appearance.php';
+
+final class Panel
+{
+    private static function enabled(): bool
+    {
+        return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) === true
+            && defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
+            && Safety::mode() === 'normal' && !defined('IN_ADMINCP');
+    }
+
+    private static function query(string $sql): mixed
+    {
+        global $db;
+        return $db->write_query($sql, true) ?: throw new \RuntimeException('atf.appearance_read');
+    }
+
+    private static function model(int $uid, bool $lock): array
+    {
+        global $db;
+        static $models = [];
+        if (!$lock && isset($models[$uid])) return $models[$uid];
+        $p = TABLE_PREFIX;
+        $suffix = $lock ? ' FOR UPDATE' : '';
+        $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,j.generation,b.css_digest
+            FROM {$p}af_atf_families f JOIN {$p}af_atf_publications j ON j.family_id=f.id
+            AND j.generation=(SELECT MAX(generation) FROM {$p}af_atf_publications WHERE family_id=f.id)
+            JOIN {$p}af_atf_appearance_index i ON i.operation_id=j.operation_id
+            JOIN {$p}af_atf_build_acceptances a ON a.operation_id=i.operation_id AND a.build_hash=i.build_hash
+            JOIN {$p}af_atf_build_artifacts b ON b.operation_id=i.operation_id AND b.build_hash=i.build_hash
+            WHERE f.status='active' AND f.active_revision_id=j.snapshot_id
+            AND NOT EXISTS (SELECT 1 FROM {$p}af_atf_resource_refs x
+                LEFT JOIN {$p}af_atf_resource_revisions v ON x.resource_revision_id=v.id
+                LEFT JOIN {$p}af_atf_asset_blobs z ON z.sha256=v.blob_hash
+                WHERE x.scope='build' AND x.source_id=i.operation_id AND
+                (v.id IS NULL OR v.status='quarantined' OR (v.blob_hash IS NOT NULL AND COALESCE(z.status,'')<>'validated')))
+            ORDER BY f.id LIMIT 65{$suffix}");
+        $index = $names = $versions = $saved = $ids = [];
+        while ($row = $db->fetch_array($rows)) {
+            $slug = $row['slug'];
+            if (count($index) >= 64) throw new DomainException('atf.panel_limit');
+            $index[$slug] = json_decode($row['choices'], true, 16, JSON_THROW_ON_ERROR);
+            $index[$slug]['css'] = $row['css_digest'];
+            $ids[$index[$slug]['id']] = $slug;
+            $names[$slug] = $row['name'];
+            $versions[$slug] = [$row['generation'], $row['build_hash']];
+        }
+        if (!$index) throw new DomainException('atf.empty_index');
+        $default = af_atf_default_visual_family();
+        if (!isset($index[$default])) throw new DomainException('atf.base_missing');
+        if ($uid > 0) {
+            $rows = self::query("SELECT family_id,edit_version,preferences FROM {$p}af_atf_user_family_preferences
+                WHERE uid={$uid} ORDER BY family_id{$suffix}");
+            while ($row = $db->fetch_array($rows)) {
+                $slug = $ids[$row['family_id']] ?? null;
+                if (!$slug) continue;
+                $saved['families'][$slug] = json_decode($row['preferences'], true, 16, JSON_THROW_ON_ERROR);
+                $versions[$slug][] = $row['edit_version'];
+            }
+            $rows = self::query("SELECT preference_key,preference_value FROM {$p}af_presentation_preferences
+                WHERE uid={$uid} AND preference_key IN ('visual_family','atf_motion','atf_hide_personal') ORDER BY preference_key{$suffix}");
+            while ($row = $db->fetch_array($rows)) {
+                if ($row['preference_key'] === 'visual_family') $saved['selected'] = $row['preference_value'];
+                elseif ($row['preference_key'] === 'atf_hide_personal') $saved['global']['hidePersonal'] = $row['preference_value'] === '1';
+                else $saved['global']['motion'] = $row['preference_value'];
+            }
+        }
+        $version = hash('sha256', json_encode([$versions,$saved], JSON_THROW_ON_ERROR));
+        $model = compact('index','names','saved','version','default');
+        if (!$lock) $models[$uid] = $model;
+        return $model;
+    }
+
+    /** Return only a verified same-site file reference. No compilation or private file reads. */
+    public static function document(): ?array
+    {
+        global $mybb;
+        if (!self::enabled() || !defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true
+            || !defined('ATF_STORAGE_ROOTS') || af_atf_visual_family_live_preview() !== null) return null;
+        try {
+            $uid = (int)$mybb->user['uid'];
+            $model = self::model($uid, false);
+            $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? ''];
+            $resolved = Appearance::resolve($model['index'], $model['default'], $uid ? $model['saved'] : null, $guest, false);
+            $slug = $resolved['family'];
+            $family = $model['index'][$slug];
+            $digest = $family['css'];
+            $root = realpath(MYBB_ROOT);
+            $dir = ATF_STORAGE_ROOTS['public'] ?? '';
+            if (!$root || !is_string($dir) || realpath($dir) !== $dir || !str_starts_with($dir, $root.'/')
+                || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !preg_match('/^[a-z0-9-]+$/D', $slug)) return null;
+            $file = $dir.'/'.$digest.'.css';
+            if (!is_file($file) || is_link($file)) return null;
+            $url = af_asset_build_url(substr($file, strlen($root)));
+            $attrs = ' data-atf-build-family="'.$slug.'"';
+            foreach ($resolved['effective'] as $role=>$revision) {
+                $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
+            }
+            if (!$uid) {
+                $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
+            }
+            $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'
+                .base64_encode(hex2bin($digest)).'">';
+            return compact('attrs','link');
+        } catch (\Throwable $error) {
+            return null;
+        }
+    }
+
+    public static function render(): string
+    {
+        global $mybb;
+        if (!self::enabled()) return '';
+        try {
+            $model = self::model((int)$mybb->user['uid'], false);
+            foreach ($model['saved']['families'] ?? [] as $slug=>$settings) {
+                $model['saved']['families'][$slug] = ['resources'=>$settings['resources'] ?? []];
+            }
+            $model['choices'] = [];
+            foreach ($model['index'] as $slug=>$family) {
+                foreach ($family['matrix'] as $entry) {
+                    $model['choices'][$slug][$entry['role']][$entry['portableId']] = $entry['slug'];
+                }
+            }
+            unset($model['index']);
+            $json = htmlspecialchars_uni(json_encode($model, JSON_THROW_ON_ERROR));
+        } catch (\Throwable $error) {
+            return '';
+        }
+        return '<form class="af-am-style-editor" data-atf-appearance="'.$json.'" method="post" action="'
+            .htmlspecialchars_uni(af_atf_style_url('misc.php?action=atf_presentation_preference')).'">
+            <input type="hidden" name="my_post_key" value="'.htmlspecialchars_uni($mybb->post_code).'">
+            <input type="hidden" name="preference_key" value="appearance">
+            <fieldset><legend>Оформление</legend>
+            <label>Семейство <select name="family"></select></label>
+            <label>Палитра <select name="palette"></select></label>
+            <label>Фон <select name="background"></select></label>
+            <label>Шапка <select name="header"></select></label>
+            <label><input type="checkbox" name="hidePersonal" value="1"> Скрыть чужое оформление</label>
+            <label>Движение <select name="motion"><option value="full">Полное</option>
+            <option value="moderate">Умеренное</option><option value="minimal">Минимальное</option></select></label>
+            <button type="submit">Применить</button><button type="reset">Отмена</button>
+            <button type="button" data-clear="current">Сбросить семейство</button>
+            <button type="button" data-clear="all">Сбросить все семейства</button>
+            <p role="status" aria-live="polite"></p></fieldset></form>';
+    }
+
+    public static function save(object $request, int $uid): array
+    {
+        global $db;
+        if (!self::enabled() || $uid < 1) return [403, ['error'=>'Недоступно']];
+        $p = TABLE_PREFIX;
+        try {
+            self::query('START TRANSACTION');
+            $model = self::model($uid, true);
+            $slug = $request->get_input('family');
+            $motion = $request->get_input('motion');
+            $family = $model['index'][$slug] ?? null;
+            if (!$family || !hash_equals($model['version'], $request->get_input('version'))
+                || !in_array($motion, ['full','moderate','minimal'], true)) throw new DomainException();
+            $id = (int)$family['id'];
+            $resources = [];
+            foreach (['palette','background','header'] as $role) {
+                $uuid = $request->get_input($role);
+                if ($uuid !== '') $resources[$role] = $uuid;
+            }
+            $choice = ['selected'=>$slug, 'families'=>[$slug=>['resources'=>$resources]]];
+            $result = Appearance::resolve($model['index'], $model['default'], $choice, [], false);
+            foreach ($result['fallbacks'] as $role=>$reason) {
+                $previous = $model['saved']['families'][$slug]['resources'][$role] ?? null;
+                if ($request->get_input('resetAll') === '1' || $previous !== $resources[$role]) {
+                    throw new DomainException();
+                }
+            }
+            if ($request->get_input('resetAll') === '1') {
+                self::query("UPDATE {$p}af_atf_user_family_preferences SET preferences=JSON_REMOVE(preferences,'$.resources','$.effects','$.darkening'),
+                    edit_version=edit_version+1 WHERE uid={$uid}");
+            }
+            $json = $db->escape_string(json_encode(['resources'=>$resources], JSON_THROW_ON_ERROR));
+            self::query("INSERT INTO {$p}af_atf_user_family_preferences
+                (uid,family_id,schema_version,edit_version,preferences) VALUES ({$uid},{$id},1,1,'{$json}')
+                ON DUPLICATE KEY UPDATE preferences=JSON_SET(preferences,'$.resources',JSON_EXTRACT('{$json}','$.resources')),
+                edit_version=edit_version+1");
+            foreach (['visual_family'=>$slug,'atf_motion'=>$motion,
+                'atf_hide_personal'=>$request->get_input('hidePersonal') === '1' ? '1' : '0'] as $key=>$value) {
+                $value = $db->escape_string($value);
+                self::query("INSERT INTO {$p}af_presentation_preferences (uid,preference_key,preference_value,updated_at)
+                    VALUES ({$uid},'{$key}','{$value}',UNIX_TIMESTAMP())
+                    ON DUPLICATE KEY UPDATE preference_value='{$value}',updated_at=UNIX_TIMESTAMP()");
+            }
+            self::query('COMMIT');
+            return [200, ['saved'=>true]];
+        } catch (\Throwable $error) {
+            $db->write_query('ROLLBACK', true);
+            return [$error instanceof DomainException ? 409 : 503, ['error'=>'Обновите параметры оформления']];
+        }
+    }
+}

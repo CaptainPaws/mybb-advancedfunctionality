@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Application;
+
+use AF_Admin_UI as UI;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+
+final class BuildPanel
+{
+    public static function render(object $db, object $mybb, int $family, string $form): void
+    {
+        $p = TABLE_PREFIX.'af_atf_';
+        $last = null;
+        if ($db->table_exists('af_atf_publications')) {
+            $last = $db->fetch_array($db->write_query("SELECT generation,operation_id,previous_operation
+                FROM {$p}publications WHERE family_id={$family} ORDER BY generation DESC LIMIT 1"));
+        }
+        $generation = (int)($last['generation'] ?? 0);
+        $rows = $db->write_query("SELECT o.id,o.state,o.actor,o.progress,o.diagnostic_id,r.revision_no,
+            a.build_hash,c.actor AS reviewer FROM {$p}operations o
+            JOIN {$p}family_revisions r ON o.target=r.id
+            LEFT JOIN {$p}build_artifacts a ON a.operation_id=o.id
+            LEFT JOIN {$p}build_acceptances c ON c.operation_id=o.id AND c.build_hash=a.build_hash
+            WHERE o.kind='compile_snapshot' AND r.family_id={$family} ORDER BY o.id DESC LIMIT 50", true);
+        if (!$rows) return;
+        $accept = StudioV1::allowed('accept');
+        $publish = StudioV1::allowed('publish');
+        $rollback = StudioV1::allowed('rollback');
+        echo '<details><summary>Сборки · поколение '.$generation.'</summary>';
+        while ($row = $db->fetch_array($rows)) {
+            $id = (int)$row['id'];
+            $hash = UI::e((string)$row['build_hash']);
+            echo $form.'><input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
+                <input type="hidden" name="operationId" value="'.$id.'">
+                <input type="hidden" name="buildHash" value="'.$hash.'">
+                <input type="hidden" name="expectedGeneration" value="'.$generation.'">
+                <p>#'.$id.' · ревизия '.(int)$row['revision_no'].' · '.UI::e($row['state']).' · '.(int)$row['progress'].'%
+                · '.UI::e($row['diagnostic_id']).'</p>';
+            if ($row['state'] === 'queued' && (int)$row['actor'] === (int)$mybb->user['uid'] && StudioV1::allowed('edit')) {
+                echo '<button name="studio_action" value="build.cancel">Отменить сборку</button>';
+            }
+            if ($row['state'] === 'done' && $hash !== '') {
+                echo '<code>'.$hash.'</code> ';
+                if (!$row['reviewer'] && $accept) {
+                    echo '<label><input type="checkbox" required> Проверены состав, отображение и доступность этой сборки</label>
+                        <button name="studio_action" value="build.accept">Подтвердить приёмку</button>';
+                } elseif ($row['reviewer']) {
+                    echo 'Проверил UID '.(int)$row['reviewer'].' ';
+                    if ($id === (int)($last['operation_id'] ?? 0)) echo 'Активная сборка';
+                    elseif ($rollback && $id === (int)($last['previous_operation'] ?? 0)) {
+                        echo '<button name="studio_action" value="build.rollback">Вернуть предыдущую сборку</button>';
+                    } elseif ($publish) echo '<button name="studio_action" value="build.publish">Опубликовать</button>';
+                }
+            }
+            echo '</form>';
+        }
+        echo '</details>';
+    }
+}

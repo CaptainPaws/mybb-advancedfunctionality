@@ -1,4 +1,43 @@
-# ATF Theme Studio · main 2a0dc52f
+# ATF Theme Studio · work от main 1bc091a8
+
+## Текущий срез реализации
+
+Статус относится к исходникам. IN_PROGRESS означает частичное покрытие. Детали изменений, проверки и оставшиеся ограничения указаны по ссылкам. Исторические статусы ниже относятся к прежней базе.
+
+| Задача | Статус | Коммиты |
+|---|---|---|
+| [03.2](reports/03.2-svg.md) | IN_PROGRESS | f5a65d46, fc95bed7 |
+| [03.3](reports/03.3.md) | IN_PROGRESS | be93299b, 61bfdf2b |
+| [04.1](reports/04.1.md) | IN_PROGRESS | 59d9850a, 64fbc61c, a0291a87 |
+| [04.2](reports/04.2.md) | IN_PROGRESS | 583fc810, 768976c5, be90148f |
+| [05.1](reports/05.1.md) | IN_PROGRESS | 25fb6644, 755e8feb, 672a44ea |
+| [05.2](reports/05.2.md) | IN_PROGRESS | 2f60cabb, a7d0a12a, 656a4c98 |
+| [05.3](reports/05.3.md) | IN_PROGRESS | 6f8033fc, 792fc150, f5195824 |
+| [06.1](reports/06.1.md) | IN_PROGRESS | 48ecce08, 038dec06, c3e1ac47, 0d47763f, 2a0c3897 |
+| [06.2](reports/06.2.md) | IN_PROGRESS | 9b9cbd48, c2b625a4 |
+| [06.3](reports/06.3.md) | IN_PROGRESS | 7f368d35 |
+| [07.1](reports/07.1.md) | IN_PROGRESS | 53c8a292 |
+| [07.2](reports/07.2.md) | IN_PROGRESS | 25598fe9, f37e4bca, 30a65fed |
+| [07.3](reports/07.3.md) | IN_PROGRESS | 4160a3c2, 3617cf36 |
+| [08.1](reports/08.1.md) | IN_PROGRESS | c9bf9013 |
+| [08.2](reports/08.2.md) | IN_PROGRESS | a4564491, d757bf7e |
+| [08.3](reports/08.3.md) | IN_PROGRESS | 481edc16, 0abe8c63 |
+| [09.1](reports/09.1.md) | IN_PROGRESS | aba97e6e, 29daef55 |
+| [09.2](reports/09.2.md) | IN_PROGRESS | 4807a555 |
+| [09.3](reports/09.3.md) | IN_PROGRESS | 193dfed1 |
+| [10.1](reports/10.1.md) | IN_PROGRESS | 1df4e974, 2e719ff2 |
+| [10.2](reports/10.2.md) | IN_PROGRESS | 45a96083 |
+| [10.3](reports/10.3.md) | IN_PROGRESS | 0bef826f, bd5de742, f133fe2d |
+| [11.1](reports/11.1.md) | IN_PROGRESS | 75ad2abe |
+| [11.2](reports/11.2.md) | BLOCKED | Требуется отдельное разрешение на удаление Legacy |
+| [12.1](reports/12.1.md) | BLOCKED | Требуются результаты владельца по обеим матрицам |
+
+Открытые работы по исходникам включают восстановление конфигурации при миграции, полное сопоставление оформления AFN, Appearance и AET, общий редактор всех секций и диагностику вычисленных стилей, перенос графа ресурсов и расширение адаптеров 11.1. Для 03.3 нужны подтверждённые сочетания ресурсов шести семейств. Условия D-05/08/09 остаются в силе. Production Runtime и Trusted JS выключены.
+
+Для изменений от 1bc091a8 до f5195824 выполнены git diff --check, точечные php -n -l (48 PHP, временный PHP 8.4.27) и node --check (3 JS). Ранние записи об отсутствии PHP CLI отражают состояние до получения временного бинарника. Тесты не запускались. Установка, применение миграций и ручная приёмка не выполнялись.
+
+## История · main 2a0dc52f
+
 
 35 задач по [плану](ATF_IMPLEMENTATION_ROADMAP.md). Неперечисленные задачи PENDING с зависимостями плана. Все строки ATF-TS, изменены журнал, связанный отчёт и указанные файлы. Проверка каждой записи — git diff --cached --check. Installed и ручная приёмка не подтверждены.
 
@@ -58,3 +97,101 @@
 04.1 · BuildJob учитывает явные resourceRevisionId из разрешённой конфигурации, проверяет наличие всех корней и сверяет закрытые файлы графа по digest. Проверка git diff --cached --check. Статус IN_PROGRESS.
 
 04.2 · Acceptance.php, StudioSchema, StudioV1 и регистрация прав AF добавляют POST build.accept с CSRF и штатным разрешением atf_studio_accept. Запись привязана к точному хэшу успешно завершённой операции и проверенным закрытым артефактам. Повторный запрос сохраняет первоначального принимающего. Публичный указатель не изменяется. Проверка git diff --cached --check. Статус IN_PROGRESS.
+
+03.2 · TS-A98, src/Assets/SvgInspector.php. До четырёх фильтров с одной матрицей насыщенности 0–1 и восьми применений к фигурам. Проверить переписывание ссылок и отказ для цепочек и внешних URL. Встроенные изображения запрещены. Публичная выдача зависит от 04.2. Проверка git diff --cached --check. [Отчёт](reports/03.2-svg.md).
+
+03.3 · TS-A20–26, A83, src/Assets/Catalog.php. Матрица сверяет текущую ревизию AFN один раз на выборку и исключает архивные и карантинные зависимости. Проверить fallback без перезаписи сохранённого выбора. Художественные решения шести семейств ещё нужны. Проверка git diff --cached --check. [Отчёт](reports/03.3.md).
+
+04.1 · TS-A158/164, src/Build/{BuildJob,Compiler,Acceptance}.php. Манифест v3 фиксирует цели, роли и обязательность связей. Лимиты реализации 8192 связи и 64 уровня. Проверить цикл, отсутствующую вершину и изменение графа перед приёмкой. Для v2 требуется новая сборка. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).
+
+04.2 · IN_PROGRESS TS-A19/165–168. src/Build/Publication.php, Application/StudioV1.php, Infrastructure/{StudioSchema,Storage}.php. Новая таблица af_atf_publications при установке схемы. POST build.publish и build.rollback сверяют поколение, приёмку и граф. Проверить конфликт, неопределённый COMMIT и откат к предыдущей операции. Выдача ограничена CSS, нужна доставка media и Safe Mode. Runtime заблокирован. Проверка git diff --cached --check. [Отчёт](reports/04.2.md).
+
+05.1 · IN_PROGRESS TS-A138–140. src/Migration/Inventory.php и Application/StudioV1.php. GET migration.plan даёт сводку без содержимого, POST migration.snapshot требует security, CSRF и актуальный digest. Проверить отказ при изменении источника и повторный снимок. Переключение хранилища и восстановление ещё не реализованы. Проверка git diff --cached --check. [Отчёт](reports/05.1.md).
+
+05.2 · IN_PROGRESS TS-A128–130. src/Migration/{Inventory,SystemSeeds}.php, Families/Family.php, Application/StudioV1.php. migration.seed требует security и create, сверяет архив, сохраняет профиль с хэшами CSS и спрайтов и создаёт системные записи без активации. Проверить повтор, конфликт и Gothic baseline. Ревизии библиотек и художественная матрица остаются открыты. Проверка git diff --cached --check. [Отчёт](reports/05.2.md).
+
+05.3 · IN_PROGRESS TS-A131/132. src/Migration/Preferences.php, Application/StudioV1.php, Infrastructure/StudioSchema.php, adaptivethemeframework.php, assets/presentation-preferences.js. POST migration.preferences по 100 записей с курсором в новую af_atf_user_family_preferences. Нужны регистрации UUID ресурсов. Гостевое копирование под выключенным ATF_GUEST_PREFERENCE_MIGRATION. Проверить повтор и вход без замены выбора. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).
+
+06.1 · IN_PROGRESS A27–31. src/Runtime/Appearance.php, Contracts/RuntimeV1.php и Assets/{Catalog,Compatibility}.php. Проверить приоритет даже пустого аккаунта, возврат в семейство, отказ при неоднозначности UUID и минимальное движение. Требуется подключение индекса сборки и панели Menu. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
+
+06.2 · IN_PROGRESS A14–16/62–63. src/Contracts/RuntimeV1.php. Проверить opt-out, отсутствие права, postbit без анимации и локализацию оформления листа. Подключение поставщиков Appearance и AET ожидает интеграции. Проверка git diff --cached --check. [Отчёт](reports/06.2.md).
+
+06.3 · IN_PROGRESS A24/61/135. src/Assets/{HeaderAppearance,Catalog}.php и Build/BuildJob.php. Адаптер v1 переносит визуальные параметры баннера и фокус для устройств в закрытый манифест. Проверить изменение published, отключение AFN и отсутствие текста. Патчи композиции блоков ещё не покрыты. Проверка git diff --cached --check. [Отчёт](reports/06.3.md).
+
+07.1 · IN_PROGRESS A43–44/49–52. admin.php, assets/studio-workspace.js, src/Application/{Workspace,StudioV1}.php, Families/Family.php и Infrastructure/FamilyStore.php. Три варианта создания, история, CAS и автосохранение имени и токенов. Проверить конфликт двух редакторов и ввод во время записи. Вывод ограничен первыми 200 ревизиями. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/07.1.md).
+
+07.2 · IN_PROGRESS A20–26/81–83. src/Application/Workspace.php, Assets/{Catalog,Compatibility}.php и assets/studio-workspace.js. Проверить выбор трёх ревизий, отказ при отзыве и сборку после автосохранения. Редакторы рамок и материалов открыты. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/07.2.md).
+
+07.3 · IN_PROGRESS A179–180. src/Application/{Workspace,StudioV1,Playground}.php, Components/VisualContract.php, inc/plugins/advancedfunctionality.php. Для Playground нужны preview_enabled и отдельное разрешение ACP. Проверить состояния, ширины, отсутствие скриптов и доступа к ACP. Исправлена разметка кнопки сборки. Forum Preview и оформление черновика ещё не подключены. Проверка git diff --cached --check. [Отчёт](reports/07.3.md).
+
+08.1 · A53–54, src/Infrastructure/FamilyStore.php и Application/Workspace.php. Advanced использует Resolver для выбранной цепочки, показывает сохранённые значения до палитры, источники и разрешённые ссылки. Проверить сброс, недопустимый тип и цикл. После сохранения обновить страницу для пересчёта инспектора. Проверка git diff --cached --check. [Отчёт](reports/08.1.md).
+
+08.2 · IN_PROGRESS A55–59. src/Components/Layout.php, Application/{Workspace,StudioV1}.php, Families/Family.php, Infrastructure/FamilyStore.php и Build/Compiler.php. Редактор показывает состав слотов и сохраняет одну комбинацию состояния и варианта на ширину. Проверить перенос и фокус. Изменение порядка слотов не разрешено текущим контрактом. Проверка git diff --cached --check. [Отчёт](reports/08.2.md).
+
+08.3 · IN_PROGRESS A60/64. assets/studio-visual.js, src/Application/Workspace.php. Проверить остановку вне экрана, смену reduced motion и контраст до наложения палитры. Прозрачные цвета требуют проверки композита. Панель сценариев анимации ещё не завершена. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/08.3.md).
+
+09.1 · IN_PROGRESS A65–68. src/Application/{Expert,Workspace,StudioV1}.php. expert_mode_enabled разрешает отдельные инструменты при наличии соответствующих прав. Проверить неизменяемость CSS и карантин SVG. D-06 называет CSS-парсер кандидатом, согласованная библиотека отсутствует. Произвольный CSS закрыт, редактор шаблонов не завершён. Проверка git diff --cached --check. [Отчёт](reports/09.1.md).
+
+09.2 · IN_PROGRESS A69–71/108. src/Application/{Recovery,StudioV1,ScriptTrust}.php, Runtime/{VisualAssets,Safety}.php и Infrastructure/StudioSchema.php. Добавлена af_atf_script_trust. Проверить отзыв и ATF_SAFE_MODE extensions_off, previous, base. Разрешение заблокировано runtime gate. Изолированный origin не подтверждён, запуск скриптов не реализован. Проверка git diff --cached --check. [Отчёт](reports/09.2.md).
+
+09.3 · IN_PROGRESS A74–76. assets/studio-workspace.js, src/Application/Workspace.php. Редактор JSON ограничен токенами, сохраняет остальные разделы модели и общую историю. Проверить конфликт формы, ошибку типа и отмену группы изменений. Инспекция computed styles открыта. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/09.3.md).
+
+10.1 · IN_PROGRESS A109–111. admin.php, src/Packages/PalettePack.php, Application/{StudioV1,Workspace}.php. Небольшой Palette Pack без внешних зависимостей, версия 1, только разрешённые цвета, ZipArchive и закрытый staging. Проверить состав и суммы после скачивания. Другие типы, Linked и подпись не реализованы. Проверка git diff --cached --check. [Отчёт](reports/10.1.md).
+
+10.2 · IN_PROGRESS A114–116. src/Packages/PalettePack.php, Application/{StudioV1,Workspace}.php. Только несжатые три записи до 8 КиБ каждая, архив до 64 КиБ. Проверить повторную загрузку с digest, подмену, конфликт версий и неизменность активной сборки. Импорт графов ресурсов ещё не реализован. Проверка git diff --cached --check. [Отчёт](reports/10.2.md).
+
+10.3 · IN_PROGRESS A119/122–123. src/Infrastructure/{StudioSchema,FamilyStore}.php и Application/StudioV1.php. af_atf_palette_imports фиксирует манифест и базовые значения в той же транзакции. Проверить односторонние изменения и конфликт 409. Полный Backup и обновление других пакетов открыты. Проверка git diff --cached --check. [Отчёт](reports/10.3.md).
+
+11.1 · IN_PROGRESS A141–146. adaptivethemeframework.php, src/Components/{VisualContract,Layout}.php и Application/Workspace.php. Статус Adapter для member.php profile.fields, private.php pm.navigation, userlist.php userlist.card и modal host. Источник af_atf_surface_attributes, контракт v1. Проверить доступность, действия и AJAX отдельно. Разметка защищена, выдача выключена. Другие поверхности не приняты. Проверка git diff --cached --check. [Отчёт](reports/11.1.md).
+
+07.2 · A81–83, src/Application/{AssetManager,Workspace,StudioV1}.php. В выбранном семействе доступны создание ресурса, добавление ревизий палитры, фона и шапки, техническая проверка и отдельное решение по ревизии. Проверить права и конкурентную запись. Показаны последние 100 ресурсов и ревизий. Проверка git diff --cached --check. [Отчёт](reports/07.2.md).
+
+04.2 · A97–98/165–168. src/Build/{BuildJob,Compiler,Publication}.php и Infrastructure/Storage.php. Манифест v4 связывает UUID и паспорта производных, публикация повторно проверяет их и меняет статусы в транзакции указателя. Старые сборки пересобрать до приёмки. Проверить отказ при несоответствии MIME, хэша или размера. Требуется подтверждённое безопасное обслуживание публичных файлов. Runtime выключен. Проверка git diff --cached --check. [Отчёт](reports/04.2.md).
+
+04.2 · A77/165–168. src/Application/{BuildPanel,Workspace,StudioV1}.php, Infrastructure/Operations.php и Build/Acceptance.php. ACP показывает 50 последних операций, позволяет отменить собственную ожидающую сборку и сверяет источник снимка. Проверить права, изменение черновика и ожидаемое поколение. Приёмка не выполнялась. Проверка git diff --cached --check. [Отчёт](reports/04.2.md).
+
+06.1 · A20–28. src/Build/{BuildJob,Publication}.php, Infrastructure/StudioSchema.php. В af_atf_appearance_index сохраняются только проверенные варианты и defaults по операции. При повторном UUID отдаётся закреплённая ревизия по умолчанию либо последняя одобренная. Проверить отзыв и повторную сборку. Лимит 256 вариантов. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
+
+06.1 · A27–31. ATF src/Runtime/Panel.php, assets/presentation-preferences.js, adaptivethemeframework.php, forum-style.php и AdvancedMenu advancedmenu.php. При наличии активного индекса и runtime_v2_enabled панель сохраняет UUID, семейство и движение. Проверить отмену, сброс, конфликт, гостя и вход. Публичное применение вариантов ещё не включено. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
+
+06.1 · A27/131. src/Runtime/Panel.php и assets/presentation-preferences.js. Сохранить недоступный UUID можно только при его совпадении с прежним значением. Сброс оставляет исходные данные миграции. Проверить смену движения при карантине фона. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
+
+05.2 · A128–130. src/Migration/{Library,Inventory,Preferences}.php, Assets/{Catalog,Media}.php и Application/StudioV1.php. POST migration.library принимает sourceDigest и cursor. Для фона дождаться review и повторить курсор. Проверить сохранение параметров, повтор, коллизию и неподдерживаемые GIF. Метаданные прав неизвестны, необходима проверка лицензий. Автоматического разрешения совместимости нет. Проверка git diff --cached --check. [Отчёт](reports/05.2.md).
+
+07.2 · A45–52/60. src/Application/{RecipeEditor,Workspace,StudioV1}.php, Components/Recipe.php, Frames/Geometry.php, Families/Family.php, Infrastructure/FamilyStore.php и Build/BuildJob.php. Общие материалы, параметры движения, безопасная область, детали JSON и проверка стыков. Проверить сброс, разные размеры и совместное использование рецепта. Интерактивный выбор деталей на холсте не реализован. Проверка git diff --cached --check. [Отчёт](reports/07.2.md).
+
+07.3 · A179–180. src/Application/{Workspace,Playground}.php и assets/studio-workspace.js. Штатный профиль получает только подготовленные поля, включая длинный текст. Цветовые литералы обновляются в sandbox. Проверить ширины и отсутствие сетевых запросов. Полный набор маршрутов и предпросмотр наследуемых изменений в реальном времени открыты. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/07.3.md).
+
+05.1 · A138–140. src/Migration/Journal.php, Infrastructure/StudioSchema.php, Application/{StudioV1,Workspace}.php. af_atf_migrations хранит M1–M4 по версии и digest. Теперь cursor определяет сервер, каждому POST нужен sourceDigest. Проверить прерывание, повтор и конкуренцию. Старый источник продолжает работать, удаление и cutover не выполнялись. Проверка git diff --cached --check. [Отчёт](reports/05.1.md).
+
+10.3 · A122. src/Packages/Backup.php, Application/{StudioV1,Workspace}.php, Infrastructure/{FamilyStore,StudioSchema}.php и tasks/af_atf_operations.php. Новые af_atf_backups и af_atf_backup_blobs. Снимок с историей, настройками библиотек, матрицей и ссылками на локальные файлы. Восстановление только выбранного черновика с тем же UUID, родителем, шаблонами и расширениями. Проверить отказ для чужой копии и устаревшей версии. Нет переноса бинарных файлов на другой сервер. Проверка git diff --cached --check. [Отчёт](reports/10.3.md).
+
+03.2 · A98. src/Assets/{Media,SvgInspector}.php и Application/AssetManager.php. v3 отделяет операции новой политики от v2. Старые производные проходят повторную проверку при чтении. Проверить изолированные SVG, пустые определения и ссылки инспектора. Проверка git diff --cached --check. [Отчёт](reports/03.2-svg.md).
+
+04.1 · A89/92/158. src/Build/BuildJob.php. Сверка ролей, поставщика и хэшей AF_LocalFonts при фиксации и повторном чтении входов. Проверить замену файла между постановкой и исполнением. Бинарные шрифты не копируются. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).
+
+06.2 · A14–16/62–63. ATF adaptivethemeframework.php, src/Runtime/Panel.php и assets/presentation-preferences.js, AdvancedAppearance advancedappearance.php, AdvancedElementTheme advancedelementtheme.php. За выключенным флагом Runtime скрываются стили других пользователей и ограничиваются эффекты. Проверить гостя, аккаунт и сохранение прав на слоты. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.2.md).
+
+03.3 · A20–26. src/Assets/{Catalog,Compatibility}.php. Один рекурсивный запрос на матрицу, отдельные группы по корневой ревизии, отсутствующий корень недоступен. Проверить общую зависимость и карантин одной из ветвей вручную. Проверка git diff --cached --check. [Отчёт](reports/03.3.md).
+
+04.1 · A158/164. src/Build/{BuildJob,Compiler,Publication}.php и Runtime/Panel.php. v5 генерирует правила вариантов и относительные имена проверенных файлов. Публикация фиксирует граф в resource_refs. Проверить карантин и привязку к поколению. Версия v4 требует пересборки. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).
+
+06.1 · A27–31/164. ATF forum-style.php, assets/presentation-preferences.js, src/{Runtime/Panel,Build/Compiler,Components/Layout}.php. Индекс кэшируется в запросе, ссылка с SRI только для public внутри webroot, отдельный атрибут идентичности сборки не меняет старую геометрию. Проверить fallback и отключённый режим. Runtime не активирован. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
+
+05.2 · A128–130. src/Build/{BuildJob,Acceptance,Publication}.php, Application/{StudioV1,Workspace}.php. build.system доступен с security, assets и edit. Сверяются последняя версия, закрытый профиль и проверенный комплект. Проверить отказ устаревшего снимка и неизменность исходного seed. Публикация выключена. Проверка git diff --cached --check. [Отчёт](reports/05.2.md).
+
+09.1 · A72–73. src/Application/{Expert,StudioV1}.php, Assets/Media.php, Components/Layout.php, Families/Family.php, Infrastructure/FamilyStore.php, Build/Compiler.php. Только перестановка всех объявленных слотов presentation, повторная проверка контракта перед компиляцией. Проверить дубликат, удаление и запрет protected. SVG очищается worker без исполнения кода в ACP. Проверка git diff --cached --check. [Отчёт](reports/09.1.md).
+
+10.1 · A109–116. admin.php, src/Packages/{ThemePack,FamilyPayload}.php (ранее PalettePack), Infrastructure/{StudioSchema,FamilyStore}.php, Families/Family.php и Application/{StudioV1,Workspace}.php. Снимок разрешённых токенов, материалов, геометрии и компонентов. Зависимости UUID и digest закрепляются для нового черновика, defaults требуют отдельной проверки. Новая af_atf_family_imports. Проверить чужой UUID и конфликт slug. Шрифты, шаблоны и расширения исключены с отказом. Проверка git diff --cached --check. [Отчёт](reports/10.1.md).
+
+10.3 · TS-A123. src/Application/{Workspace,StudioV1}.php и src/Packages/FamilyPayload.php. Последние 100 импортов с лицензией, временем UTC, версиями, UUID и SHA-256. Для палитры нужна цель, для семейства доступна пустая Studio. Экспорт ссылок только available. Проверить вручную пустую библиотеку и историю повторного импорта. Проверка git diff --cached --check. [Отчёт](reports/10.3.md).
+
+08.3 · TS-A60. src/Application/RecipeEditor.php, assets/studio-workspace.js. Один образец opacity, запуск вручную с visible, hover или focus. Отмена при скрытии документа, сворачивании, изменении, выходе из области IntersectionObserver. node --check. Вручную сверить триггеры, reduced motion и остановку. Проверка git diff --cached --check. [Отчёт](reports/08.3.md).
+
+08.2 · 08.2 и 09.1. src/Application/{Workspace,Expert}.php. Для каждой ширины свой набор полей, источник и явный сброс. Шаблон показывает эффективный порядок. Вручную проверить повторное открытие и возврат к родителю. Проверка git diff --cached --check. [Отчёт](reports/08.2.md).
+
+05.1 · src/Migration/Journal.php, Infrastructure/StudioSchema.php и Application/Workspace.php. Отдельные события started, processed и ошибки с безопасным кодом. Подтверждённая позиция остаётся в af_atf_migrations. Перед M4 сверяются приватный архив и источники M1. Требуется обновление схемы. Вручную проверить повтор после прерывания и смену источника. Проверка git diff --cached --check. [Отчёт](reports/05.1.md).
+
+05.3 · TS-A131/132. src/Migration/{Journal,Preferences}.php и Infrastructure/StudioSchema.php. Неизвестное семейство сохраняется в af_atf_pending_preferences. В конце прохода awaiting_mapping позволяет повторить обход M4. Изменившийся оригинал требует явного решения. Без замены существующих предпочтений Studio. Проверить повтор M4 после регистрации семейства и последующей правки пользователя. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).
+
+05.3 · TS-A131. src/Migration/Preferences.php. Ожидающие записи выбираются одним LEFT JOIN с блокируемой группой. Проверить группу со смешанными состояниями. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).

@@ -21,6 +21,9 @@
         bus.addEventListener(type, listener, {signal});
         return () => bus.removeEventListener(type, listener);
     }
+    function limitedMotion() {
+        return motion.matches || root.dataset.atfMotion === 'minimal';
+    }
     function unmount(element) {
         const record = mounted.get(element);
         if (!record) return;
@@ -50,8 +53,25 @@
                 signal: controller.signal, manage,
                 on: (type, cb) => on(type, cb, controller.signal),
                 animate(frames, options) {
-                    if (motion.matches || controller.signal.aborted) return null;
+                    if (limitedMotion() || controller.signal.aborted || !element.animate) return null;
                     const animation = element.animate(frames, options);
+                    if (typeof IntersectionObserver === 'function') {
+                        let visible = false;
+                        const sync = () => {
+                            if (controller.signal.aborted || animation.playState === 'finished'
+                                || animation.playState === 'idle') return;
+                            if (!visible || document.hidden || limitedMotion()) animation.pause();
+                            else if (animation.playState === 'paused') animation.play();
+                        };
+                        const visibility = new IntersectionObserver(entries => {
+                            visible = entries[entries.length - 1].isIntersecting;
+                            sync();
+                        });
+                        animation.pause();
+                        visibility.observe(element);
+                        document.addEventListener('visibilitychange', sync, {signal:controller.signal});
+                        manage(() => visibility.disconnect());
+                    }
                     manage(() => animation.cancel());
                     return animation;
                 },
@@ -109,6 +129,8 @@
             if (change.type === 'childList') {
                 for (const node of change.removedNodes) dispose(node);
                 for (const node of change.addedNodes) scan(node);
+            } else if (change.target === root && change.attributeName === 'data-atf-motion') {
+                refresh('motion:changed');
             } else if (change.target === root && change.attributeName === 'data-atf-visual-family') {
                 refresh('family:changed');
             } else if (['hidden', 'open', 'aria-hidden'].includes(change.attributeName)) {
@@ -121,11 +143,11 @@
     });
     observer.observe(root, {subtree: true, childList: true, attributes: true,
         attributeFilter: ['hidden', 'open', 'aria-hidden', 'data-atf-visual-family', 'data-atf-component',
-            'data-atf-state', 'data-atf-size']});
+            'data-atf-state', 'data-atf-size', 'data-atf-motion']});
     motion.addEventListener('change', () => refresh('motion:changed'));
     atf.visual = Object.freeze({
         getFamily: family,
-        getMotionPreference: () => motion.matches ? 'reduce' : 'normal',
+        getMotionPreference: () => limitedMotion() ? 'reduce' : 'normal',
         getToken: key => /^color\.[a-z-]+$/.test(key)
             ? getComputedStyle(document.body).getPropertyValue('--atf-' + key.replace('.', '-')).trim() : ''
     });

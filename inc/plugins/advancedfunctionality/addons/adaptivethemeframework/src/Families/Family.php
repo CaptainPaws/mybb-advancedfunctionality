@@ -13,7 +13,7 @@ require_once dirname(__DIR__).'/Contracts/SchemaRegistry.php';
 /** Immutable JSON snapshot. Persistence supplies IDs and enforces CAS under lock. */
 final class Family
 {
-    private const SYSTEM = ['gothic', 'grimdark', 'fantasy', 'cyberpunk', 'astral', 'minimal'];
+    public const SYSTEM = ['gothic', 'grimdark', 'fantasy', 'cyberpunk', 'astral', 'minimal'];
     private const MAPS = ['materials', 'frames', 'components', 'templates', 'animations',
         'responsive', 'compatibility', 'defaults'];
     private const GROUPS = [
@@ -44,9 +44,34 @@ final class Family
 
     public static function create(string $slug, string $name): self
     {
+        return self::initial($slug, $name, false);
+    }
+
+    public static function importPack(string $slug, string $name, stdClass $payload): self
+    {
+        \ATF\Packages\FamilyPayload::validate($payload);
+        $data = self::create($slug, $name)->config();
+        foreach (\ATF\Tokens\Resolver::core() as $key=>$rule) {
+            $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
+            $data->tokens->$group->$key = $payload->tokens->$key;
+        }
+        foreach (['materials','frames','animations','components'] as $key) $data->$key = $payload->$key;
+        return self::snapshot($data, null, 1, 1, true);
+    }
+
+    public static function systemSeed(string $slug, string $digest): self
+    {
+        if (!in_array($slug, self::SYSTEM, true) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) {
+            throw new DomainException('atf.invalid_seed');
+        }
+        return self::initial($slug, ucfirst($slug), true, $digest);
+    }
+
+    private static function initial(string $slug, string $name, bool $system, string $digest = ''): self
+    {
         $data = (object)[
             'schemaVersion' => SchemaRegistry::version('family'),
-            'id' => $slug, 'portableId' => self::uuid(), 'type' => 'custom',
+            'id' => $slug, 'portableId' => self::uuid(), 'type' => $system ? 'system' : 'custom',
             'name' => trim($name), 'extends' => null,
             'extensions' => (object)['css' => [], 'javascript' => []],
         ];
@@ -59,7 +84,8 @@ final class Family
                 $data->{$key}->{$field} = new stdClass();
             }
         }
-        return self::snapshot($data, null, 1, 1, true);
+        if ($system) $data->compatibility->legacyProfileDigest = $digest;
+        return self::snapshot($data, null, 1, 1, !$system);
     }
 
     /** Only for trusted repository rows, never request parameters. */
@@ -169,6 +195,66 @@ final class Family
         }
         $data->defaults->fonts = $fonts;
         return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
+    }
+
+    public function template(array $input, int $expected): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        $data = $this->config();
+        $id = $input['component'];
+        $slots = $input['slots'];
+        \ATF\Components\Layout::slots($id, $slots, \ATF\Components\VisualContract::catalog());
+        $data->templates->$id = (object)['version'=>1, 'slots'=>$slots];
+        return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+    }
+
+    public function recipe(array $input, int $expected): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once dirname(__DIR__).'/Components/Recipe.php';
+        $data = $this->config();
+        \ATF\Components\Recipe::apply($data, $input);
+        return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+    }
+
+    public function layout(array $input, int $expected): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        $data = $this->config();
+        $id = $input['component'];
+        $width = $input['width'];
+        $catalog = \ATF\Components\VisualContract::catalog();
+        if (empty($catalog[$id]['active']) || !in_array($width, \ATF\Components\Layout::WIDTHS, true)) {
+            throw new DomainException('atf.layout_target');
+        }
+        unset($input['component'], $input['width']);
+        $data->components->$id ??= new stdClass();
+        $rules = $data->components->$id->layout ??= new stdClass();
+        if ($input['mode'] === 'reset') unset($rules->$width);
+        else $rules->$width = (object)$input;
+        \ATF\Components\Layout::css($data->id, $id, $rules, $catalog);
+        return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+    }
+
+    public function editTokens(string $name, array $patch, int $expected, callable $lookup): self
+    {
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $schema = \ATF\Tokens\Resolver::core();
+        $data = $this->rename($name, $expected)->config();
+        foreach ($patch as $key => $value) {
+            $rule = $schema[$key] ?? throw new DomainException('atf.unknown_token');
+            $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
+            if ($value === null) unset($data->tokens->{$group}->{$key});
+            elseif (is_string($value) && in_array($value, $rule['references'], true)) {
+                $data->tokens->{$group}->{$key} = (object)['ref'=>$value];
+            } elseif (is_string($value)) $data->tokens->{$group}->{$key} = $value;
+            else throw new DomainException('atf.token_value');
+        }
+        $draft = self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+        (new \ATF\Tokens\Resolver($schema))->resolve($draft->lineage($lookup));
+        return $draft;
     }
 
     public function rename(string $name, int $expectedVersion): self

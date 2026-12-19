@@ -68,9 +68,23 @@ final class BuildJob
         $config = Inheritance::flatten($lineage);
         $catalog = new Catalog($this->db);
         $compatibility = new Compatibility($catalog);
-        $defaults = $compatibility->verifyDefaults((int)$family->internalId, (array)$config->defaults);
+        $familyId = (int)$family->internalId;
+        $matrix = $compatibility->matrix($familyId, true);
+        $defaults = Compatibility::resolve($familyId, $matrix, (array)$config->defaults, [])['effective'];
+        // Prefer the exact default over a newer revision of that same logical resource.
+        $choices = [];
+        foreach ($matrix as $revision=>$entry) {
+            if (!$entry['selectable']) continue;
+            $uuid = $entry['portableId'];
+            if (($choices[$uuid] ?? null) !== $defaults[$entry['role']]) $choices[$uuid] = $revision;
+        }
+        if (count($choices) > 256) throw new DomainException('atf.build_resource_limit');
         $roots = [];
-        foreach ($defaults as $id) $roots[$id] = $id;
+        $selection = [];
+        foreach ($choices as $id) {
+            $roots[$id] = $id;
+            $selection[$id] = array_diff_key($matrix[$id], ['reason'=>true]);
+        }
         self::resourceRoots($config, $roots);
         $ids = implode(',', $roots);
         $p = TABLE_PREFIX;
@@ -78,34 +92,60 @@ final class BuildJob
             SELECT id FROM {$p}af_atf_resource_revisions WHERE id IN ({$ids})
             UNION DISTINCT SELECT d.target_revision_id FROM graph
             JOIN {$p}af_atf_resource_dependencies d ON d.resource_revision_id=graph.id
-        ) SELECT g.id,v.digest,v.blob_hash,v.passport_json,v.status,r.type,r.state,b.status AS blob_status
+        ) SELECT g.id,v.digest,v.blob_hash,v.passport_json,v.status,r.type,r.state,r.portable_id,
+            b.status AS blob_status,b.bytes AS blob_bytes,b.mime AS blob_mime
             FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
             LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash ORDER BY g.id LIMIT 1025");
         $resources = $palette = [];
         while ($row = $this->db->fetch_array($result)) {
             if (count($resources) >= 1024 || !in_array($row['status'], ['validated','available'], true)
-                || in_array($row['state'], ['archived','quarantined'], true)
+                || $row['state'] === null || in_array($row['state'], ['archived','quarantined'], true)
                 || ($row['blob_hash'] !== null && $row['blob_status'] !== 'validated')) {
                 throw new DomainException('atf.build_dependency');
             }
             $revision = (int)$row['id'];
             $resources[$revision] = ['role' => $row['type'], 'digest' => $row['digest'], 'blob' => $row['blob_hash']];
-            if ($revision === $defaults['palette']) {
+            $resources[$revision]['portableId'] = $row['portable_id'];
+            if ($row['blob_hash'] !== null) {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
-                $palette = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], (int)$family->internalId);
-            }
-            if ($revision === $defaults['header']) {
-                $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
-                $current = function_exists('af_fastnews_header_store')
-                    ? af_fastnews_header_store()->read('published', [], true) : [];
-                if (($current['source'] ?? null) !== 'current'
-                    || ($current['revision'] ?? null) !== ($passport['afnRevision'] ?? null)) {
-                    throw new DomainException('atf.build_header_changed');
+                $media = $passport['media'] ?? [];
+                if (($media['sha256'] ?? null) !== $row['blob_hash'] || ($media['mime'] ?? null) !== $row['blob_mime']
+                    || ($media['bytes'] ?? null) !== (int)$row['blob_bytes']) {
+                    throw new DomainException('atf.build_media_metadata');
                 }
+                $resources[$revision]['media'] = $media;
+            }
+            if (isset($selection[$revision]) && $row['type'] === 'background') {
+                $effects = $passport['legacyRecord']['effects'] ?? [];
+                $resources[$revision]['effects'] = af_atf_background_effects($effects, true)
+                    ?? throw new DomainException('atf.background_effects');
+            }
+            if (isset($selection[$revision]) && $row['type'] === 'palette') {
+                $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                $colors = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $familyId);
+                $resources[$revision]['colors'] = $colors;
+                if ($revision === $defaults['palette']) $palette = $colors;
+            }
+            if (isset($selection[$revision]) && $row['type'] === 'header') {
+                $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                $resources[$revision]['appearance'] = \ATF\Assets\HeaderAppearance::project(
+                    $published ??= \ATF\Assets\HeaderAppearance::published(), $passport['afnRevision'] ?? '');
             }
         }
         if (array_diff_key($roots, $resources)) throw new DomainException('atf.build_missing_resource');
+        $nodes = implode(',', array_keys($resources));
+        $edges = $this->query("SELECT resource_revision_id,target_revision_id,role,required
+            FROM {$p}af_atf_resource_dependencies WHERE resource_revision_id IN ({$nodes})
+            ORDER BY resource_revision_id,target_revision_id,role LIMIT 8193");
+        $count = 0;
+        while ($edge = $this->db->fetch_array($edges)) {
+            if (++$count > 8192) throw new DomainException('atf.build_edge_budget');
+            $resources[(int)$edge['resource_revision_id']]['dependencies'][] = [
+                'target' => (int)$edge['target_revision_id'], 'role' => $edge['role'],
+                'required' => (bool)$edge['required'],
+            ];
+        }
         $frozen = [];
         foreach ($lineage as $entry) {
             $frozen[$entry->config()->id][$entry->revision] = $entry;
@@ -114,7 +154,20 @@ final class BuildJob
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $contracts = \ATF\Components\VisualContract::catalog();
         ksort($contracts, SORT_STRING);
-        $definitions = ['components' => $contracts, 'policyVersion' => 1];
+        $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
+        if (isset($config->defaults->fonts)) {
+            require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+            if (!$config->defaults->fonts instanceof \stdClass) throw new DomainException('atf.font_map');
+            $verified = [];
+            foreach ($config->defaults->fonts as $role=>$font) {
+                if (!in_array($role, ['body','heading','decorative','mono','game'], true)
+                    || ($font->provider ?? null) !== 'advancededitor' || !is_string($font->id ?? null)
+                    || !is_string($font->sha256 ?? null)) throw new DomainException('atf.build_font');
+                $verified[$font->id] ??= \ATF\Assets\EditorFonts::reference($font->id, $font->sha256);
+                if (!hash_equals($verified[$font->id]['sha256'], $font->sha256)) throw new DomainException('atf.font_changed');
+                $definitions['fonts'][$role] = $verified[$font->id];
+            }
+        }
         foreach ((array)$config->components as $component => $override) {
             if (empty($contracts[$component]['active'])) {
                 throw new DomainException('atf.build_component_unavailable');
@@ -128,6 +181,15 @@ final class BuildJob
                 throw new DomainException('atf.build_frame');
             }
             $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
+            if (isset($frame->recipe)) {
+                require_once dirname(__DIR__).'/Components/Recipe.php';
+                $name = $frame->recipe;
+                $material = $config->materials->$name ?? throw new DomainException('atf.material_missing');
+                $effect = $config->animations->$name ?? throw new DomainException('atf.effect_missing');
+                \ATF\Components\Recipe::validate($name, $material, $effect);
+                $definitions['recipes'][$role] = ['name'=>$name, 'paint'=>\ATF\Components\Recipe::paint($material),
+                    'motion'=>$effect];
+            }
             $definitions['frames'][$role] = \ATF\Frames\Geometry::inspect(
                 $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height);
         }
@@ -135,6 +197,49 @@ final class BuildJob
             array_map(static fn(Family $entry) => $entry->json, $lineage),
             $defaults, $resources, $palette, $definitions], JSON_THROW_ON_ERROR));
         return [$digest, $family, $snapshotLookup, $defaults, $resources, $palette, $definitions];
+    }
+
+    public function assertCurrent(int $snapshot, string $digest): void
+    {
+        if (!hash_equals($digest, $this->inputs($snapshot)[0])) {
+            throw new DomainException('atf.build_inputs_changed');
+        }
+    }
+
+    /** Migration-only. Never mutate the protected seed or accept arbitrary system configuration. */
+    public function freezeSystem(string $slug, int $expected, array $defaults, int $actor): array
+    {
+        if ($actor < 1 || !in_array($slug, Family::SYSTEM, true)
+            || !\ATF\Application\StudioV1::allowed('security') || !\ATF\Application\StudioV1::allowed('assets')) {
+            throw new DomainException('atf.system_denied');
+        }
+        $p = TABLE_PREFIX.'af_atf_';
+        $this->query('START TRANSACTION');
+        try {
+            $row = $this->db->fetch_array($this->query("SELECT f.id,r.config_json,r.revision_no FROM {$p}families f
+                JOIN {$p}family_revisions r ON f.id=r.family_id WHERE f.slug='{$slug}' AND f.origin='system'
+                ORDER BY r.revision_no DESC LIMIT 1 FOR UPDATE"));
+            if (!$row || $expected !== (int)$row['revision_no']) throw new DomainException('atf.immutable_or_stale');
+            $family = (int)$row['id'];
+            $data = json_decode($row['config_json'], false, 64, JSON_THROW_ON_ERROR);
+            $profile = $data->compatibility->legacyProfileDigest ?? '';
+            Storage::configured()->readPrivate($profile, 1048576);
+            $data->defaults = (object)(new Compatibility(new Catalog($this->db)))->verifyDefaults($family, $defaults);
+            $number = $expected + 1;
+            $seed = Family::restore($family, $number, 1, false, json_encode($data, JSON_THROW_ON_ERROR));
+            $json = $this->db->escape_string($seed->json);
+            $hash = hash('sha256', $seed->json);
+            $this->query("INSERT INTO {$p}family_revisions
+                (family_id,revision_no,schema_version,config_json,digest,state,edit_version,author,created_at,updated_at)
+                VALUES ({$family},{$number},{$data->schemaVersion},'{$json}','{$hash}','snapshot',1,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+            $snapshot = (int)$this->db->insert_id();
+            $operation = $this->enqueue($snapshot, $actor);
+            $this->query('COMMIT');
+            return ['snapshotId'=>$snapshot, 'operationId'=>$operation, 'revision'=>$number];
+        } catch (\Throwable $error) {
+            $this->db->write_query('ROLLBACK', true);
+            throw $error;
+        }
     }
 
     public function freezeDraft(string $slug, int $revision, int $version, int $actor): array

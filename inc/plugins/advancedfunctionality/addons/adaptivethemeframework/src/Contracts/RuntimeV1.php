@@ -55,6 +55,35 @@ final class RuntimeV1
         return \ATF\Frames\Geometry::render($role, $family);
     }
 
+    public static function appearance(array $index, string $default, ?array $account, array $guest, bool $reduced): array
+    {
+        require_once dirname(__DIR__).'/Runtime/Appearance.php';
+        return \ATF\Runtime\Appearance::resolve($index, $default, $account, $guest, $reduced);
+    }
+
+    /** Entitlements and preset access must come from AdvancedAppearance. */
+    public static function scope(string $surface, string $mode, bool $entitled, bool $viewerOptOut,
+        bool $presetAllowed, bool $recipeAllowed, string $motion, bool $reduced): array
+    {
+        $personal = in_array($surface, ['postbit','profile','avatar','decor'], true)
+            && !$viewerOptOut && $entitled;
+        $appearance = !$personal ? 'base' : match ($mode) {
+            'personal' => $presetAllowed ? 'personal' : 'base',
+            'adaptive' => 'adaptive',
+            default => 'base',
+        };
+        $element = match ($surface) {
+            'postbit','profile' => 'local',
+            'avatar','decor' => $personal && $recipeAllowed ? 'recipe' : 'none',
+            'application','character-sheet' => 'sheet',
+            'acs','ability','item' => 'semantic',
+            default => 'none',
+        };
+        $animate = !$reduced && in_array($motion, ['full','moderate'], true)
+            && in_array($element, ['recipe','sheet'], true);
+        return ['appearance'=>$appearance, 'element'=>$element, 'motion'=>$animate ? $motion : 'minimal'];
+    }
+
     public static function preferences(): array
     {
         return af_adaptivethemeframework_presentation_preferences();

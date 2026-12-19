@@ -46,7 +46,7 @@ final class Media
         $bytes = $storage->readPrivate($derivative['sha256'], 4194304);
         if (strlen($bytes) !== $derivative['bytes']) throw new DomainException('atf.derivative_size');
         if ($mime === 'image/svg+xml') {
-            if (($derivative['policy'] ?? null) !== 'atf-gradient-svg-v2') {
+            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3'], true)) {
                 throw new DomainException('atf.svg_policy');
             }
             require_once __DIR__.'/SvgInspector.php';
@@ -74,7 +74,34 @@ final class Media
 
     public function submit(array $file): array
     {
-        $source = $this->quarantine($file);
+        return $this->schedule($this->quarantine($file));
+    }
+
+    public function submitSvgSource(string $bytes): array
+    {
+        if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('assets')
+            || !\ATF\Application\StudioV1::allowed('templates')
+            || strlen($bytes) > min(524288, $this->queue->limit('upload')) || !class_exists(\finfo::class)
+            || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) !== 'image/svg+xml') {
+            throw new DomainException('atf.svg_source');
+        }
+        $digest = hash('sha256', $bytes);
+        $this->storage->archive($this->storage->stage($bytes, 524288), $digest);
+        return $this->schedule(['sha256'=>$digest, 'mime'=>'image/svg+xml', 'bytes'=>strlen($bytes)]);
+    }
+
+    public function migrateBackground(string $relative, string $digest): array
+    {
+        if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
+            || !\ATF\Application\StudioV1::allowed('assets')) throw new DomainException('atf.upload_denied');
+        $file = af_atf_background_file($relative) ?? throw new DomainException('atf.missing_background');
+        $source = $this->isolate($file, strtolower(pathinfo($relative, PATHINFO_EXTENSION)));
+        if (!hash_equals($digest, $source['sha256'])) throw new DomainException('atf.migration_stale');
+        return $this->schedule($source);
+    }
+
+    private function schedule(array $source): array
+    {
         $actor = (int)$GLOBALS['mybb']->user['uid'];
         $table = TABLE_PREFIX.'af_atf_media';
         $hash = $source['sha256'];
@@ -88,7 +115,7 @@ final class Media
         $id = (int)$this->db->insert_id();
         $job = null;
         if ($mime === 'image/svg+xml') {
-            $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, 'svg-inspect-v2');
+            $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, 'svg-inspect-v3');
         } elseif (in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/avif'], true)) {
             $job = $this->queue->enqueue('raster', $actor, $id, $hash, 'raster-v1');
         }
@@ -100,9 +127,9 @@ final class Media
         $actor = (int)$GLOBALS['mybb']->user['uid'];
         $table = TABLE_PREFIX.'af_atf_media';
         $row = $this->db->fetch_array($this->db->write_query("SELECT original_hash FROM {$table}
-            WHERE id={$id} AND actor={$actor} AND mime='image/svg+xml' AND state='isolated'"));
+            WHERE id={$id} AND actor={$actor} AND mime='image/svg+xml' AND state IN ('isolated','quarantined')"));
         if (!$row) throw new DomainException('atf.media_state');
-        $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], 'svg-inspect-v2');
+        $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], 'svg-inspect-v3');
         return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
     }
 
@@ -140,7 +167,7 @@ final class Media
             $this->storage->archive($this->storage->stage($clean, 524288), $digest);
             $result = ['source' => $row['original_hash'], 'sha256' => $digest,
                 'bytes' => strlen($clean), 'mime' => 'image/svg+xml',
-                'policy' => 'atf-gradient-svg-v2', 'geometry' => $geometry];
+                'policy' => 'atf-local-svg-v3', 'geometry' => $geometry];
             $state = 'review';
         } elseif ($job['kind'] === 'raster') {
             $result = $this->raster($row['original_hash'], $deadline);
@@ -174,7 +201,11 @@ final class Media
             || !preg_match('/^[\p{L}\p{N}_ -]{1,120}\.([a-z0-9]{2,5})$/iuD', $file['name'], $match)) {
             throw new DomainException('atf.upload_name');
         }
-        $ext = strtolower($match[1]);
+        return $this->isolate($tmp, strtolower($match[1]));
+    }
+
+    private function isolate(string $tmp, string $ext): array
+    {
         $mime = self::TYPES[$ext] ?? throw new DomainException('atf.upload_type');
         $limit = min($this->queue->limit('upload'), match ($ext) {
             'svg' => 524288, default => 4194304,

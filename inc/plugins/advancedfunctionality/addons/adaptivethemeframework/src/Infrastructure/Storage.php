@@ -84,6 +84,45 @@ final class Storage
         return $key;
     }
 
+    /** Only the verified compiler stylesheet may cross the storage boundary. */
+    public function publishCss(string $css, string $digest): void
+    {
+        $this->promote($css, $digest, 'css', 1048576);
+    }
+
+    public function publishDerivative(array $media): string
+    {
+        require_once dirname(__DIR__).'/Assets/Media.php';
+        $ext = match ($media['mime'] ?? null) {
+            'image/png'=>'png', 'image/webp'=>'webp', 'image/svg+xml'=>'svg',
+            default=>throw new \DomainException('atf.media_type'),
+        };
+        if (!is_string($media['source'] ?? null) || !preg_match('/^[0-9a-f]{64}$/D', $media['source'])) {
+            throw new \DomainException('atf.media_source');
+        }
+        [, $bytes] = \ATF\Assets\Media::verifiedDerivative($this, [
+            'mime'=>$media['mime'], 'original_hash'=>$media['source'],
+            'derivative'=>json_encode($media, JSON_THROW_ON_ERROR),
+        ]);
+        $this->promote($bytes, $media['sha256'], $ext, 4194304);
+        return $media['sha256'].'.'.$ext;
+    }
+
+    private function promote(string $bytes, string $digest, string $extension, int $limit): void
+    {
+        if (!hash_equals(hash('sha256', $bytes), $digest)) throw new \DomainException('atf.artifact_digest');
+        $target = $this->roots['public'].'/'.$digest.'.'.$extension;
+        if (!file_exists($target)) {
+            $file = $this->roots['temporary'].'/'.$this->stage($bytes, $limit);
+            if (!chmod($file, 0644) || (!@link($file, $target) && !file_exists($target))) {
+                throw new \RuntimeException('atf.artifact_promote');
+            }
+        }
+        if (is_link($target) || !is_file($target) || hash_file('sha256', $target) !== $digest) {
+            throw new \DomainException('atf.artifact_integrity');
+        }
+    }
+
     /** Private originals only. Public promotion requires the later build verifier. */
     public function archive(string $key, string $digest): void
     {
