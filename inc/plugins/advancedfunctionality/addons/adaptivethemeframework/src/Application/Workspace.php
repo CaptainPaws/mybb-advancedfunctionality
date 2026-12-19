@@ -76,6 +76,13 @@ final class Workspace
             Expert::render($db, $selected, $form, $hidden);
         }
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
+        if (StudioV1::allowed('import')) {
+            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>Импорт палитры</legend>
+                <input name="package" type="file" accept=".atftheme" required>
+                <button name="studio_action" value="package.inspect">Проверить без записи</button>
+                <label>SHA-256 проверенного архива <input name="digest" maxlength="64"></label>
+                <button name="studio_action" value="package.apply">Заменить цвета черновика</button></fieldset></form>';
+        }
         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
         $view = (new \ATF\Infrastructure\FamilyStore($db))->inspect($selected['slug'],
             (int)$selected['revision_no'], (int)$selected['edit_version']);

@@ -19,7 +19,7 @@ final class StudioV1
     public static function enabled(string $key): bool
     {
         // Deployment gates cannot be bypassed by a profile or a request flag.
-        if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled'], true)) {
+        if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled', 'package_import_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';
         }
         return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
@@ -97,6 +97,7 @@ final class StudioV1
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
+                    'package.inspect', 'package.apply' => self::allowed('edit') ? 'import' : 'forbidden',
                     'package.palette' => 'export',
                     'script.grant', 'script.revoke' => 'security',
                     'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
@@ -116,7 +117,22 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'package.palette') {
+                            if ($action === 'package.inspect' || $action === 'package.apply') {
+                                require_once dirname(__DIR__).'/Packages/PalettePack.php';
+                                $data = \ATF\Packages\PalettePack::inspect($_FILES['package'] ?? []);
+                                if ($action === 'package.apply') {
+                                    if (!hash_equals($data['digest'], $mybb->get_input('digest'))) {
+                                        throw new \DomainException('atf.package_stale');
+                                    }
+                                    $store = new \ATF\Infrastructure\FamilyStore($db);
+                                    $source = $mybb->get_input('source');
+                                    $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
+                                    $expected = $mybb->get_input('expectedVersion', \MyBB::INPUT_INT);
+                                    $view = $store->inspect($source, $revision, $expected);
+                                    $data = $store->save('families.edit', '', $view['config']->name, $source,
+                                        $revision, $expected, (int)$mybb->user['uid'], $diagnostic, '', '', $data['colors']);
+                                }
+                            } elseif ($action === 'package.palette') {
                                 require_once dirname(__DIR__).'/Packages/PalettePack.php';
                                 $data = \ATF\Packages\PalettePack::export(new \ATF\Infrastructure\FamilyStore($db), $mybb);
                             } elseif ($action === 'script.grant' || $action === 'script.revoke') {

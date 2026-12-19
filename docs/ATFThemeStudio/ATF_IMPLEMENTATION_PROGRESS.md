@@ -98,3 +98,5 @@
 09.3 · IN_PROGRESS A74–76. assets/studio-workspace.js, src/Application/Workspace.php. Редактор JSON ограничен токенами, сохраняет остальные разделы модели и общую историю. Проверить конфликт формы, ошибку типа и отмену группы изменений. Инспекция computed styles открыта. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/09.3.md).
 
 10.1 · IN_PROGRESS A109–111. admin.php, src/Packages/PalettePack.php, Application/{StudioV1,Workspace}.php. Небольшой Palette Pack без внешних зависимостей, версия 1, только разрешённые цвета, ZipArchive и закрытый staging. Проверить состав и суммы после скачивания. Другие типы, Linked и подпись не реализованы. Проверка git diff --cached --check. [Отчёт](reports/10.1.md).
+
+10.2 · IN_PROGRESS A114–116. src/Packages/PalettePack.php, Application/{StudioV1,Workspace}.php. Только несжатые три записи до 8 КиБ каждая, архив до 64 КиБ. Проверить повторную загрузку с digest, подмену, конфликт версий и неизменность активной сборки. Импорт графов ресурсов ещё не реализован. Проверка git diff --cached --check. [Отчёт](reports/10.2.md).

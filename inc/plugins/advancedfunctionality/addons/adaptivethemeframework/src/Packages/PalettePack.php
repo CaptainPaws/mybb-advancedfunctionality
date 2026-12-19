@@ -37,6 +37,63 @@ final class PalettePack
         ];
     }
 
+    /** Strict three-entry format. Never extract filesystem paths or accept executable capabilities. */
+    public static function inspect(array $upload): array
+    {
+        $path = $upload['tmp_name'] ?? '';
+        if (!class_exists(ZipArchive::class) || !is_string($path) || !is_uploaded_file($path)
+            || ($upload['error'] ?? null) !== UPLOAD_ERR_OK || filesize($path) > 65536
+            || !is_string($upload['name']) || !str_ends_with(strtolower($upload['name']), '.atftheme')) {
+            throw new DomainException('atf.package_upload');
+        }
+        $storage = Storage::configured();
+        $bytes = file_get_contents($path);
+        if (!$bytes || !str_starts_with($bytes, "PK\x03\x04")) throw new DomainException('atf.package_header');
+        $key = $storage->stage($bytes, 65536);
+        $path = ATF_STORAGE_ROOTS['temporary'].'/'.$key;
+        $zip = new ZipArchive();
+        try {
+            if ($zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true || $zip->numFiles !== 3) {
+                throw new DomainException('atf.package_container');
+            }
+            $entries = [];
+            for ($i = 0; $i < 3; ++$i) {
+                $entry = $zip->statIndex($i);
+                $name = $entry['name'] ?? '';
+                if (!in_array($name, ['manifest.json','checksums.json',self::FILE], true) || isset($entries[$name])
+                    || $entry['size'] < 1 || $entry['size'] > 8192 || $entry['comp_method'] !== ZipArchive::CM_STORE
+                    || $entry['comp_size'] !== $entry['size'] || ($entry['encryption_method'] ?? -1) !== 0
+                    || !$zip->getExternalAttributesIndex($i, $os, $attributes)
+                    || ($os === 3 && !in_array(($attributes >> 16) & 0170000, [0,0100000], true))) {
+                    throw new DomainException('atf.package_entry');
+                }
+                $content = $zip->getFromIndex($i, 8193);
+                if (!is_string($content) || strlen($content) !== $entry['size']) throw new DomainException('atf.package_bytes');
+                $entries[$name] = $content;
+            }
+            $zip->close();
+        } finally {
+            unset($zip);
+            if (is_file($path)) unlink($path);
+        }
+        $meta = json_decode($entries['manifest.json'], true, 12, JSON_THROW_ON_ERROR);
+        $payload = $entries[self::FILE];
+        $manifest = self::manifest($meta, $payload);
+        $colors = json_decode($payload, true, 4, JSON_THROW_ON_ERROR);
+        if (!is_array($colors) || $entries['manifest.json'] !== Compiler::canonicalJson($manifest)
+            || $entries['checksums.json'] !== Compiler::canonicalJson($manifest['entries'])
+            || $payload !== Compiler::canonicalJson($colors)) throw new DomainException('atf.package_integrity');
+        $schema = Resolver::core();
+        $allowed = array_filter($schema, static fn(array $rule): bool => in_array('palette', $rule['scopes'], true));
+        if (array_diff_key($allowed, $colors) || array_diff_key($colors, $allowed)) throw new DomainException('atf.package_scope');
+        foreach ($colors as $color) {
+            if (!is_string($color) || !preg_match('/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/iD', $color)) {
+                throw new DomainException('atf.package_color');
+            }
+        }
+        return ['digest'=>hash('sha256', $bytes), 'manifest'=>$manifest, 'colors'=>$colors, 'signature'=>'unsigned'];
+    }
+
     public static function export(FamilyStore $store, object $request): array
     {
         if (!class_exists(ZipArchive::class)) throw new DomainException('atf.zip_unavailable');
