@@ -136,3 +136,5 @@
 03.3 · A20–26. src/Assets/{Catalog,Compatibility}.php. Один рекурсивный запрос на матрицу, отдельные группы по корневой ревизии, отсутствующий корень недоступен. Проверить общую зависимость и карантин одной из ветвей вручную. Проверка git diff --cached --check. [Отчёт](reports/03.3.md).
 
 04.1 · A158/164. src/Build/{BuildJob,Compiler,Publication}.php и Runtime/Panel.php. v5 генерирует правила вариантов и относительные имена проверенных файлов. Публикация фиксирует граф в resource_refs. Проверить карантин и привязку к поколению. Версия v4 требует пересборки. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).
+
+06.1 · A27–31/164. ATF forum-style.php, assets/presentation-preferences.js, src/{Runtime/Panel,Build/Compiler,Components/Layout}.php. Индекс кэшируется в запросе, ссылка с SRI только для public внутри webroot, отдельный атрибут идентичности сборки не меняет старую геометрию. Проверить fallback и отключённый режим. Runtime не активирован. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).

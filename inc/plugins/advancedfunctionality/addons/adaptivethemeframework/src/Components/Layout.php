@@ -20,7 +20,7 @@ final class Layout
             || !preg_match('/^[a-z][a-z0-9_-]{0,95}$/D', $family)) throw new DomainException('atf.layout_component');
         $contract = $catalog[$id]['contract'];
         if ($contract['criticality'] !== 'presentation') throw new DomainException('atf.layout_protected');
-        $target = 'html[data-atf-visual-family="'.$family.'"] > body.atf-active [data-atf-component="'.$id.'"]';
+        $target = 'html[data-atf-build-family="'.$family.'"] > body.atf-active [data-atf-component="'.$id.'"]';
         $css = '';
         if (array_diff(array_keys((array)$rules), self::WIDTHS)) throw new DomainException('atf.layout_width');
         foreach (self::WIDTHS as $width) {

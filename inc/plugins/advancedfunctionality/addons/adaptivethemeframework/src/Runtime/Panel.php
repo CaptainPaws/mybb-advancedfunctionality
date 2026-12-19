@@ -27,6 +27,8 @@ final class Panel
     private static function model(int $uid, bool $lock): array
     {
         global $db;
+        static $models = [];
+        if (!$lock && isset($models[$uid])) return $models[$uid];
         $p = TABLE_PREFIX;
         $suffix = $lock ? ' FOR UPDATE' : '';
         $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,j.generation,b.css_digest
@@ -73,7 +75,45 @@ final class Panel
             }
         }
         $version = hash('sha256', json_encode([$versions,$saved], JSON_THROW_ON_ERROR));
-        return compact('index','names','saved','version','default');
+        $model = compact('index','names','saved','version','default');
+        if (!$lock) $models[$uid] = $model;
+        return $model;
+    }
+
+    /** Return only a verified same-site file reference. No compilation or private file reads. */
+    public static function document(): ?array
+    {
+        global $mybb;
+        if (!self::enabled() || !defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true
+            || !defined('ATF_STORAGE_ROOTS') || af_atf_visual_family_live_preview() !== null) return null;
+        try {
+            $uid = (int)$mybb->user['uid'];
+            $model = self::model($uid, false);
+            $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? ''];
+            $resolved = Appearance::resolve($model['index'], $model['default'], $uid ? $model['saved'] : null, $guest, false);
+            $slug = $resolved['family'];
+            $family = $model['index'][$slug];
+            $digest = $family['css'];
+            $root = realpath(MYBB_ROOT);
+            $dir = ATF_STORAGE_ROOTS['public'] ?? '';
+            if (!$root || !is_string($dir) || realpath($dir) !== $dir || !str_starts_with($dir, $root.'/')
+                || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !preg_match('/^[a-z0-9-]+$/D', $slug)) return null;
+            $file = $dir.'/'.$digest.'.css';
+            if (!is_file($file) || is_link($file)) return null;
+            $url = af_asset_build_url(substr($file, strlen($root)));
+            $attrs = ' data-atf-build-family="'.$slug.'"';
+            foreach ($resolved['effective'] as $role=>$revision) {
+                $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
+            }
+            if (!$uid) {
+                $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
+            }
+            $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'
+                .base64_encode(hex2bin($digest)).'">';
+            return compact('attrs','link');
+        } catch (\Throwable $error) {
+            return null;
+        }
     }
 
     public static function render(): string

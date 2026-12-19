@@ -60,11 +60,11 @@ final class Compiler
         }
         ksort($properties, SORT_STRING);
         $css = '@layer '.implode(', ', Resolver::LAYERS).";\n";
-        $css .= '@layer family { html[data-atf-visual-family="'.$config->id.'"] > body.atf-active {'. "\n";
+        $css .= '@layer family { html[data-atf-build-family="'.$config->id.'"] > body.atf-active {'. "\n";
         foreach ($properties as $key => $value) $css .= "  {$key}: {$value};\n";
         $css .= "} }\n";
 
-        $scope = 'html[data-atf-visual-family="'.$config->id.'"]';
+        $scope = 'html[data-atf-build-family="'.$config->id.'"]';
         foreach ($definitions['selection'] ?? [] as $revision=>$entry) {
             $resource = $resources[$revision] ?? throw new DomainException('atf.build_missing_resource');
             $role = $entry['role'];

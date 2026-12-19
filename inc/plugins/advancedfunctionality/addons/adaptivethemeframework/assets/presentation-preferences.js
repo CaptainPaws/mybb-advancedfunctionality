@@ -40,6 +40,18 @@
   }
 
   const familyConfig = seed.dataset.atfFamilyConfig ? JSON.parse(seed.dataset.atfFamilyConfig) : null;
+  if (guest && document.documentElement.dataset.atfChoices) {
+    try {
+      const root = document.documentElement;
+      const choices = JSON.parse(root.dataset.atfChoices);
+      const local = JSON.parse(localStorage.getItem('af-presentation-preferences:v2'));
+      const requested = local?.schemaVersion === 2 && local.families?.[root.dataset.atfBuildFamily]?.resources;
+      for (const role of ['palette', 'background', 'header']) {
+        const revision = choices[role]?.[requested?.[role]];
+        if (Number.isSafeInteger(revision) && revision > 0) root.setAttribute('data-atf-' + role, String(revision));
+      }
+    } catch (_) { /* The server has already selected verified defaults. */ }
+  }
   if (familyConfig?.policy) document.documentElement.dataset.atfMotion = familyConfig.policy.motion;
   function writeFamilyCookie(value, key = 'atf_visual_family') {
       // The server must see the choice before rendering SVG and component markup.
