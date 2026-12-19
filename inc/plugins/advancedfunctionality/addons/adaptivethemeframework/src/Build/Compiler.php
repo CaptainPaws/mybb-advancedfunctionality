@@ -76,7 +76,7 @@ final class Compiler
         return ['manifest' => self::canonicalJson($manifest), 'css' => $css, 'hash' => $manifest['buildHash']];
     }
 
-    private static function canonicalJson(mixed $input): string
+    public static function canonicalJson(mixed $input): string
     {
         return json_encode(self::ordered($input), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES
             | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION, 64);

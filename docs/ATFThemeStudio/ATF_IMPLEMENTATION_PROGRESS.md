@@ -52,3 +52,5 @@
 04.1 · IN_PROGRESS. BuildJob, StudioV1, StudioSchema и задача MyBB фиксируют снимок, проверяют дайджест входов и сохраняют закрытые артефакты. Коммит ATF-TS-04.1 Queue compilation of immutable family snapshots. Проверка git diff --cached --check.
 
 04.1 · BuildJob.php и Compiler.php фиксируют определения компонентов, геометрию и политику в манифесте v2 и проверке входов очереди. git diff --cached --check. Статус IN_PROGRESS.
+
+04.2 · независимая часть IN_PROGRESS. ArtifactVerifier.php повторно проверяет сохранённые CSS и манифест, канонический хэш сборки, MIME и размер. BuildJob использует проверку перед успешным завершением операции. Публичный указатель и ручная приёмка не затронуты. Проверка git diff --cached --check.

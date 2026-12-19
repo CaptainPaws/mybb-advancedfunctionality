@@ -14,6 +14,7 @@ use RuntimeException;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once __DIR__.'/Compiler.php';
+require_once __DIR__.'/ArtifactVerifier.php';
 require_once dirname(__DIR__).'/Assets/Catalog.php';
 require_once dirname(__DIR__).'/Assets/Compatibility.php';
 require_once dirname(__DIR__).'/Infrastructure/Operations.php';
@@ -182,10 +183,11 @@ final class BuildJob
         $this->query("INSERT INTO {$table} (operation_id,snapshot_id,input_digest,build_hash,manifest_digest,css_digest)
             VALUES ({$id},{$snapshot},'{$digest}','{$compiled['hash']}','{$files['manifest']}','{$files['css']}')
             ON DUPLICATE KEY UPDATE operation_id=operation_id");
-        $row = $this->db->fetch_array($this->query("SELECT build_hash,input_digest FROM {$table} WHERE operation_id={$id}"));
+        $row = $this->db->fetch_array($this->query("SELECT build_hash,input_digest,manifest_digest,css_digest FROM {$table} WHERE operation_id={$id}"));
         if (!$row || $row['input_digest'] !== $digest || $row['build_hash'] !== $compiled['hash']) {
             throw new DomainException('atf.build_conflict');
         }
+        (new ArtifactVerifier($storage))->verify($row);
         return 100;
     }
 }
