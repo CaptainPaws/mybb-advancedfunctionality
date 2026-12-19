@@ -35,7 +35,7 @@ final class Compatibility
             if (!in_array($art, ['compatible', 'incompatible', 'unreviewed'], true)) {
                 throw new DomainException('atf.artistic_status');
             }
-            $result[$id] = ['familyId' => $family, 'role' => $role, 'technical' => $technical,
+            $result[$id] = ['familyId' => $family, 'role' => $role, 'portableId' => $row['portableId'], 'technical' => $technical,
                 'artistic' => $art, 'reason' => $row['reason'] ?? null,
                 'selectable' => $technical && $art === 'compatible' && ($row['enabled'] ?? false) === true];
         }

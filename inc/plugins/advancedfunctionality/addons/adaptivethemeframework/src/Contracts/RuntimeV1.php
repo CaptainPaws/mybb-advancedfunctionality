@@ -55,6 +55,12 @@ final class RuntimeV1
         return \ATF\Frames\Geometry::render($role, $family);
     }
 
+    public static function appearance(array $index, string $default, ?array $account, array $guest, bool $reduced): array
+    {
+        require_once dirname(__DIR__).'/Runtime/Appearance.php';
+        return \ATF\Runtime\Appearance::resolve($index, $default, $account, $guest, $reduced);
+    }
+
     public static function preferences(): array
     {
         return af_adaptivethemeframework_presentation_preferences();
