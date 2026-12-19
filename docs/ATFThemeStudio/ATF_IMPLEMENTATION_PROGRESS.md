@@ -1,4 +1,43 @@
-# ATF Theme Studio · main 2a0dc52f
+# ATF Theme Studio · work от main 1bc091a8
+
+## Текущий срез реализации
+
+Статус относится к исходникам. IN_PROGRESS означает частичное покрытие. Детали изменений, проверки и оставшиеся ограничения указаны по ссылкам. Исторические статусы ниже относятся к прежней базе.
+
+| Задача | Статус | Коммиты |
+|---|---|---|
+| [03.2](reports/03.2-svg.md) | IN_PROGRESS | f5a65d46, fc95bed7 |
+| [03.3](reports/03.3.md) | IN_PROGRESS | be93299b, 61bfdf2b |
+| [04.1](reports/04.1.md) | IN_PROGRESS | 59d9850a, 64fbc61c, a0291a87 |
+| [04.2](reports/04.2.md) | IN_PROGRESS | 583fc810, 768976c5, be90148f |
+| [05.1](reports/05.1.md) | IN_PROGRESS | 25fb6644, 755e8feb |
+| [05.2](reports/05.2.md) | IN_PROGRESS | 2f60cabb, a7d0a12a, 656a4c98 |
+| [05.3](reports/05.3.md) | IN_PROGRESS | 6f8033fc |
+| [06.1](reports/06.1.md) | IN_PROGRESS | 48ecce08, 038dec06, c3e1ac47, 0d47763f, 2a0c3897 |
+| [06.2](reports/06.2.md) | IN_PROGRESS | 9b9cbd48, c2b625a4 |
+| [06.3](reports/06.3.md) | IN_PROGRESS | 7f368d35 |
+| [07.1](reports/07.1.md) | IN_PROGRESS | 53c8a292 |
+| [07.2](reports/07.2.md) | IN_PROGRESS | 25598fe9, f37e4bca, 30a65fed |
+| [07.3](reports/07.3.md) | IN_PROGRESS | 4160a3c2, 3617cf36 |
+| [08.1](reports/08.1.md) | IN_PROGRESS | c9bf9013 |
+| [08.2](reports/08.2.md) | IN_PROGRESS | a4564491, d757bf7e |
+| [08.3](reports/08.3.md) | IN_PROGRESS | 481edc16, 0abe8c63 |
+| [09.1](reports/09.1.md) | IN_PROGRESS | aba97e6e, 29daef55 |
+| [09.2](reports/09.2.md) | IN_PROGRESS | 4807a555 |
+| [09.3](reports/09.3.md) | IN_PROGRESS | 193dfed1 |
+| [10.1](reports/10.1.md) | IN_PROGRESS | 1df4e974, 2e719ff2 |
+| [10.2](reports/10.2.md) | IN_PROGRESS | 45a96083 |
+| [10.3](reports/10.3.md) | IN_PROGRESS | 0bef826f, bd5de742, f133fe2d |
+| [11.1](reports/11.1.md) | IN_PROGRESS | 75ad2abe |
+| [11.2](reports/11.2.md) | BLOCKED | Требуется отдельное разрешение на удаление Legacy |
+| [12.1](reports/12.1.md) | BLOCKED | Требуются результаты владельца по обеим матрицам |
+
+Открытые работы по исходникам включают восстановление конфигурации при миграции, полное сопоставление оформления AFN, Appearance и AET, общий редактор всех секций и диагностику вычисленных стилей, перенос графа ресурсов и расширение адаптеров 11.1. Для 03.3 нужны подтверждённые сочетания ресурсов шести семейств. Условия D-05/08/09 остаются в силе. Production Runtime и Trusted JS выключены.
+
+Для изменений от 1bc091a8 до d757bf7e выполнены git diff --check, точечные php -n -l (48 PHP, временный PHP 8.4.27) и node --check (3 JS). Ранние записи об отсутствии PHP CLI отражают состояние до получения временного бинарника. Тесты не запускались. Установка, применение миграций и ручная приёмка не выполнялись.
+
+## История · main 2a0dc52f
+
 
 35 задач по [плану](ATF_IMPLEMENTATION_ROADMAP.md). Неперечисленные задачи PENDING с зависимостями плана. Все строки ATF-TS, изменены журнал, связанный отчёт и указанные файлы. Проверка каждой записи — git diff --cached --check. Installed и ручная приёмка не подтверждены.
 
