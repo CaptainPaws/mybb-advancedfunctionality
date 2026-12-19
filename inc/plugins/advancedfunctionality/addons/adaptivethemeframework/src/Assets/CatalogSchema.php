@@ -15,6 +15,11 @@ final class CatalogSchema
         $hash = 'CHAR(64) CHARACTER SET ascii COLLATE ascii_bin';
         $uuid = 'CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE';
         return [
+            'af_atf_compatibility' => "family_id {$id},resource_revision_id {$id},
+                technical VARCHAR(16) NOT NULL, artistic VARCHAR(16) NOT NULL,
+                enabled TINYINT UNSIGNED NOT NULL DEFAULT 0, reason VARCHAR(191) NOT NULL,
+                overrides JSON NOT NULL, actor INT UNSIGNED NOT NULL, updated_at {$id},
+                PRIMARY KEY(family_id,resource_revision_id), KEY reverse_review(resource_revision_id)",
             'af_atf_media' => "id {$pk}, actor INT UNSIGNED NOT NULL,
                 original_hash {$hash} NOT NULL, mime VARCHAR(128) NOT NULL,
                 bytes {$id}, state VARCHAR(16) NOT NULL, derivative JSON NULL,
