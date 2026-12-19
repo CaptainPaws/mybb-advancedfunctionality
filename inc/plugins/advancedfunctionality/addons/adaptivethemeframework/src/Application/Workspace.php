@@ -50,6 +50,18 @@ final class Workspace
         }
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1')).'"';
         if (StudioV1::allowed('security')) {
+            if ($db->table_exists('af_atf_backups')) {
+                echo '<details><summary>Studio Backup · закрытые снимки</summary>';
+                if (StudioV1::allowed('export')) echo $form.'>'.$hidden.'<button name="studio_action" value="backup.create">Создать снимок</button></form>';
+                $copies = $db->write_query("SELECT b.digest,b.created_at FROM {$p}af_atf_backups b
+                    JOIN {$p}af_atf_operations o ON o.id=b.operation_id AND o.state='done' ORDER BY b.operation_id DESC LIMIT 20");
+                while ($copy = $db->fetch_array($copies)) echo '<p>'.gmdate('Y-m-d H:i', (int)$copy['created_at']).' UTC · '.UI::e($copy['digest']).'</p>';
+                if (($selected['state'] ?? '') === 'draft' && StudioV1::allowed('edit') && StudioV1::allowed('assets')) {
+                    echo $form.'>'.$hidden.'<label>SHA-256 снимка <input name="digest" required pattern="[a-f0-9]{64}"></label>
+                        <button name="studio_action" value="backup.restore">Заменить выбранный черновик из снимка</button></form>';
+                }
+                echo '</details>';
+            }
             echo '<details><summary>Миграция</summary>';
             echo UI::link(Admin::url('studio_v1', ['studio_action'=>'migration.plan']), 'Рассчитать план без записи');
             echo $form.'>'.$hidden.'<label>SHA-256 источника <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>

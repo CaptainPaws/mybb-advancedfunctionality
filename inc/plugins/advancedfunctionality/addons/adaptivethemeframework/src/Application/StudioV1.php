@@ -98,6 +98,8 @@ final class StudioV1
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
                     'package.inspect', 'package.apply' => self::allowed('edit') ? 'import' : 'forbidden',
+                    'backup.create' => self::allowed('security') ? 'export' : 'forbidden',
+                    'backup.restore' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
                     'package.palette' => 'export',
                     'script.grant', 'script.revoke' => 'security',
                     'migration.library', 'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
@@ -117,7 +119,19 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'asset.create' || $action === 'asset.append') {
+                            if ($action === 'backup.create' || $action === 'backup.restore') {
+                                require_once dirname(__DIR__).'/Packages/Backup.php';
+                                $actor = (int)$mybb->user['uid'];
+                                if ($action === 'backup.create') {
+                                    $data = ['operationId'=>\ATF\Packages\Backup::enqueue($db, $actor)];
+                                } else {
+                                    $source = $mybb->get_input('source');
+                                    $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
+                                    $row = \ATF\Packages\Backup::draft($db, $mybb->get_input('digest'), $source, $revision);
+                                    $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '', $source,
+                                        $revision, $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), $actor, $diagnostic, '', '', $row);
+                                }
+                            } elseif ($action === 'asset.create' || $action === 'asset.append') {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
                             } elseif ($action === 'package.inspect' || $action === 'package.apply') {

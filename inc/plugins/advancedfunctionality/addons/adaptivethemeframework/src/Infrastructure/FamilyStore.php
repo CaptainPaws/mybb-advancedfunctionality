@@ -63,7 +63,7 @@ final class FamilyStore
     {
         $operation = fn() => $this->persist($action, $slug, $name, $source, $revision, $expected,
             $actor, $correlation, $role, $fontId, $defaults);
-        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone'], true)) {
+        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone', 'backup.restore'], true)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             return \AF_LocalFonts::locked($this->db, $operation);
         }
@@ -102,6 +102,25 @@ final class FamilyStore
         return $draft;
     }
 
+    private function restoreBackup(Family $base, array $row, callable $lookup): Family
+    {
+        if (!$base->draft || (int)$row['family_id'] !== $base->internalId) throw new DomainException('atf.backup_identity');
+        $draft = Family::restore($base->internalId, $base->revision, $base->editVersion+1, true, $row['config_json']);
+        $old = $draft->config();
+        $current = $base->config();
+        if ($old->portableId !== $current->portableId || $old->id !== $current->id || $old->extends != $current->extends
+            || $old->extensions != $current->extensions || $old->templates != $current->templates) {
+            throw new DomainException('atf.backup_scope');
+        }
+        foreach (($old->defaults->fonts ?? []) as $font) {
+            \ATF\Assets\EditorFonts::reference($font->id, $font->sha256);
+        }
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        (new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core()))->resolve($draft->lineage($lookup));
+        if (isset($old->defaults->palette)) $this->resourceDefaults($draft, (array)$old->defaults, $draft->editVersion);
+        return $draft;
+    }
+
     private function resourceDefaults(Family $family, array $defaults, int $expected): Family
     {
         require_once dirname(__DIR__).'/Assets/Catalog.php';
@@ -132,6 +151,7 @@ final class FamilyStore
                     'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
                     'fonts.reset' => $base->withFont($role, null, $expected),
                     'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
+                    'backup.restore' => $this->restoreBackup($base, $defaults, $lookup),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
                     'families.recipe' => $base->recipe($defaults, $expected),
                     'families.layout' => $base->layout($defaults, $expected),
