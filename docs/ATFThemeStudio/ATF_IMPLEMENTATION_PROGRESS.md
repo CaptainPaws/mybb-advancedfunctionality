@@ -46,3 +46,5 @@
 03.3 · IN_PROGRESS на уровне независимого контракта. StudioV1.php и Assets/{Catalog,Compatibility}.php добавляют техническую подготовку, проверку AFN и проверку комплекта для сборки. Нет смены публичной активной сборки. Проверка git diff --cached --check, коммит ATF-TS-03.3 Prepare technical compatibility and verify build defaults.
 
 03.3 · Family.php, FamilyStore.php и StudioV1.php сохраняют проверенный комплект ревизий в черновике через families.defaults. Требуются studio.assets, studio.edit, CSRF и CAS. Публикация должна повторно сверить комплект. Проверка git diff --cached --check.
+
+04.1 · IN_PROGRESS, независимая часть. src/Build/Compiler.php генерирует проверенные CSS и канонический манифест для закреплённых входов. [Отчёт](reports/04.1.md). Проверка git diff --cached --check. Коммит ATF-TS-04.1 Add deterministic compiler core. Входы полного графа и операция очереди следуют после завершения контрактов 03.

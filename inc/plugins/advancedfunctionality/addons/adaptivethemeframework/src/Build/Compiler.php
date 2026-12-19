@@ -1,0 +1,97 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Build;
+
+use ATF\Families\Family;
+use ATF\Families\Inheritance;
+use ATF\Tokens\Resolver;
+use DomainException;
+use stdClass;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Families/Family.php';
+require_once dirname(__DIR__).'/Families/Inheritance.php';
+require_once dirname(__DIR__).'/Tokens/Resolver.php';
+
+/** Deterministic compilation core. Call only from the Studio build path. */
+final class Compiler
+{
+    public const VERSION = 1;
+
+    public static function compile(Family $snapshot, callable $lookup, array $defaults,
+        array $resources, array $palette = []): array
+    {
+        if ($snapshot->draft) throw new DomainException('atf.build_requires_snapshot');
+        $lineage = $snapshot->lineage($lookup);
+        $config = Inheritance::flatten($lineage);
+        foreach (['palette', 'background', 'header'] as $role) {
+            $id = $defaults[$role] ?? null;
+            if (!is_int($id) || $id < 1 || ($config->defaults->$role ?? null) !== $id
+                || ($resources[$id]['role'] ?? null) !== $role) {
+                throw new DomainException('atf.build_default');
+            }
+        }
+        foreach ($resources as $id => $resource) {
+            if (!is_int($id) || $id < 1 || !is_string($resource['digest'] ?? null)
+                || !preg_match('/^[a-f0-9]{64}$/D', $resource['digest'])) {
+                throw new DomainException('atf.build_resource');
+            }
+        }
+        if ($config->extensions->css || $config->extensions->javascript) {
+            throw new DomainException('atf.build_extension_disabled');
+        }
+
+        $schema = Resolver::core();
+        $resolver = new Resolver($schema);
+        $values = $resolver->resolve($lineage, ['palette' => $palette])['values'];
+        $properties = [];
+        foreach ($values as $id => $value) {
+            $key = $schema[$id]['css'];
+            if (!preg_match('/^--atf-[a-z0-9-]+$/D', $key) || !is_string($value)
+                || !preg_match('/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/iD', $value)) {
+                throw new DomainException('atf.build_css_value');
+            }
+            $properties[$key] = strtolower($value);
+        }
+        ksort($properties, SORT_STRING);
+        $css = '@layer '.implode(', ', Resolver::LAYERS).";\n";
+        $css .= '@layer family { html[data-atf-visual-family="'.$config->id.'"] > body.atf-active {'. "\n";
+        foreach ($properties as $key => $value) $css .= "  {$key}: {$value};\n";
+        $css .= "} }\n";
+
+        $manifest = [
+            'compilerVersion' => self::VERSION,
+            'family' => $config->portableId,
+            'schemaVersion' => $config->schemaVersion,
+            'revision' => $snapshot->revision,
+            'configDigest' => hash('sha256', self::canonicalJson($config)),
+            'defaults' => $defaults,
+            'resources' => $resources,
+            'artifacts' => ['family.css' => ['mime' => 'text/css', 'bytes' => strlen($css),
+                'sha256' => hash('sha256', $css)]],
+        ];
+        $manifest['buildHash'] = hash('sha256', self::canonicalJson($manifest));
+        return ['manifest' => self::canonicalJson($manifest), 'css' => $css, 'hash' => $manifest['buildHash']];
+    }
+
+    private static function canonicalJson(mixed $input): string
+    {
+        return json_encode(self::ordered($input), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES
+            | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION, 64);
+    }
+
+    private static function ordered(mixed $value): mixed
+    {
+        if ($value instanceof stdClass) {
+            $fields = get_object_vars($value);
+            ksort($fields, SORT_STRING);
+            return (object)array_map([self::class, 'ordered'], $fields);
+        }
+        if (is_array($value)) {
+            if (!array_is_list($value)) ksort($value, SORT_STRING);
+            return array_map([self::class, 'ordered'], $value);
+        }
+        return $value;
+    }
+}
