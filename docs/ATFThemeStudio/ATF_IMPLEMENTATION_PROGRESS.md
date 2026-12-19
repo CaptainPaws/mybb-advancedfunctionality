@@ -12,4 +12,5 @@
 | [02.1](reports/02.1.md) | IMPLEMENTED | ATF src/{Families/Inheritance,Infrastructure/FamilyStore,Tokens/Resolver}.php | 01.1, карта core, расширение по компонентам, без php -l | 939da04d |
 | [02.2](reports/02.2.md) | IMPLEMENTED | ATF src/{Components/VisualContract,Contracts/RuntimeV1}.php | 02.1, только presentation, без php -l | fc6b2715 |
 | [02.3](reports/02.3.md) | IMPLEMENTED | ATF src/{Frames/Geometry,Contracts/RuntimeV1}.php | 02.2, без визуальной проверки и php -l | d8b335dd |
-| [02.4](reports/02.4.md) | IMPLEMENTED | ATF assets/studio-visual.{js,css}, src/{Components/VisualContract,Contracts/RuntimeV1,Runtime/VisualAssets}.php | 02.2–3, выдача отключена, без php -l | HEAD-02.4 |
+| [02.4](reports/02.4.md) | IMPLEMENTED | ATF assets/studio-visual.{js,css}, src/{Components/VisualContract,Contracts/RuntimeV1,Runtime/VisualAssets}.php | 02.2–3, выдача отключена, без php -l | 1b9f49ed |
+| [03.1](reports/03.1.md) | IMPLEMENTED | ATF src/{Assets/Catalog,Assets/CatalogSchema,Infrastructure/StudioSchema}.php | 01.3 и 02.3, только impact для удаления, без php -l | HEAD-03.1 |

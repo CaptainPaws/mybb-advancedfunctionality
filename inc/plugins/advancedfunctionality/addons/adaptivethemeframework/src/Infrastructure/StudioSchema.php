@@ -46,6 +46,10 @@ final class StudioSchema
                 UNIQUE KEY family_revision (family_id,revision_no),
                 KEY parent_revision (parent_revision_id), KEY family_state (family_id,state)",
         ];
+        if (defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+            require_once dirname(__DIR__).'/Assets/CatalogSchema.php';
+            $tables += \ATF\Assets\CatalogSchema::tables();
+        }
         foreach ($tables as $table => $definition) {
             if (!$db->table_exists($table)) {
                 $db->write_query('CREATE TABLE IF NOT EXISTS '.TABLE_PREFIX.$table
