@@ -7,7 +7,7 @@ use DomainException;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
-/** Quarantine preflight only. Never returns markup and never grants publication. */
+/** Checks source and derivative. Optionally rewrites local IDs and never grants publication. */
 final class SvgInspector
 {
     public static function inspect(string $bytes, ?string $prefix = null): array
@@ -41,7 +41,7 @@ final class SvgInspector
         $idPattern = '[A-Za-z_][A-Za-z0-9_-]{0,95}';
         $shapes = ['path', 'rect', 'circle', 'polygon'];
         $paint = ['linearGradient', 'radialGradient'];
-        $definitions = array_merge($paint, ['clipPath', 'mask', 'symbol']);
+        $definitions = array_merge($paint, ['clipPath', 'mask', 'symbol', 'filter']);
         $children = [
             'svg' => array_merge($shapes, ['g', 'defs', 'use']),
             'g' => array_merge($shapes, ['g', 'use']),
@@ -50,9 +50,10 @@ final class SvgInspector
             'radialGradient' => ['stop'],
             'clipPath' => $shapes,
             'mask' => $shapes,
+            'filter' => ['feColorMatrix'],
             'symbol' => $shapes,
         ];
-        $nodes = $paths = $uses = 0;
+        $filters = $applications = $nodes = $paths = $uses = 0;
         $stack = [[$root, 0, false]];
         while ($stack) {
             [$node, $depth, $inDefinition] = array_pop($stack);
@@ -65,6 +66,14 @@ final class SvgInspector
                 || $node->prefix !== '' && $node->prefix !== null) {
                 throw new DomainException('atf.svg_node');
             }
+            if ($tag === 'filter' && (++$filters > 4 || !$node->hasAttribute('id')
+                || $node->childNodes->length !== 1)) {
+                throw new DomainException('atf.svg_filter');
+            }
+            if ($tag === 'feColorMatrix' && ($node->getAttribute('type') !== 'saturate'
+                || !$node->hasAttribute('values'))) {
+                throw new DomainException('atf.svg_matrix');
+            }
             foreach ($node->attributes as $attr) {
                 $gradient = in_array($tag, ['linearGradient', 'radialGradient'], true);
                 $value = $attr->value;
@@ -72,12 +81,16 @@ final class SvgInspector
                     'fill' => $paint,
                     'clip-path' => ['clipPath'],
                     'mask' => ['mask'],
+                    'filter' => ['filter'],
                     'href' => ['symbol'],
                     default => [],
                 };
                 $url = !$inDefinition && count($referenceType)
                     && preg_match('/^url\(#('.$idPattern.')\)$/D', $value, $match);
                 $allowed = match ($attr->nodeName) {
+                    'filter' => $url && in_array($tag, $shapes, true) && ++$applications <= 8,
+                    'type' => $tag === 'feColorMatrix' && $value === 'saturate',
+                    'values' => $tag === 'feColorMatrix' && preg_match('/^(?:0(?:\.[0-9]{1,4})?|1(?:\.0{1,4})?)$/D', $value),
                     'viewBox' => $depth === 0,
                     'fill' => in_array($tag, array_merge($shapes, ['g', 'use']), true)
                         && (preg_match('/^(none|#[0-9a-f]{6})$/iD', $value)
@@ -135,7 +148,8 @@ final class SvgInspector
                 $attr->value = $attr->name === 'href' ? $fragment : 'url('.$fragment.')';
             }
         }
-        $result = ['viewBox' => array_map('floatval', $box), 'paths' => $paths, 'nodes' => $nodes];
+        $result = ['viewBox' => array_map('floatval', $box), 'paths' => $paths, 'nodes' => $nodes,
+            'filters' => $filters, 'filterApplications' => $applications];
         if ($prefix !== null) {
             if (!preg_match('/^atf-[a-f0-9]{16}-$/D', $prefix)) throw new DomainException('atf.svg_id_prefix');
             foreach ($ids as $id => $attr) {
