@@ -1,0 +1,202 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Families;
+
+use ATF\Contracts\SchemaRegistry;
+use DomainException;
+use stdClass;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Contracts/SchemaRegistry.php';
+
+/** Immutable JSON snapshot. Persistence supplies IDs and enforces CAS under lock. */
+final class Family
+{
+    private const SYSTEM = ['gothic', 'grimdark', 'fantasy', 'cyberpunk', 'astral', 'minimal'];
+    private const MAPS = ['materials', 'frames', 'components', 'templates', 'animations',
+        'responsive', 'compatibility', 'defaults'];
+    private const GROUPS = [
+        'tokens' => ['foundation', 'semantic', 'family', 'components', 'context'],
+        'policies' => ['personalAppearance', 'elementTheme'],
+    ];
+
+    private function __construct(
+        public readonly ?int $internalId,
+        public readonly int $revision,
+        public readonly int $editVersion,
+        public readonly bool $draft,
+        public readonly string $json
+    ) {}
+
+    public function config(): stdClass
+    {
+        return json_decode($this->json, false, 64, JSON_THROW_ON_ERROR);
+    }
+
+    private static function uuid(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
+        $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+    }
+
+    public static function create(string $slug, string $name): self
+    {
+        $data = (object)[
+            'schemaVersion' => SchemaRegistry::version('family'),
+            'id' => $slug, 'portableId' => self::uuid(), 'type' => 'custom',
+            'name' => trim($name), 'extends' => null,
+            'extensions' => (object)['css' => [], 'javascript' => []],
+        ];
+        foreach (self::MAPS as $key) {
+            $data->$key = new stdClass();
+        }
+        foreach (self::GROUPS as $key => $fields) {
+            $data->$key = new stdClass();
+            foreach ($fields as $field) {
+                $data->{$key}->{$field} = new stdClass();
+            }
+        }
+        return self::snapshot($data, null, 1, 1, true);
+    }
+
+    /** Only for trusted repository rows, never request parameters. */
+    public static function restore(int $id, int $revision, int $version, bool $draft, string $json): self
+    {
+        if ($id < 1 || $revision < 1 || $version < 1 || strlen($json) > 262144) {
+            throw new DomainException('atf.invalid_record');
+        }
+        $data = json_decode($json, false, 64, JSON_THROW_ON_ERROR);
+        if (!$data instanceof stdClass) {
+            throw new DomainException('atf.invalid_config');
+        }
+        return self::snapshot($data, $id, $revision, $version, $draft);
+    }
+
+    private static function fields(mixed $value, array $keys): void
+    {
+        if (!$value instanceof stdClass || count((array)$value) !== count($keys)
+            || array_diff(array_keys((array)$value), $keys)) {
+            throw new DomainException('atf.invalid_fields');
+        }
+    }
+
+    private static function slug(mixed $value): void
+    {
+        if (!is_string($value) || strlen($value) > 96 || !preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/D', $value)) {
+            throw new DomainException('atf.invalid_slug');
+        }
+    }
+
+    private static function snapshot(stdClass $data, ?int $id, int $revision, int $version, bool $draft): self
+    {
+        self::fields($data, array_merge(self::MAPS, array_keys(self::GROUPS),
+            ['schemaVersion', 'id', 'portableId', 'type', 'name', 'extends', 'extensions']));
+        SchemaRegistry::assertCurrent('family', $data->schemaVersion);
+        self::slug($data->id);
+        $system = in_array($data->id, self::SYSTEM, true);
+        if ($data->type !== ($system ? 'system' : 'custom') || ($system && $draft)
+            || !is_string($data->portableId)
+            || !preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/D', $data->portableId)
+            || !is_string($data->name) || trim($data->name) === ''
+            || !preg_match('/^[^\p{Cc}]{1,191}$/uD', $data->name)) {
+            throw new DomainException('atf.invalid_identity');
+        }
+        if ($data->extends !== null) {
+            $pin = $data->extends;
+            self::fields($pin, ['family', 'revision']);
+            self::slug($pin->family);
+            if ($pin->family === $data->id || !is_int($pin->revision) || $pin->revision < 1) {
+                throw new DomainException('atf.invalid_parent');
+            }
+        }
+        foreach (self::MAPS as $key) {
+            if (!($data->$key instanceof stdClass)) {
+                throw new DomainException('atf.invalid_section');
+            }
+        }
+        foreach (self::GROUPS as $key => $fields) {
+            self::fields($data->$key, $fields);
+            foreach ($fields as $field) {
+                if (!($data->{$key}->{$field} instanceof stdClass)) {
+                    throw new DomainException('atf.invalid_group');
+                }
+            }
+        }
+        self::fields($data->extensions, ['css', 'javascript']);
+        foreach ($data->extensions as $list) {
+            if (!is_array($list) || !array_is_list($list)) {
+                throw new DomainException('atf.invalid_extensions');
+            }
+        }
+        $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION, 64);
+        if (strlen($json) > 262144) {
+            throw new DomainException('atf.config_limit');
+        }
+        return new self($id, $revision, $version, $draft, $json);
+    }
+
+    public function rename(string $name, int $expectedVersion): self
+    {
+        if (!$this->draft || $this->editVersion !== $expectedVersion) {
+            throw new DomainException('atf.immutable_or_stale');
+        }
+        $data = $this->config();
+        $data->name = trim($name);
+        return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
+    }
+
+    /** Repository lookup by stable slug and exact revision. Returns base first. */
+    public function lineage(callable $lookup): array
+    {
+        $chain = [];
+        $current = $this;
+        while (true) {
+            $data = $current->config();
+            if (isset($chain[$data->id]) || count($chain) >= 32) {
+                throw new DomainException('atf.cycle_or_depth');
+            }
+            $chain[$data->id] = $current;
+            $pin = $data->extends;
+            if ($pin === null) {
+                return array_reverse($chain);
+            }
+            $current = $lookup($pin->family, $pin->revision);
+            if (!$current instanceof self || $current->draft || $current->revision !== $pin->revision
+                || $current->config()->id !== $pin->family) {
+                throw new DomainException('atf.unavailable_parent');
+            }
+        }
+    }
+
+    public function inherit(string $slug, string $name, callable $lookup): self
+    {
+        if ($this->draft) {
+            throw new DomainException('atf.mutable_parent');
+        }
+        $data = self::create($slug, $name)->config();
+        $data->extends = (object)['family' => $this->config()->id, 'revision' => $this->revision];
+        $child = self::snapshot($data, null, 1, 1, true);
+        $child->lineage($lookup);
+        return $child;
+    }
+
+    /** Resolver materializes inherited overrides while retaining resource revision refs. */
+    public function duplicate(string $slug, string $name, callable $lookup, callable $resolve): self
+    {
+        $identity = self::create($slug, $name)->config();
+        $data = $this->config();
+        if ($data->extends !== null) {
+            $data = $resolve($this->lineage($lookup));
+            if (!$data instanceof stdClass || ($data->extends ?? null) !== null) {
+                throw new DomainException('atf.unresolved_clone');
+            }
+        }
+        foreach (['id', 'name', 'portableId', 'type'] as $key) {
+            $data->$key = $identity->$key;
+        }
+        return self::snapshot($data, null, 1, 1, true);
+    }
+}
