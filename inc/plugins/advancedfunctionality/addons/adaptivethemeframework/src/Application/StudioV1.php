@@ -89,7 +89,7 @@ final class StudioV1
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
-                    'families.rename' => 'edit',
+                    'families.rename', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
@@ -103,7 +103,12 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'compatibility.prepare') {
+                            if ($action === 'build.compile') {
+                                require_once dirname(__DIR__).'/Build/BuildJob.php';
+                                $data = (new \ATF\Build\BuildJob($db))->freezeDraft(
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
+                            } elseif ($action === 'compatibility.prepare') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                                 $data = (new \ATF\Assets\Catalog($db))->prepareCompatibility(
                                     $mybb->get_input('familyId', \MyBB::INPUT_INT),
