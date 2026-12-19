@@ -13,6 +13,13 @@ if (!defined('AF_ADDONS')) {
     die('AdvancedFunctionality core required');
 }
 
+function af_atf_surface_attributes(string $id): string
+{
+    if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
+    require_once __DIR__.'/src/Components/VisualContract.php';
+    return \ATF\Components\VisualContract::attributes($id);
+}
+
 require_once __DIR__ . '/ownership.php';
 require_once __DIR__ . '/page-shell.php';
 require_once __DIR__ . '/frames.php';
@@ -850,7 +857,7 @@ function af_adaptivethemeframework_render_pm_navigation(array $context): string
     $management .= $link('empty', 'private.php?action=empty', $label('atf_pm_clear_folders'));
     $management .= $link('export', 'private.php?action=export', $label('atf_pm_export'));
 
-    return '<nav class="atf-pm-navigation" aria-label="'.$label('private_messaging').'">'
+    return '<nav class="atf-pm-navigation"'.af_atf_surface_attributes('mybb.pm.navigation').' aria-label="'.$label('private_messaging').'">'
         .'<div class="atf-pm-navigation__group"><ul>'.$primary.'</ul></div>'
         .'<div class="atf-pm-navigation__group atf-pm-navigation__group--management"><ul>'.$management.'</ul></div>'
         .'</nav>';
@@ -993,7 +1000,7 @@ function af_adaptivethemeframework_render_profile_main(array $context): string
 
     $html = '';
     if ($profileFields !== '' || $contacts !== '') {
-        $html .= '<section class="atf-profile-native" aria-label="Дополнительная информация">';
+        $html .= '<section class="atf-profile-native"'.af_atf_surface_attributes('mybb.profile.fields').' aria-label="Дополнительная информация">';
         if ($profileFields !== '') {
             $html .= $profileFields;
         }
@@ -2284,7 +2291,7 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
     }
     return "\n<div id=\"atf-footer-composition\" class=\"atf-footer-composition\" data-atf-footer-components>"
         . $components . "</div>\n"
-        . '<div id="atf-global-modal-host" class="atf-global-modal-host" data-atf-modal-host aria-live="polite">'
+        . '<div id="atf-global-modal-host" class="atf-global-modal-host"'.af_atf_surface_attributes('atf.modal.host').' data-atf-modal-host aria-live="polite">'
         . $modals . "</div>\n" . $modalFrame . $scripts;
 }
 
@@ -2936,7 +2943,7 @@ function af_adaptivethemeframework_render_userlist(array $page): string
         // privacy-hidden link are intentionally indistinguishable to viewers.
         $masterHtml = '<div><dt>'.$e($page['labels']['master'] ?? '').'</dt><dd>'.$masterValue.'</dd></div>';
         $actions = af_adaptivethemeframework_render_slot('userlist.card.actions', $context);
-        $rows .= '<article class="atf-card atf-user-card is-presence-'.$presence.'" data-uid="'.$uid.'">'
+        $rows .= '<article class="atf-card atf-user-card is-presence-'.$presence.'" data-uid="'.$uid.'"'.af_atf_surface_attributes('mybb.userlist.card').'>'
             .'<div class="atf-user-card__avatar atf-avatar">'.(string)($user['avatar']['html'] ?? '').$presenceHtml.'</div>'
             .'<div class="atf-user-card__body atf-card__body"><h2 class="atf-user-card__name atf-card__title"><a href="'.$e($user['profile_url'] ?? '').'">'.$e($user['username_raw'] ?? '').'</a></h2>'
             .'<dl class="atf-user-card__meta atf-card__metadata"><div><dt>'.$e($page['labels']['registered'] ?? '').'</dt><dd><time datetime="'.$e($user['registered_at'] ?? '').'" title="'.$e($user['registered_title'] ?? '').'">'.$e($user['registered_text'] ?? '').'</time></dd></div>'

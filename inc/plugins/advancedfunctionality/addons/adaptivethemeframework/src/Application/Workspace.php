@@ -137,6 +137,10 @@ final class Workspace
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
             $contract = $entry['contract'];
+            if ($contract['criticality'] === 'protected') {
+                echo '<p>'.UI::e($component).' · '.UI::e($entry['route']).' · защищённая разметка</p>';
+                continue;
+            }
             if (!$entry['active'] || $contract['type'] === 'primitive') continue;
             echo $form.'>'.$hidden.'<details><summary>'.UI::e($component).'</summary>
                 <input type="hidden" name="component" value="'.UI::e($component).'"><ul>';

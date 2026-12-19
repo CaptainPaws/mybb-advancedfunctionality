@@ -82,9 +82,33 @@ final class VisualContract
         return af_adaptivethemeframework_register_component($provider);
     }
 
+    /** Adapters keep functional HTML with its existing provider. Slot names describe safe preview text. */
+    private const ADAPTERS = [
+        'mybb.profile.fields'=>['panel','member.php',['fields']],
+        'mybb.pm.navigation'=>['panel','private.php',['folders','management']],
+        'mybb.userlist.card'=>['card','userlist.php',['avatar','identity','metadata']],
+        'atf.modal.host'=>['panel','modal',['content']],
+    ];
+
+    public static function attributes(string $id): string
+    {
+        if (!isset(self::ADAPTERS[$id]) || !defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
+        require_once dirname(__DIR__).'/Runtime/Safety.php';
+        if (\ATF\Runtime\Safety::mode() !== 'normal') return '';
+        return ' data-atf-component="'.$id.'" data-atf-state="default" data-atf-size="default"';
+    }
+
     public static function catalog(): array
     {
         $catalog = [];
+        foreach (self::ADAPTERS as $id=>[$role,$route,$slots]) {
+            $contract = ['id'=>$id, 'version'=>SchemaRegistry::version('component'),
+                'owner'=>str_starts_with($id, 'mybb.') ? 'mybb' : 'adaptivethemeframework',
+                'role'=>$role, 'type'=>self::TYPES[$role], 'criticality'=>'protected',
+                'variants'=>['default'], 'sizes'=>['default'], 'states'=>['default'],
+                'slots'=>array_fill_keys($slots, ['required'=>true, 'max'=>1])];
+            $catalog[$id] = ['identity'=>$id, 'active'=>true, 'route'=>$route, 'contract'=>$contract];
+        }
         foreach ($GLOBALS['af_adaptivethemeframework_components'] ?? [] as $identity => $component) {
             $contract = $component['atf_visual_v1'] ?? null;
             if (is_array($contract)) {
