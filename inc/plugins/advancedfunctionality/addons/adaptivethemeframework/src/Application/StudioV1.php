@@ -63,6 +63,14 @@ final class StudioV1
                 $status = 200;
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
                     'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($action === 'migration.plan' && $mybb->request_method === 'get' && self::allowed('security')) {
+                try {
+                    require_once dirname(__DIR__).'/Migration/Inventory.php';
+                    $data = \ATF\Migration\Inventory::plan();
+                    $status = 200;
+                } catch (\Throwable $error) {
+                    $status = 503;
+                }
             } elseif ($action === 'fonts.list' && $mybb->request_method === 'get' && self::allowed('assets')) {
                 require_once dirname(__DIR__).'/Assets/EditorFonts.php';
                 try {
@@ -89,6 +97,7 @@ final class StudioV1
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
+                    'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.accept' => 'accept',
                     'families.rename', 'build.compile' => 'edit',
@@ -105,7 +114,10 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'build.publish' || $action === 'build.rollback') {
+                            if ($action === 'migration.snapshot') {
+                                require_once dirname(__DIR__).'/Migration/Inventory.php';
+                                $data = \ATF\Migration\Inventory::plan($mybb->get_input('sourceDigest'));
+                            } elseif ($action === 'build.publish' || $action === 'build.rollback') {
                                 require_once dirname(__DIR__).'/Build/Publication.php';
                                 $version = $mybb->get_input('expectedGeneration');
                                 if (!ctype_digit($version)) throw new \DomainException('atf.pointer_version');
@@ -168,7 +180,8 @@ final class StudioV1
                             $status = 200;
                         } catch (\DomainException $error) {
                             $status = match ($error->getMessage()) {
-                                'atf.immutable_or_stale', 'atf.slug_taken' => 409,
+                                'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
+                                'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
                                 default => 422,
