@@ -46,7 +46,7 @@ final class Media
         $bytes = $storage->readPrivate($derivative['sha256'], 4194304);
         if (strlen($bytes) !== $derivative['bytes']) throw new DomainException('atf.derivative_size');
         if ($mime === 'image/svg+xml') {
-            if (($derivative['policy'] ?? null) !== 'atf-gradient-svg-v2') {
+            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3'], true)) {
                 throw new DomainException('atf.svg_policy');
             }
             require_once __DIR__.'/SvgInspector.php';
@@ -102,7 +102,7 @@ final class Media
         $id = (int)$this->db->insert_id();
         $job = null;
         if ($mime === 'image/svg+xml') {
-            $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, 'svg-inspect-v2');
+            $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, 'svg-inspect-v3');
         } elseif (in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/avif'], true)) {
             $job = $this->queue->enqueue('raster', $actor, $id, $hash, 'raster-v1');
         }
@@ -114,9 +114,9 @@ final class Media
         $actor = (int)$GLOBALS['mybb']->user['uid'];
         $table = TABLE_PREFIX.'af_atf_media';
         $row = $this->db->fetch_array($this->db->write_query("SELECT original_hash FROM {$table}
-            WHERE id={$id} AND actor={$actor} AND mime='image/svg+xml' AND state='isolated'"));
+            WHERE id={$id} AND actor={$actor} AND mime='image/svg+xml' AND state IN ('isolated','quarantined')"));
         if (!$row) throw new DomainException('atf.media_state');
-        $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], 'svg-inspect-v2');
+        $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], 'svg-inspect-v3');
         return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
     }
 
@@ -154,7 +154,7 @@ final class Media
             $this->storage->archive($this->storage->stage($clean, 524288), $digest);
             $result = ['source' => $row['original_hash'], 'sha256' => $digest,
                 'bytes' => strlen($clean), 'mime' => 'image/svg+xml',
-                'policy' => 'atf-gradient-svg-v2', 'geometry' => $geometry];
+                'policy' => 'atf-local-svg-v3', 'geometry' => $geometry];
             $state = 'review';
         } elseif ($job['kind'] === 'raster') {
             $result = $this->raster($row['original_hash'], $deadline);

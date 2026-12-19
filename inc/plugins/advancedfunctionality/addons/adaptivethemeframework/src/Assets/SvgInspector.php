@@ -53,7 +53,7 @@ final class SvgInspector
             'filter' => ['feColorMatrix'],
             'symbol' => $shapes,
         ];
-        $filters = $applications = $nodes = $paths = $uses = 0;
+        $visible = $filters = $applications = $nodes = $paths = $uses = 0;
         $stack = [[$root, 0, false]];
         while ($stack) {
             [$node, $depth, $inDefinition] = array_pop($stack);
@@ -127,7 +127,10 @@ final class SvgInspector
                     throw new DomainException('atf.svg_path');
                 }
             }
-            if (in_array($tag, $shapes, true)) ++$paths;
+            if (in_array($tag, $shapes, true)) {
+                ++$paths;
+                if (!$inDefinition) ++$visible;
+            }
             foreach ($node->childNodes as $child) {
                 if (!$child instanceof \DOMElement || count($stack) >= 1024
                     || !in_array($child->localName, $children[$node->localName] ?? [], true)) {
@@ -136,11 +139,12 @@ final class SvgInspector
                 $stack[] = [$child, $depth + 1, $inDefinition];
             }
         }
-        if (!$paths) {
+        if (!$paths || (!$visible && !$uses)) {
             throw new DomainException('atf.svg_empty');
         }
         foreach ($references as [$attr, $target, $types]) {
-            if (!isset($ids[$target]) || !in_array($ids[$target]->ownerElement->localName, $types, true)) {
+            if (!isset($ids[$target]) || !in_array($ids[$target]->ownerElement->localName, $types, true)
+                || !$ids[$target]->ownerElement->hasChildNodes()) {
                 throw new DomainException('atf.svg_reference');
             }
             if ($prefix !== null) {

@@ -72,6 +72,17 @@ final class AssetManager
                 <input type="file" name="media" required accept="image/png,image/jpeg,image/webp,image/avif">
                 <button name="studio_action" value="media.submit">Загрузить фон</button></form>';
         }
+        $svg = $db->write_query("SELECT id,state FROM {$p}af_atf_media WHERE actor={$actor}
+            AND mime='image/svg+xml' ORDER BY id DESC LIMIT 30", true);
+        while ($svg && ($row = $db->fetch_array($svg))) {
+            $id = (int)$row['id'];
+            if ($row['state'] === 'review') {
+                echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio_media', ['mediaId'=>$id]), 'SVG #'.$id);
+            } elseif (in_array($row['state'], ['isolated','quarantined'], true)) {
+                echo $form.'>'.$token.'<input type="hidden" name="mediaId" value="'.$id.'">
+                    <button name="studio_action" value="media.reprocess_svg">Повторная проверка SVG #'.$id.'</button></form>';
+            }
+        }
         $media = $db->write_query("SELECT id FROM {$p}af_atf_media WHERE actor={$actor} AND state='review'
             AND mime<>'image/svg+xml' ORDER BY id DESC LIMIT 50", true);
         $options = '';
