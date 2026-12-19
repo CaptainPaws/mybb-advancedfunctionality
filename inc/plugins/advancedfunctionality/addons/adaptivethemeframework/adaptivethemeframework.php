@@ -387,6 +387,7 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
             'failure'=>af_atf_header_lang('visual_family_save_failed'),
         ];
         if (empty($mybb->user['uid'])) {
+            $family['migratePreferences'] = defined('ATF_GUEST_PREFERENCE_MIGRATION') && ATF_GUEST_PREFERENCE_MIGRATION === true;
             $family['hasCookie'] = isset($mybb->cookies['atf_visual_family']);
             $family['cookie'] = [
                 'name'=>(string)($mybb->settings['cookieprefix'] ?? '').'atf_visual_family',

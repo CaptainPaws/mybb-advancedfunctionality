@@ -10,6 +10,10 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_user_family_preferences' => "
+                uid INT UNSIGNED NOT NULL, family_id BIGINT UNSIGNED NOT NULL,
+                schema_version INT UNSIGNED NOT NULL, edit_version INT UNSIGNED NOT NULL,
+                preferences JSON NOT NULL, PRIMARY KEY(uid,family_id)",
             'af_atf_publications' => "
                 family_id BIGINT UNSIGNED NOT NULL, generation BIGINT UNSIGNED NOT NULL,
                 operation_id BIGINT UNSIGNED NOT NULL, snapshot_id BIGINT UNSIGNED NOT NULL,

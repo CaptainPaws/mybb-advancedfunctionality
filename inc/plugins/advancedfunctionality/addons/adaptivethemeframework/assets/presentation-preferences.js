@@ -45,6 +45,24 @@
     const available = value => typeof value === 'string'
       && (value === '' || Object.prototype.hasOwnProperty.call(familyConfig.choices, value));
 
+    // Stage a versioned copy only when explicitly enabled during cutover.
+    if (guest && familyConfig.migratePreferences && !familyConfig.preview) {
+      try {
+        const key = 'af-presentation-preferences:v2';
+        if (localStorage.getItem(key) === null) {
+          const selected = familyConfig.hasCookie ? familyConfig.selected : localStorage.getItem(storage.visual_family);
+          const family = selected || familyConfig.default;
+          const legacyStyle = localStorage.getItem(storage.forum_style);
+          if (typeof family === 'string' && /^[a-z][a-z0-9_-]{0,47}$/.test(family)
+              && (legacyStyle === null || legacyStyle.length <= 1024)) {
+            const value = JSON.parse(legacyStyle || '{}');
+            const saved = {legacyStyle, palette:value?.accent, background:value?.background};
+            localStorage.setItem(key, JSON.stringify({schemaVersion:2, selected, global:initial, families:{[family]:saved}}));
+          }
+        }
+      } catch (_) { /* Keep all v1 keys and the server cookie. */ }
+    }
+
     function writeFamilyCookie(value) {
       // The server must see the choice before rendering SVG and component markup.
       const {name, path, domain, secure} = familyConfig.cookie;
