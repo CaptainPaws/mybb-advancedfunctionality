@@ -1,0 +1,78 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Infrastructure;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+
+final class Storage
+{
+    private array $roots = [];
+
+    /** Precreated, operator-controlled directories. No path comes from an upload. */
+    public function __construct(string $webroot, string $private, string $temporary, string $public)
+    {
+        if (!defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true) {
+            throw new \RuntimeException('atf.storage_disabled');
+        }
+        foreach (compact('webroot', 'private', 'temporary', 'public') as $key => $path) {
+            if (!str_starts_with($path, '/') || $path === '/' || realpath($path) !== $path || !is_dir($path)) {
+                throw new \DomainException('atf.invalid_root');
+            }
+            foreach ($this->roots as $other => $root) {
+                if ($other === 'webroot' && $key === 'public' && str_starts_with($path, $root.'/')) {
+                    continue;
+                }
+                if (str_starts_with($path.'/', $root.'/') || str_starts_with($root.'/', $path.'/')) {
+                    throw new \DomainException('atf.overlap');
+                }
+            }
+            if ($key !== 'webroot' && (!is_writable($path) || (fileperms($path) & 0002))) {
+                throw new \DomainException('atf.storage_permissions');
+            }
+            $this->roots[$key] = $path;
+        }
+        if (stat($temporary)['dev'] !== stat($private)['dev'] || stat($temporary)['dev'] !== stat($public)['dev']) {
+            throw new \DomainException('atf.cross_device');
+        }
+    }
+
+    public function stage(string $bytes, int $limit): string
+    {
+        if ($bytes === '' || strlen($bytes) > min(67108864, $limit)) {
+            throw new \DomainException('atf.size');
+        }
+        $key = bin2hex(random_bytes(16));
+        $path = $this->roots['temporary'].'/'.$key;
+        $stream = fopen($path, 'xb');
+        if (!$stream) {
+            throw new \RuntimeException('atf.stage');
+        }
+        try {
+            if (!chmod($path, 0600) || fwrite($stream, $bytes) !== strlen($bytes) || !fflush($stream)
+                || !fsync($stream)) {
+                throw new \RuntimeException('atf.write');
+            }
+        } finally {
+            fclose($stream);
+        }
+        return $key;
+    }
+
+    /** Private originals only. Public promotion requires the later build verifier. */
+    public function archive(string $key, string $digest): void
+    {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $key) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) {
+            throw new \DomainException('atf.storage_key');
+        }
+        $from = $this->roots['temporary'].'/'.$key;
+        $to = $this->roots['private'].'/'.$digest;
+        if (is_file($to) && !is_link($to) && hash_file('sha256', $to) === $digest) {
+            return;
+        }
+        if (!is_file($from) || is_link($from) || hash_file('sha256', $from) !== $digest || !link($from, $to)) {
+            throw new \RuntimeException('atf.archive');
+        }
+        // Temporary link is retained until journal reconciliation.
+    }
+}

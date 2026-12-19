@@ -9,6 +9,14 @@ return [
     'version' => '0.49.16',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'adaptivethemeframework.php',
+    'tasks' => [
+        'af_atf_operations' => [
+            'source' => 'tasks/af_atf_operations.php',
+            'title' => 'ATF Theme Studio',
+            'description' => 'Resume a bounded Studio operation.',
+            'minute' => '*', 'hour' => '*', 'enabled' => 0, 'logging' => 1,
+        ],
+    ],
     'admin' => [
         'slug' => 'adaptivethemeframework',
         'title' => 'Adaptive Theme Framework',

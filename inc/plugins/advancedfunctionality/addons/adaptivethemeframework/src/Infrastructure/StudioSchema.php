@@ -10,6 +10,24 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_operations' => "
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                kind VARCHAR(32) NOT NULL, actor INT UNSIGNED NOT NULL,
+                target BIGINT UNSIGNED NOT NULL, input_digest CHAR(64) NOT NULL,
+                request_key CHAR(64) NOT NULL UNIQUE, diagnostic_id CHAR(24) NOT NULL,
+                state VARCHAR(16) NOT NULL, attempts INT UNSIGNED NOT NULL DEFAULT 0,
+                lease CHAR(32) NULL, lease_until BIGINT UNSIGNED NOT NULL DEFAULT 0,
+                progress INT UNSIGNED NOT NULL DEFAULT 0, journal JSON NOT NULL,
+                created_at BIGINT UNSIGNED NOT NULL, updated_at BIGINT UNSIGNED NOT NULL,
+                KEY pending (state,lease_until,id)",
+            'af_atf_audit_log' => "
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                actor INT UNSIGNED NOT NULL, action VARCHAR(64) NOT NULL,
+                target BIGINT UNSIGNED NOT NULL, before_digest CHAR(64) NULL,
+                after_digest CHAR(64) NULL, outcome VARCHAR(16) NOT NULL,
+                correlation_id CHAR(24) NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+                KEY by_target (target,created_at), KEY by_actor (actor,created_at)",
+
             'af_atf_families' => "
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 portable_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,

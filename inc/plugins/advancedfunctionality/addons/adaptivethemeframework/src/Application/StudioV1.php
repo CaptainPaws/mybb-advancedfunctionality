@@ -51,6 +51,7 @@ final class StudioV1
     public static function dispatch(): array
     {
         global $mybb, $lang, $db;
+        $diagnostic = bin2hex(random_bytes(12));
         $status = 403;
         $data = null;
         if (self::allowed('view')) {
@@ -59,6 +60,18 @@ final class StudioV1
                 $status = 200;
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
                     'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($action === 'diagnostics' && $mybb->request_method === 'get' && self::allowed('security')) {
+                $status = 503;
+                if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
+                    && $db->table_exists('af_atf_operations')) {
+                    require_once dirname(__DIR__).'/Infrastructure/Operations.php';
+                    try {
+                        $data = ['operations' => (new \ATF\Infrastructure\Operations($db))->metrics()];
+                        $status = 200;
+                    } catch (\Throwable $error) {
+                        error_log('[ATF] '.$diagnostic.' queue_metrics');
+                    }
+                }
             } elseif ($mybb->request_method === 'post'
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
@@ -71,13 +84,14 @@ final class StudioV1
                 } elseif (self::allowed($permission)) {
                     $status = 503;
                     if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
+                        && $db->table_exists('af_atf_audit_log')
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
                             $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
                                 $action, $mybb->get_input('slug'), $mybb->get_input('name'),
                                 $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
-                                $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
+                                $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic);
                             $status = 200;
                         } catch (\DomainException $error) {
                             $status = match ($error->getMessage()) {
@@ -94,6 +108,6 @@ final class StudioV1
             }
         }
         return ['ok' => $status === 200, 'code' => $status, 'data' => $data,
-            'diagnosticId' => bin2hex(random_bytes(12))];
+            'diagnosticId' => $diagnostic];
     }
 }

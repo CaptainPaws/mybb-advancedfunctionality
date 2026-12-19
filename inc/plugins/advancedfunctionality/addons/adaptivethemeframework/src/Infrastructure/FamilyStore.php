@@ -48,7 +48,7 @@ final class FamilyStore
     }
 
     public function save(string $action, string $slug, string $name, string $source,
-        int $revision, int $expected, int $actor): array
+        int $revision, int $expected, int $actor, string $correlation): array
     {
         $families = TABLE_PREFIX.'af_atf_families';
         $revisions = TABLE_PREFIX.'af_atf_family_revisions';
@@ -111,6 +111,11 @@ final class FamilyStore
                 $this->write("UPDATE {$families} SET name={$label},updated_at={$now}
                     WHERE id={$id} AND origin='custom' AND active_revision_id IS NULL");
             }
+            $before = isset($base) ? $this->quote(hash('sha256', $base->json)) : 'NULL';
+            $this->write('INSERT INTO '.TABLE_PREFIX.'af_atf_audit_log
+                (actor,action,target,before_digest,after_digest,outcome,correlation_id,created_at) VALUES ('
+                .$actor.','.$this->quote($action).','.$id.','.$before.','.$hash.",'saved',"
+                .$this->quote($correlation).','.$now.')');
             $this->write('COMMIT');
             return ['id' => $id, 'slug' => $data->id, 'portableId' => $data->portableId,
                 'revision' => $draft->revision, 'editVersion' => $draft->editVersion];
