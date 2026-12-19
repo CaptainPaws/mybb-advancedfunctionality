@@ -64,6 +64,13 @@ final class Workspace
             require_once __DIR__.'/Playground.php';
             Playground::render($mybb, (int)($selected['id'] ?? 0));
         }
+        if ($selected && StudioV1::allowed('export')) {
+            echo $form.'>'.$hidden.'<fieldset><legend>Экспорт палитры · сохранённые цвета</legend>
+                <label>Автор <input name="author" required></label>
+                <label>Лицензия <input name="license" required></label>
+                <label>Версия <input name="version" value="1.0.0" required></label>
+                <button name="studio_action" value="package.palette">Сформировать .atftheme</button></fieldset></form>';
+        }
         if ($selected && StudioV1::enabled('expert_mode_enabled')) {
             require_once __DIR__.'/Expert.php';
             Expert::render($db, $selected, $form, $hidden);

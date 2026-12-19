@@ -96,3 +96,5 @@
 09.2 · IN_PROGRESS A69–71/108. src/Application/{Recovery,StudioV1,ScriptTrust}.php, Runtime/{VisualAssets,Safety}.php и Infrastructure/StudioSchema.php. Добавлена af_atf_script_trust. Проверить отзыв и ATF_SAFE_MODE extensions_off, previous, base. Разрешение заблокировано runtime gate. Изолированный origin не подтверждён, запуск скриптов не реализован. Проверка git diff --cached --check. [Отчёт](reports/09.2.md).
 
 09.3 · IN_PROGRESS A74–76. assets/studio-workspace.js, src/Application/Workspace.php. Редактор JSON ограничен токенами, сохраняет остальные разделы модели и общую историю. Проверить конфликт формы, ошибку типа и отмену группы изменений. Инспекция computed styles открыта. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/09.3.md).
+
+10.1 · IN_PROGRESS A109–111. admin.php, src/Packages/PalettePack.php, Application/{StudioV1,Workspace}.php. Небольшой Palette Pack без внешних зависимостей, версия 1, только разрешённые цвета, ZipArchive и закрытый staging. Проверить состав и суммы после скачивания. Другие типы, Linked и подпись не реализованы. Проверка git diff --cached --check. [Отчёт](reports/10.1.md).

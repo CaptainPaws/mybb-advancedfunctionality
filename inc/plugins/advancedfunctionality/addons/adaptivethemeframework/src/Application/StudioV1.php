@@ -97,6 +97,7 @@ final class StudioV1
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
+                    'package.palette' => 'export',
                     'script.grant', 'script.revoke' => 'security',
                     'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
@@ -115,7 +116,10 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'script.grant' || $action === 'script.revoke') {
+                            if ($action === 'package.palette') {
+                                require_once dirname(__DIR__).'/Packages/PalettePack.php';
+                                $data = \ATF\Packages\PalettePack::export(new \ATF\Infrastructure\FamilyStore($db), $mybb);
+                            } elseif ($action === 'script.grant' || $action === 'script.revoke') {
                                 require_once __DIR__.'/ScriptTrust.php';
                                 $data = ScriptTrust::decide($db, $mybb, $action === 'script.grant');
                             } elseif ($action === 'migration.preferences') {
