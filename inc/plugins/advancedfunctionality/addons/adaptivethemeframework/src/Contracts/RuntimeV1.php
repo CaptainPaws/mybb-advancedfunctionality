@@ -34,6 +34,21 @@ final class RuntimeV1
         return af_adaptivethemeframework_render_slot($slot, $context);
     }
 
+    /** Response facts come only from the visual renderer after permission filtering. */
+    public static function assets(string $response): array
+    {
+        require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
+        $rendered = array_keys($GLOBALS['af_atf_visual_rendered'] ?? []);
+        return \ATF\Runtime\VisualAssets::collect(self::active(), $response, $rendered);
+    }
+
+    public static function documentAssets(): string
+    {
+        require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
+        $rendered = array_keys($GLOBALS['af_atf_visual_rendered'] ?? []);
+        return \ATF\Runtime\VisualAssets::document(self::active(), $rendered);
+    }
+
     public static function frame(string $role, ?string $family = null): string
     {
         require_once dirname(__DIR__).'/Frames/Geometry.php';

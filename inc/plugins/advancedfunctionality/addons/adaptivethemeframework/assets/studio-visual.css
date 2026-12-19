@@ -1,0 +1,36 @@
+[data-atf-component].atf-panel,
+[data-atf-component].atf-card {
+    container-type: inline-size;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-atf-component].atf-button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+[data-atf-component].atf-button:disabled {
+    cursor: not-allowed;
+}
+
+@container (max-width: 24rem) {
+    [data-atf-component] > [data-atf-slot] {
+        display: block;
+        max-inline-size: 100%;
+    }
+}
+
+@media (max-width: 32rem) {
+    [data-atf-component].atf-button {
+        max-inline-size: 100%;
+        white-space: normal;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-atf-component] {
+        animation: none;
+        transition: none;
+    }
+}

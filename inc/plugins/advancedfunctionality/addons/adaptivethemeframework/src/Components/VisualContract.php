@@ -71,7 +71,9 @@ final class VisualContract
         $provider['atf_visual_v1'] = $contract;
         $provider['renderer'] = static function (array $context, array $component) use ($viewModel, $contract): string {
             try {
-                return self::render($contract, $viewModel($context, $component));
+                $html = self::render($contract, $viewModel($context, $component));
+                $GLOBALS['af_atf_visual_rendered'][$component['identity']] = true;
+                return $html;
             } catch (DomainException $error) {
                 error_log('[ATF] invalid view '.$contract['id']);
                 return '';
