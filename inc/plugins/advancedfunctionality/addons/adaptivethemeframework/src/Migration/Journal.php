@@ -43,10 +43,27 @@ final class Journal
             if (($steps[$step]['state'] ?? null) === 'completed') {
                 return compact('step','cursor') + ['state'=>'completed','reused'=>true];
             }
+            $attempt = bin2hex(random_bytes(12));
+            $events = TABLE_PREFIX.'af_atf_migration_events';
+            $record = static function (string $state, int $position, string $code) use (
+                $query, $events, $digest, $step, $attempt, $actor
+            ): void {
+                $query("INSERT INTO {$events}
+                    (source_digest,version,step,attempt,state,position_id,diagnostic,actor,created_at)
+                    VALUES ('{$digest}',1,'{$step}','{$attempt}','{$state}',{$position},'{$code}',{$actor},UNIX_TIMESTAMP())");
+            };
+            $record('started', $cursor, isset($steps[$step]) ? 'resume' : 'initial');
             $query("INSERT INTO {$table} (source_digest,version,step,state,position_id,actor,updated_at)
                 VALUES ('{$digest}',1,'{$step}','running',0,{$actor},UNIX_TIMESTAMP())
                 ON DUPLICATE KEY UPDATE state='running',actor={$actor},updated_at=UNIX_TIMESTAMP()");
             try {
+                if ($step === 'M4') {
+                    \ATF\Infrastructure\Storage::configured()->readPrivate($digest, 16777216);
+                    $current = Inventory::plan();
+                    if ($current['blockers'] || !hash_equals($digest, $current['sourceDigest'])) {
+                        throw new DomainException('atf.migration_stale');
+                    }
+                }
                 $data = match ($step) {
                     'M1'=>Inventory::plan($digest),
                     'M2'=>SystemSeeds::register($db, $digest, $actor),
@@ -55,6 +72,7 @@ final class Journal
                 };
                 $cursor = (int)($data['cursor'] ?? 0);
                 $state = ($data['done'] ?? true) ? 'completed' : 'running';
+                $record('processed', $cursor, $state);
                 $query("UPDATE {$table} SET state='{$state}',position_id={$cursor},updated_at=UNIX_TIMESTAMP()
                     WHERE {$where} AND step='{$step}'");
                 return ['step'=>$step, 'journalState'=>$state] + $data;
@@ -62,6 +80,9 @@ final class Journal
                 $state = $error instanceof DomainException ? 'failed' : 'recovery_required';
                 $db->write_query("UPDATE {$table} SET state='{$state}',updated_at=UNIX_TIMESTAMP()
                     WHERE {$where} AND step='{$step}' AND state='running'", true);
+                $code = $error instanceof DomainException && preg_match('/^atf\.[a-z0-9_]{1,60}$/D', $error->getMessage())
+                    ? $error->getMessage() : 'atf.migration_uncertain';
+                $record($state, (int)($steps[$step]['position_id'] ?? 0), $code);
                 throw $error;
             }
         } finally {

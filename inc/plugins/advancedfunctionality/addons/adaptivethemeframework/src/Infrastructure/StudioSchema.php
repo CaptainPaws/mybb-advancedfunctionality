@@ -20,6 +20,13 @@ final class StudioSchema
             'af_atf_backup_blobs' => "
                 operation_id BIGINT UNSIGNED NOT NULL, digest CHAR(64) NOT NULL,
                 PRIMARY KEY(operation_id,digest), KEY by_digest(digest)",
+            'af_atf_migration_events' => "
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                source_digest CHAR(64) NOT NULL, version INT UNSIGNED NOT NULL,
+                step CHAR(2) NOT NULL, attempt CHAR(24) NOT NULL, state VARCHAR(24) NOT NULL,
+                position_id BIGINT UNSIGNED NOT NULL, diagnostic VARCHAR(64) NOT NULL,
+                actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+                KEY by_source(source_digest,version,step,id)",
             'af_atf_migrations' => "
                 source_digest CHAR(64) NOT NULL, version INT UNSIGNED NOT NULL,
                 step CHAR(2) NOT NULL, state VARCHAR(24) NOT NULL, position_id BIGINT UNSIGNED NOT NULL,

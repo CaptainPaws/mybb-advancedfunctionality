@@ -100,6 +100,15 @@ final class Workspace
                     echo '<p>'.UI::e(implode(' · ', $run)).'</p>';
                 }
             }
+            if ($db->table_exists('af_atf_migration_events')) {
+                echo '<details><summary>Последние 40 событий миграции</summary>';
+                $events = $db->write_query("SELECT attempt,step,state,diagnostic,position_id,source_digest
+                    FROM {$p}af_atf_migration_events ORDER BY id DESC LIMIT 40", true);
+                while ($events && ($event = $db->fetch_array($events))) {
+                    echo '<p>'.UI::e(implode(' · ', $event)).'</p>';
+                }
+                echo '</details>';
+            }
             echo '</details>';
         }
         if (StudioV1::allowed('create')) {
