@@ -28,6 +28,8 @@ final class Acceptance
         if (!$record || !hash_equals($record['build_hash'], $hash)) {
             throw new DomainException('atf.build_accept_stale');
         }
+        require_once __DIR__.'/BuildJob.php';
+        (new BuildJob($this->db))->assertCurrent((int)$record['snapshot_id'], $record['input_digest']);
         (new ArtifactVerifier(Storage::configured()))->verify($record);
         $table = $p.'af_atf_build_acceptances';
         if (!$this->db->write_query("INSERT INTO {$table} (operation_id,build_hash,actor,accepted_at)

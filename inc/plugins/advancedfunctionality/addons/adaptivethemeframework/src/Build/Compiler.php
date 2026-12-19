@@ -17,7 +17,7 @@ require_once dirname(__DIR__).'/Tokens/Resolver.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -37,6 +37,10 @@ final class Compiler
                 || !preg_match('/^[a-f0-9]{64}$/D', $resource['digest'])) {
                 throw new DomainException('atf.build_resource');
             }
+        }
+        $heights = $visiting = [];
+        foreach (array_keys($resources) as $id) {
+            self::height($resources, $id, $heights, $visiting);
         }
         if ($config->extensions->css || $config->extensions->javascript) {
             throw new DomainException('atf.build_extension_disabled');
@@ -74,6 +78,22 @@ final class Compiler
         ];
         $manifest['buildHash'] = hash('sha256', self::canonicalJson($manifest));
         return ['manifest' => self::canonicalJson($manifest), 'css' => $css, 'hash' => $manifest['buildHash']];
+    }
+
+    private static function height(array $graph, int $id, array &$memo, array &$visiting): int
+    {
+        if (!isset($graph[$id]) || isset($visiting[$id]) || count($visiting) >= 64) {
+            throw new DomainException('atf.build_graph');
+        }
+        if (isset($memo[$id])) return $memo[$id];
+        $visiting[$id] = true;
+        $height = 1;
+        foreach ($graph[$id]['dependencies'] ?? [] as $edge) {
+            $height = max($height, 1 + self::height($graph, $edge['target'], $memo, $visiting));
+        }
+        unset($visiting[$id]);
+        if ($height > 64) throw new DomainException('atf.build_graph_depth');
+        return $memo[$id] = $height;
     }
 
     public static function canonicalJson(mixed $input): string

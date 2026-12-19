@@ -85,7 +85,7 @@ final class BuildJob
         $resources = $palette = [];
         while ($row = $this->db->fetch_array($result)) {
             if (count($resources) >= 1024 || !in_array($row['status'], ['validated','available'], true)
-                || in_array($row['state'], ['archived','quarantined'], true)
+                || $row['state'] === null || in_array($row['state'], ['archived','quarantined'], true)
                 || ($row['blob_hash'] !== null && $row['blob_status'] !== 'validated')) {
                 throw new DomainException('atf.build_dependency');
             }
@@ -106,6 +106,18 @@ final class BuildJob
             }
         }
         if (array_diff_key($roots, $resources)) throw new DomainException('atf.build_missing_resource');
+        $nodes = implode(',', array_keys($resources));
+        $edges = $this->query("SELECT resource_revision_id,target_revision_id,role,required
+            FROM {$p}af_atf_resource_dependencies WHERE resource_revision_id IN ({$nodes})
+            ORDER BY resource_revision_id,target_revision_id,role LIMIT 8193");
+        $count = 0;
+        while ($edge = $this->db->fetch_array($edges)) {
+            if (++$count > 8192) throw new DomainException('atf.build_edge_budget');
+            $resources[(int)$edge['resource_revision_id']]['dependencies'][] = [
+                'target' => (int)$edge['target_revision_id'], 'role' => $edge['role'],
+                'required' => (bool)$edge['required'],
+            ];
+        }
         $frozen = [];
         foreach ($lineage as $entry) {
             $frozen[$entry->config()->id][$entry->revision] = $entry;
@@ -135,6 +147,13 @@ final class BuildJob
             array_map(static fn(Family $entry) => $entry->json, $lineage),
             $defaults, $resources, $palette, $definitions], JSON_THROW_ON_ERROR));
         return [$digest, $family, $snapshotLookup, $defaults, $resources, $palette, $definitions];
+    }
+
+    public function assertCurrent(int $snapshot, string $digest): void
+    {
+        if (!hash_equals($digest, $this->inputs($snapshot)[0])) {
+            throw new DomainException('atf.build_inputs_changed');
+        }
     }
 
     public function freezeDraft(string $slug, int $revision, int $version, int $actor): array
