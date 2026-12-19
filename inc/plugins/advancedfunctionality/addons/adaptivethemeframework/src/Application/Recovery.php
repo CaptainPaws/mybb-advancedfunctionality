@@ -17,6 +17,11 @@ final class Recovery
             'build' => ['active', 'previous', 'system', 'legacy'],
             default => throw new \DomainException('atf.unknown_scope'),
         };
+        require_once dirname(__DIR__).'/Runtime/Safety.php';
+        $mode = \ATF\Runtime\Safety::mode();
+        if ($mode !== 'normal' && $scope === 'extension') $order = ['disabled'];
+        if ($mode === 'previous' && $scope === 'build') $order = ['previous','system','legacy'];
+        if ($mode === 'base' && $scope !== 'extension') $order = $scope === 'build' ? ['system','legacy'] : ['base'];
         $id = null;
         foreach ($order as $key) {
             try {

@@ -10,6 +10,11 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_script_trust' => "
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, revision_id BIGINT UNSIGNED NOT NULL,
+                digest CHAR(64) NOT NULL, build_hash CHAR(64) NOT NULL, allowed TINYINT UNSIGNED NOT NULL,
+                actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+                KEY by_script(revision_id,digest,build_hash,id)",
             'af_atf_user_family_preferences' => "
                 uid INT UNSIGNED NOT NULL, family_id BIGINT UNSIGNED NOT NULL,
                 schema_version INT UNSIGNED NOT NULL, edit_version INT UNSIGNED NOT NULL,

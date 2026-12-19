@@ -92,3 +92,5 @@
 08.3 · IN_PROGRESS A60/64. assets/studio-visual.js, src/Application/Workspace.php. Проверить остановку вне экрана, смену reduced motion и контраст до наложения палитры. Прозрачные цвета требуют проверки композита. Панель сценариев анимации ещё не завершена. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/08.3.md).
 
 09.1 · IN_PROGRESS A65–68. src/Application/{Expert,Workspace,StudioV1}.php. expert_mode_enabled разрешает отдельные инструменты при наличии соответствующих прав. Проверить неизменяемость CSS и карантин SVG. D-06 называет CSS-парсер кандидатом, согласованная библиотека отсутствует. Произвольный CSS закрыт, редактор шаблонов не завершён. Проверка git diff --cached --check. [Отчёт](reports/09.1.md).
+
+09.2 · IN_PROGRESS A69–71/108. src/Application/{Recovery,StudioV1,ScriptTrust}.php, Runtime/{VisualAssets,Safety}.php и Infrastructure/StudioSchema.php. Добавлена af_atf_script_trust. Проверить отзыв и ATF_SAFE_MODE extensions_off, previous, base. Разрешение заблокировано runtime gate. Изолированный origin не подтверждён, запуск скриптов не реализован. Проверка git diff --cached --check. [Отчёт](reports/09.2.md).
