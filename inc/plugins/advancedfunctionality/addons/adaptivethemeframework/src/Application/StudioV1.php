@@ -19,7 +19,7 @@ final class StudioV1
     public static function enabled(string $key): bool
     {
         // Deployment gates cannot be bypassed by a profile or a request flag.
-        if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled'], true)) {
+        if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';
         }
         return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS[$key] ?? false) === true;

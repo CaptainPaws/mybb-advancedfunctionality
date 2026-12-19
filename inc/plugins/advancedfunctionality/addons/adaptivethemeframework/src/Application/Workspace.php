@@ -64,6 +64,10 @@ final class Workspace
             require_once __DIR__.'/Playground.php';
             Playground::render($mybb, (int)($selected['id'] ?? 0));
         }
+        if ($selected && StudioV1::enabled('expert_mode_enabled')) {
+            require_once __DIR__.'/Expert.php';
+            Expert::render($db, $selected, $form, $hidden);
+        }
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
         $view = (new \ATF\Infrastructure\FamilyStore($db))->inspect($selected['slug'],
