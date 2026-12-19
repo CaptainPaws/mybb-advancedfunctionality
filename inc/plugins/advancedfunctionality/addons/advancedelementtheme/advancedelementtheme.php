@@ -387,6 +387,21 @@ function af_advancedelementtheme_pre_output(string &$page): void
     $css = af_elementtheme_overrides()['css'];
     if ($css !== '' && !preg_match('/<style\b[^>]*\sdata-af-element-theme-overrides(?:\s|>|=)/i', $page)) $html .= '<style data-af-element-theme-overrides>' . $css . '</style>';
     $effects = af_elementtheme_overrides()['effects'];
+    $viewerPolicy = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
+    if ($viewerPolicy !== null) {
+        foreach ($effects['settings'] as $key=>$effect) {
+            $surfaces = array_values(array_intersect($effect['surfaces'], ['sheet','application']));
+            if (!$surfaces || $viewerPolicy['motion'] === 'minimal') {
+                unset($effects['settings'][$key]);
+                continue;
+            }
+            $effects['settings'][$key]['surfaces'] = $surfaces;
+            if ($viewerPolicy['motion'] === 'moderate') {
+                $effects['settings'][$key]['intensity'] = min(50, $effect['intensity']);
+                $effects['settings'][$key]['density'] = min(50, $effect['density']);
+            }
+        }
+    }
     if ($effects['settings'] && af_elementtheme_effects_needed($page, $effects['settings']) && !str_contains($page, 'data-af-element-effects-config')) {
         $assetRoot = rtrim((string)($GLOBALS['mybb']->settings['bburl'] ?? ''), '/') . '/inc/plugins/advancedfunctionality/addons/advancedelementtheme/assets/';
         $effectVersion = (string)max((int)filemtime(__DIR__ . '/assets/element-effects.css'), (int)filemtime(__DIR__ . '/assets/element-effects.js'), (int)filemtime(__DIR__ . '/assets/element-canvas-engine.js'));

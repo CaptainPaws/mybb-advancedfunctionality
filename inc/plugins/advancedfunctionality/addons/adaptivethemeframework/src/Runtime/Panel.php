@@ -57,9 +57,10 @@ final class Panel
                 $versions[$slug][] = $row['edit_version'];
             }
             $rows = self::query("SELECT preference_key,preference_value FROM {$p}af_presentation_preferences
-                WHERE uid={$uid} AND preference_key IN ('visual_family','atf_motion') ORDER BY preference_key{$suffix}");
+                WHERE uid={$uid} AND preference_key IN ('visual_family','atf_motion','atf_hide_personal') ORDER BY preference_key{$suffix}");
             while ($row = $db->fetch_array($rows)) {
                 if ($row['preference_key'] === 'visual_family') $saved['selected'] = $row['preference_value'];
+                elseif ($row['preference_key'] === 'atf_hide_personal') $saved['global']['hidePersonal'] = $row['preference_value'] === '1';
                 else $saved['global']['motion'] = $row['preference_value'];
             }
         }
@@ -96,6 +97,7 @@ final class Panel
             <label>Палитра <select name="palette"></select></label>
             <label>Фон <select name="background"></select></label>
             <label>Шапка <select name="header"></select></label>
+            <label><input type="checkbox" name="hidePersonal" value="1"> Скрыть чужое оформление</label>
             <label>Движение <select name="motion"><option value="full">Полное</option>
             <option value="moderate">Умеренное</option><option value="minimal">Минимальное</option></select></label>
             <button type="submit">Применить</button><button type="reset">Отмена</button>
@@ -140,7 +142,8 @@ final class Panel
                 (uid,family_id,schema_version,edit_version,preferences) VALUES ({$uid},{$id},1,1,'{$json}')
                 ON DUPLICATE KEY UPDATE preferences=JSON_SET(preferences,'$.resources',JSON_EXTRACT('{$json}','$.resources')),
                 edit_version=edit_version+1");
-            foreach (['visual_family'=>$slug,'atf_motion'=>$motion] as $key=>$value) {
+            foreach (['visual_family'=>$slug,'atf_motion'=>$motion,
+                'atf_hide_personal'=>$request->get_input('hidePersonal') === '1' ? '1' : '0'] as $key=>$value) {
                 $value = $db->escape_string($value);
                 self::query("INSERT INTO {$p}af_presentation_preferences (uid,preference_key,preference_value,updated_at)
                     VALUES ({$uid},'{$key}','{$value}',UNIX_TIMESTAMP())

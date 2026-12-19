@@ -40,10 +40,11 @@
   }
 
   const familyConfig = seed.dataset.atfFamilyConfig ? JSON.parse(seed.dataset.atfFamilyConfig) : null;
-  function writeFamilyCookie(value) {
+  if (familyConfig?.policy) document.documentElement.dataset.atfMotion = familyConfig.policy.motion;
+  function writeFamilyCookie(value, key = 'atf_visual_family') {
       // The server must see the choice before rendering SVG and component markup.
       const {name, path, domain, secure} = familyConfig.cookie;
-      const pair = name + '=' + encodeURIComponent(value);
+      const pair = name.replace(/atf_visual_family$/, key) + '=' + encodeURIComponent(value);
       document.cookie = pair + '; Max-Age=31536000; Path=' + (path || '/') + '; SameSite=Lax'
         + (domain ? '; Domain=' + domain : '') + (secure ? '; Secure' : '');
       return document.cookie.split(/;\s*/).includes(pair);
@@ -247,6 +248,7 @@
       resetAll = false;
       const preferred = saved.selected || familyConfig?.selected;
       populate(fields.family, model.names, Object.hasOwn(model.names, preferred) ? preferred : model.default, false);
+      fields.hidePersonal.checked = saved.global?.hidePersonal === true;
       fields.motion.value = ['minimal','moderate','full'].includes(saved.global?.motion) ? saved.global.motion : 'moderate';
       load(false);
       status.textContent = '';
@@ -258,6 +260,7 @@
         resetAll = true;
         fields.family.value = model.default;
         fields.motion.value = 'moderate';
+        fields.hidePersonal.checked = false;
       }
       load(true);
       status.textContent = 'Сброс вступит в силу после применения';
@@ -276,10 +279,12 @@
           for (const role of roles) if (fields[role].value) resources[role] = fields[role].value;
           const families = resetAll ? {} : {...saved.families};
           families[slug] = {...families[slug], resources};
-          const next = {schemaVersion:2, selected:slug, families, global:{...saved.global, motion:fields.motion.value}};
+          const next = {schemaVersion:2, selected:slug, families, global:{...saved.global, motion:fields.motion.value, hidePersonal:fields.hidePersonal.checked}};
           const previous = localStorage.getItem(key);
           localStorage.setItem(key, JSON.stringify(next));
-          if (!familyConfig?.cookie || !writeFamilyCookie(slug)) {
+          if (!familyConfig?.cookie || !writeFamilyCookie(fields.motion.value, 'atf_motion')
+              || !writeFamilyCookie(fields.hidePersonal.checked ? '1' : '0', 'atf_hide_personal')
+              || !writeFamilyCookie(slug)) {
             if (previous === null) localStorage.removeItem(key);
             else localStorage.setItem(key, previous);
             throw Error();

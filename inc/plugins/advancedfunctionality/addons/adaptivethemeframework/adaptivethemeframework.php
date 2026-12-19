@@ -334,6 +334,23 @@ function af_adaptivethemeframework_preferences_available(): bool
     return $available;
 }
 
+/** Read-only policy for presentation providers. No effect on ownership or underlying game state. */
+function af_atf_viewer_policy(): ?array
+{
+    if (defined('IN_ADMINCP') || !defined('ATF_STUDIO_FLAGS') || (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) !== true
+        || !defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) return null;
+    require_once __DIR__.'/src/Runtime/Safety.php';
+    if (\ATF\Runtime\Safety::mode() !== 'normal') return ['hidePersonal'=>true,'motion'=>'minimal'];
+    global $mybb;
+    if (empty($mybb->user['uid'])) {
+        $motion = $mybb->cookies['atf_motion'] ?? '';
+        return ['hidePersonal'=>($mybb->cookies['atf_hide_personal'] ?? '') === '1',
+            'motion'=>in_array($motion, ['full','moderate','minimal'], true) ? $motion : 'moderate'];
+    }
+    $saved = af_adaptivethemeframework_presentation_preferences();
+    return ['hidePersonal'=>$saved['atf_hide_personal'] ?? false,'motion'=>$saved['atf_motion'] ?? 'moderate'];
+}
+
 function af_adaptivethemeframework_presentation_preferences(): array
 {
     global $db, $mybb;
@@ -348,11 +365,15 @@ function af_adaptivethemeframework_presentation_preferences(): array
     if (!af_adaptivethemeframework_preferences_available()) return $defaults;
     if (isset($GLOBALS['atf_presentation_preferences'][$uid])) return $GLOBALS['atf_presentation_preferences'][$uid];
     $query = $db->simple_select(AF_PRESENTATION_PREFERENCES_TABLE_NAME, 'preference_key, preference_value',
-        "uid='{$uid}' AND preference_key IN ('forum_layout','postbit_sidebar_hidden','forum_style','visual_family')");
+        "uid='{$uid}' AND preference_key IN ('forum_layout','postbit_sidebar_hidden','forum_style','visual_family','atf_motion','atf_hide_personal')");
     while ($row = $db->fetch_array($query)) {
         if ($row['preference_key'] === 'forum_layout' && in_array($row['preference_value'], ['full','grid'], true)) $defaults['forum_layout'] = $row['preference_value'];
         if ($row['preference_key'] === 'postbit_sidebar_hidden') $defaults['postbit_sidebar_hidden'] = $row['preference_value'] === '1';
         if ($row['preference_key'] === 'forum_style') $defaults['forum_style'] = af_atf_style_decode($row['preference_value']);
+        if ($row['preference_key'] === 'atf_motion' && in_array($row['preference_value'], ['full','moderate','minimal'], true)) {
+            $defaults['atf_motion'] = $row['preference_value'];
+        }
+        if ($row['preference_key'] === 'atf_hide_personal') $defaults['atf_hide_personal'] = $row['preference_value'] === '1';
         if ($row['preference_key'] === 'visual_family') $defaults['visual_family'] = (string)$row['preference_value'];
     }
     return $GLOBALS['atf_presentation_preferences'][$uid] = $defaults;
@@ -385,6 +406,7 @@ function af_adaptivethemeframework_preferences_asset(bool $early = false): strin
             'english' => $policy['english'],
         ];
         $family = [
+            'policy'=>af_atf_viewer_policy(),
             'selected'=>af_adaptivethemeframework_presentation_preferences()['visual_family'],
             'active'=>af_atf_active_visual_family(), 'default'=>af_atf_default_visual_family(),
             'choices'=>array_map(static fn(array $profile): string => $profile['label'], af_atf_ready_visual_families()),

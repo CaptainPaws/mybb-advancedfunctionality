@@ -130,3 +130,5 @@
 03.2 · A98. src/Assets/{Media,SvgInspector}.php и Application/AssetManager.php. v3 отделяет операции новой политики от v2. Старые производные проходят повторную проверку при чтении. Проверить изолированные SVG, пустые определения и ссылки инспектора. Проверка git diff --cached --check. [Отчёт](reports/03.2-svg.md).
 
 04.1 · A89/92/158. src/Build/BuildJob.php. Сверка ролей, поставщика и хэшей AF_LocalFonts при фиксации и повторном чтении входов. Проверить замену файла между постановкой и исполнением. Бинарные шрифты не копируются. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).
+
+06.2 · A14–16/62–63. ATF adaptivethemeframework.php, src/Runtime/Panel.php и assets/presentation-preferences.js, AdvancedAppearance advancedappearance.php, AdvancedElementTheme advancedelementtheme.php. За выключенным флагом Runtime скрываются стили других пользователей и ограничиваются эффекты. Проверить гостя, аккаунт и сохранение прав на слоты. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.2.md).
