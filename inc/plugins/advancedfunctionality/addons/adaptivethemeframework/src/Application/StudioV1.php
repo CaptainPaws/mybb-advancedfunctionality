@@ -104,6 +104,7 @@ final class StudioV1
                     'script.grant', 'script.revoke' => 'security',
                     'migration.library', 'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
+                    'build.system' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'build.cancel', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
@@ -174,6 +175,14 @@ final class StudioV1
                                 $data = (new \ATF\Build\Acceptance($db))->record(
                                     $mybb->get_input('operationId', \MyBB::INPUT_INT),
                                     $mybb->get_input('buildHash'), (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.system') {
+                                require_once dirname(__DIR__).'/Build/BuildJob.php';
+                                $data = (new \ATF\Build\BuildJob($db))->freezeSystem($mybb->get_input('source'),
+                                    $mybb->get_input('revision', \MyBB::INPUT_INT), [
+                                        'palette'=>$mybb->get_input('paletteRevision', \MyBB::INPUT_INT),
+                                        'background'=>$mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
+                                        'header'=>$mybb->get_input('headerRevision', \MyBB::INPUT_INT),
+                                    ], (int)$mybb->user['uid']);
                             } elseif ($action === 'build.compile') {
                                 require_once dirname(__DIR__).'/Build/BuildJob.php';
                                 $data = (new \ATF\Build\BuildJob($db))->freezeDraft(

@@ -23,6 +23,30 @@ final class Workspace
         return $sum;
     }
 
+    private static function defaults(object $db, array $selected, object $data, string $form, string $hidden): void
+    {
+        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+            require_once dirname(__DIR__).'/Assets/Catalog.php';
+            require_once dirname(__DIR__).'/Assets/Compatibility.php';
+            $catalog = new \ATF\Assets\Catalog($db);
+            $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix((int)$selected['family_id'], true);
+            echo $form.'>'.$hidden.'<fieldset><legend>Комплект по умолчанию</legend>';
+            foreach (['palette'=>'Палитра','background'=>'Фон','header'=>'Шапка'] as $role=>$label) {
+                echo '<label>'.$label.' <select required name="'.$role.'Revision"><option value="">Выберите ресурс</option>';
+                foreach ($matrix as $revision=>$entry) {
+                    if (!$entry['selectable'] || $entry['role'] !== $role) continue;
+                    $active = ($data->defaults->$role ?? null) === $revision ? ' selected' : '';
+                    echo '<option value="'.$revision.'"'.$active.'>'.UI::e($entry['slug']).' · #'.$revision.'</option>';
+                }
+                echo '</select></label> ';
+            }
+            echo $selected['origin'] === 'system'
+                ? '<button name="studio_action" value="build.system">Собрать новый системный снимок</button>'
+                : '<button name="studio_action" value="families.defaults">Сохранить комплект</button>';
+            echo '</fieldset></form>';
+        }
+    }
+
     public static function render(object $db, object $mybb): void
     {
         if (!StudioV1::allowed('view')) return;
@@ -32,7 +56,7 @@ final class Workspace
             return;
         }
         $p = TABLE_PREFIX;
-        $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name
+        $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
             FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
             ORDER BY f.slug,r.revision_no DESC LIMIT 200", true);
         if (!$rows) throw new \RuntimeException();
@@ -118,6 +142,10 @@ final class Workspace
             require_once __DIR__.'/Expert.php';
             Expert::render($db, $selected, $form, $hidden);
         }
+        if ($selected && StudioV1::allowed('edit') && ($selected['state'] === 'draft'
+            || ($selected['origin'] === 'system' && StudioV1::allowed('security')))) {
+            self::defaults($db, $selected, $view['config'], $form, $hidden);
+        }
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
         if (StudioV1::allowed('import')) {
             echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>Импорт палитры</legend>
@@ -199,23 +227,6 @@ final class Workspace
             echo '<label>Промежуток <input type="number" min="0" max="64" name="gap" value="0"></label>
                 <label>Колонки <input type="number" min="1" max="6" name="columns" value="1"></label>
                 <button name="studio_action" value="families.layout">Применить к черновику</button></details></form>';
-        }
-        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
-            require_once dirname(__DIR__).'/Assets/Catalog.php';
-            require_once dirname(__DIR__).'/Assets/Compatibility.php';
-            $catalog = new \ATF\Assets\Catalog($db);
-            $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix((int)$selected['family_id'], true);
-            echo $form.'>'.$hidden.'<fieldset><legend>Комплект по умолчанию</legend>';
-            foreach (['palette'=>'Палитра','background'=>'Фон','header'=>'Шапка'] as $role=>$label) {
-                echo '<label>'.$label.' <select required name="'.$role.'Revision"><option value="">Выберите ресурс</option>';
-                foreach ($matrix as $revision=>$entry) {
-                    if (!$entry['selectable'] || $entry['role'] !== $role) continue;
-                    $active = ($data->defaults->$role ?? null) === $revision ? ' selected' : '';
-                    echo '<option value="'.$revision.'"'.$active.'>'.UI::e($entry['slug']).' · #'.$revision.'</option>';
-                }
-                echo '</select></label> ';
-            }
-            echo '<button name="studio_action" value="families.defaults">Сохранить комплект</button></fieldset></form>';
         }
         echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
     }

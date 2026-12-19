@@ -37,7 +37,7 @@ final class Publication
         $this->query('START TRANSACTION');
         try {
             $record = $this->db->fetch_array($this->query("SELECT a.*,r.family_id,r.digest,r.edit_version,
-                f.active_revision_id FROM {$p}build_artifacts a
+                f.active_revision_id,f.origin FROM {$p}build_artifacts a
                 JOIN {$p}build_acceptances c ON c.operation_id=a.operation_id AND c.build_hash=a.build_hash
                 JOIN {$p}operations o ON o.id=a.operation_id AND o.state='done' AND o.kind='compile_snapshot'
                     AND o.input_digest=a.input_digest AND o.target=a.snapshot_id
@@ -55,7 +55,11 @@ final class Publication
                 || $old === $operation || ($rollback && (int)($last['previous_operation'] ?? 0) !== $operation)) {
                 throw new DomainException('atf.pointer_conflict');
             }
-            if (!$rollback) {
+            if (!$rollback && $record['origin'] === 'system') {
+                $latest = $this->db->fetch_array($this->query("SELECT id FROM {$p}family_revisions
+                    WHERE family_id={$family} AND revision_no>1 ORDER BY revision_no DESC LIMIT 1 FOR UPDATE"));
+                if (!$latest || (int)$latest['id'] !== $snapshot) throw new DomainException('atf.publication_stale');
+            } elseif (!$rollback) {
                 $draft = $this->db->fetch_array($this->query("SELECT digest,edit_version FROM {$p}family_revisions
                     WHERE family_id={$family} AND state='draft' ORDER BY revision_no DESC LIMIT 1 FOR UPDATE"));
                 if (!$draft || $draft['digest'] !== $record['digest'] || $draft['edit_version'] !== $record['edit_version']) {

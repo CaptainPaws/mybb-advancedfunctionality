@@ -138,3 +138,5 @@
 04.1 · A158/164. src/Build/{BuildJob,Compiler,Publication}.php и Runtime/Panel.php. v5 генерирует правила вариантов и относительные имена проверенных файлов. Публикация фиксирует граф в resource_refs. Проверить карантин и привязку к поколению. Версия v4 требует пересборки. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).
 
 06.1 · A27–31/164. ATF forum-style.php, assets/presentation-preferences.js, src/{Runtime/Panel,Build/Compiler,Components/Layout}.php. Индекс кэшируется в запросе, ссылка с SRI только для public внутри webroot, отдельный атрибут идентичности сборки не меняет старую геометрию. Проверить fallback и отключённый режим. Runtime не активирован. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
+
+05.2 · A128–130. src/Build/{BuildJob,Acceptance,Publication}.php, Application/{StudioV1,Workspace}.php. build.system доступен с security, assets и edit. Сверяются последняя версия, закрытый профиль и проверенный комплект. Проверить отказ устаревшего снимка и неизменность исходного seed. Публикация выключена. Проверка git diff --cached --check. [Отчёт](reports/05.2.md).

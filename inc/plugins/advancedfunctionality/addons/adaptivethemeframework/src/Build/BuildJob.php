@@ -206,6 +206,42 @@ final class BuildJob
         }
     }
 
+    /** Migration-only. Never mutate the protected seed or accept arbitrary system configuration. */
+    public function freezeSystem(string $slug, int $expected, array $defaults, int $actor): array
+    {
+        if ($actor < 1 || !in_array($slug, Family::SYSTEM, true)
+            || !\ATF\Application\StudioV1::allowed('security') || !\ATF\Application\StudioV1::allowed('assets')) {
+            throw new DomainException('atf.system_denied');
+        }
+        $p = TABLE_PREFIX.'af_atf_';
+        $this->query('START TRANSACTION');
+        try {
+            $row = $this->db->fetch_array($this->query("SELECT f.id,r.config_json,r.revision_no FROM {$p}families f
+                JOIN {$p}family_revisions r ON f.id=r.family_id WHERE f.slug='{$slug}' AND f.origin='system'
+                ORDER BY r.revision_no DESC LIMIT 1 FOR UPDATE"));
+            if (!$row || $expected !== (int)$row['revision_no']) throw new DomainException('atf.immutable_or_stale');
+            $family = (int)$row['id'];
+            $data = json_decode($row['config_json'], false, 64, JSON_THROW_ON_ERROR);
+            $profile = $data->compatibility->legacyProfileDigest ?? '';
+            Storage::configured()->readPrivate($profile, 1048576);
+            $data->defaults = (object)(new Compatibility(new Catalog($this->db)))->verifyDefaults($family, $defaults);
+            $number = $expected + 1;
+            $seed = Family::restore($family, $number, 1, false, json_encode($data, JSON_THROW_ON_ERROR));
+            $json = $this->db->escape_string($seed->json);
+            $hash = hash('sha256', $seed->json);
+            $this->query("INSERT INTO {$p}family_revisions
+                (family_id,revision_no,schema_version,config_json,digest,state,edit_version,author,created_at,updated_at)
+                VALUES ({$family},{$number},{$data->schemaVersion},'{$json}','{$hash}','snapshot',1,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+            $snapshot = (int)$this->db->insert_id();
+            $operation = $this->enqueue($snapshot, $actor);
+            $this->query('COMMIT');
+            return ['snapshotId'=>$snapshot, 'operationId'=>$operation, 'revision'=>$number];
+        } catch (\Throwable $error) {
+            $this->db->write_query('ROLLBACK', true);
+            throw $error;
+        }
+    }
+
     public function freezeDraft(string $slug, int $revision, int $version, int $actor): array
     {
         if ($actor < 1 || $version < 1 || $revision < 1) throw new DomainException('atf.build_input');
