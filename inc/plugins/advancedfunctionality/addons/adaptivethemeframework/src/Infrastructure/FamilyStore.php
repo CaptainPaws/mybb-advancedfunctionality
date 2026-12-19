@@ -8,6 +8,7 @@ use DomainException;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Families/Family.php';
+require_once dirname(__DIR__).'/Families/Inheritance.php';
 
 final class FamilyStore
 {
@@ -68,7 +69,7 @@ final class FamilyStore
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),
                     'families.clone' => $base->duplicate($slug, $name, $lookup,
-                        static fn() => throw new DomainException('atf.resolver_required')),
+                        [\ATF\Families\Inheritance::class, 'flatten']),
                     default => throw new DomainException('atf.invalid_action'),
                 };
                 if ($action === 'families.inherit') {

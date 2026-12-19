@@ -8,4 +8,5 @@
 | [00.2](reports/00.2.md) | AWAITING_MANUAL_ACCEPTANCE | D-01–09, схема и API | 00.1, активация по условиям ADR | d720dcbc |
 | [01.1](reports/01.1.md) | IMPLEMENTED | ATF src/Contracts/SchemaRegistry.php, src/Families/Family.php | 00.2, без DDL, lookup и resolver внедряются вызывающим кодом, php -l недоступен | 2c9475d2 |
 | [01.2](reports/01.2.md) | IMPLEMENTED | ATF admin.php, manifest.php, adaptivethemeframework.php, src/{Contracts/RuntimeV1,Application/StudioV1,Infrastructure/FamilyStore,Infrastructure/StudioSchema}.php | 01.1, схема выключена, без php -l | 0562718f |
-| [01.3](reports/01.3.md) | IMPLEMENTED | ATF manifest.php, tasks/af_atf_operations.php, src/Application/{StudioV1,Recovery}.php, src/Infrastructure/{Operations,Storage,FamilyStore,StudioSchema}.php | 01.1–2, D-05/08 до запуска, без php -l | HEAD-01.3 |
+| [01.3](reports/01.3.md) | IMPLEMENTED | ATF manifest.php, tasks/af_atf_operations.php, src/Application/{StudioV1,Recovery}.php, src/Infrastructure/{Operations,Storage,FamilyStore,StudioSchema}.php | 01.1–2, D-05/08 до запуска, без php -l | ae55d59d |
+| [02.1](reports/02.1.md) | IMPLEMENTED | ATF src/{Families/Inheritance,Infrastructure/FamilyStore,Tokens/Resolver}.php | 01.1, карта core, расширение по компонентам, без php -l | HEAD-02.1 |
