@@ -104,6 +104,16 @@ final class Catalog
 
     public function append(int $resource, int $expected, array $passport): int
     {
+        return $this->appendRevision($resource, $expected, $passport, null);
+    }
+
+    public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport): int
+    {
+        return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
+    }
+
+    private function appendRevision(int $resource, int $expected, array $passport, ?array $media): int
+    {
         foreach (['name', 'license', 'author', 'source'] as $attribute) {
             $this->text($passport[$attribute] ?? null);
         }
@@ -116,7 +126,7 @@ final class Catalog
         foreach ($passport['tags'] as $tag) {
             $this->text($tag);
         }
-        return $this->transaction(function () use ($resource, $expected, $passport, $edges) {
+        return $this->transaction(function () use ($resource, $expected, $passport, $edges, $media) {
             $prefix = TABLE_PREFIX;
             $revisions = $prefix.'af_atf_resource_revisions';
             $identity = $this->row("SELECT * FROM {$prefix}af_atf_resources WHERE id={$resource} FOR UPDATE");
@@ -127,10 +137,34 @@ final class Catalog
             if ((int)$last['n'] !== $expected) {
                 throw new DomainException('atf.resource_conflict');
             }
+            $status = 'draft';
+            if ($media !== null) {
+                [$mediaId, $actor] = $media;
+                $record = $this->row("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
+                    WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE");
+                $derivative = json_decode($record['derivative'], true, 32, JSON_THROW_ON_ERROR);
+                $mime = $derivative['mime'] ?? null;
+                if (($derivative['source'] ?? null) !== $record['original_hash']
+                    || !in_array($mime, ['image/svg+xml', 'image/webp', 'image/png'], true)
+                    || ($mime === 'image/svg+xml' && ($derivative['policy'] ?? null) !== 'atf-gradient-svg-v2')
+                    || ($record['mime'] === 'image/svg+xml') !== ($mime === 'image/svg+xml')
+                    || !is_string($derivative['sha256'] ?? null)
+                    || !is_int($derivative['bytes'] ?? null)) {
+                    throw new DomainException('atf.unverified_derivative');
+                }
+                require_once dirname(__DIR__).'/Infrastructure/Storage.php';
+                $bytes = \ATF\Infrastructure\Storage::configured()->readPrivate($derivative['sha256'], 4194304);
+                if (strlen($bytes) !== $derivative['bytes']) {
+                    throw new DomainException('atf.derivative_size');
+                }
+                $passport['blob'] = array_intersect_key($derivative, array_flip(['sha256', 'bytes', 'mime']));
+                $passport['media'] = $derivative;
+                $status = 'validated';
+            }
             $number = $expected + 1;
             $passport = ['portableId' => $identity['portable_id'], 'slug' => $identity['slug'],
                 'type' => $identity['type'], 'owner' => $identity['owner'], 'revision' => $number,
-                'origin' => $identity['origin'], 'status' => 'draft'] + $passport;
+                'origin' => $identity['origin'], 'status' => $status] + $passport;
             $raw = json_encode($passport, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE, 64);
             if (strlen($raw) > 262144) {
                 throw new DomainException('atf.passport_limit');
@@ -140,8 +174,12 @@ final class Catalog
             $blob = isset($passport['blob']) ? $this->blob($passport['blob']) : 'NULL';
             $this->query("INSERT INTO {$revisions}
                 (resource_id,revision_no,schema_version,passport_json,blob_hash,digest,status,created_at)
-                VALUES ({$resource},{$number},1,'{$json}',{$blob},'{$hash}','draft',UNIX_TIMESTAMP())");
+                VALUES ({$resource},{$number},1,'{$json}',{$blob},'{$hash}','{$status}',UNIX_TIMESTAMP())");
             $id = (int)$this->db->insert_id();
+            if ($media !== null) {
+                $this->query("UPDATE {$prefix}af_atf_asset_blobs SET status='validated'
+                    WHERE sha256={$blob} AND status='private'");
+            }
             foreach ($edges as $edge) {
                 $target = $edge['revisionId'] ?? null;
                 $role = $this->key($edge['role'] ?? null);

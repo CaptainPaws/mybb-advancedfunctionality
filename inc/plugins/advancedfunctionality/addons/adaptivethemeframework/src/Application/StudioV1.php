@@ -91,7 +91,7 @@ final class StudioV1
                     'families.create', 'families.clone', 'families.inherit' => 'create',
                     'families.rename' => 'edit',
                     'fonts.assign', 'fonts.reset' => self::allowed('assets') ? 'edit' : 'forbidden',
-                    'media.submit', 'media.reprocess_svg', 'compatibility.review' => 'assets',
+                    'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -111,6 +111,18 @@ final class StudioV1
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
                                     $mybb->get_input('artistic'), $mybb->get_input('reason'),
                                     (int)$mybb->user['uid'], $diagnostic);
+                            } elseif ($action === 'media.admit') {
+                                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                                $input = $mybb->get_input('passport');
+                                if (strlen($input) > 262144) throw new \DomainException('atf.passport_limit');
+                                $passport = json_decode($input, true, 32, JSON_THROW_ON_ERROR);
+                                if (!is_array($passport)) throw new \DomainException('atf.passport');
+                                $revision = (new \ATF\Assets\Catalog($db))->admitMedia(
+                                    $mybb->get_input('resourceId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
+                                    $mybb->get_input('mediaId', \MyBB::INPUT_INT),
+                                    (int)$mybb->user['uid'], $passport);
+                                $data = ['revisionId' => $revision, 'status' => 'validated'];
                             } elseif (in_array($action, ['media.submit', 'media.reprocess_svg'], true)) {
                                 require_once dirname(__DIR__).'/Assets/Media.php';
                                 $media = \ATF\Assets\Media::configured($db);

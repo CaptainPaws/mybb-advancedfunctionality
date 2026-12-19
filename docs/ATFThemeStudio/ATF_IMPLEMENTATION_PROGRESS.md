@@ -36,3 +36,5 @@
 03.2 · IN_PROGRESS. Media.php и SvgInspector.php поддерживают локальные градиенты и переписывание ID в закрытой производной. Коммит ATF-TS-03.2 Validate and namespace SVG gradients. Проверка git diff --cached --check. Следом повторная обработка isolated и допуск каталога.
 
 03.2 · IN_PROGRESS. Media.php и StudioV1.php добавляют повторную обработку isolated через POST media.reprocess_svg владельцем загрузки с studio.assets и CSRF. Worker обновляет запись только при совпадении исходного состояния и digest. Git diff --cached --check. Следующий участок 03.2 — допуск проверенной производной в каталог.
+
+03.2 · IN_PROGRESS. Catalog.php и StudioV1.php добавляют media.admit с studio.assets, CSRF, CAS и сверкой закрытой производной. Результат validated хранится отдельно от публичной доступности. Проверка git diff --cached --check.
