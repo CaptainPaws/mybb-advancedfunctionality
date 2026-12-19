@@ -23,7 +23,10 @@ final class Acceptance
         $p = TABLE_PREFIX;
         $result = $this->db->write_query("SELECT a.* FROM {$p}af_atf_build_artifacts a
             JOIN {$p}af_atf_operations o ON o.id=a.operation_id
-            WHERE a.operation_id={$operation} AND o.state='done' AND o.kind='compile_snapshot'", true);
+            JOIN {$p}af_atf_family_revisions s ON s.id=a.snapshot_id AND s.state='snapshot'
+            JOIN {$p}af_atf_family_revisions d ON d.family_id=s.family_id AND d.state='draft'
+                AND d.digest=s.digest AND d.edit_version=s.edit_version
+            WHERE o.target=s.id AND a.input_digest=o.input_digest AND a.operation_id={$operation} AND o.state='done' AND o.kind='compile_snapshot'", true);
         $record = $result ? $this->db->fetch_array($result) : null;
         if (!$record || !hash_equals($record['build_hash'], $hash)) {
             throw new DomainException('atf.build_accept_stale');

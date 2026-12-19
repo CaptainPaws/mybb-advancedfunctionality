@@ -44,10 +44,11 @@ final class Operations
         return (int)$this->db->insert_id();
     }
 
-    public function cancel(int $id, int $actor): bool
+    public function cancel(int $id, int $actor, ?string $kind = null): bool
     {
+        $filter = $kind === null ? '' : " AND kind='".$this->db->escape_string($kind)."'";
         $this->query("UPDATE {queue} SET state='cancelled',updated_at=UNIX_TIMESTAMP()
-            WHERE id={$id} AND actor={$actor} AND state='queued'");
+            WHERE id={$id} AND actor={$actor} AND state='queued'{$filter}");
         return $this->db->affected_rows() === 1;
     }
 

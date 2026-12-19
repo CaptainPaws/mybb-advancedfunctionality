@@ -103,7 +103,7 @@ final class StudioV1
                     'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.accept' => 'accept',
-                    'families.layout', 'families.edit', 'families.rename', 'build.compile' => 'edit',
+                    'families.layout', 'families.edit', 'families.rename', 'build.cancel', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'asset.create', 'asset.append', 'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
@@ -157,6 +157,10 @@ final class StudioV1
                                 $data = (new \ATF\Build\Publication($db))->switchBuild(
                                     $action === 'build.rollback', $mybb->get_input('operationId', \MyBB::INPUT_INT),
                                     $mybb->get_input('buildHash'), (int)$version, (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.cancel') {
+                                require_once dirname(__DIR__).'/Infrastructure/Operations.php';
+                                $data = ['cancelled'=>(new \ATF\Infrastructure\Operations($db))->cancel(
+                                    $mybb->get_input('operationId', \MyBB::INPUT_INT), (int)$mybb->user['uid'], 'compile_snapshot')];
                             } elseif ($action === 'build.accept') {
                                 require_once dirname(__DIR__).'/Build/Acceptance.php';
                                 $data = (new \ATF\Build\Acceptance($db))->record(
