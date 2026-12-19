@@ -95,6 +95,16 @@ final class VisualContract
         return $catalog;
     }
 
+    public static function preview(string $id, string $variant, string $size, string $state): string
+    {
+        $entry = self::catalog()[$id] ?? null;
+        if (empty($entry['active'])) throw new DomainException('atf.preview_unavailable');
+        $contract = $entry['contract'];
+        $slots = [];
+        foreach ($contract['slots'] as $name=>$slot) $slots[$name] = [$name];
+        return self::render($contract, compact('slots','variant','size') + ['states'=>[$state]]);
+    }
+
     private static function render(array $contract, mixed $model): string
     {
         if (!is_array($model) || !is_array($model['slots'] ?? null)

@@ -49,6 +49,10 @@ final class Workspace
             }
             echo '</select> <button>Создать черновик</button></fieldset></form>';
         }
+        if (StudioV1::allowed('preview')) {
+            require_once __DIR__.'/Playground.php';
+            Playground::render($mybb, (int)($selected['id'] ?? 0));
+        }
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
         $id = (int)$selected['id'];
         $record = $db->fetch_array($db->write_query("SELECT config_json,edit_version FROM {$p}af_atf_family_revisions WHERE id={$id}"));
@@ -85,6 +89,6 @@ final class Workspace
             }
             echo '<button name="studio_action" value="families.defaults">Сохранить комплект</button></fieldset></form>';
         }
-        echo $form.'>'.$hidden.'<button name="studio_action"" value="build.compile">Собрать сохранённую версию</button></form>';
+        echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
     }
 }

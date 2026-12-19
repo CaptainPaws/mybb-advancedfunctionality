@@ -8,7 +8,7 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 final class StudioV1
 {
     private const RULES = [
-        'view' => [], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
+        'view' => [], 'preview' => ['preview_enabled'], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
         'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
         'javascript' => ['expert_mode_enabled', 'trusted_js_enabled'],
         'accept' => [], 'publish' => ['runtime_v2_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
@@ -19,7 +19,7 @@ final class StudioV1
     public static function enabled(string $key): bool
     {
         // Deployment gates cannot be bypassed by a profile or a request flag.
-        if (!in_array($key, ['studio_enabled', 'custom_families_enabled'], true)) {
+        if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';
         }
         return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
