@@ -55,6 +55,17 @@ final class Media
         return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
     }
 
+    public function reprocessSvg(int $id): array
+    {
+        $actor = (int)$GLOBALS['mybb']->user['uid'];
+        $table = TABLE_PREFIX.'af_atf_media';
+        $row = $this->db->fetch_array($this->db->write_query("SELECT original_hash FROM {$table}
+            WHERE id={$id} AND actor={$actor} AND mime='image/svg+xml' AND state='isolated'"));
+        if (!$row) throw new DomainException('atf.media_state');
+        $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], 'svg-inspect-v2');
+        return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
+    }
+
     public function process(array $job, float $deadline): int
     {
         $id = (int)$job['target'];
@@ -65,10 +76,11 @@ final class Media
         if (!$row || $row['original_hash'] !== $job['input_digest']) {
             throw new DomainException('atf.media_mismatch');
         }
-        if ($row['state'] === 'review' || $row['state'] === 'isolated') {
+        if ($row['state'] === 'review') {
             return 100;
         }
-        if ($row['state'] !== 'quarantined') {
+        if ($row['state'] !== 'quarantined'
+            && !($row['state'] === 'isolated' && $job['kind'] === 'svg_inspect')) {
             throw new DomainException('atf.media_state');
         }
         if ($job['kind'] === 'svg_inspect' && $row['mime'] === 'image/svg+xml') {
@@ -98,8 +110,9 @@ final class Media
         }
         $json = $this->db->escape_string(json_encode($result, JSON_THROW_ON_ERROR));
         $original = $this->db->escape_string($row['original_hash']);
+        $previous = $row['state'] === 'isolated' ? 'isolated' : 'quarantined';
         $this->db->write_query("UPDATE {$table} SET derivative='{$json}',state='{$state}'
-            WHERE id={$id} AND state='quarantined' AND original_hash='{$original}'");
+            WHERE id={$id} AND state='{$previous}' AND original_hash='{$original}'");
         if ($this->db->affected_rows() !== 1) {
             throw new DomainException('atf.media_conflict');
         }

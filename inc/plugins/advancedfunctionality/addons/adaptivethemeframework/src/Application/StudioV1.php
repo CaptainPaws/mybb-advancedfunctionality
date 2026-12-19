@@ -91,7 +91,7 @@ final class StudioV1
                     'families.create', 'families.clone', 'families.inherit' => 'create',
                     'families.rename' => 'edit',
                     'fonts.assign', 'fonts.reset' => self::allowed('assets') ? 'edit' : 'forbidden',
-                    'media.submit', 'compatibility.review' => 'assets',
+                    'media.submit', 'media.reprocess_svg', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -111,9 +111,12 @@ final class StudioV1
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
                                     $mybb->get_input('artistic'), $mybb->get_input('reason'),
                                     (int)$mybb->user['uid'], $diagnostic);
-                            } elseif ($action === 'media.submit') {
+                            } elseif (in_array($action, ['media.submit', 'media.reprocess_svg'], true)) {
                                 require_once dirname(__DIR__).'/Assets/Media.php';
-                                $data = \ATF\Assets\Media::configured($db)->submit($_FILES['media'] ?? []);
+                                $media = \ATF\Assets\Media::configured($db);
+                                $data = $action === 'media.submit'
+                                    ? $media->submit($_FILES['media'] ?? [])
+                                    : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
                             } else {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
                                     $action, $mybb->get_input('slug'), $mybb->get_input('name'),
