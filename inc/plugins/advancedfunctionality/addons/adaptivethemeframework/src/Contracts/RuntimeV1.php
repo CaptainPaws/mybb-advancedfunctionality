@@ -36,7 +36,8 @@ final class RuntimeV1
 
     public static function frame(string $role, ?string $family = null): string
     {
-        return af_atf_component_frame($role, $family);
+        require_once dirname(__DIR__).'/Frames/Geometry.php';
+        return \ATF\Frames\Geometry::render($role, $family);
     }
 
     public static function preferences(): array

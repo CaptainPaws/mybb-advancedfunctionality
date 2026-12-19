@@ -10,4 +10,5 @@
 | [01.2](reports/01.2.md) | IMPLEMENTED | ATF admin.php, manifest.php, adaptivethemeframework.php, src/{Contracts/RuntimeV1,Application/StudioV1,Infrastructure/FamilyStore,Infrastructure/StudioSchema}.php | 01.1, схема выключена, без php -l | 0562718f |
 | [01.3](reports/01.3.md) | IMPLEMENTED | ATF manifest.php, tasks/af_atf_operations.php, src/Application/{StudioV1,Recovery}.php, src/Infrastructure/{Operations,Storage,FamilyStore,StudioSchema}.php | 01.1–2, D-05/08 до запуска, без php -l | ae55d59d |
 | [02.1](reports/02.1.md) | IMPLEMENTED | ATF src/{Families/Inheritance,Infrastructure/FamilyStore,Tokens/Resolver}.php | 01.1, карта core, расширение по компонентам, без php -l | 939da04d |
-| [02.2](reports/02.2.md) | IMPLEMENTED | ATF src/{Components/VisualContract,Contracts/RuntimeV1}.php | 02.1, только presentation, без php -l | HEAD-02.2 |
+| [02.2](reports/02.2.md) | IMPLEMENTED | ATF src/{Components/VisualContract,Contracts/RuntimeV1}.php | 02.1, только presentation, без php -l | fc6b2715 |
+| [02.3](reports/02.3.md) | IMPLEMENTED | ATF src/{Frames/Geometry,Contracts/RuntimeV1}.php | 02.2, без визуальной проверки и php -l | HEAD-02.3 |
