@@ -185,6 +185,18 @@ final class Family
         return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
     }
 
+    public function template(array $input, int $expected): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        $data = $this->config();
+        $id = $input['component'];
+        $slots = $input['slots'];
+        \ATF\Components\Layout::slots($id, $slots, \ATF\Components\VisualContract::catalog());
+        $data->templates->$id = (object)['version'=>1, 'slots'=>$slots];
+        return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+    }
+
     public function recipe(array $input, int $expected): self
     {
         if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');

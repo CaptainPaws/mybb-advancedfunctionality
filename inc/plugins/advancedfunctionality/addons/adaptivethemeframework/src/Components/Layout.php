@@ -14,6 +14,23 @@ final class Layout
     public const MODES = ['grid','flex','stack','inline','container','overlay'];
     public const WIDTHS = ['base','834','390','320'];
 
+    public static function slots(string $id, array $slots, array $catalog): string
+    {
+        $entry = $catalog[$id] ?? null;
+        $contract = $entry['contract'] ?? [];
+        if (empty($entry['active']) || $contract['criticality'] !== 'presentation'
+            || $contract['type'] === 'primitive' || !array_is_list($slots)
+            || count($slots) !== count($contract['slots'])) throw new DomainException('atf.template_contract');
+        $remaining = $contract['slots'];
+        $css = '';
+        foreach ($slots as $order=>$slot) {
+            if (!is_string($slot) || !isset($remaining[$slot])) throw new DomainException('atf.template_slot');
+            unset($remaining[$slot]);
+            $css .= '[data-atf-component="'.$id.'"] > [data-atf-slot="'.$slot.'"]{order:'.$order.'}';
+        }
+        return $css;
+    }
+
     public static function css(string $family, string $id, object $rules, array $catalog): string
     {
         if (empty($catalog[$id]['active']) || !preg_match('/^[a-z][a-z0-9_.-]{0,95}$/D', $id)

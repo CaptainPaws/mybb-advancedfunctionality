@@ -90,6 +90,12 @@ final class Compiler
             $css .= '@layer palette {'.$selector.'{'.$declarations."}}\n";
         }
         require_once dirname(__DIR__).'/Components/Layout.php';
+        foreach ($config->templates as $id=>$template) {
+            if (($template->version ?? null) !== 1 || !is_array($template->slots ?? null)
+                || count((array)$template) !== 2) throw new DomainException('atf.template_schema');
+            $order = \ATF\Components\Layout::slots($id, $template->slots, $definitions['components']);
+            $css .= '@layer components { @scope ('.$scope.' > body.atf-active) {'.$order."}}\n";
+        }
         foreach ($config->components as $id=>$component) {
             if (isset($component->layout)) {
                 $css .= '@layer components {'.\ATF\Components\Layout::css($config->id, $id,

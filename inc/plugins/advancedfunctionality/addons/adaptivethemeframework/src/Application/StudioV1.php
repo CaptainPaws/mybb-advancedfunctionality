@@ -108,6 +108,8 @@ final class StudioV1
                     'build.accept' => 'accept',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'build.cancel', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
+                    'media.source' => self::allowed('templates') ? 'assets' : 'forbidden',
+                    'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
                     'asset.create', 'asset.append', 'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
@@ -219,6 +221,17 @@ final class StudioV1
                                 $data = $action === 'media.submit'
                                     ? $media->submit($_FILES['media'] ?? [])
                                     : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
+                            } elseif ($action === 'media.source') {
+                                require_once dirname(__DIR__).'/Assets/Media.php';
+                                $data = \ATF\Assets\Media::configured($db)->submitSvgSource($mybb->get_input('svgSource'));
+                            } elseif ($action === 'families.template') {
+                                $slots = $mybb->get_input('slots');
+                                if (strlen($slots) > 8192) throw new \DomainException('atf.template_size');
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $diagnostic, '', '', ['component'=>$mybb->get_input('component'),
+                                        'slots'=>json_decode($slots, false, 4, JSON_THROW_ON_ERROR)]);
                             } elseif ($action === 'families.recipe') {
                                 require_once __DIR__.'/RecipeEditor.php';
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',

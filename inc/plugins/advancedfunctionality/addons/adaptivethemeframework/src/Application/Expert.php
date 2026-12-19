@@ -19,6 +19,24 @@ final class Expert
                 <input type="file" name="media" required accept="image/svg+xml">
                 <button name="studio_action" value="media.submit">Отправить на проверку</button></fieldset></form>';
         }
+        if (StudioV1::allowed('templates') && StudioV1::allowed('assets')) {
+            echo $form.'>'.$hidden.'<fieldset><legend>Исходный SVG</legend>
+                <textarea name="svgSource" aria-label="Исходный код SVG" required maxlength="524288" rows="10" cols="75" spellcheck="false"></textarea>
+                <button name="studio_action" value="media.source">Отправить код в карантин</button></fieldset></form>';
+        }
+        if ($row['state'] === 'draft' && StudioV1::allowed('templates') && StudioV1::allowed('edit')) {
+            require_once dirname(__DIR__).'/Components/VisualContract.php';
+            foreach (\ATF\Components\VisualContract::catalog() as $id=>$entry) {
+                $contract = $entry['contract'];
+                if (!$entry['active'] || $contract['criticality'] !== 'presentation' || $contract['type'] === 'primitive') continue;
+                $slots = array_keys($contract['slots']);
+                echo $form.'>'.$hidden.'<fieldset><legend>Шаблон · '.UI::e($id).'</legend>
+                    <input type="hidden" name="component" value="'.UI::e($id).'">
+                    <label>Порядок слотов <textarea name="slots" required rows="4" cols="60">'
+                    .UI::e(json_encode($slots, JSON_THROW_ON_ERROR)).'</textarea></label>
+                    <button name="studio_action" value="families.template">Сохранить порядок</button></fieldset></form>';
+            }
+        }
         if (!StudioV1::allowed('css') || !$db->table_exists('af_atf_build_artifacts')) return;
         $id = (int)$row['id'];
         $p = TABLE_PREFIX;

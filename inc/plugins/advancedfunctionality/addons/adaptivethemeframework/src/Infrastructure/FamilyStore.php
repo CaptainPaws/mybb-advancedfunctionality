@@ -153,6 +153,7 @@ final class FamilyStore
                     'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
                     'backup.restore' => $this->restoreBackup($base, $defaults, $lookup),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
+                    'families.template' => $base->template($defaults, $expected),
                     'families.recipe' => $base->recipe($defaults, $expected),
                     'families.layout' => $base->layout($defaults, $expected),
                     'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup),

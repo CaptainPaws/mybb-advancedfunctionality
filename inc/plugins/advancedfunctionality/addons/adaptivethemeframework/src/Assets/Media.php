@@ -77,6 +77,19 @@ final class Media
         return $this->schedule($this->quarantine($file));
     }
 
+    public function submitSvgSource(string $bytes): array
+    {
+        if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('assets')
+            || !\ATF\Application\StudioV1::allowed('templates')
+            || strlen($bytes) > min(524288, $this->queue->limit('upload')) || !class_exists(\finfo::class)
+            || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) !== 'image/svg+xml') {
+            throw new DomainException('atf.svg_source');
+        }
+        $digest = hash('sha256', $bytes);
+        $this->storage->archive($this->storage->stage($bytes, 524288), $digest);
+        return $this->schedule(['sha256'=>$digest, 'mime'=>'image/svg+xml', 'bytes'=>strlen($bytes)]);
+    }
+
     public function migrateBackground(string $relative, string $digest): array
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
