@@ -91,10 +91,30 @@ final class BuildJob
             $frozen[$entry->config()->id][$entry->revision] = $entry;
         }
         $snapshotLookup = static fn(string $slug, int $revision): ?Family => $frozen[$slug][$revision] ?? null;
+        require_once dirname(__DIR__).'/Components/VisualContract.php';
+        $contracts = \ATF\Components\VisualContract::catalog();
+        ksort($contracts, SORT_STRING);
+        $definitions = ['components' => $contracts, 'policyVersion' => 1];
+        foreach ((array)$config->components as $component => $override) {
+            if (empty($contracts[$component]['active'])) {
+                throw new DomainException('atf.build_component_unavailable');
+            }
+        }
+        require_once dirname(__DIR__).'/Frames/Geometry.php';
+        foreach ((array)$config->frames as $role => $frame) {
+            if (!$frame instanceof \stdClass || !is_string($frame->family ?? null)
+                || !is_numeric($frame->width ?? null) || !is_numeric($frame->height ?? null)
+                || !(($frame->passport ?? null) instanceof \stdClass)) {
+                throw new DomainException('atf.build_frame');
+            }
+            $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
+            $definitions['frames'][$role] = \ATF\Frames\Geometry::inspect(
+                $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height);
+        }
         $digest = hash('sha256', json_encode([Compiler::VERSION,
             array_map(static fn(Family $entry) => $entry->json, $lineage),
-            $defaults, $resources, $palette], JSON_THROW_ON_ERROR));
-        return [$digest, $family, $snapshotLookup, $defaults, $resources, $palette];
+            $defaults, $resources, $palette, $definitions], JSON_THROW_ON_ERROR));
+        return [$digest, $family, $snapshotLookup, $defaults, $resources, $palette, $definitions];
     }
 
     public function freezeDraft(string $slug, int $revision, int $version, int $actor): array
@@ -140,15 +160,15 @@ final class BuildJob
             throw new DomainException('atf.build_unavailable');
         }
         [$digest] = $this->inputs($snapshot);
-        return (new Operations($this->db))->enqueue('compile_snapshot', $actor, $snapshot, $digest, 'compiler-v1');
+        return (new Operations($this->db))->enqueue('compile_snapshot', $actor, $snapshot, $digest, 'compiler-v'.Compiler::VERSION);
     }
 
     public function process(array $job, float $deadline, int $limit): int
     {
         $snapshot = (int)$job['target'];
-        [$digest, $family, $lookup, $defaults, $resources, $palette] = $this->inputs($snapshot);
+        [$digest, $family, $lookup, $defaults, $resources, $palette, $definitions] = $this->inputs($snapshot);
         if (!hash_equals($job['input_digest'], $digest)) throw new DomainException('atf.build_inputs_changed');
-        $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette);
+        $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
         $storage = Storage::configured();
         $files = [];
         foreach (['manifest', 'css'] as $key) {

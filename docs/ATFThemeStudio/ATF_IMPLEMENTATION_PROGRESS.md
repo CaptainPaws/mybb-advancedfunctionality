@@ -50,3 +50,5 @@
 04.1 · IN_PROGRESS, независимая часть. src/Build/Compiler.php генерирует проверенные CSS и канонический манифест для закреплённых входов. [Отчёт](reports/04.1.md). Проверка git diff --cached --check. Коммит ATF-TS-04.1 Add deterministic compiler core. Входы полного графа и операция очереди следуют после завершения контрактов 03.
 
 04.1 · IN_PROGRESS. BuildJob, StudioV1, StudioSchema и задача MyBB фиксируют снимок, проверяют дайджест входов и сохраняют закрытые артефакты. Коммит ATF-TS-04.1 Queue compilation of immutable family snapshots. Проверка git diff --cached --check.
+
+04.1 · BuildJob.php и Compiler.php фиксируют определения компонентов, геометрию и политику в манифесте v2 и проверке входов очереди. git diff --cached --check. Статус IN_PROGRESS.

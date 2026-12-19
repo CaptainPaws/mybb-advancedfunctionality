@@ -17,10 +17,10 @@ require_once dirname(__DIR__).'/Tokens/Resolver.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
-        array $resources, array $palette = []): array
+        array $resources, array $palette = [], array $definitions = []): array
     {
         if ($snapshot->draft) throw new DomainException('atf.build_requires_snapshot');
         $lineage = $snapshot->lineage($lookup);
@@ -66,6 +66,7 @@ final class Compiler
             'schemaVersion' => $config->schemaVersion,
             'revision' => $snapshot->revision,
             'configDigest' => hash('sha256', self::canonicalJson($config)),
+            'definitions' => $definitions,
             'defaults' => $defaults,
             'resources' => $resources,
             'artifacts' => ['family.css' => ['mime' => 'text/css', 'bytes' => strlen($css),
