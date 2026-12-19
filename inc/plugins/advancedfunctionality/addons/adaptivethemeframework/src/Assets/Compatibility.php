@@ -15,7 +15,7 @@ final class Compatibility
     public function __construct(private readonly Catalog $catalog) {}
 
     /** Input rows are server-owned validation and administrative review records. */
-    public function matrix(int $family): array
+    public function matrix(int $family, bool $forBuild = false): array
     {
         if ($family < 1) {
             throw new DomainException('atf.family_id');
@@ -30,7 +30,7 @@ final class Compatibility
             if (!is_int($id) || $id < 1 || !in_array($role, self::ROLES, true) || isset($result[$id])) {
                 throw new DomainException('atf.compatibility_record');
             }
-            $technical = ($row['technical'] ?? null) === 'valid' && $this->catalog->eligible($id);
+            $technical = ($row['technical'] ?? null) === 'valid' && $this->catalog->eligible($id, $forBuild);
             $art = $row['artistic'] ?? 'unreviewed';
             if (!in_array($art, ['compatible', 'incompatible', 'unreviewed'], true)) {
                 throw new DomainException('atf.artistic_status');
@@ -40,6 +40,11 @@ final class Compatibility
                 'selectable' => $technical && $art === 'compatible' && ($row['enabled'] ?? false) === true];
         }
         return $result;
+    }
+
+    public function verifyDefaults(int $family, array $defaults, bool $allowNoBackground = false): array
+    {
+        return self::resolve($family, $this->matrix($family, true), $defaults, [], $allowNoBackground)['effective'];
     }
 
     /** Runtime input must be a trusted, precomputed family matrix, never HTTP data. */

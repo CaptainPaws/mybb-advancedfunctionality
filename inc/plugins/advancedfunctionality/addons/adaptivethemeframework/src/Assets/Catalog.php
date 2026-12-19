@@ -206,6 +206,60 @@ final class Catalog
         }
     }
 
+    /** Populate the technical axis from a verified, non-public resource revision. */
+    public function prepareCompatibility(int $family, int $revision, int $actor): array
+    {
+        if ($family < 1 || $revision < 1 || $actor < 1) throw new DomainException('atf.review_input');
+        return $this->transaction(function () use ($family, $revision, $actor) {
+            $p = TABLE_PREFIX;
+            $this->row("SELECT id FROM {$p}af_atf_families WHERE id={$family} FOR UPDATE");
+            $resource = $this->row("SELECT r.type,v.passport_json,v.blob_hash,v.status
+                FROM {$p}af_atf_resources r JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
+                WHERE v.id={$revision} AND r.state NOT IN ('archived','quarantined') FOR UPDATE");
+            $passport = json_decode($resource['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+            require_once __DIR__.'/Compatibility.php';
+            switch ($resource['type']) {
+                case 'background':
+                    if ($resource['blob_hash'] === null || !$this->eligible($revision, true)
+                        || !in_array($passport['media']['mime'] ?? null, ['image/webp','image/png'], true)) {
+                        throw new DomainException('atf.invalid_background');
+                    }
+                    break;
+                case 'palette':
+                    if ($resource['blob_hash'] !== null || !is_array($passport['colors'] ?? null)
+                        || !is_array($passport['overrides'] ?? []) || !$passport['colors']) {
+                        throw new DomainException('atf.invalid_palette');
+                    }
+                    Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $family);
+                    break;
+                case 'header':
+                    if ($resource['blob_hash'] !== null || !function_exists('af_fastnews_header_store')) {
+                        throw new DomainException('atf.invalid_header');
+                    }
+                    $published = af_fastnews_header_store()->read('published', [], true);
+                    $expectedRevision = $passport['afnRevision'] ?? null;
+                    if (($published['source'] ?? null) !== 'current' || !is_string($expectedRevision)
+                        || !is_string($published['revision'] ?? null)
+                        || !hash_equals($published['revision'], $expectedRevision)) {
+                        throw new DomainException('atf.invalid_header_snapshot');
+                    }
+                    break;
+                default:
+                    throw new DomainException('atf.resource_role');
+            }
+            if (in_array($resource['type'], ['palette', 'header'], true) && $resource['status'] === 'draft') {
+                $this->query("UPDATE {$p}af_atf_resource_revisions SET status='validated'
+                    WHERE id={$revision} AND status='draft'");
+            }
+            if (!$this->eligible($revision, true)) throw new DomainException('atf.invalid_technical_review');
+            $this->query("INSERT INTO {$p}af_atf_compatibility
+                (family_id,resource_revision_id,technical,artistic,enabled,reason,overrides,actor,updated_at)
+                VALUES ({$family},{$revision},'valid','unreviewed',0,'',JSON_OBJECT(),{$actor},UNIX_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE resource_revision_id=resource_revision_id");
+            return ['familyId' => $family, 'revisionId' => $revision, 'technical' => 'valid'];
+        });
+    }
+
     /** Administrative review may only change the artistic axis of a technical record. */
     public function review(int $family, int $revision, int $expected, string $decision,
         string $reason, int $actor, string $correlation): array
@@ -224,11 +278,11 @@ final class Catalog
             if ((int)$review['edit_version'] !== $expected) {
                 throw new DomainException('atf.immutable_or_stale');
             }
-            if ($decision === 'compatible' && ($review['technical'] !== 'valid' || !$this->eligible($revision))) {
+            if ($decision === 'compatible' && ($review['technical'] !== 'valid' || !$this->eligible($revision, true))) {
                 throw new DomainException('atf.invalid_technical_review');
             }
             $label = $this->text($reason);
-            $this->query("UPDATE {$p}af_atf_compatibility SET artistic='{$decision}',reason={$label},
+            $this->query("UPDATE {$p}af_atf_compatibility SET artistic='{$decision}',enabled=IF('{$decision}'='compatible',1,0),reason={$label},
                 actor={$actor},updated_at=UNIX_TIMESTAMP(),edit_version=edit_version+1
                 WHERE family_id={$family} AND resource_revision_id={$revision} AND edit_version={$expected}");
             if ($this->db->affected_rows() !== 1) {
@@ -266,15 +320,16 @@ final class Catalog
     }
 
     /** Recheck transitive dependencies off the public path before pin/build. */
-    public function eligible(int $revision): bool
+    public function eligible(int $revision, bool $includeValidated = false): bool
     {
         $p = TABLE_PREFIX;
+        $states = $includeValidated ? "'available','validated'" : "'available'";
         $row = $this->row("WITH RECURSIVE graph(id) AS (
             SELECT id FROM {$p}af_atf_resource_revisions WHERE id={$revision}
             UNION DISTINCT
             SELECT d.target_revision_id FROM graph g JOIN {$p}af_atf_resource_dependencies d
             ON d.resource_revision_id=g.id
-        ) SELECT COUNT(*) AS total, SUM(CASE WHEN v.status='available'
+        ) SELECT COUNT(*) AS total, SUM(CASE WHEN v.status IN ({$states})
             AND (v.blob_hash IS NULL OR b.status='validated') THEN 0 ELSE 1 END) AS invalid
             FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
             LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash");
