@@ -89,6 +89,7 @@ final class StudioV1
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
+                    'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.accept' => 'accept',
                     'families.rename', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
@@ -104,7 +105,14 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'build.accept') {
+                            if ($action === 'build.publish' || $action === 'build.rollback') {
+                                require_once dirname(__DIR__).'/Build/Publication.php';
+                                $version = $mybb->get_input('expectedGeneration');
+                                if (!ctype_digit($version)) throw new \DomainException('atf.pointer_version');
+                                $data = (new \ATF\Build\Publication($db))->switchBuild(
+                                    $action === 'build.rollback', $mybb->get_input('operationId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('buildHash'), (int)$version, (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.accept') {
                                 require_once dirname(__DIR__).'/Build/Acceptance.php';
                                 $data = (new \ATF\Build\Acceptance($db))->record(
                                     $mybb->get_input('operationId', \MyBB::INPUT_INT),

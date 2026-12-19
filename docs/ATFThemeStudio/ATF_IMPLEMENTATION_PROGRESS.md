@@ -64,3 +64,5 @@
 03.3 · TS-A20–26, A83, src/Assets/Catalog.php. Матрица сверяет текущую ревизию AFN один раз на выборку и исключает архивные и карантинные зависимости. Проверить fallback без перезаписи сохранённого выбора. Художественные решения шести семейств ещё нужны. Проверка git diff --cached --check. [Отчёт](reports/03.3.md).
 
 04.1 · TS-A158/164, src/Build/{BuildJob,Compiler,Acceptance}.php. Манифест v3 фиксирует цели, роли и обязательность связей. Лимиты реализации 8192 связи и 64 уровня. Проверить цикл, отсутствующую вершину и изменение графа перед приёмкой. Для v2 требуется новая сборка. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).
+
+04.2 · IN_PROGRESS TS-A19/165–168. src/Build/Publication.php, Application/StudioV1.php, Infrastructure/{StudioSchema,Storage}.php. Новая таблица af_atf_publications при установке схемы. POST build.publish и build.rollback сверяют поколение, приёмку и граф. Проверить конфликт, неопределённый COMMIT и откат к предыдущей операции. Выдача ограничена CSS, нужна доставка media и Safe Mode. Runtime заблокирован. Проверка git diff --cached --check. [Отчёт](reports/04.2.md).

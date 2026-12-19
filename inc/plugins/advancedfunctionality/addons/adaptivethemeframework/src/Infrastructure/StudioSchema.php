@@ -10,6 +10,12 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_publications' => "
+                family_id BIGINT UNSIGNED NOT NULL, generation BIGINT UNSIGNED NOT NULL,
+                operation_id BIGINT UNSIGNED NOT NULL, snapshot_id BIGINT UNSIGNED NOT NULL,
+                previous_operation BIGINT UNSIGNED NOT NULL, action VARCHAR(16) NOT NULL,
+                actor INT UNSIGNED NOT NULL, request_id CHAR(24) NOT NULL UNIQUE,
+                created_at BIGINT UNSIGNED NOT NULL, PRIMARY KEY(family_id,generation)",
             'af_atf_build_acceptances' => "
                 operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
                 build_hash CHAR(64) NOT NULL, actor INT UNSIGNED NOT NULL,

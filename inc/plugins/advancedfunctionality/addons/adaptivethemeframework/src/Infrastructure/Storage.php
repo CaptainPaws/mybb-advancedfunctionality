@@ -84,6 +84,22 @@ final class Storage
         return $key;
     }
 
+    /** Only the verified compiler stylesheet may cross the storage boundary. */
+    public function publishCss(string $css, string $digest): void
+    {
+        if (!hash_equals(hash('sha256', $css), $digest)) throw new \DomainException('atf.css_digest');
+        $target = $this->roots['public'].'/'.$digest.'.css';
+        if (!file_exists($target)) {
+            $file = $this->roots['temporary'].'/'.$this->stage($css, 1048576);
+            if (!chmod($file, 0644) || (!@link($file, $target) && !file_exists($target))) {
+                throw new \RuntimeException('atf.css_promote');
+            }
+        }
+        if (is_link($target) || !is_file($target) || hash_file('sha256', $target) !== $digest) {
+            throw new \DomainException('atf.css_integrity');
+        }
+    }
+
     /** Private originals only. Public promotion requires the later build verifier. */
     public function archive(string $key, string $digest): void
     {
