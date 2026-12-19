@@ -60,6 +60,15 @@ final class StudioV1
                 $status = 200;
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
                     'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($action === 'fonts.list' && $mybb->request_method === 'get' && self::allowed('assets')) {
+                require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+                try {
+                    $page = max(1, $mybb->get_input('page', \MyBB::INPUT_INT));
+                    $data = \ATF\Assets\EditorFonts::listing($page);
+                    $status = 200;
+                } catch (\Throwable $error) {
+                    $status = 503;
+                }
             } elseif ($action === 'diagnostics' && $mybb->request_method === 'get' && self::allowed('security')) {
                 $status = 503;
                 if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
@@ -77,6 +86,7 @@ final class StudioV1
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
                     'families.rename' => 'edit',
+                    'fonts.assign', 'fonts.reset' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.submit', 'compatibility.review' => 'assets',
                     default => null,
                 };
@@ -104,7 +114,8 @@ final class StudioV1
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
                                     $action, $mybb->get_input('slug'), $mybb->get_input('name'),
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
-                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic);
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic,
+                                    $mybb->get_input('role'), $mybb->get_input('fontId'));
                             }
                             $status = 200;
                         } catch (\DomainException $error) {

@@ -14,7 +14,6 @@ final class Media
     private const TYPES = [
         'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
         'webp' => 'image/webp', 'avif' => 'image/avif', 'svg' => 'image/svg+xml',
-        'woff' => 'font/woff', 'woff2' => 'font/woff2',
     ];
 
     public function __construct(private readonly Storage $storage, private readonly Operations $queue,
@@ -110,7 +109,7 @@ final class Media
         $ext = strtolower($match[1]);
         $mime = self::TYPES[$ext] ?? throw new DomainException('atf.upload_type');
         $limit = min($this->queue->limit('upload'), match ($ext) {
-            'svg' => 524288, 'woff', 'woff2' => 2097152, default => 4194304,
+            'svg' => 524288, default => 4194304,
         });
         $size = filesize($tmp);
         if (!$size || $size > $limit || !class_exists(\finfo::class)

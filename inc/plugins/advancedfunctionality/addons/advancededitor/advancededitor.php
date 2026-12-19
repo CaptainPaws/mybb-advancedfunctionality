@@ -453,22 +453,7 @@ function af_advancededitor_collect_font_families_for_payload(): array
     ];
 
     // 2) загруженные — сканируем assets/fonts рекурсивно
-    $fontsDirAbs = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/' . AF_AE_ID . '/assets/fonts/';
-    if (!is_dir($fontsDirAbs)) {
-        return $system;
-    }
-
-    $allowedExt = ['woff2', 'woff', 'ttf', 'otf'];
-
-    $deriveFamily = function (string $filenameBase): string {
-        $family = $filenameBase;
-        if (preg_match('~^([^-_]+)[-_]~', $filenameBase, $m)) {
-            $family = $m[1];
-        }
-        $family = trim($family);
-        return $family !== '' ? $family : 'CustomFont';
-    };
-
+    require_once dirname(__DIR__, 2).'/local-fonts.php';
     $slug = function (string $s): string {
         $s = strtolower(trim($s));
         $s = preg_replace('~[^a-z0-9]+~i', '_', $s);
@@ -477,25 +462,10 @@ function af_advancededitor_collect_font_families_for_payload(): array
     };
 
     $families = []; // familyName => ['id'=>..,'name'=>..,'system'=>0,'files'=>['woff2'=>..]]
-    $it = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($fontsDirAbs, FilesystemIterator::SKIP_DOTS),
-        RecursiveIteratorIterator::SELF_FIRST
-    );
-
-    foreach ($it as $file) {
-        /** @var SplFileInfo $file */
-        if (!$file->isFile()) continue;
-
-        $abs = $file->getPathname();
-        $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowedExt, true)) continue;
-
-        $rel = str_replace('\\', '/', substr($abs, strlen($fontsDirAbs)));
-        $rel = ltrim($rel, '/');
-        if ($rel === '' || strpos($rel, '..') !== false) continue;
-
+    foreach (AF_LocalFonts::files() as $file) {
+        ['abs' => $abs, 'rel' => $rel, 'ext' => $ext] = $file;
         $base = pathinfo($abs, PATHINFO_FILENAME);
-        $familyName = $deriveFamily($base);
+        $familyName = AF_LocalFonts::family($base);
 
         if (!isset($families[$familyName])) {
             $families[$familyName] = [
@@ -591,25 +561,10 @@ function af_advancededitor_fonts_css_safe_family(string $name): string
 
 function af_advancededitor_fonts_css_latest_mtime(): int
 {
-    $fontsDirAbs = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/' . AF_AE_ID . '/assets/fonts/';
-    if (!is_dir($fontsDirAbs)) return 0;
-
-    $allowedExt = ['woff2', 'woff', 'ttf', 'otf'];
-
+    require_once dirname(__DIR__, 2).'/local-fonts.php';
     $max = 0;
-    $it = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($fontsDirAbs, FilesystemIterator::SKIP_DOTS),
-        RecursiveIteratorIterator::SELF_FIRST
-    );
-
-    foreach ($it as $file) {
-        /** @var SplFileInfo $file */
-        if (!$file->isFile()) continue;
-
-        $abs = $file->getPathname();
-        $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowedExt, true)) continue;
-
+    foreach (AF_LocalFonts::files() as $file) {
+        $abs = $file['abs'];
         $mt = (int)@filemtime($abs);
         if ($mt > $max) $max = $mt;
     }
@@ -2276,39 +2231,10 @@ function af_advancededitor_build_fonts_css(string $bburl): string
 {
     $bburl = rtrim($bburl, '/');
 
-    $fontsDirAbs = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/' . AF_AE_ID . '/assets/fonts/';
+    require_once dirname(__DIR__, 2).'/local-fonts.php';
     $fontsBaseUrl = $bburl . '/inc/plugins/advancedfunctionality/addons/' . AF_AE_ID . '/assets/fonts/';
-
-    if (!is_dir($fontsDirAbs)) {
-        return '';
-    }
-
-    // собираем файлы шрифтов рекурсивно (1 уровень подпапок тоже ок)
-    $files = [];
-
-    $scan = function (string $dirAbs, string $prefixRel) use (&$files, &$scan) {
-        $list = @scandir($dirAbs);
-        if (!is_array($list)) return;
-
-        foreach ($list as $x) {
-            if ($x === '.' || $x === '..') continue;
-
-            $abs = $dirAbs . $x;
-            $rel = $prefixRel . $x;
-
-            if (is_dir($abs)) {
-                $scan(rtrim($abs, '/') . '/', rtrim($rel, '/') . '/');
-                continue;
-            }
-
-            $ext = strtolower(pathinfo($x, PATHINFO_EXTENSION));
-            if (!in_array($ext, ['woff2','woff','ttf','otf'], true)) continue;
-
-            $files[] = ['abs' => $abs, 'rel' => $rel, 'ext' => $ext];
-        }
-    };
-
-    $scan($fontsDirAbs, '');
+    $files = iterator_to_array(AF_LocalFonts::files(), false);
+    usort($files, static fn($a, $b) => strcmp($a['rel'], $b['rel']));
 
     if (!$files) return '';
 

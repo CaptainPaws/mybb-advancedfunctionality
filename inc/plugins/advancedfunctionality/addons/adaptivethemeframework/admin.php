@@ -30,6 +30,10 @@ class AF_Admin_Adaptivethemeframework
             'forums' => ['Оформление форумов', 'Изображения и эффекты карточек форумов.', 'overview'],
             'families' => [af_atf_header_lang('visual_family_preview_tab'), af_atf_header_lang('visual_family_preview_hint'), 'platform'],
         ];
+        require_once __DIR__.'/src/Application/StudioV1.php';
+        if (\ATF\Application\StudioV1::allowed('assets')) {
+            $sections['studio_fonts'] = [$lang->atf_fonts_title, $lang->atf_fonts_hint, 'filesystem'];
+        }
         $tab = $mybb->get_input('atf_tab');
         if ($tab === 'header' && af_is_addon_enabled('fastnews')) {
             admin_redirect('index.php?module=advancedfunctionality&af_view=fastnews&action=header');
@@ -50,6 +54,38 @@ class AF_Admin_Adaptivethemeframework
         [$label, $hint, $icon] = $sections[$tab];
         AF_Admin_UI::heading($icon, $label, $hint);
         switch ($tab) {
+            case 'studio_fonts':
+                require_once __DIR__.'/src/Assets/EditorFonts.php';
+                $page = max(1, $mybb->get_input('page', MyBB::INPUT_INT));
+                try {
+                    $fonts = \ATF\Assets\EditorFonts::listing($page);
+                } catch (Throwable $error) {
+                    echo AF_Admin_UI::e($lang->atf_fonts_error);
+                    break;
+                }
+                if (!$fonts['items']) {
+                    echo AF_Admin_UI::e($lang->atf_fonts_empty);
+                    break;
+                }
+                require_once MYBB_ADMIN_DIR.'inc/class_table.php';
+                $table = new Table();
+                foreach ([$lang->atf_fonts_family, $lang->atf_fonts_file, $lang->atf_fonts_face,
+                    $lang->atf_fonts_header, 'ID'] as $heading) {
+                    $table->construct_header(AF_Admin_UI::e($heading));
+                }
+                foreach ($fonts['items'] as $item) {
+                    $table->construct_cell(AF_Admin_UI::e($item['family']));
+                    $table->construct_cell(AF_Admin_UI::e($item['file']));
+                    $table->construct_cell(AF_Admin_UI::e($item['weight'].' '.$item['style']));
+                    $table->construct_cell(AF_Admin_UI::badge($item['header']
+                        ? $lang->atf_fonts_match : $lang->atf_fonts_invalid));
+                    $table->construct_cell('<code>'.wordwrap($item['id'], 16, '<wbr>', true).'</code>');
+                    $table->construct_row();
+                }
+                $table->output(AF_Admin_UI::e($lang->atf_fonts_title));
+                if ($page > 1) echo AF_Admin_UI::link(self::url($tab, ['page' => $page - 1]), $lang->atf_fonts_previous);
+                if ($page * 50 < $fonts['total']) echo AF_Admin_UI::link(self::url($tab, ['page' => $page + 1]), $lang->atf_fonts_next);
+                break;
             case 'diagnostics':
                 require_once __DIR__.'/admin-library-diagnostics.php';
                 af_atf_admin_library_diagnostics();

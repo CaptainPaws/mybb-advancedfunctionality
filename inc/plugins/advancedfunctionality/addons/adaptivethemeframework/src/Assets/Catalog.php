@@ -70,6 +70,9 @@ final class Catalog
 
     public function create(string $uuid, string $slug, string $type, string $owner): int
     {
+        if (in_array($type, ['font', 'woff', 'woff2', 'ttf', 'otf'], true)) {
+            throw new DomainException('atf.use_editor_fonts');
+        }
         $this->query('INSERT INTO '.TABLE_PREFIX."af_atf_resources
             (portable_id,slug,type,origin,owner,state,created_at,updated_at)
             VALUES ('{$this->uuid($uuid)}','{$this->key($slug)}','{$this->key($type)}',

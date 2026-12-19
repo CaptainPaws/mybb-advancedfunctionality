@@ -49,7 +49,19 @@ final class FamilyStore
     }
 
     public function save(string $action, string $slug, string $name, string $source,
-        int $revision, int $expected, int $actor, string $correlation): array
+        int $revision, int $expected, int $actor, string $correlation, string $role = '', string $fontId = ''): array
+    {
+        $operation = fn() => $this->persist($action, $slug, $name, $source, $revision, $expected,
+            $actor, $correlation, $role, $fontId);
+        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone'], true)) {
+            require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+            return \AF_LocalFonts::locked($this->db, $operation);
+        }
+        return $operation();
+    }
+
+    private function persist(string $action, string $slug, string $name, string $source,
+        int $revision, int $expected, int $actor, string $correlation, string $role, string $fontId): array
     {
         $families = TABLE_PREFIX.'af_atf_families';
         $revisions = TABLE_PREFIX.'af_atf_family_revisions';
@@ -66,6 +78,8 @@ final class FamilyStore
                 }
                 $lookup = fn(string $key, int $number): Family => $this->load($key, $number);
                 $draft = match ($action) {
+                    'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
+                    'fonts.reset' => $base->withFont($role, null, $expected),
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),
                     'families.clone' => $base->duplicate($slug, $name, $lookup,

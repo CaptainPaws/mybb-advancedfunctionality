@@ -138,6 +138,26 @@ final class Family
         return new self($id, $revision, $version, $draft, $json);
     }
 
+    public function withFont(string $role, ?array $reference, int $expectedVersion): self
+    {
+        if (!$this->draft || $expectedVersion !== $this->editVersion) {
+            throw new DomainException('atf.immutable_or_stale');
+        }
+        if (!in_array($role, ['body', 'heading', 'decorative', 'mono', 'game'], true)) {
+            throw new DomainException('atf.font_role');
+        }
+        $data = $this->config();
+        $fonts = $data->defaults->fonts ?? new stdClass();
+        if (!$fonts instanceof stdClass) throw new DomainException('atf.font_map');
+        if ($reference === null) {
+            unset($fonts->$role);
+        } else {
+            $fonts->$role = (object)$reference;
+        }
+        $data->defaults->fonts = $fonts;
+        return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
+    }
+
     public function rename(string $name, int $expectedVersion): self
     {
         if (!$this->draft || $this->editVersion !== $expectedVersion) {
