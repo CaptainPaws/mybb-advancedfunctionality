@@ -1,0 +1,98 @@
+# ATF Theme Studio — UI Specification
+
+Статус: функциональный UX, не финальный Figma/визуальный макет. TS-A01–A06, A20–A31, A42–A77, A81–A93, A94–A108, A113–A123, A141–A145, A172, A179–A186. Все три режима работают над одной конфигурацией. [Master](ATF_THEME_STUDIO_MASTER_SPEC.md) хранит полное обсуждение интерфейсов и концептуальные примеры. Применять существующую инфраструктуру AF ACP и язык RU/EN; не проектировать отдельную админку или пользовательский editor standalone.
+
+## 1. Информационная архитектура
+
+ACP Adaptive Theme Framework:
+- Overview: активные семейства/revisions, readiness, diagnostics, Safe Mode, feature capabilities.
+- Families: System (read-only/clone) и Custom (draft/published/archive); поиск, preview, compatibility, creation wizard.
+- Theme Studio: shared workspace; Easy, Advanced, Expert tabs depending permission; family, draft identity & status, change history, preview, validation, publish controls.
+- Presets / Backgrounds / Header Appearance: one catalog and compatibility matrix; no unrelated replacement of existing working libraries.
+- Component Library / Templates / Personal & Elements / Effects: registry and policies.
+- Asset Manager: gallery/table, filters, details, dependency usage, quarantine/archive.
+- Revisions & builds: active, draft, accepted, failed, historic, rollback, operation progress.
+- Packages / backups: local catalog, import/export wizards, conflict resolver.
+- Diagnostics / migration: coverage, runtime status/codes, preview capability, storage/queue, migration dry run, owner acceptance, emergency fallback.
+
+Permissions hide or disable inaccessible tabs with meaningful reason where appropriate; server denies regardless. ACP remains operational if theme breaks. User appearance lives in AdvancedMenu/presentation widget, not ACP.
+
+## 2. Shared workspace (A43–A44, A49–A52, A75–A77)
+
+Top bar: family name, type, current draft revision, saved/dirty/conflict/validation and last save; mode selector; undo/redo/reset selected parameter; preview, save draft, build/validate, publish only after acceptance; rollback via revision history. Left catalog/search/tree (family/global, materials, frames, components, templates, effects, assets); center real preview (Playground or Forum Preview); right typed inspector with effective value, inheritance origin/badges, dependent impact, variant/state/device controls. Panel arrangement responsive in ACP; no finalized pixel design. Shared draft source between Easy/Advanced/Expert; save/publish separate; mode switch never silently drops structured values, hand CSS/JS, unknown inactive extension metadata. Switching modes with invalid raw source offers fix/discard explicit; no silent round-trip loss. Offline/failed save show last confirmed version and diagnostic ID; do not claim saved until server confirms, retry read when outcome uncertain. Auto-save draft only, debounce candidate, optimistic CAS; undo/redo scoped editor history, not production rollback. Conflict panel shows current vs local, choose reload/merge validated changes; unsaved edit not automatically published.
+
+Creation wizard:
+1. Name/slug/description/preview (stable portable ID generated).
+2. Start from ATF Base, inherit fixed parent revision, or full clone; System copy leaves original unchanged.
+3. Defaults (palette/background/header compatible), allowed resources/extension policies; choose parent pinned with clear origin.
+4. Initial validation, create draft; preview; publish separately. Exit preserves saved draft only; cancel no writes before create. System changes through versioned developer update or copy, not editor overwrite.
+
+### Сравнение трёх режимов
+
+| Возможность | Easy | Advanced | Expert |
+| --- | --- | --- | --- |
+| Создание семейства | Да | Да | Да |
+| Цветовые настройки | Да | Да | Да |
+| Материалы | Да | Да | Да |
+| Frame Builder | Да | Да | Да |
+| Визуальные рецепты | Да | Да | Да |
+| Живой предпросмотр | Да | Да | Да |
+| Дерево компонентов | Базовое | Полное | Полное |
+| Дизайн-токены | Основные | Все | Исходники |
+| Компоновка | Базовая | Расширенная | Расширенная |
+| Состояния компонентов | Основные | Все | Все |
+| Адаптивные правила | Базовые | Полные | Полные |
+| Политики стихий | Готовые | Настраиваемые | Настраиваемые |
+| Анимации | Готовые | Конструктор | Расширения |
+| CSS | — | — | Да |
+| JavaScript | — | — | Да |
+| Исходники SVG | — | — | Да |
+| Исходники шаблонов | — | — | Да |
+| Manifest | — | — | Да |
+| История и откат | Да | Да | Да |
+
+## 3. Easy Mode (A45–A52)
+
+| Editor | UI and behavior |
+|---|---|
+| Family/global | name, description, thumbnail/accessibility, type, inherited values; typography, surface/accents, spacing, sizes, border radius, base contrast; type-safe controls with bounds |
+| Material Editor | pick base/highlight/shadow, texture/local asset, repeat/opacity/noise/gradient, metallic/wood effects; reusable material and preview in roles |
+| Frame Builder | select corner/edge/node/separator/body from compatible resources; geometry/size/material/insets; preview at multiple scales, warnings for joints/overlap |
+| Visual Recipes | select or author reusable combinations of material/ornament/effects; inspect dependencies, fixed version, apply to compatible role |
+| Components | catalog and click-to-select registered component on live preview; inspector editable contract params only; never arbitrary CSS selector |
+| Preview | immediate managed preview for local lightweight param, validated saved snapshot for full preview; draft distinct from public |
+| History | undo/redo, autosave status, compare revisions and restore into draft |
+
+Sliders show units and precise text input where needed; reset restores inherited value, not default unrelated value. Color picker preview displays material vs accent vs semantic role; no arbitrary palette recolor errors. Upload through Asset Manager security/permission and validation. Preview controls: scenario, 320/390/834/1440 and arbitrary widths, Grid/Full-width, variants/states; actual container queries; zoom/DPR manual inspection. Preview cannot mutate real forum data and is visibly marked draft.
+
+## 4. Advanced Mode (A53–A64)
+
+Token Manager: tree Primitive/Semantic/Component/Context, type, value/reference, default/source, dependencies, override/reset, invalid cycle/unknown token diagnostic. Inspector explains current vs inherited vs manual CSS override. Filter by component/token usage/changed values.
+Component Editor: known role/variants/sizes/allowed states, typed fields, protected slots, material/frame/recipe assignment. Composite tree supports reorder only allowed slots, required preserved; structural preview. Layout Editor limited Grid, Flex, Stack, Inline, Container, Overlay with controlled gaps/columns/alignment/size and responsive rules; does not erase user Grid/Full-width or change business behavior. State Editor preview normal/hover/pressed/focus/disabled/loading/selected/invalid as applicable; inherit missing valid states; focus and errors protected. Responsive editor viewport/container, partial override per breakpoint, clear inheritance and preview overlap.
+Animation Studio: managed effects catalog, duration/delay/easing/intensity/condition, performance budgets, reduced-motion; pause/cleanup. Header visual templates: choose compatible appearance, media/frame/colors/style/layout permitted by existing AFN blocks and slots, no copied news/announcements; do not edit AFN content. Personal templates Adaptive/Personal, permissions/slots, viewer opt-out and safe scope; AET policy editor local postbit/profile icon/color, full sheet gameplay scope, motion constraints. Visual Inspector: bad contrast/focus, overflow, missing resource/role, CSS override/conflict, dependency/unsupported addon and layer diagnostics, linked to relevant control; warnings vs blockers, no fake readiness.
+
+## 5. Expert Mode (A65–A77)
+
+Permissions independent for Custom CSS, templates/SVG, Trusted JavaScript, publication/trust. Local code editor (CodeMirror candidate); syntax highlighting, search, undo/history, read-only generated styles, editable manual modules scoped by family/component, syntax/semantic diagnostics and preview; no global arbitrary CSS. JS panels separate Managed Effects configuration from Trusted JS source; author and publish rights distinct, status disabled/untrusted/trusted exact digest and warnings; explicit grant, revoke; import remains untrusted; block if preview origin unavailable. SVG editor accepts source/upload in private store, sanitized preview, metadata/geometry, warnings with rejected nodes/refs, not raw executable content in ACP.
+Template editor: schema-aware registered slot tree + limited declarative visual markup, protected function controls visible and immutable. Config editor: canonical JSON, validate schema, show field path/provenance, diff and apply model atomically; expert changes reflect in Easy/Advanced supported fields; unsupported extension preserved separately and visible, not reparsed from arbitrary CSS/JS. Generated source inspect only; conflicts list selectors/tokens/component/effective computed rules with origin, not silent cascade overrides.
+Publication panel: validate schema/dependencies/security; compile operation (progress/cancel before commit); preview exact build digest, acceptance checklist, explicit publish rights; changed hash invalidates acceptance; any error leaves existing active build. History compare config/dependencies/digests and rollback old verified eligible version. Safe Mode independent ACP.
+
+## 6. User appearance (A20–A31)
+
+One widget/panel in AdvancedMenu consuming ATF preferences:
+1. Choose enabled/selectable family, cards with preview and localized label.
+2. Compatible color presets only.
+3. Compatible backgrounds (recommendations relative to palette), effects sliders and allowed no-background.
+4. Compatible Header Appearance presets; AFN content unchanged.
+5. Motion Full/Moderate/Minimal, viewer personal appearance opt-out, accessibility, global Grid/Full-width.
+Preview, Apply, Cancel restore last effective settings; два отдельно подтверждаемых сброса: текущего семейства и всех настроек оформления. Explain fallback reason and retained original preference. Family switch restores prior per-family values; first use valid defaults. Guest versioned local storage, account server persistence and account wins on login; migrate local only if account has no existing preference after validation. Error/no compatible default show safe base and diagnostic, no destructive write. No user access to family author/editor or raw code.
+
+## 7. Library / packages / diagnostics screens
+
+Asset Manager: table or card view, type/origin/status/tag/compatibility filters, search, collections many-to-many, usage/dependents, passport, preview by type, revisions and comparison, geometry inspector; upload stage/status, validation before availability; system copy not editable; delete blocked with dependents; archive/deprecate vs cleanup. Compatibility editor two independent statuses (technical/artistic), batch review with family/resource version, reason and strict user filter. Asset warnings include exact object/diagnostic, estimated bytes and resource budget (illustrative numbers not measured).
+Export wizard: package type/selection, standalone vs linked, dependency review, size/manifest/checksum, include allowed history/draft, generate. Import wizard: private upload → manifest/security checks → requirements → conflict resolution choices/rewrite → plan/confirmation → draft → preview → separate publish. Operation status id, progress/diagnostic, cancel before commit. Update 3-way compare base/current/incoming with field conflicts, manual CSS/JS diff. Studio Backup distinct and admin-only.
+Diagnostics: overall capability not synonymous with installed readiness; registry, active revision, storage, schema, queue, errors/codes, coverage per surface with denominator/status, source path and manual acceptance, isolate Preview indicators, optional runtime metrics. Migration Dry Run shows source counts/target mappings/conflicts/digests/dependencies and recoverability, no live changes. Safe Mode / last good revision controls independent of custom UI.
+
+## 8. Preview scenarios and owner acceptance
+
+Use real ATF component/template contracts and safe view models: Index Grid, Index Full-width, Forum Display, Thread (postbits/editor), Profile, Character Sheet, Inventory, Shop, Combat, Modal, Navigation, Header; dynamic Ajax and content-only responses, disabled owner components inactive. Select registered component, variants/states, widths and container context. Readonly simulated actions, keyboard navigation, focus visibility, contrast, loading/error feedback, meaningful names, RU/EN, reduced-motion. Preview trusted code only separately isolated as [Security](ATF_SECURITY_ARCHITECTURE.md). Manual acceptance with actual pages, no independent mock demos/automated tests. Record decision IDs and open statuses per [Roadmap](ATF_IMPLEMENTATION_ROADMAP.md).
