@@ -7,9 +7,9 @@ use DomainException;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
-/** Internal writer for already authorized ACP/worker operations. No HTTP or runtime entry point. */
-require_once __DIR__."/HeaderAppearance.php";
+require_once __DIR__.'/HeaderAppearance.php';
 
+/** Internal writer for already authorized ACP/worker operations. No HTTP or runtime entry point. */
 final class Catalog
 {
     public function __construct(private readonly object $db)
@@ -363,20 +363,36 @@ final class Catalog
     /** Recheck transitive dependencies off the public path before pin/build. */
     public function eligible(int $revision, bool $includeValidated = false): bool
     {
+        return $this->eligibility([$revision], $includeValidated)[$revision] ?? false;
+    }
+
+    /** Keep separate closures for different reviewed roots, even when dependencies are shared. */
+    public function eligibility(array $revisions, bool $includeValidated): array
+    {
+        if (!$revisions) return [];
+        if (count($revisions) > 1024) throw new DomainException('atf.matrix_limit');
+        foreach ($revisions as $revision) {
+            if (!is_int($revision) || $revision < 1) throw new DomainException('atf.invalid_dependency');
+        }
+        $ids = implode(',', $revisions);
         $p = TABLE_PREFIX;
         $states = $includeValidated ? "'available','validated'" : "'available'";
-        $row = $this->row("WITH RECURSIVE graph(id) AS (
-            SELECT id FROM {$p}af_atf_resource_revisions WHERE id={$revision}
+        $result = $this->query("WITH RECURSIVE graph(root_id,id) AS (
+            SELECT id,id FROM {$p}af_atf_resource_revisions WHERE id IN ({$ids})
             UNION DISTINCT
-            SELECT d.target_revision_id FROM graph g JOIN {$p}af_atf_resource_dependencies d
+            SELECT g.root_id,d.target_revision_id FROM graph g JOIN {$p}af_atf_resource_dependencies d
             ON d.resource_revision_id=g.id
-        ) SELECT COUNT(*) AS total, SUM(CASE WHEN v.status IN ({$states})
+        ) SELECT g.root_id,COUNT(*) AS total,SUM(CASE WHEN v.status IN ({$states})
             AND r.state NOT IN ('archived','quarantined')
             AND (v.blob_hash IS NULL OR b.status='validated') THEN 0 ELSE 1 END) AS invalid
             FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
             LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
-            LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash");
-        return (int)$row['total'] > 0 && (int)$row['total'] <= 1024 && (int)$row['invalid'] === 0;
+            LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash GROUP BY g.root_id");
+        $eligible = [];
+        while ($row = $this->db->fetch_array($result)) {
+            $eligible[(int)$row['root_id']] = (int)$row['total'] <= 1024 && (int)$row['invalid'] === 0;
+        }
+        return $eligible;
     }
 
     public function pin(string $scope, int $source, int $revision, string $role): void

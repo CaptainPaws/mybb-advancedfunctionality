@@ -132,3 +132,5 @@
 04.1 · A89/92/158. src/Build/BuildJob.php. Сверка ролей, поставщика и хэшей AF_LocalFonts при фиксации и повторном чтении входов. Проверить замену файла между постановкой и исполнением. Бинарные шрифты не копируются. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).
 
 06.2 · A14–16/62–63. ATF adaptivethemeframework.php, src/Runtime/Panel.php и assets/presentation-preferences.js, AdvancedAppearance advancedappearance.php, AdvancedElementTheme advancedelementtheme.php. За выключенным флагом Runtime скрываются стили других пользователей и ограничиваются эффекты. Проверить гостя, аккаунт и сохранение прав на слоты. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/06.2.md).
+
+03.3 · A20–26. src/Assets/{Catalog,Compatibility}.php. Один рекурсивный запрос на матрицу, отдельные группы по корневой ревизии, отсутствующий корень недоступен. Проверить общую зависимость и карантин одной из ветвей вручную. Проверка git diff --cached --check. [Отчёт](reports/03.3.md).
