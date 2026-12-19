@@ -74,7 +74,21 @@ final class Media
 
     public function submit(array $file): array
     {
-        $source = $this->quarantine($file);
+        return $this->schedule($this->quarantine($file));
+    }
+
+    public function migrateBackground(string $relative, string $digest): array
+    {
+        if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
+            || !\ATF\Application\StudioV1::allowed('assets')) throw new DomainException('atf.upload_denied');
+        $file = af_atf_background_file($relative) ?? throw new DomainException('atf.missing_background');
+        $source = $this->isolate($file, strtolower(pathinfo($relative, PATHINFO_EXTENSION)));
+        if (!hash_equals($digest, $source['sha256'])) throw new DomainException('atf.migration_stale');
+        return $this->schedule($source);
+    }
+
+    private function schedule(array $source): array
+    {
         $actor = (int)$GLOBALS['mybb']->user['uid'];
         $table = TABLE_PREFIX.'af_atf_media';
         $hash = $source['sha256'];
@@ -174,7 +188,11 @@ final class Media
             || !preg_match('/^[\p{L}\p{N}_ -]{1,120}\.([a-z0-9]{2,5})$/iuD', $file['name'], $match)) {
             throw new DomainException('atf.upload_name');
         }
-        $ext = strtolower($match[1]);
+        return $this->isolate($tmp, strtolower($match[1]));
+    }
+
+    private function isolate(string $tmp, string $ext): array
+    {
         $mime = self::TYPES[$ext] ?? throw new DomainException('atf.upload_type');
         $limit = min($this->queue->limit('upload'), match ($ext) {
             'svg' => 524288, default => 4194304,

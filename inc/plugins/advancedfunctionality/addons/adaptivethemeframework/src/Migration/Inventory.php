@@ -26,6 +26,20 @@ final class Inventory
             $counts[$kind] = count($state['library']['records']);
         }
         require_once __DIR__.'/SystemSeeds.php';
+        $backgrounds = $source['backgrounds']['library'];
+        $images = $backgrounds['records'];
+        if (!empty($backgrounds['stock']['image'])) $images['default'] = $backgrounds['stock'];
+        foreach ($images as $key=>$record) {
+            foreach (['image','thumbnail'] as $field) {
+                if (empty($record[$field])) continue;
+                $file = af_atf_background_file($record[$field]);
+                if (!$file || !is_readable($file) || !($hash = hash_file('sha256', $file))) {
+                    $issues[] = 'background.'.$field.'.missing';
+                    continue;
+                }
+                $source['images'][$key][$field] = $hash;
+            }
+        }
         $source['profiles'] = SystemSeeds::profiles($issues);
         $source['publicPolicy'] = af_atf_family_public_policy();
         $counts['profiles'] = count($source['profiles']);

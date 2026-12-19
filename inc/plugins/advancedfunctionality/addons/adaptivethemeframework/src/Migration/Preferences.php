@@ -32,6 +32,7 @@ final class Preferences
                 foreach (['accent'=>'palette','background'=>'background'] as $field => $role) {
                     $key = $style[$field] ?? null;
                     if (is_string($key) && preg_match('/^[a-z0-9_-]{1,96}$/D', $key) && $key !== 'default') {
+                        $key = 'legacy.'.$role.'.'.$key;
                         $choices[$role] = $key;
                         $keys[$key] = "'{$key}'";
                     }

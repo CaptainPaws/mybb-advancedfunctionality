@@ -100,7 +100,7 @@ final class StudioV1
                     'package.inspect', 'package.apply' => self::allowed('edit') ? 'import' : 'forbidden',
                     'package.palette' => 'export',
                     'script.grant', 'script.revoke' => 'security',
-                    'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
+                    'migration.library', 'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.accept' => 'accept',
                     'families.layout', 'families.edit', 'families.rename', 'build.cancel', 'build.compile' => 'edit',
@@ -140,6 +140,10 @@ final class StudioV1
                             } elseif ($action === 'script.grant' || $action === 'script.revoke') {
                                 require_once __DIR__.'/ScriptTrust.php';
                                 $data = ScriptTrust::decide($db, $mybb, $action === 'script.grant');
+                            } elseif ($action === 'migration.library') {
+                                require_once dirname(__DIR__).'/Migration/Library.php';
+                                $data = \ATF\Migration\Library::step($db, $mybb->get_input('sourceDigest'),
+                                    $mybb->get_input('cursor', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
                             } elseif ($action === 'migration.preferences') {
                                 require_once dirname(__DIR__).'/Migration/Preferences.php';
                                 $data = \ATF\Migration\Preferences::batch($db, $mybb->get_input('cursor', \MyBB::INPUT_INT));
