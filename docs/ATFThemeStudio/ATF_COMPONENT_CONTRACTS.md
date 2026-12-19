@@ -1,0 +1,87 @@
+# ATF Component Contracts
+
+Статус: целевой контракт 1.0, конкретизация [Master](ATF_THEME_STUDIO_MASTER_SPEC.md) (TS-A07–A16, A32–A42, A46–A49, A53–A64, A90–A92, A103–A104, A137–A139, A157–A163, A174, A184–A185). Существующие [Visual Family](../contracts/ATF_VISUAL_FAMILY_CONTRACT.md), [Frame Geometry](../contracts/ATF_FRAME_GEOMETRY_CONTRACT.md), [Page Shell](../contracts/ATF_PAGE_SHELL_CONTRACT.md), [Template Compatibility](../contracts/ATF_TEMPLATE_COMPATIBILITY_CONTRACT.md) и [Global Modal](../contracts/ATF_GLOBAL_MODAL_CONTRACT.md) действуют до согласованной миграции. Примеры ID/полей ниже — проектные.
+
+## 1. Владелец, модель и композиция
+
+ATF владеет presentation, общими UI-ролями, материалами, токенами, геометрией, визуальными шаблонами, иконками и адаптивными правилами. MyBB/addon владеет данными, функциональным markup, авторизацией, состояниями бизнес-процессов и обработчиками. Компонент — стабильное определение; экземпляр — конкретные данные/контекст. Нельзя оформлять каждый экземпляр произвольным конкурирующим CSS. Перерисовка из AJAX использует те же контракты. Декларация компонента описывает ID и версию, owner, тип, параметры и schema, роли токенов, варианты/размеры, состояния, обязательные/опциональные слоты, допустимые layout-параметры, ресурсы, criticality, native semantics и asset context. Данные не пересекают границу владения.
+
+Пример:
+```json
+{
+  "id": "atf.card.character",
+  "version": 1,
+  "owner": "advancedcharacters",
+  "type": "composite",
+  "variants": ["standard", "compact", "featured"],
+  "states": ["default", "hover", "selected", "disabled"],
+  "slots": {"avatar":{"required":true},"title":{"required":true},"metadata":{"required":false},"actions":{"required":false}},
+  "frameRole": "card",
+  "criticality": "presentation"
+}
+```
+A160 пример, не новый существующий API. Связать с текущей registry owner::key, slot, renderer/html, sortorder, visibility, context, assets, legacy. Не регистрировать повторно одну identity; несовместимая версия — diagnostics; disabled owner inactive, сохраняет настройки. Различать каталог visual-role и текущий функциональный slot provider (расширить метаданные или связать одно определение, не запускать два renderer). Подготовленный view model экранируется по контексту; HTML владельца проходит действующий безопасный контракт, не принимается из JSON. Registry читают Studio, Runtime, Playground и Coverage.
+
+## 2. Токены, материалы, рецепты (A11–A13, A45–A48, A53–A54, A157)
+
+| Уровень | Назначение | Ограничение |
+|---|---|---|
+| Primitive | Цвет, длина, число, шрифт, ресурс, материал | Тип/единицы/границы заданы схемой |
+| Semantic | Accent, surface, text, border, focus, success/warning/error | Семантика стабильна при смене темы |
+| Component | button-bg, frame-material, input-error | Ссылки только на разрешённые токены и состояние |
+| Context | postbit, sheet, modal, adaptive override | Только разрешённые локальные значения |
+
+Существующие CSS variables ATF переиспользуются/сопоставляются, не переименовываются массово. Типизированное значение либо literal, либо typed reference; циклы и несовместимый тип блокируют compile. Token Manager: Color, Dimension, Typography, Border, Shadow, Gradient, Motion, Asset, Boolean, Composite; искать/фильтровать/группировать, переименовывать только с обновлением всех ссылок. Inspector показывает effective value, источник (base/parent/family/palette/variant/state/context), dependents, reset restores inheritance, не копирует текущий literal. Palette не меняет дерево/металл/камень, кроме явно разрешённого оттенка поверхности; color semantics HP/MP, rarity, success/error, element принадлежат назначению. Материал повторно используемая сущность: base color, highlight/shadow, gradient/texture, opacity/noise/repeat, edge/depth, ресурсные ссылки, ограничения; recipe — именованная комбинация токенов, material, effects, decorative components; reuse revision-pinned references. Редактор изменяет config, не сгенерированный CSS.
+
+## 3. Каталог состояний и вариантов (A33–A37)
+
+Каталог расширяемый, не исчерпывается примерами. Каждое семейство наследует ATF Base до собственного override, поддерживает все состояния контракта.
+
+| Роль | Варианты (пример A35) | Состояния/защита |
+|---|---|---|
+| Button | Primary, Secondary, Ghost, Danger, Icon | default/hover/active/focus/disabled/loading; недоступность и focus очевидны |
+| Input, select, textarea, checkbox, radio | Standard/Search/Compact, типы native | focus, invalid, disabled, readonly, required; ошибка не только цвет |
+| Card | Standard, Interactive, Selected, Featured | hover/selected/disabled; интерактивность только если разрешена владельцем |
+| Panel | Standard, Ornate, Compact | раскрытие/закрытие, empty/loading/error где применимо |
+| Frame | Page, Section, Card, Avatar, Modal | safe geometry by role; no interception |
+| Badge/chip, tooltip, status | Neutral, Accent, Success, Warning, Danger | доменные семантики не override палитрой |
+| Separator | Plain, Ornamental, Section | geometry/layer order |
+| Avatar | Square, Rounded, Circle | корректное кадрирование и fallback |
+| Modal | Small, Medium, Large, Fullscreen | focus trap/return, close, blocking states и semantic roles |
+| Navigation, tabs, pagination | Desktop/mobile/drawer | selected/current, focus, disabled; не заменять ссылку div |
+| Table, form, list, forum/thread tiles | grid/full/compact where defined | headers, row grouping, empty/error, keyboard |
+| Progress/resources, game cards | HP/MP, rarity, item slots | игровой смысл, locked/selected; ATF только neutral envelope |
+
+State composition: base → variant → state → allowed contextual overrides → protected functional state; combined selectors explicit (disabled defeats hover/action, focus visible). При отсутствии необязательной custom state — base; отсутствие обязательного base — блок publish. Размеры/варианты не меняют функциональное назначение.
+
+## 4. Layout & templates
+
+Primitive: button, icon, input, badge. Composite: forum tile, character card, postbit, profile header, modal. Layout: index grid/full, header, thread, profile. Registered named slots with mandatory flag, order/rules, min/max, data scope. Composite editor changes placement/presentation, not raw application markup. Grid/Flex/Stack/Inline/Container and restricted Overlay (A57); no deletion/auth reordering of required controls, hidden errors, duplicate IDs, or arbitrary HTML. Preserve semantic DOM ordering, native forms field names/method/action/CSRF and permission providers. Functional controls (login/register/logout, moderation, CSRF, publish, inventory/ACS) protected; layout rules cannot mask or alter IDs/classes relied by owner. Grid and full-width remain global user choices; family sets styles of both. Responsive partial overrides viewport and container; do not fork whole template for each viewport. Visual scope context restricted to registered component, no page-global personal style.
+
+## 5. Геометрия рамок (A38–A39, A47, A91–A92, A162)
+
+Current code: `frames.php`, `af_atf_component_frame(role, family)`, `af_atf_frame_symbol`, sprite/role composition declared in `visual-families.php`. Keep existing sprite and `.atf-frame` contract; symbolic roles page/category/forum/card/statistics/metric/navigation/drawer/modal/separator/forum-status. See existing Frame Geometry contract for exact custom properties, anchors, orientation and allowed pieces.
+
+Geometry passport: role, SVG viewBox, intrinsic bounds, render size (typed dimension min/max), anchors and joint/tangent orientations, edge thickness, safeInsets, visual/overflow bounds, stretch mode, repeat mode and texture origin/phase, mirror, responsive rules, layer. Frame Builder independently selects compatible corners, rails, central nodes, overlay, background, texture and material. Coordinates are local, not % inherited from whole page. Distinct corner size/edge thickness; stretch/repeat only declared edges, no forced stretching corner or central ornament. Corners/rails must match anchors, material and texture, not arbitrary per-page negative offsets. Safe content area derived from contract, never overlay interactive elements. Preserve approved artistic resources during migration.
+
+Local layering: surface/background → rear decor → edge/rail → content → foreground ornamental node → protected interactive/focus. Sprites decorative aria-hidden, pointer-events:none, stable SVG ID namespace; global overlay/modals governed by existing modal contract. Clip only according to role; do not cut intended foreground stone. Test manual at 320/390/834/1440 and fractional zoom/DPR; compare edge joints/line thickness, avatar/frame and modal safe zones. Inspector previews sizes/orientations, mismatch diagnostics, highlighted bounds; technical geometry validation is not artistic acceptance.
+
+## 6. Personal & element policies (A03–A04, A14–A16, A62–A63, A133–A134)
+
+Adaptive: owner cosmetics translated into current viewer family within allowed token/slot assignments. Personal: independently selected personal preset rendered inside authorized component scope, subject to viewer opt-out, access, entitlement and criticality. Viewer opt-out always uses own family base; no revoking cosmetics or changing stored owner preference. AdvancedAppearance owns assignments, presets, images/crop, entitlements/slot grants, post masks and editing rights; ATF owns visual template, composition/frame, tokens, fallback. Existing [Appearance surfaces](../contracts/ADVANCED_APPEARANCE_SURFACES.md) and [personal presets](../contracts/ADVANCED_APPEARANCE_PERSONAL_PRESETS.md) respected.
+
+AET owns canonical game element/palette/icon/effects semantics; ATF policy determines scope:
+| Context | Allowed |
+|---|---|
+| Forum outer shell, navigation, general buttons | None |
+| Postbit/profile | Element icon/chip, local color; no material/common background replacement; default no animation |
+| Personal avatar/decor | Only permitted scoped recipes |
+| Application, character sheet | Full thematic visuals within bounded sheet and motion policy |
+| ACS/abilities/items | Domain effect/semantic color, general chrome ATF |
+Motion preference Full/Moderate/Minimal, OS reduced-motion and safety priority; stop animations offscreen/removed, with low-performance fallback. No effect changes stat/HP/action eligibility.
+
+## 7. Integration and coverage
+
+Re-use [global inventory](../audits/ATF_GLOBAL_COMPONENT_INVENTORY.md) and [unification audit](../audits/ATF_VISUAL_UNIFICATION_AUDIT.md). Register common primitives, composite and specialized roles under owner; adapter wraps old call (e.g. frame) while resolves single new renderer. No two frame/shell owners; no duplicate sprites/assets. Disabled addon retains visual config inactive. Each coverage record: route/context, surface ID, owner, contract version, source reference, render mode (full/AJAX/modal/content-only), status Legacy/Adapter/Registered/Migrated/Verified/Blocked, reason, last manual acceptance reference. Status per integration, not percentage of CSS; show denominator and exclusions. Existing unification in source not installed verified.
+
+Playground uses real registered renderer + safe mock view models and state controls. Forum Preview uses same contracts in isolated context. No separate decorative demo HTML or live mutations. Required scenarios are defined in [UI](ATF_STUDIO_UI_SPECIFICATION.md) and [Master A180](ATF_THEME_STUDIO_MASTER_SPEC.md#ts-a180). Manual acceptance compare two accents same family, two families same accent, both layouts, focus and functional control behavior, AJAX rebuild, modal, personal opt-out/element policies, language. Record evidence per TS-A and surface; only owner can mark Verified.
