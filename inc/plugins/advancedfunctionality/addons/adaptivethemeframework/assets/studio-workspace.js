@@ -7,7 +7,20 @@
   const read = () => fields.map(field => field.value);
   let saved = read(), history = [saved], index = 0, timer, busy = false, blocked = false, last, time = 0;
   const dirty = () => fields.some((field, i) => field.value !== saved[i]);
+  const preview = document.querySelector('[data-preview-vars]');
+  const original = preview?.srcdoc;
+  const cssNames = JSON.parse(preview?.dataset.previewVars || '{}');
+  function refreshPreview() {
+    if (!preview) return;
+    let css = '';
+    for (const field of fields) {
+      const name = cssNames[field.dataset.token];
+      if (name && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(field.value)) css += name + ':' + field.value + ';';
+    }
+    preview.srcdoc = original.replace('</style>', 'body.atf-active{' + css + '}</style>');
+  }
   function schedule() {
+    refreshPreview();
     clearTimeout(timer);
     form.querySelector('[data-back]').disabled = !index;
     form.querySelector('[data-forward]').disabled = index === history.length - 1;

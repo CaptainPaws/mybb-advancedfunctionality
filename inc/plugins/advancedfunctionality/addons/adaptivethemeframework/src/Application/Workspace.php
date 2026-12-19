@@ -60,9 +60,15 @@ final class Workspace
             }
             echo '</select> <button>Создать черновик</button></fieldset></form>';
         }
+        $view = null;
+        if ($selected && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
+            require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
+            $view = (new \ATF\Infrastructure\FamilyStore($db))->inspect($selected['slug'],
+                (int)$selected['revision_no'], (int)$selected['edit_version']);
+        }
         if (StudioV1::allowed('preview')) {
             require_once __DIR__.'/Playground.php';
-            Playground::render($mybb, (int)($selected['id'] ?? 0));
+            Playground::render($mybb, (int)($selected['id'] ?? 0), $view);
         }
         if ($selected) {
             require_once __DIR__.'/BuildPanel.php';
@@ -91,9 +97,6 @@ final class Workspace
                 <label>SHA-256 проверенного архива <input name="digest" maxlength="64"></label>
                 <button name="studio_action" value="package.apply">Заменить цвета черновика</button></fieldset></form>';
         }
-        require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
-        $view = (new \ATF\Infrastructure\FamilyStore($db))->inspect($selected['slug'],
-            (int)$selected['revision_no'], (int)$selected['edit_version']);
         $data = $view['config'];
         $tokens = $view['tokens'];
         Admin::asset('studio-workspace.js');
