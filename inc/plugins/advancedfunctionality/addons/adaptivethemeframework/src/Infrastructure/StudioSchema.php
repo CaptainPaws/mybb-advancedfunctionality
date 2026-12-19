@@ -10,6 +10,12 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_palette_imports' => "
+                family_id BIGINT UNSIGNED NOT NULL, revision_no INT UNSIGNED NOT NULL,
+                edit_version INT UNSIGNED NOT NULL, package_id CHAR(36) NOT NULL,
+                digest CHAR(64) NOT NULL, manifest JSON NOT NULL, colors JSON NOT NULL,
+                actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+                PRIMARY KEY(family_id,revision_no,edit_version), KEY by_package(package_id)",
             'af_atf_script_trust' => "
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, revision_id BIGINT UNSIGNED NOT NULL,
                 digest CHAR(64) NOT NULL, build_hash CHAR(64) NOT NULL, allowed TINYINT UNSIGNED NOT NULL,

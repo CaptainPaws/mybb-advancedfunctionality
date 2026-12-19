@@ -128,9 +128,8 @@ final class StudioV1
                                     $source = $mybb->get_input('source');
                                     $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
                                     $expected = $mybb->get_input('expectedVersion', \MyBB::INPUT_INT);
-                                    $view = $store->inspect($source, $revision, $expected);
-                                    $data = $store->save('families.edit', '', $view['config']->name, $source,
-                                        $revision, $expected, (int)$mybb->user['uid'], $diagnostic, '', '', $data['colors']);
+                                    $data = $store->save('package.apply', '', '', $source,
+                                        $revision, $expected, (int)$mybb->user['uid'], $diagnostic, '', '', $data);
                                 }
                             } elseif ($action === 'package.palette') {
                                 require_once dirname(__DIR__).'/Packages/PalettePack.php';
@@ -218,7 +217,7 @@ final class StudioV1
                         } catch (\DomainException $error) {
                             $status = match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
-                                'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
+                                'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
                                 default => 422,

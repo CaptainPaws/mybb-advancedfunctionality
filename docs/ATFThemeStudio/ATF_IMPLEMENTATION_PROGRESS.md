@@ -100,3 +100,5 @@
 10.1 · IN_PROGRESS A109–111. admin.php, src/Packages/PalettePack.php, Application/{StudioV1,Workspace}.php. Небольшой Palette Pack без внешних зависимостей, версия 1, только разрешённые цвета, ZipArchive и закрытый staging. Проверить состав и суммы после скачивания. Другие типы, Linked и подпись не реализованы. Проверка git diff --cached --check. [Отчёт](reports/10.1.md).
 
 10.2 · IN_PROGRESS A114–116. src/Packages/PalettePack.php, Application/{StudioV1,Workspace}.php. Только несжатые три записи до 8 КиБ каждая, архив до 64 КиБ. Проверить повторную загрузку с digest, подмену, конфликт версий и неизменность активной сборки. Импорт графов ресурсов ещё не реализован. Проверка git diff --cached --check. [Отчёт](reports/10.2.md).
+
+10.3 · IN_PROGRESS A119/122–123. src/Infrastructure/{StudioSchema,FamilyStore}.php и Application/StudioV1.php. af_atf_palette_imports фиксирует манифест и базовые значения в той же транзакции. Проверить односторонние изменения и конфликт 409. Полный Backup и обновление других пакетов открыты. Проверка git diff --cached --check. [Отчёт](reports/10.3.md).

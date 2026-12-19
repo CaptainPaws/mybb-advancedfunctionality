@@ -70,6 +70,38 @@ final class FamilyStore
         return $operation();
     }
 
+    /** Lock the draft before reading provenance. A different author package starts a new import. */
+    private function importPalette(Family $base, array $pack, int $expected, int $actor, callable $lookup): Family
+    {
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $table = TABLE_PREFIX.'af_atf_palette_imports';
+        $id = (int)$base->internalId;
+        $last = $this->db->fetch_array($this->write("SELECT package_id,colors FROM {$table}
+            WHERE family_id={$id} AND revision_no={$base->revision} ORDER BY edit_version DESC LIMIT 1 FOR UPDATE"));
+        $package = $pack['manifest']['id'];
+        $incoming = $pack['colors'];
+        $patch = $incoming;
+        if ($last && $last['package_id'] === $package) {
+            $prior = json_decode($last['colors'], true, 8, JSON_THROW_ON_ERROR);
+            $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+            $local = $resolver->resolve($base->lineage($lookup))['values'];
+            foreach ($incoming as $key=>$value) {
+                if ($local[$key] === $value || $value === ($prior[$key] ?? null)) {
+                    unset($patch[$key]);
+                } elseif ($local[$key] !== ($prior[$key] ?? null)) {
+                    throw new DomainException('atf.palette_merge_conflict');
+                }
+            }
+        }
+        $draft = $base->editTokens($base->config()->name, $patch, $expected, $lookup);
+        $metadata = $this->quote(json_encode($pack['manifest'], JSON_THROW_ON_ERROR));
+        $colors = $this->quote(json_encode($incoming, JSON_THROW_ON_ERROR));
+        $this->write("INSERT INTO {$table} (family_id,revision_no,edit_version,package_id,digest,manifest,colors,actor,created_at)
+            VALUES ({$id},{$draft->revision},{$draft->editVersion},".$this->quote($package).",".
+            $this->quote($pack['digest']).",{$metadata},{$colors},{$actor},UNIX_TIMESTAMP())");
+        return $draft;
+    }
+
     private function resourceDefaults(Family $family, array $defaults, int $expected): Family
     {
         require_once dirname(__DIR__).'/Assets/Catalog.php';
@@ -100,6 +132,7 @@ final class FamilyStore
                     'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
                     'fonts.reset' => $base->withFont($role, null, $expected),
                     'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
+                    'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
                     'families.layout' => $base->layout($defaults, $expected),
                     'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup),
                     'families.rename' => $base->rename($name, $expected),
