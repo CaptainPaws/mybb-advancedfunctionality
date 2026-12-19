@@ -11,7 +11,7 @@ final class StudioV1
         'view' => [], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
         'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
         'javascript' => ['expert_mode_enabled', 'trusted_js_enabled'],
-        'publish' => ['runtime_v2_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
+        'accept' => [], 'publish' => ['runtime_v2_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
         'rollback' => ['runtime_v2_enabled'], 'import' => ['package_import_enabled'],
         'export' => [], 'delete' => [], 'security' => [],
     ];
@@ -89,6 +89,7 @@ final class StudioV1
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
+                    'build.accept' => 'accept',
                     'families.rename', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
@@ -103,7 +104,12 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'build.compile') {
+                            if ($action === 'build.accept') {
+                                require_once dirname(__DIR__).'/Build/Acceptance.php';
+                                $data = (new \ATF\Build\Acceptance($db))->record(
+                                    $mybb->get_input('operationId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('buildHash'), (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.compile') {
                                 require_once dirname(__DIR__).'/Build/BuildJob.php';
                                 $data = (new \ATF\Build\BuildJob($db))->freezeDraft(
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
