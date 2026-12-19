@@ -105,7 +105,7 @@ final class StudioV1
                     'build.accept' => 'accept',
                     'families.layout', 'families.edit', 'families.rename', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
-                    'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
+                    'asset.create', 'asset.append', 'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -117,7 +117,10 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'package.inspect' || $action === 'package.apply') {
+                            if ($action === 'asset.create' || $action === 'asset.append') {
+                                require_once __DIR__.'/AssetManager.php';
+                                $data = AssetManager::save($db, $mybb);
+                            } elseif ($action === 'package.inspect' || $action === 'package.apply') {
                                 require_once dirname(__DIR__).'/Packages/PalettePack.php';
                                 $data = \ATF\Packages\PalettePack::inspect($_FILES['package'] ?? []);
                                 if ($action === 'package.apply') {

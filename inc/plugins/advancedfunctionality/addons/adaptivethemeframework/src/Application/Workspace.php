@@ -64,6 +64,10 @@ final class Workspace
             require_once __DIR__.'/Playground.php';
             Playground::render($mybb, (int)($selected['id'] ?? 0));
         }
+        if ($selected && StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+            require_once __DIR__.'/AssetManager.php';
+            AssetManager::render($db, $mybb, (int)$selected['family_id'], $form);
+        }
         if ($selected && StudioV1::allowed('export')) {
             echo $form.'>'.$hidden.'<fieldset><legend>Экспорт палитры · сохранённые цвета</legend>
                 <label>Автор <input name="author" required></label>
