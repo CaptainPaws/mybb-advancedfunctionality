@@ -57,6 +57,11 @@ final class RecipeEditor
                 'iterations'=>[$effect->iterations ?? 1,1,10],'intensity'=>[$effect->intensity ?? 0,0,100]] as $key=>[$value,$min,$max]) {
                 echo '<label>'.$key.' <input type="number" required name="'.$key.'" min="'.$min.'" max="'.$max.'" value="'.(int)$value.'"></label>';
             }
+            echo '<fieldset data-motion><legend>Пульсация свечения</legend>
+                <button type="button" data-play>Предпросмотр</button>
+                <button type="button" data-stop>Остановить</button>
+                <button type="button" data-sample aria-label="Образец эффекта"><span aria-hidden="true">◆ ◆ ◆</span></button>
+                <output aria-live="polite"></output></fieldset>';
             foreach (['insets'=>'safeInsets','overflow'=>'overflow'] as $field=>$key) {
                 echo '<fieldset><legend>'.$key.' · px</legend>';
                 foreach (['top','right','bottom','left'] as $i=>$side) {

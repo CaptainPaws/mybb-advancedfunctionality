@@ -134,3 +134,67 @@
   });
   schedule();
 })();
+
+(() => {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let cancelActive;
+  for (const panel of document.querySelectorAll('[data-motion]')) {
+    const fields = panel.form.elements;
+    const sample = panel.querySelector('[data-sample]');
+    const glow = sample.querySelector('span');
+    const status = panel.querySelector('output');
+    let animation, armed = false;
+    const stop = () => {
+      animation?.cancel();
+      animation = null;
+      if (armed || status.value === 'Идёт предпросмотр') status.value = 'Остановлено';
+      armed = false;
+    };
+    const paint = () => {
+      sample.style.backgroundColor = fields.base.value;
+      glow.style.color = fields.highlight.value;
+      glow.style.textShadow = '0 0 6px ' + fields.highlight.value;
+    };
+    const run = () => {
+      if (!armed) return;
+      if (reduced.matches || document.hidden || !glow.animate) {
+        stop();
+        status.value = 'Доступен статический образец';
+        return;
+      }
+      const timing = {direction: fields.direction.value, easing: fields.easing.value};
+      for (const key of ['duration','delay','iterations','intensity']) {
+        if (!fields[key].reportValidity()) return stop();
+        timing[key] = fields[key].valueAsNumber;
+      }
+      const low = 1 - timing.intensity / 100;
+      delete timing.intensity;
+      animation = glow.animate([{opacity:low}, {opacity:1}, {opacity:low}], timing);
+      animation.onfinish = stop;
+      status.value = 'Идёт предпросмотр';
+      armed = false;
+    };
+    panel.querySelector('[data-play]').onclick = () => {
+      cancelActive?.();
+      cancelActive = stop;
+      armed = true;
+      if (fields.trigger.value === 'visible' || reduced.matches) run();
+      else status.value = fields.trigger.value === 'hover' ? 'Наведите указатель на образец' : 'Переведите фокус на образец';
+    };
+    panel.querySelector('[data-stop]').onclick = stop;
+    sample.onmouseenter = () => { if (fields.trigger.value === 'hover') run(); };
+    sample.onfocus = () => { if (fields.trigger.value === 'focus') run(); };
+    sample.onmouseleave = () => { if (fields.trigger.value === 'hover') stop(); };
+    sample.onblur = () => { if (fields.trigger.value === 'focus') stop(); };
+    panel.form.addEventListener('input', () => { stop(); paint(); });
+    panel.closest('details').addEventListener('toggle', stop);
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(entries => {
+        if (!entries[0].isIntersecting) stop();
+      }).observe(sample);
+    }
+    paint();
+  }
+  reduced.addEventListener('change', () => cancelActive?.());
+  document.addEventListener('visibilitychange', () => cancelActive?.());
+})();
