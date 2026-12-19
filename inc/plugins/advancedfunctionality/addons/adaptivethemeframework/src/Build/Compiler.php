@@ -17,7 +17,7 @@ require_once dirname(__DIR__).'/Tokens/Resolver.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -64,6 +64,31 @@ final class Compiler
         foreach ($properties as $key => $value) $css .= "  {$key}: {$value};\n";
         $css .= "} }\n";
 
+        $scope = 'html[data-atf-visual-family="'.$config->id.'"]';
+        foreach ($definitions['selection'] ?? [] as $revision=>$entry) {
+            $resource = $resources[$revision] ?? throw new DomainException('atf.build_missing_resource');
+            $role = $entry['role'];
+            if ($role === 'header') continue;
+            if (!in_array($role, ['palette','background'], true) || !is_int($revision)
+                || !$entry['selectable'] || $resource['role'] !== $role) throw new DomainException('atf.build_choice');
+            $selector = $scope.'[data-atf-'.$role.'="'.$revision.'"] > body.atf-active';
+            if ($role === 'palette') {
+                $declarations = '';
+                $resolved = $resolver->resolve($lineage, ['palette'=>$resource['colors']])['values'];
+                foreach ($resolved as $token=>$value) {
+                    if (!preg_match('/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/iD', $value)) throw new DomainException('atf.build_css_value');
+                    $declarations .= $schema[$token]['css'].':'.strtolower($value).';';
+                }
+            } else {
+                $extension = match ($resource['media']['mime'] ?? null) {
+                    'image/png'=>'png', 'image/webp'=>'webp', default=>throw new DomainException('atf.background_type'),
+                };
+                if (!preg_match('/^[a-f0-9]{64}$/D', $resource['blob'])) throw new DomainException('atf.background_blob');
+                $effects = af_atf_background_effects($resource['effects'], true) ?? throw new DomainException('atf.background_effects');
+                $declarations = af_atf_background_tokens($effects, $resource['blob'].'.'.$extension);
+            }
+            $css .= '@layer palette {'.$selector.'{'.$declarations."}}\n";
+        }
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach ($config->components as $id=>$component) {
             if (isset($component->layout)) {

@@ -29,17 +29,25 @@ final class Panel
         global $db;
         $p = TABLE_PREFIX;
         $suffix = $lock ? ' FOR UPDATE' : '';
-        $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,j.generation
+        $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,j.generation,b.css_digest
             FROM {$p}af_atf_families f JOIN {$p}af_atf_publications j ON j.family_id=f.id
             AND j.generation=(SELECT MAX(generation) FROM {$p}af_atf_publications WHERE family_id=f.id)
             JOIN {$p}af_atf_appearance_index i ON i.operation_id=j.operation_id
             JOIN {$p}af_atf_build_acceptances a ON a.operation_id=i.operation_id AND a.build_hash=i.build_hash
-            WHERE f.status='active' AND f.active_revision_id=j.snapshot_id ORDER BY f.id LIMIT 65{$suffix}");
+            JOIN {$p}af_atf_build_artifacts b ON b.operation_id=i.operation_id AND b.build_hash=i.build_hash
+            WHERE f.status='active' AND f.active_revision_id=j.snapshot_id
+            AND NOT EXISTS (SELECT 1 FROM {$p}af_atf_resource_refs x
+                LEFT JOIN {$p}af_atf_resource_revisions v ON x.resource_revision_id=v.id
+                LEFT JOIN {$p}af_atf_asset_blobs z ON z.sha256=v.blob_hash
+                WHERE x.scope='build' AND x.source_id=i.operation_id AND
+                (v.id IS NULL OR v.status='quarantined' OR (v.blob_hash IS NOT NULL AND COALESCE(z.status,'')<>'validated')))
+            ORDER BY f.id LIMIT 65{$suffix}");
         $index = $names = $versions = $saved = $ids = [];
         while ($row = $db->fetch_array($rows)) {
             $slug = $row['slug'];
             if (count($index) >= 64) throw new DomainException('atf.panel_limit');
             $index[$slug] = json_decode($row['choices'], true, 16, JSON_THROW_ON_ERROR);
+            $index[$slug]['css'] = $row['css_digest'];
             $ids[$index[$slug]['id']] = $slug;
             $names[$slug] = $row['name'];
             $versions[$slug] = [$row['generation'], $row['build_hash']];

@@ -81,6 +81,10 @@ final class Publication
                 WHERE id={$previous} AND family_id={$family} AND state='active'");
             $this->query("UPDATE {$p}family_revisions SET state='active'
                 WHERE id={$snapshot} AND family_id={$family} AND state IN ('historical','snapshot')");
+            $this->query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
+                SELECT 'build',{$operation},v.id,r.type FROM {$p}resource_revisions v
+                JOIN {$p}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
+                ON DUPLICATE KEY UPDATE source_id={$operation}");
             $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults']];
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)

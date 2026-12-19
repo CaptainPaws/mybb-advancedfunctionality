@@ -116,6 +116,11 @@ final class BuildJob
                 }
                 $resources[$revision]['media'] = $media;
             }
+            if (isset($selection[$revision]) && $row['type'] === 'background') {
+                $effects = $passport['legacyRecord']['effects'] ?? [];
+                $resources[$revision]['effects'] = af_atf_background_effects($effects, true)
+                    ?? throw new DomainException('atf.background_effects');
+            }
             if (isset($selection[$revision]) && $row['type'] === 'palette') {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
                 $colors = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $familyId);
