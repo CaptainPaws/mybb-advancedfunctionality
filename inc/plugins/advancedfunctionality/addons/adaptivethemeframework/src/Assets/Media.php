@@ -48,7 +48,7 @@ final class Media
         $id = (int)$this->db->insert_id();
         $job = null;
         if ($mime === 'image/svg+xml') {
-            $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, 'svg-inspect-v1');
+            $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, 'svg-inspect-v2');
         } elseif (in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/avif'], true)) {
             $job = $this->queue->enqueue('raster', $actor, $id, $hash, 'raster-v1');
         }
@@ -77,7 +77,10 @@ final class Media
             $originalBytes = $this->storage->readPrivate($row['original_hash'], 524288);
             SvgInspector::inspect($originalBytes);
             $clean = af_sanitize_svg($originalBytes);
-            $geometry = SvgInspector::inspect($clean);
+            $geometry = SvgInspector::inspect($clean, 'atf-'.substr($row['original_hash'], 0, 16).'-');
+            $clean = $geometry['markup'];
+            unset($geometry['markup']);
+            SvgInspector::inspect($clean);
             if (microtime(true) >= $deadline) {
                 throw new DomainException('atf.svg_deadline');
             }
@@ -85,7 +88,7 @@ final class Media
             $this->storage->archive($this->storage->stage($clean, 524288), $digest);
             $result = ['source' => $row['original_hash'], 'sha256' => $digest,
                 'bytes' => strlen($clean), 'mime' => 'image/svg+xml',
-                'policy' => 'atf-path-svg-v1', 'geometry' => $geometry];
+                'policy' => 'atf-gradient-svg-v2', 'geometry' => $geometry];
             $state = 'review';
         } elseif ($job['kind'] === 'raster') {
             $result = $this->raster($row['original_hash'], $deadline);
