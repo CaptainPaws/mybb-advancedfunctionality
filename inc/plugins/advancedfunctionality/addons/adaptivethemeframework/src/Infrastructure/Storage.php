@@ -37,6 +37,31 @@ final class Storage
         }
     }
 
+    public static function configured(): self
+    {
+        if (!defined('ATF_STORAGE_ROOTS') || !is_array(ATF_STORAGE_ROOTS)) {
+            throw new \DomainException('atf.storage_disabled');
+        }
+        return new self(ATF_STORAGE_ROOTS['webroot'] ?? '', ATF_STORAGE_ROOTS['private'] ?? '',
+            ATF_STORAGE_ROOTS['temporary'] ?? '', ATF_STORAGE_ROOTS['public'] ?? '');
+    }
+
+    public function readPrivate(string $digest, int $limit): string
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $digest) || $limit < 1 || $limit > 67108864) {
+            throw new \DomainException('atf.storage_key');
+        }
+        $path = $this->roots['private'].'/'.$digest;
+        if (!is_file($path) || is_link($path) || filesize($path) > $limit) {
+            throw new \DomainException('atf.storage_file');
+        }
+        $bytes = file_get_contents($path, false, null, 0, $limit + 1);
+        if ($bytes === false || strlen($bytes) > $limit || hash('sha256', $bytes) !== $digest) {
+            throw new \DomainException('atf.storage_digest');
+        }
+        return $bytes;
+    }
+
     public function stage(string $bytes, int $limit): string
     {
         if ($bytes === '' || strlen($bytes) > min(67108864, $limit)) {

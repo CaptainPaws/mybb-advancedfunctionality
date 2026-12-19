@@ -77,6 +77,7 @@ final class StudioV1
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
                     'families.rename' => 'edit',
+                    'media.submit' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -88,16 +89,21 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
-                                $action, $mybb->get_input('slug'), $mybb->get_input('name'),
-                                $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
-                                $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic);
+                            if ($action === 'media.submit') {
+                                require_once dirname(__DIR__).'/Assets/Media.php';
+                                $data = \ATF\Assets\Media::configured($db)->submit($_FILES['media'] ?? []);
+                            } else {
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
+                                    $action, $mybb->get_input('slug'), $mybb->get_input('name'),
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic);
+                            }
                             $status = 200;
                         } catch (\DomainException $error) {
                             $status = match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken' => 409,
                                 'atf.unavailable_parent' => 404,
-                                'atf.resolver_required' => 503,
+                                'atf.media_disabled', 'atf.storage_disabled' => 503,
                                 default => 422,
                             };
                         } catch (\Throwable $error) {

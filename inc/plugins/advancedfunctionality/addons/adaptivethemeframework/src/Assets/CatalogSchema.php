@@ -15,6 +15,10 @@ final class CatalogSchema
         $hash = 'CHAR(64) CHARACTER SET ascii COLLATE ascii_bin';
         $uuid = 'CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE';
         return [
+            'af_atf_media' => "id {$pk}, actor INT UNSIGNED NOT NULL,
+                original_hash {$hash} NOT NULL, mime VARCHAR(128) NOT NULL,
+                bytes {$id}, state VARCHAR(16) NOT NULL, derivative JSON NULL,
+                created_at {$id}, UNIQUE KEY by_actor(actor,original_hash)",
             'af_atf_resources' => "id {$pk}, portable_id {$uuid}, slug {$key} UNIQUE,
                 type {$key}, origin VARCHAR(16) NOT NULL, owner {$key}, state VARCHAR(16) NOT NULL,
                 created_at {$id}, updated_at {$id}, KEY catalog (type,state)",

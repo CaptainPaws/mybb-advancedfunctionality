@@ -13,7 +13,13 @@ function task_af_atf_operations(array $task): void
     require_once AF_ADDONS.'adaptivethemeframework/src/Infrastructure/Operations.php';
     try {
         $queue = new \ATF\Infrastructure\Operations($db, defined('ATF_STUDIO_LIMITS') ? ATF_STUDIO_LIMITS : []);
+        $media = static function (array $job, float $deadline) use ($db): int {
+            require_once AF_ADDONS.'adaptivethemeframework/src/Assets/Media.php';
+            return \ATF\Assets\Media::configured($db)->process($job, $deadline);
+        };
         $id = $queue->tick([
+            'raster' => $media,
+            'svg_inspect' => $media,
             'inspect_schema' => static function (array $job) use ($db): int {
                 foreach (['af_atf_families', 'af_atf_family_revisions', 'af_atf_audit_log'] as $name) {
                     if (!$db->table_exists($name)) {
