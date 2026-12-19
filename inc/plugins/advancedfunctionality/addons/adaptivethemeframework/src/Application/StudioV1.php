@@ -29,16 +29,19 @@ final class StudioV1
     public static function allowed(string $permission): bool
     {
         global $mybb;
-        $uid = (int)($mybb->user['uid'] ?? 0);
-        if (!self::enabled('studio_enabled') || $uid < 1 || empty($mybb->usergroup['cancp'])
-            || !isset(self::RULES[$permission]) || !defined('ATF_STUDIO_ACCESS')) {
+        if (!self::enabled('studio_enabled') || empty($mybb->usergroup['cancp'])
+            || !isset(self::RULES[$permission]) || !function_exists('check_admin_permissions')
+            || !function_exists('advancedfunctionality_admin_permissions')) {
             return false;
         }
-        $profile = ATF_STUDIO_ACCESS['users'][$uid] ?? null;
-        $grants = is_string($profile) ? (ATF_STUDIO_ACCESS['profiles'][$profile] ?? null) : null;
-        if (!is_array($grants) || !in_array('studio.view', $grants, true)
-            || !in_array('studio.'.$permission, $grants, true)) {
-            return false;
+
+        $registered = advancedfunctionality_admin_permissions()['permissions'] ?? [];
+        foreach (array_unique(['index', 'atf_studio_view', 'atf_studio_'.$permission]) as $action) {
+            // MyBB permits unknown actions, so require registration before checking access.
+            if (empty($registered[$action])
+                || !check_admin_permissions(['module' => 'advancedfunctionality', 'action' => $action], false)) {
+                return false;
+            }
         }
         foreach (self::RULES[$permission] as $key) {
             if (!self::enabled($key)) {
@@ -82,6 +85,7 @@ final class StudioV1
                     }
                 }
             } elseif ($mybb->request_method === 'post'
+                && $mybb->get_input('my_post_key') !== ''
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',

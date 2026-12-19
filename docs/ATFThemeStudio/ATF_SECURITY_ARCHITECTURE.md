@@ -9,6 +9,7 @@ Design Baseline Rev. 6, проектная техническая конкрет
 | Public forum/user → Runtime | ID manipulation, hidden family or untrusted preference | Validate against published compatible registry; owner permissions, no mutation on read |
 | ACP → Studio | CSRF, privilege escalation, stale draft | Existing MyBB ACP identity, server capability per operation, CSRF, method, optimistic CAS |
 | Upload/import → private | executable/polyglot, archive traversal, SVG/CSS exfiltration, resource exhaustion | private quarantine, strict parser, local resource allowlist, budgets, safe extraction, no execution |
+| Ordinary user or ACP account without the operation grant → Studio | Direct request, forged form or AJAX action | Native AF and operation permission checks, enforced in the server handler, POST and CSRF for changes |
 | Studio → public build | malicious configuration, stale acceptance, incomplete dependency | immutable snapshot, validator, security gate, hash acceptance, publish permission, atomic activation |
 | Preview → ACP/production | access to cookies, DOM, APIs, live mutations | isolated preview modes; Trusted JS separate origin, no credentials, no live write capability |
 | Runtime → components | cosmetic override hides essential action/feedback | protected template/criticality contracts, DOM/ownership preservation, fallback |
@@ -19,7 +20,9 @@ Do not claim same-origin arbitrary JS is sandboxed because it uses ATF API. Code
 
 ## 2. Permission matrix (A94–A96, A104)
 
-Existing MyBB ACP rights + granular ATF capabilities. Candidate names from A94; actual mapping to AF ACP routes determined in D-04. Profiles are preset combinations, not new MyBB user groups. Server authorization every handler independent of UI; flags additional, not permission. No ordinary user arbitrary CSS/JS or family creation.
+Studio требует действующий ACP-сеанс, право `advancedfunctionality/index`, право `atf_studio_view` и разрешение конкретной операции. Идентификатор `studio.<operation>` в таблице соответствует `advancedfunctionality/atf_studio_<operation>`. MyBB рассчитывает индивидуальные, групповые и стандартные права. Проверка через `check_admin_permissions()` сохраняет штатное исключение для технического Super Administrator. Членство в Administrators само по себе не даёт доступ к операциям Studio. Конфигурация `ATF_STUDIO_ACCESS` больше не применяется.
+
+UI, AJAX и прямые вызовы ACP используют одни серверные проверки. Изменения требуют POST и действительного CSRF-ключа. Загрузка из Studio требует `studio.assets`. Назначение и сброс шрифта требуют также `studio.edit`. Импорт, удаление и публикация требуют своих разрешений при добавлении обработчиков. Флаги, проверки ресурсов и подтверждения применяются после проверки прав. Разрешения редактора и правила пользовательской галереи действуют по своим существующим контрактам.
 
 | Permission | Scope | Extra checks |
 |---|---|---|
