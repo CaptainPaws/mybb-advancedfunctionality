@@ -54,10 +54,11 @@ final class Workspace
             Playground::render($mybb, (int)($selected['id'] ?? 0));
         }
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
-        $id = (int)$selected['id'];
-        $record = $db->fetch_array($db->write_query("SELECT config_json,edit_version FROM {$p}af_atf_family_revisions WHERE id={$id}"));
-        if ((int)$record['edit_version'] !== (int)$selected['edit_version']) throw new \DomainException();
-        $data = json_decode($record['config_json'], false, 64, JSON_THROW_ON_ERROR);
+        require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
+        $view = (new \ATF\Infrastructure\FamilyStore($db))->inspect($selected['slug'],
+            (int)$selected['revision_no'], (int)$selected['edit_version']);
+        $data = $view['config'];
+        $tokens = $view['tokens'];
         Admin::asset('studio-workspace.js');
         echo $form.' data-atf-draft>'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
             <label>Имя <input name="name" required maxlength="191" value="'.UI::e($data->name).'"></label>
@@ -71,7 +72,18 @@ final class Workspace
             echo '<p><label>'.UI::e($key).' <input data-token="'.UI::e($key).'" value="'.UI::e((string)$value).'"
                 placeholder="Наследовать"></label> <button type="button" data-reset>Сбросить</button></p>';
         }
-        echo '</fieldset></form>';
+        echo '</fieldset><details><summary>Advanced · Сохранённые токены до применения палитры</summary>
+            <table><thead><tr><th>Токен</th><th>Тип</th><th>Значение</th><th>Источник</th>
+            <th>Зависимые токены</th><th>Допустимые ссылки</th></tr></thead><tbody>';
+        foreach (Resolver::core() as $key=>$rule) {
+            echo '<tr>';
+            foreach ([$key, $rule['type'], $tokens['values'][$key], $tokens['origins'][$key],
+                implode(', ', $tokens['dependents'][$key] ?? []), implode(', ', $rule['references'])] as $cell) {
+                echo '<td>'.UI::e($cell).'</td>';
+            }
+            echo '</tr>';
+        }
+        echo '</tbody></table></details></form>';
         if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
             require_once dirname(__DIR__).'/Assets/Catalog.php';
             require_once dirname(__DIR__).'/Assets/Compatibility.php';

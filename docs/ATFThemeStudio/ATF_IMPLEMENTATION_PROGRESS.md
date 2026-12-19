@@ -84,3 +84,5 @@
 07.2 · IN_PROGRESS A20–26/81–83. src/Application/Workspace.php, Assets/{Catalog,Compatibility}.php и assets/studio-workspace.js. Проверить выбор трёх ревизий, отказ при отзыве и сборку после автосохранения. Редакторы рамок и материалов открыты. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/07.2.md).
 
 07.3 · IN_PROGRESS A179–180. src/Application/{Workspace,StudioV1,Playground}.php, Components/VisualContract.php, inc/plugins/advancedfunctionality.php. Для Playground нужны preview_enabled и отдельное разрешение ACP. Проверить состояния, ширины, отсутствие скриптов и доступа к ACP. Исправлена разметка кнопки сборки. Forum Preview и оформление черновика ещё не подключены. Проверка git diff --cached --check. [Отчёт](reports/07.3.md).
+
+08.1 · A53–54, src/Infrastructure/FamilyStore.php и Application/Workspace.php. Advanced использует Resolver для выбранной цепочки, показывает сохранённые значения до палитры, источники и разрешённые ссылки. Проверить сброс, недопустимый тип и цикл. После сохранения обновить страницу для пересчёта инспектора. Проверка git diff --cached --check. [Отчёт](reports/08.1.md).

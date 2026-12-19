@@ -48,6 +48,16 @@ final class FamilyStore
         return $family;
     }
 
+    public function inspect(string $slug, int $revision, int $expected): array
+    {
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $family = $this->load($slug, $revision);
+        if ($family->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        $lineage = $family->lineage(fn(string $key, int $number): Family => $this->load($key, $number));
+        $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+        return ['config'=>$family->config(), 'tokens'=>$resolver->resolve($lineage)];
+    }
+
     public function save(string $action, string $slug, string $name, string $source,
         int $revision, int $expected, int $actor, string $correlation, string $role = '', string $fontId = '', array $defaults = []): array
     {
