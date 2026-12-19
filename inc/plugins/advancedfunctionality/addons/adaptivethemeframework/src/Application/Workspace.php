@@ -148,15 +148,34 @@ final class Workspace
             || ($selected['origin'] === 'system' && StudioV1::allowed('security')))) {
             self::defaults($db, $selected, $view['config'], $form, $hidden);
         }
-        if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
-        if (StudioV1::allowed('import')) {
+        if (StudioV1::allowed('import') && StudioV1::allowed('edit')) {
+            $paletteTarget = $selected && $selected['state'] === 'draft';
+            if ($db->table_exists('af_atf_family_imports') && $db->table_exists('af_atf_palette_imports')) {
+                $imports = $db->write_query("SELECT i.*,f.slug FROM (
+                    SELECT family_id,manifest,digest,created_at,1 AS revision_no,0 AS edit_version FROM {$p}af_atf_family_imports
+                    UNION ALL
+                    SELECT family_id,manifest,digest,created_at,revision_no,edit_version FROM {$p}af_atf_palette_imports
+                ) i JOIN {$p}af_atf_families f ON f.id=i.family_id
+                ORDER BY i.created_at DESC,i.family_id DESC,i.revision_no DESC,i.edit_version DESC LIMIT 100");
+                echo '<details><summary>Локальный каталог · последние 100 импортов</summary><ol>';
+                while ($item = $db->fetch_array($imports)) {
+                    $meta = json_decode($item['manifest'], true, 16, JSON_THROW_ON_ERROR);
+                    echo '<li>'.UI::e(implode(' · ', [$meta['name'], $meta['version'], $meta['type'], $meta['mode'],
+                        $meta['author'], $meta['license'], 'Зависимостей '.count($meta['dependencies']),
+                        $item['slug'].' #'.$item['revision_no'], gmdate('Y-m-d H:i', (int)$item['created_at']).' UTC'])).
+                        '<br><code>'.UI::e($meta['id'].' / '.$item['digest']).'</code></li>';
+                }
+                echo '</ol></details>';
+            }
             echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>Импорт пакета</legend>
                 <label>Новый идентификатор для копии семейства <input name="slug"></label>
                 <input name="package" type="file" accept=".atftheme" required>
                 <button name="studio_action" value="package.inspect">Проверить без записи</button>
                 <label>SHA-256 проверенного архива <input name="digest" maxlength="64"></label>
-                <button name="studio_action" value="package.apply">Применить палитру или создать копию семейства</button></fieldset></form>';
+                <button name="studio_action" value="package.apply">'.($paletteTarget
+                    ? 'Применить палитру или создать копию семейства' : 'Создать копию семейства').'</button></fieldset></form>';
         }
+        if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
         $data = $view['config'];
         $tokens = $view['tokens'];
         Admin::asset('studio-workspace.js');

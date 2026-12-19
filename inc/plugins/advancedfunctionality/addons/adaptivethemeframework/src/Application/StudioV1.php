@@ -153,6 +153,7 @@ final class StudioV1
                                         $data = $store->save('package.family', $mybb->get_input('slug'), $data['manifest']['name'],
                                             '', 0, 0, (int)$mybb->user['uid'], $diagnostic, '', '', $data);
                                     } else {
+                                        if ($source === '' || $revision < 1) throw new \DomainException('atf.package_select_draft');
                                         $data = $store->save('package.apply', '', '', $source,
                                             $revision, $expected, (int)$mybb->user['uid'], $diagnostic, '', '', $data);
                                     }

@@ -31,7 +31,7 @@ final class FamilyPayload
             $p = TABLE_PREFIX;
             $row = $db->fetch_array($db->write_query("SELECT r.portable_id,v.digest FROM {$p}af_atf_resource_revisions v
                 JOIN {$p}af_atf_resources r ON v.resource_id=r.id WHERE v.id={$id} AND r.type='{$role}'
-                AND v.status IN ('validated','available') AND r.state NOT IN ('archived','quarantined')"));
+                AND v.status='available' AND r.state NOT IN ('archived','quarantined')"));
             if (!$row) throw new DomainException('atf.package_dependency');
             $dependencies[] = ['role'=>$role,'id'=>$row['portable_id'],'digest'=>$row['digest'],'required'=>true];
         }
