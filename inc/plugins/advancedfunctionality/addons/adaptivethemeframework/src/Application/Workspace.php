@@ -98,7 +98,15 @@ final class Workspace
             }
             echo '</tr>';
         }
-        echo '</tbody></table></details></form>';
+        echo '</tbody></table></details>';
+        if (StudioV1::enabled('expert_mode_enabled') && StudioV1::allowed('templates')) {
+            echo '<details data-atf-json><summary>Expert · JSON токенов</summary>
+                <textarea aria-label="Значения токенов" rows="14" cols="70"></textarea>
+                <button type="button" data-apply>Применить к черновику</button>
+                <button type="button" data-read>Загрузить из формы</button>
+                <output aria-live="polite"></output></details>';
+        }
+        echo '</form>';
         echo '<details><summary>Контраст сохранённых цветов до наложения палитры</summary>';
         foreach ([['text','surface'], ['text-muted','surface'], ['accent-contrast','accent']] as [$fg,$bg]) {
             $a = self::luminance($tokens['values']['color.'.$fg]);

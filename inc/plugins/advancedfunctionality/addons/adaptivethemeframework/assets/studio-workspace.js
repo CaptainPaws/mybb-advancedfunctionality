@@ -40,6 +40,47 @@
       schedule();
     }
   });
+  const editor = form.querySelector('[data-atf-json]');
+  if (editor) {
+    const area = editor.querySelector('textarea'), feedback = editor.querySelector('output');
+    const tokens = fields.filter(field => field.dataset.token).sort((a, b) =>
+      a.dataset.token < b.dataset.token ? -1 : 1);
+    const serialize = () => JSON.stringify(Object.fromEntries(tokens.map(field =>
+      [field.dataset.token, field.value || null])), null, 2);
+    let base;
+    const load = () => {
+      area.value = base = serialize();
+      feedback.value = '';
+    };
+    editor.querySelector('[data-read]').addEventListener('click', load);
+    editor.addEventListener('toggle', () => {
+      if (editor.open && area.value === base) load();
+    });
+    editor.querySelector('[data-apply]').addEventListener('click', () => {
+      if (serialize() !== base) {
+        feedback.value = 'Форма изменилась. Сравните значения и загрузите текущую версию.';
+        return;
+      }
+      try {
+        const values = JSON.parse(area.value);
+        if (!values || Array.isArray(values) || Object.keys(values).length !== tokens.length) throw Error();
+        for (const field of tokens) {
+          const key = field.dataset.token, value = values[key];
+          if (value !== null && (typeof value !== 'string' ||
+              (!/^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(value) &&
+              !(key === 'button.surface' && ['color.surface','color.accent'].includes(value))))) {
+            feedback.value = 'Недопустимое значение ' + key;
+            return;
+          }
+        }
+        tokens.forEach(field => { field.value = values[field.dataset.token] ?? ''; });
+        last = null;
+        change(area);
+        load();
+      } catch { feedback.value = 'Проверьте JSON и набор ключей.'; }
+    });
+    load();
+  }
   async function save() {
     clearTimeout(timer);
     if (busy || blocked || !dirty() || !form.checkValidity()) return;
