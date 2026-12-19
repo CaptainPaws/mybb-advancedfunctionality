@@ -138,6 +138,19 @@ final class Family
         return new self($id, $revision, $version, $draft, $json);
     }
 
+    public function withResourceDefaults(array $defaults, int $expectedVersion): self
+    {
+        if (!$this->draft || $expectedVersion !== $this->editVersion) {
+            throw new DomainException('atf.immutable_or_stale');
+        }
+        $data = $this->config();
+        foreach (['palette', 'background', 'header'] as $role) {
+            if (!array_key_exists($role, $defaults)) throw new DomainException('atf.invalid_default');
+            $data->defaults->$role = $defaults[$role];
+        }
+        return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
+    }
+
     public function withFont(string $role, ?array $reference, int $expectedVersion): self
     {
         if (!$this->draft || $expectedVersion !== $this->editVersion) {

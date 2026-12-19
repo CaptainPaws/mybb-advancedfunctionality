@@ -44,3 +44,5 @@
 03.2 · SvgInspector.php расширен ограниченными clipPath, mask и symbol/use, с проверкой типов целей и запретом рекурсии. Проверка git diff --cached --check, коммит ATF-TS-03.2 Validate typed local SVG references. Публикация под контролем этапа 04.2.
 
 03.3 · IN_PROGRESS на уровне независимого контракта. StudioV1.php и Assets/{Catalog,Compatibility}.php добавляют техническую подготовку, проверку AFN и проверку комплекта для сборки. Нет смены публичной активной сборки. Проверка git diff --cached --check, коммит ATF-TS-03.3 Prepare technical compatibility and verify build defaults.
+
+03.3 · Family.php, FamilyStore.php и StudioV1.php сохраняют проверенный комплект ревизий в черновике через families.defaults. Требуются studio.assets, studio.edit, CSRF и CAS. Публикация должна повторно сверить комплект. Проверка git diff --cached --check.

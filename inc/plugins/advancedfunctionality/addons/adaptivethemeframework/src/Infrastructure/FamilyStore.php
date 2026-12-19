@@ -49,10 +49,10 @@ final class FamilyStore
     }
 
     public function save(string $action, string $slug, string $name, string $source,
-        int $revision, int $expected, int $actor, string $correlation, string $role = '', string $fontId = ''): array
+        int $revision, int $expected, int $actor, string $correlation, string $role = '', string $fontId = '', array $defaults = []): array
     {
         $operation = fn() => $this->persist($action, $slug, $name, $source, $revision, $expected,
-            $actor, $correlation, $role, $fontId);
+            $actor, $correlation, $role, $fontId, $defaults);
         if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone'], true)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             return \AF_LocalFonts::locked($this->db, $operation);
@@ -60,8 +60,17 @@ final class FamilyStore
         return $operation();
     }
 
+    private function resourceDefaults(Family $family, array $defaults, int $expected): Family
+    {
+        require_once dirname(__DIR__).'/Assets/Catalog.php';
+        require_once dirname(__DIR__).'/Assets/Compatibility.php';
+        $catalog = new \ATF\Assets\Catalog($this->db);
+        $compatibility = new \ATF\Assets\Compatibility($catalog);
+        return $family->withResourceDefaults($compatibility->verifyDefaults((int)$family->internalId, $defaults), $expected);
+    }
+
     private function persist(string $action, string $slug, string $name, string $source,
-        int $revision, int $expected, int $actor, string $correlation, string $role, string $fontId): array
+        int $revision, int $expected, int $actor, string $correlation, string $role, string $fontId, array $defaults): array
     {
         $families = TABLE_PREFIX.'af_atf_families';
         $revisions = TABLE_PREFIX.'af_atf_family_revisions';
@@ -80,6 +89,7 @@ final class FamilyStore
                 $draft = match ($action) {
                     'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
                     'fonts.reset' => $base->withFont($role, null, $expected),
+                    'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),
                     'families.clone' => $base->duplicate($slug, $name, $lookup,

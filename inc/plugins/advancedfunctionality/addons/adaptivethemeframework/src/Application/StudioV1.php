@@ -90,7 +90,7 @@ final class StudioV1
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
                     'families.rename' => 'edit',
-                    'fonts.assign', 'fonts.reset' => self::allowed('assets') ? 'edit' : 'forbidden',
+                    'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
@@ -139,7 +139,12 @@ final class StudioV1
                                     $action, $mybb->get_input('slug'), $mybb->get_input('name'),
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic,
-                                    $mybb->get_input('role'), $mybb->get_input('fontId'));
+                                    $mybb->get_input('role'), $mybb->get_input('fontId'),
+                                    $action === 'families.defaults' ? [
+                                        'palette' => $mybb->get_input('paletteRevision', \MyBB::INPUT_INT),
+                                        'background' => $mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
+                                        'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
+                                    ] : []);
                             }
                             $status = 200;
                         } catch (\DomainException $error) {
