@@ -14,19 +14,21 @@
 | [02.3](reports/02.3.md) | IMPLEMENTED | ATF src/{Frames/Geometry,Contracts/RuntimeV1}.php | 02.2, без визуальной проверки и php -l | d8b335dd |
 | [02.4](reports/02.4.md) | IMPLEMENTED | ATF assets/studio-visual.{js,css}, src/{Components/VisualContract,Contracts/RuntimeV1,Runtime/VisualAssets}.php | 02.2–3, выдача отключена, без php -l | 1b9f49ed |
 | [03.1](reports/03.1.md) | IMPLEMENTED | ATF src/{Assets/Catalog,Assets/CatalogSchema,Infrastructure/StudioSchema}.php | 01.3 и 02.3, только impact для удаления, без php -l | da0c6a72 |
-| [03.2](reports/03.2.md) | BLOCKED | ATF src/{Application/StudioV1,Assets/Media,Assets/SvgInspector,Assets/CatalogSchema,Infrastructure/Storage}.php, tasks/af_atf_operations.php | 03.1, карантин и raster, D-06/09 для SVG и WOFF2, без php -l | 9d3f087d |
+| [03.2](reports/03.2-svg.md) | IN_PROGRESS | ATF src/{Application/StudioV1,Assets/Media,Assets/SvgInspector,Assets/CatalogSchema,Infrastructure/Storage}.php, tasks/af_atf_operations.php | 03.1, карантин и raster, обработка расширенного подмножества SVG и допуск ревизий, без php -l | 9d3f087d |
 | [03.3](reports/03.3.md) | BLOCKED | ATF src/Assets/{Compatibility,CatalogSchema}.php, фильтр и fallback | 03.1 и 03.2, без подтверждённых входов и php -l | d11ea358 |
 
 Дополнение 03.3 — ATF src/Assets/{Catalog,CatalogSchema,Compatibility}.php и src/Application/StudioV1.php. Review CAS и аудит в коммите с темой ATF-TS-03.3 Record artistic reviews. Проверка git diff --cached --check. Статус BLOCKED сохраняется.
 
 ## Продолжение
 
-Ветка atf-studio. Сначала 03.2, затем 03.3. Запросить согласование D-06 для локальных зависимостей, сверить D-05/08/09 отдельно до активации. Не подавать private/isolated/review в опубликованные сборки. После получения проверенных ресурсов построить технические записи и проверить defaults. 04.1 зависит от 03.3, оставшиеся 23 задачи 04.1–12.1 ожидают этой цепочки. PHP CLI в исходной среде отсутствовал. Все проверки установленной системы и ручная приёмка остаются владельцу.
+Ветка atf-studio. Сначала 03.2, затем 03.3. Сверить D-05/08/09 перед активацией. Не подавать private/isolated/review в опубликованные сборки. После получения проверенных ресурсов построить технические записи и проверить defaults. 04.1 зависит от 03.3, оставшиеся 23 задачи 04.1–12.1 ожидают этой цепочки. PHP CLI в исходной среде отсутствовал. Все проверки установленной системы и ручная приёмка остаются владельцу.
 
 ### Уточнение 03.2 · шрифты AE
 
-[03.2-fonts](reports/03.2-fonts.md) — адаптер IMPLEMENTED, общая 03.2 остаётся BLOCKED для полного допуска SVG и WOFF2. Актуальные D-03/D-06/D-09, список файлов, ограничения и ручные проверки в отчёте. База 69b47c8e, git diff --cached --check, без PHP CLI. По сравнению с исходным отчётом Studio больше не принимает шрифты в карантин, источник только AE. Коммит ATF-TS-03.2 Share the Advanced Editor font catalog.
+[03.2-fonts](reports/03.2-fonts.md) — адаптер IMPLEMENTED, запись историческая, актуальный статус в таблице. Актуальные D-03/D-06/D-09, список файлов, ограничения и ручные проверки в отчёте. База 69b47c8e, git diff --cached --check, без PHP CLI. По сравнению с исходным отчётом Studio больше не принимает шрифты в карантин, источник только AE. Коммит ATF-TS-03.2 Share the Advanced Editor font catalog.
 
 03.2 · 0533c6b2 — единый каталог и ссылки. Дополнение A89/A92 IMPLEMENTED в части инспекции cmap 4/12 и обновления кэша AE. Изменены ATF src/Assets/FontCoverage.php, admin.php, manifest.php, AE admin.php, advancededitor.php, техническая архитектура §8, [отчёт](reports/03.2-fonts.md) и журнал. Проверки git diff --check, git status --short. CLI PHP недоступен. Для WOFF2 возвращается unknown. Согласование пакетов не получено. Следующая работа 03.2, затем 03.3 согласно зависимостям плана.
 
-03.2 · модель ACP IMPLEMENTED. Проверки через штатный MyBB ACP, обновление регистрации AF и отказ при отсутствии точного разрешения. Файлы, ручная приёмка и ограничения перечислены в [отчёте](reports/03.2-acp.md). Коммит с темой ATF-TS-03.2 Use native MyBB ACP permissions. Блокеры SVG и WOFF2 сохранены.
+03.2 · модель ACP IMPLEMENTED. Проверки через штатный MyBB ACP, обновление регистрации AF и отказ при отсутствии точного разрешения. Файлы, ручная приёмка и ограничения перечислены в [отчёте](reports/03.2-acp.md). Коммит с темой ATF-TS-03.2 Use native MyBB ACP permissions. Решение владельца отражено в новом отчёте.
+
+Решение владельца по 03.2. SVG-санитайзер согласован, расширенная диагностика WOFF2 опциональна. Источник шрифтов AF_LocalFonts, права через ACP MyBB. Актуальные ограничения и реализация описаны в [отчёте](reports/03.2-svg.md).

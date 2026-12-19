@@ -73,8 +73,20 @@ final class Media
         }
         if ($job['kind'] === 'svg_inspect' && $row['mime'] === 'image/svg+xml') {
             require_once __DIR__.'/SvgInspector.php';
-            $result = SvgInspector::inspect($this->storage->readPrivate($row['original_hash'], 524288));
-            $state = 'isolated';
+            require_once dirname(__DIR__, 4).'/svg-sanitize.php';
+            $originalBytes = $this->storage->readPrivate($row['original_hash'], 524288);
+            SvgInspector::inspect($originalBytes);
+            $clean = af_sanitize_svg($originalBytes);
+            $geometry = SvgInspector::inspect($clean);
+            if (microtime(true) >= $deadline) {
+                throw new DomainException('atf.svg_deadline');
+            }
+            $digest = hash('sha256', $clean);
+            $this->storage->archive($this->storage->stage($clean, 524288), $digest);
+            $result = ['source' => $row['original_hash'], 'sha256' => $digest,
+                'bytes' => strlen($clean), 'mime' => 'image/svg+xml',
+                'policy' => 'atf-path-svg-v1', 'geometry' => $geometry];
+            $state = 'review';
         } elseif ($job['kind'] === 'raster') {
             $result = $this->raster($row['original_hash'], $deadline);
             $state = 'review';

@@ -191,3 +191,5 @@ D-04 использует штатные ACP Permissions MyBB. Ключи `atf_s
 | D-09 | A98–103 concrete sanitizer/parser/allowlists and Trust JS threat model; no preview trusted JS until configured | Expert Mode |
 
 See [Security](ATF_SECURITY_ARCHITECTURE.md), [Components](ATF_COMPONENT_CONTRACTS.md), [Assets](ATF_ASSET_PACKAGE_SPECIFICATION.md), [Migration](ATF_MIGRATION_PLAN.md), [Roadmap](ATF_IMPLEMENTATION_ROADMAP.md).
+
+Решение владельца по 03.2. SVG-санитайзер согласован, расширенная диагностика WOFF2 опциональна. Источник шрифтов AF_LocalFonts, права через ACP MyBB. Актуальные ограничения и реализация описаны в [отчёте](reports/03.2-svg.md).
