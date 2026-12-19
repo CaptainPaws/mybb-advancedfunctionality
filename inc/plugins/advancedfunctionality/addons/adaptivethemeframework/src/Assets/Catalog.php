@@ -142,21 +142,9 @@ final class Catalog
                 [$mediaId, $actor] = $media;
                 $record = $this->row("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
                     WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE");
-                $derivative = json_decode($record['derivative'], true, 32, JSON_THROW_ON_ERROR);
-                $mime = $derivative['mime'] ?? null;
-                if (($derivative['source'] ?? null) !== $record['original_hash']
-                    || !in_array($mime, ['image/svg+xml', 'image/webp', 'image/png'], true)
-                    || ($mime === 'image/svg+xml' && ($derivative['policy'] ?? null) !== 'atf-gradient-svg-v2')
-                    || ($record['mime'] === 'image/svg+xml') !== ($mime === 'image/svg+xml')
-                    || !is_string($derivative['sha256'] ?? null)
-                    || !is_int($derivative['bytes'] ?? null)) {
-                    throw new DomainException('atf.unverified_derivative');
-                }
                 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
-                $bytes = \ATF\Infrastructure\Storage::configured()->readPrivate($derivative['sha256'], 4194304);
-                if (strlen($bytes) !== $derivative['bytes']) {
-                    throw new DomainException('atf.derivative_size');
-                }
+                require_once __DIR__.'/Media.php';
+                [$derivative] = Media::verifiedDerivative(\ATF\Infrastructure\Storage::configured(), $record);
                 $passport['blob'] = array_intersect_key($derivative, array_flip(['sha256', 'bytes', 'mime']));
                 $passport['media'] = $derivative;
                 $status = 'validated';

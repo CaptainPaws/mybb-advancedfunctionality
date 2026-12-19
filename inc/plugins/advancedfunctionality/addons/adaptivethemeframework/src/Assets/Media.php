@@ -32,6 +32,46 @@ final class Media
             defined('ATF_STUDIO_LIMITS') ? ATF_STUDIO_LIMITS : []), $db);
     }
 
+    public static function verifiedDerivative(Storage $storage, array $record): array
+    {
+        $derivative = json_decode($record['derivative'], true, 32, JSON_THROW_ON_ERROR);
+        $mime = $derivative['mime'] ?? null;
+        if (($derivative['source'] ?? null) !== $record['original_hash']
+            || !in_array($mime, ['image/svg+xml', 'image/webp', 'image/png'], true)
+            || ($record['mime'] === 'image/svg+xml') !== ($mime === 'image/svg+xml')
+            || !is_string($derivative['sha256'] ?? null)
+            || !is_int($derivative['bytes'] ?? null)) {
+            throw new DomainException('atf.unverified_derivative');
+        }
+        $bytes = $storage->readPrivate($derivative['sha256'], 4194304);
+        if (strlen($bytes) !== $derivative['bytes']) throw new DomainException('atf.derivative_size');
+        if ($mime === 'image/svg+xml') {
+            if (($derivative['policy'] ?? null) !== 'atf-gradient-svg-v2') {
+                throw new DomainException('atf.svg_policy');
+            }
+            require_once __DIR__.'/SvgInspector.php';
+            SvgInspector::inspect($bytes);
+        } else {
+            $image = @getimagesizefromstring($bytes);
+            if (!$image || $image['mime'] !== $mime || $image[0] !== ($derivative['width'] ?? null)
+                || $image[1] !== ($derivative['height'] ?? null)) {
+                throw new DomainException('atf.derivative_dimensions');
+            }
+        }
+        return [$derivative, $bytes];
+    }
+
+    public function inspect(int $id, int $actor): array
+    {
+        if (!\ATF\Application\StudioV1::allowed('assets')) throw new DomainException('atf.media_denied');
+        $table = TABLE_PREFIX.'af_atf_media';
+        $result = $this->db->write_query("SELECT original_hash,mime,derivative FROM {$table}
+            WHERE id={$id} AND actor={$actor} AND state='review'", true);
+        $record = $result ? $this->db->fetch_array($result) : null;
+        if (!$record) throw new DomainException('atf.media_state');
+        return self::verifiedDerivative($this->storage, $record);
+    }
+
     public function submit(array $file): array
     {
         $source = $this->quarantine($file);

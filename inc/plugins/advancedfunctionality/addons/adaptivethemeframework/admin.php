@@ -13,12 +13,36 @@ class AF_Admin_Adaptivethemeframework
 
     public static function dispatch(string $action = ''): void
     {
-        global $mybb, $lang;
+        global $mybb, $lang, $db;
         af_sync_addon_languages(require __DIR__.'/manifest.php');
         af_load_addon_lang('adaptivethemeframework', true, explode('/', (string)($lang->language ?? ''), 2)[0]);
+        if ($mybb->get_input('atf_tab') === 'studio_media') {
+            require_once __DIR__.'/src/Application/StudioV1.php';
+            if (!\ATF\Application\StudioV1::allowed('assets')) {
+                echo AF_Admin_UI::e($lang->access_denied);
+                return;
+            }
+            require_once __DIR__.'/src/Assets/Media.php';
+            try {
+                [$metadata, $bytes] = \ATF\Assets\Media::configured($db)->inspect(
+                    $mybb->get_input('mediaId', MyBB::INPUT_INT), (int)$mybb->user['uid']);
+                // SVG is displayed in image mode. Never insert its markup into ACP.
+                $image = 'data:'.$metadata['mime'].';base64,'.base64_encode($bytes);
+                echo '<figure><img alt="" style="max-width:100%;max-height:480px" src="'
+                    .AF_Admin_UI::e($image).'"><figcaption><pre>'.AF_Admin_UI::e(json_encode(
+                        $metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre></figcaption></figure>';
+            } catch (Throwable $error) {
+                echo AF_Admin_UI::e($lang->atf_media_unavailable);
+            }
+            return;
+        }
         if ($mybb->get_input('atf_tab') === 'studio_v1') {
             require_once __DIR__.'/src/Application/StudioV1.php';
             $result = \ATF\Application\StudioV1::dispatch();
+            if (isset($result['data']['mediaId'])) {
+                echo AF_Admin_UI::link(self::url('studio_media', ['mediaId' => (int)$result['data']['mediaId']]),
+                    $lang->atf_media_inspect);
+            }
             echo '<pre>'.htmlspecialchars_uni(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)).'</pre>';
             return;
         }
