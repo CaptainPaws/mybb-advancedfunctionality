@@ -68,9 +68,23 @@ final class BuildJob
         $config = Inheritance::flatten($lineage);
         $catalog = new Catalog($this->db);
         $compatibility = new Compatibility($catalog);
-        $defaults = $compatibility->verifyDefaults((int)$family->internalId, (array)$config->defaults);
+        $familyId = (int)$family->internalId;
+        $matrix = $compatibility->matrix($familyId, true);
+        $defaults = Compatibility::resolve($familyId, $matrix, (array)$config->defaults, [])['effective'];
+        // Prefer the exact default over a newer revision of that same logical resource.
+        $choices = [];
+        foreach ($matrix as $revision=>$entry) {
+            if (!$entry['selectable']) continue;
+            $uuid = $entry['portableId'];
+            if (($choices[$uuid] ?? null) !== $defaults[$entry['role']]) $choices[$uuid] = $revision;
+        }
+        if (count($choices) > 256) throw new DomainException('atf.build_resource_limit');
         $roots = [];
-        foreach ($defaults as $id) $roots[$id] = $id;
+        $selection = [];
+        foreach ($choices as $id) {
+            $roots[$id] = $id;
+            $selection[$id] = array_diff_key($matrix[$id], ['reason'=>true]);
+        }
         self::resourceRoots($config, $roots);
         $ids = implode(',', $roots);
         $p = TABLE_PREFIX;
@@ -102,14 +116,16 @@ final class BuildJob
                 }
                 $resources[$revision]['media'] = $media;
             }
-            if ($revision === $defaults['palette']) {
+            if (isset($selection[$revision]) && $row['type'] === 'palette') {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
-                $palette = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], (int)$family->internalId);
+                $colors = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $familyId);
+                $resources[$revision]['colors'] = $colors;
+                if ($revision === $defaults['palette']) $palette = $colors;
             }
-            if ($revision === $defaults['header']) {
+            if (isset($selection[$revision]) && $row['type'] === 'header') {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
                 $resources[$revision]['appearance'] = \ATF\Assets\HeaderAppearance::project(
-                    \ATF\Assets\HeaderAppearance::published(), $passport['afnRevision'] ?? '');
+                    $published ??= \ATF\Assets\HeaderAppearance::published(), $passport['afnRevision'] ?? '');
             }
         }
         if (array_diff_key($roots, $resources)) throw new DomainException('atf.build_missing_resource');
@@ -133,7 +149,7 @@ final class BuildJob
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $contracts = \ATF\Components\VisualContract::catalog();
         ksort($contracts, SORT_STRING);
-        $definitions = ['components' => $contracts, 'policyVersion' => 1];
+        $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
         foreach ((array)$config->components as $component => $override) {
             if (empty($contracts[$component]['active'])) {
                 throw new DomainException('atf.build_component_unavailable');

@@ -10,6 +10,9 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_appearance_index' => "
+                operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, build_hash CHAR(64) NOT NULL,
+                choices JSON NOT NULL",
             'af_atf_palette_imports' => "
                 family_id BIGINT UNSIGNED NOT NULL, revision_no INT UNSIGNED NOT NULL,
                 edit_version INT UNSIGNED NOT NULL, package_id CHAR(36) NOT NULL,

@@ -81,6 +81,10 @@ final class Publication
                 WHERE id={$previous} AND family_id={$family} AND state='active'");
             $this->query("UPDATE {$p}family_revisions SET state='active'
                 WHERE id={$snapshot} AND family_id={$family} AND state IN ('historical','snapshot')");
+            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults']];
+            $json = $this->db->escape_string(Compiler::canonicalJson($projection));
+            $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)
+                VALUES ({$operation},'{$hash}','{$json}') ON DUPLICATE KEY UPDATE choices='{$json}'");
             $next = $generation + 1;
             $this->query("INSERT INTO {$journal}
                 (family_id,generation,operation_id,snapshot_id,previous_operation,action,actor,request_id,created_at)
