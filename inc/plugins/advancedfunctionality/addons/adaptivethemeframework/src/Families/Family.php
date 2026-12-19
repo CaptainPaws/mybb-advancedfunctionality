@@ -13,7 +13,7 @@ require_once dirname(__DIR__).'/Contracts/SchemaRegistry.php';
 /** Immutable JSON snapshot. Persistence supplies IDs and enforces CAS under lock. */
 final class Family
 {
-    private const SYSTEM = ['gothic', 'grimdark', 'fantasy', 'cyberpunk', 'astral', 'minimal'];
+    public const SYSTEM = ['gothic', 'grimdark', 'fantasy', 'cyberpunk', 'astral', 'minimal'];
     private const MAPS = ['materials', 'frames', 'components', 'templates', 'animations',
         'responsive', 'compatibility', 'defaults'];
     private const GROUPS = [
@@ -44,9 +44,22 @@ final class Family
 
     public static function create(string $slug, string $name): self
     {
+        return self::initial($slug, $name, false);
+    }
+
+    public static function systemSeed(string $slug, string $digest): self
+    {
+        if (!in_array($slug, self::SYSTEM, true) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) {
+            throw new DomainException('atf.invalid_seed');
+        }
+        return self::initial($slug, ucfirst($slug), true, $digest);
+    }
+
+    private static function initial(string $slug, string $name, bool $system, string $digest = ''): self
+    {
         $data = (object)[
             'schemaVersion' => SchemaRegistry::version('family'),
-            'id' => $slug, 'portableId' => self::uuid(), 'type' => 'custom',
+            'id' => $slug, 'portableId' => self::uuid(), 'type' => $system ? 'system' : 'custom',
             'name' => trim($name), 'extends' => null,
             'extensions' => (object)['css' => [], 'javascript' => []],
         ];
@@ -59,7 +72,8 @@ final class Family
                 $data->{$key}->{$field} = new stdClass();
             }
         }
-        return self::snapshot($data, null, 1, 1, true);
+        if ($system) $data->compatibility->legacyProfileDigest = $digest;
+        return self::snapshot($data, null, 1, 1, !$system);
     }
 
     /** Only for trusted repository rows, never request parameters. */

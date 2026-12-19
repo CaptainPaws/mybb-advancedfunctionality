@@ -25,6 +25,10 @@ final class Inventory
             $source[$kind] = $state;
             $counts[$kind] = count($state['library']['records']);
         }
+        require_once __DIR__.'/SystemSeeds.php';
+        $source['profiles'] = SystemSeeds::profiles($issues);
+        $source['publicPolicy'] = af_atf_family_public_policy();
+        $counts['profiles'] = count($source['profiles']);
         $marker = af_atf_config_store('config')->read('migration-1', []);
         if ($marker['source'] !== 'current') $issues[] = 'migration.marker';
         $source['marker'] = $marker;

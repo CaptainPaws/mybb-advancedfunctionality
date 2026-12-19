@@ -97,7 +97,7 @@ final class StudioV1
                 && verify_post_check($mybb->get_input('my_post_key'), true)) {
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
-                    'migration.snapshot' => 'security',
+                    'migration.seed', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.accept' => 'accept',
                     'families.rename', 'build.compile' => 'edit',
@@ -114,7 +114,11 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'migration.snapshot') {
+                            if ($action === 'migration.seed') {
+                                require_once dirname(__DIR__).'/Migration/SystemSeeds.php';
+                                $data = \ATF\Migration\SystemSeeds::register($db, $mybb->get_input('sourceDigest'),
+                                    (int)$mybb->user['uid']);
+                            } elseif ($action === 'migration.snapshot') {
                                 require_once dirname(__DIR__).'/Migration/Inventory.php';
                                 $data = \ATF\Migration\Inventory::plan($mybb->get_input('sourceDigest'));
                             } elseif ($action === 'build.publish' || $action === 'build.rollback') {
