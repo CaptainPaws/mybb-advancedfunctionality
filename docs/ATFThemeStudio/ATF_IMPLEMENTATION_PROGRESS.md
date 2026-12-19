@@ -40,3 +40,5 @@
 03.2 · IN_PROGRESS. Catalog.php и StudioV1.php добавляют media.admit с studio.assets, CSRF, CAS и сверкой закрытой производной. Результат validated хранится отдельно от публичной доступности. Проверка git diff --cached --check.
 
 03.2 · закрытый инспектор и общий контроль конечной производной в ATF admin.php, manifest.php, src/Assets/{Media,Catalog}.php. Проверка git diff --cached --check. Ссылки на локальные градиенты поддержаны. Допуск более сложных конструкций SVG остаётся IN_PROGRESS. Публикация через сборку отключена.
+
+03.2 · SvgInspector.php расширен ограниченными clipPath, mask и symbol/use, с проверкой типов целей и запретом рекурсии. Проверка git diff --cached --check, коммит ATF-TS-03.2 Validate typed local SVG references. Публикация под контролем этапа 04.2.

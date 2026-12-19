@@ -39,35 +39,58 @@ final class SvgInspector
         }
         $ids = $references = [];
         $idPattern = '[A-Za-z_][A-Za-z0-9_-]{0,95}';
+        $shapes = ['path', 'rect', 'circle', 'polygon'];
+        $paint = ['linearGradient', 'radialGradient'];
+        $definitions = array_merge($paint, ['clipPath', 'mask', 'symbol']);
         $children = [
-            'svg' => ['g', 'path', 'defs'],
-            'g' => ['g', 'path'],
-            'defs' => ['linearGradient', 'radialGradient'],
+            'svg' => array_merge($shapes, ['g', 'defs', 'use']),
+            'g' => array_merge($shapes, ['g', 'use']),
+            'defs' => $definitions,
             'linearGradient' => ['stop'],
             'radialGradient' => ['stop'],
+            'clipPath' => $shapes,
+            'mask' => $shapes,
+            'symbol' => $shapes,
         ];
-        $nodes = 0;
-        $paths = 0;
-        $stack = [[$root, 0]];
+        $nodes = $paths = $uses = 0;
+        $stack = [[$root, 0, false]];
         while ($stack) {
-            [$node, $depth] = array_pop($stack);
+            [$node, $depth, $inDefinition] = array_pop($stack);
+            $tag = $node->localName;
+            $inDefinition = $inDefinition || $tag === 'defs';
+            if ($tag === 'use' && (++$uses > 16 || !$node->hasAttribute('href'))) {
+                throw new DomainException('atf.svg_use');
+            }
             if (++$nodes > 1024 || $depth > 24 || $node->namespaceURI !== 'http://www.w3.org/2000/svg'
                 || $node->prefix !== '' && $node->prefix !== null) {
                 throw new DomainException('atf.svg_node');
             }
             foreach ($node->attributes as $attr) {
-                $tag = $node->localName;
                 $gradient = in_array($tag, ['linearGradient', 'radialGradient'], true);
                 $value = $attr->value;
+                $referenceType = match ($attr->name) {
+                    'fill' => $paint,
+                    'clip-path' => ['clipPath'],
+                    'mask' => ['mask'],
+                    'href' => ['symbol'],
+                    default => [],
+                };
+                $url = !$inDefinition && count($referenceType)
+                    && preg_match('/^url\(#('.$idPattern.')\)$/D', $value, $match);
                 $allowed = match ($attr->nodeName) {
                     'viewBox' => $depth === 0,
-                    'fill' => in_array($tag, ['path', 'g'], true)
+                    'fill' => in_array($tag, array_merge($shapes, ['g', 'use']), true)
                         && (preg_match('/^(none|#[0-9a-f]{6})$/iD', $value)
-                            || preg_match('/^url\(#('.$idPattern.')\)$/D', $value)),
-                    'id' => $gradient && preg_match('/^'.$idPattern.'$/D', $value),
+                            || $url),
+                    'clip-path', 'mask' => in_array($tag, array_merge($shapes, ['g', 'use']), true) && $url,
+                    'href' => $tag === 'use' && !$inDefinition && preg_match('/^#'.$idPattern.'$/D', $value),
+                    'x', 'y', 'width', 'height' => in_array($tag, ['rect', 'use'], true) && self::coordinate($value),
+                    'points' => $tag === 'polygon' && strlen($value) <= 16384 && preg_match('/^[0-9., +eE-]+$/D', $value),
+                    'id' => in_array($tag, $definitions, true) && preg_match('/^'.$idPattern.'$/D', $value),
                     'gradientUnits' => $gradient && in_array($value, ['objectBoundingBox', 'userSpaceOnUse'], true),
                     'x1', 'x2', 'y1', 'y2' => $tag === 'linearGradient' && self::coordinate($value),
-                    'cx', 'cy', 'r', 'fx', 'fy' => $tag === 'radialGradient' && self::coordinate($value),
+                    'cx', 'cy', 'r' => in_array($tag, ['radialGradient', 'circle'], true) && self::coordinate($value),
+                    'fx', 'fy' => $tag === 'radialGradient' && self::coordinate($value),
                     'offset' => $tag === 'stop' && self::coordinate($value),
                     'stop-color' => $tag === 'stop' && preg_match('/^#[0-9a-f]{6}$/iD', $value),
                     'd' => $node->nodeName === 'path' && strlen($attr->value) <= 16384
@@ -80,30 +103,37 @@ final class SvgInspector
                 if ($attr->name === 'id') {
                     if (isset($ids[$value])) throw new DomainException('atf.svg_duplicate_id');
                     $ids[$value] = $attr;
-                } elseif ($attr->name === 'fill' && str_starts_with($value, 'url(')) {
-                    $references[] = [$attr, substr($value, 5, -1)];
+                } elseif ($attr->name === 'href') {
+                    $references[] = [$attr, substr($value, 1), $referenceType];
+                } elseif ($url) {
+                    $references[] = [$attr, $match[1], $referenceType];
                 }
             }
             if ($node->nodeName === 'path') {
                 if (!$node->hasAttribute('d') || $node->hasChildNodes()) {
                     throw new DomainException('atf.svg_path');
                 }
-                ++$paths;
             }
+            if (in_array($tag, $shapes, true)) ++$paths;
             foreach ($node->childNodes as $child) {
                 if (!$child instanceof \DOMElement || count($stack) >= 1024
                     || !in_array($child->localName, $children[$node->localName] ?? [], true)) {
                     throw new DomainException('atf.svg_child');
                 }
-                $stack[] = [$child, $depth + 1];
+                $stack[] = [$child, $depth + 1, $inDefinition];
             }
         }
         if (!$paths) {
             throw new DomainException('atf.svg_empty');
         }
-        foreach ($references as [$attr, $target]) {
-            if (!isset($ids[$target])) throw new DomainException('atf.svg_missing_gradient');
-            if ($prefix !== null) $attr->value = 'url(#'.$prefix.hash('sha256', $target).')';
+        foreach ($references as [$attr, $target, $types]) {
+            if (!isset($ids[$target]) || !in_array($ids[$target]->ownerElement->localName, $types, true)) {
+                throw new DomainException('atf.svg_reference');
+            }
+            if ($prefix !== null) {
+                $fragment = '#'.$prefix.hash('sha256', $target);
+                $attr->value = $attr->name === 'href' ? $fragment : 'url('.$fragment.')';
+            }
         }
         $result = ['viewBox' => array_map('floatval', $box), 'paths' => $paths, 'nodes' => $nodes];
         if ($prefix !== null) {
