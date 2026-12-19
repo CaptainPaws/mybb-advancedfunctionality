@@ -148,3 +148,5 @@
 10.3 · TS-A123. src/Application/{Workspace,StudioV1}.php и src/Packages/FamilyPayload.php. Последние 100 импортов с лицензией, временем UTC, версиями, UUID и SHA-256. Для палитры нужна цель, для семейства доступна пустая Studio. Экспорт ссылок только available. Проверить вручную пустую библиотеку и историю повторного импорта. Проверка git diff --cached --check. [Отчёт](reports/10.3.md).
 
 08.3 · TS-A60. src/Application/RecipeEditor.php, assets/studio-workspace.js. Один образец opacity, запуск вручную с visible, hover или focus. Отмена при скрытии документа, сворачивании, изменении, выходе из области IntersectionObserver. node --check. Вручную сверить триггеры, reduced motion и остановку. Проверка git diff --cached --check. [Отчёт](reports/08.3.md).
+
+08.2 · 08.2 и 09.1. src/Application/{Workspace,Expert}.php. Для каждой ширины свой набор полей, источник и явный сброс. Шаблон показывает эффективный порядок. Вручную проверить повторное открытие и возврат к родителю. Проверка git diff --cached --check. [Отчёт](reports/08.2.md).

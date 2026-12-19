@@ -142,7 +142,7 @@ final class Workspace
         }
         if ($selected && StudioV1::enabled('expert_mode_enabled')) {
             require_once __DIR__.'/Expert.php';
-            Expert::render($db, $selected, $form, $hidden);
+            Expert::render($db, $selected, $form, $hidden, $view['resolved'] ?? null);
         }
         if ($selected && StudioV1::allowed('edit') && ($selected['state'] === 'draft'
             || ($selected['origin'] === 'system' && StudioV1::allowed('security')))) {
@@ -234,21 +234,32 @@ final class Workspace
                 continue;
             }
             if (!$entry['active'] || $contract['type'] === 'primitive') continue;
-            echo $form.'>'.$hidden.'<details><summary>'.UI::e($component).'</summary>
-                <input type="hidden" name="component" value="'.UI::e($component).'"><ul>';
+            echo '<details><summary>'.UI::e($component).'</summary><ul>';
             foreach ($contract['slots'] as $name=>$slot) {
                 echo '<li>'.UI::e($name).' · '.($slot['required'] ? 'обязательный' : 'необязательный').' · ≤ '.$slot['max'].'</li>';
             }
             echo '</ul>';
-            foreach (['variant'=>$contract['variants'], 'state'=>$contract['states'],
-                'width'=>\ATF\Components\Layout::WIDTHS, 'mode'=>array_merge(['reset'], \ATF\Components\Layout::MODES)] as $key=>$options) {
-                echo '<label>'.$key.' <select name="'.$key.'">';
-                foreach ($options as $value) echo '<option>'.UI::e($value).'</option>';
-                echo '</select></label> ';
+            foreach (\ATF\Components\Layout::WIDTHS as $width) {
+                $rule = $view['resolved']->components->$component->layout->$width ?? null;
+                $origin = isset($data->components->$component->layout->$width)
+                    ? 'локальное правило' : ($rule ? 'наследуется' : 'без правила');
+                echo $form.'>'.$hidden.'<fieldset><legend>'.UI::e($width).' · '.$origin.'</legend>
+                    <input type="hidden" name="component" value="'.UI::e($component).'">
+                    <input type="hidden" name="width" value="'.UI::e($width).'">';
+                foreach (['variant'=>$contract['variants'], 'state'=>$contract['states'],
+                    'mode'=>array_merge(['reset'], \ATF\Components\Layout::MODES)] as $key=>$options) {
+                    echo '<label>'.$key.' <select name="'.$key.'">';
+                    foreach ($options as $value) {
+                        echo '<option value="'.UI::e($value).'"'.(($rule->$key ?? null) === $value ? ' selected' : '').'>'
+                            .UI::e($value === 'reset' ? 'Сбросить локальное правило' : $value).'</option>';
+                    }
+                    echo '</select></label> ';
+                }
+                echo '<label>Промежуток <input type="number" min="0" max="64" name="gap" value="'.(int)($rule->gap ?? 0).'"></label>
+                    <label>Колонки <input type="number" min="1" max="6" name="columns" value="'.(int)($rule->columns ?? 1).'"></label>
+                    <button name="studio_action" value="families.layout">Применить к черновику</button></fieldset></form>';
             }
-            echo '<label>Промежуток <input type="number" min="0" max="64" name="gap" value="0"></label>
-                <label>Колонки <input type="number" min="1" max="6" name="columns" value="1"></label>
-                <button name="studio_action" value="families.layout">Применить к черновику</button></details></form>';
+            echo '</details>';
         }
         echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
     }

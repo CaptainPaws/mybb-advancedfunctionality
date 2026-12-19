@@ -11,7 +11,7 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 
 final class Expert
 {
-    public static function render(object $db, array $row, string $form, string $hidden): void
+    public static function render(object $db, array $row, string $form, string $hidden, ?object $resolved): void
     {
         if (!StudioV1::enabled('expert_mode_enabled')) return;
         if (StudioV1::allowed('templates') && StudioV1::allowed('assets')) {
@@ -29,7 +29,7 @@ final class Expert
             foreach (\ATF\Components\VisualContract::catalog() as $id=>$entry) {
                 $contract = $entry['contract'];
                 if (!$entry['active'] || $contract['criticality'] !== 'presentation' || $contract['type'] === 'primitive') continue;
-                $slots = array_keys($contract['slots']);
+                $slots = $resolved->templates->$id->slots ?? array_keys($contract['slots']);
                 echo $form.'>'.$hidden.'<fieldset><legend>Шаблон · '.UI::e($id).'</legend>
                     <input type="hidden" name="component" value="'.UI::e($id).'">
                     <label>Порядок слотов <textarea name="slots" required rows="4" cols="60">'
