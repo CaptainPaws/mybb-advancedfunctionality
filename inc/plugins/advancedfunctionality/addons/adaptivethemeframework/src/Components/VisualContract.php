@@ -1,0 +1,142 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Components;
+
+use ATF\Contracts\SchemaRegistry;
+use DomainException;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Contracts/SchemaRegistry.php';
+
+/** Presentation-only views. Functional forms and privileged actions stay with their owners. */
+final class VisualContract
+{
+    private const TAGS = ['button' => 'button', 'badge' => 'span', 'card' => 'article', 'panel' => 'div'];
+    private const TYPES = ['button' => 'primitive', 'badge' => 'primitive', 'card' => 'composite', 'panel' => 'layout'];
+
+    private static function key(mixed $key): bool
+    {
+        return is_string($key) && preg_match('/^[a-z][a-z0-9_.-]{0,95}$/D', $key) === 1;
+    }
+
+    /** The slot registry is the only registry. No secondary renderer loop. */
+    public static function register(array $provider, array $contract, callable $viewModel): bool
+    {
+        $role = $contract['role'] ?? '';
+        if (!is_string($role) || !isset(self::TAGS[$role])
+            || ($contract['version'] ?? null) !== SchemaRegistry::version('component')
+            || ($contract['type'] ?? null) !== self::TYPES[$role]
+            || ($contract['criticality'] ?? null) !== 'presentation'
+            || !self::key($contract['id'] ?? null)
+            || !is_string($provider['owner'] ?? null) || $provider['owner'] !== ($contract['owner'] ?? null)
+            || !is_callable($provider['visibility'] ?? null)
+            || array_diff(array_keys($provider), ['owner', 'key', 'slot', 'sortorder', 'context', 'visibility', 'assets'])) {
+            return false;
+        }
+        foreach (['variants', 'sizes', 'states'] as $group) {
+            $keys = $contract[$group] ?? null;
+            if (!is_array($keys) || !array_is_list($keys) || !$keys || count($keys) > 64) {
+                return false;
+            }
+            foreach ($keys as $key) {
+                if (!self::key($key)) {
+                    return false;
+                }
+            }
+            if (count($keys) !== count(array_unique($keys))) {
+                return false;
+            }
+        }
+        $required = $role === 'button' ? ['default', 'hover', 'active', 'focus', 'disabled', 'loading'] : ['default'];
+        if (array_diff($required, $contract['states'])) {
+            return false;
+        }
+        $slots = $contract['slots'] ?? null;
+        if (!is_array($slots) || !$slots || count($slots) > 32
+            || ($contract['type'] === 'primitive' && array_keys($slots) !== ['label'])) {
+            return false;
+        }
+        $mandatory = false;
+        foreach ($slots as $key => $slot) {
+            if (!self::key($key) || !is_array($slot) || !is_bool($slot['required'] ?? null)
+                || !is_int($slot['max'] ?? null) || $slot['max'] < 1 || $slot['max'] > 32) {
+                return false;
+            }
+            $mandatory = $mandatory || $slot['required'];
+        }
+        if (!$mandatory || isset(self::catalog()[$contract['id']])) {
+            return false;
+        }
+        $provider['atf_visual_v1'] = $contract;
+        $provider['renderer'] = static function (array $context, array $component) use ($viewModel, $contract): string {
+            try {
+                return self::render($contract, $viewModel($context, $component));
+            } catch (DomainException $error) {
+                error_log('[ATF] invalid view '.$contract['id']);
+                return '';
+            }
+        };
+        return af_adaptivethemeframework_register_component($provider);
+    }
+
+    public static function catalog(): array
+    {
+        $catalog = [];
+        foreach ($GLOBALS['af_adaptivethemeframework_components'] ?? [] as $identity => $component) {
+            $contract = $component['atf_visual_v1'] ?? null;
+            if (is_array($contract)) {
+                $catalog[$contract['id']] = ['identity' => $identity, 'contract' => $contract,
+                    'active' => af_adaptivethemeframework_owner_is_enabled($component['owner'])];
+            }
+        }
+        return $catalog;
+    }
+
+    private static function render(array $contract, mixed $model): string
+    {
+        if (!is_array($model) || !is_array($model['slots'] ?? null)
+            || array_diff_key($model['slots'], $contract['slots'])) {
+            throw new DomainException('atf.invalid_model');
+        }
+        $variant = $model['variant'] ?? $contract['variants'][0];
+        $size = $model['size'] ?? $contract['sizes'][0];
+        $states = $model['states'] ?? ['default'];
+        if (!in_array($variant, $contract['variants'], true) || !in_array($size, $contract['sizes'], true)
+            || !is_array($states) || !array_is_list($states) || count($states) > 64) {
+            throw new DomainException('atf.invalid_variant');
+        }
+        foreach ($states as $state) {
+            if (!in_array($state, $contract['states'], true)) {
+                throw new DomainException('atf.invalid_state');
+            }
+        }
+        $disabled = in_array('disabled', $states, true) || in_array('loading', $states, true);
+        if ($disabled) {
+            $states = array_diff($states, ['hover', 'active']);
+        }
+        $content = '';
+        foreach ($contract['slots'] as $key => $slot) {
+            $items = $model['slots'][$key] ?? [];
+            if (!is_array($items) || !array_is_list($items) || count($items) > $slot['max']
+                || ($slot['required'] && !$items)) {
+                throw new DomainException('atf.slot_bounds');
+            }
+            foreach ($items as $text) {
+                if (!is_string($text) || trim($text) === '') {
+                    throw new DomainException('atf.invalid_text');
+                }
+                $content .= '<span data-atf-slot="'.$key.'">'.htmlspecialchars_uni($text).'</span>';
+            }
+        }
+        $role = $contract['role'];
+        $tag = self::TAGS[$role];
+        $attrs = $tag === 'button' ? ' type="button"'.($disabled ? ' disabled' : '') : '';
+        if (in_array('loading', $states, true)) {
+            $attrs .= ' aria-busy="true"';
+        }
+        return '<'.$tag.$attrs.' class="atf-'.$role.' atf-'.$role.'--'.$variant.'" data-atf-component="'
+            .$contract['id'].'" data-atf-size="'.$size.'" data-atf-state="'.implode(' ', $states).'">'
+            .$content.'</'.$tag.'>';
+    }
+}

@@ -23,6 +23,12 @@ final class RuntimeV1
         return af_adaptivethemeframework_register_component($component);
     }
 
+    public static function registerVisual(array $provider, array $contract, callable $viewModel): bool
+    {
+        require_once dirname(__DIR__).'/Components/VisualContract.php';
+        return \ATF\Components\VisualContract::register($provider, $contract, $viewModel);
+    }
+
     public static function slot(string $slot, array $context = []): string
     {
         return af_adaptivethemeframework_render_slot($slot, $context);
