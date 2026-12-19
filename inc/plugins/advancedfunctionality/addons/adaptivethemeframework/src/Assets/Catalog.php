@@ -303,14 +303,24 @@ final class Catalog
     public function reviews(int $family): array
     {
         $p = TABLE_PREFIX;
-        $records = $this->query("SELECT c.*,r.type FROM {$p}af_atf_compatibility c
+        $records = $this->query("SELECT c.*,r.type,
+            JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision FROM {$p}af_atf_compatibility c
             JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
             JOIN {$p}af_atf_resources r ON r.id=v.resource_id WHERE c.family_id={$family}
             AND r.type IN ('palette','background','header') ORDER BY c.resource_revision_id LIMIT 1025");
         $rows = [];
+        $published = null;
         while ($row = $this->db->fetch_array($records)) {
             if (count($rows) === 1024) {
                 throw new DomainException('atf.matrix_limit');
+            }
+            if ($row['type'] === 'header') {
+                $published ??= function_exists('af_fastnews_header_store')
+                    ? af_fastnews_header_store()->read('published', [], true) : [];
+                if (($published['source'] ?? null) !== 'current' || !is_string($row['afn_revision'])
+                    || ($published['revision'] ?? null) !== $row['afn_revision']) {
+                    $row['technical'] = 'stale';
+                }
             }
             $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
                 'role' => $row['type'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
@@ -330,8 +340,10 @@ final class Catalog
             SELECT d.target_revision_id FROM graph g JOIN {$p}af_atf_resource_dependencies d
             ON d.resource_revision_id=g.id
         ) SELECT COUNT(*) AS total, SUM(CASE WHEN v.status IN ({$states})
+            AND r.state NOT IN ('archived','quarantined')
             AND (v.blob_hash IS NULL OR b.status='validated') THEN 0 ELSE 1 END) AS invalid
             FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
+            LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash");
         return (int)$row['total'] > 0 && (int)$row['total'] <= 1024 && (int)$row['invalid'] === 0;
     }
