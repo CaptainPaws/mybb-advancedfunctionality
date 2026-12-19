@@ -8,6 +8,8 @@ use DomainException;
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
 /** Internal writer for already authorized ACP/worker operations. No HTTP or runtime entry point. */
+require_once __DIR__."/HeaderAppearance.php";
+
 final class Catalog
 {
     public function __construct(private readonly object $db)
@@ -233,10 +235,10 @@ final class Catalog
                     Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $family);
                     break;
                 case 'header':
-                    if ($resource['blob_hash'] !== null || !function_exists('af_fastnews_header_store')) {
+                    if ($resource['blob_hash'] !== null) {
                         throw new DomainException('atf.invalid_header');
                     }
-                    $published = af_fastnews_header_store()->read('published', [], true);
+                    $published = HeaderAppearance::published();
                     $expectedRevision = $passport['afnRevision'] ?? null;
                     if (($published['source'] ?? null) !== 'current' || !is_string($expectedRevision)
                         || !is_string($published['revision'] ?? null)
@@ -315,8 +317,7 @@ final class Catalog
                 throw new DomainException('atf.matrix_limit');
             }
             if ($row['type'] === 'header') {
-                $published ??= function_exists('af_fastnews_header_store')
-                    ? af_fastnews_header_store()->read('published', [], true) : [];
+                $published ??= HeaderAppearance::published();
                 if (($published['source'] ?? null) !== 'current' || !is_string($row['afn_revision'])
                     || ($published['revision'] ?? null) !== $row['afn_revision']) {
                     $row['technical'] = 'stale';

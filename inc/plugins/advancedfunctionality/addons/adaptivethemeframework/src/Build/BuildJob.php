@@ -97,12 +97,8 @@ final class BuildJob
             }
             if ($revision === $defaults['header']) {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
-                $current = function_exists('af_fastnews_header_store')
-                    ? af_fastnews_header_store()->read('published', [], true) : [];
-                if (($current['source'] ?? null) !== 'current'
-                    || ($current['revision'] ?? null) !== ($passport['afnRevision'] ?? null)) {
-                    throw new DomainException('atf.build_header_changed');
-                }
+                $resources[$revision]['appearance'] = \ATF\Assets\HeaderAppearance::project(
+                    \ATF\Assets\HeaderAppearance::published(), $passport['afnRevision'] ?? '');
             }
         }
         if (array_diff_key($roots, $resources)) throw new DomainException('atf.build_missing_resource');

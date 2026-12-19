@@ -76,3 +76,5 @@
 06.1 · IN_PROGRESS A27–31. src/Runtime/Appearance.php, Contracts/RuntimeV1.php и Assets/{Catalog,Compatibility}.php. Проверить приоритет даже пустого аккаунта, возврат в семейство, отказ при неоднозначности UUID и минимальное движение. Требуется подключение индекса сборки и панели Menu. Проверка git diff --cached --check. [Отчёт](reports/06.1.md).
 
 06.2 · IN_PROGRESS A14–16/62–63. src/Contracts/RuntimeV1.php. Проверить opt-out, отсутствие права, postbit без анимации и локализацию оформления листа. Подключение поставщиков Appearance и AET ожидает интеграции. Проверка git diff --cached --check. [Отчёт](reports/06.2.md).
+
+06.3 · IN_PROGRESS A24/61/135. src/Assets/{HeaderAppearance,Catalog}.php и Build/BuildJob.php. Адаптер v1 переносит визуальные параметры баннера и фокус для устройств в закрытый манифест. Проверить изменение published, отключение AFN и отсутствие текста. Патчи композиции блоков ещё не покрыты. Проверка git diff --cached --check. [Отчёт](reports/06.3.md).
