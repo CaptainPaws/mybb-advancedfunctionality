@@ -177,6 +177,65 @@ final class Catalog
         }
     }
 
+    /** Administrative review may only change the artistic axis of a technical record. */
+    public function review(int $family, int $revision, int $expected, string $decision,
+        string $reason, int $actor, string $correlation): array
+    {
+        if (!in_array($decision, ['compatible', 'incompatible', 'unreviewed'], true)
+            || $actor < 1 || !preg_match('/^[a-f0-9]{24}$/D', $correlation)) {
+            throw new DomainException('atf.review_input');
+        }
+        return $this->transaction(function () use ($family, $revision, $expected, $decision, $reason, $actor, $correlation) {
+            $p = TABLE_PREFIX;
+            $review = $this->row("SELECT c.artistic,c.technical,c.reason,c.edit_version,r.type
+                FROM {$p}af_atf_compatibility c JOIN {$p}af_atf_families f ON f.id=c.family_id
+                JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
+                JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+                WHERE c.family_id={$family} AND c.resource_revision_id={$revision} FOR UPDATE");
+            if ((int)$review['edit_version'] !== $expected) {
+                throw new DomainException('atf.immutable_or_stale');
+            }
+            if ($decision === 'compatible' && ($review['technical'] !== 'valid' || !$this->eligible($revision))) {
+                throw new DomainException('atf.invalid_technical_review');
+            }
+            $label = $this->text($reason);
+            $this->query("UPDATE {$p}af_atf_compatibility SET artistic='{$decision}',reason={$label},
+                actor={$actor},updated_at=UNIX_TIMESTAMP(),edit_version=edit_version+1
+                WHERE family_id={$family} AND resource_revision_id={$revision} AND edit_version={$expected}");
+            if ($this->db->affected_rows() !== 1) {
+                throw new DomainException('atf.immutable_or_stale');
+            }
+            $digest = static fn(string $art, string $why): string =>
+                hash('sha256', json_encode([$family, $revision, $art, $why], JSON_THROW_ON_ERROR));
+            $before = $digest($review['artistic'], $review['reason']);
+            $after = $digest($decision, $reason);
+            $this->query("INSERT INTO {$p}af_atf_audit_log
+                (actor,action,target,before_digest,after_digest,outcome,correlation_id,created_at)
+                VALUES ({$actor},'compatibility.review',{$revision},'{$before}','{$after}',
+                '{$decision}','{$correlation}',UNIX_TIMESTAMP())");
+            return ['familyId' => $family, 'revisionId' => $revision, 'editVersion' => $expected + 1];
+        });
+    }
+
+    public function reviews(int $family): array
+    {
+        $p = TABLE_PREFIX;
+        $records = $this->query("SELECT c.*,r.type FROM {$p}af_atf_compatibility c
+            JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
+            JOIN {$p}af_atf_resources r ON r.id=v.resource_id WHERE c.family_id={$family}
+            AND r.type IN ('palette','background','header') ORDER BY c.resource_revision_id LIMIT 1025");
+        $rows = [];
+        while ($row = $this->db->fetch_array($records)) {
+            if (count($rows) === 1024) {
+                throw new DomainException('atf.matrix_limit');
+            }
+            $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
+                'role' => $row['type'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
+                'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
+        }
+        return $rows;
+    }
+
     /** Recheck transitive dependencies off the public path before pin/build. */
     public function eligible(int $revision): bool
     {

@@ -15,4 +15,10 @@
 | [02.4](reports/02.4.md) | IMPLEMENTED | ATF assets/studio-visual.{js,css}, src/{Components/VisualContract,Contracts/RuntimeV1,Runtime/VisualAssets}.php | 02.2–3, выдача отключена, без php -l | 1b9f49ed |
 | [03.1](reports/03.1.md) | IMPLEMENTED | ATF src/{Assets/Catalog,Assets/CatalogSchema,Infrastructure/StudioSchema}.php | 01.3 и 02.3, только impact для удаления, без php -l | da0c6a72 |
 | [03.2](reports/03.2.md) | BLOCKED | ATF src/{Application/StudioV1,Assets/Media,Assets/SvgInspector,Assets/CatalogSchema,Infrastructure/Storage}.php, tasks/af_atf_operations.php | 03.1, карантин и raster, D-06/09 для SVG и WOFF2, без php -l | 9d3f087d |
-| [03.3](reports/03.3.md) | BLOCKED | ATF src/Assets/{Compatibility,CatalogSchema}.php, фильтр и fallback | 03.1 и 03.2, без подтверждённых входов и php -l | HEAD-03.3 |
+| [03.3](reports/03.3.md) | BLOCKED | ATF src/Assets/{Compatibility,CatalogSchema}.php, фильтр и fallback | 03.1 и 03.2, без подтверждённых входов и php -l | d11ea358 |
+
+Дополнение 03.3 — ATF src/Assets/{Catalog,CatalogSchema,Compatibility}.php и src/Application/StudioV1.php. Review CAS и аудит в коммите с темой ATF-TS-03.3 Record artistic reviews. Проверка git diff --cached --check. Статус BLOCKED сохраняется.
+
+## Продолжение
+
+Ветка atf-studio. Сначала 03.2, затем 03.3. Запросить согласование D-06 для локальных зависимостей, сверить D-05/08/09 отдельно до активации. Не подавать private/isolated/review в опубликованные сборки. После получения проверенных ресурсов построить технические записи и проверить defaults. 04.1 зависит от 03.3, оставшиеся 23 задачи 04.1–12.1 ожидают этой цепочки. PHP CLI в исходной среде отсутствовал. Все проверки установленной системы и ручная приёмка остаются владельцу.

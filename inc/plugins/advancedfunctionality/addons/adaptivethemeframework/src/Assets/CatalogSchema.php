@@ -16,7 +16,7 @@ final class CatalogSchema
         $uuid = 'CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE';
         return [
             'af_atf_compatibility' => "family_id {$id},resource_revision_id {$id},
-                technical VARCHAR(16) NOT NULL, artistic VARCHAR(16) NOT NULL,
+                edit_version INT UNSIGNED NOT NULL DEFAULT 1, technical VARCHAR(16) NOT NULL, artistic VARCHAR(16) NOT NULL,
                 enabled TINYINT UNSIGNED NOT NULL DEFAULT 0, reason VARCHAR(191) NOT NULL,
                 overrides JSON NOT NULL, actor INT UNSIGNED NOT NULL, updated_at {$id},
                 PRIMARY KEY(family_id,resource_revision_id), KEY reverse_review(resource_revision_id)",

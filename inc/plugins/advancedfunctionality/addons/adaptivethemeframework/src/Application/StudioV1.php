@@ -77,7 +77,7 @@ final class StudioV1
                 $permission = match ($action) {
                     'families.create', 'families.clone', 'families.inherit' => 'create',
                     'families.rename' => 'edit',
-                    'media.submit' => 'assets',
+                    'media.submit', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -89,7 +89,15 @@ final class StudioV1
                         && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'media.submit') {
+                            if ($action === 'compatibility.review') {
+                                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                                $data = (new \ATF\Assets\Catalog($db))->review(
+                                    $mybb->get_input('familyId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('revisionId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
+                                    $mybb->get_input('artistic'), $mybb->get_input('reason'),
+                                    (int)$mybb->user['uid'], $diagnostic);
+                            } elseif ($action === 'media.submit') {
                                 require_once dirname(__DIR__).'/Assets/Media.php';
                                 $data = \ATF\Assets\Media::configured($db)->submit($_FILES['media'] ?? []);
                             } else {
@@ -103,7 +111,7 @@ final class StudioV1
                             $status = match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken' => 409,
                                 'atf.unavailable_parent' => 404,
-                                'atf.media_disabled', 'atf.storage_disabled' => 503,
+                                'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
                                 default => 422,
                             };
                         } catch (\Throwable $error) {
