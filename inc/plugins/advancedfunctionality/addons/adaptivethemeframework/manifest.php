@@ -337,6 +337,7 @@ return [
                 'atf_modcp_nav_edit_announcement' => 'Редактировать объявление',
             ],
             'admin' => [
+                'atf_studio_title' => 'Студия тем ATF',
                 'atf_header_attachment' => 'Прокрутка',
                 'atf_header_blur' => 'Размытие',
                 'atf_header_bottom' => 'Снизу',
@@ -619,6 +620,7 @@ return [
                 'atf_modcp_nav_edit_announcement' => 'Edit announcement',
             ],
             'admin' => [
+                'atf_studio_title' => 'ATF Theme Studio',
                 'atf_header_attachment' => 'Scrolling',
                 'atf_header_blur' => 'Blur',
                 'atf_header_bottom' => 'Bottom',

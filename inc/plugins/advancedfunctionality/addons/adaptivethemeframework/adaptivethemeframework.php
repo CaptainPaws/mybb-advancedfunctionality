@@ -2977,10 +2977,20 @@ function af_adaptivethemeframework_thread_card_context(array $thread, int $fid):
     return $context;
 }
 
+function af_atf_studio_install_schema(): bool
+{
+    global $db;
+    if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) {
+        return true;
+    }
+    require_once __DIR__.'/src/Infrastructure/StudioSchema.php';
+    return is_object($db) && \ATF\Infrastructure\StudioSchema::install($db);
+}
+
 function af_adaptivethemeframework_install(): bool
 {
     af_adaptivethemeframework_ensure_page_settings();
-    return af_atf_config_migrate() && af_adaptivethemeframework_schema_readiness();
+    return af_atf_studio_install_schema() && af_atf_config_migrate() && af_adaptivethemeframework_schema_readiness();
 }
 
 function af_adaptivethemeframework_is_installed(): bool
@@ -3001,7 +3011,7 @@ function af_adaptivethemeframework_activate(): bool
 function af_adaptivethemeframework_upgrade(): bool
 {
     af_adaptivethemeframework_ensure_page_settings();
-    return af_atf_config_migrate() && af_atf_forum_image_schema() && af_adaptivethemeframework_acquire_templates();
+    return af_atf_studio_install_schema() && af_atf_config_migrate() && af_atf_forum_image_schema() && af_adaptivethemeframework_acquire_templates();
 }
 
 function af_adaptivethemeframework_deactivate(): bool

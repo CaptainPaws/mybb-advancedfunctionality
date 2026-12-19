@@ -16,6 +16,12 @@ class AF_Admin_Adaptivethemeframework
         global $mybb, $lang;
         af_sync_addon_languages(require __DIR__.'/manifest.php');
         af_load_addon_lang('adaptivethemeframework', true, explode('/', (string)($lang->language ?? ''), 2)[0]);
+        if ($mybb->get_input('atf_tab') === 'studio_v1') {
+            require_once __DIR__.'/src/Application/StudioV1.php';
+            $result = \ATF\Application\StudioV1::dispatch();
+            echo '<pre>'.htmlspecialchars_uni(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)).'</pre>';
+            return;
+        }
         $sections = [
             'general' => ['Общие', 'Геометрия страниц и доступность редактора стиля.', 'process'],
             'presets' => ['Цветовые пресеты', 'Палитры форума и предпросмотр компонентов.', 'platform'],

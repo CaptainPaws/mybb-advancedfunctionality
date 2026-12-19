@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Contracts;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+
+/** Uses the loaded ATF providers, including their visibility and asset rules. */
+final class RuntimeV1
+{
+    public static function family(?string $requested = null): array
+    {
+        return af_atf_resolve_visual_family($requested);
+    }
+
+    public static function active(): string
+    {
+        return af_atf_active_visual_family();
+    }
+
+    public static function register(array $component): bool
+    {
+        return af_adaptivethemeframework_register_component($component);
+    }
+
+    public static function slot(string $slot, array $context = []): string
+    {
+        return af_adaptivethemeframework_render_slot($slot, $context);
+    }
+
+    public static function frame(string $role, ?string $family = null): string
+    {
+        return af_atf_component_frame($role, $family);
+    }
+
+    public static function preferences(): array
+    {
+        return af_adaptivethemeframework_presentation_preferences();
+    }
+}

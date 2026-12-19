@@ -6,4 +6,5 @@
 |---|---|---|---|---|
 | [00.1](reports/00.1.md) | AWAITING_MANUAL_ACCEPTANCE | Карта VF, git diff --stat от аудита | Нет, DB overrides неизвестны | ef63a4e6 |
 | [00.2](reports/00.2.md) | AWAITING_MANUAL_ACCEPTANCE | D-01–09, схема и API | 00.1, активация по условиям ADR | d720dcbc |
-| [01.1](reports/01.1.md) | IMPLEMENTED | ATF src/Contracts/SchemaRegistry.php, src/Families/Family.php | 00.2, без DDL, lookup и resolver внедряются вызывающим кодом, php -l недоступен | HEAD-01.1 |
+| [01.1](reports/01.1.md) | IMPLEMENTED | ATF src/Contracts/SchemaRegistry.php, src/Families/Family.php | 00.2, без DDL, lookup и resolver внедряются вызывающим кодом, php -l недоступен | 2c9475d2 |
+| [01.2](reports/01.2.md) | IMPLEMENTED | ATF admin.php, manifest.php, adaptivethemeframework.php, src/{Contracts/RuntimeV1,Application/StudioV1,Infrastructure/FamilyStore,Infrastructure/StudioSchema}.php | 01.1, схема выключена, без php -l | HEAD-01.2 |

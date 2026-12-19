@@ -1,0 +1,99 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Application;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+
+final class StudioV1
+{
+    private const RULES = [
+        'view' => [], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
+        'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
+        'javascript' => ['expert_mode_enabled', 'trusted_js_enabled'],
+        'publish' => ['runtime_v2_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
+        'rollback' => ['runtime_v2_enabled'], 'import' => ['package_import_enabled'],
+        'export' => [], 'delete' => [], 'security' => [],
+    ];
+
+    public static function enabled(string $key): bool
+    {
+        // Deployment gates cannot be bypassed by a profile or a request flag.
+        if (!in_array($key, ['studio_enabled', 'custom_families_enabled'], true)) {
+            return $key === 'legacy_adapters_enabled';
+        }
+        return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
+    }
+
+    /** Called exclusively from the AF index controller after its native ACP check. */
+    public static function allowed(string $permission): bool
+    {
+        global $mybb;
+        $uid = (int)($mybb->user['uid'] ?? 0);
+        if (!self::enabled('studio_enabled') || $uid < 1 || empty($mybb->usergroup['cancp'])
+            || !isset(self::RULES[$permission]) || !defined('ATF_STUDIO_ACCESS')) {
+            return false;
+        }
+        $profile = ATF_STUDIO_ACCESS['users'][$uid] ?? null;
+        $grants = is_string($profile) ? (ATF_STUDIO_ACCESS['profiles'][$profile] ?? null) : null;
+        if (!is_array($grants) || !in_array('studio.view', $grants, true)
+            || !in_array('studio.'.$permission, $grants, true)) {
+            return false;
+        }
+        foreach (self::RULES[$permission] as $key) {
+            if (!self::enabled($key)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static function dispatch(): array
+    {
+        global $mybb, $lang, $db;
+        $status = 403;
+        $data = null;
+        if (self::allowed('view')) {
+            $action = $mybb->get_input('studio_action');
+            if ($action === 'capabilities' && $mybb->request_method === 'get') {
+                $status = 200;
+                $data = ['version' => 1, 'label' => $lang->atf_studio_title,
+                    'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($mybb->request_method === 'post'
+                && verify_post_check($mybb->get_input('my_post_key'), true)) {
+                $permission = match ($action) {
+                    'families.create', 'families.clone', 'families.inherit' => 'create',
+                    'families.rename' => 'edit',
+                    default => null,
+                };
+                if ($permission === null) {
+                    $status = 404;
+                } elseif (self::allowed($permission)) {
+                    $status = 503;
+                    if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
+                        && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
+                        require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
+                        try {
+                            $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
+                                $action, $mybb->get_input('slug'), $mybb->get_input('name'),
+                                $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
+                            $status = 200;
+                        } catch (\DomainException $error) {
+                            $status = match ($error->getMessage()) {
+                                'atf.immutable_or_stale', 'atf.slug_taken' => 409,
+                                'atf.unavailable_parent' => 404,
+                                'atf.resolver_required' => 503,
+                                default => 422,
+                            };
+                        } catch (\Throwable $error) {
+                            $status = 503;
+                        }
+                    }
+                }
+            }
+        }
+        return ['ok' => $status === 200, 'code' => $status, 'data' => $data,
+            'diagnosticId' => bin2hex(random_bytes(12))];
+    }
+}

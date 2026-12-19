@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Infrastructure;
+
+use ATF\Families\Family;
+use DomainException;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Families/Family.php';
+
+final class FamilyStore
+{
+    public function __construct(private readonly object $db) {}
+
+    private function quote(string $value): string
+    {
+        return "'".$this->db->escape_string($value)."'";
+    }
+
+    private function write(string $sql): mixed
+    {
+        $result = $this->db->write_query($sql, true);
+        if ($result === false) {
+            throw new \RuntimeException('atf.database');
+        }
+        return $result;
+    }
+
+    private function load(string $slug, int $revision): Family
+    {
+        $prefix = TABLE_PREFIX;
+        $query = $this->write("SELECT f.id,f.origin,f.portable_id,r.revision_no,r.edit_version,
+            r.state,r.config_json FROM {$prefix}af_atf_families f
+            JOIN {$prefix}af_atf_family_revisions r ON f.id=r.family_id
+            WHERE f.slug=".$this->quote($slug)." AND r.revision_no={$revision} FOR UPDATE");
+        $row = $this->db->fetch_array($query);
+        if (!$row || !in_array($row['state'], ['draft', 'snapshot', 'active', 'historical'], true)) {
+            throw new DomainException('atf.unavailable_parent');
+        }
+        $family = Family::restore((int)$row['id'], $revision, (int)$row['edit_version'],
+            $row['state'] === 'draft', $row['config_json']);
+        $data = $family->config();
+        if ($data->id !== $slug || $data->portableId !== $row['portable_id'] || $data->type !== $row['origin']) {
+            throw new DomainException('atf.identity_mismatch');
+        }
+        return $family;
+    }
+
+    public function save(string $action, string $slug, string $name, string $source,
+        int $revision, int $expected, int $actor): array
+    {
+        $families = TABLE_PREFIX.'af_atf_families';
+        $revisions = TABLE_PREFIX.'af_atf_family_revisions';
+        $now = time();
+        $this->write('START TRANSACTION');
+        try {
+            $parent = 'NULL';
+            if ($action === 'families.create') {
+                $draft = Family::create($slug, $name);
+            } else {
+                $base = $this->load($source, $revision);
+                if ($base->editVersion !== $expected) {
+                    throw new DomainException('atf.immutable_or_stale');
+                }
+                $lookup = fn(string $key, int $number): Family => $this->load($key, $number);
+                $draft = match ($action) {
+                    'families.rename' => $base->rename($name, $expected),
+                    'families.inherit' => $base->inherit($slug, $name, $lookup),
+                    'families.clone' => $base->duplicate($slug, $name, $lookup,
+                        static fn() => throw new DomainException('atf.resolver_required')),
+                    default => throw new DomainException('atf.invalid_action'),
+                };
+                if ($action === 'families.inherit') {
+                    $row = $this->db->fetch_array($this->write("SELECT id FROM {$revisions}
+                        WHERE family_id={$base->internalId} AND revision_no={$revision} FOR UPDATE"));
+                    if (!$row) {
+                        throw new DomainException('atf.unavailable_parent');
+                    }
+                    $parent = (int)$row['id'];
+                }
+            }
+            $data = $draft->config();
+            $label = $this->quote($data->name);
+            $json = $this->quote($draft->json);
+            $hash = $this->quote(hash('sha256', $draft->json));
+            $id = $draft->internalId;
+            if ($id === null) {
+                $key = $this->quote($data->id);
+                if ($this->db->fetch_array($this->write("SELECT id FROM {$families} WHERE slug={$key} FOR UPDATE"))) {
+                    throw new DomainException('atf.slug_taken');
+                }
+                $this->write("INSERT INTO {$families}
+                    (portable_id,slug,origin,name,status,created_at,updated_at)
+                    VALUES ('{$data->portableId}',{$key},'custom',{$label},'draft',{$now},{$now})");
+                $id = (int)$this->db->insert_id();
+                if ($id < 1) {
+                    throw new \RuntimeException('atf.insert');
+                }
+                $this->write("INSERT INTO {$revisions}
+                    (family_id,revision_no,schema_version,config_json,digest,parent_revision_id,
+                    state,edit_version,author,created_at,updated_at)
+                    VALUES ({$id},1,1,{$json},{$hash},{$parent},'draft',1,{$actor},{$now},{$now})");
+            } else {
+                $this->write("UPDATE {$revisions} SET config_json={$json},digest={$hash},
+                    edit_version=edit_version+1,updated_at={$now},author={$actor}
+                    WHERE family_id={$id} AND revision_no={$revision} AND state='draft' AND edit_version={$expected}");
+                if ($this->db->affected_rows() !== 1) {
+                    throw new DomainException('atf.immutable_or_stale');
+                }
+                $this->write("UPDATE {$families} SET name={$label},updated_at={$now}
+                    WHERE id={$id} AND origin='custom' AND active_revision_id IS NULL");
+            }
+            $this->write('COMMIT');
+            return ['id' => $id, 'slug' => $data->id, 'portableId' => $data->portableId,
+                'revision' => $draft->revision, 'editVersion' => $draft->editVersion];
+        } catch (\Throwable $error) {
+            $this->db->write_query('ROLLBACK', true);
+            throw $error;
+        }
+    }
+}
