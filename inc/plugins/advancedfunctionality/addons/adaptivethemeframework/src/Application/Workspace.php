@@ -12,6 +12,17 @@ require_once dirname(__DIR__).'/Tokens/Resolver.php';
 
 final class Workspace
 {
+    private static function luminance(string $color): ?float
+    {
+        if (strlen($color) !== 7) return null;
+        $sum = 0;
+        foreach ([0.2126, 0.7152, 0.0722] as $i=>$factor) {
+            $x = hexdec(substr($color, 1 + 2 * $i, 2)) / 255;
+            $sum += $factor * ($x <= 0.04045 ? $x / 12.92 : (($x + 0.055) / 1.055) ** 2.4);
+        }
+        return $sum;
+    }
+
     public static function render(object $db, object $mybb): void
     {
         if (!StudioV1::allowed('view')) return;
@@ -84,6 +95,19 @@ final class Workspace
             echo '</tr>';
         }
         echo '</tbody></table></details></form>';
+        echo '<details><summary>Контраст сохранённых цветов до наложения палитры</summary>';
+        foreach ([['text','surface'], ['text-muted','surface'], ['accent-contrast','accent']] as [$fg,$bg]) {
+            $a = self::luminance($tokens['values']['color.'.$fg]);
+            $b = self::luminance($tokens['values']['color.'.$bg]);
+            echo '<p>'.$fg.' / '.$bg.' · ';
+            if ($a === null || $b === null) echo 'Требуется проверка с учётом прозрачности';
+            else {
+                $ratio = (max($a,$b) + 0.05) / (min($a,$b) + 0.05);
+                echo number_format($ratio, 2).' ∶ 1'.($ratio < 4.5 ? ' · Низкий контраст обычного текста' : '');
+            }
+            echo '</p>';
+        }
+        echo '</details>';
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
             $contract = $entry['contract'];

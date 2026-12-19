@@ -88,3 +88,5 @@
 08.1 · A53–54, src/Infrastructure/FamilyStore.php и Application/Workspace.php. Advanced использует Resolver для выбранной цепочки, показывает сохранённые значения до палитры, источники и разрешённые ссылки. Проверить сброс, недопустимый тип и цикл. После сохранения обновить страницу для пересчёта инспектора. Проверка git diff --cached --check. [Отчёт](reports/08.1.md).
 
 08.2 · IN_PROGRESS A55–59. src/Components/Layout.php, Application/{Workspace,StudioV1}.php, Families/Family.php, Infrastructure/FamilyStore.php и Build/Compiler.php. Редактор показывает состав слотов и сохраняет одну комбинацию состояния и варианта на ширину. Проверить перенос и фокус. Изменение порядка слотов не разрешено текущим контрактом. Проверка git diff --cached --check. [Отчёт](reports/08.2.md).
+
+08.3 · IN_PROGRESS A60/64. assets/studio-visual.js, src/Application/Workspace.php. Проверить остановку вне экрана, смену reduced motion и контраст до наложения палитры. Прозрачные цвета требуют проверки композита. Панель сценариев анимации ещё не завершена. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/08.3.md).
