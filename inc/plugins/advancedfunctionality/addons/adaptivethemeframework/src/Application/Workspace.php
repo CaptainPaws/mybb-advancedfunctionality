@@ -84,6 +84,26 @@ final class Workspace
             echo '</tr>';
         }
         echo '</tbody></table></details></form>';
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
+            $contract = $entry['contract'];
+            if (!$entry['active'] || $contract['type'] === 'primitive') continue;
+            echo $form.'>'.$hidden.'<details><summary>'.UI::e($component).'</summary>
+                <input type="hidden" name="component" value="'.UI::e($component).'"><ul>';
+            foreach ($contract['slots'] as $name=>$slot) {
+                echo '<li>'.UI::e($name).' · '.($slot['required'] ? 'обязательный' : 'необязательный').' · ≤ '.$slot['max'].'</li>';
+            }
+            echo '</ul>';
+            foreach (['variant'=>$contract['variants'], 'state'=>$contract['states'],
+                'width'=>\ATF\Components\Layout::WIDTHS, 'mode'=>array_merge(['reset'], \ATF\Components\Layout::MODES)] as $key=>$options) {
+                echo '<label>'.$key.' <select name="'.$key.'">';
+                foreach ($options as $value) echo '<option>'.UI::e($value).'</option>';
+                echo '</select></label> ';
+            }
+            echo '<label>Промежуток <input type="number" min="0" max="64" name="gap" value="0"></label>
+                <label>Колонки <input type="number" min="1" max="6" name="columns" value="1"></label>
+                <button name="studio_action" value="families.layout">Применить к черновику</button></details></form>';
+        }
         if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
             require_once dirname(__DIR__).'/Assets/Catalog.php';
             require_once dirname(__DIR__).'/Assets/Compatibility.php';

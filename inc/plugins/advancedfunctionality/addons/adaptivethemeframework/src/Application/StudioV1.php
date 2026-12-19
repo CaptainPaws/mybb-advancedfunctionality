@@ -100,7 +100,7 @@ final class StudioV1
                     'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.accept' => 'accept',
-                    'families.edit', 'families.rename', 'build.compile' => 'edit',
+                    'families.layout', 'families.edit', 'families.rename', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
@@ -178,12 +178,17 @@ final class StudioV1
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic,
                                     $mybb->get_input('role'), $mybb->get_input('fontId'),
-                                    $action === 'families.defaults' ? [
+                                    $action === 'families.layout' ? [
+                                        'component'=>$mybb->get_input('component'), 'width'=>$mybb->get_input('width'),
+                                        'variant'=>$mybb->get_input('variant'), 'state'=>$mybb->get_input('state'),
+                                        'mode'=>$mybb->get_input('mode'), 'gap'=>$mybb->get_input('gap', \MyBB::INPUT_INT),
+                                        'columns'=>$mybb->get_input('columns', \MyBB::INPUT_INT),
+                                    ] : ($action === 'families.defaults' ? [
                                         'palette' => $mybb->get_input('paletteRevision', \MyBB::INPUT_INT),
                                         'background' => $mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
                                         'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
                                     ] : ($action === 'families.edit'
-                                        ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR) : []));
+                                        ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR) : [])));
                             }
                             $status = 200;
                         } catch (\DomainException $error) {

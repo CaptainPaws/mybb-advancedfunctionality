@@ -64,6 +64,13 @@ final class Compiler
         foreach ($properties as $key => $value) $css .= "  {$key}: {$value};\n";
         $css .= "} }\n";
 
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        foreach ($config->components as $id=>$component) {
+            if (isset($component->layout)) {
+                $css .= '@layer components {'.\ATF\Components\Layout::css($config->id, $id,
+                    $component->layout, $definitions['components'])."}\n";
+            }
+        }
         $manifest = [
             'compilerVersion' => self::VERSION,
             'family' => $config->portableId,

@@ -185,6 +185,26 @@ final class Family
         return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
     }
 
+    public function layout(array $input, int $expected): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        $data = $this->config();
+        $id = $input['component'];
+        $width = $input['width'];
+        $catalog = \ATF\Components\VisualContract::catalog();
+        if (empty($catalog[$id]['active']) || !in_array($width, \ATF\Components\Layout::WIDTHS, true)) {
+            throw new DomainException('atf.layout_target');
+        }
+        unset($input['component'], $input['width']);
+        $data->components->$id ??= new stdClass();
+        $rules = $data->components->$id->layout ??= new stdClass();
+        if ($input['mode'] === 'reset') unset($rules->$width);
+        else $rules->$width = (object)$input;
+        \ATF\Components\Layout::css($data->id, $id, $rules, $catalog);
+        return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+    }
+
     public function editTokens(string $name, array $patch, int $expected, callable $lookup): self
     {
         require_once dirname(__DIR__).'/Tokens/Resolver.php';
