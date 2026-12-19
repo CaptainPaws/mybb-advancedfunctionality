@@ -128,3 +128,5 @@
 10.3 · A122. src/Packages/Backup.php, Application/{StudioV1,Workspace}.php, Infrastructure/{FamilyStore,StudioSchema}.php и tasks/af_atf_operations.php. Новые af_atf_backups и af_atf_backup_blobs. Снимок с историей, настройками библиотек, матрицей и ссылками на локальные файлы. Восстановление только выбранного черновика с тем же UUID, родителем, шаблонами и расширениями. Проверить отказ для чужой копии и устаревшей версии. Нет переноса бинарных файлов на другой сервер. Проверка git diff --cached --check. [Отчёт](reports/10.3.md).
 
 03.2 · A98. src/Assets/{Media,SvgInspector}.php и Application/AssetManager.php. v3 отделяет операции новой политики от v2. Старые производные проходят повторную проверку при чтении. Проверить изолированные SVG, пустые определения и ссылки инспектора. Проверка git diff --cached --check. [Отчёт](reports/03.2-svg.md).
+
+04.1 · A89/92/158. src/Build/BuildJob.php. Сверка ролей, поставщика и хэшей AF_LocalFonts при фиксации и повторном чтении входов. Проверить замену файла между постановкой и исполнением. Бинарные шрифты не копируются. Проверка git diff --cached --check. [Отчёт](reports/04.1.md).

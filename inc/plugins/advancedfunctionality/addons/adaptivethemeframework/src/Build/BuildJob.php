@@ -150,6 +150,19 @@ final class BuildJob
         $contracts = \ATF\Components\VisualContract::catalog();
         ksort($contracts, SORT_STRING);
         $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
+        if (isset($config->defaults->fonts)) {
+            require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+            if (!$config->defaults->fonts instanceof \stdClass) throw new DomainException('atf.font_map');
+            $verified = [];
+            foreach ($config->defaults->fonts as $role=>$font) {
+                if (!in_array($role, ['body','heading','decorative','mono','game'], true)
+                    || ($font->provider ?? null) !== 'advancededitor' || !is_string($font->id ?? null)
+                    || !is_string($font->sha256 ?? null)) throw new DomainException('atf.build_font');
+                $verified[$font->id] ??= \ATF\Assets\EditorFonts::reference($font->id, $font->sha256);
+                if (!hash_equals($verified[$font->id]['sha256'], $font->sha256)) throw new DomainException('atf.font_changed');
+                $definitions['fonts'][$role] = $verified[$font->id];
+            }
+        }
         foreach ((array)$config->components as $component => $override) {
             if (empty($contracts[$component]['active'])) {
                 throw new DomainException('atf.build_component_unavailable');
