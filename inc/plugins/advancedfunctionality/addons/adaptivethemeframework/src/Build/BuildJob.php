@@ -163,6 +163,15 @@ final class BuildJob
                 throw new DomainException('atf.build_frame');
             }
             $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
+            if (isset($frame->recipe)) {
+                require_once dirname(__DIR__).'/Components/Recipe.php';
+                $name = $frame->recipe;
+                $material = $config->materials->$name ?? throw new DomainException('atf.material_missing');
+                $effect = $config->animations->$name ?? throw new DomainException('atf.effect_missing');
+                \ATF\Components\Recipe::validate($name, $material, $effect);
+                $definitions['recipes'][$role] = ['name'=>$name, 'paint'=>\ATF\Components\Recipe::paint($material),
+                    'motion'=>$effect];
+            }
             $definitions['frames'][$role] = \ATF\Frames\Geometry::inspect(
                 $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height);
         }

@@ -185,6 +185,15 @@ final class Family
         return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
     }
 
+    public function recipe(array $input, int $expected): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once dirname(__DIR__).'/Components/Recipe.php';
+        $data = $this->config();
+        \ATF\Components\Recipe::apply($data, $input);
+        return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+    }
+
     public function layout(array $input, int $expected): self
     {
         if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');

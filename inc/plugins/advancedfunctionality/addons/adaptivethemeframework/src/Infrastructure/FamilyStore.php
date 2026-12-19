@@ -133,6 +133,7 @@ final class FamilyStore
                     'fonts.reset' => $base->withFont($role, null, $expected),
                     'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
+                    'families.recipe' => $base->recipe($defaults, $expected),
                     'families.layout' => $base->layout($defaults, $expected),
                     'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup),
                     'families.rename' => $base->rename($name, $expected),

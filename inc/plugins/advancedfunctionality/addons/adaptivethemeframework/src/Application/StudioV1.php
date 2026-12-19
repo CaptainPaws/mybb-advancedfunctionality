@@ -103,7 +103,7 @@ final class StudioV1
                     'migration.library', 'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.accept' => 'accept',
-                    'families.layout', 'families.edit', 'families.rename', 'build.cancel', 'build.compile' => 'edit',
+                    'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'build.cancel', 'build.compile' => 'edit',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'asset.create', 'asset.append', 'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
@@ -206,6 +206,12 @@ final class StudioV1
                                 $data = $action === 'media.submit'
                                     ? $media->submit($_FILES['media'] ?? [])
                                     : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
+                            } elseif ($action === 'families.recipe') {
+                                require_once __DIR__.'/RecipeEditor.php';
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $diagnostic, '', '', RecipeEditor::input($mybb));
                             } else {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
                                     $action, $mybb->get_input('slug'), $mybb->get_input('name'),
