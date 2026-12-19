@@ -1,0 +1,167 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Application;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+
+final class StudioV1
+{
+    private const RULES = [
+        'view' => [], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
+        'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
+        'javascript' => ['expert_mode_enabled', 'trusted_js_enabled'],
+        'publish' => ['runtime_v2_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
+        'rollback' => ['runtime_v2_enabled'], 'import' => ['package_import_enabled'],
+        'export' => [], 'delete' => [], 'security' => [],
+    ];
+
+    public static function enabled(string $key): bool
+    {
+        // Deployment gates cannot be bypassed by a profile or a request flag.
+        if (!in_array($key, ['studio_enabled', 'custom_families_enabled'], true)) {
+            return $key === 'legacy_adapters_enabled';
+        }
+        return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
+    }
+
+    /** Called exclusively from the AF index controller after its native ACP check. */
+    public static function allowed(string $permission): bool
+    {
+        global $mybb;
+        if (!self::enabled('studio_enabled') || empty($mybb->usergroup['cancp'])
+            || !isset(self::RULES[$permission]) || !function_exists('check_admin_permissions')
+            || !function_exists('advancedfunctionality_admin_permissions')) {
+            return false;
+        }
+
+        $registered = advancedfunctionality_admin_permissions()['permissions'] ?? [];
+        foreach (array_unique(['index', 'atf_studio_view', 'atf_studio_'.$permission]) as $action) {
+            // MyBB permits unknown actions, so require registration before checking access.
+            if (empty($registered[$action])
+                || !check_admin_permissions(['module' => 'advancedfunctionality', 'action' => $action], false)) {
+                return false;
+            }
+        }
+        foreach (self::RULES[$permission] as $key) {
+            if (!self::enabled($key)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static function dispatch(): array
+    {
+        global $mybb, $lang, $db;
+        $diagnostic = bin2hex(random_bytes(12));
+        $status = 403;
+        $data = null;
+        if (self::allowed('view')) {
+            $action = $mybb->get_input('studio_action');
+            if ($action === 'capabilities' && $mybb->request_method === 'get') {
+                $status = 200;
+                $data = ['version' => 1, 'label' => $lang->atf_studio_title,
+                    'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($action === 'fonts.list' && $mybb->request_method === 'get' && self::allowed('assets')) {
+                require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+                try {
+                    $page = max(1, $mybb->get_input('page', \MyBB::INPUT_INT));
+                    $data = \ATF\Assets\EditorFonts::listing($page);
+                    $status = 200;
+                } catch (\Throwable $error) {
+                    $status = 503;
+                }
+            } elseif ($action === 'diagnostics' && $mybb->request_method === 'get' && self::allowed('security')) {
+                $status = 503;
+                if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
+                    && $db->table_exists('af_atf_operations')) {
+                    require_once dirname(__DIR__).'/Infrastructure/Operations.php';
+                    try {
+                        $data = ['operations' => (new \ATF\Infrastructure\Operations($db))->metrics()];
+                        $status = 200;
+                    } catch (\Throwable $error) {
+                        error_log('[ATF] '.$diagnostic.' queue_metrics');
+                    }
+                }
+            } elseif ($mybb->request_method === 'post'
+                && $mybb->get_input('my_post_key') !== ''
+                && verify_post_check($mybb->get_input('my_post_key'), true)) {
+                $permission = match ($action) {
+                    'families.create', 'families.clone', 'families.inherit' => 'create',
+                    'families.rename' => 'edit',
+                    'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
+                    'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
+                    default => null,
+                };
+                if ($permission === null) {
+                    $status = 404;
+                } elseif (self::allowed($permission)) {
+                    $status = 503;
+                    if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
+                        && $db->table_exists('af_atf_audit_log')
+                        && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
+                        require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
+                        try {
+                            if ($action === 'compatibility.prepare') {
+                                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                                $data = (new \ATF\Assets\Catalog($db))->prepareCompatibility(
+                                    $mybb->get_input('familyId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('revisionId', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
+                            } elseif ($action === 'compatibility.review') {
+                                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                                $data = (new \ATF\Assets\Catalog($db))->review(
+                                    $mybb->get_input('familyId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('revisionId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
+                                    $mybb->get_input('artistic'), $mybb->get_input('reason'),
+                                    (int)$mybb->user['uid'], $diagnostic);
+                            } elseif ($action === 'media.admit') {
+                                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                                $input = $mybb->get_input('passport');
+                                if (strlen($input) > 262144) throw new \DomainException('atf.passport_limit');
+                                $passport = json_decode($input, true, 32, JSON_THROW_ON_ERROR);
+                                if (!is_array($passport)) throw new \DomainException('atf.passport');
+                                $revision = (new \ATF\Assets\Catalog($db))->admitMedia(
+                                    $mybb->get_input('resourceId', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
+                                    $mybb->get_input('mediaId', \MyBB::INPUT_INT),
+                                    (int)$mybb->user['uid'], $passport);
+                                $data = ['revisionId' => $revision, 'status' => 'validated'];
+                            } elseif (in_array($action, ['media.submit', 'media.reprocess_svg'], true)) {
+                                require_once dirname(__DIR__).'/Assets/Media.php';
+                                $media = \ATF\Assets\Media::configured($db);
+                                $data = $action === 'media.submit'
+                                    ? $media->submit($_FILES['media'] ?? [])
+                                    : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
+                            } else {
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save(
+                                    $action, $mybb->get_input('slug'), $mybb->get_input('name'),
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic,
+                                    $mybb->get_input('role'), $mybb->get_input('fontId'),
+                                    $action === 'families.defaults' ? [
+                                        'palette' => $mybb->get_input('paletteRevision', \MyBB::INPUT_INT),
+                                        'background' => $mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
+                                        'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
+                                    ] : []);
+                            }
+                            $status = 200;
+                        } catch (\DomainException $error) {
+                            $status = match ($error->getMessage()) {
+                                'atf.immutable_or_stale', 'atf.slug_taken' => 409,
+                                'atf.unavailable_parent' => 404,
+                                'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
+                                default => 422,
+                            };
+                        } catch (\Throwable $error) {
+                            $status = 503;
+                        }
+                    }
+                }
+            }
+        }
+        return ['ok' => $status === 200, 'code' => $status, 'data' => $data,
+            'diagnosticId' => $diagnostic];
+    }
+}

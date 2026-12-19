@@ -539,3 +539,5 @@
 - [ ] Ручная приёмка в production-compatible окружении.
 
 Не обязательны 1.0: marketplace, cloud sync, real-time collaboration, automatic generation of themes. При не закрытом security gate Trusted JS не активируется; нельзя называть весь 1.0 READY, если утвержденные release criteria не закрыты. Протокол итоговой приёмки: commit/build hash, scope, environment, permissions, семейство/viewport/context, actual outcomes, owner decision, blockers and next action.
+
+Решение владельца по 03.2. SVG-санитайзер согласован, расширенная диагностика WOFF2 опциональна. Источник шрифтов AF_LocalFonts, права через ACP MyBB. Актуальные ограничения и реализация описаны в [отчёте](reports/03.2-svg.md).

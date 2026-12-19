@@ -1679,7 +1679,8 @@ function af_ensure_scaffold(bool $force_refresh = false): void
 
     // 2.1 module_meta.php — системный левый сайдбар с динамическими подпунктами
     $metaFile = $modDir.'/module_meta.php';
-    if (!is_file($metaFile) || $force_refresh) {
+    if ($force_refresh || !is_file($metaFile)
+        || !str_contains((string)@file_get_contents($metaFile), 'af_studio_acp_permissions_v1')) {
         $s  = <<<PHP
 <?php
 if (!defined('IN_MYBB')) die('No direct access');
@@ -1772,7 +1773,24 @@ function advancedfunctionality_admin_permissions()
 {
     return [
         'name'        => 'Advanced functionality',
-        'permissions' => ['index' => 'Доступ'],
+        'permissions' => [
+            'index' => 'Доступ',
+            // af_studio_acp_permissions_v1
+            'atf_studio_view' => 'ATF Studio · View',
+            'atf_studio_create' => 'ATF Studio · Create families',
+            'atf_studio_edit' => 'ATF Studio · Edit drafts',
+            'atf_studio_assets' => 'ATF Studio · Manage and upload resources',
+            'atf_studio_css' => 'ATF Studio · Edit CSS',
+            'atf_studio_templates' => 'ATF Studio · Edit templates',
+            'atf_studio_javascript' => 'ATF Studio · Edit Trusted JS',
+            'atf_studio_publish' => 'ATF Studio · Publish',
+            'atf_studio_publish_trusted' => 'ATF Studio · Publish Trusted JS',
+            'atf_studio_rollback' => 'ATF Studio · Roll back',
+            'atf_studio_import' => 'ATF Studio · Import',
+            'atf_studio_export' => 'ATF Studio · Export',
+            'atf_studio_delete' => 'ATF Studio · Delete resources',
+            'atf_studio_security' => 'ATF Studio · Manage security',
+        ],
         'disporder'   => 60
     ];
 }

@@ -1,0 +1,50 @@
+# ATF Theme Studio · main 2a0dc52f
+
+35 задач по [плану](ATF_IMPLEMENTATION_ROADMAP.md). Неперечисленные задачи PENDING с зависимостями плана. Все строки ATF-TS, изменены журнал, связанный отчёт и указанные файлы. Проверка каждой записи — git diff --cached --check. Installed и ручная приёмка не подтверждены.
+
+| ID | Статус | Результат и файлы | Зависимость / ограничение | Коммит |
+|---|---|---|---|---|
+| [00.1](reports/00.1.md) | AWAITING_MANUAL_ACCEPTANCE | Карта VF, git diff --stat от аудита | Нет, DB overrides неизвестны | ef63a4e6 |
+| [00.2](reports/00.2.md) | AWAITING_MANUAL_ACCEPTANCE | D-01–09, схема и API | 00.1, активация по условиям ADR | d720dcbc |
+| [01.1](reports/01.1.md) | IMPLEMENTED | ATF src/Contracts/SchemaRegistry.php, src/Families/Family.php | 00.2, без DDL, lookup и resolver внедряются вызывающим кодом, php -l недоступен | 2c9475d2 |
+| [01.2](reports/01.2.md) | IMPLEMENTED | ATF admin.php, manifest.php, adaptivethemeframework.php, src/{Contracts/RuntimeV1,Application/StudioV1,Infrastructure/FamilyStore,Infrastructure/StudioSchema}.php | 01.1, схема выключена, без php -l | 0562718f |
+| [01.3](reports/01.3.md) | IMPLEMENTED | ATF manifest.php, tasks/af_atf_operations.php, src/Application/{StudioV1,Recovery}.php, src/Infrastructure/{Operations,Storage,FamilyStore,StudioSchema}.php | 01.1–2, D-05/08 до запуска, без php -l | ae55d59d |
+| [02.1](reports/02.1.md) | IMPLEMENTED | ATF src/{Families/Inheritance,Infrastructure/FamilyStore,Tokens/Resolver}.php | 01.1, карта core, расширение по компонентам, без php -l | 939da04d |
+| [02.2](reports/02.2.md) | IMPLEMENTED | ATF src/{Components/VisualContract,Contracts/RuntimeV1}.php | 02.1, только presentation, без php -l | fc6b2715 |
+| [02.3](reports/02.3.md) | IMPLEMENTED | ATF src/{Frames/Geometry,Contracts/RuntimeV1}.php | 02.2, без визуальной проверки и php -l | d8b335dd |
+| [02.4](reports/02.4.md) | IMPLEMENTED | ATF assets/studio-visual.{js,css}, src/{Components/VisualContract,Contracts/RuntimeV1,Runtime/VisualAssets}.php | 02.2–3, выдача отключена, без php -l | 1b9f49ed |
+| [03.1](reports/03.1.md) | IMPLEMENTED | ATF src/{Assets/Catalog,Assets/CatalogSchema,Infrastructure/StudioSchema}.php | 01.3 и 02.3, только impact для удаления, без php -l | da0c6a72 |
+| [03.2](reports/03.2-svg.md) | IN_PROGRESS | ATF src/{Application/StudioV1,Assets/Media,Assets/SvgInspector,Assets/CatalogSchema,Infrastructure/Storage}.php, tasks/af_atf_operations.php | 03.1, карантин и raster, обработка расширенного подмножества SVG и допуск ревизий, без php -l | 9d3f087d |
+| [03.3](reports/03.3.md) | BLOCKED | ATF src/Assets/{Compatibility,CatalogSchema}.php, фильтр и fallback | 03.1 и 03.2, без подтверждённых входов и php -l | d11ea358 |
+
+Дополнение 03.3 — ATF src/Assets/{Catalog,CatalogSchema,Compatibility}.php и src/Application/StudioV1.php. Review CAS и аудит в коммите с темой ATF-TS-03.3 Record artistic reviews. Проверка git diff --cached --check. Статус BLOCKED сохраняется.
+
+## Продолжение
+
+Ветка atf-studio. Сначала 03.2, затем 03.3. Сверить D-05/08/09 перед активацией. Не подавать private/isolated/review в опубликованные сборки. После получения проверенных ресурсов построить технические записи и проверить defaults. 04.1 зависит от 03.3, оставшиеся 23 задачи 04.1–12.1 ожидают этой цепочки. PHP CLI в исходной среде отсутствовал. Все проверки установленной системы и ручная приёмка остаются владельцу.
+
+### Уточнение 03.2 · шрифты AE
+
+[03.2-fonts](reports/03.2-fonts.md) — адаптер IMPLEMENTED, запись историческая, актуальный статус в таблице. Актуальные D-03/D-06/D-09, список файлов, ограничения и ручные проверки в отчёте. База 69b47c8e, git diff --cached --check, без PHP CLI. По сравнению с исходным отчётом Studio больше не принимает шрифты в карантин, источник только AE. Коммит ATF-TS-03.2 Share the Advanced Editor font catalog.
+
+03.2 · 0533c6b2 — единый каталог и ссылки. Дополнение A89/A92 IMPLEMENTED в части инспекции cmap 4/12 и обновления кэша AE. Изменены ATF src/Assets/FontCoverage.php, admin.php, manifest.php, AE admin.php, advancededitor.php, техническая архитектура §8, [отчёт](reports/03.2-fonts.md) и журнал. Проверки git diff --check, git status --short. CLI PHP недоступен. Для WOFF2 возвращается unknown. Согласование пакетов не получено. Следующая работа 03.2, затем 03.3 согласно зависимостям плана.
+
+03.2 · модель ACP IMPLEMENTED. Проверки через штатный MyBB ACP, обновление регистрации AF и отказ при отсутствии точного разрешения. Файлы, ручная приёмка и ограничения перечислены в [отчёте](reports/03.2-acp.md). Коммит с темой ATF-TS-03.2 Use native MyBB ACP permissions. Решение владельца отражено в новом отчёте.
+
+Решение владельца по 03.2. SVG-санитайзер согласован, расширенная диагностика WOFF2 опциональна. Источник шрифтов AF_LocalFonts, права через ACP MyBB. Актуальные ограничения и реализация описаны в [отчёте](reports/03.2-svg.md).
+
+03.2 · IN_PROGRESS. Media.php и SvgInspector.php поддерживают локальные градиенты и переписывание ID в закрытой производной. Коммит ATF-TS-03.2 Validate and namespace SVG gradients. Проверка git diff --cached --check. Следом повторная обработка isolated и допуск каталога.
+
+03.2 · IN_PROGRESS. Media.php и StudioV1.php добавляют повторную обработку isolated через POST media.reprocess_svg владельцем загрузки с studio.assets и CSRF. Worker обновляет запись только при совпадении исходного состояния и digest. Git diff --cached --check. Следующий участок 03.2 — допуск проверенной производной в каталог.
+
+03.2 · IN_PROGRESS. Catalog.php и StudioV1.php добавляют media.admit с studio.assets, CSRF, CAS и сверкой закрытой производной. Результат validated хранится отдельно от публичной доступности. Проверка git diff --cached --check.
+
+03.2 · закрытый инспектор и общий контроль конечной производной в ATF admin.php, manifest.php, src/Assets/{Media,Catalog}.php. Проверка git diff --cached --check. Ссылки на локальные градиенты поддержаны. Допуск более сложных конструкций SVG остаётся IN_PROGRESS. Публикация через сборку отключена.
+
+03.2 · SvgInspector.php расширен ограниченными clipPath, mask и symbol/use, с проверкой типов целей и запретом рекурсии. Проверка git diff --cached --check, коммит ATF-TS-03.2 Validate typed local SVG references. Публикация под контролем этапа 04.2.
+
+03.3 · IN_PROGRESS на уровне независимого контракта. StudioV1.php и Assets/{Catalog,Compatibility}.php добавляют техническую подготовку, проверку AFN и проверку комплекта для сборки. Нет смены публичной активной сборки. Проверка git diff --cached --check, коммит ATF-TS-03.3 Prepare technical compatibility and verify build defaults.
+
+03.3 · Family.php, FamilyStore.php и StudioV1.php сохраняют проверенный комплект ревизий в черновике через families.defaults. Требуются studio.assets, studio.edit, CSRF и CAS. Публикация должна повторно сверить комплект. Проверка git diff --cached --check.
+
+04.1 · IN_PROGRESS, независимая часть. src/Build/Compiler.php генерирует проверенные CSS и канонический манифест для закреплённых входов. [Отчёт](reports/04.1.md). Проверка git diff --cached --check. Коммит ATF-TS-04.1 Add deterministic compiler core. Входы полного графа и операция очереди следуют после завершения контрактов 03.

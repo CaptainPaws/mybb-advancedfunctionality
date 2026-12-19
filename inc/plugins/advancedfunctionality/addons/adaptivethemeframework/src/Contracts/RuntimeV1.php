@@ -1,0 +1,62 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Contracts;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+
+/** Uses the loaded ATF providers, including their visibility and asset rules. */
+final class RuntimeV1
+{
+    public static function family(?string $requested = null): array
+    {
+        return af_atf_resolve_visual_family($requested);
+    }
+
+    public static function active(): string
+    {
+        return af_atf_active_visual_family();
+    }
+
+    public static function register(array $component): bool
+    {
+        return af_adaptivethemeframework_register_component($component);
+    }
+
+    public static function registerVisual(array $provider, array $contract, callable $viewModel): bool
+    {
+        require_once dirname(__DIR__).'/Components/VisualContract.php';
+        return \ATF\Components\VisualContract::register($provider, $contract, $viewModel);
+    }
+
+    public static function slot(string $slot, array $context = []): string
+    {
+        return af_adaptivethemeframework_render_slot($slot, $context);
+    }
+
+    /** Response facts come only from the visual renderer after permission filtering. */
+    public static function assets(string $response): array
+    {
+        require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
+        $rendered = array_keys($GLOBALS['af_atf_visual_rendered'] ?? []);
+        return \ATF\Runtime\VisualAssets::collect(self::active(), $response, $rendered);
+    }
+
+    public static function documentAssets(): string
+    {
+        require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
+        $rendered = array_keys($GLOBALS['af_atf_visual_rendered'] ?? []);
+        return \ATF\Runtime\VisualAssets::document(self::active(), $rendered);
+    }
+
+    public static function frame(string $role, ?string $family = null): string
+    {
+        require_once dirname(__DIR__).'/Frames/Geometry.php';
+        return \ATF\Frames\Geometry::render($role, $family);
+    }
+
+    public static function preferences(): array
+    {
+        return af_adaptivethemeframework_presentation_preferences();
+    }
+}

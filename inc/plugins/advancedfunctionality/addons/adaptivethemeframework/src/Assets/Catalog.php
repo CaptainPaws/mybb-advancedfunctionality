@@ -1,0 +1,381 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Assets;
+
+use DomainException;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+
+/** Internal writer for already authorized ACP/worker operations. No HTTP or runtime entry point. */
+final class Catalog
+{
+    public function __construct(private readonly object $db)
+    {
+        if (!defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true) {
+            throw new DomainException('atf.catalog_disabled');
+        }
+    }
+
+    private function query(string $sql): mixed
+    {
+        $result = $this->db->write_query($sql, true);
+        if ($result === false) {
+            throw new \RuntimeException('atf.catalog_database');
+        }
+        return $result;
+    }
+
+    private function row(string $sql): array
+    {
+        return $this->db->fetch_array($this->query($sql)) ?: throw new DomainException('atf.missing_resource');
+    }
+
+    private function transaction(callable $operation): mixed
+    {
+        $this->query('START TRANSACTION');
+        try {
+            $result = $operation();
+            $this->query('COMMIT');
+            return $result;
+        } catch (\Throwable $exception) {
+            $this->db->write_query('ROLLBACK', true);
+            throw $exception;
+        }
+    }
+
+    private function text(mixed $value): string
+    {
+        if (!is_string($value) || !preg_match('/^[^\p{Cc}]{1,191}$/uD', $value) || trim($value) === '') {
+            throw new DomainException('atf.resource_text');
+        }
+        return "'".$this->db->escape_string($value)."'";
+    }
+
+    private function key(mixed $value): string
+    {
+        if (!is_string($value) || !preg_match('/^[a-z][a-z0-9._-]{0,95}$/D', $value)) {
+            throw new DomainException('atf.resource_key');
+        }
+        return $value;
+    }
+
+    private function uuid(string $value): string
+    {
+        if (!preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/D', $value)) {
+            throw new DomainException('atf.resource_uuid');
+        }
+        return $value;
+    }
+
+    public function create(string $uuid, string $slug, string $type, string $owner): int
+    {
+        if (in_array($type, ['font', 'woff', 'woff2', 'ttf', 'otf'], true)) {
+            throw new DomainException('atf.use_editor_fonts');
+        }
+        $this->query('INSERT INTO '.TABLE_PREFIX."af_atf_resources
+            (portable_id,slug,type,origin,owner,state,created_at,updated_at)
+            VALUES ('{$this->uuid($uuid)}','{$this->key($slug)}','{$this->key($type)}',
+                'custom','{$this->key($owner)}','draft',UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+        return (int)$this->db->insert_id();
+    }
+
+    /** Storage::archive must have verified the private bytes before metadata registration. */
+    private function blob(array $blob): string
+    {
+        $hash = $blob['sha256'] ?? null;
+        $bytes = $blob['bytes'] ?? null;
+        $mime = $blob['mime'] ?? null;
+        if (!is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)
+            || !is_int($bytes) || $bytes < 1 || !is_string($mime)
+            || !preg_match('~^[a-z0-9.-]{1,32}/[a-z0-9.+-]{1,80}$~D', $mime)) {
+            throw new DomainException('atf.blob_metadata');
+        }
+        $table = TABLE_PREFIX.'af_atf_asset_blobs';
+        $this->query("INSERT INTO {$table} (sha256,storage_key,bytes,mime,status,created_at)
+            VALUES ('{$hash}','{$hash}',{$bytes},'{$mime}','private',UNIX_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE sha256=sha256");
+        $row = $this->row("SELECT * FROM {$table} WHERE sha256='{$hash}' FOR UPDATE");
+        if ((int)$row['bytes'] !== $bytes || $row['mime'] !== $mime || $row['status'] === 'quarantined') {
+            throw new DomainException('atf.blob_conflict');
+        }
+        return "'{$hash}'";
+    }
+
+    public function append(int $resource, int $expected, array $passport): int
+    {
+        return $this->appendRevision($resource, $expected, $passport, null);
+    }
+
+    public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport): int
+    {
+        return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
+    }
+
+    private function appendRevision(int $resource, int $expected, array $passport, ?array $media): int
+    {
+        foreach (['name', 'license', 'author', 'source'] as $attribute) {
+            $this->text($passport[$attribute] ?? null);
+        }
+        $edges = $passport['dependencies'] ?? null;
+        if (($passport['schemaVersion'] ?? null) !== 1 || !is_array($edges) || !array_is_list($edges)
+            || count($edges) > 256 || !is_array($passport['tags'] ?? null)
+            || !is_string($passport['description'] ?? null)) {
+            throw new DomainException('atf.passport');
+        }
+        foreach ($passport['tags'] as $tag) {
+            $this->text($tag);
+        }
+        return $this->transaction(function () use ($resource, $expected, $passport, $edges, $media) {
+            $prefix = TABLE_PREFIX;
+            $revisions = $prefix.'af_atf_resource_revisions';
+            $identity = $this->row("SELECT * FROM {$prefix}af_atf_resources WHERE id={$resource} FOR UPDATE");
+            if ($identity['origin'] === 'system' || in_array($identity['state'], ['quarantined', 'archived'], true)) {
+                throw new DomainException('atf.protected_resource');
+            }
+            $last = $this->row("SELECT MAX(revision_no) AS n FROM {$revisions} WHERE resource_id={$resource}");
+            if ((int)$last['n'] !== $expected) {
+                throw new DomainException('atf.resource_conflict');
+            }
+            $status = 'draft';
+            if ($media !== null) {
+                [$mediaId, $actor] = $media;
+                $record = $this->row("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
+                    WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE");
+                require_once dirname(__DIR__).'/Infrastructure/Storage.php';
+                require_once __DIR__.'/Media.php';
+                [$derivative] = Media::verifiedDerivative(\ATF\Infrastructure\Storage::configured(), $record);
+                $passport['blob'] = array_intersect_key($derivative, array_flip(['sha256', 'bytes', 'mime']));
+                $passport['media'] = $derivative;
+                $status = 'validated';
+            }
+            $number = $expected + 1;
+            $passport = ['portableId' => $identity['portable_id'], 'slug' => $identity['slug'],
+                'type' => $identity['type'], 'owner' => $identity['owner'], 'revision' => $number,
+                'origin' => $identity['origin'], 'status' => $status] + $passport;
+            $raw = json_encode($passport, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE, 64);
+            if (strlen($raw) > 262144) {
+                throw new DomainException('atf.passport_limit');
+            }
+            $hash = hash('sha256', $raw);
+            $json = $this->db->escape_string($raw);
+            $blob = isset($passport['blob']) ? $this->blob($passport['blob']) : 'NULL';
+            $this->query("INSERT INTO {$revisions}
+                (resource_id,revision_no,schema_version,passport_json,blob_hash,digest,status,created_at)
+                VALUES ({$resource},{$number},1,'{$json}',{$blob},'{$hash}','{$status}',UNIX_TIMESTAMP())");
+            $id = (int)$this->db->insert_id();
+            if ($media !== null) {
+                $this->query("UPDATE {$prefix}af_atf_asset_blobs SET status='validated'
+                    WHERE sha256={$blob} AND status='private'");
+            }
+            foreach ($edges as $edge) {
+                $target = $edge['revisionId'] ?? null;
+                $role = $this->key($edge['role'] ?? null);
+                if (!is_int($target) || $target < 1 || $target >= $id || !is_bool($edge['required'] ?? null)) {
+                    throw new DomainException('atf.invalid_dependency');
+                }
+                // Immutable edges always point to older revisions, making cycles impossible.
+                $row = $this->row("SELECT resource_id,status FROM {$revisions} WHERE id={$target} FOR UPDATE");
+                if ((int)$row['resource_id'] === $resource || $row['status'] === 'quarantined') {
+                    throw new DomainException('atf.invalid_dependency');
+                }
+                $required = (int)$edge['required'];
+                $this->query("INSERT INTO {$prefix}af_atf_resource_dependencies
+                    (resource_revision_id,target_revision_id,required,role) VALUES ({$id},{$target},{$required},'{$role}')");
+            }
+            $this->query("UPDATE {$prefix}af_atf_resources SET updated_at=UNIX_TIMESTAMP() WHERE id={$resource}");
+            return $id;
+        });
+    }
+
+    public function collection(string $uuid, string $name): int
+    {
+        $this->query('INSERT INTO '.TABLE_PREFIX."af_atf_collections (portable_id,name)
+            VALUES ('{$this->uuid($uuid)}',{$this->text($name)})");
+        return (int)$this->db->insert_id();
+    }
+
+    public function collect(int $collection, int $resource): void
+    {
+        $p = TABLE_PREFIX;
+        $this->query("INSERT INTO {$p}af_atf_collection_items (collection_id,resource_id)
+            SELECT c.id,r.id FROM {$p}af_atf_collections c CROSS JOIN {$p}af_atf_resources r
+            WHERE c.id={$collection} AND r.id={$resource} AND r.state <> 'quarantined'");
+        if ($this->db->affected_rows() !== 1) {
+            throw new DomainException('atf.collection_member');
+        }
+    }
+
+    /** Populate the technical axis from a verified, non-public resource revision. */
+    public function prepareCompatibility(int $family, int $revision, int $actor): array
+    {
+        if ($family < 1 || $revision < 1 || $actor < 1) throw new DomainException('atf.review_input');
+        return $this->transaction(function () use ($family, $revision, $actor) {
+            $p = TABLE_PREFIX;
+            $this->row("SELECT id FROM {$p}af_atf_families WHERE id={$family} FOR UPDATE");
+            $resource = $this->row("SELECT r.type,v.passport_json,v.blob_hash,v.status
+                FROM {$p}af_atf_resources r JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
+                WHERE v.id={$revision} AND r.state NOT IN ('archived','quarantined') FOR UPDATE");
+            $passport = json_decode($resource['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+            require_once __DIR__.'/Compatibility.php';
+            switch ($resource['type']) {
+                case 'background':
+                    if ($resource['blob_hash'] === null || !$this->eligible($revision, true)
+                        || !in_array($passport['media']['mime'] ?? null, ['image/webp','image/png'], true)) {
+                        throw new DomainException('atf.invalid_background');
+                    }
+                    break;
+                case 'palette':
+                    if ($resource['blob_hash'] !== null || !is_array($passport['colors'] ?? null)
+                        || !is_array($passport['overrides'] ?? []) || !$passport['colors']) {
+                        throw new DomainException('atf.invalid_palette');
+                    }
+                    Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $family);
+                    break;
+                case 'header':
+                    if ($resource['blob_hash'] !== null || !function_exists('af_fastnews_header_store')) {
+                        throw new DomainException('atf.invalid_header');
+                    }
+                    $published = af_fastnews_header_store()->read('published', [], true);
+                    $expectedRevision = $passport['afnRevision'] ?? null;
+                    if (($published['source'] ?? null) !== 'current' || !is_string($expectedRevision)
+                        || !is_string($published['revision'] ?? null)
+                        || !hash_equals($published['revision'], $expectedRevision)) {
+                        throw new DomainException('atf.invalid_header_snapshot');
+                    }
+                    break;
+                default:
+                    throw new DomainException('atf.resource_role');
+            }
+            if (in_array($resource['type'], ['palette', 'header'], true) && $resource['status'] === 'draft') {
+                $this->query("UPDATE {$p}af_atf_resource_revisions SET status='validated'
+                    WHERE id={$revision} AND status='draft'");
+            }
+            if (!$this->eligible($revision, true)) throw new DomainException('atf.invalid_technical_review');
+            $this->query("INSERT INTO {$p}af_atf_compatibility
+                (family_id,resource_revision_id,technical,artistic,enabled,reason,overrides,actor,updated_at)
+                VALUES ({$family},{$revision},'valid','unreviewed',0,'',JSON_OBJECT(),{$actor},UNIX_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE resource_revision_id=resource_revision_id");
+            return ['familyId' => $family, 'revisionId' => $revision, 'technical' => 'valid'];
+        });
+    }
+
+    /** Administrative review may only change the artistic axis of a technical record. */
+    public function review(int $family, int $revision, int $expected, string $decision,
+        string $reason, int $actor, string $correlation): array
+    {
+        if (!in_array($decision, ['compatible', 'incompatible', 'unreviewed'], true)
+            || $actor < 1 || !preg_match('/^[a-f0-9]{24}$/D', $correlation)) {
+            throw new DomainException('atf.review_input');
+        }
+        return $this->transaction(function () use ($family, $revision, $expected, $decision, $reason, $actor, $correlation) {
+            $p = TABLE_PREFIX;
+            $review = $this->row("SELECT c.artistic,c.technical,c.reason,c.edit_version,r.type
+                FROM {$p}af_atf_compatibility c JOIN {$p}af_atf_families f ON f.id=c.family_id
+                JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
+                JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+                WHERE c.family_id={$family} AND c.resource_revision_id={$revision} FOR UPDATE");
+            if ((int)$review['edit_version'] !== $expected) {
+                throw new DomainException('atf.immutable_or_stale');
+            }
+            if ($decision === 'compatible' && ($review['technical'] !== 'valid' || !$this->eligible($revision, true))) {
+                throw new DomainException('atf.invalid_technical_review');
+            }
+            $label = $this->text($reason);
+            $this->query("UPDATE {$p}af_atf_compatibility SET artistic='{$decision}',enabled=IF('{$decision}'='compatible',1,0),reason={$label},
+                actor={$actor},updated_at=UNIX_TIMESTAMP(),edit_version=edit_version+1
+                WHERE family_id={$family} AND resource_revision_id={$revision} AND edit_version={$expected}");
+            if ($this->db->affected_rows() !== 1) {
+                throw new DomainException('atf.immutable_or_stale');
+            }
+            $digest = static fn(string $art, string $why): string =>
+                hash('sha256', json_encode([$family, $revision, $art, $why], JSON_THROW_ON_ERROR));
+            $before = $digest($review['artistic'], $review['reason']);
+            $after = $digest($decision, $reason);
+            $this->query("INSERT INTO {$p}af_atf_audit_log
+                (actor,action,target,before_digest,after_digest,outcome,correlation_id,created_at)
+                VALUES ({$actor},'compatibility.review',{$revision},'{$before}','{$after}',
+                '{$decision}','{$correlation}',UNIX_TIMESTAMP())");
+            return ['familyId' => $family, 'revisionId' => $revision, 'editVersion' => $expected + 1];
+        });
+    }
+
+    public function reviews(int $family): array
+    {
+        $p = TABLE_PREFIX;
+        $records = $this->query("SELECT c.*,r.type FROM {$p}af_atf_compatibility c
+            JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
+            JOIN {$p}af_atf_resources r ON r.id=v.resource_id WHERE c.family_id={$family}
+            AND r.type IN ('palette','background','header') ORDER BY c.resource_revision_id LIMIT 1025");
+        $rows = [];
+        while ($row = $this->db->fetch_array($records)) {
+            if (count($rows) === 1024) {
+                throw new DomainException('atf.matrix_limit');
+            }
+            $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
+                'role' => $row['type'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
+                'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
+        }
+        return $rows;
+    }
+
+    /** Recheck transitive dependencies off the public path before pin/build. */
+    public function eligible(int $revision, bool $includeValidated = false): bool
+    {
+        $p = TABLE_PREFIX;
+        $states = $includeValidated ? "'available','validated'" : "'available'";
+        $row = $this->row("WITH RECURSIVE graph(id) AS (
+            SELECT id FROM {$p}af_atf_resource_revisions WHERE id={$revision}
+            UNION DISTINCT
+            SELECT d.target_revision_id FROM graph g JOIN {$p}af_atf_resource_dependencies d
+            ON d.resource_revision_id=g.id
+        ) SELECT COUNT(*) AS total, SUM(CASE WHEN v.status IN ({$states})
+            AND (v.blob_hash IS NULL OR b.status='validated') THEN 0 ELSE 1 END) AS invalid
+            FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
+            LEFT JOIN {$p}af_atf_asset_blobs b ON b.sha256=v.blob_hash");
+        return (int)$row['total'] > 0 && (int)$row['total'] <= 1024 && (int)$row['invalid'] === 0;
+    }
+
+    public function pin(string $scope, int $source, int $revision, string $role): void
+    {
+        if (!in_array($scope, ['family', 'draft', 'build', 'package', 'backup', 'snapshot', 'lease'], true)
+            || $source < 1 || !$this->eligible($revision)) {
+            throw new DomainException('atf.reference_scope');
+        }
+        $p = TABLE_PREFIX;
+        $this->query("INSERT INTO {$p}af_atf_resource_refs (scope,source_id,resource_revision_id,role)
+            SELECT '{$scope}',{$source},id,'{$this->key($role)}' FROM {$p}af_atf_resource_revisions
+            WHERE id={$revision} AND status='available'");
+        if ($this->db->affected_rows() !== 1) {
+            throw new DomainException('atf.unavailable_resource');
+        }
+    }
+
+    public function retire(int $revision, string $state): void
+    {
+        if (!in_array($state, ['deprecated', 'archived', 'quarantined'], true)) {
+            throw new DomainException('atf.invalid_transition');
+        }
+        $p = TABLE_PREFIX;
+        $this->query("UPDATE {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+            SET v.status='{$state}' WHERE v.id={$revision} AND v.status <> 'quarantined'
+            AND (r.origin <> 'system' OR '{$state}'='quarantined')
+            AND ('{$state}'='quarantined' OR '{$state}'='archived' OR v.status='available')");
+        if ($this->db->affected_rows() !== 1) {
+            throw new DomainException('atf.protected_resource');
+        }
+    }
+
+    /** Read-only impact report. Never authorizes physical deletion. */
+    public function impact(int $revision): array
+    {
+        $p = TABLE_PREFIX;
+        return $this->row("SELECT r.origin,v.status,v.blob_hash,
+            (SELECT COUNT(*) FROM {$p}af_atf_resource_dependencies WHERE target_revision_id=v.id) AS dependents,
+            (SELECT COUNT(*) FROM {$p}af_atf_resource_refs WHERE resource_revision_id=v.id) AS pins,
+            (SELECT COUNT(*) FROM {$p}af_atf_collection_items WHERE resource_id=r.id) AS collections,
+            (SELECT COUNT(*) FROM {$p}af_atf_resource_revisions WHERE blob_hash=v.blob_hash AND id<>v.id) AS shared
+            FROM {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+            WHERE v.id={$revision}");
+    }
+}

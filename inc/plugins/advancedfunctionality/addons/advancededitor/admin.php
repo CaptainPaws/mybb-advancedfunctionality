@@ -920,14 +920,13 @@ class AF_Admin_AdvancedEditor
         self::output_tabs('fonts');
 
         // ====== Paths ======
-        $fontsDirAbs = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/' . AF_AE_ID . '/assets/fonts/';
-        $fontsDirAbsReal = @realpath($fontsDirAbs) ?: $fontsDirAbs;
-
+        require_once dirname(__DIR__, 2).'/local-fonts.php';
+        $fontsDirAbs = AF_LocalFonts::directory();
         $bburl = rtrim((string)($mybb->settings['bburl'] ?? ''), '/');
         $fontsBaseUrl = $bburl . '/inc/plugins/advancedfunctionality/addons/' . AF_AE_ID . '/assets/fonts/';
 
         // ====== Helpers ======
-        $allowedExt = ['woff2', 'woff', 'ttf', 'otf'];
+        $allowedExt = AF_LocalFonts::EXTENSIONS;
 
         $ensureDir = function () use ($fontsDirAbs): bool {
             if (is_dir($fontsDirAbs)) return true;
@@ -950,96 +949,7 @@ class AF_Admin_AdvancedEditor
             return $name;
         };
 
-        $guessMeta = function (string $filenameBase): array {
-            $s = strtolower($filenameBase);
-
-            $style = (strpos($s, 'italic') !== false) ? 'italic' : 'normal';
-
-            $weight = 400;
-            if (strpos($s, 'thin') !== false) $weight = 100;
-            elseif (strpos($s, 'extralight') !== false || strpos($s, 'ultralight') !== false) $weight = 200;
-            elseif (strpos($s, 'light') !== false) $weight = 300;
-            elseif (strpos($s, 'regular') !== false || strpos($s, 'book') !== false) $weight = 400;
-            elseif (strpos($s, 'medium') !== false) $weight = 500;
-            elseif (strpos($s, 'semibold') !== false || strpos($s, 'demibold') !== false) $weight = 600;
-            elseif (strpos($s, 'bold') !== false) $weight = 700;
-            elseif (strpos($s, 'extrabold') !== false || strpos($s, 'ultrabold') !== false) $weight = 800;
-            elseif (strpos($s, 'black') !== false || strpos($s, 'heavy') !== false) $weight = 900;
-
-            if (preg_match('~\b([1-9]00)\b~', $s, $m)) {
-                $w = (int)$m[1];
-                if ($w >= 100 && $w <= 900) $weight = $w;
-            }
-
-            return ['weight' => $weight, 'style' => $style];
-        };
-
-        $deriveFamily = function (string $filenameBase): string {
-            // "Roboto-Bold" -> "Roboto", "Inter_Regular" -> "Inter"
-            $family = $filenameBase;
-            if (preg_match('~^([^-_]+)[-_]~', $filenameBase, $m)) {
-                $family = $m[1];
-            }
-            $family = trim($family);
-            if ($family === '') $family = 'CustomFont';
-            return $family;
-        };
-
-        $isInsideFontsDir = function (string $absPath) use ($fontsDirAbsReal): bool {
-            $rp = @realpath($absPath) ?: $absPath;
-            $base = rtrim($fontsDirAbsReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-
-            if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-                return stripos(rtrim($rp, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR, $base) === 0;
-            }
-            return strpos(rtrim($rp, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR, $base) === 0;
-        };
-
-        $scanFonts = function () use ($fontsDirAbs, $allowedExt, $deriveFamily, $guessMeta): array {
-            $rows = [];
-            if (!is_dir($fontsDirAbs)) return $rows;
-
-            $it = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($fontsDirAbs, FilesystemIterator::SKIP_DOTS),
-                RecursiveIteratorIterator::SELF_FIRST
-            );
-
-            foreach ($it as $file) {
-                /** @var SplFileInfo $file */
-                if (!$file->isFile()) continue;
-
-                $abs = $file->getPathname();
-                $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
-                if (!in_array($ext, $allowedExt, true)) continue;
-
-                $rel = str_replace('\\', '/', substr($abs, strlen($fontsDirAbs)));
-                $rel = ltrim($rel, '/');
-
-                $base = pathinfo($abs, PATHINFO_FILENAME);
-                $family = $deriveFamily($base);
-                $meta = $guessMeta($base);
-
-                $rows[] = [
-                    'abs'    => $abs,
-                    'rel'    => $rel,
-                    'name'   => basename($abs),
-                    'ext'    => $ext,
-                    'size'   => (int)@filesize($abs),
-                    'family' => $family,
-                    'weight' => (int)$meta['weight'],
-                    'style'  => (string)$meta['style'],
-                    'mtime'  => (int)@filemtime($abs),
-                ];
-            }
-
-            usort($rows, function($a, $b) {
-                $c = strcasecmp((string)$a['family'], (string)$b['family']);
-                if ($c !== 0) return $c;
-                return strcasecmp((string)$a['name'], (string)$b['name']);
-            });
-
-            return $rows;
-        };
+        $scanFonts = [AF_LocalFonts::class, 'rows'];
 
         $normList = function($arr): array {
             if (!is_array($arr)) return [];
@@ -1125,7 +1035,7 @@ class AF_Admin_AdvancedEditor
         };
 
         // ====== Ensure fonts dir ======
-        if (!$ensureDir()) {
+        if (is_link(rtrim($fontsDirAbs, "/")) || !$ensureDir()) {
             echo '<div class="error"><strong>Ошибка:</strong> не удалось создать папку шрифтов: '
                 . htmlspecialchars_uni($fontsDirAbs) . '<br>Создай её вручную и дай права на запись.</div>';
             return;
@@ -1139,36 +1049,22 @@ class AF_Admin_AdvancedEditor
 
         if ($mybb->request_method === 'post' && ($action === 'delete' || $action === 'upload')) {
             $postedKey = (string)$mybb->get_input('my_post_key');
-            if ($postCode !== '' && $postedKey !== '' && !hash_equals($postCode, $postedKey)) {
+            if ($postCode === '' || $postedKey === '' || !hash_equals($postCode, $postedKey)) {
                 flash_message('Неверный my_post_key. Обнови страницу ACP и попробуй снова.', 'error');
                 admin_redirect(self::base_url_raw(AF_AE_DO_FONTS));
+                return;
             }
         }
 
         if ($mybb->request_method === 'post' && $action === 'delete') {
-            $rel = (string)$mybb->get_input('file');
-            $rel = str_replace(['\\', "\0"], ['/', ''], $rel);
-            $rel = ltrim($rel, '/');
-
-            if ($rel === '' || strpos($rel, '..') !== false) {
-                flash_message('Некорректный путь файла.', 'error');
+            try {
+                AF_LocalFonts::remove($db, (string)$mybb->get_input('file'));
+            } catch (Throwable $error) {
+                flash_message('Удаление отменено. Проверьте файл, права и ссылки на шрифт в ATF Theme Studio.', 'error');
                 admin_redirect(self::base_url_raw(AF_AE_DO_FONTS));
+                return;
             }
 
-            $abs = $fontsDirAbs . $rel;
-
-            if (!is_file($abs) || !$isInsideFontsDir($abs)) {
-                flash_message('Файл не найден или путь некорректный.', 'error');
-                admin_redirect(self::base_url_raw(AF_AE_DO_FONTS));
-            }
-
-            $ok = @unlink($abs);
-            if (!$ok && is_file($abs)) {
-                flash_message('Не удалось удалить файл. Проверь права на папку fonts (chmod/chown) и что файл не занят.', 'error');
-                admin_redirect(self::base_url_raw(AF_AE_DO_FONTS));
-            }
-
-            // JSON: manual сохраняем, uploaded пересчитываем из файлов
             $cur = $loadFontsJson();
             $rowsNow = $scanFonts();
             $uploadedFamilies = [];
@@ -1176,6 +1072,9 @@ class AF_Admin_AdvancedEditor
             $uploadedFamilies = $normList($uploadedFamilies);
 
             $saveFontsJson($cur['manual'], $uploadedFamilies);
+            if (function_exists('af_advancededitor_ensure_local_fonts_css_file')) {
+                af_advancededitor_ensure_local_fonts_css_file(true);
+            }
 
             flash_message('Шрифт удалён.', 'success');
             admin_redirect(self::base_url_raw(AF_AE_DO_FONTS));
@@ -1223,31 +1122,28 @@ class AF_Admin_AdvancedEditor
                         continue;
                     }
 
+                    if (!AF_LocalFonts::matchesHeader($tmpName, $ext)) {
+                        $errors[] = 'Заголовок файла не соответствует формату шрифта.';
+                        continue;
+                    }
                     $base = pathinfo($origName, PATHINFO_FILENAME);
                     $base = $safeFileName($base);
 
-                    $final = $base . '.' . $ext;
-                    $cand = $fontsDirAbs . $final;
-
-                    $n = 1;
-                    while (is_file($cand)) {
-                        $final = $base . '_' . $n . '.' . $ext;
-                        $cand = $fontsDirAbs . $final;
-                        $n++;
-                        if ($n > 200) break;
-                    }
-
-                    if ($n > 200) {
-                        $errors[] = $origName . ' — не удалось подобрать уникальное имя файла';
+                    try {
+                        AF_LocalFonts::locked($db, static function () use ($fontsDirAbs, $base, $ext, $tmpName) {
+                            for ($n = 0; $n < 200; $n++) {
+                                $cand = $fontsDirAbs.$base.($n ? '_'.$n : '').'.'.$ext;
+                                if (file_exists($cand) || is_link($cand)) continue;
+                                if (!@move_uploaded_file($tmpName, $cand)) break;
+                                @chmod($cand, 0644);
+                                return;
+                            }
+                            throw new RuntimeException('af.font_save');
+                        });
+                    } catch (Throwable $error) {
+                        $errors[] = 'Не удалось сохранить файл шрифта. Проверьте доступ к каталогу.';
                         continue;
                     }
-
-                    if (!@move_uploaded_file($tmpName, $cand)) {
-                        $errors[] = $origName . ' — не удалось сохранить файл (проверь права на папку fonts)';
-                        continue;
-                    }
-
-                    @chmod($cand, 0644);
                     $uploadedCount++;
                 }
             } else {
@@ -1262,6 +1158,9 @@ class AF_Admin_AdvancedEditor
             $uploadedFamilies = $normList($uploadedFamilies);
 
             $saveFontsJson($cur['manual'], $uploadedFamilies);
+            if ($uploadedCount > 0 && function_exists('af_advancededitor_ensure_local_fonts_css_file')) {
+                af_advancededitor_ensure_local_fonts_css_file(true);
+            }
 
             if ($errors) {
                 flash_message("Загрузка завершена. Успешно: {$uploadedCount}. Ошибки: " . implode(' | ', $errors), 'error');

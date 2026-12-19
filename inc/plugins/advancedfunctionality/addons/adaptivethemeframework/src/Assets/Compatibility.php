@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Assets;
+
+use DomainException;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+
+/** Compile/ACP only. Decisions are bound to an exact family and resource revision. */
+final class Compatibility
+{
+    private const ROLES = ['palette', 'background', 'header'];
+
+    public function __construct(private readonly Catalog $catalog) {}
+
+    /** Input rows are server-owned validation and administrative review records. */
+    public function matrix(int $family, bool $forBuild = false): array
+    {
+        if ($family < 1) {
+            throw new DomainException('atf.family_id');
+        }
+        $result = [];
+        foreach ($this->catalog->reviews($family) as $row) {
+            if (($row['familyId'] ?? null) !== $family) {
+                continue;
+            }
+            $id = $row['revisionId'] ?? null;
+            $role = $row['role'] ?? null;
+            if (!is_int($id) || $id < 1 || !in_array($role, self::ROLES, true) || isset($result[$id])) {
+                throw new DomainException('atf.compatibility_record');
+            }
+            $technical = ($row['technical'] ?? null) === 'valid' && $this->catalog->eligible($id, $forBuild);
+            $art = $row['artistic'] ?? 'unreviewed';
+            if (!in_array($art, ['compatible', 'incompatible', 'unreviewed'], true)) {
+                throw new DomainException('atf.artistic_status');
+            }
+            $result[$id] = ['familyId' => $family, 'role' => $role, 'technical' => $technical,
+                'artistic' => $art, 'reason' => $row['reason'] ?? null,
+                'selectable' => $technical && $art === 'compatible' && ($row['enabled'] ?? false) === true];
+        }
+        return $result;
+    }
+
+    public function verifyDefaults(int $family, array $defaults, bool $allowNoBackground = false): array
+    {
+        return self::resolve($family, $this->matrix($family, true), $defaults, [], $allowNoBackground)['effective'];
+    }
+
+    /** Runtime input must be a trusted, precomputed family matrix, never HTTP data. */
+    public static function resolve(int $family, array $matrix, array $defaults, array $saved,
+        bool $allowNoBackground = false): array
+    {
+        $effective = $fallbacks = [];
+        foreach (self::ROLES as $role) {
+            $allowed = static function (mixed $id) use ($role, $family, $matrix, $allowNoBackground): bool {
+                if ($id === null) {
+                    return $role === 'background' && $allowNoBackground;
+                }
+                if (!is_int($id) || $id < 1 || !isset($matrix[$id])) {
+                    return false;
+                }
+                $entry = $matrix[$id];
+                return $entry['familyId'] === $family && $entry['role'] === $role
+                    && $entry['technical'] === true && $entry['artistic'] === 'compatible'
+                    && $entry['selectable'] === true;
+            };
+            if (!array_key_exists($role, $defaults) || !$allowed($defaults[$role])) {
+                throw new DomainException('atf.invalid_default.'.$role);
+            }
+            $effective[$role] = $defaults[$role];
+            if (array_key_exists($role, $saved)) {
+                if ($allowed($saved[$role])) {
+                    $effective[$role] = $saved[$role];
+                } else {
+                    $fallbacks[$role] = 'atf.preference_unavailable';
+                }
+            }
+        }
+        return ['saved' => $saved, 'effective' => $effective, 'fallbacks' => $fallbacks];
+    }
+
+    public static function palette(array $shared, array $overrides, int $family): array
+    {
+        $patch = $overrides[$family] ?? [];
+        if (!is_array($patch)) {
+            throw new DomainException('atf.palette_patch');
+        }
+        $merged = array_replace($shared, $patch);
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+        $resolved = $resolver->resolve([], ['palette' => $merged]);
+        return array_intersect_key($resolved['values'], $merged);
+    }
+
+    /** Adapter reference only. The AFN provider retains content, links, visibility and ordering. */
+    public static function headerReference(int $appearance, int $snapshot, string $digest): array
+    {
+        if ($appearance < 1 || $snapshot < 1 || !preg_match('/^[0-9a-f]{64}$/D', $digest)) {
+            throw new DomainException('atf.header_reference');
+        }
+        return ['appearanceRevision' => $appearance, 'afnSnapshot' => $snapshot, 'afnDigest' => $digest];
+    }
+}
