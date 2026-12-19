@@ -21,9 +21,10 @@ final class Preferences
             $families = $resources = [];
             $result = $query("SELECT id,slug FROM {$p}af_atf_families WHERE origin='system'");
             while ($row = $db->fetch_array($result)) $families[$row['slug']] = (int)$row['id'];
-            $rows = $query("SELECT s.uid,s.preference_value AS style,f.preference_value AS family
+            $rows = $query("SELECT s.uid,s.preference_value AS style,f.preference_value AS family,q.original
                 FROM {$p}af_presentation_preferences s LEFT JOIN {$p}af_presentation_preferences f
                 ON f.uid=s.uid AND f.preference_key='visual_family'
+                LEFT JOIN {$p}af_atf_pending_preferences q ON q.uid=s.uid AND q.source_digest='{$digest}'
                 WHERE s.preference_key='forum_style' AND s.uid>{$cursor} ORDER BY s.uid LIMIT 100 FOR UPDATE");
             $batch = $keys = [];
             while ($row = $db->fetch_array($rows)) {
@@ -53,9 +54,9 @@ final class Preferences
                 $slug = ($row['family'] ?? '') === '' ? $fallback : $row['family'];
                 $pending = "{$p}af_atf_pending_preferences";
                 $where = "source_digest='{$digest}' AND uid={$cursor}";
-                $prior = $db->fetch_array($query("SELECT original FROM {$pending} WHERE {$where} FOR UPDATE"));
+                $prior = $row['original'];
                 if ($prior) {
-                    $raw = json_decode($prior['original'], true, 8, JSON_THROW_ON_ERROR);
+                    $raw = json_decode($prior, true, 8, JSON_THROW_ON_ERROR);
                     // A later user edit requires an explicit reconciliation decision.
                     if ($raw['style'] !== $row['style'] || $raw['family'] !== $row['family']) continue;
                 }

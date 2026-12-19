@@ -193,3 +193,5 @@
 05.1 · src/Migration/Journal.php, Infrastructure/StudioSchema.php и Application/Workspace.php. Отдельные события started, processed и ошибки с безопасным кодом. Подтверждённая позиция остаётся в af_atf_migrations. Перед M4 сверяются приватный архив и источники M1. Требуется обновление схемы. Вручную проверить повтор после прерывания и смену источника. Проверка git diff --cached --check. [Отчёт](reports/05.1.md).
 
 05.3 · TS-A131/132. src/Migration/{Journal,Preferences}.php и Infrastructure/StudioSchema.php. Неизвестное семейство сохраняется в af_atf_pending_preferences. В конце прохода awaiting_mapping позволяет повторить обход M4. Изменившийся оригинал требует явного решения. Без замены существующих предпочтений Studio. Проверить повтор M4 после регистрации семейства и последующей правки пользователя. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).
+
+05.3 · TS-A131. src/Migration/Preferences.php. Ожидающие записи выбираются одним LEFT JOIN с блокируемой группой. Проверить группу со смешанными состояниями. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).
