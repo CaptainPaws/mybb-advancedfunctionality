@@ -138,8 +138,8 @@ final class StudioV1
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
                             } elseif ($action === 'package.inspect' || $action === 'package.apply') {
-                                require_once dirname(__DIR__).'/Packages/PalettePack.php';
-                                $data = \ATF\Packages\PalettePack::inspect($_FILES['package'] ?? []);
+                                require_once dirname(__DIR__).'/Packages/ThemePack.php';
+                                $data = \ATF\Packages\ThemePack::inspect($_FILES['package'] ?? [], $db);
                                 if ($action === 'package.apply') {
                                     if (!hash_equals($data['digest'], $mybb->get_input('digest'))) {
                                         throw new \DomainException('atf.package_stale');
@@ -148,12 +148,18 @@ final class StudioV1
                                     $source = $mybb->get_input('source');
                                     $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
                                     $expected = $mybb->get_input('expectedVersion', \MyBB::INPUT_INT);
-                                    $data = $store->save('package.apply', '', '', $source,
-                                        $revision, $expected, (int)$mybb->user['uid'], $diagnostic, '', '', $data);
+                                    if (isset($data['family'])) {
+                                        if (!self::allowed('create') || !self::allowed('assets')) throw new \DomainException('atf.import_denied');
+                                        $data = $store->save('package.family', $mybb->get_input('slug'), $data['manifest']['name'],
+                                            '', 0, 0, (int)$mybb->user['uid'], $diagnostic, '', '', $data);
+                                    } else {
+                                        $data = $store->save('package.apply', '', '', $source,
+                                            $revision, $expected, (int)$mybb->user['uid'], $diagnostic, '', '', $data);
+                                    }
                                 }
                             } elseif ($action === 'package.palette') {
-                                require_once dirname(__DIR__).'/Packages/PalettePack.php';
-                                $data = \ATF\Packages\PalettePack::export(new \ATF\Infrastructure\FamilyStore($db), $mybb);
+                                require_once dirname(__DIR__).'/Packages/ThemePack.php';
+                                $data = \ATF\Packages\ThemePack::export(new \ATF\Infrastructure\FamilyStore($db), $mybb, $db);
                             } elseif ($action === 'script.grant' || $action === 'script.revoke') {
                                 require_once __DIR__.'/ScriptTrust.php';
                                 $data = ScriptTrust::decide($db, $mybb, $action === 'script.grant');

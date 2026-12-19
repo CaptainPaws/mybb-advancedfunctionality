@@ -40,8 +40,8 @@ class AF_Admin_Adaptivethemeframework
             require_once __DIR__.'/src/Application/StudioV1.php';
             $result = \ATF\Application\StudioV1::dispatch();
             if (isset($result['data']['package'])) {
-                echo '<a class="af-acp-button" download="palette.atftheme" href="data:application/zip;base64,'
-                    .AF_Admin_UI::e($result['data']['package']).'">Скачать палитру</a>';
+                echo '<a class="af-acp-button" download="theme.atftheme" href="data:application/zip;base64,'
+                    .AF_Admin_UI::e($result['data']['package']).'">Скачать пакет</a>';
                 unset($result['data']['package']);
             }
             if (isset($result['data']['mediaId'])) {

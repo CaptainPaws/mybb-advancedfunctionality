@@ -10,6 +10,10 @@ final class StudioSchema
     public static function install(object $db): bool
     {
         $tables = [
+            'af_atf_family_imports' => "
+                family_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, package_id CHAR(36) NOT NULL,
+                digest CHAR(64) NOT NULL, manifest JSON NOT NULL, actor INT UNSIGNED NOT NULL,
+                created_at BIGINT UNSIGNED NOT NULL, KEY by_package(package_id)",
             'af_atf_backups' => "
                 operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, digest CHAR(64) NOT NULL,
                 actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL, KEY by_digest(digest)",

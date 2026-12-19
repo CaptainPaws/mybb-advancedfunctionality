@@ -47,6 +47,18 @@ final class Family
         return self::initial($slug, $name, false);
     }
 
+    public static function importPack(string $slug, string $name, stdClass $payload): self
+    {
+        \ATF\Packages\FamilyPayload::validate($payload);
+        $data = self::create($slug, $name)->config();
+        foreach (\ATF\Tokens\Resolver::core() as $key=>$rule) {
+            $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
+            $data->tokens->$group->$key = $payload->tokens->$key;
+        }
+        foreach (['materials','frames','animations','components'] as $key) $data->$key = $payload->$key;
+        return self::snapshot($data, null, 1, 1, true);
+    }
+
     public static function systemSeed(string $slug, string $digest): self
     {
         if (!in_array($slug, self::SYSTEM, true) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) {

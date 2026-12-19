@@ -132,7 +132,9 @@ final class Workspace
             AssetManager::render($db, $mybb, (int)$selected['family_id'], $form);
         }
         if ($selected && StudioV1::allowed('export')) {
-            echo $form.'>'.$hidden.'<fieldset><legend>Экспорт палитры · сохранённые цвета</legend>
+            echo $form.'>'.$hidden.'<fieldset><legend>Экспорт сохранённой ревизии</legend>
+                <select name="packageType" aria-label="Пакет"><option value="palette">Палитра</option>
+                <option value="family">Семейство · снимок оформления</option></select>
                 <label>Автор <input name="author" required></label>
                 <label>Лицензия <input name="license" required></label>
                 <label>Версия <input name="version" value="1.0.0" required></label>
@@ -148,11 +150,12 @@ final class Workspace
         }
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
         if (StudioV1::allowed('import')) {
-            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>Импорт палитры</legend>
+            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>Импорт пакета</legend>
+                <label>Новый идентификатор для копии семейства <input name="slug"></label>
                 <input name="package" type="file" accept=".atftheme" required>
                 <button name="studio_action" value="package.inspect">Проверить без записи</button>
                 <label>SHA-256 проверенного архива <input name="digest" maxlength="64"></label>
-                <button name="studio_action" value="package.apply">Заменить цвета черновика</button></fieldset></form>';
+                <button name="studio_action" value="package.apply">Применить палитру или создать копию семейства</button></fieldset></form>';
         }
         $data = $view['config'];
         $tokens = $view['tokens'];

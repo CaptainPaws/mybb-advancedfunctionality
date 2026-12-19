@@ -55,7 +55,7 @@ final class FamilyStore
         if ($family->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
         $lineage = $family->lineage(fn(string $key, int $number): Family => $this->load($key, $number));
         $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
-        return ['config'=>$family->config(), 'tokens'=>$resolver->resolve($lineage)];
+        return ['config'=>$family->config(), 'resolved'=>\ATF\Families\Inheritance::flatten($lineage), 'tokens'=>$resolver->resolve($lineage)];
     }
 
     public function save(string $action, string $slug, string $name, string $source,
@@ -139,7 +139,9 @@ final class FamilyStore
         $this->write('START TRANSACTION');
         try {
             $parent = 'NULL';
-            if ($action === 'families.create') {
+            if ($action === 'package.family') {
+                $draft = Family::importPack($slug, $name, $defaults['family']);
+            } elseif ($action === 'families.create') {
                 $draft = Family::create($slug, $name);
             } else {
                 $base = $this->load($source, $revision);
@@ -202,6 +204,15 @@ final class FamilyStore
                 }
                 $this->write("UPDATE {$families} SET name={$label},updated_at={$now}
                     WHERE id={$id} AND origin='custom' AND active_revision_id IS NULL");
+            }
+            if ($action === 'package.family') {
+                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                $catalog = new \ATF\Assets\Catalog($this->db);
+                foreach ($defaults['links'] as $role=>$target) $catalog->pin('draft', $id, $target, $role);
+                $metadata = $this->quote(json_encode($defaults['manifest'], JSON_THROW_ON_ERROR));
+                $this->write('INSERT INTO '.TABLE_PREFIX.'af_atf_family_imports
+                    (family_id,package_id,digest,manifest,actor,created_at) VALUES ('.$id.','.
+                    $this->quote($defaults['manifest']['id']).','.$this->quote($defaults['digest']).",{$metadata},{$actor},UNIX_TIMESTAMP())");
             }
             $before = isset($base) ? $this->quote(hash('sha256', $base->json)) : 'NULL';
             $this->write('INSERT INTO '.TABLE_PREFIX.'af_atf_audit_log
