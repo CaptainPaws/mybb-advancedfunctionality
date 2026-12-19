@@ -628,7 +628,7 @@ function af_advancededitor_build_font_face_css(array $families): string
  * Генерит /cache/af_advancededitor_fonts.css если он отсутствует или устарел.
  * Возвращает URL для <link>, либо '' если нечего/нельзя подключать.
  */
-function af_advancededitor_ensure_local_fonts_css_file(): string
+function af_advancededitor_ensure_local_fonts_css_file(bool $refresh = false): string
 {
     $abs = af_advancededitor_fonts_cache_abs();
 
@@ -648,7 +648,7 @@ function af_advancededitor_ensure_local_fonts_css_file(): string
         return '';
     }
 
-    $needRebuild = (!$fileExists) || ($latestFontsMtime > $fileMtime);
+    $needRebuild = $refresh || !$fileExists || $latestFontsMtime > $fileMtime;
 
     if ($needRebuild) {
         // берём ровно тот же список, что идёт в payload (system + custom),
@@ -701,6 +701,7 @@ function af_advancededitor_ensure_local_fonts_css_file(): string
     }
 
     // версионируем по mtime самого cache-файла (или latestFontsMtime как fallback)
+    clearstatcache(true, $abs);
     $finalMtime = is_file($abs) ? (int)@filemtime($abs) : 0;
     $ver = $finalMtime > 0 ? $finalMtime : $latestFontsMtime;
 

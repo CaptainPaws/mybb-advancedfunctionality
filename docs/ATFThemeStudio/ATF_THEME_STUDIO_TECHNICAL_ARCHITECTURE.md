@@ -173,6 +173,9 @@ Diagnostics: registry/schema/storage/builds/queue/migrations/preview backend/cap
 
 ## 8. ADR gates (open, not approvals)
 
+По D-03, D-06 и D-09 для шрифтов и SVG действует [уточнение ATF-TS-03.2](reports/03.2-fonts.md). Единственный файловый каталог шрифтов принадлежит Advanced Editor и доступен через общий AF_LocalFonts. Для чтения, назначения и ограниченной проверки cmap дополнительные пакеты не нужны. Допуск SVG и полная обработка WOFF2 не согласованы. Остальные технические решения см. в [отчёте 00.2](reports/00.2.md).
+
+
 | ID | Issue + TS-A | Resolution required before |
 |---|---|---|
 | D-01 | A11 four semantic levels vs A154 example field taxonomy: map existing tokens, define exact schema and layer order incl unlayered CSS | compiler contract |

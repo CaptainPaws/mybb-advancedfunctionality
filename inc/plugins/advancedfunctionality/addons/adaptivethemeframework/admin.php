@@ -70,7 +70,7 @@ class AF_Admin_Adaptivethemeframework
                 require_once MYBB_ADMIN_DIR.'inc/class_table.php';
                 $table = new Table();
                 foreach ([$lang->atf_fonts_family, $lang->atf_fonts_file, $lang->atf_fonts_face,
-                    $lang->atf_fonts_header, 'ID'] as $heading) {
+                    $lang->atf_fonts_header, $lang->atf_fonts_coverage, 'ID'] as $heading) {
                     $table->construct_header(AF_Admin_UI::e($heading));
                 }
                 foreach ($fonts['items'] as $item) {
@@ -79,6 +79,25 @@ class AF_Admin_Adaptivethemeframework
                     $table->construct_cell(AF_Admin_UI::e($item['weight'].' '.$item['style']));
                     $table->construct_cell(AF_Admin_UI::badge($item['header']
                         ? $lang->atf_fonts_match : $lang->atf_fonts_invalid));
+                    $inspect = self::url($tab, ['page' => $page, 'fontId' => $item['id']]);
+                    $coverage = AF_Admin_UI::link($inspect, $lang->atf_fonts_inspect);
+                    if ($mybb->get_input('fontId') === $item['id']) {
+                        require_once __DIR__.'/src/Assets/FontCoverage.php';
+                        try {
+                            $result = \ATF\Assets\FontCoverage::inspect($item['id']);
+                            $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
+                            if ($result['status'] === 'inspected') {
+                                $coverage = AF_Admin_UI::e($lang->atf_fonts_missing);
+                                foreach ($result['missing'] as $locale => $letters) {
+                                    $codes = array_map(static fn($n) => sprintf('U+%04X', $n), $letters);
+                                    $coverage .= '<br>'.strtoupper($locale).' ('.count($codes).') '.implode(' ', $codes);
+                                }
+                            }
+                        } catch (Throwable $error) {
+                            $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
+                        }
+                    }
+                    $table->construct_cell($coverage);
                     $table->construct_cell('<code>'.wordwrap($item['id'], 16, '<wbr>', true).'</code>');
                     $table->construct_row();
                 }

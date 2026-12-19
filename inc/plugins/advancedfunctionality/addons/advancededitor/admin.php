@@ -1072,6 +1072,9 @@ class AF_Admin_AdvancedEditor
             $uploadedFamilies = $normList($uploadedFamilies);
 
             $saveFontsJson($cur['manual'], $uploadedFamilies);
+            if (function_exists('af_advancededitor_ensure_local_fonts_css_file')) {
+                af_advancededitor_ensure_local_fonts_css_file(true);
+            }
 
             flash_message('Шрифт удалён.', 'success');
             admin_redirect(self::base_url_raw(AF_AE_DO_FONTS));
@@ -1155,6 +1158,9 @@ class AF_Admin_AdvancedEditor
             $uploadedFamilies = $normList($uploadedFamilies);
 
             $saveFontsJson($cur['manual'], $uploadedFamilies);
+            if ($uploadedCount > 0 && function_exists('af_advancededitor_ensure_local_fonts_css_file')) {
+                af_advancededitor_ensure_local_fonts_css_file(true);
+            }
 
             if ($errors) {
                 flash_message("Загрузка завершена. Успешно: {$uploadedCount}. Ошибки: " . implode(' | ', $errors), 'error');
