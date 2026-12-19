@@ -42,6 +42,21 @@ final class BuildJob
             (int)$row['edit_version'], false, $row['config_json']), (int)$row['id']];
     }
 
+    /** Explicit references are revision IDs, never mutable slugs or filesystem paths. */
+    private static function resourceRoots(mixed $value, array &$roots): void
+    {
+        if (!is_array($value) && !is_object($value)) return;
+        foreach ($value as $key => $child) {
+            if ($key === 'resourceRevisionId') {
+                if (!is_int($child) || $child < 1) throw new DomainException('atf.build_resource_reference');
+                $roots[$child] = $child;
+                if (count($roots) > 256) throw new DomainException('atf.build_resource_limit');
+            } else {
+                self::resourceRoots($child, $roots);
+            }
+        }
+    }
+
     private function inputs(int $id): array
     {
         [$family] = $this->family("r.id={$id}");
@@ -54,7 +69,10 @@ final class BuildJob
         $catalog = new Catalog($this->db);
         $compatibility = new Compatibility($catalog);
         $defaults = $compatibility->verifyDefaults((int)$family->internalId, (array)$config->defaults);
-        $ids = implode(',', array_map('intval', $defaults));
+        $roots = [];
+        foreach ($defaults as $id) $roots[$id] = $id;
+        self::resourceRoots($config, $roots);
+        $ids = implode(',', $roots);
         $p = TABLE_PREFIX;
         $result = $this->query("WITH RECURSIVE graph(id) AS (
             SELECT id FROM {$p}af_atf_resource_revisions WHERE id IN ({$ids})
@@ -87,6 +105,7 @@ final class BuildJob
                 }
             }
         }
+        if (array_diff_key($roots, $resources)) throw new DomainException('atf.build_missing_resource');
         $frozen = [];
         foreach ($lineage as $entry) {
             $frozen[$entry->config()->id][$entry->revision] = $entry;
@@ -171,6 +190,12 @@ final class BuildJob
         if (!hash_equals($job['input_digest'], $digest)) throw new DomainException('atf.build_inputs_changed');
         $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
         $storage = Storage::configured();
+        foreach ($resources as $resource) {
+            if ($resource['blob'] !== null) {
+                if (microtime(true) >= $deadline) throw new DomainException('atf.build_deadline');
+                $storage->readPrivate($resource['blob'], $limit);
+            }
+        }
         $files = [];
         foreach (['manifest', 'css'] as $key) {
             if (microtime(true) >= $deadline) throw new DomainException('atf.build_deadline');
