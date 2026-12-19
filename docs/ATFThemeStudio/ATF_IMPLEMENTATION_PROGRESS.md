@@ -80,3 +80,5 @@
 06.3 · IN_PROGRESS A24/61/135. src/Assets/{HeaderAppearance,Catalog}.php и Build/BuildJob.php. Адаптер v1 переносит визуальные параметры баннера и фокус для устройств в закрытый манифест. Проверить изменение published, отключение AFN и отсутствие текста. Патчи композиции блоков ещё не покрыты. Проверка git diff --cached --check. [Отчёт](reports/06.3.md).
 
 07.1 · IN_PROGRESS A43–44/49–52. admin.php, assets/studio-workspace.js, src/Application/{Workspace,StudioV1}.php, Families/Family.php и Infrastructure/FamilyStore.php. Три варианта создания, история, CAS и автосохранение имени и токенов. Проверить конфликт двух редакторов и ввод во время записи. Вывод ограничен первыми 200 ревизиями. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/07.1.md).
+
+07.2 · IN_PROGRESS A20–26/81–83. src/Application/Workspace.php, Assets/{Catalog,Compatibility}.php и assets/studio-workspace.js. Проверить выбор трёх ревизий, отказ при отзыве и сборку после автосохранения. Редакторы рамок и материалов открыты. node --check пройден. Проверка git diff --cached --check. [Отчёт](reports/07.2.md).

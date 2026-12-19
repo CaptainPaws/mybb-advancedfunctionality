@@ -56,7 +56,10 @@
       const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
       if (result.code === 422) { output.value = 'Проверьте имя и значения токенов'; return; }
       if (!result.ok || result.data.editVersion !== Number(data.get('expectedVersion')) + 1) throw Error();
-      form.elements.expectedVersion.value = result.data.editVersion;
+      document.querySelectorAll('form [name=expectedVersion]').forEach(input => {
+        if (input.form.action === form.action && input.form.elements.source?.value === data.get('source')
+            && input.form.elements.revision?.value === data.get('revision')) input.value = result.data.editVersion;
+      });
       saved = current;
       last = null;
       schedule();
@@ -66,6 +69,12 @@
     } finally { busy = false; }
   }
   form.addEventListener('submit', event => { event.preventDefault(); save(); });
+  document.addEventListener('submit', event => {
+    if (event.target !== form && event.target.action === form.action && (busy || dirty() || blocked)) {
+      event.preventDefault();
+      output.value = 'Сначала подтвердите сохранение черновика';
+    }
+  });
   window.addEventListener('beforeunload', event => {
     if (dirty() || busy) { event.preventDefault(); event.returnValue = ''; }
   });

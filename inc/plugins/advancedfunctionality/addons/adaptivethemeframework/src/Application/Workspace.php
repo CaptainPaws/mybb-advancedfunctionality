@@ -68,6 +68,23 @@ final class Workspace
                 placeholder="Наследовать"></label> <button type="button" data-reset>Сбросить</button></p>';
         }
         echo '</fieldset></form>';
-        echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
+        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+            require_once dirname(__DIR__).'/Assets/Catalog.php';
+            require_once dirname(__DIR__).'/Assets/Compatibility.php';
+            $catalog = new \ATF\Assets\Catalog($db);
+            $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix((int)$selected['family_id'], true);
+            echo $form.'>'.$hidden.'<fieldset><legend>Комплект по умолчанию</legend>';
+            foreach (['palette'=>'Палитра','background'=>'Фон','header'=>'Шапка'] as $role=>$label) {
+                echo '<label>'.$label.' <select required name="'.$role.'Revision"><option value="">Выберите ресурс</option>';
+                foreach ($matrix as $revision=>$entry) {
+                    if (!$entry['selectable'] || $entry['role'] !== $role) continue;
+                    $active = ($data->defaults->$role ?? null) === $revision ? ' selected' : '';
+                    echo '<option value="'.$revision.'"'.$active.'>'.UI::e($entry['slug']).' · #'.$revision.'</option>';
+                }
+                echo '</select></label> ';
+            }
+            echo '<button name="studio_action" value="families.defaults">Сохранить комплект</button></fieldset></form>';
+        }
+        echo $form.'>'.$hidden.'<button name="studio_action"" value="build.compile">Собрать сохранённую версию</button></form>';
     }
 }

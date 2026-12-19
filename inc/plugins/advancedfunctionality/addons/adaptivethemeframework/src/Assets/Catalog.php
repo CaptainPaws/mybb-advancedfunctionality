@@ -305,7 +305,7 @@ final class Catalog
     public function reviews(int $family): array
     {
         $p = TABLE_PREFIX;
-        $records = $this->query("SELECT c.*,r.type,r.portable_id,
+        $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,
             JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision FROM {$p}af_atf_compatibility c
             JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
             JOIN {$p}af_atf_resources r ON r.id=v.resource_id WHERE c.family_id={$family}
@@ -324,7 +324,7 @@ final class Catalog
                 }
             }
             $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
-                'role' => $row['type'], 'portableId' => $row['portable_id'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
+                'role' => $row['type'], 'slug' => $row['slug'], 'portableId' => $row['portable_id'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
                 'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
         }
         return $rows;
