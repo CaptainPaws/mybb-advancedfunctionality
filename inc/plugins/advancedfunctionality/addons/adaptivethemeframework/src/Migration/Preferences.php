@@ -8,9 +8,9 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 /** Copy only ATF style choices. Global values and other owners stay in the shared table. */
 final class Preferences
 {
-    public static function batch(object $db, int $cursor): array
+    public static function batch(object $db, int $cursor, string $digest): array
     {
-        if ($cursor < 0 || !\ATF\Application\StudioV1::allowed('security')) {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $digest) || $cursor < 0 || !\ATF\Application\StudioV1::allowed('security')) {
             throw new \DomainException('atf.preference_cursor');
         }
         $query = static fn(string $sql) => $db->write_query($sql, true) ?: throw new \RuntimeException('atf.preference_store');
@@ -51,7 +51,21 @@ final class Preferences
             foreach ($batch as [$row, $choices]) {
                 $cursor = (int)$row['uid'];
                 $slug = ($row['family'] ?? '') === '' ? $fallback : $row['family'];
-                if (!isset($families[$slug])) throw new \DomainException('atf.missing_migration_family');
+                $pending = "{$p}af_atf_pending_preferences";
+                $where = "source_digest='{$digest}' AND uid={$cursor}";
+                $prior = $db->fetch_array($query("SELECT original FROM {$pending} WHERE {$where} FOR UPDATE"));
+                if ($prior) {
+                    $raw = json_decode($prior['original'], true, 8, JSON_THROW_ON_ERROR);
+                    // A later user edit requires an explicit reconciliation decision.
+                    if ($raw['style'] !== $row['style'] || $raw['family'] !== $row['family']) continue;
+                }
+                if (!isset($families[$slug])) {
+                    if (!$prior) {
+                        $json = $db->escape_string(json_encode(['style'=>$row['style'], 'family'=>$row['family']], JSON_THROW_ON_ERROR));
+                        $query("INSERT INTO {$pending} (source_digest,uid,original) VALUES ('{$digest}',{$cursor},'{$json}')");
+                    }
+                    continue;
+                }
                 $family = $families[$slug];
                 $saved = ['legacyStyle'=>$row['style'], 'legacyFamily'=>$row['family'], 'resources'=>[]];
                 foreach ($choices as $role => $key) {
@@ -63,9 +77,13 @@ final class Preferences
                     (uid,family_id,schema_version,edit_version,preferences)
                     VALUES ({$cursor},{$family},1,1,'{$json}') ON DUPLICATE KEY UPDATE uid=uid");
                 if ($db->affected_rows() === 1) ++$inserted;
+                if ($prior) $query("DELETE FROM {$pending} WHERE {$where}");
             }
+            $end = count($batch) < 100;
+            $remaining = $end ? (int)$db->fetch_array($query("SELECT COUNT(*) AS n
+                FROM {$p}af_atf_pending_preferences WHERE source_digest='{$digest}'"))['n'] : null;
             $query('COMMIT');
-            return ['cursor'=>$cursor, 'inserted'=>$inserted, 'unmapped'=>$unmapped, 'done'=>count($batch)<100];
+            return ['cursor'=>$remaining ? 0 : $cursor, 'pendingFamilies'=>$remaining, 'inserted'=>$inserted, 'unmapped'=>$unmapped, 'done'=>$end && !$remaining];
         } catch (\Throwable $error) {
             $db->write_query('ROLLBACK', true);
             throw $error;

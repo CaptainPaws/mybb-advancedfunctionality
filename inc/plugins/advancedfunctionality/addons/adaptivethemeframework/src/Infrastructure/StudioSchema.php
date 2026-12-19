@@ -46,6 +46,9 @@ final class StudioSchema
                 digest CHAR(64) NOT NULL, build_hash CHAR(64) NOT NULL, allowed TINYINT UNSIGNED NOT NULL,
                 actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
                 KEY by_script(revision_id,digest,build_hash,id)",
+            'af_atf_pending_preferences' => "
+                source_digest CHAR(64) NOT NULL, uid INT UNSIGNED NOT NULL, original JSON NOT NULL,
+                PRIMARY KEY(source_digest,uid), KEY by_user(uid)",
             'af_atf_user_family_preferences' => "
                 uid INT UNSIGNED NOT NULL, family_id BIGINT UNSIGNED NOT NULL,
                 schema_version INT UNSIGNED NOT NULL, edit_version INT UNSIGNED NOT NULL,

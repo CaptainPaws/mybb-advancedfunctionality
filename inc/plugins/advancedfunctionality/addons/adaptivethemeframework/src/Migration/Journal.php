@@ -68,10 +68,11 @@ final class Journal
                     'M1'=>Inventory::plan($digest),
                     'M2'=>SystemSeeds::register($db, $digest, $actor),
                     'M3'=>Library::step($db, $digest, $cursor, $actor),
-                    'M4'=>Preferences::batch($db, $cursor),
+                    'M4'=>Preferences::batch($db, $cursor, $digest),
                 };
                 $cursor = (int)($data['cursor'] ?? 0);
                 $state = ($data['done'] ?? true) ? 'completed' : 'running';
+                if (!empty($data['pendingFamilies'])) $state = 'awaiting_mapping';
                 $record('processed', $cursor, $state);
                 $query("UPDATE {$table} SET state='{$state}',position_id={$cursor},updated_at=UNIX_TIMESTAMP()
                     WHERE {$where} AND step='{$step}'");

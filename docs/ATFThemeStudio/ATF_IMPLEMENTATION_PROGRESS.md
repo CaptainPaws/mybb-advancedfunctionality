@@ -191,3 +191,5 @@
 08.2 · 08.2 и 09.1. src/Application/{Workspace,Expert}.php. Для каждой ширины свой набор полей, источник и явный сброс. Шаблон показывает эффективный порядок. Вручную проверить повторное открытие и возврат к родителю. Проверка git diff --cached --check. [Отчёт](reports/08.2.md).
 
 05.1 · src/Migration/Journal.php, Infrastructure/StudioSchema.php и Application/Workspace.php. Отдельные события started, processed и ошибки с безопасным кодом. Подтверждённая позиция остаётся в af_atf_migrations. Перед M4 сверяются приватный архив и источники M1. Требуется обновление схемы. Вручную проверить повтор после прерывания и смену источника. Проверка git diff --cached --check. [Отчёт](reports/05.1.md).
+
+05.3 · TS-A131/132. src/Migration/{Journal,Preferences}.php и Infrastructure/StudioSchema.php. Неизвестное семейство сохраняется в af_atf_pending_preferences. В конце прохода awaiting_mapping позволяет повторить обход M4. Изменившийся оригинал требует явного решения. Без замены существующих предпочтений Studio. Проверить повтор M4 после регистрации семейства и последующей правки пользователя. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).
