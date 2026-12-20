@@ -226,8 +226,8 @@ final class FamilyStore
             }
             $before = isset($base) ? $this->quote(hash('sha256', $base->json)) : 'NULL';
             $this->write('INSERT INTO '.TABLE_PREFIX.'af_atf_audit_log
-                (actor,action,target,before_digest,after_digest,outcome,correlation_id,created_at) VALUES ('
-                .$actor.','.$this->quote($action).','.$id.','.$before.','.$hash.",'saved',"
+                (actor,action,target,revision,before_digest,after_digest,outcome,correlation_id,created_at) VALUES ('
+                .$actor.','.$this->quote($action).','.$id.','.$draft->revision.','.$before.','.$hash.",'saved',"
                 .$this->quote($correlation).','.$now.')');
             $saved = $this->db->fetch_array($this->write("SELECT id FROM {$revisions}
                 WHERE family_id={$id} AND revision_no={$draft->revision} AND state='draft'"));

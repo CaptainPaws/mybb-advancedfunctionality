@@ -6,6 +6,7 @@ namespace ATF\Infrastructure;
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once __DIR__.'/Storage.php';
 require_once __DIR__.'/StudioSchema.php';
+require_once __DIR__.'/Operations.php';
 
 /** Read-only scheduler preflight. Do not invoke a task or change an operator's schedule. */
 final class QueueReadiness
@@ -19,15 +20,21 @@ final class QueueReadiness
         if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true) {
             $issues['worker'] = 'atf.queue_worker';
         }
-        if (defined('ATF_STUDIO_LIMITS') && !is_array(ATF_STUDIO_LIMITS)) {
-            $issues['limits'] = 'atf.queue_limits';
-        }
+        if (($limitIssue = Operations::deploymentIssue()) !== '') $issues['limits'] = $limitIssue;
         if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true
             || ($missing ?? StudioSchema::missing($db))) {
             $issues['schema'] = 'atf.queue_schema';
         }
         try {
             Storage::configured();
+            $storage = Storage::inspect();
+            $budget = (new Operations($db))->limit('bytes');
+            foreach ($storage['areas'] as $area) {
+                if ($area['freeBytes'] === null || $area['freeBytes'] < $budget) {
+                    $issues['storage'] = 'atf.storage_space';
+                    break;
+                }
+            }
         } catch (\Throwable $error) {
             $issues['storage'] = $error instanceof \DomainException || $error instanceof \RuntimeException
                 ? $error->getMessage() : 'atf.queue_storage';
@@ -57,13 +64,17 @@ final class QueueReadiness
         $flag = !defined('ATF_STUDIO_WORKER_ENABLED') ? 'unset' :
             (ATF_STUDIO_WORKER_ENABLED === true ? 'true' : (ATF_STUDIO_WORKER_ENABLED === false ? 'false' : 'invalid'));
         $read = 0;
+        $environment = null;
         if ($enabled && !isset($issues['file']) && !isset($issues['schema']) && $db->table_exists('af_atf_worker_health')) {
             $tid = (int)$row['tid'];
-            $health = $db->write_query("SELECT checked_at,failure,UNIX_TIMESTAMP()-checked_at AS age_seconds
+            $health = $db->write_query("SELECT checked_at,failure,runtime_json,UNIX_TIMESTAMP()-checked_at AS age_seconds
                 FROM ".TABLE_PREFIX."af_atf_worker_health WHERE id=1 AND task_id={$tid} AND script_hash='{$hash}'", true);
             $proof = $health ? $db->fetch_array($health) : null;
+            $environment = json_decode($proof['runtime_json'] ?? '', true, 8);
             $read = (int)($proof['checked_at'] ?? 0);
-            if ($proof && !$read) {
+            if (!$health) {
+                $issues['health'] = 'atf.queue_probe';
+            } elseif ($proof && !$read) {
                 $issues['task_flag'] = preg_match('/^atf\.[a-z0-9_]{1,59}$/D', $proof['failure'] ?? '')
                     ? $proof['failure'] : 'atf.queue_task_flag';
             } elseif (!$proof || (int)$proof['age_seconds'] < 0 || (int)$proof['age_seconds'] > 300) {
@@ -72,12 +83,12 @@ final class QueueReadiness
         } elseif (!$db->table_exists('af_atf_worker_health')) {
             $issues['health'] = 'atf.queue_health';
         }
-        return ['enabled'=>$enabled, 'flag'=>$flag, 'read'=>$read, 'issues'=>$issues, 'last'=>(int)($row['lastrun'] ?? 0), 'next'=>(int)($row['nextrun'] ?? 0)];
+        return ['enabled'=>$enabled, 'flag'=>$flag, 'read'=>$read, 'environment'=>$environment, 'issues'=>$issues, 'last'=>(int)($row['lastrun'] ?? 0), 'next'=>(int)($row['nextrun'] ?? 0)];
     }
 
     public static function ensure(object $db): void
     {
         $issues = self::inspect($db)['issues'];
-        if ($issues) throw new \DomainException('atf.queue_'.array_key_first($issues));
+        if ($issues) throw new \DomainException(reset($issues));
     }
 }

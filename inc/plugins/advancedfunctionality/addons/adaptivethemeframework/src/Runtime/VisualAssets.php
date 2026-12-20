@@ -85,7 +85,7 @@ final class VisualAssets
             if (isset($rule['css'])) $tokens[$id] = [$rule['css'],isset($rule['target'])];
         }
         $messages = [];
-        foreach (['mount','update','dispose','effect','asset','listener','active_components'] as $key) {
+        foreach (['mount','update','dispose','effect','asset','listener','active_components','assets','cssBytes','activeEffects','components'] as $key) {
             $name = 'atf_visual_'.$key;
             $messages[$key] = $lang->{$name} ?? '';
         }

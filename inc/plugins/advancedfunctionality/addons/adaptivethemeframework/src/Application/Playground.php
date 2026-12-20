@@ -12,6 +12,8 @@ use ATF\Frames\Renderer;
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Components/VisualContract.php';
 
+require_once __DIR__.'/StudioText.php';
+
 final class Playground
 {
     public static function render(object $request, int $snapshot, ?array $view): void
@@ -102,24 +104,37 @@ final class Playground
         if ($frameRole !== 'none') {
             require_once dirname(__DIR__).'/Frames/Renderer.php';
             $frame = $view['resolved']->frames->$frameRole ?? null;
-            try {
-                if ($frame) {
-                    $visualFamily = $frame->family;
-                    $name = $frame->recipe ?? '';
+            require_once __DIR__.'/Recovery.php';
+            $provider = static function (string $family) use ($frameRole, $html): ?array {
+                if ($family === 'none') return null;
+                return ['html'=>Renderer::preset($frameRole,$family,$html), 'family'=>$family,
+                    'css'=>Renderer::presetCss($family), 'sprite'=>Geometry::sprite($family)['markup']];
+            };
+            $result = Recovery::resolve('resource', [
+                'requested'=>static function () use ($request,$frame,$provider,$visualFamily,$actualWidth,
+                    $frameRole,$html,$view,$requestedHeight): ?array {
+                    if (!$frame) return $visualFamily === 'none' ? ['html'=>$html,'family'=>'none'] : $provider($visualFamily);
                     $adaptive = ($frame->passport->version ?? 1) === 2;
-                    $requestedWidth = $request->get_input('frameWidth', \MyBB::INPUT_INT);
-                    if ($adaptive && $requestedWidth >= 1 && $requestedWidth <= $actualWidth) $actualWidth = $requestedWidth;
-                    $html = Renderer::frame($frameRole,$frame,$html,$view['resolved']->materials->$name ?? null,
-                        $view['resolved']->animations->$name ?? null, $adaptive ? [$actualWidth,$requestedHeight ?: $frame->height] : null);
-                    $sprite = Geometry::sprite($visualFamily)['markup'];
-                } elseif ($visualFamily !== 'none') {
-                    $css .= Renderer::presetCss($visualFamily);
-                    $sprite = Geometry::sprite($visualFamily)['markup'];
-                    $html = Renderer::preset($frameRole,$visualFamily,$html);
-                }
-            } catch (\DomainException $error) {
-                echo '<p role="alert">'.UI::e($lang->atf_visual_geometry).' · '.UI::e(Renderer::diagnostic($error->getMessage())).'</p>';
-                $html = '<p role="alert">'.UI::e($lang->atf_visual_geometry).' · '.UI::e(Renderer::diagnostic($error->getMessage())).'</p>'.$html;
+                    $width = $request->get_input('frameWidth', \MyBB::INPUT_INT);
+                    $width = $adaptive && $width >= 1 && $width <= $actualWidth ? $width : $actualWidth;
+                    $name = $frame->recipe ?? '';
+                    return ['html'=>Renderer::frame($frameRole,$frame,$html,$view['resolved']->materials->$name ?? null,
+                        $view['resolved']->animations->$name ?? null, $adaptive ? [$width,$requestedHeight ?: $frame->height] : null),
+                        'family'=>$frame->family, 'sprite'=>Geometry::sprite($frame->family)['markup'],
+                        'adaptive'=>$adaptive, 'width'=>$width];
+                },
+                'compatible'=>static fn() => $provider($visualFamily),
+                'base'=>static fn() => ['html'=>$html,'family'=>'none'],
+            ]);
+            $fallback = $result['value'] ?? [];
+            $html = $fallback['html'] ?? $html;
+            $visualFamily = $fallback['family'] ?? 'none';
+            $sprite = $fallback['sprite'] ?? '';
+            $css .= $fallback['css'] ?? '';
+            $adaptive = $fallback['adaptive'] ?? false;
+            $actualWidth = $fallback['width'] ?? $actualWidth;
+            if ($result['diagnosticId'] !== null) {
+                echo '<p role="alert">'.StudioText::label('diag_frame_fallback').' '.UI::e($result['diagnosticId']).'</p>';
             }
         }
         if (isset($view['resolved']->defaults->fonts) && is_object($view['resolved']->defaults->fonts)) {
@@ -142,6 +157,10 @@ final class Playground
                 .VisualContract::preview($id,$values['variants'],$values['sizes'],$demoState).'</dialog>'
                 .'<output aria-live="polite" data-atf-preview-diagnostics></output>'
                 .'<output data-atf-preview-count></output>';
+        }
+        if ($managed && StudioV1::allowed('security')) {
+            $dialog .= '<button type="button" data-atf-preview-metrics>'.StudioText::label('diag_metrics').'</button>'
+                .'<output aria-live="polite" data-atf-preview-metrics-output></output>';
         }
 
         $document = '<!doctype html><html data-atf-build-family="'.UI::e($family).'" data-atf-visual-family="'.UI::e($visualFamily)

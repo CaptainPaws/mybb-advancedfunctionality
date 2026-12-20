@@ -72,7 +72,7 @@ final class StudioSchema
             'af_atf_worker_health' => "
                 id TINYINT UNSIGNED NOT NULL PRIMARY KEY, task_id INT UNSIGNED NOT NULL,
                 script_hash CHAR(64) NOT NULL, checked_at BIGINT UNSIGNED NOT NULL,
-                failure VARCHAR(64) NOT NULL DEFAULT ''",
+                failure VARCHAR(64) NOT NULL DEFAULT '', runtime_json VARCHAR(1024) NOT NULL DEFAULT ''",
             'af_atf_operations' => "
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 kind VARCHAR(32) NOT NULL, actor INT UNSIGNED NOT NULL,
@@ -86,7 +86,7 @@ final class StudioSchema
             'af_atf_audit_log' => "
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 actor INT UNSIGNED NOT NULL, action VARCHAR(64) NOT NULL,
-                target BIGINT UNSIGNED NOT NULL, before_digest CHAR(64) NULL,
+                target BIGINT UNSIGNED NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 0, before_digest CHAR(64) NULL,
                 after_digest CHAR(64) NULL, outcome VARCHAR(16) NOT NULL,
                 correlation_id CHAR(24) NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
                 KEY by_target (target,created_at), KEY by_actor (actor,created_at)",
@@ -154,6 +154,8 @@ final class StudioSchema
     // Each ALTER is independently restartable. Only fields with safe defaults
     // may be added to an existing table without reconstructing user records.
     private const ADDITIVE_COLUMNS = [
+        'af_atf_worker_health.runtime_json' => "VARCHAR(1024) NOT NULL DEFAULT ''",
+        'af_atf_audit_log.revision' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_worker_health.failure' => "VARCHAR(64) NOT NULL DEFAULT ''",
         'af_atf_operations.attempts' => 'INT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_operations.lease' => 'CHAR(32) NULL',

@@ -32,6 +32,20 @@ final class Operations
         if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
     }
 
+    public static function deploymentIssue(): string
+    {
+        if (!defined('ATF_STUDIO_LIMITS')) return '';
+        if (!is_array(ATF_STUDIO_LIMITS)) return 'atf.queue_limits';
+        foreach (ATF_STUDIO_LIMITS as $key=>$value) {
+            if (!isset(self::LIMITS[$key])) continue;
+            if ((!is_int($value)
+                && !(is_string($value) && preg_match('/^[0-9]+$/D', $value))) || (int)$value < 1) {
+                return 'atf.queue_budget';
+            }
+        }
+        return '';
+    }
+
     private static function bounded(mixed $value, int $cap): int
     {
         if (!is_int($value) && !(is_string($value) && preg_match('/^\d+$/D', $value))) return 1;
@@ -78,10 +92,34 @@ final class Operations
     public function cancel(int $id, int $actor, ?string $kind = null): bool
     {
         $filter = $kind === null ? '' : " AND kind='".$this->db->escape_string($kind)."'";
-        $this->query("UPDATE {queue} SET state='cancelled',updated_at=UNIX_TIMESTAMP(),
-            journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('code','atf.cancelled','step',progress,
-                'state','cancelled','time',UNIX_TIMESTAMP()))
-            WHERE id={$id} AND actor={$actor} AND state='queued'{$filter}");
+        $lock = hash('sha256', TABLE_PREFIX.'af_atf_operations');
+        $acquired = $this->db->fetch_array($this->query("SELECT GET_LOCK('{$lock}',0) AS acquired"));
+        if ((int)($acquired['acquired'] ?? 0) !== 1) {
+            // A worker may be active on another job. A queued job is still safe to cancel with CAS.
+            $state = "state='queued'";
+        } else {
+            $state = "(state='queued' OR (state='running' AND lease_until<=UNIX_TIMESTAMP()))";
+        }
+        try {
+            $this->query("UPDATE {queue} SET state='cancelled',lease=NULL,lease_until=0,updated_at=UNIX_TIMESTAMP(),
+                journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('code','atf.cancelled','step',progress,
+                    'state','cancelled','time',UNIX_TIMESTAMP()))
+                WHERE id={$id} AND actor={$actor} AND {$state}{$filter}");
+            return $this->db->affected_rows() === 1;
+        } finally {
+            if ((int)($acquired['acquired'] ?? 0) === 1) $this->query("SELECT RELEASE_LOCK('{$lock}')");
+        }
+    }
+
+    /** Reuse immutable job inputs and preserve the diagnostic ID and step history. */
+    public function retry(int $id, int $actor): bool
+    {
+        require_once __DIR__.'/QueueReadiness.php';
+        QueueReadiness::ensure($this->db);
+        $this->query("UPDATE {queue} SET state='queued',attempts=0,lease=NULL,lease_until=0,updated_at=UNIX_TIMESTAMP(),
+            journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('code','atf.retry_requested','step',progress,
+                'state','queued','time',UNIX_TIMESTAMP()))
+            WHERE id={$id} AND actor={$actor} AND state IN ('failed','cancelled') AND JSON_LENGTH(journal)<100");
         return $this->db->affected_rows() === 1;
     }
 
@@ -97,8 +135,10 @@ final class Operations
 
     public function recent(): array
     {
-        $query = $this->query("SELECT id,kind,state,attempts,diagnostic_id,updated_at-created_at AS duration,
-            JSON_UNQUOTE(JSON_EXTRACT(journal, CONCAT('$[', GREATEST(1,JSON_LENGTH(journal))-1, '].code'))) AS reason
+        $query = $this->query("SELECT id,kind,actor,target,state,attempts,progress,diagnostic_id,
+            (state='running' AND lease_until<=UNIX_TIMESTAMP()) AS expired,updated_at-created_at AS duration,
+            JSON_UNQUOTE(JSON_EXTRACT(journal, CONCAT('$[', GREATEST(1,JSON_LENGTH(journal))-1, '].code'))) AS reason,
+            JSON_EXTRACT(journal, CONCAT('$[', GREATEST(1,JSON_LENGTH(journal))-1, '].elapsedMs')) AS elapsed_ms
             FROM {queue} ORDER BY id DESC LIMIT 30");
         $recent = [];
         while ($row = $this->db->fetch_array($query)) $recent[] = $row;
@@ -138,7 +178,8 @@ final class Operations
             }
             $progress = (int)$job['progress'];
             $attempts = (int)$job['attempts'] + 1;
-            $deadline = microtime(true) + $this->limit('seconds');
+            $started = microtime(true);
+            $deadline = $started + $this->limit('seconds');
             $code = '';
             try {
                 $handler = $handlers[$job['kind']] ?? throw new \DomainException('atf.unknown_job');
@@ -155,9 +196,10 @@ final class Operations
                     ? $error->getMessage() : 'atf.worker_error';
                 error_log('[ATF] '.$job['diagnostic_id'].' '.$error::class);
             }
+            $elapsed = max(0, (int)round((microtime(true) - $started) * 1000));
             $this->query("UPDATE {queue} SET state='{$state}',progress={$progress},attempts={$attempts},
                 lease=NULL,lease_until=0,updated_at=UNIX_TIMESTAMP(),
-                journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('code','{$code}','step',{$progress},'state','{$state}','time',UNIX_TIMESTAMP()))
+                journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('code','{$code}','step',{$progress},'state','{$state}','time',UNIX_TIMESTAMP(),'elapsedMs',{$elapsed}))
                 WHERE id={$id} AND state='running' AND lease='{$lease}' AND lease_until>UNIX_TIMESTAMP()");
             if ($this->db->affected_rows() !== 1) {
                 throw new \RuntimeException('atf.lease_lost');

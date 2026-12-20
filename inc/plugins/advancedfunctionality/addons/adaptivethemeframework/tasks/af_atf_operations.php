@@ -9,14 +9,16 @@ function task_af_atf_operations(array $task): void
         || !function_exists('af_task_runtime_available') || !af_task_runtime_available('adaptivethemeframework')) {
         return;
     }
+    require_once AF_ADDONS.'adaptivethemeframework/src/Infrastructure/Environment.php';
     $record = static function (string $failure = '') use ($db, $task): void {
         $checked = $failure === '' ? 'UNIX_TIMESTAMP()' : '0';
         $tid = (int)($task['tid'] ?? 0);
         $hash = hash_file('sha256', __FILE__);
         $code = $db->escape_string($failure);
+        $runtime = $db->escape_string(json_encode(\ATF\Infrastructure\Environment::inspect(), JSON_THROW_ON_ERROR));
         if (!$tid || !$hash || !$db->write_query("INSERT INTO ".TABLE_PREFIX."af_atf_worker_health
-            (id,task_id,script_hash,checked_at,failure) VALUES (1,{$tid},'{$hash}',{$checked},'{$code}')
-            ON DUPLICATE KEY UPDATE task_id={$tid},script_hash='{$hash}',checked_at={$checked},failure='{$code}'", true)) {
+            (id,task_id,script_hash,checked_at,failure,runtime_json) VALUES (1,{$tid},'{$hash}',{$checked},'{$code}','{$runtime}')
+            ON DUPLICATE KEY UPDATE task_id={$tid},script_hash='{$hash}',checked_at={$checked},failure='{$code}',runtime_json='{$runtime}'", true)) {
             throw new RuntimeException('atf.worker_health');
         }
     };
@@ -36,12 +38,11 @@ function task_af_atf_operations(array $task): void
         if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) {
             throw new RuntimeException('atf.worker_schema');
         }
-        if (defined('ATF_STUDIO_LIMITS') && !is_array(ATF_STUDIO_LIMITS)) {
-            throw new RuntimeException('atf.worker_limits');
-        }
+        if (PHP_VERSION_ID < 80100 || !extension_loaded('mysqli')) throw new RuntimeException('atf.worker_php');
         require_once $addon.'src/Infrastructure/StudioSchema.php';
         require_once $addon.'src/Infrastructure/Storage.php';
         require_once $addon.'src/Infrastructure/Operations.php';
+        if (($issue = \ATF\Infrastructure\Operations::deploymentIssue()) !== '') throw new RuntimeException($issue);
         if (\ATF\Infrastructure\StudioSchema::missing($db)) {
             throw new RuntimeException('atf.worker_schema');
         }
@@ -64,6 +65,33 @@ function task_af_atf_operations(array $task): void
             'compile_preview' => $compile,
             'raster' => $media,
             'svg_inspect' => $media,
+            'inspect_build' => static function (array $job, float $deadline, int $limit) use ($db): int {
+                require_once AF_ADDONS.'adaptivethemeframework/src/Build/ArtifactVerifier.php';
+                $id = (int)$job['target'];
+                $p = TABLE_PREFIX.'af_atf_';
+                $result = $db->write_query("SELECT a.*,o.kind,r.revision_no,f.portable_id FROM {$p}build_artifacts a
+                    JOIN {$p}operations o ON o.id=a.operation_id AND o.state='done' AND o.input_digest=a.input_digest
+                        AND o.target=a.snapshot_id AND o.kind IN ('compile_snapshot','compile_preview')
+                    JOIN {$p}family_revisions r ON r.id=a.snapshot_id
+                    JOIN {$p}families f ON f.id=r.family_id WHERE a.operation_id={$id}", true);
+                $build = $result ? $db->fetch_array($result) : null;
+                if (!$build || !hash_equals($job['input_digest'], $build['build_hash'])) {
+                    throw new DomainException('atf.artifact_identity');
+                }
+                $storage = \ATF\Infrastructure\Storage::configured();
+                $verified = (new \ATF\Build\ArtifactVerifier($storage))->verify($build, $limit);
+                $remaining = $limit - strlen($verified['manifest']) - strlen($verified['css']);
+                $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
+                $seen = [];
+                foreach ($manifest['resources'] ?? [] as $resource) {
+                    $blob = $resource['blob'] ?? null;
+                    if ($blob === null || isset($seen[$blob])) continue;
+                    if ($remaining < 1 || microtime(true) >= $deadline) throw new DomainException('atf.integrity_budget');
+                    $remaining -= strlen($storage->readPrivate($blob, $remaining));
+                    $seen[$blob] = true;
+                }
+                return 100;
+            },
             'inspect_schema' => static function (array $job) use ($db): int {
                 foreach (['af_atf_families', 'af_atf_family_revisions', 'af_atf_audit_log'] as $name) {
                     if (!$db->table_exists($name)) {
