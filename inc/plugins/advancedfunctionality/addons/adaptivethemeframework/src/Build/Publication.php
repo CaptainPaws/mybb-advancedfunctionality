@@ -131,7 +131,13 @@ final class Publication
                 SELECT 'build',{$operation},v.id,r.type FROM {$p}resource_revisions v
                 JOIN {$p}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
                 ON DUPLICATE KEY UPDATE source_id={$operation}");
-            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles];
+            $headers = [];
+            foreach ($manifest['definitions']['selection'] as $revision=>$entry) {
+                if ($entry['role'] !== 'header') continue;
+                $projection = $manifest['resources'][$revision]['appearance'] ?? null;
+                if (is_array($projection)) $headers[$revision] = $projection;
+            }
+            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers];
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)
                 VALUES ({$operation},'{$hash}','{$json}') ON DUPLICATE KEY UPDATE choices='{$json}'");

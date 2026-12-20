@@ -30,7 +30,7 @@ final class HeaderAppearance
             'banner_height','banner_fade','banner_focus','banner_effects']));
         $layout = [];
         if ($family !== null && isset($header['panel']['blocks'])) {
-            $keys = array_flip(['position','width','anchor','max_width','text_align','padding','style','layer']);
+            $keys = array_flip(['position','width','anchor','max_width','text_align','padding','style','layer','order','hide_title']);
             // Resolve with identical preview rules in ACP and scheduled builds.
             af_atf_with_family_render_mode(true, static function () use (&$layout, $header, $family, $keys): void {
                 foreach (AF_FASTNEWS_COMPOSITION_BREAKPOINTS as $size) {

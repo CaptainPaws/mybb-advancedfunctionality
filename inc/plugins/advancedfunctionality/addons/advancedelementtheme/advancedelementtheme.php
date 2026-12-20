@@ -389,17 +389,20 @@ function af_advancedelementtheme_pre_output(string &$page): void
     if ($css !== '' && !preg_match('/<style\b[^>]*\sdata-af-element-theme-overrides(?:\s|>|=)/i', $page)) $html .= '<style data-af-element-theme-overrides>' . $css . '</style>';
     $effects = af_elementtheme_overrides()['effects'];
     if ($viewerPolicy !== null) {
+        require_once AF_ADDONS.'adaptivethemeframework/src/Contracts/RuntimeV1.php';
+        $sheet = \ATF\Contracts\RuntimeV1::elementPolicy('character-sheet', $viewerPolicy['motion']);
+        $application = \ATF\Contracts\RuntimeV1::elementPolicy('application', $viewerPolicy['motion']);
+        $limits = ['sheet'=>$sheet['effectBudget'],'application'=>$application['effectBudget']];
         foreach ($effects['settings'] as $key=>$effect) {
-            $surfaces = array_values(array_intersect($effect['surfaces'], ['sheet','application']));
-            if (!$surfaces || $viewerPolicy['motion'] === 'minimal') {
+            $surfaces = array_values(array_filter($effect['surfaces'], static fn($surface) => ($limits[$surface] ?? 0) > 0));
+            if (!$surfaces) {
                 unset($effects['settings'][$key]);
                 continue;
             }
+            $limit = min(array_intersect_key($limits, array_fill_keys($surfaces, true)));
             $effects['settings'][$key]['surfaces'] = $surfaces;
-            if ($viewerPolicy['motion'] === 'moderate') {
-                $effects['settings'][$key]['intensity'] = min(50, $effect['intensity']);
-                $effects['settings'][$key]['density'] = min(50, $effect['density']);
-            }
+            $effects['settings'][$key]['intensity'] = min($limit, $effect['intensity']);
+            $effects['settings'][$key]['density'] = min($limit, $effect['density']);
         }
     }
     if ($effects['settings'] && af_elementtheme_effects_needed($page, $effects['settings']) && !str_contains($page, 'data-af-element-effects-config')) {

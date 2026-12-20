@@ -12,7 +12,21 @@ function af_atf_header_settings(?string &$revision = null): array
     $provider = dirname(__DIR__).'/fastnews/header-content.php';
     try {
         if (!function_exists('af_fastnews_header_content') && is_file($provider)) require_once $provider;
-        if (function_exists('af_fastnews_header_content')) return af_fastnews_header_content($revision);
+        if (function_exists('af_fastnews_header_content')) {
+            $header = af_fastnews_header_content($revision);
+            if (!defined('IN_ADMINCP') && is_string($revision)
+                && defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) === true) {
+                require_once __DIR__.'/src/Runtime/Panel.php';
+                $projection = \ATF\Runtime\Panel::headerAppearance($revision);
+                if ($projection !== null) {
+                    $header = array_replace($header, array_intersect_key($projection['visual'] ?? [], array_flip([
+                        'banner_position','banner_fit','banner_shade','banner_height','banner_fade','banner_focus','banner_effects',
+                    ])));
+                    $header['_atfAppearance'] = $projection;
+                }
+            }
+            return $header;
+        }
         throw new RuntimeException('FastNews publication provider is unavailable.');
     } catch (Throwable $error) {
         if (function_exists('af_fastnews_header_diagnostic')) {
@@ -286,10 +300,11 @@ function af_atf_render_header_panel(array $header, string $audience, bool $previ
     af_forum_header_require('fastnews/header-panel-render.php');
     if (!function_exists('af_fastnews_header_modules')) throw new RuntimeException(af_atf_header_lang('fastnews_renderer_missing'));
 
+    $visualFamily ??= $header['_atfAppearance']['family'] ?? null;
     $family = af_atf_resolve_visual_family($visualFamily);
     $appearance = $family['header'];
     $guestPreview = $preview && $audience === 'guest' && !empty($GLOBALS['mybb']->user['uid']);
-    $zoned = !empty($panel['composition']) || isset($header['logo']);
+    $zoned = !empty($panel['composition']) || isset($header['logo']) || !empty($header['_atfAppearance']['layout']);
     $modules = af_fastnews_header_modules($header, $panel, $appearance['links'], $appearance['buttons'], $guestPreview, !$zoned, $preview);
     if ($modules === null) throw new UnexpectedValueException('FastNews did not return modules for a published panel.');
     $navigationScript = in_array(true, array_column($modules, 'navigation_menu'), true)

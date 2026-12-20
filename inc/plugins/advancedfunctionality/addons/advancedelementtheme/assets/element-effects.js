@@ -53,7 +53,9 @@
     });
     if (!host || host.closest(roots) !== root) return;
     let layer = Array.from(host.children).find(child => child.hasAttribute('data-af-element-effect'));
-    if (!config || !config.enabled || !config.surfaces.includes(surface) || !permitted(surface)) {
+    const limited = document.documentElement.hasAttribute('data-atf-build-family')
+      && document.documentElement.dataset.atfMotion === 'minimal';
+    if (limited || !config || !config.enabled || !config.surfaces.includes(surface) || !permitted(surface)) {
       engine.unregister(host); if (layer) { layer.hidden = true; layer.removeAttribute('data-af-effect-ready'); }
       host.removeAttribute('data-af-element-effect-active'); return;
     }
@@ -176,6 +178,9 @@
     if(!block){block=document.createElement('script');block.type='application/json';block.setAttribute('data-af-appearance-surface-effects-config','');root.prepend(block);}
     block.textContent=JSON.stringify(config||{});refresh();
   }, getPreferences: () => ({ ...preferences }) };
+  document.addEventListener('atf:preferences-applied', () => {
+    if (document.documentElement.hasAttribute('data-atf-build-family')) refresh();
+  });
   document.addEventListener('af-element-effects-refresh', event => {
     if (event.detail?.preferences) setPreferences(event.detail.preferences);
     else refresh();

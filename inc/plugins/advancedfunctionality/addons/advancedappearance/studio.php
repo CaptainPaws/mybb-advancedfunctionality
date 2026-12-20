@@ -117,6 +117,7 @@ function af_aa_studio_canvas(int $uid,array $s,string $target='postbit'): array 
 function af_aa_studio_effect_payload(array $uids): string {
     $out=[];
     foreach($uids as $uid) {
+        if (!af_aa_viewer_allows_personal((int)$uid)) continue;
         $row=af_aa_personal_active_row((int)$uid);if (!$row) continue;
         try {$s=af_aa_personal_decode($row['settings_json'],(int)$uid,true,false,true);}catch(AF_AA_PersonalException $e){continue;}
         $config=af_aa_studio_canvas((int)$uid,$s);if ($config) $out[(int)$uid]=$config;
@@ -232,7 +233,7 @@ function af_aa_render_workshop(): void {
 
 /** Override only ATF's avatar payload after composition; native MyBB/avatar identity stays intact. */
 function af_aa_studio_postbit_avatar(array &$post): void {
-    $uid=(int)($post['uid']??0);if ($uid<=0 || !af_aa_is_enabled()) return;
+    $uid=(int)($post['uid']??0);if ($uid<=0 || !af_aa_is_enabled() || !af_aa_viewer_allows_personal($uid)) return;
     $row=af_aa_personal_active_row($uid);if (!$row || !function_exists('ag_resolve_media_url')) return;
     try {$s=af_aa_personal_decode($row['settings_json'],$uid,true,false,true);}catch(AF_AA_PersonalException $e){return;}
     af_aa_postbit_apply_images($post,$s);
