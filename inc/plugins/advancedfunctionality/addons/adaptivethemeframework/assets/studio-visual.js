@@ -17,7 +17,8 @@
     const types = new Set(['family:changed','component:registered','component:mounted','component:updated',
         'component:suspended','component:unmounted','component:disposed','preferences:changed','motion:changed','asset:ready']);
     const family = () => root.dataset.atfVisualFamily || config.family || '';
-    const limitedMotion = () => motion.matches || root.dataset.atfMotion === 'minimal';
+    const motionMode = () => root.dataset.atfMotion || config.motion || 'full';
+    const limitedMotion = () => motion.matches || motionMode() === 'minimal';
     const modal = () => window.AFModalHost?.get?.();
     let modalLink;
     let modalReady, cancelModal;
@@ -310,7 +311,7 @@
                 report('motion_budget',element.dataset.atfComponent);
                 return;
             }
-            const moderate = root.dataset.atfMotion === 'moderate';
+            const moderate = motionMode() === 'moderate';
             const intensity = Math.min(1,Math.max(0,rule.intensity / 100)) * (moderate ? .5 : 1);
             const frames = ({
                 pulse:[{opacity:1},{opacity:1-.35*intensity},{opacity:1}],
@@ -366,8 +367,9 @@
 
     function runEffect(element, id) {
         const record = mounted.get(element);
-        const effect = effects.get(id);
-        if (!record || !effect || limitedMotion() || record.running.has(id)) return false;
+        const effect = id === 'studio.fragment' && record?.fragmentRule
+            ? (node, managed) => studioAnimation(node,managed,record.fragmentRule) : effects.get(id);
+        if (!record || !effect || config.suppressDecorative || limitedMotion() || record.running.has(id)) return false;
         const state = {controller:new AbortController(),cleanup:[]};
         record.running.set(id,state);
         try {
@@ -388,7 +390,30 @@
     }
 
     function syncEffect(element, record) {
-        const userEffect = config.channel ? managedAnimations[record.id] : '';
+        const policyApplies = !config.suppressDecorative
+            && (config.channel || (config.managedFamily && root.dataset.atfBuildFamily === config.managedFamily));
+        let userEffect = policyApplies ? managedAnimations[record.id] : '';
+        if (policyApplies && !userEffect && !config.channel) {
+            const encoded = element.dataset.atfManagedRule;
+            if (record.fragmentSource !== encoded) {
+                record.fragmentSource = encoded;
+                record.fragmentRule = null;
+                stopEffects(record);
+                if (encoded?.length <= 1024) {
+                    try {
+                        const rule = JSON.parse(encoded);
+                        if (rule && ['pulse','lift','reveal','sway'].includes(rule.type)
+                            && ['visible','hover','focus','state','loop'].includes(rule.trigger)
+                            && ['linear','ease','ease-in','ease-out','ease-in-out'].includes(rule.easing)
+                            && ['normal','reverse','alternate'].includes(rule.direction)
+                            && [[rule.duration,200,10000],[rule.delay,0,5000],[rule.intensity,0,100],[rule.iterations,1,10]]
+                                .every(([value,min,max]) => Number.isInteger(value) && value >= min && value <= max)
+                            && (rule.trigger !== 'loop' || rule.duration >= 800)) record.fragmentRule = rule;
+                    } catch { /* Unrecognized declarative metadata has no behavior. */ }
+                }
+            }
+            if (record.fragmentRule && element.dataset.atfManagedFamily === config.managedFamily) userEffect = 'studio.fragment';
+        }
         const id = userEffect && !pausedStudioEffects ? userEffect : (element.dataset.atfEffect ?? '');
         if (record.effect !== id || limitedMotion()) stopEffects(record);
         record.effect = id;
@@ -491,13 +516,13 @@
             {duration:900,iterations:Infinity});
     });
 
+    for (const [id,rule] of Object.entries(config.managedAnimation || {}).slice(0,12)) {
+        if (!/^[a-z][a-z0-9_.-]{0,95}$/.test(id) || !rule || !['pulse','lift','reveal','sway'].includes(rule.type)) continue;
+        const effectId = 'studio.' + id;
+        managedAnimations[id] = effectId;
+        effects.set(effectId,(element,managed) => studioAnimation(element,managed,rule));
+    }
     if (config.channel) {
-        for (const [id,rule] of Object.entries(config.managedAnimation || {}).slice(0,12)) {
-            if (!/^[a-z][a-z0-9_.-]{0,95}$/.test(id) || !rule || !['pulse','lift','reveal','sway'].includes(rule.type)) continue;
-            const effectId = 'studio.' + id;
-            managedAnimations[id] = effectId;
-            effects.set(effectId,(element,managed) => studioAnimation(element,managed,rule));
-        }
         document.addEventListener('click',event => {
             const play = event.target.closest?.('[data-atf-preview-play-effects]');
             if (!play && !event.target.closest?.('[data-atf-preview-stop-effects]')) return;
@@ -517,7 +542,7 @@
     atf.visual = Object.freeze({
         getFamily:family,
         getMotionPreference:() => limitedMotion() ? 'reduce' : 'normal',
-        getPreferences:() => Object.freeze({motion:limitedMotion() ? 'minimal' : (root.dataset.atfMotion || 'full'),
+        getPreferences:() => Object.freeze({motion:limitedMotion() ? 'minimal' : motionMode(),
             sidebar:(root.dataset.atfPostbitSidebar || document.body?.dataset.atfPostbitSidebar) === 'hidden' ? 'hidden' : 'visible'}),
         getPolicy:() => Object.freeze({reducedMotion:limitedMotion(), familyMatchesAssets:permittedFamily()}),
         getToken(key, element) {
@@ -800,7 +825,7 @@
                 schedule(change.target.closest?.(selector), 'content');
             } else if (change.target === root && change.attributeName === 'data-atf-motion') {
                 reset('motion:changed');
-            } else if (change.target === root && change.attributeName === 'data-atf-visual-family') {
+            } else if (change.target === root && ['data-atf-visual-family','data-atf-build-family'].includes(change.attributeName)) {
                 if (!permittedFamily()) {
                     cancelModal?.();
                     modalLink?.remove();
@@ -814,8 +839,9 @@
         }
     });
     observer.observe(root,{subtree:true,childList:true,attributes:true,
-        attributeFilter:['class','style','hidden','open','inert','aria-hidden','data-atf-visual-family',
-            'data-atf-component','data-atf-state','data-atf-size','data-atf-effect','data-atf-motion']});
+        attributeFilter:['class','style','hidden','open','inert','aria-hidden','data-atf-visual-family','data-atf-build-family',
+            'data-atf-component','data-atf-state','data-atf-size','data-atf-effect','data-atf-motion',
+            'data-atf-managed-family','data-atf-managed-rule']});
     motion.addEventListener('change',() => reset('motion:changed'));
     for (const type of ['transitionend','animationend','close','toggle']) {
         document.addEventListener(type,event => refresh(event.target,'visibility'),true);

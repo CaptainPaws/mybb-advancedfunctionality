@@ -84,6 +84,13 @@ final class VisualContract
         $provider['renderer'] = static function (array $context, array $component) use ($viewModel, $contract): string {
             try {
                 $html = self::render($contract, $viewModel($context, $component));
+                if (in_array($context['response'] ?? 'document',['fragment','modal'],true)) {
+                    require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
+                    $attributes = \ATF\Runtime\VisualAssets::effectAttributes($contract['id']);
+                    if ($attributes !== '') {
+                        $html = preg_replace_callback('/^<[a-z]+/',static fn(array $tag): string => $tag[0].$attributes,$html,1) ?? $html;
+                    }
+                }
                 $GLOBALS['af_atf_visual_rendered'][$component['identity']] = true;
                 return $html;
             } catch (DomainException $error) {
@@ -244,8 +251,6 @@ final class VisualContract
     public static function attributes(string $id): string
     {
         if (!isset(self::ADAPTERS[$id]) || !defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
-        require_once dirname(__DIR__).'/Runtime/Safety.php';
-        if (\ATF\Runtime\Safety::mode() !== 'normal') return '';
         $owner = self::ADAPTERS[$id][0];
         if ($id !== 'atf.modal.host' && af_adaptivethemeframework_owner_is_enabled($owner)) {
             $GLOBALS['af_atf_visual_native_rendered'][$id] = $owner;

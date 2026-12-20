@@ -153,6 +153,8 @@ Existing entry points (evidence in audit) remain compatibility façade: `af_atf_
 
 Use current slot contract owner::key (owner enabled, visibility and context filtering) and extend metadata; caller remains responsible for data permissions and business actions. Both server/AJAX render same contract; no raw arbitrary HTML from configuration. Client API candidate A171: family/token/motion reads, mount/update/unmount/dispose, managed effect and asset helpers, event subscribe/unsubscribe. API not sandbox for Trusted JS, not gameplay or ACP interface. Idempotent mount; teardown animation, listeners, timers and observers on Ajax removal/modal close or family change.
 
+Опубликованный индекс внешнего вида содержит ограниченную декларативную проекцию Managed Effects. Поздняя доставка ATF отбирает только правила компонентов текущего ответа и применяет политику семейства, совпадающую с опубликованной сборкой. Код lifecycle входит в штатный ATF Visual API и доступен гостям на тех же условиях. Канал ACP используется только для управления предпросмотром. Safe Mode приостанавливает декоративное движение, сохраняя lifecycle и функциональные скрипты. Шлюз Trusted JS независим и остаётся закрыт на WARP.
+
 Admin handlers live in current AF ACP routing, not a REST server. Operations families, revisions, resources, components, preview, build, publication, package, diagnostics, queue. Proposed common logical envelope:
 ```json
 {"ok": true, "data": {}, "revision": "opaque", "diagnosticId": null}

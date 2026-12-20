@@ -137,7 +137,8 @@ final class Publication
                 $projection = $manifest['resources'][$revision]['appearance'] ?? null;
                 if (is_array($projection)) $headers[$revision] = $projection;
             }
-            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers];
+            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers,
+                'animations'=>$manifest['definitions']['visualPolicies']['animations'] ?? []];
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)
                 VALUES ({$operation},'{$hash}','{$json}') ON DUPLICATE KEY UPDATE choices='{$json}'");

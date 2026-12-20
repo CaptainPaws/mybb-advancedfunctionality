@@ -13,9 +13,7 @@ final class VisualAssets
 
     public static function enabled(): bool
     {
-        require_once __DIR__.'/Safety.php';
-        return !defined('IN_ADMINCP') && defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true
-            && Safety::mode() === 'normal';
+        return !defined('IN_ADMINCP') && defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true;
     }
 
     private static function components(array $rendered): array
@@ -31,6 +29,18 @@ final class VisualAssets
             if (af_adaptivethemeframework_owner_is_enabled($owner)) $active[$id] = $id === 'atf.modal.host';
         }
         return $active;
+    }
+
+    /** Fragment markup carries only the rule for the registered component it renders. */
+    public static function effectAttributes(string $id): string
+    {
+        if (!self::enabled()) return '';
+        require_once __DIR__.'/Panel.php';
+        $build = Panel::document();
+        $rule = $build['animations'][$id] ?? null;
+        if (!is_array($rule)) return '';
+        return ' data-atf-managed-family="'.htmlspecialchars_uni($build['slug']).'"
+            data-atf-managed-rule="'.htmlspecialchars_uni(json_encode($rule,JSON_THROW_ON_ERROR)).'"';
     }
 
     /** Full views and fragments resolve the same AF-owned asset URLs. */
@@ -71,8 +81,16 @@ final class VisualAssets
             $style = str_contains($page,self::FILES['css']) ? ''
                 : '<link rel="stylesheet" href="'.htmlspecialchars_uni($assets['css']).'">';
         }
+        require_once __DIR__.'/Panel.php';
+        $published = Panel::document();
+        $policy = [
+            'suppressDecorative'=>Safety::mode() !== 'normal',
+            'motion'=>$published['motion'] ?? 'moderate',
+            'managedFamily'=>$published['slug'] ?? '',
+            'managedAnimation'=>array_intersect_key($published['animations'] ?? [],self::components($rendered)),
+        ];
         $sent = true;
-        return self::config($family).$style.(str_contains($page,self::FILES['js']) ? ''
+        return self::config($family,$policy).$style.(str_contains($page,self::FILES['js']) ? ''
             : '<script defer src="'.htmlspecialchars_uni($assets['js']).'"></script>');
     }
 
