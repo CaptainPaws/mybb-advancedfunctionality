@@ -30,7 +30,7 @@ final class Compatibility
             }
             $id = $row['revisionId'] ?? null;
             $role = $row['role'] ?? null;
-            if (!is_int($id) || $id < 1 || !in_array($role, self::ROLES, true) || isset($result[$id])) {
+            if (!is_int($id) || $id < 1 || !in_array($role, Catalog::TYPES, true) || isset($result[$id])) {
                 throw new DomainException('atf.compatibility_record');
             }
             $technical = ($row['technical'] ?? null) === 'valid' && ($eligible[$id] ?? false);
@@ -39,10 +39,19 @@ final class Compatibility
                 throw new DomainException('atf.artistic_status');
             }
             $result[$id] = ['familyId' => $family, 'role' => $role, 'slug' => $row['slug'], 'portableId' => $row['portableId'], 'technical' => $technical,
-                'legacyKey'=>$row['legacyKey'], 'palettePatch'=>$row['palettePatch'], 'artistic' => $art, 'reason' => $row['reason'] ?? null,
+                'legacyKey'=>$row['legacyKey'], 'recommendedPalette'=>$row['recommendedPalette'], 'palettePatch'=>$row['palettePatch'], 'artistic' => $art, 'reason' => $row['reason'] ?? null,
                 'selectable' => $technical && $art === 'compatible' && ($row['enabled'] ?? false) === true];
         }
         return $result;
+    }
+
+    public static function recommendation(array $matrix, int $background): ?int
+    {
+        $id = $matrix[$background]['recommendedPalette'] ?? 0;
+        $palette = $matrix[$id] ?? [];
+        return ($matrix[$background]['role'] ?? null) === 'background'
+            && ($matrix[$background]['selectable'] ?? false)
+            && ($palette['role'] ?? null) === 'palette' && ($palette['selectable'] ?? false) ? $id : null;
     }
 
     public function verifyDefaults(int $family, array $defaults, bool $allowNoBackground = false): array

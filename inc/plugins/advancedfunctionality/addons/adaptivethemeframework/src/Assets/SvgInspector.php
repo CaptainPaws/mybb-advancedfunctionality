@@ -17,6 +17,9 @@ final class SvgInspector
             || str_contains($bytes, '<!') || str_contains($bytes, '<?')) {
             throw new DomainException('atf.svg_envelope');
         }
+        if ($prefix !== null && !preg_match('/^atf-[a-f0-9]{16}-$/D', $prefix)) {
+            throw new DomainException('atf.svg_id_prefix');
+        }
         $doc = new \DOMDocument();
         $doc->resolveExternals = false;
         $doc->substituteEntities = false;
@@ -155,7 +158,6 @@ final class SvgInspector
         $result = ['viewBox' => array_map('floatval', $box), 'paths' => $paths, 'nodes' => $nodes,
             'filters' => $filters, 'filterApplications' => $applications];
         if ($prefix !== null) {
-            if (!preg_match('/^atf-[a-f0-9]{16}-$/D', $prefix)) throw new DomainException('atf.svg_id_prefix');
             foreach ($ids as $id => $attr) {
                 $attr->value = $prefix.hash('sha256', $id);
             }
@@ -164,6 +166,14 @@ final class SvgInspector
             $result['markup'] = $markup;
         }
         return $result;
+    }
+
+    /** Allocate IDs per instance even when the same immutable derivative is used twice. */
+    public static function instance(string $bytes): string
+    {
+        $result = self::inspect($bytes, 'atf-'.bin2hex(random_bytes(8)).'-');
+        self::inspect($result['markup']);
+        return $result['markup'];
     }
 
     private static function coordinate(string $value): bool

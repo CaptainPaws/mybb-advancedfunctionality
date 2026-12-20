@@ -232,6 +232,11 @@ final class FamilyStore
             $saved = $this->db->fetch_array($this->write("SELECT id FROM {$revisions}
                 WHERE family_id={$id} AND revision_no={$draft->revision} AND state='draft'"));
             if (!$saved) throw new \RuntimeException('atf.draft_missing');
+            if (defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true
+                && !empty($data->defaults->palette)) {
+                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                (new \ATF\Assets\Catalog($this->db))->pinDefaults((int)$saved['id'], (array)$data->defaults);
+            }
             $preview = [];
             if ($editedTokens !== null) {
                 require_once dirname(__DIR__).'/Tokens/Styles.php';

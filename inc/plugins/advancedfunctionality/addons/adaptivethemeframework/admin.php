@@ -51,6 +51,10 @@ class AF_Admin_Adaptivethemeframework
             $params = [];
             $target = (int)($result['data']['draftId'] ?? $result['data']['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
             if ($target > 0) $params['snapshot'] = $target;
+            if (!empty($result['data']['resourceId'])) $params['resource'] = (int)$result['data']['resourceId'];
+            if (isset($params['resource'], $result['data']['revisionId'])) {
+                $params['inspectRevision'] = (int)$result['data']['revisionId'];
+            }
             $job = (int)($result['data']['operationId'] ?? 0);
             $build = $job && isset($result['data']['snapshotId']);
             if ($build) {
@@ -135,7 +139,7 @@ class AF_Admin_Adaptivethemeframework
                 require_once __DIR__.'/src/Assets/EditorFonts.php';
                 $page = max(1, $mybb->get_input('page', MyBB::INPUT_INT));
                 try {
-                    $fonts = \ATF\Assets\EditorFonts::listing($page);
+                    $fonts = \ATF\Assets\EditorFonts::listing($page, $mybb->get_input('fontId'));
                 } catch (Throwable $error) {
                     echo AF_Admin_UI::e($lang->atf_fonts_error);
                     break;

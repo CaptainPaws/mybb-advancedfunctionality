@@ -12,10 +12,20 @@ require_once dirname(__DIR__, 4).'/local-fonts.php';
 /** Live view over AE files, for ACP and build preparation only. No shadow records. */
 final class EditorFonts
 {
-    public static function listing(int $page): array
+    public static function listing(int $page, string $focus = ''): array
     {
         if ($page < 1 || $page > 1000000) throw new DomainException('atf.font_page');
         $rows = AF_LocalFonts::rows();
+        if (preg_match('/^[a-f0-9]{64}$/D', $focus)) {
+            $position = 0;
+            foreach ($rows as $row) {
+                if (AF_LocalFonts::id($row['rel']) === $focus) {
+                    $page = intdiv($position, 50) + 1;
+                    break;
+                }
+                ++$position;
+            }
+        }
         $items = [];
         foreach (array_slice($rows, ($page - 1) * 50, 50) as $row) {
             $items[] = [
