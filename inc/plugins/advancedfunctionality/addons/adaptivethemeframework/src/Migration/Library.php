@@ -22,8 +22,9 @@ final class Library
             throw new DomainException('atf.migration_input');
         }
         $snapshot = json_decode(Storage::configured()->readPrivate($digest, 16777216), true, 64, JSON_THROW_ON_ERROR);
-        if (($snapshot['step'] ?? null) !== 'M1' || ($snapshot['version'] ?? null) !== 1
-            || !hash_equals(Inventory::plan()['sourceDigest'], $digest)) throw new DomainException('atf.migration_stale');
+        $plan = Inventory::plan();
+        if ($plan['blockers'] || ($snapshot['step'] ?? null) !== 'M1' || ($snapshot['version'] ?? null) !== 1
+            || !hash_equals($plan['sourceDigest'], $digest)) throw new DomainException('atf.migration_stale');
         $presets = $snapshot['presets']['library']['records'];
         $backgrounds = $snapshot['backgrounds']['library'];
         $images = $backgrounds['records'];
@@ -47,7 +48,14 @@ final class Library
             $job = Media::configured($db)->migrateBackground($record['image'], $snapshot['images'][$key]['image']);
             $id = (int)$job['mediaId'];
             $p = TABLE_PREFIX;
-            $row = $db->fetch_array($db->write_query("SELECT state FROM {$p}af_atf_media WHERE id={$id} AND actor={$actor}"));
+            $operation = (int)$job['operationId'];
+            $row = $db->fetch_array($db->write_query("SELECT m.state,o.state AS job_state,m.derivative
+                FROM {$p}af_atf_media m JOIN {$p}af_atf_operations o ON o.target=m.id AND o.actor=m.actor
+                WHERE m.id={$id} AND m.actor={$actor} AND o.id={$operation}"));
+            if (!$row || in_array($row['job_state'], ['failed','cancelled'], true)) throw new DomainException('atf.migration_media_failed');
+            if ($row['job_state'] !== 'done') return $job + ['cursor'=>$cursor, 'done'=>false, 'state'=>$row['job_state']];
+            $derivative = json_decode($row['derivative'] ?? '{}', true, 32, JSON_THROW_ON_ERROR);
+            if (!empty($derivative['plan']['cropWidth'])) throw new DomainException('atf.migration_crop_conflict');
             if (($row['state'] ?? null) !== 'review') {
                 return $job + ['cursor'=>$cursor, 'done'=>false, 'state'=>$row['state'] ?? 'missing'];
             }

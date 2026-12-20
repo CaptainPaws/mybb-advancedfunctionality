@@ -198,3 +198,14 @@
   reduced.addEventListener('change', () => cancelActive?.());
   document.addEventListener('visibilitychange', () => cancelActive?.());
 })();
+
+for (const panel of document.querySelectorAll('[data-geometry]')) {
+  const frame = panel.querySelector('iframe');
+  const initial = frame.srcdoc;
+  for (const button of panel.querySelectorAll('[data-scale]')) {
+    button.addEventListener('click', () => {
+      const scale = Number(button.dataset.scale);
+      if ([1, 2, 4].includes(scale)) frame.srcdoc = initial.replace('style="zoom:1"', 'style="zoom:' + scale + '"');
+    });
+  }
+}

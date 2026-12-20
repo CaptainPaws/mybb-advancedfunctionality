@@ -82,6 +82,29 @@ final class VisualContract
         return af_adaptivethemeframework_register_component($provider);
     }
 
+    /** Shared contracts for the closed editor and the scheduler. Never inject a public slot. */
+    public static function registerStudio(): void
+    {
+        foreach (['card'=>['title','description','meta'], 'button'=>['label']] as $role=>$names) {
+            $id = 'atf.studio.'.$role;
+            $provider = ['owner'=>AF_ADAPTIVETHEMEFRAMEWORK_ID, 'key'=>$id, 'slot'=>'studio.preview',
+                'context'=>['component'=>$id],
+                'visibility'=>static fn(): bool => defined('IN_ADMINCP') && \ATF\Application\StudioV1::allowed('preview')];
+            $contract = ['id'=>$id, 'owner'=>$provider['owner'], 'version'=>SchemaRegistry::version('component'),
+                'role'=>$role,'type'=>self::TYPES[$role], 'criticality'=>'presentation',
+                'variants'=>['default','accent'], 'sizes'=>['default','compact'],
+                'states'=>['default','hover','focus','active','disabled','loading'],
+                'slots'=>array_fill_keys($names, ['required'=>true,'max'=>1])];
+            self::register($provider, $contract, static function (array $context) use ($role): array {
+                $slots = $role === 'card'
+                    ? ['title'=>['Раздел форума'], 'description'=>['Последние обсуждения'], 'meta'=>['12 тем']]
+                    : ['label'=>['Открыть раздел']];
+                return ['slots'=>$slots,'variant'=>$context['variant'] ?? 'default',
+                    'size'=>$context['size'] ?? 'default','states'=>[$context['state'] ?? 'default']];
+            });
+        }
+    }
+
     /** Adapters keep functional HTML with its existing provider. Slot names describe safe preview text. */
     private const ADAPTERS = [
         'mybb.profile.fields'=>['panel','member.php',['fields']],
@@ -123,6 +146,9 @@ final class VisualContract
     {
         $entry = self::catalog()[$id] ?? null;
         if (empty($entry['active'])) throw new DomainException('atf.preview_unavailable');
+        if (in_array($id, ['atf.studio.card','atf.studio.button'], true)) {
+            return af_adaptivethemeframework_render_slot('studio.preview', ['component'=>$id] + compact('variant','size','state'));
+        }
         $contract = $entry['contract'];
         $slots = [];
         foreach ($contract['slots'] as $name=>$slot) $slots[$name] = [$name];

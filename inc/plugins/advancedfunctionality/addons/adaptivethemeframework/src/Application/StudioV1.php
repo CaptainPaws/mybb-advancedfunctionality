@@ -22,7 +22,12 @@ final class StudioV1
         if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled', 'package_import_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';
         }
-        return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
+        $defaults = ['studio_enabled', 'custom_families_enabled', 'preview_enabled'];
+        if (defined('ATF_STUDIO_FLAGS')) {
+            if (!is_array(ATF_STUDIO_FLAGS)) return false;
+            if (array_key_exists($key, ATF_STUDIO_FLAGS)) return ATF_STUDIO_FLAGS[$key] === true;
+        }
+        return in_array($key, $defaults, true);
     }
 
     /** Called exclusively from the AF index controller after its native ACP check. */
@@ -66,7 +71,7 @@ final class StudioV1
             } elseif ($action === 'migration.plan' && $mybb->request_method === 'get' && self::allowed('security')) {
                 try {
                     require_once dirname(__DIR__).'/Migration/Inventory.php';
-                    $data = \ATF\Migration\Inventory::plan();
+                    $data = \ATF\Migration\Inventory::dryRun($db);
                     $status = 200;
                 } catch (\Throwable $error) {
                     $status = 503;
@@ -110,16 +115,16 @@ final class StudioV1
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.source' => self::allowed('templates') ? 'assets' : 'forbidden',
                     'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
-                    'asset.create', 'asset.append', 'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
+                    'collection.create', 'collection.add', 'asset.create', 'asset.append', 'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
                     $status = 404;
                 } elseif (self::allowed($permission)) {
                     $status = 503;
+                    require_once dirname(__DIR__).'/Infrastructure/StudioSchema.php';
                     if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
-                        && $db->table_exists('af_atf_audit_log')
-                        && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
+                        && !\ATF\Infrastructure\StudioSchema::missing($db)) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
                             if ($action === 'backup.create' || $action === 'backup.restore') {
@@ -134,7 +139,7 @@ final class StudioV1
                                     $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '', $source,
                                         $revision, $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), $actor, $diagnostic, '', '', $row);
                                 }
-                            } elseif ($action === 'asset.create' || $action === 'asset.append') {
+                            } elseif (in_array($action, ['collection.create','collection.add','asset.create','asset.append'], true)) {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
                             } elseif ($action === 'package.inspect' || $action === 'package.apply') {
@@ -178,7 +183,8 @@ final class StudioV1
                             } elseif ($action === 'build.cancel') {
                                 require_once dirname(__DIR__).'/Infrastructure/Operations.php';
                                 $data = ['cancelled'=>(new \ATF\Infrastructure\Operations($db))->cancel(
-                                    $mybb->get_input('operationId', \MyBB::INPUT_INT), (int)$mybb->user['uid'], 'compile_snapshot')];
+                                    $mybb->get_input('operationId', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $mybb->get_input('operationKind') === 'compile_preview' ? 'compile_preview' : 'compile_snapshot')];
                             } elseif ($action === 'build.accept') {
                                 require_once dirname(__DIR__).'/Build/Acceptance.php';
                                 $data = (new \ATF\Build\Acceptance($db))->record(
@@ -209,7 +215,8 @@ final class StudioV1
                                     $mybb->get_input('revisionId', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
                                     $mybb->get_input('artistic'), $mybb->get_input('reason'),
-                                    (int)$mybb->user['uid'], $diagnostic);
+                                    (int)$mybb->user['uid'], $diagnostic,
+                                    $mybb->get_input('palettePatch') !== '' ? $mybb->get_input('palettePatch') : null);
                             } elseif ($action === 'media.admit') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                                 $input = $mybb->get_input('passport');
@@ -265,7 +272,8 @@ final class StudioV1
                             }
                             $status = 200;
                         } catch (\DomainException $error) {
-                            $status = match ($error->getMessage()) {
+                            if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            $status = str_starts_with($error->getMessage(), 'atf.queue_') ? 503 : match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
                                 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,

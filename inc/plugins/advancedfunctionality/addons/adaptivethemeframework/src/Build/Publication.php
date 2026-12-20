@@ -36,7 +36,7 @@ final class Publication
         $this->query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
         $this->query('START TRANSACTION');
         try {
-            $record = $this->db->fetch_array($this->query("SELECT a.*,r.family_id,r.digest,r.edit_version,
+            $record = $this->db->fetch_array($this->query("SELECT a.*,r.revision_no,f.portable_id,r.family_id,r.digest,r.edit_version,
                 f.active_revision_id,f.origin FROM {$p}build_artifacts a
                 JOIN {$p}build_acceptances c ON c.operation_id=a.operation_id AND c.build_hash=a.build_hash
                 JOIN {$p}operations o ON o.id=a.operation_id AND o.state='done' AND o.kind='compile_snapshot'

@@ -40,7 +40,17 @@ final class Journal
                 if (($steps[$required]['state'] ?? null) !== 'completed') throw new DomainException('atf.migration_order');
             }
             $cursor = (int)($steps[$step]['position_id'] ?? 0);
-            if (($steps[$step]['state'] ?? null) === 'completed') {
+            $completed = ($steps[$step]['state'] ?? null) === 'completed';
+            if ($completed && $step === 'M1') {
+                try {
+                    \ATF\Infrastructure\Storage::configured()->readPrivate($digest, 16777216);
+                } catch (DomainException $error) {
+                    // A missing archive can be rebuilt under the original digest. Never replace corrupt bytes.
+                    if ($error->getMessage() !== 'atf.storage_file') throw $error;
+                    $completed = false;
+                }
+            }
+            if ($completed) {
                 return compact('step','cursor') + ['state'=>'completed','reused'=>true];
             }
             $attempt = bin2hex(random_bytes(12));

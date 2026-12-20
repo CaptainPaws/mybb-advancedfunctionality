@@ -57,18 +57,10 @@ final class BuildJob
         }
     }
 
-    private function inputs(int $id): array
+    private function resources(\stdClass $config, int $familyId): array
     {
-        [$family] = $this->family("r.id={$id}");
-        $lookup = function (string $slug, int $revision): Family {
-            $key = $this->db->escape_string($slug);
-            return $this->family("f.slug='{$key}' AND r.revision_no={$revision}")[0];
-        };
-        $lineage = $family->lineage($lookup);
-        $config = Inheritance::flatten($lineage);
         $catalog = new Catalog($this->db);
         $compatibility = new Compatibility($catalog);
-        $familyId = (int)$family->internalId;
         $matrix = $compatibility->matrix($familyId, true);
         $defaults = Compatibility::resolve($familyId, $matrix, (array)$config->defaults, [])['effective'];
         // Prefer the exact default over a newer revision of that same logical resource.
@@ -124,13 +116,14 @@ final class BuildJob
             if (isset($selection[$revision]) && $row['type'] === 'palette') {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
                 $colors = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $familyId);
+                $colors = Compatibility::palette($colors, [$familyId=>$selection[$revision]['palettePatch']], $familyId);
                 $resources[$revision]['colors'] = $colors;
                 if ($revision === $defaults['palette']) $palette = $colors;
             }
             if (isset($selection[$revision]) && $row['type'] === 'header') {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
                 $resources[$revision]['appearance'] = \ATF\Assets\HeaderAppearance::project(
-                    $published ??= \ATF\Assets\HeaderAppearance::published(), $passport['afnRevision'] ?? '');
+                    $published ??= \ATF\Assets\HeaderAppearance::published(), $passport['afnRevision'] ?? '', $config->id);
             }
         }
         if (array_diff_key($roots, $resources)) throw new DomainException('atf.build_missing_resource');
@@ -146,6 +139,28 @@ final class BuildJob
                 'required' => (bool)$edge['required'],
             ];
         }
+        return [$defaults, $resources, $palette, $selection];
+    }
+
+    private function inputs(int $id): array
+    {
+        [$family] = $this->family("r.id={$id}");
+        $lookup = function (string $slug, int $revision): Family {
+            $key = $this->db->escape_string($slug);
+            return $this->family("f.slug='{$key}' AND r.revision_no={$revision}")[0];
+        };
+        $lineage = $family->lineage($lookup);
+        $config = Inheritance::flatten($lineage);
+        $roles = array_intersect_key((array)$config->defaults, array_flip(['palette','background','header']));
+        $preview = !$roles && $config->type === 'custom';
+        if ($preview) {
+            $roots = [];
+            self::resourceRoots($config, $roots);
+            if ($roots) throw new DomainException('atf.build_missing_resource');
+            $defaults = $resources = $palette = $selection = [];
+        } else {
+            [$defaults, $resources, $palette, $selection] = $this->resources($config, (int)$family->internalId);
+        }
         $frozen = [];
         foreach ($lineage as $entry) {
             $frozen[$entry->config()->id][$entry->revision] = $entry;
@@ -155,6 +170,7 @@ final class BuildJob
         $contracts = \ATF\Components\VisualContract::catalog();
         ksort($contracts, SORT_STRING);
         $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
+        if ($preview) $definitions['previewOnly'] = true;
         if (isset($config->defaults->fonts)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             if (!$config->defaults->fonts instanceof \stdClass) throw new DomainException('atf.font_map');
@@ -193,9 +209,10 @@ final class BuildJob
             $definitions['frames'][$role] = \ATF\Frames\Geometry::inspect(
                 $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height);
         }
-        $digest = hash('sha256', json_encode([Compiler::VERSION,
-            array_map(static fn(Family $entry) => $entry->json, $lineage),
-            $defaults, $resources, $palette, $definitions], JSON_THROW_ON_ERROR));
+        $digest = hash('sha256', Compiler::canonicalJson([Compiler::VERSION,
+            array_map(static fn(Family $entry) => [$entry->revision, $entry->config()], $lineage),
+            $defaults, $resources, $palette, $definitions]));
+        $definitions['inputDigest'] = $digest;
         return [$digest, $family, $snapshotLookup, $defaults, $resources, $palette, $definitions];
     }
 
@@ -271,7 +288,7 @@ final class BuildJob
             $snapshot = (int)$this->db->insert_id();
             $operation = $this->enqueue($snapshot, $actor);
             $this->query('COMMIT');
-            return ['snapshotId' => $snapshot, 'revision' => $number, 'operationId' => $operation];
+            return ['draftId'=>$draftId, 'snapshotId' => $snapshot, 'revision' => $number, 'operationId' => $operation];
         } catch (\Throwable $error) {
             $this->db->write_query('ROLLBACK', true);
             throw $error;
@@ -284,14 +301,18 @@ final class BuildJob
             || !$this->db->table_exists('af_atf_build_artifacts')) {
             throw new DomainException('atf.build_unavailable');
         }
-        [$digest] = $this->inputs($snapshot);
-        return (new Operations($this->db))->enqueue('compile_snapshot', $actor, $snapshot, $digest, 'compiler-v'.Compiler::VERSION);
+        [$digest,,,,,, $definitions] = $this->inputs($snapshot);
+        $kind = !empty($definitions['previewOnly']) ? 'compile_preview' : 'compile_snapshot';
+        return (new Operations($this->db))->enqueue($kind, $actor, $snapshot, $digest, 'compiler-v'.Compiler::VERSION);
     }
 
     public function process(array $job, float $deadline, int $limit): int
     {
         $snapshot = (int)$job['target'];
         [$digest, $family, $lookup, $defaults, $resources, $palette, $definitions] = $this->inputs($snapshot);
+        if (($job['kind'] === 'compile_preview') !== !empty($definitions['previewOnly'])) {
+            throw new DomainException('atf.build_kind');
+        }
         if (!hash_equals($job['input_digest'], $digest)) throw new DomainException('atf.build_inputs_changed');
         $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
         $storage = Storage::configured();
@@ -313,11 +334,21 @@ final class BuildJob
         $this->query("INSERT INTO {$table} (operation_id,snapshot_id,input_digest,build_hash,manifest_digest,css_digest)
             VALUES ({$id},{$snapshot},'{$digest}','{$compiled['hash']}','{$files['manifest']}','{$files['css']}')
             ON DUPLICATE KEY UPDATE operation_id=operation_id");
-        $row = $this->db->fetch_array($this->query("SELECT build_hash,input_digest,manifest_digest,css_digest FROM {$table} WHERE operation_id={$id}"));
-        if (!$row || $row['input_digest'] !== $digest || $row['build_hash'] !== $compiled['hash']) {
+        $row = $this->db->fetch_array($this->query("SELECT snapshot_id,build_hash,input_digest,manifest_digest,css_digest FROM {$table} WHERE operation_id={$id}"));
+        if (!$row || (int)$row['snapshot_id'] !== $snapshot || $row['input_digest'] !== $digest || $row['build_hash'] !== $compiled['hash']) {
             throw new DomainException('atf.build_conflict');
         }
-        (new ArtifactVerifier($storage))->verify($row);
+        (new ArtifactVerifier($storage))->verify($row + [
+            'kind'=>$job['kind'], 'portable_id'=>$family->config()->portableId, 'revision_no'=>$family->revision,
+        ]);
+        if ($resources) {
+            $prefix = TABLE_PREFIX.'af_atf_';
+            $ids = implode(',', array_keys($resources));
+            $this->query("INSERT INTO {$prefix}resource_refs (scope,source_id,resource_revision_id,role)
+                SELECT 'build',{$id},v.id,r.type FROM {$prefix}resource_revisions v
+                JOIN {$prefix}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
+                ON DUPLICATE KEY UPDATE source_id={$id}");
+        }
         return 100;
     }
 }

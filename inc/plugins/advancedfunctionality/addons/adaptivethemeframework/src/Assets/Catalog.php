@@ -119,8 +119,27 @@ final class Catalog
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
             || !\ATF\Application\StudioV1::allowed('assets') || !in_array($type, ['palette','background'], true)
             || ($type === 'background') !== ($media !== null)) throw new DomainException('atf.seed_denied');
+        if (($passport['legacyKey'] ?? null) !== $key) throw new DomainException('atf.seed_key');
         $slug = $this->key('legacy.'.$type.'.'.$key);
         return $this->appendRevision(0, 0, $passport, $media, [$type, $slug]);
+    }
+
+    private function bindSource(string $kind, array $passport, int $resource): void
+    {
+        $key = $this->key($passport['legacyKey'] ?? null);
+        $digest = $passport['sourceDigest'] ?? '';
+        if (!is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) throw new DomainException('atf.seed_digest');
+        $table = TABLE_PREFIX.'af_atf_source_map';
+        $where = "owner='adaptivethemeframework' AND kind='{$kind}' AND source_key='{$key}'";
+        $row = $this->db->fetch_array($this->query("SELECT resource_id,source_digest FROM {$table} WHERE {$where} FOR UPDATE"));
+        if ($row) {
+            if ((int)$row['resource_id'] !== $resource || $row['source_digest'] !== $digest) {
+                throw new DomainException('atf.seed_conflict');
+            }
+            return;
+        }
+        $this->query("INSERT INTO {$table} (owner,kind,source_key,resource_id,source_digest)
+            VALUES ('adaptivethemeframework','{$kind}','{$key}',{$resource},'{$digest}')");
     }
 
     private function appendRevision(int $resource, int $expected, array $passport, ?array $media, ?array $seed = null): int
@@ -142,14 +161,15 @@ final class Catalog
             $revisions = $prefix.'af_atf_resource_revisions';
             if ($seed !== null) {
                 [$type,$slug] = $seed;
-                $previous = $this->db->fetch_array($this->query("SELECT r.origin,v.id,v.passport_json
+                $previous = $this->db->fetch_array($this->query("SELECT r.id AS resource_id,r.origin,r.type,v.id,v.passport_json
                     FROM {$prefix}af_atf_resources r LEFT JOIN {$revisions} v ON v.resource_id=r.id AND v.revision_no=1
                     WHERE r.slug='{$slug}' FOR UPDATE"));
                 if ($previous) {
                     $old = json_decode($previous['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
-                    if ($previous['origin'] !== 'system' || ($old['sourceDigest'] ?? null) !== $passport['sourceDigest']) {
+                    if ($previous['origin'] !== 'system' || $previous['type'] !== $type || ($old['sourceDigest'] ?? null) !== $passport['sourceDigest']) {
                         throw new DomainException('atf.seed_conflict');
                     }
+                    $this->bindSource($type, $passport, (int)$previous['resource_id']);
                     return (int)$previous['id'];
                 }
                 $bytes = random_bytes(16);
@@ -161,6 +181,7 @@ final class Catalog
                     VALUES ('{$uuid}','{$slug}','{$type}','system','adaptivethemeframework','draft',UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
                 $resource = (int)$this->db->insert_id();
             }
+            if ($seed !== null) $this->bindSource($type, $passport, $resource);
             $identity = $this->row("SELECT * FROM {$prefix}af_atf_resources WHERE id={$resource} FOR UPDATE");
             if (($identity['origin'] === 'system' && $seed === null) || in_array($identity['state'], ['quarantined', 'archived'], true)) {
                 throw new DomainException('atf.protected_resource');
@@ -294,15 +315,15 @@ final class Catalog
 
     /** Administrative review may only change the artistic axis of a technical record. */
     public function review(int $family, int $revision, int $expected, string $decision,
-        string $reason, int $actor, string $correlation): array
+        string $reason, int $actor, string $correlation, ?string $palettePatch = null): array
     {
         if (!in_array($decision, ['compatible', 'incompatible', 'unreviewed'], true)
             || $actor < 1 || !preg_match('/^[a-f0-9]{24}$/D', $correlation)) {
             throw new DomainException('atf.review_input');
         }
-        return $this->transaction(function () use ($family, $revision, $expected, $decision, $reason, $actor, $correlation) {
+        return $this->transaction(function () use ($family, $revision, $expected, $decision, $reason, $actor, $correlation, $palettePatch) {
             $p = TABLE_PREFIX;
-            $review = $this->row("SELECT c.artistic,c.technical,c.reason,c.edit_version,r.type
+            $review = $this->row("SELECT c.artistic,c.technical,c.reason,c.edit_version,c.overrides,v.passport_json,r.type
                 FROM {$p}af_atf_compatibility c JOIN {$p}af_atf_families f ON f.id=c.family_id
                 JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
                 JOIN {$p}af_atf_resources r ON r.id=v.resource_id
@@ -313,17 +334,31 @@ final class Catalog
             if ($decision === 'compatible' && ($review['technical'] !== 'valid' || !$this->eligible($revision, true))) {
                 throw new DomainException('atf.invalid_technical_review');
             }
+            $patch = $review['overrides'];
+            if ($palettePatch !== null) {
+                if ($review['type'] !== 'palette' || strlen($palettePatch) > 2048) throw new DomainException('atf.palette_patch');
+                $values = json_decode($palettePatch, false, 4);
+                if (!$values instanceof \stdClass) throw new DomainException('atf.palette_patch');
+                require_once __DIR__.'/Compatibility.php';
+                $colors = Compatibility::palette([], [$family=>(array)$values], $family);
+                $patch = json_encode((object)$colors, JSON_THROW_ON_ERROR);
+            }
+            if ($decision === 'compatible' && $review['type'] === 'header') {
+                $passport = json_decode($review['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                HeaderAppearance::project(HeaderAppearance::published(), $passport['afnRevision'] ?? '');
+            }
+            $encoded = $this->db->escape_string($patch);
             $label = $this->text($reason);
-            $this->query("UPDATE {$p}af_atf_compatibility SET artistic='{$decision}',enabled=IF('{$decision}'='compatible',1,0),reason={$label},
+            $this->query("UPDATE {$p}af_atf_compatibility SET overrides='{$encoded}',artistic='{$decision}',enabled=IF('{$decision}'='compatible',1,0),reason={$label},
                 actor={$actor},updated_at=UNIX_TIMESTAMP(),edit_version=edit_version+1
                 WHERE family_id={$family} AND resource_revision_id={$revision} AND edit_version={$expected}");
             if ($this->db->affected_rows() !== 1) {
                 throw new DomainException('atf.immutable_or_stale');
             }
-            $digest = static fn(string $art, string $why): string =>
-                hash('sha256', json_encode([$family, $revision, $art, $why], JSON_THROW_ON_ERROR));
-            $before = $digest($review['artistic'], $review['reason']);
-            $after = $digest($decision, $reason);
+            $digest = static fn(string $art, string $why, string $colors): string =>
+                hash('sha256', json_encode([$family, $revision, $art, $why, $colors], JSON_THROW_ON_ERROR));
+            $before = $digest($review['artistic'], $review['reason'], $review['overrides']);
+            $after = $digest($decision, $reason, $patch);
             $this->query("INSERT INTO {$p}af_atf_audit_log
                 (actor,action,target,before_digest,after_digest,outcome,correlation_id,created_at)
                 VALUES ({$actor},'compatibility.review',{$revision},'{$before}','{$after}',
@@ -335,10 +370,13 @@ final class Catalog
     public function reviews(int $family): array
     {
         $p = TABLE_PREFIX;
-        $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,
+        $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,m.source_key,
             JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision FROM {$p}af_atf_compatibility c
             JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
-            JOIN {$p}af_atf_resources r ON r.id=v.resource_id WHERE c.family_id={$family}
+            JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+            LEFT JOIN {$p}af_atf_source_map m ON m.resource_id=r.id AND m.owner='adaptivethemeframework'
+                AND m.kind=r.type AND r.origin='system'
+            WHERE c.family_id={$family}
             AND r.type IN ('palette','background','header') ORDER BY c.resource_revision_id LIMIT 1025");
         $rows = [];
         $published = null;
@@ -355,6 +393,8 @@ final class Catalog
             }
             $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
                 'role' => $row['type'], 'slug' => $row['slug'], 'portableId' => $row['portable_id'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
+                'legacyKey'=>$row['source_key'],
+                'palettePatch' => $row['type'] === 'palette' ? json_decode($row['overrides'], true, 4, JSON_THROW_ON_ERROR) : [],
                 'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
         }
         return $rows;

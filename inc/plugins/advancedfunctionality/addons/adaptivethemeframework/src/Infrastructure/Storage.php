@@ -15,6 +15,10 @@ final class Storage
         if (!defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true) {
             throw new \RuntimeException('atf.storage_disabled');
         }
+        $forum = realpath(MYBB_ROOT);
+        if (!$forum || !str_starts_with($forum.'/', $webroot.'/')) {
+            throw new \DomainException('atf.storage_webroot');
+        }
         foreach (compact('webroot', 'private', 'temporary', 'public') as $key => $path) {
             if (!str_starts_with($path, '/') || $path === '/' || realpath($path) !== $path || !is_dir($path)) {
                 throw new \DomainException('atf.invalid_root');

@@ -19,9 +19,22 @@ final class ArtifactVerifier
     {
         $manifestBytes = $this->storage->readPrivate($record['manifest_digest'], 2097152);
         $manifest = json_decode($manifestBytes, false, 64, JSON_THROW_ON_ERROR);
-        if (!$manifest instanceof \stdClass || ($manifest->compilerVersion ?? null) !== Compiler::VERSION
+        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, Compiler::VERSION], true)
             || !is_string($manifest->buildHash ?? null)) {
             throw new DomainException('atf.invalid_manifest');
+        }
+        $preview = ($record['kind'] ?? 'compile_snapshot') === 'compile_preview';
+        if (($preview && $manifest->compilerVersion === 5)
+            || (isset($record['portable_id']) && ($manifest->family ?? null) !== $record['portable_id'])
+            || (isset($record['revision_no']) && ($manifest->revision ?? null) !== (int)$record['revision_no'])) {
+            throw new DomainException('atf.artifact_identity');
+        }
+        if ($manifest->compilerVersion === Compiler::VERSION
+            && (!isset($record['input_digest']) || ($manifest->inputDigest ?? null) !== $record['input_digest']
+                || ($manifest->capabilities->previewOnly ?? null) !== $preview
+                || ($manifest->capabilities->trustedJavaScript ?? null) !== false
+                || ($manifest->capabilities->customCss ?? null) !== false)) {
+            throw new DomainException('atf.artifact_scope');
         }
         $buildHash = $manifest->buildHash;
         unset($manifest->buildHash);

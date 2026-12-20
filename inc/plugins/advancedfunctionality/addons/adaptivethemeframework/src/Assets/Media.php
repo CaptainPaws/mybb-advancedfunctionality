@@ -74,7 +74,18 @@ final class Media
 
     public function submit(array $file): array
     {
-        return $this->schedule($this->quarantine($file));
+        global $mybb;
+        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+        \ATF\Infrastructure\QueueReadiness::ensure($this->db);
+        $plan = [];
+        foreach (['cropWidth'=>0,'cropHeight'=>0,'focusX'=>50,'focusY'=>50,'quality'=>88] as $key=>$default) {
+            $value = $mybb->get_input($key);
+            if ($value !== '' && (!ctype_digit($value) || strlen($value)>4)) throw new DomainException('atf.crop');
+            $plan[$key] = $value === '' ? $default : (int)$value;
+        }
+        self::checkPlan($plan);
+        $source = $this->quarantine($file);
+        return $this->schedule($source, $source['mime'] === 'image/svg+xml' ? [] : $plan);
     }
 
     public function submitSvgSource(string $bytes): array
@@ -100,19 +111,36 @@ final class Media
         return $this->schedule($source);
     }
 
-    private function schedule(array $source): array
+    private static function checkPlan(array $plan): void
+    {
+        foreach (['cropWidth'=>4096,'cropHeight'=>4096,'focusX'=>100,'focusY'=>100,'quality'=>100] as $k=>$max) {
+            if (!is_int($plan[$k] ?? null) || $plan[$k]<0 || $plan[$k]>$max) throw new DomainException('atf.crop');
+        }
+        if (($plan['cropWidth'] === 0) !== ($plan['cropHeight'] === 0) || $plan['quality'] < 30) {
+            throw new DomainException('atf.crop');
+        }
+    }
+
+    private function schedule(array $source, array $plan = []): array
     {
         $actor = (int)$GLOBALS['mybb']->user['uid'];
         $table = TABLE_PREFIX.'af_atf_media';
         $hash = $source['sha256'];
         $mime = $source['mime'];
         $size = (int)$source['bytes'];
-        if (!$this->db->write_query("INSERT INTO {$table} (actor,original_hash,mime,bytes,state,created_at)
-            VALUES ({$actor},'{$hash}','{$mime}',{$size},'quarantined',UNIX_TIMESTAMP())
+        $pending = $this->db->escape_string(json_encode(['plan'=>$plan], JSON_THROW_ON_ERROR));
+        if (!$this->db->write_query("INSERT INTO {$table} (actor,original_hash,mime,bytes,state,derivative,created_at)
+            VALUES ({$actor},'{$hash}','{$mime}',{$size},'quarantined','{$pending}',UNIX_TIMESTAMP())
             ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)", true)) {
             throw new \RuntimeException('atf.media_record');
         }
         $id = (int)$this->db->insert_id();
+        if ($plan) {
+            $saved = $this->db->fetch_array($this->db->write_query("SELECT derivative FROM {$table} WHERE id={$id} AND actor={$actor}"));
+            $stored = json_decode($saved['derivative'] ?? '{}', true, 32, JSON_THROW_ON_ERROR)['plan'] ?? [];
+            if (!$stored) $stored = ['cropWidth'=>0,'cropHeight'=>0,'focusX'=>50,'focusY'=>50,'quality'=>88];
+            if ($stored != $plan) throw new DomainException('atf.original_already_processed');
+        }
         $job = null;
         if ($mime === 'image/svg+xml') {
             $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, 'svg-inspect-v3');
@@ -170,7 +198,8 @@ final class Media
                 'policy' => 'atf-local-svg-v3', 'geometry' => $geometry];
             $state = 'review';
         } elseif ($job['kind'] === 'raster') {
-            $result = $this->raster($row['original_hash'], $deadline);
+            $plan = json_decode($row['derivative'] ?? '{}', true, 16, JSON_THROW_ON_ERROR)['plan'] ?? [];
+            $result = $this->raster($row['original_hash'], $deadline, $plan);
             $state = 'review';
         } else {
             throw new DomainException('atf.invalid_media_job');
@@ -225,7 +254,7 @@ final class Media
     }
 
     /** Worker only. This output still needs publication review and a public storage gate. */
-    public function raster(string $digest, float $deadline): array
+    public function raster(string $digest, float $deadline, array $plan = []): array
     {
         if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true
             || !function_exists('imagecreatefromstring') || !function_exists('imagepng')
@@ -241,6 +270,10 @@ final class Media
             || $info[0] * $info[1] * 12 + strlen($bytes) * 2 > $this->queue->limit('bytes')) {
             throw new DomainException('atf.invalid_raster');
         }
+        if ($plan) self::checkPlan($plan);
+        $width = ($plan['cropWidth'] ?? 0) ?: $info[0];
+        $height = ($plan['cropHeight'] ?? 0) ?: $info[1];
+        if ($width > $info[0] || $height > $info[1]) throw new DomainException('atf.crop_upscale');
         $failed = false;
         set_error_handler(static function () use (&$failed): bool {
             $failed = true;
@@ -251,6 +284,19 @@ final class Media
             if (!$image || $failed || imagesx($image) !== $info[0] || imagesy($image) !== $info[1]) {
                 throw new DomainException('atf.decode');
             }
+            if ($width !== $info[0] || $height !== $info[1]) {
+                $factor = min($info[0]/$width, $info[1]/$height);
+                $w = (int)round($width*$factor);
+                $h = (int)round($height*$factor);
+                $x = max(0, min($info[0]-$w, (int)round($info[0]*$plan['focusX']/100-$w/2)));
+                $y = max(0, min($info[1]-$h, (int)round($info[1]*$plan['focusY']/100-$h/2)));
+                $canvas = imagecreatetruecolor($width, $height);
+                if (!$canvas || !imagealphablending($canvas, false)
+                    || !imagecopyresampled($canvas,$image,0,0,$x,$y,$width,$height,$w,$h)) {
+                    throw new DomainException('atf.crop_failed');
+                }
+                $image = $canvas;
+            }
             imagesavealpha($image, true);
             $webp = function_exists('imagewebp') && function_exists('imagepalettetotruecolor');
             if ($webp && !imageistruecolor($image)) {
@@ -258,7 +304,7 @@ final class Media
             }
             ob_start();
             try {
-                $ok = $webp ? imagewebp($image, null, 88) : imagepng($image, null, 6);
+                $ok = $webp ? imagewebp($image, null, $plan['quality'] ?? 88) : imagepng($image, null, 6);
                 $encoded = ob_get_contents();
             } finally {
                 ob_end_clean();
@@ -268,15 +314,15 @@ final class Media
         }
         $type = $webp ? 'image/webp' : 'image/png';
         $check = $encoded ? @getimagesizefromstring($encoded) : false;
-        if (!$ok || $failed || !$check || $check['mime'] !== $type || $check[0] !== $info[0]
-            || $check[1] !== $info[1] || microtime(true) >= $deadline) {
+        if (!$ok || $failed || !$check || $check['mime'] !== $type || $check[0] !== $width
+            || $check[1] !== $height || microtime(true) >= $deadline) {
             throw new DomainException('atf.encode');
         }
         $hash = hash('sha256', $encoded);
         $key = $this->storage->stage($encoded, $this->queue->limit('upload'));
         $this->storage->archive($key, $hash);
         return ['source' => $digest, 'sha256' => $hash, 'bytes' => strlen($encoded),
-            'mime' => $type, 'width' => $check[0], 'height' => $check[1]];
+            'plan'=>$plan, 'mime' => $type, 'width' => $check[0], 'height' => $check[1]];
     }
 
     /** For codepoints extracted by an approved font parser, never client declarations. */

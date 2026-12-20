@@ -39,7 +39,7 @@ final class Compatibility
                 throw new DomainException('atf.artistic_status');
             }
             $result[$id] = ['familyId' => $family, 'role' => $role, 'slug' => $row['slug'], 'portableId' => $row['portableId'], 'technical' => $technical,
-                'artistic' => $art, 'reason' => $row['reason'] ?? null,
+                'legacyKey'=>$row['legacyKey'], 'palettePatch'=>$row['palettePatch'], 'artistic' => $art, 'reason' => $row['reason'] ?? null,
                 'selectable' => $technical && $art === 'compatible' && ($row['enabled'] ?? false) === true];
         }
         return $result;

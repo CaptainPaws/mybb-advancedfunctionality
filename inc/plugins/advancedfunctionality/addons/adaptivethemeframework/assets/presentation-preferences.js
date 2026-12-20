@@ -40,24 +40,15 @@
   }
 
   const familyConfig = seed.dataset.atfFamilyConfig ? JSON.parse(seed.dataset.atfFamilyConfig) : null;
-  if (guest && document.documentElement.dataset.atfChoices) {
-    try {
-      const root = document.documentElement;
-      const choices = JSON.parse(root.dataset.atfChoices);
-      const local = JSON.parse(localStorage.getItem('af-presentation-preferences:v2'));
-      const requested = local?.schemaVersion === 2 && local.families?.[root.dataset.atfBuildFamily]?.resources;
-      for (const role of ['palette', 'background', 'header']) {
-        const revision = choices[role]?.[requested?.[role]];
-        if (Number.isSafeInteger(revision) && revision > 0) root.setAttribute('data-atf-' + role, String(revision));
-      }
-    } catch (_) { /* The server has already selected verified defaults. */ }
-  }
   if (familyConfig?.policy) document.documentElement.dataset.atfMotion = familyConfig.policy.motion;
   function writeFamilyCookie(value, key = 'atf_visual_family') {
+      return setRawCookie(key, encodeURIComponent(value));
+    }
+  function setRawCookie(key, raw) {
       // The server must see the choice before rendering SVG and component markup.
       const {name, path, domain, secure} = familyConfig.cookie;
-      const pair = name.replace(/atf_visual_family$/, key) + '=' + encodeURIComponent(value);
-      document.cookie = pair + '; Max-Age=31536000; Path=' + (path || '/') + '; SameSite=Lax'
+      const pair = name.replace(/atf_visual_family$/, key) + '=' + (raw ?? '');
+      document.cookie = pair + '; Max-Age=' + (raw === null ? 0 : 31536000) + '; Path=' + (path || '/') + '; SameSite=Lax'
         + (domain ? '; Domain=' + domain : '') + (secure ? '; Secure' : '');
       return document.cookie.split(/;\s*/).includes(pair);
     }
@@ -223,6 +214,36 @@
   }
 
   document.documentElement.dataset.atfPostbitSidebar = initial.postbit_sidebar_hidden ? 'hidden' : 'visible';
+  if (guest && document.documentElement.dataset.atfChoices) {
+    try {
+      const root = document.documentElement;
+      const choices = JSON.parse(root.dataset.atfChoices);
+      const local = JSON.parse(localStorage.getItem('af-presentation-preferences:v2'));
+      const slug = root.dataset.atfBuildFamily;
+      const savedFamily = local?.schemaVersion === 2 && local.families?.[slug];
+      if (familyConfig?.migratePreferences && !familyConfig.preview && savedFamily && !Object.hasOwn(savedFamily, 'resources')
+          && root.dataset.atfLegacyMap) {
+        const map = JSON.parse(root.dataset.atfLegacyMap);
+        const resources = {};
+        let complete = true;
+        for (const role of ['palette', 'background']) {
+          const key = savedFamily[role];
+          if (!key || key === 'default') continue;
+          if (typeof key !== 'string' || !Object.hasOwn(map[role] || {}, key)) { complete = false; continue; }
+          const uuid = map[role][key];
+          if (Object.hasOwn(choices[role] || {}, uuid)) resources[role] = uuid;
+          else complete = false;
+        }
+        savedFamily.resources = resources;
+        if (complete) localStorage.setItem('af-presentation-preferences:v2', JSON.stringify(local));
+      }
+      const requested = savedFamily?.resources;
+      for (const role of ['palette', 'background', 'header']) {
+        const revision = choices[role]?.[requested?.[role]];
+        if (Number.isSafeInteger(revision) && revision > 0) root.setAttribute('data-atf-' + role, String(revision));
+      }
+    } catch (_) { /* The server has already selected verified defaults. */ }
+  }
   function appearancePanel(form) {
     if (form.dataset.bound) return;
     form.dataset.bound = '1';
@@ -293,10 +314,25 @@
           families[slug] = {...families[slug], resources};
           const next = {schemaVersion:2, selected:slug, families, global:{...saved.global, motion:fields.motion.value, hidePersonal:fields.hidePersonal.checked}};
           const previous = localStorage.getItem(key);
-          localStorage.setItem(key, JSON.stringify(next));
-          if (!familyConfig?.cookie || !writeFamilyCookie(fields.motion.value, 'atf_motion')
-              || !writeFamilyCookie(fields.hidePersonal.checked ? '1' : '0', 'atf_hide_personal')
-              || !writeFamilyCookie(slug)) {
+          if (!familyConfig?.cookie) throw Error();
+          const undo = [];
+          try {
+            localStorage.setItem(key, JSON.stringify(next));
+            for (const [name, value] of Object.entries({
+              atf_motion: fields.motion.value,
+              atf_hide_personal: fields.hidePersonal.checked ? '1' : '0',
+              atf_visual_family: slug
+            })) {
+              const prefix = familyConfig.cookie.name.replace(/atf_visual_family$/, name) + '=';
+              const raw = document.cookie.split(/;\s*/).find(item => item.startsWith(prefix))?.slice(prefix.length) ?? null;
+              if (raw === encodeURIComponent(value)) continue;
+              undo.push([name, raw]);
+              if (!writeFamilyCookie(value, name)) throw Error();
+            }
+          } catch (_) {
+            for (const [name, raw] of undo.reverse()) {
+              try { setRawCookie(name, raw); } catch (_) { /* Browser policy may prevent recovery. */ }
+            }
             if (previous === null) localStorage.removeItem(key);
             else localStorage.setItem(key, previous);
             throw Error();

@@ -1,4 +1,17 @@
-# ATF Theme Studio · work от main 1bc091a8
+# ATF Theme Studio · RECOVERY от main 42065223
+
+[Обновление установленного ATF и ручная проверка закрытой сборки](README.md#atf-ts-recovery--проверка-установленного-atf-04917). Установка владельца не проверена. Актуальная оценка по коду имеет приоритет над историческими отметками.
+
+| Этап | Оценка после статической сверки | Оставшаяся зависимость |
+|---|---|---|
+| 00.1–00.2 | IMPLEMENTED · карта и ADR | D-05/08 требуют проверки окружения, D-06/09 ограничивают Expert |
+| 01.1 | IMPLEMENTED · идентичность, тип, pinned parent и CAS | Проверить в ACP |
+| 01.2 | IN_PROGRESS · f148e4d7, 11f2b4e5, fffd7a35 · штатные права и обновление без переустановки | Локализация и совместимость установленного ACP |
+| 01.3 | IN_PROGRESS · 0ead7b9f, dc3d2823, b7901a63 · проверка задачи, флага и чтения очереди | Подтвердить D-05/08, восстановление и работу на установке |
+| 02.1–02.4 | IN_PROGRESS · fe2bc55a · resolver, контракты, геометрия и визуальные примитивы есть | Ограничены набор токенов, зарегистрированные компоненты и интеграция редакторов |
+| 03.1 | IN_PROGRESS · 863fb814 · каталог и ссылки | Полный жизненный цикл зависимостей и управление коллекциями |
+
+04.1 · 79a68fb0 подключает закрытый compile_preview к общей очереди, проверке манифеста и CSS. 07.1 · fffd7a35 связывает формы ACP с конкретным результатом. Готовность к ручной приёмке не присвоена. В 04.2 запрещена активация, в 05 остаются данные и восстановление, в 06 и 11 — интеграции владельцев поверхностей. В 07–08 не все редакторы покрывают контракты. В 09 действуют ограничения Expert и Trusted JS, в 10 ограничены переносимые зависимости и объединение правок. См. записи по задачам ниже.
 
 ## Текущий срез реализации
 
@@ -6,17 +19,17 @@
 
 | Задача | Статус | Коммиты |
 |---|---|---|
-| [03.2](reports/03.2-svg.md) | IN_PROGRESS | f5a65d46, fc95bed7 |
-| [03.3](reports/03.3.md) | IN_PROGRESS | be93299b, 61bfdf2b |
-| [04.1](reports/04.1.md) | IN_PROGRESS | 59d9850a, 64fbc61c, a0291a87 |
+| [03.2](reports/03.2-svg.md) | IN_PROGRESS | f5a65d46, fc95bed7, d4819d5d, eaf142f7 |
+| [03.3](reports/03.3.md) | IN_PROGRESS | be93299b, 61bfdf2b, 1af3d335 |
+| [04.1](reports/04.1.md) | IN_PROGRESS | 59d9850a, 64fbc61c, a0291a87, c058dcc5, 79a68fb0, 524a1177 |
 | [04.2](reports/04.2.md) | IN_PROGRESS | 583fc810, 768976c5, be90148f |
-| [05.1](reports/05.1.md) | IN_PROGRESS | 25fb6644, 755e8feb, 672a44ea |
-| [05.2](reports/05.2.md) | IN_PROGRESS | 2f60cabb, a7d0a12a, 656a4c98 |
-| [05.3](reports/05.3.md) | IN_PROGRESS | 6f8033fc, 792fc150, f5195824 |
-| [06.1](reports/06.1.md) | IN_PROGRESS | 48ecce08, 038dec06, c3e1ac47, 0d47763f, 2a0c3897 |
-| [06.2](reports/06.2.md) | IN_PROGRESS | 9b9cbd48, c2b625a4 |
-| [06.3](reports/06.3.md) | IN_PROGRESS | 7f368d35 |
-| [07.1](reports/07.1.md) | IN_PROGRESS | 53c8a292 |
+| [05.1](reports/05.1.md) | IN_PROGRESS | 25fb6644, 755e8feb, 672a44ea, c9f01267 |
+| [05.2](reports/05.2.md) | IN_PROGRESS | 2f60cabb, a7d0a12a, 656a4c98, 878bd757 |
+| [05.3](reports/05.3.md) | IN_PROGRESS | 6f8033fc, 792fc150, f5195824, 319a9cfd |
+| [06.1](reports/06.1.md) | IN_PROGRESS | 48ecce08, 038dec06, c3e1ac47, 0d47763f, 2a0c3897, fc76eec9 |
+| [06.2](reports/06.2.md) | IN_PROGRESS | 9b9cbd48, c2b625a4, e111a7f4 |
+| [06.3](reports/06.3.md) | IN_PROGRESS | 7f368d35, 4bfa9305 |
+| [07.1](reports/07.1.md) | IN_PROGRESS | 53c8a292, fffd7a35 |
 | [07.2](reports/07.2.md) | IN_PROGRESS | 25598fe9, f37e4bca, 30a65fed |
 | [07.3](reports/07.3.md) | IN_PROGRESS | 4160a3c2, 3617cf36 |
 | [08.1](reports/08.1.md) | IN_PROGRESS | c9bf9013 |
@@ -195,3 +208,43 @@
 05.3 · TS-A131/132. src/Migration/{Journal,Preferences}.php и Infrastructure/StudioSchema.php. Неизвестное семейство сохраняется в af_atf_pending_preferences. В конце прохода awaiting_mapping позволяет повторить обход M4. Изменившийся оригинал требует явного решения. Без замены существующих предпочтений Studio. Проверить повтор M4 после регистрации семейства и последующей правки пользователя. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).
 
 05.3 · TS-A131. src/Migration/Preferences.php. Ожидающие записи выбираются одним LEFT JOIN с блокируемой группой. Проверить группу со смешанными состояниями. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).
+
+ATF-TS-01.2 · RECOVERY · manifest, bootstrap 0.49.17, admin, StudioSchema, StudioV1 и Workspace. Права выдаются штатно через MyBB. Отдельный POST security с CSRF для существующей установки. Установка и активация создают недостающие таблицы. При новом создании строка задачи включена, прежнее состояние сохраняется AF. IN_PROGRESS до сквозной проверки очереди. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-01.3 · RECOVERY · QueueReadiness, Operations, task, Workspace, BuildPanel, StudioV1. При выключенной или отсутствующей задаче, устаревшем файле и просрочке есть указания в ACP. Worker явно загружает ATF. D-05/08 остаются обязательными, Expert закрыт по умолчанию по D-09. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-04.1 · RECOVERY · BuildJob, Compiler, BuildPanel, StudioV1 и af_atf_operations. compile_preview использует тот же снимок, архив и ArtifactVerifier. Только для custom без назначенных ресурсов. Acceptance и Publication требуют compile_snapshot. Вручную проверить завершение и чтение CSS по digest. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-04.1 · К записи c058dcc5 с описанием относятся исходники этого коммита. Закрытая сборка проверяется через ACP с правом preview. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-01.3 · QueueReadiness, Workspace, Operations, StudioSchema и задача. Одна отметка af_atf_worker_health с tid, хэшем скрипта и временем только после чтения очереди под блокировкой. Для постановки нужен запуск за 300 секунд. Приёмка требует done и проверки артефактов. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-07.1 · RECOVERY · admin, FamilyStore, Workspace, BuildJob, BuildPanel. После POST доступны GET-ссылки на нужный черновик и операцию, включая ревизии за пределами первой страницы. Образец закрытой сборки выводится в sandbox после проверки артефактов. Значения схемы по умолчанию ограничены ACP и IN_TASK. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-02.2 · RECOVERY · VisualContract, bootstrap, Playground. Кнопка и карточка в studio.preview с проверкой права preview. Для выбранной ширины применяются эффективные layout и slots. Одинаковые контракты в ACP и задаче. Публичное подключение по-прежнему ограничено. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-03.1 · TS-A93 · AssetManager, StudioV1. Создание, добавление и фильтр коллекций, обратные зависимости и совместное использование файла через запрос отдельной ревизии. Физическое удаление закрыто. IN_PROGRESS, учёт ссылок на старые снимки неполный. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-03.2 · TS-A89/92/98 · Workspace, RecipeEditor, AssetManager и studio-workspace.js. Сохранение привязок AE по ролям, просмотр производных, инспектор штатной рамки с безопасной областью и границами рецепта 100/200/400%. IN_PROGRESS, проверить вручную DPR, покрытие и прозрачность. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-03.2 · TS-A88 · AssetManager и Media. Проверка очереди до приёма, размеры без увеличения и ограничение пикселей, прозрачность, повторная сверка MIME и размеров. Для одного оригинала одного автора зафиксирован первый план. Изменение параметров прежнего оригинала отклоняется. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-03.3 · TS-A20–26 · AssetManager, StudioV1, Catalog, Compatibility, BuildJob. Локальные разрешённые цвета проходят Resolver, CAS и аудит. Шапка сверяется с AFN при решении. Проверить две семьи на одной палитре и устаревший AFN. IN_PROGRESS до проверки матрицы. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-01.2 · RECOVERY · StudioSchema, Workspace, QueueReadiness, StudioV1, Storage и bootstrap. Структура таблиц проверяется через information_schema. Существующие таблицы не переделываются. Проверяется принадлежность MYBB_ROOT заявленному webroot. Вручную сверить установку и отказ на неполной схеме. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-04.1 · BuildJob, Compiler, ArtifactVerifier, BuildPanel, Acceptance и Publication. Хэш входов и ограничения манифеста v6, закрепления сборки до публикации. v5 доступна для проверки старых артефактов. Старый снимок перед новым допуском требуется пересобрать. Вручную сверить подмену и повтор. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-05.1 · Inventory, Library, Journal и StudioV1. Счётчики без персональных данных, сверка архивов по маркеру и запрет M3 при блокерах. Только отсутствующий архив можно восстановить по точному digest M1. Проверить повреждённую копию и изменившийся источник. IN_PROGRESS, восстановление после cutover остаётся отдельным условием. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-05.2 · D-03 · CatalogSchema, Catalog, StudioSchema и Migration/Library. af_atf_source_map связывает legacyKey и digest с ресурсом M3. Повтор сверяет ID, тип и хэш. При failed или несовместимой обрезке M3 возвращает ошибку. Старые завершённые M3 требуют сверки карты. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-05.3 · TS-A131/132 · Preferences, Catalog, Compatibility, Panel и presentation-preferences.js. Карта гостя ограничена доступными UUID в выбранной сборке. Существующие choices v2 не заменяются. При неполном соответствии исходник сохраняется. Проверить доступность после возврата семьи и вход без переноса гостевого состояния. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-06.1 · IN_PROGRESS A27–31. Runtime/Panel.php и presentation-preferences.js учитывают версии неактивных семейств при сбросе, отклоняют чужую схему и пытаются вернуть гостевые cookie при частичном отказе браузера. Проверить конфликт двух вкладок и запрет cookie. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-RECOVERY · Infrastructure/QueueReadiness.php и tasks/af_atf_operations.php. В штатном IN_TASK при выключенном worker прежняя отметка чтения сбрасывается в 0. ACP сообщает о несовпадении конфигурации. Ручной запуск ACP не подтверждает готовность. Сверить раздельные конфиги ACP и задачи, затем done и CSS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-06.2 · IN_PROGRESS A62–63. AdvancedElementTheme advancedelementtheme.php не добавляет стихийный host на body профиля в режиме политики Studio. Проверить локальность оформления и эффекты листа. Runtime не включён. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-06.3 · IN_PROGRESS A61/135. Assets/HeaderAppearance, Build/BuildJob, Application/BuildPanel. В закрытом результате сверить размеры, стили и зоны по ID блока. Контент и видимость остаются у AFN. Унификация публичных контейнеров остаётся открытой. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.

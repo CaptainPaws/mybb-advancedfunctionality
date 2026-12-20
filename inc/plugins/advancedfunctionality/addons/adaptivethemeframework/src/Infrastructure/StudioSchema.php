@@ -7,7 +7,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 final class StudioSchema
 {
-    public static function install(object $db): bool
+    private static function tables(): array
     {
         $tables = [
             'af_atf_family_imports' => "
@@ -69,6 +69,9 @@ final class StudioSchema
                 input_digest CHAR(64) NOT NULL, build_hash CHAR(64) NOT NULL,
                 manifest_digest CHAR(64) NOT NULL, css_digest CHAR(64) NOT NULL,
                 KEY by_snapshot (snapshot_id)",
+            'af_atf_worker_health' => "
+                id TINYINT UNSIGNED NOT NULL PRIMARY KEY, task_id INT UNSIGNED NOT NULL,
+                script_hash CHAR(64) NOT NULL, checked_at BIGINT UNSIGNED NOT NULL",
             'af_atf_operations' => "
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 kind VARCHAR(32) NOT NULL, actor INT UNSIGNED NOT NULL,
@@ -109,15 +112,55 @@ final class StudioSchema
             require_once dirname(__DIR__).'/Assets/CatalogSchema.php';
             $tables += \ATF\Assets\CatalogSchema::tables();
         }
-        foreach ($tables as $table => $definition) {
+        return $tables;
+    }
+
+    /** One writer-side metadata read. Only the controlled DDL above supplies identifiers. */
+    public static function missing(object $db): array
+    {
+        $tables = self::tables();
+        $names = array_map(static fn(string $name): string => "'".$db->escape_string(TABLE_PREFIX.$name)."'", array_keys($tables));
+        $list = implode(',', $names);
+        $query = $db->write_query("SELECT t.TABLE_NAME AS tbl,t.ENGINE AS engine,c.COLUMN_NAME AS col,c.DATA_TYPE AS kind
+            FROM information_schema.TABLES t JOIN information_schema.COLUMNS c
+            ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME
+            WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN ({$list})", true);
+        if (!$query) return ['information_schema'];
+        $columns = $engines = $missing = [];
+        while ($row = $db->fetch_array($query)) {
+            $engines[$row['tbl']] = strtolower((string)$row['engine']);
+            $columns[$row['tbl']][$row['col']] = strtolower($row['kind']);
+        }
+        foreach ($tables as $table=>$definition) {
+            $name = TABLE_PREFIX.$table;
+            if (!isset($columns[$name])) {
+                $missing[] = $table;
+                continue;
+            }
+            if ($engines[$name] !== 'innodb') $missing[] = $table.'.InnoDB';
+            preg_match_all('/(?:^|,)\s*([a-z0-9_]+)\s+(BIGINT|INT|TINYINT|CHAR|VARCHAR|JSON)\b/', $definition, $fields, PREG_SET_ORDER);
+            foreach ($fields as [, $field, $type]) {
+                $actual = $columns[$name][$field] ?? '';
+                // MariaDB exposes JSON columns as LONGTEXT.
+                if ($actual !== strtolower($type) && !($type === 'JSON' && $actual === 'longtext')) {
+                    $missing[] = $table.'.'.$field;
+                }
+            }
+        }
+        return $missing;
+    }
+
+    public static function install(object $db): bool
+    {
+        foreach (self::tables() as $table => $definition) {
             if (!$db->table_exists($table)) {
                 $db->write_query('CREATE TABLE IF NOT EXISTS '.TABLE_PREFIX.$table
-                    .' ('.$definition.') ENGINE=InnoDB '.$db->build_create_table_collation());
+                    .' ('.$definition.') ENGINE=InnoDB '.$db->build_create_table_collation(), true);
             }
             if (!$db->table_exists($table)) {
                 return false;
             }
         }
-        return true;
+        return !self::missing($db);
     }
 }

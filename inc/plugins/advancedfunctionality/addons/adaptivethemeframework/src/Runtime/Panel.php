@@ -58,9 +58,11 @@ final class Panel
         $default = af_atf_default_visual_family();
         if (!isset($index[$default])) throw new DomainException('atf.base_missing');
         if ($uid > 0) {
-            $rows = self::query("SELECT family_id,edit_version,preferences FROM {$p}af_atf_user_family_preferences
+            $rows = self::query("SELECT family_id,schema_version,edit_version,preferences FROM {$p}af_atf_user_family_preferences
                 WHERE uid={$uid} ORDER BY family_id{$suffix}");
             while ($row = $db->fetch_array($rows)) {
+                if ((int)$row['schema_version'] !== 1) throw new DomainException('atf.preference_schema');
+                $accountVersions[(int)$row['family_id']] = $row['edit_version'];
                 $slug = $ids[$row['family_id']] ?? null;
                 if (!$slug) continue;
                 $saved['families'][$slug] = json_decode($row['preferences'], true, 16, JSON_THROW_ON_ERROR);
@@ -74,7 +76,7 @@ final class Panel
                 else $saved['global']['motion'] = $row['preference_value'];
             }
         }
-        $version = hash('sha256', json_encode([$versions,$saved], JSON_THROW_ON_ERROR));
+        $version = hash('sha256', json_encode([$versions,$saved,$accountVersions ?? []], JSON_THROW_ON_ERROR));
         $model = compact('index','names','saved','version','default');
         if (!$lock) $models[$uid] = $model;
         return $model;
@@ -106,6 +108,17 @@ final class Panel
                 $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
             }
             if (!$uid) {
+                if (defined('ATF_GUEST_PREFERENCE_MIGRATION') && ATF_GUEST_PREFERENCE_MIGRATION === true) {
+                    $legacy = [];
+                    foreach ($family['matrix'] as $entry) {
+                        $key = $entry['legacyKey'] ?? null;
+                        $role = $entry['role'];
+                        if (is_string($key) && isset($resolved['choices'][$role][$entry['portableId']])) {
+                            $legacy[$role][$key] = $entry['portableId'];
+                        }
+                    }
+                    $attrs .= ' data-atf-legacy-map="'.htmlspecialchars_uni(json_encode($legacy, JSON_THROW_ON_ERROR)).'"';
+                }
                 $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
             }
             $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'

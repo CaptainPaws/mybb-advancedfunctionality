@@ -219,8 +219,11 @@ final class FamilyStore
                 (actor,action,target,before_digest,after_digest,outcome,correlation_id,created_at) VALUES ('
                 .$actor.','.$this->quote($action).','.$id.','.$before.','.$hash.",'saved',"
                 .$this->quote($correlation).','.$now.')');
+            $saved = $this->db->fetch_array($this->write("SELECT id FROM {$revisions}
+                WHERE family_id={$id} AND revision_no={$draft->revision} AND state='draft'"));
+            if (!$saved) throw new \RuntimeException('atf.draft_missing');
             $this->write('COMMIT');
-            return ['id' => $id, 'slug' => $data->id, 'portableId' => $data->portableId,
+            return ['draftId'=>(int)$saved['id'], 'id' => $id, 'slug' => $data->id, 'portableId' => $data->portableId,
                 'revision' => $draft->revision, 'editVersion' => $draft->editVersion];
         } catch (\Throwable $error) {
             $this->db->write_query('ROLLBACK', true);

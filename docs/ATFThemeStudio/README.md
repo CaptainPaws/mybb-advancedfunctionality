@@ -29,3 +29,51 @@
 Закрыть открытые D-01–D-09 ([Technical Architecture](ATF_THEME_STUDIO_TECHNICAL_ARCHITECTURE.md#8-adr-gates-open-not-approvals)) в рамках ATF-TS-00/01 по мере соответствующих задач: точные схемы/DDL, reuse preferences/config, имена API, выбор parser/sanitizer, отдельный preview origin и actual worker/storage capability, перенос AFN visual fields, resource budgets. Никаких этих изменений в данном коммите не производится. Необходима художественная матрица совместимости шести системных семейств, отдельная от инженерной проверенной совместимости.
 
 Документация — подготовленный baseline для дальнейшей работы; код, production runtime, миграции, визуальное соответствие и выполнение критериев 1.0 не проверялись.
+
+## ATF-TS-RECOVERY · проверка установленного ATF 0.49.17
+
+### Сначала без записи
+
+Сравнить с целевым коммитом файлы `inc/plugins/advancedfunctionality.php`, `inc/plugins/advancedfunctionality/tasks.php` и внутри `addons/adaptivethemeframework/` файлы `manifest.php`, `adaptivethemeframework.php`, `admin.php`, каталоги `src/`, `tasks/` и `assets/`. При наличии Git использовать `git diff --exit-code <commit> -- <пути>`, иначе сверить SHA-256 с чистой выгрузкой. Версия в манифесте и bootstrap должна совпасть. Генерируемый AF файл `<ACP>/modules/advancedfunctionality/module_meta.php` должен содержать `af_studio_acp_permissions_v2` и `atf_studio_view`. Проверить право записи AF в каталог модуля при обновлении старого файла. Исходная main 42065223 имела версию 0.49.16 и требовала явного studio_enabled=true.
+
+- Нет вкладки у всех. Проверить включение AF и ATF, актуальность модуля прав, явное отключение studio_enabled в ATF_STUDIO_FLAGS. В 0.49.17 без явного запрета доступны Studio, custom_families и preview. Операции требуют собственных прав.
+- Нет вкладки только у части администраторов. Проверить штатные разрешения MyBB для AdvancedFunctionality, в том числе index и ATF Studio · View. Для сценария нужны Create families, Edit drafts, Preview components. Для обслуживания нужен Manage security. Права не выдаются автоматически.
+- Вкладка есть, схема недоступна. Проверить ATF_STUDIO_SCHEMA_ENABLED и список отсутствующих таблиц. Подставить реальный префикс вместо mybb_ в запросах ниже. Проверить InnoDB, JSON, поддержку рекурсивных CTE для каталога и права на создание недостающих таблиц.
+
+```sql
+SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
+WHERE TABLE_SCHEMA=DATABASE() AND LEFT(TABLE_NAME,12)='mybb_af_atf_';
+SELECT tid,file,enabled,lastrun,nextrun,locked FROM mybb_tasks WHERE file='af_atf_operations';
+```
+
+### Обновление и закрытая сборка владельцем
+
+1. Обновить комплект файлов. Для уже работающего ATF открыть ACP → AdvancedFunctionality → Adaptive Theme Framework → Theme Studio. Если AF только обновил старый module_meta.php, открыть раздел повторно. Нажать «Обновить схему Studio и задачу MyBB» с Manage security. Этот POST с CSRF использует штатный AF_Task_Manager и добавляет недостающие таблицы, включая af_atf_worker_health. Существующие таблицы не пересоздаются. При несовместимой старой структуре остановить запись и сопоставить её со StudioSchema и CatalogSchema. Шаблоны форума, Legacy и публичные указатели этот POST не меняет.
+2. Убедиться, что есть одна строка af_atf_operations. Новая строка включена. Для прежней строки с enabled=0 использовать «Диспетчер задач MyBB» → ATF Theme Studio → включить, штатное расписание каждую минуту. Проверить совпадение SHA-256 исходника задачи и inc/tasks/af_atf_operations.php. При конфликте файла проверить происхождение и квитанцию AF до повторной синхронизации.
+3. Для D-05 в общей доверенной конфигурации ACP и задачи нужны ATF_STORAGE_ROOTS с абсолютными каноническими путями webroot, private, temporary и public. Подготовить изолированные каталоги без симлинков, записи посторонними и исполнения файлов. Private и temporary вне HTTP, три рабочих корня на одном устройстве, доступны link и fsync. Только после проверки установить ATF_STORAGE_VERIFIED=true. Для D-08 проверить PHP от 8.1, память, диск, таймауты, GET_LOCK и лимиты Operations, затем ATF_STUDIO_WORKER_ENABLED=true в обоих процессах. Сами файлы ATF не удостоверяют инфраструктуру. runtime_v2_enabled и trusted_js_enabled оставить выключенными. Не запускать миграцию, публикацию или ручной обработчик.
+4. Обновить страницу после штатного запуска. Отдельно проверить enabled задачи, значение флага worker в ACP и подтверждение чтения очереди за последние пять минут с тем же tid и хэшем скрипта. При отсутствии отметки проверить штатный запуск MyBB, журнал задач, конфигурацию PHP и доступ к закрытым каталогам у процесса задачи. Включённая задача сама по себе не подтверждает обработку.
+5. Создать черновик из ATF Base с уникальным латинским идентификатором, открыть его, изменить color.accent, сохранить и дождаться «Сохранено». Открыть повторно, проверить значение и изолированный образец. Без назначения комплекта нажать «Собрать сохранённую версию» и открыть состояние сборки. Записать ID операции, номер снимка и diagnostic ID.
+6. После очередного штатного запуска обновить состояние той же операции. Критерий успеха — done, 100%, SHA-256, успешная проверка манифеста и CSS через «Проверить результат», соответствующий цвет в изолированном образце. Для compile_preview приёмка и публикация запрещены. Проверить неизменность форума. При failed записать код, номер попытки и diagnostic ID. Если queued или running сохраняется, проверить время чтения очереди, журнал и расписание. Не присваивать статус приёмки по одному факту постановки.
+
+Приёмка выполняется владельцем. Эта инструкция не подтверждает проверку на установленном форуме.
+
+### Диагностика обработчика без записи
+
+После проверки наличия таблиц подставить префикс форума и заменить 123 на ID сборки из ACP.
+
+```sql
+SELECT t.tid,t.enabled,t.lastrun,t.nextrun,h.script_hash,h.checked_at,
+       UNIX_TIMESTAMP()-h.checked_at AS age_seconds
+FROM mybb_tasks t LEFT JOIN mybb_af_atf_worker_health h ON h.task_id=t.tid AND h.id=1
+WHERE t.file='af_atf_operations';
+
+SELECT o.id,o.kind,o.target,o.state,o.progress,o.diagnostic_id,a.build_hash,a.css_digest
+FROM mybb_af_atf_operations o LEFT JOIN mybb_af_atf_build_artifacts a
+  ON a.operation_id=o.id AND a.snapshot_id=o.target AND a.input_digest=o.input_digest
+WHERE o.id=123 AND o.kind IN ('compile_preview','compile_snapshot');
+```
+
+- enabled=1 относится только к расписанию. Значение ATF_STUDIO_WORKER_ENABLED в ACP должно быть логическим true. Строка «true» и число 1 недопустимы.
+- Сначала сравнить script_hash с SHA-256 обоих файлов задачи. NULL означает отсутствие отчёта для данного tid. При совпадении хэшей checked_at=0 означает, что в процессе планировщика флаг не задан либо не равен true. Сверить общую конфигурацию ACP и task.php. Запуск через ACP не обновляет подтверждение.
+- Возраст 0–300 секунд при ненулевой отметке подтверждает недавнее чтение очереди под блокировкой. При устаревшей отметке проверить расписание, доступ к БД, хранилище и журнал MyBB. Даже свежая отметка не гарантирует успех компиляции.
+- При done и progress=100 сверить build_hash с ACP и открыть проверку результата. Отсутствующий хэш при done означает, что для данной операции и снимка не найден соответствующий артефакт. Проверка SQL не заменяет чтение манифеста и CSS в ACP.

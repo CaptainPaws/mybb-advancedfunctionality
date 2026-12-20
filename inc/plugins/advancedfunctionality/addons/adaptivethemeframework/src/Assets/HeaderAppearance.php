@@ -19,7 +19,7 @@ final class HeaderAppearance
         return af_fastnews_header_store()->read('published', [], true);
     }
 
-    public static function project(array $record, string $expected): array
+    public static function project(array $record, string $expected, ?string $family = null): array
     {
         $header = $record['data']['header'] ?? null;
         if (($record['source'] ?? null) !== 'current' || !is_array($header) || $expected === ''
@@ -28,7 +28,21 @@ final class HeaderAppearance
         }
         $visual = array_intersect_key($header, array_flip(['banner_position','banner_fit','banner_shade',
             'banner_height','banner_fade','banner_focus','banner_effects']));
-        return ['version'=>1, 'revision'=>$expected, 'visual'=>$visual,
+        $layout = [];
+        if ($family !== null && isset($header['panel']['blocks'])) {
+            $keys = array_flip(['position','width','anchor','max_width','text_align','padding','style','layer']);
+            // Resolve with identical preview rules in ACP and scheduled builds.
+            af_atf_with_family_render_mode(true, static function () use (&$layout, $header, $family, $keys): void {
+                foreach (AF_FASTNEWS_COMPOSITION_BREAKPOINTS as $size) {
+                    foreach (af_fastnews_resolve_composition($header['panel'], $family, $size, true) as $zone=>$blocks) {
+                        foreach ($blocks as $id=>$display) {
+                            $layout[$size][$zone][(string)$id] = array_intersect_key($display, $keys);
+                        }
+                    }
+                }
+            });
+        }
+        return ['version'=>1, 'layout'=>$layout, 'revision'=>$expected, 'visual'=>$visual,
             'digest'=>hash('sha256', json_encode($record['data'], JSON_THROW_ON_ERROR))];
     }
 }

@@ -15,6 +15,9 @@ final class CatalogSchema
         $hash = 'CHAR(64) CHARACTER SET ascii COLLATE ascii_bin';
         $uuid = 'CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE';
         return [
+            'af_atf_source_map' => "owner {$key},kind {$key},source_key {$key},
+                resource_id {$id},source_digest {$hash} NOT NULL,
+                PRIMARY KEY(owner,kind,source_key), UNIQUE KEY source_target(resource_id)",
             'af_atf_compatibility' => "family_id {$id},resource_revision_id {$id},
                 edit_version INT UNSIGNED NOT NULL DEFAULT 1, technical VARCHAR(16) NOT NULL, artistic VARCHAR(16) NOT NULL,
                 enabled TINYINT UNSIGNED NOT NULL DEFAULT 0, reason VARCHAR(191) NOT NULL,

@@ -34,6 +34,8 @@ final class Operations
             || !preg_match('/^[0-9a-f]{64}$/D', $digest) || $request === '') {
             throw new \DomainException('atf.invalid_operation');
         }
+        require_once __DIR__.'/QueueReadiness.php';
+        QueueReadiness::ensure($this->db);
         $key = hash('sha256', "$kind:$actor:$target:$digest:$request");
         $diagnostic = bin2hex(random_bytes(12));
         $this->query("INSERT INTO {queue}
@@ -63,7 +65,7 @@ final class Operations
     }
 
     /** Handlers stage by operation ID and progress. They must not activate public state. */
-    public function tick(array $handlers): ?string
+    public function tick(array $handlers, ?callable $onRead = null): ?string
     {
         $lock = hash('sha256', TABLE_PREFIX.'af_atf_operations');
         $row = $this->db->fetch_array($this->query("SELECT GET_LOCK('{$lock}',0) AS acquired"));
@@ -77,6 +79,7 @@ final class Operations
                 WHERE state='running' AND lease_until<=UNIX_TIMESTAMP()");
             $job = $this->db->fetch_array($this->query("SELECT * FROM {queue}
                 WHERE state='queued' ORDER BY updated_at,id LIMIT 1"));
+            if ($onRead !== null) $onRead();
             if (!$job) {
                 return null;
             }
@@ -91,6 +94,7 @@ final class Operations
             $progress = (int)$job['progress'];
             $attempts = (int)$job['attempts'] + 1;
             $deadline = microtime(true) + $this->limit('seconds');
+            $code = '';
             try {
                 $handler = $handlers[$job['kind']] ?? throw new \DomainException('atf.unknown_job');
                 $next = $handler($job, $deadline, $this->limit('bytes'));
@@ -102,11 +106,13 @@ final class Operations
                 $attempts = 0;
             } catch (\Throwable $error) {
                 $state = $attempts >= $maximum ? 'failed' : 'queued';
+                $code = preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())
+                    ? $error->getMessage() : 'atf.worker_error';
                 error_log('[ATF] '.$job['diagnostic_id'].' '.$error::class);
             }
             $this->query("UPDATE {queue} SET state='{$state}',progress={$progress},attempts={$attempts},
                 lease=NULL,lease_until=0,updated_at=UNIX_TIMESTAMP(),
-                journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('step',{$progress},'state','{$state}','time',UNIX_TIMESTAMP()))
+                journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('code','{$code}','step',{$progress},'state','{$state}','time',UNIX_TIMESTAMP()))
                 WHERE id={$id} AND state='running' AND lease='{$lease}' AND lease_until>UNIX_TIMESTAMP()");
             if ($this->db->affected_rows() !== 1) {
                 throw new \RuntimeException('atf.lease_lost');

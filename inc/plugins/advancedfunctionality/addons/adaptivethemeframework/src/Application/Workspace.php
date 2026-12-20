@@ -50,15 +50,55 @@ final class Workspace
     public static function render(object $db, object $mybb): void
     {
         if (!StudioV1::allowed('view')) return;
-        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true
-            || !$db->table_exists('af_atf_family_revisions')) {
-            echo '<p>Схема Studio недоступна.</p>';
+        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) {
+            echo '<p role="alert">Схема отключена. Проверьте ATF_STUDIO_SCHEMA_ENABLED в конфигурации.</p>';
             return;
         }
+        require_once dirname(__DIR__).'/Infrastructure/StudioSchema.php';
+        $security = StudioV1::allowed('security');
+        if ($security && $mybb->request_method === 'post' && $mybb->get_input('studio_action') === 'studio.upgrade'
+            && $mybb->get_input('my_post_key') !== '' && verify_post_check($mybb->get_input('my_post_key'), true)) {
+            try {
+                if (!af_atf_studio_upgrade()) throw new \RuntimeException();
+                echo '<p role="status">Схема и регистрация задачи обновлены. Проверьте состояние очереди.</p>';
+            } catch (\AF_Task_Sync_Failure $error) {
+                echo '<p role="alert">Синхронизация MyBB Tasks · '.UI::e($error->getMessage()).'</p>';
+            } catch (\Throwable $error) {
+                echo '<p role="alert">Обновление не завершено. Проверьте права CREATE, InnoDB и поддержку JSON.</p>';
+            }
+        }
+        echo '<p>ATF '.UI::e(AF_ADAPTIVETHEMEFRAMEWORK_VERSION).' · закрытая рабочая область · публикация и Trusted JS недоступны.</p>';
+        if ($security) {
+            echo '<form method="post" action="'.UI::e(Admin::url('studio')).'">
+                <input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
+                <button name="studio_action" value="studio.upgrade">Обновить схему Studio и задачу MyBB</button></form>';
+        }
+        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+        $missing = \ATF\Infrastructure\StudioSchema::missing($db);
+        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db, $missing);
+        echo '<section class="af-acp-panel"><strong>Очередь af_atf_operations</strong>';
+        echo '<p>Задача MyBB · '.($queue['enabled'] ? 'включена' : 'отключена или недоступна').'</p>'
+            .'<p>ATF_STUDIO_WORKER_ENABLED в ACP · '.UI::e($queue['flag']).'</p>'
+            .'<p>Чтение очереди обработчиком · '.($queue['read'] ? gmdate('Y-m-d H:i:s', $queue['read']).' UTC' : 'нет подтверждения').'</p>'
+            .'<p>Обработчик · '.($queue['issues'] ? 'не готов или готовность не подтверждена' : 'готов к обработке очереди').'</p>';
+        foreach ($queue['issues'] as $issue) echo '<p role="alert">'.UI::e($issue).'</p>';
+        if (!$queue['issues']) echo '<p>Предварительные проверки пройдены. Результат появится после обработки MyBB.</p>';
+        echo '<p>Последний запуск · '.($queue['last'] ? gmdate('Y-m-d H:i', $queue['last']).' UTC' : 'нет данных')
+            .' · следующий · '.($queue['next'] ? gmdate('Y-m-d H:i', $queue['next']).' UTC' : 'нет данных').'</p>';
+        if ($security) echo UI::link('index.php?module=tools-tasks', 'Диспетчер задач MyBB');
+        echo '</section>';
+        if ($missing) {
+            echo '<p role="alert">Отсутствуют или несовместимы элементы схемы Studio ('.count($missing).'). '
+                .($security ? 'Обновление выше добавляет таблицы. Для существующих проверьте столбцы и InnoDB. '.UI::e(implode(', ', $missing)) : 'Обратитесь к администратору с правом ATF Studio · Manage security.').'</p>';
+            return;
+        }
+        echo '<p>Таблицы Studio доступны. Права · '.UI::e(implode(', ', array_filter(
+            ['view','create','edit','preview','assets','templates','css','security','import','export'], [StudioV1::class,'allowed']))).'</p>';
         $p = TABLE_PREFIX;
+        $requested = max(0, $mybb->get_input('snapshot', \MyBB::INPUT_INT));
         $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
             FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
-            ORDER BY f.slug,r.revision_no DESC LIMIT 200", true);
+            ORDER BY (r.id={$requested}) DESC,(r.state='draft') DESC,r.updated_at DESC,r.id DESC LIMIT 200", true);
         if (!$rows) throw new \RuntimeException();
         $selected = null;
         echo '<nav class="af-acp-panel" aria-label="Ревизии">';
@@ -72,7 +112,7 @@ final class Workspace
         foreach (['source'=>'slug','revision'=>'revision_no','expectedVersion'=>'edit_version'] as $key=>$field) {
             $hidden .= '<input type="hidden" name="'.$key.'" value="'.UI::e((string)($selected[$field] ?? '')).'">';
         }
-        $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1')).'"';
+        $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', ['snapshot'=>$requested])).'"';
         if (StudioV1::allowed('security')) {
             if ($db->table_exists('af_atf_backups')) {
                 echo '<details><summary>Studio Backup · закрытые снимки</summary>';
@@ -233,6 +273,20 @@ final class Workspace
             echo '</p>';
         }
         echo '</details>';
+        if (StudioV1::allowed('assets')) {
+            echo '<details><summary>Локальные шрифты Advanced Editor</summary>'
+                .UI::link(Admin::url('studio_fonts'), 'Проверить начертания и покрытие RU/EN');
+            foreach (['body','heading','decorative','mono','game'] as $role) {
+                $font = $view['resolved']->defaults->fonts->$role ?? null;
+                echo $form.'>'.$hidden.'<input type="hidden" name="role" value="'.$role.'">
+                    <label>'.$role.' · ID <input name="fontId" size="66" required pattern="[a-f0-9]{64}" value="'.UI::e($font->id ?? '').'"></label>
+                    <button name="studio_action" value="fonts.assign">Закрепить текущий файл</button>
+                    <button formnovalidate name="studio_action" value="fonts.reset">Вернуть наследование</button>';
+                if ($font) echo '<p>SHA-256 · '.UI::e($font->sha256).'</p>';
+                echo '</form>';
+            }
+            echo '</details>';
+        }
         require_once __DIR__.'/RecipeEditor.php';
         RecipeEditor::render($data, $form, $hidden);
         require_once dirname(__DIR__).'/Components/Layout.php';
@@ -270,6 +324,9 @@ final class Workspace
             }
             echo '</details>';
         }
-        echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
+        if (empty($queue['issues'])) {
+            echo $form.'>'.$hidden.'<p>Сборка из сохранённой ревизии. Без комплекта ресурсов доступна только закрытая сборка ATF Base.</p>
+                <button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
+        } else echo '<p>Сборка недоступна. Устраните причины в разделе очереди выше.</p>';
     }
 }
