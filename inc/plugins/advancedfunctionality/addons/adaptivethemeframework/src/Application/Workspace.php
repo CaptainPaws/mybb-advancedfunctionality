@@ -216,6 +216,14 @@ final class Workspace
         if (StudioV1::allowed('preview')) {
             require_once __DIR__.'/Playground.php';
             echo '<section class="atf-studio-preview">';
+            if ($selected && StudioV1::allowed('edit')) {
+                require_once __DIR__.'/RecipeEditor.php';
+                $labels = RecipeEditor::labels();
+                echo '<button type="button" data-atf-inspect aria-pressed="false">'.UI::e($labels['inspector']).'</button>'
+                    .'<output data-atf-inspect-selection aria-live="polite"></output>'
+                    .'<label>'.UI::e($labels['parent']).' <select data-atf-inspect-parent></select></label>'
+                    .'<label>'.UI::e($labels['children']).' <select data-atf-inspect-children></select></label>';
+            }
             Playground::render($mybb, (int)($selected['id'] ?? 0), $view);
             echo '</section>';
         }
@@ -365,8 +373,17 @@ final class Workspace
             echo '</details>';
         }
         require_once __DIR__.'/RecipeEditor.php';
-        echo '<section id="atf-studio-recipes" data-atf-workspace-mode="advanced">';
-        RecipeEditor::render($data, $form, $hidden, $mybb->get_input('width', \MyBB::INPUT_INT));
+        $matrix = [];
+        $catalog = null;
+        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+            require_once dirname(__DIR__).'/Assets/Catalog.php';
+            require_once dirname(__DIR__).'/Assets/Compatibility.php';
+            $catalog = new \ATF\Assets\Catalog($db);
+            $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix((int)$selected['family_id'], true);
+        }
+        echo '<section id="atf-studio-recipes" data-atf-recipe-labels="'.UI::e(json_encode(
+            RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
+        RecipeEditor::render($data, $form, $hidden, $matrix, $catalog, $mybb->get_input('width', \MyBB::INPUT_INT));
         echo '</section><section id="atf-studio-components" data-atf-workspace-mode="advanced">';
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
@@ -376,7 +393,7 @@ final class Workspace
                     .($entry['active'] ? '' : ' · '.UI::e($lang->atf_studio_component_inactive)).'</p>';
                 continue;
             }
-            echo '<details><summary>'.UI::e($component).' · v'.(int)$contract['version'].'</summary>';
+            echo '<details data-atf-inspector-component="'.UI::e($component).'"><summary>'.UI::e($component).' · v'.(int)$contract['version'].'</summary>';
             if (!$entry['active']) {
                 echo '<p>'.UI::e($lang->atf_studio_component_inactive).'</p></details>';
                 continue;

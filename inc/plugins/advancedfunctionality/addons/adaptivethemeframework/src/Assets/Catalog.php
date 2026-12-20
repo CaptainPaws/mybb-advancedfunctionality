@@ -188,7 +188,8 @@ final class Catalog
             VALUES ('adaptivethemeframework','{$kind}','{$key}',{$resource},'{$digest}')");
     }
 
-    private function appendRevision(int $resource, int $expected, array $passport, ?array $media, ?array $seed = null): int
+    private function appendRevision(int $resource, int $expected, array $passport, ?array $media, ?array $seed = null,
+        ?array $derivative = null, bool $inTransaction = false): int
     {
         foreach (['name', 'license', 'author', 'source'] as $attribute) {
             $this->text($passport[$attribute] ?? null);
@@ -207,7 +208,7 @@ final class Catalog
         }
         unset($passport['media'], $passport['blob']);
         $validated = false;
-        $revision = $this->transaction(function () use ($resource, $expected, $passport, $edges, $media, $seed, &$validated) {
+        $write = function () use ($resource, $expected, $passport, $edges, $media, $seed, $derivative, &$validated) {
             $prefix = TABLE_PREFIX;
             $revisions = $prefix.'af_atf_resource_revisions';
             if ($seed !== null) {
@@ -250,6 +251,8 @@ final class Catalog
                 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
                 require_once __DIR__.'/Media.php';
                 [$derivative] = Media::verifiedDerivative(\ATF\Infrastructure\Storage::configured(), $record);
+            }
+            if ($derivative !== null) {
                 $isSvg = $derivative['mime'] === 'image/svg+xml';
                 if (($identity['type'] === 'svg' && !$isSvg)
                     || (in_array($identity['type'], ['background','image','texture'], true) && $isSvg)) {
@@ -296,8 +299,9 @@ final class Catalog
             $this->query("UPDATE {$prefix}af_atf_resources SET updated_at=UNIX_TIMESTAMP() WHERE id={$resource}");
             $validated = $status === 'validated';
             return $id;
-        });
-        if ($validated) {
+        };
+        $revision = $inTransaction ? $write() : $this->transaction($write);
+        if ($validated && !$inTransaction) {
             require_once dirname(__DIR__).'/Runtime/Events.php';
             \ATF\Runtime\Events::notify('resource.validated', ['revisionId'=>$revision]);
         }
@@ -335,7 +339,52 @@ final class Catalog
         $this->query("DELETE FROM {$p}af_atf_collection_items WHERE collection_id={$collection} AND resource_id={$resource}");
     }
 
-    public function listing(string $type, string $state, string $search, string $tag, int $collection, int $before): array
+    /** Copy the exact revision or append new tags. Both paths retain a shared, verified blob. */
+    public function adjustRevisions(array $selection, array $tags, ?string $slug, bool $templates): array
+    {
+        if (!$selection || count($selection) > 50 || ($slug !== null && count($selection) !== 1)
+            || ($slug === null && !$tags)) throw new DomainException('atf.passport_limit');
+        sort($selection, SORT_NUMERIC);
+        $assigned = $this->transaction(function () use ($selection,$tags,$slug,$templates): array {
+            $p = TABLE_PREFIX;
+            $result = [];
+            foreach ($selection as $revision) {
+                $source = $this->row("SELECT v.*,r.origin,r.type,r.state,r.owner,r.id AS asset_id
+                    FROM {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+                    WHERE v.id={$revision} FOR UPDATE");
+                if (in_array($source['type'], ['css','javascript'], true) || ($source['type'] === 'template' && !$templates)
+                    || in_array($source['status'], ['archived','quarantined'], true)
+                    || in_array($source['state'], ['archived','quarantined'], true)
+                    || ($slug === null && $source['origin'] === 'system')) throw new DomainException('atf.protected_resource');
+                $passport = json_decode($source['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                if (isset($passport['packagedPath'])) throw new DomainException('atf.protected_resource');
+                $derivative = $passport['media'] ?? null;
+                if ($source['blob_hash'] !== null && (!is_array($derivative)
+                    || !hash_equals($source['blob_hash'], $derivative['sha256'] ?? '') || !$this->eligible($revision,true))) {
+                    throw new DomainException('atf.unverified_derivative');
+                }
+                $resource = (int)$source['asset_id'];
+                $expected = (int)$source['revision_no'];
+                if ($slug !== null) {
+                    $bytes = random_bytes(16);
+                    $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
+                    $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
+                    $uuid = vsprintf('%s%s-%s-%s-%s-%s%s%s',str_split(bin2hex($bytes),4));
+                    $resource = $this->create($uuid,$slug,$source['type'],'adaptivethemeframework');
+                    $expected = 0;
+                    $passport['copiedFrom'] = ['revisionId'=>$revision,'digest'=>$source['digest']];
+                } else {
+                    $passport['tags'] = array_values(array_unique(array_merge($passport['tags'],$tags)));
+                }
+                // The append path checks CAS and keeps every old revision immutable.
+                $result[$resource] = $this->appendRevision($resource,$expected,$passport,null,null,$derivative,true);
+            }
+            return $result;
+        });
+        return $assigned;
+    }
+
+    public function listing(string $type, string $state, string $search, string $tag, int $collection, int $before, string $sort = 'newest', ?array $compatible = null): array
     {
         $p = TABLE_PREFIX;
         $conditions = ['1=1'];
@@ -343,7 +392,22 @@ final class Catalog
         if (in_array($state, ['draft','validated','available','deprecated','archived','quarantined'], true)) {
             $conditions[] = "COALESCE(v.status,r.state)='{$state}'";
         }
-        if ($before > 0) $conditions[] = "r.id<{$before}";
+        $order = match ($sort) {
+            'oldest'=>'r.id ASC', 'name'=>'r.slug ASC,r.id ASC', default=>'r.id DESC',
+        };
+        if ($before > 0) {
+            if ($sort === 'name') {
+                $cursor = $this->row("SELECT slug FROM {$p}af_atf_resources WHERE id={$before}");
+                $name = $this->db->escape_string($cursor['slug']);
+                $conditions[] = "(r.slug>'{$name}' OR (r.slug='{$name}' AND r.id>{$before}))";
+            } else {
+                $conditions[] = $sort === 'oldest' ? "r.id>{$before}" : "r.id<{$before}";
+            }
+        }
+        if ($compatible !== null) {
+            $ids = implode(',', array_map('intval',$compatible));
+            $conditions[] = $ids === '' ? '1=0' : "v.id IN ({$ids})";
+        }
         if ($collection > 0) $conditions[] = "EXISTS (SELECT 1 FROM {$p}af_atf_collection_items i
             WHERE i.resource_id=r.id AND i.collection_id={$collection})";
         if ($search !== '') {
@@ -359,7 +423,7 @@ final class Catalog
         $result = $this->query("SELECT r.*,v.id AS revision_id,v.revision_no,v.passport_json,v.status
             FROM {$p}af_atf_resources r LEFT JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
             AND v.revision_no=(SELECT MAX(x.revision_no) FROM {$p}af_atf_resource_revisions x WHERE x.resource_id=r.id)
-            WHERE {$where} ORDER BY r.id DESC LIMIT 51");
+            WHERE {$where} ORDER BY {$order} LIMIT 51");
         return $this->rows($result);
     }
 
@@ -636,17 +700,22 @@ final class Catalog
         return $eligible;
     }
 
-    public function pin(string $scope, int $source, int $revision, string $role): void
+    public function pin(string $scope, int $source, int $revision, string $role, bool $includeValidated = false): void
     {
         if (!in_array($scope, ['family', 'draft', 'build', 'package', 'backup', 'snapshot', 'lease'], true)
-            || $source < 1 || !$this->eligible($revision)) {
+            || $source < 1 || !$this->eligible($revision, $includeValidated)) {
             throw new DomainException('atf.reference_scope');
         }
         $p = TABLE_PREFIX;
+        $states = $includeValidated ? "'available','validated'" : "'available'";
+        if ($includeValidated) {
+            $this->row("SELECT id FROM {$p}af_atf_resource_revisions WHERE id={$revision} AND status IN ({$states}) FOR UPDATE");
+        }
         $this->query("INSERT INTO {$p}af_atf_resource_refs (scope,source_id,resource_revision_id,role)
             SELECT '{$scope}',{$source},id,'{$this->key($role)}' FROM {$p}af_atf_resource_revisions
-            WHERE id={$revision} AND status='available'");
-        if ($this->db->affected_rows() !== 1) {
+            WHERE id={$revision} AND status IN ({$states})"
+            .($includeValidated ? ' ON DUPLICATE KEY UPDATE source_id=source_id' : ''));
+        if (!$includeValidated && $this->db->affected_rows() !== 1) {
             throw new DomainException('atf.unavailable_resource');
         }
     }

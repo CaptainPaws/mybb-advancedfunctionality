@@ -122,6 +122,15 @@ final class StudioV1
                 } catch (\Throwable $error) {
                     $status = 503;
                 }
+            } elseif ($action === 'asset.thumbnail' && $mybb->request_method === 'get' && self::allowed('assets')) {
+                try {
+                    require_once __DIR__.'/AssetManager.php';
+                    $thumbnail = AssetManager::thumbnail($db,$mybb->get_input('revisionId', \MyBB::INPUT_INT));
+                    $status = $thumbnail === null ? 404 : 200;
+                    if ($thumbnail !== null) $data = ['image'=>$thumbnail];
+                } catch (\Throwable $error) {
+                    $status = 503;
+                }
             } elseif ($action === 'families.creation_defaults' && $mybb->request_method === 'get'
                 && self::allowed('create') && self::allowed('assets')) {
                 try {
@@ -171,6 +180,7 @@ final class StudioV1
                     'build.system_preview' => self::allowed('preview') ? 'security' : 'forbidden',
                     'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
+                    'recipes.preview' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
                     'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
@@ -178,7 +188,7 @@ final class StudioV1
                     'media.submit', 'media.reprocess_svg', 'media.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
                     'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
                     'asset.cleanup' => self::allowed('delete') ? 'assets' : 'forbidden',
-                    'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'compatibility.prepare', 'compatibility.review' => 'assets',
+                    'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'asset.copy', 'asset.tags', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -190,7 +200,20 @@ final class StudioV1
                         && !\ATF\Infrastructure\StudioSchema::missing($db)) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'draft.history') {
+                            if (in_array($action, ['families.recipe','recipes.preview'], true)
+                                && ($mybb->get_input('materialRevision', \MyBB::INPUT_INT)
+                                    || $mybb->get_input('recipeRevision', \MyBB::INPUT_INT)
+                                    || $mybb->get_input('textureRevision', \MyBB::INPUT_INT)
+                                    || $mybb->get_input('accentRevision', \MyBB::INPUT_INT))
+                                && !self::allowed('assets')) {
+                                throw new \DomainException('atf.build_missing_resource');
+                            }
+                            if ($action === 'recipes.preview') {
+                                require_once __DIR__.'/RecipeEditor.php';
+                                require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
+                                require_once dirname(__DIR__).'/Tokens/Styles.php';
+                                $data = RecipeEditor::preview($db, $mybb);
+                            } elseif ($action === 'draft.history') {
                                 $original = $mybb->get_input('originalAction');
                                 $direction = $mybb->get_input('direction');
                                 $reference = $mybb->get_input('reference');
@@ -216,7 +239,7 @@ final class StudioV1
                                     $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '', $source,
                                         $revision, $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), $actor, $diagnostic, '', '', $row);
                                 }
-                            } elseif (in_array($action, ['asset.cleanup','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire'], true)) {
+                            } elseif (in_array($action, ['asset.cleanup','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire','asset.copy','asset.tags'], true)) {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
                             } elseif ($action === 'package.inspect' || $action === 'package.apply') {
@@ -404,7 +427,7 @@ final class StudioV1
                                 || str_starts_with($error->getMessage(), 'atf.worker_')
                                 || str_starts_with($error->getMessage(), 'atf.storage_')) ? 503 : match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
-                                'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
+                                'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
                                 default => 422,
@@ -417,7 +440,7 @@ final class StudioV1
                 }
             }
         }
-        if ($permission !== null && ($status !== 200 || !in_array($action, [
+        if ($action !== 'recipes.preview' && $permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
             'families.recipe','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
             'package.apply','compatibility.review','families.restore','draft.history',

@@ -55,7 +55,7 @@ final class FamilyStore
         if ($family->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
         $lineage = $family->lineage(fn(string $key, int $number): Family => $this->load($key, $number));
         $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
-        return ['config'=>$family->config(), 'resolved'=>\ATF\Families\Inheritance::flatten($lineage),
+        return ['familyId'=>$family->internalId,'config'=>$family->config(), 'resolved'=>\ATF\Families\Inheritance::flatten($lineage),
             'tokens'=>$resolver->resolve($lineage), 'tokenDefinitions'=>$resolver->definitions()];
     }
 
@@ -184,6 +184,27 @@ final class FamilyStore
         return $family->withResourceDefaults($compatibility->verifyDefaults((int)$family->internalId, $defaults), $expected);
     }
 
+    private function pinRecipeResources(int $draftId, object $data): void
+    {
+        $pins = [];
+        foreach (['materials','animations'] as $section) {
+            foreach ($data->$section as $recipe) {
+                foreach ([$recipe,$recipe->texture ?? null,$recipe->color ?? null] as $reference) {
+                    if (isset($reference->resourceRevisionId)) $pins[(int)$reference->resourceRevisionId] = true;
+                }
+            }
+        }
+        require_once dirname(__DIR__).'/Frames/Geometry.php';
+        foreach ($data->frames as $frame) {
+            $passport = json_decode(json_encode($frame->passport,JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
+            foreach (\ATF\Frames\Geometry::libraryIds($passport) as $id) $pins[$id] = true;
+        }
+        if (!$pins) return;
+        require_once dirname(__DIR__).'/Assets/Catalog.php';
+        $catalog = new \ATF\Assets\Catalog($this->db);
+        foreach (array_keys($pins) as $id) $catalog->pin('snapshot', $draftId, $id, 'recipe', true);
+    }
+
     private function persist(string $action, string $slug, string $name, string $source,
         int $revision, int $expected, int $actor, string $correlation, string $role, string $fontId, array $defaults): array
     {
@@ -213,7 +234,8 @@ final class FamilyStore
                     'draft.history' => $this->restoreCheckpoint($base, $defaults, $actor, $lookup),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
                     'families.template' => $base->template($defaults, $expected),
-                    'families.recipe' => $base->recipe($defaults, $expected),
+                    'families.recipe' => $base->recipe(\ATF\Components\Recipe::resolveResources(
+                        $this->db, (int)$base->internalId, $defaults), $expected),
                     'families.layout' => $base->layout($defaults, $expected),
                     'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup, $editedTokens),
                     'families.rename' => $base->rename($name, $expected),
@@ -298,6 +320,9 @@ final class FamilyStore
                 && !empty($data->defaults->palette)) {
                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                 (new \ATF\Assets\Catalog($this->db))->pinDefaults((int)$saved['id'], (array)$data->defaults);
+            }
+            if ($action === 'families.recipe' || $action === 'draft.history') {
+                $this->pinRecipeResources((int)$saved['id'], $data);
             }
             $preview = [];
             if ($editedTokens !== null) {

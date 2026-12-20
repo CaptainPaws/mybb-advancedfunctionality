@@ -27,7 +27,7 @@ final class Compiler
         $lineage = $snapshot->lineage($lookup);
         $config = Inheritance::flatten($lineage);
         $preview = ($definitions['previewOnly'] ?? false) === true;
-        if ($preview && (($config->type !== 'custom' && empty($definitions['systemFiles'])) || $defaults || $resources || $palette
+        if ($preview && (($config->type !== 'custom' && empty($definitions['systemFiles'])) || $defaults || $palette
             || array_intersect_key((array)$config->defaults, array_flip(['palette','background','header'])))) {
             throw new DomainException('atf.preview_resources');
         }

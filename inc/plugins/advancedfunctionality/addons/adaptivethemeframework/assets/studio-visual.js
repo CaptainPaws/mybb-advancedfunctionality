@@ -427,11 +427,51 @@
 
     if (config.channel && config.origin) {
         const origin = new URL(config.origin).origin;
+        let inspecting = document.body.hasAttribute('data-atf-preview-inspect');
+        let selected;
+        const notifyParent = (type,value) => window.parent.postMessage(
+            {version:1,channel:config.channel,type,value},origin);
+        function select(element) {
+            if (!element?.matches(selector)) return;
+            if (selected) selected.removeAttribute('data-atf-inspected');
+            element.setAttribute('data-atf-inspected','');
+            selected = element;
+            const parent = element.parentElement.closest(selector);
+            const children = [...element.querySelectorAll(selector)].filter(child =>
+                child.parentElement.closest(selector) === element);
+            notifyParent('inspect-component', {id:element.dataset.atfComponent,parent:parent?.dataset.atfComponent || '',
+                children:children.map(child => child.dataset.atfComponent)});
+        }
+        document.addEventListener('click',event => {
+            if (!inspecting) return;
+            const piece = [...document.querySelectorAll('[data-atf-frame-piece]')].reverse().find(node => {
+                const rect = node.getBoundingClientRect();
+                return event.clientX >= rect.left && event.clientX <= rect.right
+                    && event.clientY >= rect.top && event.clientY <= rect.bottom;
+            });
+            const component = event.target.closest(selector);
+            if (!piece && !component) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (piece) {
+                selected?.removeAttribute('data-atf-inspected');
+                piece.setAttribute('data-atf-inspected','');
+                selected = piece;
+                notifyParent('inspect-piece',Number(piece.dataset.atfFramePiece));
+            } else select(component);
+        },true);
         window.addEventListener('message', event => {
             const data = event.data;
             if (event.source !== window.parent || event.origin !== origin || data?.version !== 1
                 || data.channel !== config.channel || typeof data.value !== 'string' || data.value.length > 262144) return;
-            if (data.type === 'tokens') {
+            if (data.type === 'inspect') {
+                inspecting = data.value === 'on';
+                if (!inspecting) selected?.removeAttribute('data-atf-inspected');
+            } else if (data.type === 'inspect-related' && inspecting && selected?.matches(selector)) {
+                if (data.value === 'parent') select(selected.parentElement.closest(selector));
+                else if (/^[0-9]{1,3}$/.test(data.value)) select([...selected.querySelectorAll(selector)].filter(child =>
+                    child.parentElement.closest(selector) === selected)[Number(data.value)]);
+            } else if (data.type === 'tokens') {
                 const stylesheet = document.getElementById('atf-preview-tokens');
                 if (stylesheet) stylesheet.textContent = data.value;
                 refresh(root,'tokens');

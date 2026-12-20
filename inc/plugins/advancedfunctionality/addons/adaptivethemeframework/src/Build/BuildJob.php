@@ -57,12 +57,12 @@ final class BuildJob
         }
     }
 
-    private function resources(\stdClass $config, int $familyId): array
+    private function resources(\stdClass $config, int $familyId, bool $previewOnly = false): array
     {
         $catalog = new Catalog($this->db);
         $compatibility = new Compatibility($catalog);
         $matrix = $compatibility->matrix($familyId, true);
-        $defaults = Compatibility::resolve($familyId, $matrix, (array)$config->defaults, [])['effective'];
+        $defaults = $previewOnly ? [] : Compatibility::resolve($familyId, $matrix, (array)$config->defaults, [])['effective'];
         // Prefer the exact default over a newer revision of that same logical resource.
         $choices = [];
         foreach ($matrix as $revision=>$entry) {
@@ -83,6 +83,7 @@ final class BuildJob
             if (empty($matrix[$id]['selectable'])) throw new DomainException('atf.build_missing_resource');
             $roots[$id] = $id;
         }
+        if (!$roots) return [$defaults,[],[],[]];
         $ids = implode(',', $roots);
         $p = TABLE_PREFIX;
         $result = $this->query("WITH RECURSIVE graph(id) AS (
@@ -171,13 +172,12 @@ final class BuildJob
         $roles = array_intersect_key((array)$config->defaults, array_flip(['palette','background','header']));
         $packaged = $config->type === 'system' && !empty($config->compatibility->legacyProfileDigest);
         $preview = !$roles && ($config->type === 'custom' || $packaged);
-        if ($preview) {
-            $roots = [];
-            self::resourceRoots($config, $roots);
-            if ($roots) throw new DomainException('atf.build_missing_resource');
+        $explicit = [];
+        if ($preview) self::resourceRoots($config,$explicit);
+        if ($preview && !$explicit) {
             $defaults = $resources = $palette = $selection = [];
         } else {
-            [$defaults, $resources, $palette, $selection] = $this->resources($config, (int)$family->internalId);
+            [$defaults,$resources,$palette,$selection] = $this->resources($config,(int)$family->internalId,$preview);
         }
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $contracts = \ATF\Components\VisualContract::catalog();
@@ -222,9 +222,17 @@ final class BuildJob
                 $definitions['recipes'][$role] = ['name'=>$name, 'motion'=>$effect]
                     + \ATF\Frames\Renderer::material($name,$material,$effect);
             }
+            $library = [];
+            foreach (\ATF\Frames\Geometry::libraryIds($passport) as $revision) {
+                $resource = $resources[$revision] ?? [];
+                if (!in_array($resource['role'] ?? '', ['ornament','svg','image','icon'],true) || empty($resource['media'])) {
+                    throw new DomainException('atf.build_missing_resource');
+                }
+                $library[$revision] = \ATF\Frames\Geometry::libraryResource($revision,$resource['media']);
+            }
             $definitions['frames'][$role] = \ATF\Frames\Geometry::plans(
-                $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height)
-                + ['passport'=>$passport, 'spriteDigest'=>hash('sha256', \ATF\Frames\Geometry::sprite($frame->family)['markup'])];
+                $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height,$library)
+                + ($library ? ['library'=>$library] : []) + ['passport'=>$passport, 'spriteDigest'=>hash('sha256', \ATF\Frames\Geometry::sprite($frame->family)['markup'])];
         }
         $entries = array_map(static fn(Family $entry): array => [
             'id'=>$entry->internalId,'revision'=>$entry->revision,'editVersion'=>$entry->editVersion,
