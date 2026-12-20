@@ -48,6 +48,26 @@ class AF_Admin_Adaptivethemeframework
                 echo AF_Admin_UI::link(self::url('studio_media', ['mediaId' => (int)$result['data']['mediaId']]),
                     $lang->atf_media_inspect);
             }
+            $params = [];
+            $target = (int)($result['data']['draftId'] ?? $result['data']['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
+            if ($target > 0) $params['snapshot'] = $target;
+            $job = (int)($result['data']['operationId'] ?? 0);
+            $build = $job && isset($result['data']['snapshotId']);
+            if ($build) {
+                $params['result'] = $job;
+                echo '<p>Сборка #'.$job.' в очереди. Дождитесь обработки MyBB и проверьте результат.</p>';
+            } elseif (!$result['ok']) {
+                $message = match ($result['code']) {
+                    403=>'Проверьте права и актуальность сеанса ACP.',
+                    409=>'Данные изменились. Загрузите актуальную ревизию перед повтором.',
+                    422=>'Проверьте введённые значения и обязательные ресурсы.',
+                    503=>'Откройте диагностику Studio и проверьте схему, очередь и хранилище.',
+                    default=>'Проверьте выбранную ревизию и доступность операции.',
+                };
+                echo '<p role="alert">'.AF_Admin_UI::e($message).'</p>';
+            }
+            echo AF_Admin_UI::link(self::url('studio', $params), $build ? 'Открыть состояние сборки' :
+                (isset($result['data']['draftId']) ? 'Открыть черновик' : 'Вернуться в Theme Studio'), true);
             echo '<pre data-atf-response>'.htmlspecialchars_uni(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)).'</pre>';
             return;
         }

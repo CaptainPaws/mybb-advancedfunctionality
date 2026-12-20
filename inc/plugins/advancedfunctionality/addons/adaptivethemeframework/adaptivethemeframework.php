@@ -14,8 +14,10 @@ if (!defined('AF_ADDONS')) {
 }
 
 // Additive Studio tables only. Deployment flags may explicitly opt out.
-if (!defined('ATF_STUDIO_SCHEMA_ENABLED')) define('ATF_STUDIO_SCHEMA_ENABLED', true);
-if (!defined('ATF_CATALOG_SCHEMA_ENABLED')) define('ATF_CATALOG_SCHEMA_ENABLED', true);
+if (defined('IN_ADMINCP') || defined('IN_TASK')) {
+    if (!defined('ATF_STUDIO_SCHEMA_ENABLED')) define('ATF_STUDIO_SCHEMA_ENABLED', true);
+    if (!defined('ATF_CATALOG_SCHEMA_ENABLED')) define('ATF_CATALOG_SCHEMA_ENABLED', true);
+}
 
 function af_atf_surface_attributes(string $id): string
 {

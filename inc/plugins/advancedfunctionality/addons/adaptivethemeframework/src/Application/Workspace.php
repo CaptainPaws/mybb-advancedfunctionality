@@ -95,9 +95,10 @@ final class Workspace
         echo '<p>Таблицы Studio доступны. Права · '.UI::e(implode(', ', array_filter(
             ['view','create','edit','preview','assets','templates','css','security','import','export'], [StudioV1::class,'allowed']))).'</p>';
         $p = TABLE_PREFIX;
+        $requested = max(0, $mybb->get_input('snapshot', \MyBB::INPUT_INT));
         $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
             FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
-            ORDER BY f.slug,r.revision_no DESC LIMIT 200", true);
+            ORDER BY (r.id={$requested}) DESC,(r.state='draft') DESC,r.updated_at DESC,r.id DESC LIMIT 200", true);
         if (!$rows) throw new \RuntimeException();
         $selected = null;
         echo '<nav class="af-acp-panel" aria-label="Ревизии">';
@@ -111,7 +112,7 @@ final class Workspace
         foreach (['source'=>'slug','revision'=>'revision_no','expectedVersion'=>'edit_version'] as $key=>$field) {
             $hidden .= '<input type="hidden" name="'.$key.'" value="'.UI::e((string)($selected[$field] ?? '')).'">';
         }
-        $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1')).'"';
+        $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', ['snapshot'=>$requested])).'"';
         if (StudioV1::allowed('security')) {
             if ($db->table_exists('af_atf_backups')) {
                 echo '<details><summary>Studio Backup · закрытые снимки</summary>';
@@ -309,6 +310,9 @@ final class Workspace
             }
             echo '</details>';
         }
-        if (!$queue['issues']) echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
+        if (empty($queue['issues'])) {
+            echo $form.'>'.$hidden.'<p>Сборка из сохранённой ревизии. Без комплекта ресурсов доступна только закрытая сборка ATF Base.</p>
+                <button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
+        } else echo '<p>Сборка недоступна. Устраните причины в разделе очереди выше.</p>';
     }
 }

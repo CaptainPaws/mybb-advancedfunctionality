@@ -205,3 +205,5 @@ ATF-TS-04.1 · RECOVERY · BuildJob, Compiler, BuildPanel, StudioV1 и af_atf_op
 ATF-TS-04.1 · К записи c058dcc5 с описанием относятся исходники этого коммита. Закрытая сборка проверяется через ACP с правом preview. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
 
 ATF-TS-01.3 · QueueReadiness, Workspace, Operations, StudioSchema и задача. Одна отметка af_atf_worker_health с tid, хэшем скрипта и временем только после чтения очереди под блокировкой. Для постановки нужен запуск за 300 секунд. Приёмка требует done и проверки артефактов. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-07.1 · RECOVERY · admin, FamilyStore, Workspace, BuildJob, BuildPanel. После POST доступны GET-ссылки на нужный черновик и операцию, включая ревизии за пределами первой страницы. Образец закрытой сборки выводится в sandbox после проверки артефактов. Значения схемы по умолчанию ограничены ACP и IN_TASK. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.

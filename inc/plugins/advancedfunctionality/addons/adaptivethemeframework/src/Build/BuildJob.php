@@ -286,7 +286,7 @@ final class BuildJob
             $snapshot = (int)$this->db->insert_id();
             $operation = $this->enqueue($snapshot, $actor);
             $this->query('COMMIT');
-            return ['snapshotId' => $snapshot, 'revision' => $number, 'operationId' => $operation];
+            return ['draftId'=>$draftId, 'snapshotId' => $snapshot, 'revision' => $number, 'operationId' => $operation];
         } catch (\Throwable $error) {
             $this->db->write_query('ROLLBACK', true);
             throw $error;
