@@ -380,10 +380,10 @@ final class Workspace
                     .(!empty($slot['protected']) ? ' · '.$text('protected_markup') : '').'</li>';
             }
             echo '</ul>';
-            if ($contract['type'] === 'primitive') {
-                echo '</details>';
-                continue;
-            }
+            require_once __DIR__.'/ComponentEditor.php';
+            ComponentEditor::render($component,$contract,$view,$form,$hidden);
+            if (!empty((array)($view['resolved']->components->$component->layout ?? []))) {
+                echo '<details><summary>'.StudioText::label('visual_legacy').'</summary>';
             foreach (\ATF\Components\Layout::WIDTHS as $width) {
                 $rule = $view['resolved']->components->$component->layout->$width ?? null;
                 $origin = isset($data->components->$component->layout->$width)
@@ -403,6 +403,8 @@ final class Workspace
                 echo '<label>'.$text('gap').' <input type="number" min="0" max="64" name="gap" value="'.(int)($rule->gap ?? 0).'"></label>
                     <label>'.$text('columns').' <input type="number" min="1" max="6" name="columns" value="'.(int)($rule->columns ?? 1).'"></label>
                     <button name="studio_action" value="families.layout">'.$text('apply').'</button></fieldset></form>';
+            }
+                echo '</details>';
             }
             echo '</details>';
         }

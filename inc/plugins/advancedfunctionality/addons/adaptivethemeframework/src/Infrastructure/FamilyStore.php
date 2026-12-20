@@ -70,8 +70,19 @@ final class FamilyStore
             'tokens'=>$resolver->resolve($lineage)];
     }
 
+    public function previewVisual(string $slug,int $revision,int $expected,array $input): array
+    {
+        $lookup = fn(string $family,int $version): Family => $this->load($family,$version);
+        $candidate = $lookup($slug,$revision)->visual($input,$expected,$lookup);
+        $lineage = $candidate->lineage($lookup);
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+        return ['familyId'=>$candidate->internalId,'lineage'=>$lineage,'resolved'=>\ATF\Families\Inheritance::flatten($lineage),
+            'tokens'=>$resolver->resolve($lineage)];
+    }
+
     public const HISTORY_ACTIONS = ['families.edit','families.rename','families.defaults',
-        'families.recipe','families.layout','families.template','fonts.assign','fonts.reset',
+        'families.recipe','families.layout','families.visual','families.template','fonts.assign','fonts.reset',
         'families.restore','backup.restore'];
 
     /** A browser checkpoint must match the exact recorded write and its opposite state. */
@@ -248,6 +259,7 @@ final class FamilyStore
                     'families.recipe' => $base->recipe(\ATF\Components\Recipe::resolveResources(
                         $this->db, (int)$base->internalId, $defaults), $expected),
                     'families.layout' => $base->layout($defaults, $expected),
+                    'families.visual' => $base->visual($defaults,$expected,$lookup),
                     'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup, $editedTokens),
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),

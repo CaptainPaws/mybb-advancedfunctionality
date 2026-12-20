@@ -206,6 +206,9 @@ final class BuildJob
                 throw new DomainException('atf.build_component_unavailable');
             }
         }
+        foreach ($config->components as $id=>$component) {
+            if (isset($component->visual)) $definitions['componentAppearance'][$id] = $component->visual;
+        }
         require_once dirname(__DIR__).'/Frames/Renderer.php';
         foreach ((array)$config->frames as $role => $frame) {
             if (!$frame instanceof \stdClass || !is_string($frame->family ?? null)

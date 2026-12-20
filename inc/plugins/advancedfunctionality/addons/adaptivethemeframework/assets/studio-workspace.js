@@ -17,7 +17,7 @@ const afAtfSendPreview = (frame, type, value) => {
   const workspace = form.closest('[data-atf-workspace]');
   const conflict = workspace.querySelector('[data-atf-draft-conflict]');
   const historyActions = new Set(['families.edit','families.rename','families.defaults','families.recipe',
-    'families.layout','families.template','fonts.assign','fonts.reset','families.restore','backup.restore']);
+    'families.layout','families.visual','families.template','fonts.assign','fonts.reset','families.restore','backup.restore']);
   const storageKey = 'af-atf-history:' + form.dataset.atfDraftKey;
   let saved = read(), history = [], cursor = 0, pending = [saved], pendingIndex = 0, lastField, lastEdit = 0,
     timer, busy = false, blocked = false, dragging;
@@ -490,6 +490,24 @@ const afAtfSendPreview = (frame, type, value) => {
       output.value = labels.save_first;
     }
   });
+  const formTimers = new WeakMap();
+  workspace.addEventListener('change', event => {
+    const editor = event.target.closest('[data-atf-component-rule],[data-atf-advanced-policy]');
+    if (!editor || event.target.type === 'hidden') return;
+    workspace.dispatchEvent(new CustomEvent('af:atf:visual-candidate',{detail:{editor}}));
+    clearTimeout(formTimers.get(editor));
+    if (['context','variant','size','state','secondary','resetRule'].includes(event.target.name)) return;
+    formTimers.set(editor,setTimeout(() => {
+      if (!editor.isConnected || blocked || busy || dirty() || !editor.checkValidity()) return;
+      const submit = editor.querySelector('button[name=studio_action]');
+      if (submit) editor.requestSubmit(submit);
+    },1800));
+  });
+  workspace.addEventListener('click',event => {
+    const control = event.target.closest('[data-atf-visual-preview]');
+    if (!control) return;
+    workspace.dispatchEvent(new CustomEvent('af:atf:visual-candidate',{detail:{editor:control.form, select:true}}));
+  });
   window.addEventListener('beforeunload', event => {
     if (dirty() || busy || [...currentEditors(workspace).values()].some(editor =>
       controls(editor).some(field => valueOf(field) !== baseline.get(field)))) {
@@ -585,7 +603,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const status = form.querySelector('[data-atf-fragment-status]');
   const diagnostics = document.querySelector('[data-atf-layout-diagnostics]');
   const issues = document.querySelector('[data-atf-scenario-status]');
-  const componentFields = ['component','variants','sizes','states'];
+  const componentFields = ['component','variants','sizes','states','state2'];
   let pending, timer;
   const setModes = () => {
     const component = form.elements.scenario.value === 'component';
@@ -598,18 +616,42 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     status.value = '';
     return pending.signal;
   };
-  async function requestDocument() {
+  async function requestDocument(candidate) {
     if (!form.reportValidity()) return;
     const signal = begin();
     const data = new FormData(form);
     data.set('my_post_key',form.dataset.atfPreviewKey);
     data.set('studio_action','preview.document');
+    if (candidate?.editor) {
+      const editor = candidate.editor;
+      if (!editor.reportValidity()) return;
+      const draft = new FormData(editor);
+      for (const [name,value] of draft) if (name !== 'studio_action') data.delete(name);
+      for (const [name,value] of draft) if (name !== 'studio_action') data.append(name,value);
+      data.set('studio_action',editor.matches('[data-atf-advanced-policy]') ? 'preview.policy' : 'preview.visual');
+      if (candidate.select && editor.matches('[data-atf-component-rule]')) {
+        data.set('scenario','component');
+        data.set('component',draft.get('visualComponent'));
+        data.set('variants',draft.get('variant'));
+        data.set('sizes',draft.get('size'));
+        data.set('states',draft.get('state'));
+        data.set('state2',draft.get('secondary'));
+        const [kind,width] = draft.get('context').split('-');
+        if (kind === 'viewport') data.set('viewportWidth',width);
+        if (kind === 'container') data.set('containerWidth',width);
+      } else {
+        data.set('component',form.elements.component.value);
+      }
+    }
     try {
       const response = await fetch(form.dataset.atfPreviewUrl,{method:'POST',body:data,credentials:'same-origin',signal});
       const page = new DOMParser().parseFromString(await response.text(),'text/html');
       const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
       if (signal.aborted) return;
-      if (!result.ok || typeof result.data.document !== 'string') throw Error();
+      if (!result.ok || typeof result.data.document !== 'string') {
+        status.value = [result.data?.message || status.dataset.error,result.data?.reason,result.diagnosticId].filter(Boolean).join(' · ');
+        return;
+      }
       const view = result.data;
       preview.width = view.width;
       preview.dataset.atfPreviewChannel = view.channel;
@@ -623,6 +665,12 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       for (const [name,options] of Object.entries(view.options)) {
         form.elements[name].replaceChildren(...options.map(option => new Option(option,option,false,option === view.values[name])));
       }
+      if (candidate?.select) {
+        form.elements.scenario.value = view.values.scenario;
+        form.elements.component.value = view.values.component;
+        form.elements.viewportWidth.value = data.get('viewportWidth') || '';
+        form.elements.containerWidth.value = data.get('containerWidth') || '';
+      }
       const url = new URL(location.href);
       for (const [name,value] of new FormData(form)) {
         if (value) url.searchParams.set(name,value);
@@ -634,6 +682,10 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       if (!signal.aborted) status.value = status.dataset.error;
     }
   }
+  form.closest('[data-atf-workspace]').addEventListener('af:atf:visual-candidate',event => {
+    clearTimeout(timer);
+    timer = setTimeout(() => requestDocument(event.detail),240);
+  });
   form.addEventListener('submit',event => {
     event.preventDefault();
     clearTimeout(timer);

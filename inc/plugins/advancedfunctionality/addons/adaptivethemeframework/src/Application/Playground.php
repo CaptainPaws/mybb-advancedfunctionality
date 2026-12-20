@@ -29,6 +29,7 @@ final class Playground
         $contract = $catalog[$id]['contract'];
         $choices = ['scenario'=>['component',...ForumPreview::scenarios()],'component'=>array_keys($catalog),
             'variants'=>$contract['variants'],'sizes'=>$contract['sizes'],'states'=>$contract['states'],
+            'state2'=>['',...array_values(array_intersect($contract['states'],['hover','active','focus','focus-visible']))],
             'width'=>self::WIDTHS,'frameFamily'=>['auto','none',...array_keys(af_atf_previewable_visual_families())]];
         $values = [];
         foreach ($choices as $name=>$options) {
@@ -74,10 +75,10 @@ final class Playground
             <input type="hidden" name="snapshot" value="'.$snapshot.'">';
         foreach ($selection['choices'] as $name=>$options) {
             $key = 'atf_visual_field_'.$name;
-            echo '<label>'.UI::e((string)$lang->{$key}).' <select name="'.$name.'">';
+            echo '<label>'.UI::e($name === 'state2' ? StudioText::raw('visual_secondary') : (string)$lang->{$key}).' <select name="'.$name.'">';
             foreach ($options as $option) {
                 $disabled = false;
-                $label = $option;
+                $label = $option !== '' ? $option : '—';
                 if ($name === 'scenario') {
                     $label = $option === 'component' ? (string)$lang->atf_visual_scenario_component
                         : StudioText::raw('forum_preview_'.str_replace('-','_',$option));
@@ -123,8 +124,8 @@ final class Playground
         if (!$catalog) throw new \DomainException('atf.preview_scenario_disabled');
         $selection = self::selection($request,$catalog,$view);
         return self::document($selection,$catalog,$view) + [
-            'options'=>array_intersect_key($selection['choices'],array_flip(['variants','sizes','states'])),
-            'values'=>array_intersect_key($selection['values'],array_flip(['component','scenario','variants','sizes','states'])),
+            'options'=>array_intersect_key($selection['choices'],array_flip(['variants','sizes','states','state2'])),
+            'values'=>array_intersect_key($selection['values'],array_flip(['component','scenario','variants','sizes','states','state2'])),
         ];
     }
 
@@ -141,23 +142,26 @@ final class Playground
         $role = $selection['contract']['frameRole'] ?? 'none';
         if ($values['frameFamily'] === 'none') $role = 'none';
         $preview = new ForumPreview($view,$family,$selection['viewport'],$selection['container']);
+        $config = $view['resolved'] ?? null;
         if ($component) {
-            $markup = VisualContract::preview($id,$values['variants'],$values['sizes'],$values['states']);
+            $states = array_values(array_unique(array_filter([$values['states'],$values['state2']])));
+            $rules = $config ? \ATF\Components\Layout::effective($config,$id,$values['variants'],$values['sizes'],$states,
+                $selection['viewport'],$selection['container'] ?: $selection['viewport']) : [];
+            $role = $values['frameFamily'] !== 'none' ? ($rules['frame'] ?? $role) : 'none';
+            $markup = VisualContract::preview($id,$values['variants'],$values['sizes'],$values['states'],'document',
+                $values['state2'] === $values['states'] ? '' : $values['state2']);
             $result = $preview->component('<div data-atf-preview-fragment>'.ForumPreview::inert($markup).'</div>',$role);
         } else {
             $result = $preview->render($values['scenario']);
         }
-        $config = $view['resolved'] ?? null;
         $slug = $config->id ?? $family;
         $css = file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css').$result['css'];
         foreach ($catalog as $key=>$_) {
-            if (isset($config->components->$key->layout)) {
-                $css .= \ATF\Components\Layout::css($slug,$key,$config->components->$key->layout,$catalog);
-            }
             if (isset($config->templates->$key->slots)) {
                 $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$catalog);
             }
         }
+        if ($config) $css .= \ATF\Components\Layout::styles($config,VisualContract::catalog());
         $tokenCss = $result['tokens'] ? Styles::rules('body.atf-active',$result['tokens']) : '';
         $css .= VisualContract::tokenCss($catalog,'body.atf-active');
         $css .= 'body.atf-active{margin:0;background-color:var(--atf-color-surface);color:var(--atf-color-text);'

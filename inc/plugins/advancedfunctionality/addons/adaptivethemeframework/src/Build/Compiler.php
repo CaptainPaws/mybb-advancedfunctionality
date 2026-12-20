@@ -101,12 +101,8 @@ final class Compiler
             $order = \ATF\Components\Layout::slots($id, $template->slots, $definitions['components']);
             $css .= '@layer components { @scope ('.$scope.' > body.atf-active) {'.$order."}}\n";
         }
-        foreach ($config->components as $id=>$component) {
-            if (isset($component->layout)) {
-                $css .= '@layer components {'.\ATF\Components\Layout::css($config->id, $id,
-                    $component->layout, $definitions['components'])."}\n";
-            }
-        }
+        $layout = \ATF\Components\Layout::styles($config,$definitions['components'] ?? []);
+        if ($layout !== '') $css .= '@layer components {'.$layout."}\n";
         foreach ($definitions['frames'] ?? [] as $role=>$frame) {
             if (!in_array($role, \ATF\Frames\Geometry::ROLES, true)) throw new DomainException('atf.frame_role');
             $css .= '@layer components {'.$root.' .atf-composed-frame[data-atf-frame-role="'.$role.'"]{';

@@ -1,0 +1,118 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Application;
+
+use AF_Admin_UI as UI;
+use ATF\Components\Layout;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Components/Layout.php';
+require_once __DIR__.'/StudioText.php';
+
+final class ComponentEditor
+{
+    public static function input(object $request): array
+    {
+        $scope = [];
+        foreach (['context','variant','size','state','secondary'] as $key) $scope[] = $request->get_input($key);
+        $reset = $request->get_input('resetRule') === '1';
+        $properties = [];
+        if (!$reset) {
+            foreach (Layout::NUMERIC as $key=>$_) {
+                $value = $request->get_input($key);
+                if ($value === '') continue;
+                if (!ctype_digit($value) || strlen($value) > 4) throw new \DomainException('atf.layout_rule');
+                $properties[$key] = (int)$value;
+            }
+            foreach (array_merge(array_keys(Layout::CHOICES),['surface','text','border','material','frame','recipe']) as $key) {
+                $value = $request->get_input($key);
+                if ($value !== '') $properties[$key] = $value;
+            }
+            if ($request->get_input('editOrder') === '1') {
+                $properties['order'] = array_values($request->get_input('slotOrder',\MyBB::INPUT_ARRAY));
+            }
+        }
+        return ['component'=>$request->get_input('visualComponent'),'scope'=>$scope,'properties'=>$properties,'reset'=>$reset];
+    }
+
+    private static function select(string $name,array $options,string $current,bool $empty = true): string
+    {
+        $html = '<select name="'.UI::e($name).'">'.($empty ? '<option value="">—</option>' : '');
+        foreach ($options as $value) {
+            $html .= '<option value="'.UI::e($value).'"'.($current === $value ? ' selected' : '').'>'.UI::e($value).'</option>';
+        }
+        return $html.'</select>';
+    }
+
+    public static function render(string $id,array $contract,array $view,string $form,string $hidden): void
+    {
+        $resolved = $view['resolved'];
+        $draft = $view['config'];
+        $rules = (array)($resolved->components->$id->visual ?? []);
+        $t = [StudioText::class,'label'];
+        foreach ([''=>new \stdClass()] + $rules as $key=>$properties) {
+            [$context,$variant,$size,$state,$secondary] = $key === '' ? ['base','default','default','default',''] : explode(':',$key);
+            $own = $draft->components->$id->visual->$key ?? null;
+            $local = $own ?? new \stdClass();
+            $legend = $key === '' ? $t('visual_new_rule') : UI::e(str_replace(':',' · ',rtrim($key,':')))
+                .' · '.$t($own ? 'visual_local' : 'visual_inherited');
+            echo '<details><summary>'.$legend.'</summary>'.$form.' data-atf-component-rule>'.$hidden
+                .'<input type="hidden" name="visualComponent" value="'.UI::e($id).'">'
+                .'<input type="hidden" name="visualEditorKey" value="'.UI::e($key).'">';
+            $axes = ['context'=>[Layout::CONTEXTS,$context], 'variant'=>[$contract['variants'],$variant],
+                'size'=>[$contract['sizes'],$size],'state'=>[$contract['states'],$state],
+                'secondary'=>[array_values(array_intersect($contract['states'],['hover','active','focus','focus-visible'])),$secondary]];
+            foreach ($axes as $axis=>[$options,$value]) {
+                if ($key !== '') echo '<input type="hidden" name="'.$axis.'" value="'.UI::e($value).'">';
+                else echo '<label>'.$t('visual_'.$axis).' '.self::select($axis,$options,$value,$axis === 'secondary').'</label> ';
+            }
+            echo '<fieldset><legend>'.$t('visual_geometry').'</legend>';
+            foreach (Layout::CHOICES as $name=>$choices) {
+                if ($contract['type'] === 'primitive') continue;
+                if ($name === 'mode' && count($contract['slots']) !== 1) $choices = array_values(array_diff($choices,['overlay']));
+                echo '<label>'.$t('visual_'.$name).' '.self::select($name,$choices,(string)($local->$name ?? '')).'</label> ';
+            }
+            foreach (Layout::NUMERIC as $name=>[$min,$max]) {
+                if ($contract['type'] === 'primitive' && in_array($name,['gap','columns'],true)) continue;
+                echo '<label>'.$t('visual_'.$name).' <input type="number" name="'.$name.'" min="'.$min.'" max="'.$max
+                    .'" value="'.UI::e((string)($local->$name ?? '')).'" placeholder="'.UI::e((string)($properties->$name ?? '')).'"></label> ';
+            }
+            echo '</fieldset><fieldset><legend>'.$t('visual_surface').'</legend>';
+            foreach (['surface','text','border'] as $property) {
+                if (!isset($contract['tokens'][$property])) continue;
+                echo '<label>'.$t('visual_'.$property).' <input name="'.$property.'" pattern="#[a-fA-F0-9]{6}" maxlength="7" value="'
+                    .UI::e((string)($local->$property ?? '')).'" placeholder="#123456"></label> ';
+            }
+            $names = array_values(array_intersect(array_keys((array)$resolved->materials),array_keys((array)$resolved->animations)));
+            if (isset($contract['tokens']['surface']) && $names) {
+                foreach (['material','recipe'] as $name) echo '<label>'.$t('visual_'.$name).' '
+                    .self::select($name,$names,(string)($local->$name ?? '')).'</label> ';
+            }
+            $role = $contract['frameRole'] ?? 'none';
+            if (isset($resolved->frames->$role)) echo '<label>'.$t('visual_frame').' '
+                .self::select('frame',[$role],(string)($local->frame ?? '')).'</label> ';
+            echo '</fieldset>';
+            if ($contract['type'] !== 'primitive') {
+                $slots = $contract['slots'];
+                $order = $local->order ?? $resolved->templates->$id->slots ?? array_keys($slots);
+                if (count($order) !== count($slots)) $order = array_keys($slots);
+                echo '<fieldset><legend>'.$t('visual_order').'</legend><label><input type="checkbox" name="editOrder" value="1"'
+                    .(isset($local->order) ? ' checked' : '').'>'.$t('visual_override_order').'</label><ol>';
+                $original = array_keys($slots);
+                $movable = array_keys(array_filter($slots,static fn(array $slot): bool => empty($slot['protected'])));
+                foreach ($order as $position=>$slot) {
+                    $fixed = !empty($slots[$original[$position]]['protected']);
+                    echo '<li>'.($fixed
+                        ? UI::e($original[$position]).' · '.$t('visual_protected').'<input type="hidden" name="slotOrder[]" value="'.UI::e($original[$position]).'">'
+                        : self::select('slotOrder[]',$movable,$slot,false)).'</li>';
+                }
+                echo '</ol></fieldset>';
+            }
+            echo '<label><input type="checkbox" name="resetRule" value="1"> '.$t('visual_reset').'</label> '
+                .'<button name="studio_action" value="families.visual">'.$t('visual_save').'</button> ';
+            if (StudioV1::allowed('preview')) echo '<button type="button" data-atf-visual-preview>'.$t('visual_preview').'</button>';
+            echo '<output aria-live="polite"></output></form></details>';
+        }
+    }
+}
