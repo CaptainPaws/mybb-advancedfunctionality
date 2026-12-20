@@ -246,8 +246,10 @@ final class Family
         foreach ($patch as $key => $value) {
             $rule = $schema[$key] ?? throw new DomainException('atf.unknown_token');
             $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
-            if ($value === null) unset($data->tokens->{$group}->{$key});
-            elseif (is_string($value) && in_array($value, $rule['references'], true)) {
+            if ($value === null) {
+                unset($data->tokens->{$group}->{$key});
+                if ($group === 'family') unset($data->tokens->semantic->{$key});
+            } elseif (is_string($value) && in_array($value, $rule['references'], true)) {
                 $data->tokens->{$group}->{$key} = (object)['ref'=>$value];
             } elseif (is_string($value)) $data->tokens->{$group}->{$key} = $value;
             else throw new DomainException('atf.token_value');

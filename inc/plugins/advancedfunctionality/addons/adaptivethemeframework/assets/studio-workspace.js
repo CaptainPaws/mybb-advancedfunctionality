@@ -82,7 +82,7 @@
           const key = field.dataset.token, value = values[key];
           if (value !== null && (typeof value !== 'string' ||
               (!/^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(value) &&
-              !(key === 'button.surface' && ['color.surface','color.accent'].includes(value))))) {
+              !JSON.parse(field.dataset.references).includes(value)))) {
             feedback.value = labels.invalid + key;
             return;
           }
