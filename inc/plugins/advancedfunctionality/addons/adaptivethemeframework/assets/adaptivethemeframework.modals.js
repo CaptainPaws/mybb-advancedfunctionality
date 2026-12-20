@@ -53,11 +53,13 @@
     }
     if (root.parentNode !== target) target.appendChild(root);
     decorateWithin(root);
+    window.ATF?.components?.refresh(root,'modal');
     return root;
   }
 
   // Providers retain content, actions and lifecycle ownership.
-  window.AFModalHost = { get: host, mount: mount };
+  window.AFModalHost = { get: host, mount: mount,
+    isProvider: function (node) { return node.matches(providerSelector); } };
 
   function mountCandidate(node) {
     if (!node || node.nodeType !== 1) return;

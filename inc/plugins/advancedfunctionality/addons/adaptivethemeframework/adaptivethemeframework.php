@@ -239,6 +239,9 @@ function af_adaptivethemeframework_init(): void
     }
     if (is_object($plugins) && method_exists($plugins, 'add_hook')) {
         $plugins->add_hook('pre_output_page', 'af_adaptivethemeframework_mark_page', 100);
+        if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+            $plugins->add_hook('pre_output_page', 'af_atf_visual_document_assets', 110);
+        }
         $plugins->add_hook('index_start', 'af_adaptivethemeframework_resolve_index_preferences', 100);
         $plugins->add_hook('index_start', 'af_adaptivethemeframework_prepare_index_forumbits', 110);
         $plugins->add_hook('index_end', 'af_adaptivethemeframework_compose_index', 100);
@@ -500,6 +503,8 @@ function af_adaptivethemeframework_presentation_save_request(string $key): array
     }
     unset($GLOBALS['atf_presentation_preferences'][$uid]);
     if ($key === 'visual_family') unset($GLOBALS['af_atf_active_family']);
+    require_once __DIR__.'/src/Runtime/Events.php';
+    \ATF\Runtime\Events::notify('preferences.changed', ['uid'=>$uid,'preference'=>$key]);
     return [200, [$key=>$state]];
 }
 
@@ -2158,6 +2163,18 @@ function af_adaptivethemeframework_pre_output(string &$page): void
     }
 }
 
+function af_atf_visual_document_assets(string &$page): void
+{
+    if (af_should_skip_preoutput() || stripos($page, '</head>') === false) return;
+    require_once __DIR__.'/src/Runtime/VisualAssets.php';
+    if (!\ATF\Runtime\VisualAssets::enabled()) return;
+    global $lang;
+    af_load_addon_lang('adaptivethemeframework', false);
+    $tags = \ATF\Runtime\VisualAssets::document(af_atf_active_visual_family(),
+        array_keys($GLOBALS['af_atf_visual_rendered'] ?? []), $page);
+    if ($tags !== '') $page = (string)preg_replace_callback('~</head>~i', static fn(): string => $tags.'</head>', $page, 1);
+}
+
 /** Decorate existing shell and navigation after the AF output providers. */
 function af_adaptivethemeframework_mark_page(string &$page): void
 {
@@ -2299,6 +2316,9 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
     $scripts = strpos($page, 'presentation-preferences.js') === false ? af_adaptivethemeframework_preferences_asset() : '';
     $modalFrame = '';
     if ($hasModalRuntime) {
+        if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+            $GLOBALS['af_atf_visual_native_rendered']['atf.modal.host'] = AF_ADAPTIVETHEMEFRAMEWORK_ID;
+        }
         if (!str_contains($page, 'class="atf-frame-library"')) {
             $modalFrame = af_adaptivethemeframework_frame_library();
         }
@@ -2907,32 +2927,37 @@ function af_adaptivethemeframework_render_slot(string $slot, array $context = []
     }
     $html = '';
     foreach (af_adaptivethemeframework_components_for_slot($slot, $context) as $component) {
-        $memoKey = null;
-        if (is_callable($component['memo_key'] ?? null)) {
-            $key = $component['memo_key']($context, $component);
-            if (is_scalar($key)) $memoKey = $component['identity'] . ':' . (string)$key;
-        }
-        if ($memoKey !== null && array_key_exists($memoKey, $GLOBALS['af_adaptivethemeframework_component_memo'] ?? [])) {
-            $html .= $GLOBALS['af_adaptivethemeframework_component_memo'][$memoKey];
-            continue;
-        }
-        $rendered = array_key_exists('html', $component)
-            ? (string)$component['html']
-            : af_adaptivethemeframework_render_value($component['renderer'], $context, $component);
-        // Let the content owner prepare its permitted Theme/File assets while
-        // the UserCP parent still has not evaluated {$headerinclude}. Empty or
-        // ineligible providers must not load their editor runtime.
-        if (trim($rendered) !== '' && is_callable($component['assets'] ?? null)) {
-            $component['assets']($context, $component);
-        }
-        $legacy = af_adaptivethemeframework_render_value($component['legacy'], $context, $component);
-        $output = $component['legacy_position'] === 'before'
-            ? $legacy . $rendered
-            : $rendered . $legacy;
-        if ($memoKey !== null) $GLOBALS['af_adaptivethemeframework_component_memo'][$memoKey] = $output;
-        $html .= $output;
+        $html .= af_adaptivethemeframework_render_component($component, $context);
     }
     return $html;
+}
+
+/** Render one eligible provider with its existing assets, memo and Legacy contract. */
+function af_adaptivethemeframework_render_component(array $component, array $context): string
+{
+    $memoKey = null;
+    if (is_callable($component['memo_key'] ?? null)) {
+        $key = $component['memo_key']($context, $component);
+        if (is_scalar($key)) $memoKey = $component['identity'] . ':' . (string)$key;
+    }
+    if ($memoKey !== null && array_key_exists($memoKey, $GLOBALS['af_adaptivethemeframework_component_memo'] ?? [])) {
+        return $GLOBALS['af_adaptivethemeframework_component_memo'][$memoKey];
+    }
+    $rendered = array_key_exists('html', $component)
+        ? (string)$component['html']
+        : af_adaptivethemeframework_render_value($component['renderer'], $context, $component);
+    // Let the content owner prepare its permitted Theme/File assets while
+    // the UserCP parent still has not evaluated {$headerinclude}. Empty or
+    // ineligible providers must not load their editor runtime.
+    if (trim($rendered) !== '' && is_callable($component['assets'] ?? null)) {
+        $component['assets']($context, $component);
+    }
+    $legacy = af_adaptivethemeframework_render_value($component['legacy'], $context, $component);
+    $output = $component['legacy_position'] === 'before'
+        ? $legacy . $rendered
+        : $rendered . $legacy;
+    if ($memoKey !== null) $GLOBALS['af_adaptivethemeframework_component_memo'][$memoKey] = $output;
+    return $output;
 }
 
 /** Whether another addon may hand its data DTO to the ATF presentation layer. */

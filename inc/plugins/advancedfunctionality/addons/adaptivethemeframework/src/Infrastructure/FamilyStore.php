@@ -66,9 +66,17 @@ final class FamilyStore
             $actor, $correlation, $role, $fontId, $defaults);
         if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone', 'backup.restore'], true)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
-            return \AF_LocalFonts::locked($this->db, $operation);
+            $saved = \AF_LocalFonts::locked($this->db, $operation);
+        } else {
+            $saved = $operation();
         }
-        return $operation();
+        require_once dirname(__DIR__).'/Runtime/Events.php';
+        $facts = ['familyId'=>$saved['id'], 'revision'=>$saved['revision']];
+        if (in_array($action, ['families.create','families.clone','families.inherit','package.family'], true)) {
+            \ATF\Runtime\Events::notify('family.created', $facts);
+        }
+        \ATF\Runtime\Events::notify('draft.saved', $facts + ['editVersion'=>$saved['editVersion']]);
+        return $saved;
     }
 
     /** Lock the draft before reading provenance. A different author package starts a new import. */

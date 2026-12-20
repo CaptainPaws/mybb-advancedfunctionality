@@ -156,7 +156,8 @@ final class Catalog
         foreach ($passport['tags'] as $tag) {
             $this->text($tag);
         }
-        return $this->transaction(function () use ($resource, $expected, $passport, $edges, $media, $seed) {
+        $validated = false;
+        $revision = $this->transaction(function () use ($resource, $expected, $passport, $edges, $media, $seed, &$validated) {
             $prefix = TABLE_PREFIX;
             $revisions = $prefix.'af_atf_resource_revisions';
             if ($seed !== null) {
@@ -237,8 +238,14 @@ final class Catalog
                     (resource_revision_id,target_revision_id,required,role) VALUES ({$id},{$target},{$required},'{$role}')");
             }
             $this->query("UPDATE {$prefix}af_atf_resources SET updated_at=UNIX_TIMESTAMP() WHERE id={$resource}");
+            $validated = $status === 'validated';
             return $id;
         });
+        if ($validated) {
+            require_once dirname(__DIR__).'/Runtime/Events.php';
+            \ATF\Runtime\Events::notify('resource.validated', ['revisionId'=>$revision]);
+        }
+        return $revision;
     }
 
     public function collection(string $uuid, string $name): int
@@ -263,7 +270,8 @@ final class Catalog
     public function prepareCompatibility(int $family, int $revision, int $actor): array
     {
         if ($family < 1 || $revision < 1 || $actor < 1) throw new DomainException('atf.review_input');
-        return $this->transaction(function () use ($family, $revision, $actor) {
+        $validated = false;
+        $result = $this->transaction(function () use ($family, $revision, $actor, &$validated) {
             $p = TABLE_PREFIX;
             $this->row("SELECT id FROM {$p}af_atf_families WHERE id={$family} FOR UPDATE");
             $resource = $this->row("SELECT r.type,v.passport_json,v.blob_hash,v.status
@@ -303,6 +311,7 @@ final class Catalog
             if (in_array($resource['type'], ['palette', 'header'], true) && $resource['status'] === 'draft') {
                 $this->query("UPDATE {$p}af_atf_resource_revisions SET status='validated'
                     WHERE id={$revision} AND status='draft'");
+                $validated = $this->db->affected_rows() === 1;
             }
             if (!$this->eligible($revision, true)) throw new DomainException('atf.invalid_technical_review');
             $this->query("INSERT INTO {$p}af_atf_compatibility
@@ -311,6 +320,11 @@ final class Catalog
                 ON DUPLICATE KEY UPDATE resource_revision_id=resource_revision_id");
             return ['familyId' => $family, 'revisionId' => $revision, 'technical' => 'valid'];
         });
+        if ($validated) {
+            require_once dirname(__DIR__).'/Runtime/Events.php';
+            \ATF\Runtime\Events::notify('resource.validated', ['revisionId'=>$revision]);
+        }
+        return $result;
     }
 
     /** Administrative review may only change the artistic axis of a technical record. */

@@ -30,6 +30,7 @@
   function permitted(surface) { return preferences.effects_enabled && preferences['effects_' + surface] === true; }
   const roots = '[data-element][data-element-surface]';
   const bindings = new WeakMap();
+  const suspendedVisualScopes = new WeakSet();
   const engine = window.afElementCanvasEngine;
   if (!engine) return;
   function start(host, layer, config, surface) { engine.register(host, layer, config, surface); }
@@ -73,6 +74,7 @@
     host.removeAttribute('data-af-element-effect-active');
   }
   function mount(root) {
+    for (let scope = root; scope; scope = scope.parentElement) if (suspendedVisualScopes.has(scope)) return;
     const surface = root.dataset.elementSurface;
     if (surface === 'postbit') {
       remember(root, []);
@@ -152,9 +154,20 @@
     window.afElementEffectsPreferences = { ...preferences };
     refresh();
   }
+  function suspendVisualScope(scope, suspended) {
+    if (!(scope instanceof Element)) return;
+    if (!suspended) {
+      suspendedVisualScopes.delete(scope);
+      scan(scope);
+      return;
+    }
+    suspendedVisualScopes.add(scope);
+    for (const root of [scope,...scope.querySelectorAll(roots)]) remember(root, []);
+    for (const host of [scope,...scope.querySelectorAll('[data-af-element-effect-host]')]) stop(host);
+  }
   // Stable public contract: settings affect decoration only, never canonical
   // identity, ACP restrictions, CSS palettes or engine internals.
-  window.afElementEffects = { refresh, setPreferences, setAppearanceEffects: (uid, config) => {
+  window.afElementEffects = { refresh, setPreferences, suspendVisualScope, setAppearanceEffects: (uid, config) => {
     if (config && config.preset) appearanceSettings[uid] = config; else delete appearanceSettings[uid];
     refresh();
   }, setSurfaceAppearanceEffects: (root, config) => {

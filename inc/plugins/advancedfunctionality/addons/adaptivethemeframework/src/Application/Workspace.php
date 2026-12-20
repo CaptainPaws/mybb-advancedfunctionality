@@ -246,7 +246,7 @@ final class Workspace
         echo '</tbody></table></details>';
         if (StudioV1::enabled('expert_mode_enabled') && StudioV1::allowed('templates')) {
             echo '<details data-atf-json><summary>'.$text('tokens_json').'</summary>
-                <textarea aria-label="'.$text('token_values').'" rows="14" cols="70"></textarea>
+                <textarea data-atf-expert-editor aria-label="'.$text('token_values').'" rows="14" cols="70"></textarea>
                 <button type="button" data-apply>'.$text('apply').'</button>
                 <button type="button" data-read>'.$text('from_form').'</button>
                 <output aria-live="polite"></output></details>';
