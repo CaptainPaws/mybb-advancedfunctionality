@@ -168,18 +168,19 @@ function af_fastnews_panel_news_allowed(bool $guestPreview = false): bool
 }
 
 /** The existing publisher and the header widget read the same announcement collection. */
-function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy, string $mode = 'compact'): string
+function af_fastnews_panel_news(array $entries, array $data, bool $safeLegacy, string $mode = 'compact', bool $preparedPreview = false): string
 {
-    if (!af_fastnews_panel_news_allowed(!empty($data['guest_preview']))) return '';
+    $preparedPreview = $preparedPreview && defined('IN_ADMINCP');
+    if (!$preparedPreview && !af_fastnews_panel_news_allowed(!empty($data['guest_preview']))) return '';
     uasort($entries, static fn(array $a, array $b): int => $b['params']['pinned'] <=> $a['params']['pinned']);
-    $raw = af_fastnews_get_raw();
+    $raw = $preparedPreview ? '' : af_fastnews_get_raw();
     // Outside the header, retain FastNews' existing administrator-authored markup.
     $legacy = $safeLegacy
         ? af_fastnews_panel_text(trim(strip_tags((string)preg_replace('~\[(url|img|video)(?:=[^\]]*)?\].*?\[/\1\]~is', '', $raw))))
         : af_fastnews_parse_message($raw);
     $html = '';
     foreach ($entries as $entry) {
-        if (!af_fastnews_panel_visible($entry, !empty($data['guest_preview']))) continue;
+        if (!$preparedPreview && !af_fastnews_panel_visible($entry, !empty($data['guest_preview']))) continue;
         $p = $entry['params'];
         $url = af_fastnews_panel_url($p['url'], $data);
         if ($p['url'] !== '' && $url === '') continue;

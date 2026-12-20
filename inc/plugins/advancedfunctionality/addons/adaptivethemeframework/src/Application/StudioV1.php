@@ -113,7 +113,10 @@ final class StudioV1
                 $html = \ATF\Components\VisualContract::preview($mybb->get_input('component'),
                     $mybb->get_input('variants'), $mybb->get_input('sizes'), $mybb->get_input('states'), 'fragment');
                 $status = $html === '' ? 422 : 200;
-                if ($html !== '') $data = ['fragment'=>$html];
+                if ($html !== '') {
+                    require_once __DIR__.'/ForumPreview.php';
+                    $data = ['fragment'=>ForumPreview::inert($html)];
+                }
             } elseif ($action === 'migration.plan' && $mybb->request_method === 'get' && self::allowed('security')) {
                 try {
                     require_once dirname(__DIR__).'/Migration/Inventory.php';
@@ -180,6 +183,8 @@ final class StudioV1
                     'build.system_preview' => self::allowed('preview') ? 'security' : 'forbidden',
                     'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
+                    'preview.document' => 'preview',
+                    'preview.tokens' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'recipes.preview' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
                     'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
@@ -208,7 +213,31 @@ final class StudioV1
                                 && !self::allowed('assets')) {
                                 throw new \DomainException('atf.build_missing_resource');
                             }
-                            if ($action === 'recipes.preview') {
+                            if ($action === 'preview.document' || $action === 'preview.tokens') {
+                                $store = new \ATF\Infrastructure\FamilyStore($db);
+                                $view = null;
+                                if ($action === 'preview.tokens') {
+                                    $raw = $mybb->get_input('patch');
+                                    if (strlen($raw) > 65536) throw new \DomainException('atf.config_limit');
+                                    $view = $store->previewTokens($mybb->get_input('source'),$mybb->get_input('revision',\MyBB::INPUT_INT),
+                                        $mybb->get_input('expectedVersion',\MyBB::INPUT_INT),json_decode($raw,true,8,JSON_THROW_ON_ERROR));
+                                    require_once __DIR__.'/ForumPreview.php';
+                                    require_once dirname(__DIR__).'/Tokens/Styles.php';
+                                    $tokens = ForumPreview::tokens($view);
+                                    $data = ['tokens'=>$tokens,'tokenCss'=>\ATF\Tokens\Styles::rules('body.atf-active',$tokens)];
+                                } else {
+                                    $id = $mybb->get_input('snapshot',\MyBB::INPUT_INT);
+                                    if ($id > 0) {
+                                        $p = TABLE_PREFIX.'af_atf_';
+                                        $selection = $db->fetch_array($db->write_query("SELECT f.slug,r.revision_no,r.edit_version
+                                            FROM {$p}family_revisions r JOIN {$p}families f ON f.id=r.family_id WHERE r.id={$id}"));
+                                        if (!$selection) throw new \DomainException('atf.unavailable_parent');
+                                        $view = $store->inspect($selection['slug'],(int)$selection['revision_no'],(int)$selection['edit_version']);
+                                    }
+                                    require_once __DIR__.'/Playground.php';
+                                    $data = Playground::request($mybb,$view);
+                                }
+                            } elseif ($action === 'recipes.preview') {
                                 require_once __DIR__.'/RecipeEditor.php';
                                 require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
                                 require_once dirname(__DIR__).'/Tokens/Styles.php';
@@ -440,7 +469,7 @@ final class StudioV1
                 }
             }
         }
-        if ($action !== 'recipes.preview' && $permission !== null && ($status !== 200 || !in_array($action, [
+        if (!in_array($action,['recipes.preview','preview.document','preview.tokens'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
             'families.recipe','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
             'package.apply','compatibility.review','families.restore','draft.history',

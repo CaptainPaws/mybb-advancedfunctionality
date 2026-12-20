@@ -1,0 +1,666 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Application;
+
+use AF_Admin_UI as UI;
+use ATF\Assets\Catalog;
+use ATF\Assets\Compatibility;
+use ATF\Assets\HeaderAppearance;
+use ATF\Frames\Geometry;
+use ATF\Frames\Renderer;
+use ATF\Tokens\Resolver;
+
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+
+require_once __DIR__.'/StudioText.php';
+require_once dirname(__DIR__, 3).'/advancedappearance/surfaces.php';
+require_once dirname(__DIR__).'/Frames/Renderer.php';
+require_once dirname(__DIR__).'/Assets/HeaderAppearance.php';
+
+/** The scenario adapters pass prepared models to the forum's actual presentations. */
+final class ForumPreview
+{
+    private const SCENARIOS = [
+        'index-grid'=>['adaptivethemeframework',['index','header','navigation']],
+        'index-full'=>['adaptivethemeframework',['index','header','navigation']],
+        'forum-display'=>['adaptivethemeframework',['forum']],
+        'thread'=>['adaptivethemeframework',['showthread','postbit','compose']],
+        'profile'=>['adaptivethemeframework',['profile']],
+        'profile-long'=>['adaptivethemeframework',['profile']],
+        'sheet'=>['charactersheets',[]],
+        'inventory'=>['advancedinventory',[]],
+        'shop'=>['advancedshop',[]],
+        'combat'=>['advancedcombatsystem',[]],
+        'modal'=>['adaptivethemeframework',['modals']],
+        'navigation'=>['advancedmenu',['navigation']],
+        'header'=>['fastnews',['header']],
+    ];
+
+    private const ADDON_STYLES = [
+        'sheet'=>['charactersheets/assets/charactersheets.css'],
+        'inventory'=>['advancedinventory/assets/advancedinventory.css'],
+        'shop'=>['advancedshop/assets/advancedshop.css'],
+        'combat'=>['advancedcombatsystem/assets/presentation.css'],
+        'navigation'=>['advancedmenu/assets/advancedmenu.css'],
+    ];
+
+    private array $sprites = [];
+    private array $resources = [];
+    private array $source = [];
+    private array $publishedHeader = [];
+    private array $layoutClasses = [];
+    private array $issues = [];
+
+    public function __construct(private readonly ?array $view, private readonly string $family,
+        private readonly int $viewport, private readonly int $container)
+    {
+        $this->sprites[$family] = Geometry::sprite($family)['markup'];
+    }
+
+    public static function scenarios(): array
+    {
+        return array_keys(self::SCENARIOS);
+    }
+
+    public static function active(string $id): bool
+    {
+        $owner = self::SCENARIOS[$id][0] ?? null;
+        return $owner !== null && ($owner === 'adaptivethemeframework' || af_is_addon_enabled($owner));
+    }
+
+    private static function text(string $id): string
+    {
+        return StudioText::label('forum_preview_'.$id);
+    }
+
+    private static function template(string $addon, string $name, array $values): string
+    {
+        global $lang;
+        $labels = get_object_vars($lang);
+        foreach (['quick_reply','message_note','preview_post','post_reply','disable_smilies','replies','views',
+            'forumbit_threads','forumbit_posts','af_advancedshop_btn_go_to_cart','af_advancedshop_btn_add_to_cart',
+            'af_advancedshop_btn_buy'] as $key) {
+            $labels[$key] = $labels[$key] ?? StudioText::raw('forum_preview_'.$key);
+        }
+        return af_aa_studio_template_fragment($addon.'/templates/'.$name.'.html',$values + ['language'=>$labels],false);
+    }
+
+    public function render(string $scenario): array
+    {
+        if (!self::active($scenario)) throw new \DomainException('atf.preview_scenario_disabled');
+        $this->loadVerifiedResources();
+        $body = Geometry::closed(fn(): string => match ($scenario) {
+            'index-grid','index-full'=>$this->index($scenario === 'index-full'),
+            'forum-display'=>$this->forum(),
+            'thread'=>$this->thread(),
+            'profile','profile-long'=>$this->profile($scenario === 'profile-long'),
+            'sheet'=>$this->sheet(),
+            'inventory'=>$this->inventory(),
+            'shop'=>$this->shop(),
+            'combat'=>$this->combat(),
+            'modal'=>$this->modal(),
+            'navigation'=>$this->navigation(),
+            'header'=>$this->header(),
+        });
+        $body = self::inert($body);
+        $styles = self::styles($scenario,$this->family);
+        $styles .= $this->background();
+        $styles .= $this->container > 0 ? '.atf-forum-preview-container{inline-size:'.$this->container.'px}' : '';
+        return ['html'=>($this->source['backgroundPainted'] ?? '') . implode('',$this->sprites).'<div class="atf-forum-preview-container">'.$body.'</div>',
+            'css'=>$styles,'classes'=>implode(' ',$this->layoutClasses),'tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
+            'issues'=>$this->issues,'header'=>str_contains($body,'data-atf-header-composition='),'background'=>isset($this->source['backgroundPainted'])];
+    }
+
+    public function component(string $html,string $role): array
+    {
+        $this->loadVerifiedResources();
+        if ($role !== 'none') {
+            $html = $this->frame($role,$html);
+        }
+        $css = Renderer::presetCss($this->family)
+            .file_get_contents(dirname(__DIR__,2).'/assets/background-layer.css').$this->background();
+        if ($this->container > 0) $css .= '.atf-forum-preview-container{inline-size:'.$this->container.'px}';
+        return ['html'=>($this->source['backgroundPainted'] ?? '').implode('',$this->sprites)
+                .'<div class="atf-forum-preview-container">'.$html.'</div>',
+            'css'=>$css,'classes'=>'','tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
+            'issues'=>$this->issues,'header'=>false,'background'=>isset($this->source['backgroundPainted'])];
+    }
+
+    private static function styles(string $scenario,string $family): string
+    {
+        $styles = ['adaptivethemeframework/assets/adaptivethemeframework.css',
+            'adaptivethemeframework/assets/background-layer.css'];
+        foreach (self::SCENARIOS[$scenario][1] as $surface) $styles[] = 'adaptivethemeframework/assets/surfaces/'.$surface.'.css';
+        $styles = array_merge($styles,self::ADDON_STYLES[$scenario] ?? []);
+        if ($scenario === 'thread' && af_is_addon_enabled('advancededitor')) $styles[] = 'advancededitor/assets/advancededitor_shell.css';
+        if (str_starts_with($scenario,'index-') && af_is_addon_enabled('advancedmenu')) {
+            $styles[] = 'advancedmenu/assets/advancedmenu.css';
+        }
+        $css = Renderer::presetCss($family);
+        foreach ($styles as $path) {
+            $source = file_get_contents(AF_ADDONS.$path);
+            if (is_string($source)) $css .= "\n".$source;
+        }
+        if (stripos($css,'</style') !== false) throw new \DomainException('atf.preview_styles');
+        return $css;
+    }
+
+    public static function tokens(array $view): array
+    {
+        if (!StudioV1::allowed('assets') || !defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true
+            || empty($view['resolved']->defaults->palette)) return $view['tokens'];
+        global $db;
+        require_once dirname(__DIR__).'/Assets/Catalog.php';
+        require_once dirname(__DIR__).'/Assets/Compatibility.php';
+        $catalog = new Catalog($db);
+        $id = $view['resolved']->defaults->palette;
+        $family = $view['familyId'];
+        $matrix = (new Compatibility($catalog))->matrix($family,true,[$id]);
+        if (empty($matrix[$id]['selectable']) || $matrix[$id]['role'] !== 'palette') return $view['tokens'];
+        $passport = json_decode($catalog->revision($id)['passport_json'],true,64,JSON_THROW_ON_ERROR);
+        return self::applyPalette($view,$passport,$matrix[$id]);
+    }
+
+    private static function applyPalette(array $view,array $passport,array $entry): array
+    {
+        $family = $view['familyId'];
+        $colors = Compatibility::palette($passport['colors'],$passport['overrides'] ?? [],$family);
+        $colors = Compatibility::palette($colors,[$family=>$entry['palettePatch']],$family);
+        return (new Resolver(Resolver::core()))->resolve($view['lineage'],['palette'=>$colors]);
+    }
+
+    private function loadVerifiedResources(): void
+    {
+        try {
+            $this->loadResources();
+        } catch (\Throwable $error) {
+            $this->source = $this->resources = [];
+            $this->issues[] = self::text('missing_resource');
+        }
+    }
+
+    /** Load only this draft's pinned preview resources from the existing catalogue. */
+    private function loadResources(): void
+    {
+        if (!$this->view || !StudioV1::allowed('assets') || !defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true) return;
+        global $db;
+        require_once dirname(__DIR__).'/Assets/Catalog.php';
+        require_once dirname(__DIR__).'/Assets/Compatibility.php';
+        $config = $this->view['resolved'];
+        $catalog = new Catalog($db);
+        $ids = [];
+        foreach (['palette','background','header'] as $role) {
+            $id = $config->defaults->$role ?? 0;
+            if ($id) $ids[$id] = $role;
+        }
+        foreach ($config->frames as $frame) {
+            $map = json_decode(json_encode($frame->passport,JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
+            foreach (Geometry::libraryIds($map) as $id) $ids[$id] ??= 'artwork';
+        }
+        foreach ($config->materials as $material) {
+            $id = $material->texture->resourceRevisionId ?? 0;
+            if ($id) $ids[$id] ??= 'texture';
+        }
+        $matrix = (new Compatibility($catalog))->matrix($this->view['familyId'],true,array_keys($ids));
+        foreach ($ids as $id=>$role) {
+            $review = $matrix[$id] ?? [];
+            if (empty($review['selectable']) || ($role === 'artwork'
+                ? !in_array($review['role'],['ornament','svg','image','icon'],true) : $review['role'] !== $role)) {
+                $this->issues[] = self::text('missing_resource').' · '.$role.' #'.(int)$id;
+                continue;
+            }
+            $row = $catalog->revision($id);
+            $passport = json_decode($row['passport_json'],true,64,JSON_THROW_ON_ERROR);
+            $this->resources[$id] = $passport;
+            if (in_array($role,['palette','background','header'],true)) $this->source[$role] = $passport;
+        }
+        if (isset($this->source['palette'])) {
+            $this->source['tokens'] = self::applyPalette($this->view,$this->source['palette'],$matrix[$config->defaults->palette]);
+        }
+    }
+
+    private static function storage(): \ATF\Infrastructure\Storage
+    {
+        require_once dirname(__DIR__).'/Infrastructure/Storage.php';
+        return \ATF\Infrastructure\Storage::configured();
+    }
+
+    private function background(): string
+    {
+        $media = $this->source['background']['media'] ?? null;
+        if (!$media) return '';
+        try {
+            $data = Renderer::texture($media,self::storage());
+            $effects = af_atf_background_effects($this->source['background']['legacyRecord']['effects'] ?? [],true);
+            if ($effects === null) throw new \DomainException('atf.background_effects');
+            // The normal background layer owns layout and the meaning of all custom properties.
+            $vars = af_atf_background_tokens($effects,$data);
+            $grain = file_get_contents(dirname(__DIR__,2).'/assets/film-grain.png');
+            if ($grain !== false) $vars .= '--atf-bg-grain-image:url(data:image/png;base64,'.base64_encode($grain).');';
+            $this->source['backgroundPainted'] = self::inert(af_atf_background_layer('atf-background-layer--page'));
+            return 'body.atf-active{'.$vars.'}';
+        } catch (\Throwable $error) {
+            $this->issues[] = self::text('missing_resource').' · background';
+            return '';
+        }
+    }
+
+    private function frame(string $role,string $html,?int $width = null): string
+    {
+        $frame = $this->view['resolved']->frames->$role ?? null;
+        if (!$frame) return Renderer::preset($role,$this->family,$html);
+        try {
+            $family = $frame->family;
+            $this->sprites[$family] ??= Geometry::sprite($family)['markup'];
+            $size = null;
+            if (($frame->passport->version ?? 1) === 2) $size = [$width ?? ($this->container ?: $this->viewport),$frame->height];
+            $recipe = $frame->recipe ?? '';
+            $material = $this->view['resolved']->materials->$recipe ?? null;
+            $effect = $this->view['resolved']->animations->$recipe ?? null;
+            $passport = json_decode(json_encode($frame->passport,JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
+            $library = $media = [];
+            foreach (Geometry::libraryIds($passport) as $id) {
+                $media[$id] = $this->resources[$id]['media'] ?? throw new \DomainException('atf.frame_symbol');
+                $library[$id] = Geometry::libraryResource($id,$media[$id]);
+            }
+            if ($library) $library = Renderer::artwork($library,$media,self::storage());
+            $texture = '';
+            $textureId = $material->texture->resourceRevisionId ?? 0;
+            if ($textureId > 0) {
+                $texture = Renderer::texture($this->resources[$textureId]['media'] ?? [],self::storage());
+            }
+            return Renderer::frame($role,$frame,$html,$material,$effect,$size,false,$texture,$library);
+        } catch (\Throwable $error) {
+            $this->issues[] = self::text('geometry').' · '.$role.' · '.($error instanceof \DomainException && str_starts_with($error->getMessage(),'atf.')
+                    ? Renderer::diagnostic($error->getMessage()) : self::text('unavailable'));
+            return Renderer::preset($role,$this->family,$html);
+        }
+    }
+
+    private function index(bool $full): string
+    {
+        $this->layoutClasses = ['atf-index-page','af-rwd-enabled','atf-forum-layout--'.($full ? 'full' : 'grid')];
+        $cards = '';
+        foreach (['discussion','archive','workshop','events'] as $i=>$key) {
+            $markup = self::template('adaptivethemeframework','forumbit_depth2_forum',[
+                'forum'=>['fid'=>$i+1,'name'=>self::text($key),'description'=>self::text('sample_message')],
+                'forum_url'=>'#','threads'=>12+$i,'posts'=>84+$i,'lightbulb'=>['altonoff'=>self::text('new_posts'),'folder'=>'on'],
+                'lastpost'=>self::template('adaptivethemeframework','forumbit_depth2_forum_lastpost',[
+                    'lastpost_subject'=>self::text('archive'), 'lastpost_link'=>'#', 'lastpost_date'=>'12:30',
+                    'lastpost_profilelink'=>self::text('sample_person'),
+                ]),
+            ]);
+            $cards .= $this->decorate($markup,'<!--atf-index-card-frame-->','forum');
+        }
+        $category = self::template('adaptivethemeframework','forumbit_depth1_cat',[
+            'forum'=>['fid'=>100,'name'=>self::text('discussion'),'description'=>self::text('sample_message')],
+            'forum_url'=>'#','sub_forums'=>$cards,
+        ]);
+        $category = $this->decorate($category,'<!--atf-index-category-frame-->','category');
+        $stats = af_atf_render_index_statistics(self::text('statistics'),self::text('events'),self::text('archive'),
+            self::text('sample_person'),'',[ [self::text('replies'),12] ],self::text('new_posts'),
+            self::text('sample_person'),[[self::text('views'),84]],'');
+        $main = self::template('adaptivethemeframework','index',['forums'=>$category,'boardstats'=>$stats]);
+        $main = str_replace('<!--atf-index-hero-->', self::active('header') ? $this->header() : '',$main);
+        return (self::active('navigation') ? $this->navigation() : '').$this->decorate($main,'<!--atf-index-pun-frame-->','page');
+    }
+
+    /** Packaged frames use the template slot. Custom compositions wrap the actual component. */
+    private function decorate(string $markup,string $slot,string $role): string
+    {
+        if (isset($this->view['resolved']->frames->$role)) return $this->frame($role,str_replace($slot,'',$markup));
+        return str_replace($slot,af_atf_component_frame($role,$this->family),$markup);
+    }
+
+    private function forum(): string
+    {
+        $cards = '';
+        foreach (['discussion','archive','workshop'] as $i=>$key) {
+            $cards .= self::template('adaptivethemeframework','forumdisplay_thread',[
+                'thread'=>['tid'=>$i+1,'subject'=>self::text($key),'threadlink'=>'#','profilelink'=>self::text('sample_person'),
+                    'start_datetime'=>'12:00','lastpostlink'=>'#','replies'=>12,'views'=>84],
+                'folder'=>'newfolder','folder_label'=>self::text('new_posts'),'lastpostdate'=>'12:30',
+                'lastposterlink'=>self::text('sample_person'),'inline_edit_tid'=>$i+1,
+            ]);
+        }
+        $list = self::template('adaptivethemeframework','forumdisplay_threadlist',['threads'=>$cards]);
+        return self::template('adaptivethemeframework','forumdisplay',[
+            'foruminfo'=>['name'=>self::text('discussion')],'threadslist'=>$this->frame('category',$list),
+        ]);
+    }
+
+    private function thread(): string
+    {
+        $post = '';
+        foreach ([1,2] as $i) {
+            $body = self::template('adaptivethemeframework','postbit_classic',[
+                'post'=>['pid'=>$i,'uid'=>$i,'usertitle'=>self::text('sample_role'),
+                    'af_atf_slots'=>['post.author.identity'=>self::text('sample_person'),
+                        'post.author.rail'=>self::text('replies').' · 12','post.author.profile_fields'=>self::text('sample_role')],
+                    'message'=>'<p>'.self::text('sample_message').'</p>','af_atf_meta_line'=>'<time>12:30</time>',
+                    'af_atf_frame_post'=>isset($this->view['resolved']->frames->post) ? '' : af_atf_component_frame('post',$this->family)],
+            ]);
+            $post .= isset($this->view['resolved']->frames->post) ? $this->frame('post',$body) : $body;
+        }
+        $reply = self::template('adaptivethemeframework','showthread_quickreply',['tid'=>1,'reply_subject'=>self::text('discussion')]);
+        if (af_is_addon_enabled('advancededitor')) {
+            require_once AF_ADDONS.'advancededitor/shell.php';
+            $buttons = [];
+            foreach (['bold'=>'B','italic'=>'I','underline'=>'U','quote'=>'❝','code'=>'</>'] as $cmd=>$icon) {
+                $buttons[] = ['cmd'=>$cmd,'title'=>StudioText::raw('forum_preview_'.$cmd),'label'=>$icon,'iconClass'=>''];
+            }
+            $toolbar = af_advancededitor_shell_toolbar($buttons,['sections'=>[
+                ['type'=>'group','items'=>array_column($buttons,'cmd')],
+            ]]);
+            $reply = af_advancededitor_render_shells($reply,$toolbar,false);
+        }
+        $reply = $this->decorate($reply,'<!--atf-thread-editor-frame-->','thread-editor');
+        $this->layoutClasses[] = 'af-apui-thread-page';
+        return self::template('adaptivethemeframework','showthread',[
+            'thread'=>['subject'=>self::text('discussion'),'uid'=>1,'replies'=>2],'posts'=>$post,'quickreply'=>$reply,
+            'atf_thread_banner_frame'=>af_atf_component_frame('thread-banner',$this->family),
+            'atf_thread_meta'=>self::text('sample_person').' · 12:00',
+        ]);
+    }
+
+    private function profile(bool $long): string
+    {
+        $name = self::text('sample_person');
+        $context = ['uid'=>0,'owner_uid'=>0,'username'=>$name,'identity'=>['formattedname'=>$name,
+            'usertitle'=>self::text('sample_role'),'memregdate'=>'01.02.2025','memlastvisitdate'=>'12:30','timeonline'=>'12 h'],
+            'avatars'=>['primary_avatar'=>self::picture()],
+            'native'=>['profilefields'=>'<tr><td>'.self::text('discussion').'</td><td>'
+                .str_repeat(self::text('sample_message').' ',$long ? 12 : 1).'</td></tr>','signature'=>'']];
+        $hero = function_exists('af_apui_render_atf_profile_hero') && af_is_addon_enabled('advancedprofileui')
+            ? af_apui_render_atf_profile_hero($context + ['studio_preview'=>true]) : '<h1>'.$name.'</h1>';
+        $nav = function_exists('af_apui_render_atf_profile_navigation') && af_is_addon_enabled('advancedprofileui')
+            ? af_apui_render_atf_profile_navigation($context) : '';
+        $profile = self::template('adaptivethemeframework','member_profile',[
+            'memprofile'=>['uid'=>0],'atf_profile_hero'=>$this->frame('avatar',$hero),'atf_profile_navigation'=>$nav,
+            'atf_profile_main'=>af_adaptivethemeframework_render_profile_main($context),
+            'atf_profile_extra'=>'<p>'.self::text('sample_message').'</p>',
+        ]);
+        if (self::active('combat')) {
+            $profile = preg_replace_callback('~(data-panel="combat"[^>]*>)(</section>)~',
+                fn(array $m): string => $m[1].$this->combat().$m[2],$profile,1);
+        }
+        return $profile;
+    }
+
+    private static function picture(): string
+    {
+        $path = rtrim(MYBB_ROOT,'/').'/images/default_avatar.png';
+        if (!is_file($path) || filesize($path) > 262144) return '';
+        return 'data:image/png;base64,'.base64_encode(file_get_contents($path));
+    }
+
+    private function sheet(): string
+    {
+        $progress = self::template('charactersheets','blocks/progress',[
+            'level'=>5,'exp_label'=>'120 / 240 XP','percent'=>50]);
+        $stats = self::template('charactersheets','blocks/attributes',[
+            'attributes_pool_max'=>30,'attributes_can_edit'=>'0','attributes_rows_html'=>'<dl><dt>HP</dt><dd>18 / 24</dd></dl>']);
+        $sheet = self::template('charactersheets','charactersheet_inner',[
+            'sheet_title'=>self::text('sample_person'),'sheet_name_ru'=>self::text('sample_person'),'sheet_id'=>0,
+            'sheet_portrait_url'=>self::picture(),'sheet_progress_html'=>$progress,'sheet_attributes_html'=>$stats,
+            'sheet_info_table_html'=>'<p>'.self::text('sample_role').'</p>','sheet_mechanics_title'=>self::text('workshop'),
+            'sheet_mechanics_html'=>'<p>'.self::text('sample_message').'</p>',
+        ]);
+        $tabs = ['application'=>'<p>'.self::text('sample_message').'</p>'];
+        foreach (['skills','knowledge','abilities','equipment'] as $tab) {
+            $tabs[$tab] = self::template('charactersheets','blocks/'.$tab,[
+                'skills_html'=>'<p>'.self::text('sample_action').'</p>',
+                'knowledge_selected_items_html'=>'<p>'.self::text('archive').'</p>',
+                'equipment_html'=>'<p>'.self::text('sample_item').'</p>',
+                'abilities_html'=>'<p>'.self::text('sample_action').'</p>',
+            ]);
+        }
+        foreach ($tabs as $tab=>$html) {
+            $sheet = preg_replace_callback('~(data-afcs-tab-content="'.$tab.'"[^>]*>)\s*(</div>)~',
+                static fn(array $m): string => $m[1].$html.$m[2],$sheet,1);
+        }
+        return $this->frame('card',$sheet);
+    }
+
+    private function inventory(): string
+    {
+        if (!function_exists('af_advinv_render_tab_cards')) throw new \DomainException('atf.preview_scenario_disabled');
+        $items = [
+            ['id'=>1,'uid'=>0,'title'=>self::text('sample_item'),'qty'=>2,'icon'=>self::picture(),'subtype'=>'item'],
+            ['id'=>2,'uid'=>0,'title'=>self::text('sample_relic'),'qty'=>1,'icon'=>self::picture(),'subtype'=>'item'],
+        ];
+        $items[1] += ['entity'=>'equipment','equip_slot'=>'head'];
+        $content = af_advinv_render_tab_cards($items,false,false,['head'=>2]);
+        return $this->frame('card',self::template('advancedinventory','advancedinventory_inventory_inner',[
+            'user'=>['username'=>self::text('sample_person')],'ownerUid'=>0,'defaultTab'=>'items','walletCreditsLabel'=>self::text('credits'),
+            'walletCreditsMajor'=>'120','walletCreditsSymbol'=>'✦','walletAbilityLabel'=>self::text('abilities'),
+            'walletAbilityMajor'=>'8','walletAbilitySymbol'=>'◆','firstPanelHtml'=>$content,
+        ]));
+    }
+
+    private function shop(): string
+    {
+        $cards = '';
+        foreach (['sample_item','sample_relic'] as $i=>$key) {
+            $cards .= self::template('advancedshop','advancedshop_product_card',[
+                'slot_id'=>$i+1,'slot_product_anchor'=>'product-'.$i,'slot_rarity'=>'normal','slot_title'=>self::text($key),
+                'slot_icon'=>self::picture(),'slot_short'=>self::text('sample_message'),'slot_price'=>24+$i*12,
+                'slot_kb_type'=>'item','slot_rarity_label'=>self::text('common'),'slot_currency_symbol'=>'✦','slot_kb_url'=>'#',
+            ]);
+        }
+        $category = self::template('advancedshop','advancedshop_shop_category',[
+            'cat_title'=>self::text('workshop'),'cat_url'=>'#','cat_name'=>self::text('workshop'),
+        ]);
+        return $this->frame('card',self::template('advancedshop','advancedshop_shop',[
+            'shop_code'=>'preview','shop_title'=>self::text('shop'),'balance_badge'=>'120 ✦','cart_url'=>'#',
+            'cats'=>$category,'slotsHtml'=>$cards,
+        ]));
+    }
+
+    private function combat(): string
+    {
+        require_once AF_ADDONS.'advancedcombatsystem/modules/Presentation/CombatCard.php';
+        return $this->frame('card',\AF_ACS_CombatCard::render([
+            'mechanics_confirmed'=>true,'actors'=>[self::text('sample_person')],'label'=>self::text('combat'),
+            'round'=>1,'ap'=>2,'boundaries'=>[],'spawns'=>[],'details'=>[[
+                'actor_name'=>self::text('sample_person'),'ability_key'=>self::text('sample_action'),'outcome'=>'success',
+                'target_names'=>[self::text('sample_opponent')],'costs'=>[],'strikes'=>[[
+                    'original_target'=>2,'target_id'=>2,'outcome'=>'success','damage'=>6,'events'=>[],'reactions'=>[],
+                    'rolls'=>[],'components'=>[],'formulas'=>[],'causes'=>[],
+                ]],'mechanics'=>[],'prepared'=>[],'spawns'=>[],
+            ]],
+        ]));
+    }
+
+    private function modal(): string
+    {
+        $content = self::template('adaptivethemeframework','error_inline',['title'=>self::text('modal'),'errorlist'=>'<li>'.self::text('sample_message').'</li>']);
+        $dialog = '<dialog class="atf-modal-dialog atf-modal-framed" data-atf-preview-dialog aria-labelledby="atf-preview-modal-title">'
+            .'<header class="atf-modal-header"><h2 id="atf-preview-modal-title" class="atf-modal-title">'.self::text('modal').'</h2></header>'
+            .'<div class="atf-modal-body">'.$this->frame('modal',$content).'</div><footer class="atf-modal-footer">'
+            .'<button type="button" class="atf-button" autofocus data-atf-preview-close-dialog>'.self::text('close_dialog').'</button>'
+            .'</footer></dialog>';
+        return '<button type="button" class="atf-button" data-atf-preview-open-dialog>'.self::text('open_dialog').'</button>'
+            .af_atf_modal_host_markup($dialog,true);
+    }
+
+    private function navigation(): string
+    {
+        if (!function_exists('af_advancedmenu_render_frontend_nav')) throw new \DomainException('atf.preview_scenario_disabled');
+        $items = [];
+        foreach (['discussion','archive','workshop','events'] as $id) {
+            $items[] = self::template('advancedmenu','advancedmenu',[
+                'af_am_location'=>'main','af_am_slug'=>$id,'af_am_title'=>self::text($id),'af_am_url'=>'#',
+                'af_am_icon'=>af_adaptivethemeframework_frame_icon('chat',$this->family),
+            ]);
+        }
+        return af_advancedmenu_render_frontend_nav(['main'=>implode('',array_slice($items,0,3)),
+            'secondary'=>$items[3],'drawer'=>'<ul class="af-am-drawer-list">'.implode('',$items).'</ul>']);
+    }
+
+    private static function managedBanner(string $url): string
+    {
+        global $mybb;
+        $base = rtrim((string)$mybb->settings['bburl'],'/').'/';
+        $relative = str_starts_with($url,$base) ? substr($url,strlen($base)) : ltrim($url,'/');
+        if (!preg_match('~^uploads/af_atf_backgrounds/[a-f0-9]{32}\.(?:jpg|png|webp|avif)$~D',$relative)) return '';
+        $root = realpath(rtrim(MYBB_ROOT,'/').'/uploads/af_atf_backgrounds');
+        if ($root === false) return '';
+        $path = $root.'/'.basename($relative);
+        if (realpath($path) !== $path || !is_file($path)) return '';
+        $size = filesize($path);
+        if ($size === false || $size < 1 || $size > 2097152) return '';
+        $bytes = file_get_contents($path,false,null,0,2097153);
+        if ($bytes === false || strlen($bytes) !== $size) return '';
+        $facts = @getimagesizefromstring($bytes);
+        $mime = $facts['mime'] ?? '';
+        if (!in_array($mime,['image/png','image/jpeg','image/webp','image/avif'],true)) return '';
+        return 'data:'.$mime.';base64,'.base64_encode($bytes);
+    }
+
+    private function header(): string
+    {
+        require_once AF_ADDONS.'fastnews/header-panel-render.php';
+        require_once dirname(__DIR__,2).'/header-zones.php';
+        $family = af_atf_resolve_visual_family($this->family);
+        $header = af_forum_header_defaults();
+        $header['show_logo'] = false;
+        $header['show_banner'] = true;
+        $art = file_get_contents(dirname(__DIR__,2).'/assets/warp-city.svg');
+        if (is_string($art)) $header['_atfStudioArt'] = 'data:image/svg+xml;base64,'.base64_encode($art);
+        $header['show_title'] = true;
+        $header['title'] = self::text('discussion');
+        $record = $this->publishedHeader ?: HeaderAppearance::published();
+        $this->publishedHeader = $record;
+        $publishedHeader = $record['data']['header'] ?? [];
+        $asset = $publishedHeader['banner_url'] ?? '';
+        if ($asset !== '') {
+            $image = self::managedBanner($asset);
+            if ($image !== '') $header['_atfStudioArt'] = $image;
+            else $this->issues[] = self::text('missing_resource').' · AFN';
+        }
+        $header['show_banner'] = $publishedHeader['show_banner'] ?? true;
+        $published = $publishedHeader['panel'] ?? [];
+        $blocks = array_slice($published['blocks'] ?? [],0,20,true);
+        if (!$blocks) {
+            $blocks = ['hero'=>['type'=>'text','width'=>12],'notices'=>['type'=>'news','width'=>12],
+                'links'=>['type'=>'links','width'=>12]];
+        }
+        $panel = ['blocks'=>$blocks,'composition'=>$published['composition'] ?? ['base'=>[
+            'hero'=>['zone'=>'hero'],'notices'=>['zone'=>'panel'],'links'=>['zone'=>'below'],
+        ]]];
+        $modules = [];
+        foreach ($blocks as $id=>$block) {
+            $type = $block['type'];
+            $title = af_fastnews_panel_types()[$type] ?? self::text('header');
+            $module = $this->headerModule($type,$block,$header,$family);
+            $modules[$id] = ['type'=>$type,'title'=>$title,'welcome_title_only'=>false,'html'=>$module];
+        }
+        if (isset($this->source['header'])) {
+            try {
+                $passport = $this->source['header'];
+                $projection = HeaderAppearance::project($record,$passport['afnRevision'],$this->family);
+                $header = array_replace($header,$projection['visual']);
+                $header['_atfAppearance'] = $projection + ['design'=>$passport['design'] ?? []];
+            } catch (\Throwable $error) {
+                $this->issues[] = self::text('missing_resource').' · header';
+            }
+        }
+        if (empty($published['composition'])) {
+            foreach ($blocks as $id=>$block) {
+                $zone = match ($block['type']) {'banner'=>'hero','links'=>'below',default=>'panel'};
+                $panel['composition']['base'][$id] ??= ['zone'=>$zone];
+            }
+        }
+        return af_atf_render_header_zones($header,$panel,$modules,$family,false);
+    }
+
+    private function headerModule(string $type,array $block,array $header,array $family): string
+    {
+        $text = StudioText::raw('forum_preview_sample_message');
+        $person = StudioText::raw('forum_preview_sample_person');
+        switch ($type) {
+            case 'banner':
+                return '';
+            case 'links':
+                $prepared = [
+                    'type'=>'links','params'=>['columns'=>2],
+                    'navigation'=>array_replace($block['navigation'] ?? af_fastnews_navigation(['params'=>['columns'=>2]],$header),[
+                        'enabled'=>true,'items'=>array_map(static fn(string $key): array => [
+                            'active'=>true,'audience'=>'all','url'=>'#','label'=>StudioText::raw('forum_preview_'.$key),
+                            'description'=>'','icon'=>'','new_tab'=>false,
+                        ],['archive','events']),
+                    ]),
+                ];
+                return af_fastnews_panel_block($prepared,$header,[],'',$family['header']['links'],$family['header']['buttons']);
+            case 'news':
+                $entry = ['title'=>StudioText::raw('forum_preview_events'),'id'=>'demo','params'=>['url'=>'','text'=>$text,
+                    'image'=>'','date'=>'','pinned'=>false]];
+                return af_fastnews_panel_news([$entry],['target'=>[],'post'=>[],'user'=>[]],true,'compact',true);
+            case 'staff':
+                return af_fastnews_panel_block(['type'=>'staff','params'=>['people'=>'1|'.$person.'|'.self::text('sample_role')]],
+                    $header,['user'=>[1=>['username'=>$person,'avatar'=>'']]],'');
+            case 'leaderboard':
+                require_once AF_ADDONS.'fastnews/leaderboard-render.php';
+                $settings = array_replace(['layout'=>'podium','limit'=>3,'show_period'=>false,'show_updated'=>false,
+                    'show_position'=>true,'show_value'=>true,'show_name'=>true],$block['leaderboard'] ?? [],
+                    ['link'=>'profile','avatar'=>'none']);
+                return af_fastnews_render_leaderboard($settings,false,['updated_at'=>1738411200,
+                    'rows'=>[['id'=>1,'position'=>1,'url'=>'#','name'=>$person,'value'=>24],
+                        ['id'=>2,'position'=>2,'url'=>'#','name'=>self::text('sample_opponent'),'value'=>18]]]);
+            case 'post':
+                $prepared = ['featured'=>['layout'=>$block['featured']['layout'] ?? 'card'],
+                    'params'=>['length'=>180,'award'=>'','comment'=>'']];
+                return af_fastnews_featured_card($prepared,['pid'=>1,'tid'=>1,'subject'=>self::text('archive'),
+                    'username'=>$person,'message'=>$text,'dateline'=>1738411200],12,true);
+            case 'promo':
+            case 'status':
+                return af_fastnews_panel_block(['type'=>$type,'title'=>'','params'=>['url'=>'','image'=>'','fit'=>true,
+                    'text'=>$text,'date'=>'','icon'=>'']],$header,[],'');
+            default:
+                return af_fastnews_panel_block(['type'=>'text','params'=>['welcome'=>false,'text'=>$text]],$header,[],'');
+        }
+    }
+
+    /** Remove navigation, credentials and active elements before crossing into the opaque-origin frame. */
+    public static function inert(string $html): string
+    {
+        $doc = new \DOMDocument('1.0','UTF-8');
+        if (!@$doc->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>'.$html.'</body></html>',
+            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) throw new \DomainException('atf.preview_markup');
+        $xpath = new \DOMXPath($doc);
+        foreach ($xpath->query('//script|//link|//meta|//iframe|//object|//embed|//base|//template|//style|//input[@type="hidden"]') as $node) {
+            $node->parentNode->removeChild($node);
+        }
+        foreach ($xpath->query('//*') as $element) {
+            $tag = $element->tagName;
+            foreach (iterator_to_array($element->attributes) as $attribute) {
+                $name = strtolower($attribute->name);
+                $value = $attribute->value;
+                if (str_starts_with($name,'on') || str_ends_with($name,'-url') || str_contains($name,'post-key')
+                    || in_array($name,['action','method','formaction','target','download','ping','srcdoc','srcset','poster','background'],true)) {
+                    $element->removeAttributeNode($attribute);
+                } elseif ($name === 'href' || $name === 'xlink:href') {
+                    if ($tag === 'a') $attribute->value = '#';
+                    elseif (!preg_match('/^#[a-z0-9_.-]+$/iD',$value)
+                        && !($tag === 'image' && preg_match('~^data:image/(png|jpeg|webp|avif|svg\+xml);base64,[a-z0-9+/=]+$~iD',$value))) {
+                        $element->removeAttributeNode($attribute);
+                    }
+                } elseif ($name === 'src' && !preg_match('~^data:image/(png|jpeg|webp|avif|svg\+xml);base64,[a-z0-9+/=]+$~iD',$value)) {
+                    $element->removeAttributeNode($attribute);
+                } elseif ($name === 'style' && preg_match('/(?:url\s*\(|@import)/i',
+                    preg_replace('~url\(["\x27]?data:image/(?:png|jpeg|webp|avif|svg\+xml);base64,[a-z0-9+/=]+["\x27]?\)~i','',$value))) {
+                    $element->removeAttributeNode($attribute);
+                }
+            }
+            if (($tag === 'button' || $tag === 'input') && in_array($element->getAttribute('type'),['submit','image'],true)) {
+                $element->setAttribute('type','button');
+                $element->setAttribute('aria-disabled','true');
+            }
+        }
+        $result = '';
+        foreach ($doc->getElementsByTagName('body')->item(0)->childNodes as $node) $result .= $doc->saveHTML($node);
+        return $result;
+    }
+}

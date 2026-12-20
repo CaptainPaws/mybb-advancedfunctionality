@@ -631,8 +631,12 @@ final class Catalog
         if ($row['type'] !== 'palette' || !$this->eligible($revision, true)) throw new DomainException('atf.invalid_palette');
     }
 
-    public function reviews(int $family): array
+    public function reviews(int $family, ?array $revisions = null): array
     {
+        if ($revisions === []) return [];
+        if ($revisions !== null && count($revisions) > 1024) throw new DomainException('atf.matrix_limit');
+        $scope = $revisions === null ? '' : ' AND c.resource_revision_id IN ('
+            .implode(',',array_map('intval',$revisions)).')';
         $p = TABLE_PREFIX;
         $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,m.source_key,
             JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision,
@@ -641,7 +645,7 @@ final class Catalog
             JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_source_map m ON m.resource_id=r.id AND m.owner='adaptivethemeframework'
                 AND m.kind=r.type AND r.origin='system'
-            WHERE c.family_id={$family}
+            WHERE c.family_id={$family}{$scope}
             ORDER BY c.resource_revision_id LIMIT 1025");
         $rows = [];
         $published = null;

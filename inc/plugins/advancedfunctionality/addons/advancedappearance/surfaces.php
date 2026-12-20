@@ -92,17 +92,22 @@ function af_aa_surfaces_pre_output(string &$page): void
 }
 
 /** Server templates only, inert fixture data; never evaluate user input or load a real sheet calculator. */
-function af_aa_studio_template_fragment(string $path,array $values): string
+function af_aa_studio_template_fragment(string $path,array $values,bool $embedded = true): string
 {
     $source=(string)file_get_contents(AF_ADDONS.$path);
     $source=preg_replace_callback('/\{\$([a-zA-Z_][a-zA-Z0-9_]*)(?:\[\'([^\']+)\'\])?(?:\[\'([^\']+)\'\])?\}/',static function($m)use($values){
         $value=$values[$m[1]]??'';foreach(array_slice($m,2) as $key)$value=is_array($value)?($value[$key]??''):'';
         return is_scalar($value)?(string)$value:'';
     },$source);
+    if (!$embedded) {
+        $source=preg_replace_callback('/\{\$lang->([a-zA-Z0-9_]+)\}/',static fn($m)=>
+            htmlspecialchars_uni((string)($values['language'][$m[1]]??'')),$source);
+    }
     $source=preg_replace('/\{\$[^}]+\}/','',$source);
     $source=preg_replace('~<script\b[^>]*>.*?</script>~is','',$source);
     // Preview uses the actual main component without duplicating html/head/body/document IDs.
     if (preg_match('~<main\b.*?</main>~is',$source,$m)) $source=$m[0];
+    if (!$embedded) return $source;
     // This component is embedded in the workshop's own shell.
     $source=preg_replace_callback('~\bclass=(["\'])([^"\']*)\1~i',static function($m){
         $classes=preg_split('/\s+/',trim($m[2]))?:[];

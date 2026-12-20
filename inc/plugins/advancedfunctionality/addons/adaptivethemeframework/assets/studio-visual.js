@@ -489,6 +489,81 @@
                 target.replaceChildren(fragment.content);
             }
         });
+        if (document.body.hasAttribute('data-atf-forum-preview')) {
+            const viewport = document.documentElement;
+            const drawer = document.querySelector('[data-af-am-drawer-shell]');
+            let opener;
+            const closeDrawer = () => {
+                if (!drawer || drawer.hidden) return;
+                drawer.hidden = true;
+                opener?.setAttribute('aria-expanded','false');
+                opener?.focus();
+            };
+            document.addEventListener('click',event => {
+                const target = event.target;
+                if (target.closest?.('a[href]')) event.preventDefault();
+                const hamburger = target.closest?.('.af-am-burger');
+                if (hamburger && drawer) {
+                    drawer.hidden = false;
+                    opener = hamburger;
+                    opener.setAttribute('aria-expanded','true');
+                    drawer.querySelector('.af-am-drawer-close')?.focus();
+                }
+                if (target.closest?.('.af-am-drawer-close,.af-am-drawer-overlay')) closeDrawer();
+                const tab = target.closest?.('[data-afcs-tab], [data-af-apui-tabs-nav] [data-tab]');
+                if (!tab) return;
+                const parent = tab.closest('[data-afcs-tabs],[data-af-apui-tabs]');
+                const key = tab.dataset.afcsTab || tab.dataset.tab;
+                if (!parent) return;
+                const panels = [...parent.querySelectorAll('[data-afcs-tab-content],[data-panel]')];
+                if (!panels.some(panel => (panel.dataset.afcsTabContent || panel.dataset.panel) === key && panel.children.length)) return;
+                for (const panel of panels) {
+                    const selected = (panel.dataset.afcsTabContent || panel.dataset.panel) === key;
+                    panel.hidden = !selected;
+                    panel.classList.toggle('is-active',selected);
+                }
+                for (const sibling of tab.parentElement.children) {
+                    sibling.classList.toggle('is-active',sibling === tab);
+                    sibling.setAttribute('aria-selected',String(sibling === tab));
+                }
+                refresh(parent,'preview-tab');
+            },true);
+            document.addEventListener('submit',event => event.preventDefault(),true);
+            document.addEventListener('keydown',event => {
+                if (event.key === 'Escape') closeDrawer();
+                if (event.key !== 'Tab' || !drawer || drawer.hidden || !drawer.contains(document.activeElement)) return;
+                const controls = [...drawer.querySelectorAll('a[href],button')].filter(node =>
+                    node.tabIndex >= 0 && !node.disabled && node.getClientRects().length);
+                const first = controls[0], last = controls.at(-1);
+                if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first.focus();
+                }
+            });
+            const report = () => {
+                const issues = [];
+                if (viewport.scrollWidth > viewport.clientWidth + 1) {
+                    issues.push((config.messages?.preview_overflow || 'Overflow') + ' · '
+                        + Math.round(viewport.scrollWidth - viewport.clientWidth) + ' px');
+                }
+                let clipped = 0;
+                for (const node of document.querySelectorAll('[data-atf-component],.atf-card,.af-shop-card,.af-inv-card,.af-cs-tab')) {
+                    if (!node.getClientRects().length) continue;
+                    const style = getComputedStyle(node);
+                    if ((['clip','hidden'].includes(style.overflowX) && node.scrollWidth > node.clientWidth + 1)
+                        || (['clip','hidden'].includes(style.overflowY) && node.scrollHeight > node.clientHeight + 1)) clipped++;
+                }
+                if (clipped) issues.push((config.messages?.preview_clipped || 'Clipped components') + ' · ' + clipped);
+                notifyParent('layout-diagnostics',issues.join(' · '));
+            };
+            if ('ResizeObserver' in window) new ResizeObserver(report).observe(document.body);
+            window.addEventListener('resize',report);
+            for (const type of ['component:mounted','component:updated','component:unmounted']) on(type,report);
+            document.fonts?.ready.then(report);
+        }
         const counter = document.querySelector('[data-atf-preview-count]');
         if (counter) {
             for (const type of ['component:mounted','component:unmounted']) on(type, () => {
