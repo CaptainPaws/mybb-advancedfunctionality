@@ -19,7 +19,6 @@ final class Playground
     public static function render(object $request, int $snapshot, ?array $view): void
     {
         global $lang;
-        \AF_Admin_Adaptivethemeframework::asset('studio-workspace.js');
         $catalog = array_filter(VisualContract::catalog(), static fn(array $entry): bool => $entry['active'] && $entry['preview']);
         if (!$catalog) {
             echo '<p>'.UI::e($lang->atf_visual_no_components).'</p>';

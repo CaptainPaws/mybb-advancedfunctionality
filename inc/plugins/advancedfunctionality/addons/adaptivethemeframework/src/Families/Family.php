@@ -176,7 +176,7 @@ final class Family
             if (!array_key_exists($role, $defaults)) throw new DomainException('atf.invalid_default');
             $data->defaults->$role = $defaults[$role];
         }
-        return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
+        return self::snapshot($data, $this->internalId, $this->revision, $this->internalId === null ? 1 : $expectedVersion + 1, true);
     }
 
     public function withFont(string $role, ?array $reference, int $expectedVersion): self
@@ -293,6 +293,15 @@ final class Family
                 throw new DomainException('atf.unavailable_parent');
             }
         }
+    }
+
+    public function describe(string $description): self
+    {
+        if (!$this->draft || strlen($description) > 4096 || !preg_match('//u', $description)
+            || str_contains($description, "\0")) throw new DomainException('atf.invalid_description');
+        $config = $this->config();
+        $config->compatibility->description = $description;
+        return self::snapshot($config, $this->internalId, $this->revision, $this->editVersion, true);
     }
 
     public function inherit(string $slug, string $name, callable $lookup): self
