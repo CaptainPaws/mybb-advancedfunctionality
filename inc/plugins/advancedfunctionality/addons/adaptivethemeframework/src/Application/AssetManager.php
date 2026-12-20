@@ -79,9 +79,22 @@ final class AssetManager
         if (defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true) {
             echo $form.' enctype="multipart/form-data">'.$token.'
                 <input type="file" name="media" required accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml">
+                <details><summary>Кадрирование растра при первой загрузке</summary>
+                <p>Оба размера 0 сохраняют исходный размер. Увеличение запрещено. Точка фокуса указана в процентах.</p>
+                <label>Ширина <input name="cropWidth" type="number" min="0" max="4096" value="0" required></label>
+                <label>Высота <input name="cropHeight" type="number" min="0" max="4096" value="0" required></label>
+                <label>X <input name="focusX" type="number" min="0" max="100" value="50" required></label>
+                <label>Y <input name="focusY" type="number" min="0" max="100" value="50" required></label>
+                <label>Качество WebP <input name="quality" type="number" min="30" max="100" value="88" required></label></details>
                 <button name="studio_action" value="media.submit">Отправить изображение в карантин</button></form>';
         } else {
             echo '<p>Загрузки закрыты. После проверки хранилища и кодеков проверьте ATF_MEDIA_ENABLED в ACP и задаче.</p>';
+        }
+        $jobs = $db->write_query("SELECT id,target,state,diagnostic_id FROM {$p}af_atf_operations
+            WHERE actor={$actor} AND kind IN ('raster','svg_inspect') ORDER BY id DESC LIMIT 20", true);
+        while ($jobs && ($job = $db->fetch_array($jobs))) {
+            echo '<p>Загрузка #'.(int)$job['target'].' · операция #'.(int)$job['id'].' · '.UI::e($job['state'])
+                .' · '.UI::e($job['diagnostic_id']).'</p>';
         }
         $svg = $db->write_query("SELECT id,state FROM {$p}af_atf_media WHERE actor={$actor}
             AND mime='image/svg+xml' ORDER BY id DESC LIMIT 30", true);
