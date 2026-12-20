@@ -119,8 +119,27 @@ final class Catalog
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
             || !\ATF\Application\StudioV1::allowed('assets') || !in_array($type, ['palette','background'], true)
             || ($type === 'background') !== ($media !== null)) throw new DomainException('atf.seed_denied');
+        if (($passport['legacyKey'] ?? null) !== $key) throw new DomainException('atf.seed_key');
         $slug = $this->key('legacy.'.$type.'.'.$key);
         return $this->appendRevision(0, 0, $passport, $media, [$type, $slug]);
+    }
+
+    private function bindSource(string $kind, array $passport, int $resource): void
+    {
+        $key = $this->key($passport['legacyKey'] ?? null);
+        $digest = $passport['sourceDigest'] ?? '';
+        if (!is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) throw new DomainException('atf.seed_digest');
+        $table = TABLE_PREFIX.'af_atf_source_map';
+        $where = "owner='adaptivethemeframework' AND kind='{$kind}' AND source_key='{$key}'";
+        $row = $this->db->fetch_array($this->query("SELECT resource_id,source_digest FROM {$table} WHERE {$where} FOR UPDATE"));
+        if ($row) {
+            if ((int)$row['resource_id'] !== $resource || $row['source_digest'] !== $digest) {
+                throw new DomainException('atf.seed_conflict');
+            }
+            return;
+        }
+        $this->query("INSERT INTO {$table} (owner,kind,source_key,resource_id,source_digest)
+            VALUES ('adaptivethemeframework','{$kind}','{$key}',{$resource},'{$digest}')");
     }
 
     private function appendRevision(int $resource, int $expected, array $passport, ?array $media, ?array $seed = null): int
@@ -142,14 +161,15 @@ final class Catalog
             $revisions = $prefix.'af_atf_resource_revisions';
             if ($seed !== null) {
                 [$type,$slug] = $seed;
-                $previous = $this->db->fetch_array($this->query("SELECT r.origin,v.id,v.passport_json
+                $previous = $this->db->fetch_array($this->query("SELECT r.id AS resource_id,r.origin,r.type,v.id,v.passport_json
                     FROM {$prefix}af_atf_resources r LEFT JOIN {$revisions} v ON v.resource_id=r.id AND v.revision_no=1
                     WHERE r.slug='{$slug}' FOR UPDATE"));
                 if ($previous) {
                     $old = json_decode($previous['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
-                    if ($previous['origin'] !== 'system' || ($old['sourceDigest'] ?? null) !== $passport['sourceDigest']) {
+                    if ($previous['origin'] !== 'system' || $previous['type'] !== $type || ($old['sourceDigest'] ?? null) !== $passport['sourceDigest']) {
                         throw new DomainException('atf.seed_conflict');
                     }
+                    $this->bindSource($type, $passport, (int)$previous['resource_id']);
                     return (int)$previous['id'];
                 }
                 $bytes = random_bytes(16);
@@ -161,6 +181,7 @@ final class Catalog
                     VALUES ('{$uuid}','{$slug}','{$type}','system','adaptivethemeframework','draft',UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
                 $resource = (int)$this->db->insert_id();
             }
+            if ($seed !== null) $this->bindSource($type, $passport, $resource);
             $identity = $this->row("SELECT * FROM {$prefix}af_atf_resources WHERE id={$resource} FOR UPDATE");
             if (($identity['origin'] === 'system' && $seed === null) || in_array($identity['state'], ['quarantined', 'archived'], true)) {
                 throw new DomainException('atf.protected_resource');

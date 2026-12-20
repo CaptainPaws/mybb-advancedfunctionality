@@ -138,7 +138,7 @@ final class StudioSchema
                 continue;
             }
             if ($engines[$name] !== 'innodb') $missing[] = $table.'.InnoDB';
-            preg_match_all('/(?:^|,)\s*([a-z_]+)\s+(BIGINT|INT|TINYINT|CHAR|VARCHAR|JSON)\b/', $definition, $fields, PREG_SET_ORDER);
+            preg_match_all('/(?:^|,)\s*([a-z0-9_]+)\s+(BIGINT|INT|TINYINT|CHAR|VARCHAR|JSON)\b/', $definition, $fields, PREG_SET_ORDER);
             foreach ($fields as [, $field, $type]) {
                 $actual = $columns[$name][$field] ?? '';
                 // MariaDB exposes JSON columns as LONGTEXT.
