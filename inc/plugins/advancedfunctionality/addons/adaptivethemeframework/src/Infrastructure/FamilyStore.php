@@ -64,7 +64,7 @@ final class FamilyStore
     {
         $operation = fn() => $this->persist($action, $slug, $name, $source, $revision, $expected,
             $actor, $correlation, $role, $fontId, $defaults);
-        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone', 'backup.restore'], true)) {
+        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone', 'backup.restore', 'families.restore'], true)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             $saved = \AF_LocalFonts::locked($this->db, $operation);
         } else {
@@ -109,6 +109,18 @@ final class FamilyStore
             VALUES ({$id},{$draft->revision},{$draft->editVersion},".$this->quote($package).",".
             $this->quote($pack['digest']).",{$metadata},{$colors},{$actor},UNIX_TIMESTAMP())");
         return $draft;
+    }
+
+    private function restoreRevision(Family $base, Family $previous, callable $lookup): Family
+    {
+        if ($previous->draft || $previous->internalId !== $base->internalId) {
+            throw new DomainException('atf.backup_identity');
+        }
+        $restore = $previous->config();
+        $current = $base->config();
+        foreach (['extensions','templates','extends','compatibility'] as $key) $restore->$key = $current->$key;
+        return $this->restoreBackup($base, ['family_id'=>$base->internalId,
+            'config_json'=>json_encode($restore, JSON_THROW_ON_ERROR)], $lookup);
     }
 
     private function restoreBackup(Family $base, array $row, callable $lookup): Family
@@ -163,6 +175,7 @@ final class FamilyStore
                     'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
                     'fonts.reset' => $base->withFont($role, null, $expected),
                     'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
+                    'families.restore' => $this->restoreRevision($base, $lookup($source, $defaults['revision']), $lookup),
                     'backup.restore' => $this->restoreBackup($base, $defaults, $lookup),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
                     'families.template' => $base->template($defaults, $expected),
@@ -183,6 +196,10 @@ final class FamilyStore
                     }
                     $parent = (int)$row['id'];
                 }
+            }
+            if (in_array($action, ['families.create','families.clone','families.inherit'], true)
+                && ($defaults['description'] ?? '') !== '') {
+                $draft = $draft->describe($defaults['description']);
             }
             $data = $draft->config();
             $label = $this->quote($data->name);

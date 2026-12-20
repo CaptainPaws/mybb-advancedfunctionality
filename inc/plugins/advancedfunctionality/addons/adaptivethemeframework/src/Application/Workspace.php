@@ -56,6 +56,18 @@ final class Workspace
 
     public static function render(object $db, object $mybb): void
     {
+        Admin::asset('studio-workspace.css');
+        Admin::asset('studio-workspace.js');
+        echo '<div class="atf-studio-workspace" data-atf-workspace>';
+        try {
+            self::workspace($db, $mybb);
+        } finally {
+            echo '</div>';
+        }
+    }
+
+    private static function workspace(object $db, object $mybb): void
+    {
         global $lang;
         $text = static fn(string $key): string => self::label($key);
         if (!StudioV1::allowed('view')) return;
@@ -75,11 +87,35 @@ final class Workspace
             ORDER BY (r.id={$requested}) DESC,(r.state='draft') DESC,r.updated_at DESC,r.id DESC LIMIT 200", true);
         if (!$rows) throw new \RuntimeException();
         $selected = null;
-        echo '<nav class="af-acp-panel" aria-label="'.$text('revisions').'">';
+        $catalogRows = [];
+        echo '<nav class="af-acp-panel atf-studio-catalog" aria-label="'.$text('revisions').'">'
+            .'<label>'.$text('workspace_search').' <input type="search" data-atf-family-search></label>'
+            .'<label>'.$text('workspace_filter').' <select data-atf-family-filter><option value="">'.$text('workspace_all').'</option>'
+            .'<option value="system">'.$text('workspace_system').'</option><option value="custom">'.$text('workspace_custom').'</option>'
+            .'<option value="draft">'.$text('workspace_drafts').'</option></select></label><ul>';
         while ($row = $db->fetch_array($rows)) {
+            $catalogRows[] = $row;
+            echo '<li data-atf-family-row data-origin="'.UI::e($row['origin']).'" data-state="'.UI::e($row['state']).'">';
+            if ($row['origin'] === 'system') echo af_atf_family_thumbnail($row['slug']);
             echo UI::link(Admin::url('studio', ['snapshot'=>$row['id']]),
-                $row['name'].' · '.$row['revision_no'].' · '.$row['state']).' ';
+                $row['name'].' · '.$row['revision_no'].' · '.$row['state'], (int)$row['id'] === $requested).'</li>';
             if ((int)$row['id'] === $mybb->get_input('snapshot', \MyBB::INPUT_INT)) $selected = $row;
+        }
+        echo '</ul></nav><div class="atf-studio-toolbar">';
+        if ($selected) echo '<strong>'.UI::e($selected['name'].' · '.$selected['state'].' · v'.$selected['edit_version']).'</strong>';
+        echo '<nav aria-label="'.$text('workspace_mode').'"><button type="button" data-atf-mode="easy" aria-pressed="true">Easy</button>';
+        if (StudioV1::allowed('edit')) echo '<button type="button" data-atf-mode="advanced" aria-pressed="false">Advanced</button>';
+        if (StudioV1::allowed('templates') || StudioV1::allowed('css')) echo '<button type="button" data-atf-mode="expert" aria-pressed="false">Expert</button>';
+        echo '</nav>';
+        if ($selected && $selected['state'] === 'draft' && StudioV1::allowed('edit')) {
+            echo '<button type="button" data-atf-workspace-command="back">'.$text('undo').'</button>'
+                .'<button type="button" data-atf-workspace-command="forward">'.$text('redo').'</button>'
+                .'<button type="submit" form="atf-studio-global">'.$text('save').'</button>';
+        }
+        echo '<a href="#atf-studio-builds">'.$text('build').'</a> <a href="#atf-studio-history">'.$text('revisions').'</a></div>';
+        echo '<nav class="atf-studio-tree" aria-label="'.$text('workspace_sections').'">';
+        foreach (['global'=>'workspace_global','resources'=>'workspace_resources','recipes'=>'workspace_recipes','components'=>'workspace_components'] as $id=>$label) {
+            echo '<a href="#atf-studio-'.$id.'">'.$text($label).'</a> ';
         }
         echo '</nav>';
         $hidden = '<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">';
@@ -135,12 +171,19 @@ final class Workspace
             echo $form.'>'.$hidden.'<fieldset><legend>'.$text('family').'</legend>
                 <label>'.$text('name').' <input name="name" maxlength="191" required></label>
                 <label>'.$text('slug').' <input name="slug" required></label>
+                <label>'.$text('workspace_description').' <textarea name="description" maxlength="4096"></textarea></label>
                 <select name="studio_action" aria-label="'.$text('source').'"><option value="families.create">ATF Base</option>';
-            if ($selected) {
+            if ($catalogRows) {
                 echo '<option value="families.clone">'.$text('clone').'</option>';
-                if ($selected['state'] !== 'draft') echo '<option value="families.inherit">'.$text('inherit').'</option>';
+                echo '<option value="families.inherit">'.$text('inherit').'</option>';
             }
-            echo '</select> <button>'.$text('draft_create').'</button></fieldset></form>';
+            echo '</select><label>'.$text('source').' <select name="creationSource">';
+            foreach ($catalogRows as $entry) {
+                echo '<option value="'.(int)$entry['id'].':'.(int)$entry['edit_version'].'"'
+                    .((int)$entry['id'] === $requested ? ' selected' : '').'>'
+                    .UI::e($entry['name'].' · #'.$entry['revision_no'].' · '.$entry['state']).'</option>';
+            }
+            echo '</select></label> <button>'.$text('draft_create').'</button></fieldset></form>';
         }
         $view = null;
         if ($selected && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
@@ -150,15 +193,22 @@ final class Workspace
         }
         if (StudioV1::allowed('preview')) {
             require_once __DIR__.'/Playground.php';
+            echo '<section class="atf-studio-preview">';
             Playground::render($mybb, (int)($selected['id'] ?? 0), $view);
+            echo '</section>';
         }
         if ($selected) {
             require_once __DIR__.'/BuildPanel.php';
+            echo '<section id="atf-studio-builds" class="atf-studio-builds">';
             BuildPanel::render($db, $mybb, (int)$selected['family_id'], $form);
+            self::history($db, $mybb, $selected, $form, $hidden, $view['config'] ?? null);
+            echo '</section>';
         }
         if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
             require_once __DIR__.'/AssetManager.php';
+            echo '<section id="atf-studio-resources">';
             AssetManager::render($db, $mybb, (int)($selected['family_id'] ?? 0), $form);
+            echo '</section>';
         }
         if ($selected && $selected['origin'] === 'system' && (int)$selected['revision_no'] === 1
             && StudioV1::allowed('security') && StudioV1::allowed('preview')) {
@@ -176,7 +226,9 @@ final class Workspace
         }
         if ($selected && StudioV1::enabled('expert_mode_enabled')) {
             require_once __DIR__.'/Expert.php';
+            echo '<section data-atf-workspace-mode="expert">';
             Expert::render($db, $selected, $form, $hidden, $view['resolved'] ?? null);
+            echo '</section>';
         }
         if ($selected && StudioV1::allowed('edit') && ($selected['state'] === 'draft'
             || ($selected['origin'] === 'system' && StudioV1::allowed('security')))) {
@@ -212,17 +264,17 @@ final class Workspace
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
         $data = $view['config'];
         $tokens = $view['tokens'];
-        if (!StudioV1::allowed('preview')) Admin::asset('studio-workspace.js');
         $labels = [];
         foreach (['dirty', 'conflict', 'invalid', 'json', 'saving', 'invalid_draft', 'save_failed',
             'save_first', 'stopped', 'static_sample', 'playing', 'hover', 'focus', 'saved'] as $key) {
             $labels[$key] = $text($key);
         }
-        echo $form.' data-atf-draft="'.UI::e(json_encode($labels, JSON_THROW_ON_ERROR)).'">'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
+        echo $form.' id="atf-studio-global" data-atf-draft="'.UI::e(json_encode($labels, JSON_THROW_ON_ERROR)).'">'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
             <label>'.$text('name').' <input name="name" required maxlength="191" value="'.UI::e($data->name).'"></label>
             <button type="button" data-back>'.$text('undo').'</button> <button type="button" data-forward>'.$text('redo').'</button>
             <button>'.$text('save').'</button> <output aria-live="polite">'.$text('saved').'</output>
-            <fieldset><legend>'.$text('colors').'</legend>';
+            <fieldset><legend>'.$text('workspace_global').'</legend><label>'.$text('workspace_search')
+            .' <input type="search" data-atf-token-search></label>';
         foreach ($view['tokenDefinitions'] as $key=>$rule) {
             $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
             $value = $data->tokens->{$group}->{$key}
@@ -239,7 +291,7 @@ final class Workspace
                 default => '',
             };
             $hint = implode(' · ', array_filter([$constraints, implode(', ', $options)]));
-            echo '<p><label>'.UI::e($key).' <input data-token="'.UI::e($key).'" data-token-type="'.UI::e($rule['type']).'"
+            echo '<p data-atf-token-field="'.UI::e($key).'"><label>'.UI::e($key).' <input data-token="'.UI::e($key).'" data-token-type="'.UI::e($rule['type']).'"
                 value="'.UI::e(Resolver::display($value)).'" placeholder="'.$text('inherit_value').'"></label>
                 <button type="button" data-reset>'.$text('reset').'</button> '.UI::e($hint).'</p>';
         }
@@ -256,7 +308,7 @@ final class Workspace
         }
         echo '</tbody></table></details>';
         if (StudioV1::enabled('expert_mode_enabled') && StudioV1::allowed('templates')) {
-            echo '<details data-atf-json><summary>'.$text('tokens_json').'</summary>
+            echo '<details data-atf-json data-atf-workspace-mode="expert"><summary>'.$text('tokens_json').'</summary>
                 <textarea data-atf-expert-editor aria-label="'.$text('token_values').'" rows="14" cols="70"></textarea>
                 <button type="button" data-apply>'.$text('apply').'</button>
                 <button type="button" data-read>'.$text('from_form').'</button>
@@ -291,7 +343,9 @@ final class Workspace
             echo '</details>';
         }
         require_once __DIR__.'/RecipeEditor.php';
+        echo '<section id="atf-studio-recipes" data-atf-workspace-mode="advanced">';
         RecipeEditor::render($data, $form, $hidden, $mybb->get_input('width', \MyBB::INPUT_INT));
+        echo '</section><section id="atf-studio-components" data-atf-workspace-mode="advanced">';
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
             $contract = $entry['contract'];
@@ -339,9 +393,43 @@ final class Workspace
             }
             echo '</details>';
         }
+        echo '</section>';
         if (empty($queue['issues'])) {
             echo $form.'>'.$hidden.'<p>'.$text('build_hint').'</p>
                 <button name="studio_action" value="build.compile">'.$text('build').'</button></form>';
         } else echo '<p>'.UI::e($lang->atf_studio_queue_blocked).$diagnostics.'</p>';
+    }
+
+    private static function history(object $db, object $request, array $selected, string $form, string $hidden, ?object $config): void
+    {
+        $text = static fn(string $key): string => self::label($key);
+        $p = TABLE_PREFIX;
+        $family = (int)$selected['family_id'];
+        $current = (int)$selected['id'];
+        $compare = $request->get_input('compare', \MyBB::INPUT_INT);
+        $rows = $db->write_query("SELECT id,revision_no,state,config_json FROM {$p}af_atf_family_revisions
+            WHERE family_id={$family} AND state<>'draft' ORDER BY (id={$compare}) DESC,revision_no DESC LIMIT 50", true);
+        echo '<details id="atf-studio-history"'.($compare ? ' open' : '').'><summary>'.$text('revisions').'</summary>';
+        while ($rows && ($row = $db->fetch_array($rows))) {
+            $id = (int)$row['id'];
+            echo '<p>'.UI::link(Admin::url('studio', ['snapshot'=>$current,'compare'=>$id]),
+                '#'.$row['revision_no'].' · '.$row['state']).'</p>';
+            if ($id !== $compare || $config === null) continue;
+            $before = json_decode($row['config_json'], false, 64, JSON_THROW_ON_ERROR);
+            $keys = ['name','tokens','defaults','materials','frames','components','animations'];
+            echo '<ul>';
+            foreach ($keys as $key) {
+                if (($before->$key ?? null) == ($config->$key ?? null)) continue;
+                echo '<li><details><summary>'.UI::e($key).'</summary><pre>'.UI::e(json_encode(
+                    [$before->$key ?? null,$config->$key ?? null], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))
+                    .'</pre></details></li>';
+            }
+            echo '</ul>';
+            if ($selected['state'] === 'draft' && StudioV1::allowed('edit') && StudioV1::allowed('assets')) {
+                echo $form.'>'.$hidden.'<input type="hidden" name="restoreRevision" value="'.(int)$row['revision_no'].'">'
+                    .'<button name="studio_action" value="families.restore">'.$text('workspace_restore').'</button></form>';
+            }
+        }
+        echo '</details>';
     }
 }

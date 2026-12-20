@@ -118,7 +118,7 @@ final class StudioV1
                     'families.create', 'families.clone', 'families.inherit' => 'create',
                     'package.inspect', 'package.apply' => self::allowed('edit') ? 'import' : 'forbidden',
                     'backup.create' => self::allowed('security') ? 'export' : 'forbidden',
-                    'backup.restore' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
+                    'families.restore', 'backup.restore' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
                     'package.palette' => 'export',
                     'script.grant', 'script.revoke' => 'security',
                     'migration.library' => self::allowed('assets') ? 'security' : 'forbidden',
@@ -288,6 +288,26 @@ final class StudioV1
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
                                     $diagnostic, '', '', ['component'=>$mybb->get_input('component'),
                                         'slots'=>json_decode($slots, false, 4, JSON_THROW_ON_ERROR)]);
+                            } elseif (in_array($action, ['families.clone','families.inherit'], true)
+                                && $mybb->get_input('creationSource') !== '') {
+                                $raw = $mybb->get_input('creationSource');
+                                if (!preg_match('/^([1-9][0-9]{0,17}):([1-9][0-9]{0,9})$/D', $raw, $match)) {
+                                    throw new \DomainException('atf.unavailable_parent');
+                                }
+                                $id = (int)$match[1];
+                                $p = TABLE_PREFIX.'af_atf_';
+                                $query = $db->write_query("SELECT f.slug,r.revision_no FROM {$p}family_revisions r
+                                    JOIN {$p}families f ON f.id=r.family_id WHERE r.id={$id}", true);
+                                $parent = $query ? $db->fetch_array($query) : null;
+                                if (!$parent) throw new \DomainException('atf.unavailable_parent');
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, $mybb->get_input('slug'),
+                                    $mybb->get_input('name'), $parent['slug'], (int)$parent['revision_no'], (int)$match[2],
+                                    (int)$mybb->user['uid'], $diagnostic, '', '', ['description'=>$mybb->get_input('description')]);
+                            } elseif ($action === 'families.restore') {
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $diagnostic, '', '', ['revision'=>$mybb->get_input('restoreRevision', \MyBB::INPUT_INT)]);
                             } elseif ($action === 'families.recipe') {
                                 require_once __DIR__.'/RecipeEditor.php';
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
@@ -310,7 +330,8 @@ final class StudioV1
                                         'background' => $mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
                                         'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
                                     ] : ($action === 'families.edit'
-                                        ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR) : [])));
+                                        ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR)
+                                        : ['description'=>$mybb->get_input('description')])));
                                 if (!self::allowed('preview')) unset($data['tokenCss']);
                             }
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
@@ -340,7 +361,7 @@ final class StudioV1
         if ($permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
             'families.recipe','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
-            'package.apply','compatibility.review',
+            'package.apply','compatibility.review','families.restore',
         ], true))) {
             require_once dirname(__DIR__).'/Infrastructure/Audit.php';
             $target = (int)($data['id'] ?? $data['familyId'] ?? $data['resourceId'] ?? $data['operationId'] ?? $data['mediaId'] ?? $data['collectionId'] ?? 0);

@@ -295,6 +295,15 @@ final class Family
         }
     }
 
+    public function describe(string $description): self
+    {
+        if (!$this->draft || strlen($description) > 4096 || !preg_match('//u', $description)
+            || str_contains($description, "\0")) throw new DomainException('atf.invalid_description');
+        $config = $this->config();
+        $config->compatibility->description = $description;
+        return self::snapshot($config, $this->internalId, $this->revision, $this->editVersion, true);
+    }
+
     public function inherit(string $slug, string $name, callable $lookup): self
     {
         if ($this->draft) {

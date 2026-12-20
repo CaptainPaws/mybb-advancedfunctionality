@@ -142,6 +142,14 @@ const afAtfSendPreview = (frame, type, value) => {
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
       if (result.code === 422) { output.value = labels.invalid_draft; return; }
+      if (result.code === 409) {
+        blocked = true;
+        output.value = labels.conflict;
+        const diagnostic = document.createElement('code');
+        diagnostic.textContent = result.diagnosticId || '';
+        output.after(diagnostic);
+        return;
+      }
       if (!result.ok || result.data.editVersion !== Number(data.get('expectedVersion')) + 1) throw Error();
       document.querySelectorAll('form [name=expectedVersion]').forEach(input => {
         if (input.form.action === form.action && input.form.elements.source?.value === data.get('source')
@@ -329,3 +337,49 @@ document.addEventListener('focusin', event => {
   textarea.dataset.atfEditorOpened = 'true';
   textarea.dispatchEvent(new CustomEvent('af:atf:expert-editor-open', {bubbles:true}));
 });
+
+(() => {
+  const workspace = document.querySelector('[data-atf-workspace]');
+  if (!workspace) return;
+  const search = workspace.querySelector('[data-atf-family-search]');
+  const filter = workspace.querySelector('[data-atf-family-filter]');
+  const filterFamilies = () => {
+    const needle = search.value.trim().toLocaleLowerCase();
+    for (const row of workspace.querySelectorAll('[data-atf-family-row]')) {
+      row.hidden = !row.textContent.toLocaleLowerCase().includes(needle)
+        || (filter.value && ![row.dataset.origin, row.dataset.state].includes(filter.value));
+    }
+  };
+  search?.addEventListener('input', filterFamilies);
+  filter?.addEventListener('change', filterFamilies);
+  const inspectorSearch = workspace.querySelector('[data-atf-token-search]');
+  inspectorSearch?.addEventListener('input', () => {
+    const needle = inspectorSearch.value.trim().toLowerCase();
+    for (const row of workspace.querySelectorAll('[data-atf-token-field]')) {
+      row.hidden = !row.dataset.atfTokenField.includes(needle);
+    }
+  });
+  for (const button of workspace.querySelectorAll('[data-atf-workspace-command]')) {
+    const control = workspace.querySelector('[data-' + button.dataset.atfWorkspaceCommand + ']');
+    if (!control) continue;
+    button.disabled = control.disabled;
+    const mirror = new MutationObserver(() => { button.disabled = control.disabled; });
+    mirror.observe(control, {attributes:true, attributeFilter:['disabled']});
+    button.addEventListener('click', () => control.click());
+  }
+  const modes = [...workspace.querySelectorAll('[data-atf-mode]')];
+  const sections = [...workspace.querySelectorAll('[data-atf-workspace-mode]')];
+  function mode(value) {
+    for (const section of sections) section.hidden = value === 'easy'
+      || (section.dataset.atfWorkspaceMode === 'expert' && value !== 'expert');
+    for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.atfMode === value));
+  }
+  for (const button of modes) button.addEventListener('click', () => mode(button.dataset.atfMode));
+  for (const link of workspace.querySelectorAll('.atf-studio-tree a')) {
+    link.addEventListener('click', () => {
+      const target = document.getElementById(link.hash.slice(1));
+      if (target?.hidden && modes.some(button => button.dataset.atfMode === 'advanced')) mode('advanced');
+    });
+  }
+  mode('easy');
+})();
