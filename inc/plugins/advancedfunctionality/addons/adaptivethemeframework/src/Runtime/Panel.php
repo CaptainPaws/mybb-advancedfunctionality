@@ -97,6 +97,9 @@ final class Panel
         global $mybb;
         if (!self::enabled(true) || !defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true
             || !defined('ATF_STORAGE_ROOTS') || af_atf_visual_family_live_preview() !== null) return null;
+        static $checked = false, $document = null;
+        if ($checked) return $document;
+        $checked = true;
         $mode = Safety::mode();
         $previous = $mode === 'previous';
         try {
@@ -104,7 +107,7 @@ final class Panel
         } catch (\Throwable $error) {
             $build = null;
         }
-        if ($build !== null) return $build;
+        if ($build !== null) return $document = $build;
         if ($previous) {
             error_log('[ATF] previous build unavailable; using packaged presentation');
             return null;
@@ -112,7 +115,7 @@ final class Panel
         try {
             $fallback = self::documentFor(true);
             if ($fallback !== null) error_log('[ATF] active build unavailable; using previous publication');
-            return $fallback;
+            return $document = $fallback;
         } catch (\Throwable $error) {
             return null;
         }
@@ -123,7 +126,8 @@ final class Panel
         global $mybb;
         $uid = (int)$mybb->user['uid'];
         $model = self::model($uid, false, $previous);
-        $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? ''];
+        $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? '',
+            'global'=>['motion'=>af_atf_viewer_policy()['motion'] ?? 'moderate']];
         $requested = ($uid ? ($model['saved']['selected'] ?? '') : $guest['selected']);
         if (is_string($requested) && $requested !== '' && !isset($model['index'][$requested])) return null;
         $resolved = Appearance::resolve($model['index'], $model['default'], $uid ? $model['saved'] : null, $guest, false);
@@ -159,10 +163,13 @@ final class Panel
             }
             $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
         }
+        $animations = Safety::mode() === 'normal' && is_array($family['animations'] ?? null)
+            ? array_slice($family['animations'],0,12,true) : [];
+        $motion = $resolved['motion'];
         $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'
             .base64_encode(hex2bin($digest)).'">';
         $header = $family['headers'][$resolved['effective']['header'] ?? 0] ?? null;
-        return compact('attrs','link','header','slug');
+        return compact('attrs','link','header','slug','animations','motion');
     }
 
     public static function headerAppearance(string $revision): ?array
