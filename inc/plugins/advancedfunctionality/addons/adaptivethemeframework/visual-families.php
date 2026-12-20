@@ -412,10 +412,20 @@ function af_atf_default_visual_family(): string
     return (string)array_key_first($ready);
 }
 
+function af_atf_base_recovery(): bool
+{
+    if (defined('IN_ADMINCP')) return false;
+    require_once __DIR__.'/src/Runtime/Safety.php';
+    return \ATF\Runtime\Safety::mode() === 'base';
+}
+
 /** Resolve the account or guest preference without normalizing the stored selection. */
 function af_atf_active_visual_family(): string
 {
     if (isset($GLOBALS['af_atf_active_family'])) return $GLOBALS['af_atf_active_family'];
+    if (af_atf_base_recovery() && isset(af_atf_previewable_visual_families()['minimal'])) {
+        return $GLOBALS['af_atf_active_family'] = 'minimal';
+    }
     $preview = af_atf_visual_family_live_preview();
     if ($preview !== null) return $GLOBALS['af_atf_active_family'] = $preview;
     $default = af_atf_default_visual_family();
@@ -442,6 +452,10 @@ function af_atf_resolve_visual_family(?string $requested = null): array
     $allowed = af_atf_ready_visual_families();
     $preview = af_atf_visual_family_preview_context();
     if ($preview) $allowed += af_atf_previewable_visual_families();
+    if (af_atf_base_recovery() && isset(af_atf_previewable_visual_families()['minimal'])) {
+        $allowed['minimal'] = $registry['minimal'];
+        $requested = 'minimal';
+    }
     $id = isset($allowed[$requested]) ? $requested : af_atf_default_visual_family();
     $profile = $registry[$id];
     if ($id !== 'gothic') {

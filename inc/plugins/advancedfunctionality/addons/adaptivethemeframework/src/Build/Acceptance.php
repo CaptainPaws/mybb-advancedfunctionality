@@ -36,7 +36,10 @@ final class Acceptance
         }
         require_once __DIR__.'/BuildJob.php';
         (new BuildJob($this->db))->assertCurrent((int)$record['snapshot_id'], $record['input_digest']);
-        (new ArtifactVerifier(Storage::configured()))->verify($record);
+        $verifier = new ArtifactVerifier(Storage::configured());
+        $verified = $verifier->verify($record);
+        require_once dirname(__DIR__).'/Infrastructure/Operations.php';
+        $verifier->verifyResources($verified, (new \ATF\Infrastructure\Operations($this->db))->limit('bytes'));
         $table = $p.'af_atf_build_acceptances';
         if (!$this->db->write_query("INSERT INTO {$table} (operation_id,build_hash,actor,accepted_at)
             VALUES ({$operation},'{$hash}',{$actor},UNIX_TIMESTAMP())

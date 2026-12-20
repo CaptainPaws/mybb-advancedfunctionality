@@ -11,13 +11,18 @@ final class StudioV1
         'view' => [], 'preview' => ['preview_enabled'], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
         'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
         'javascript' => ['expert_mode_enabled', 'trusted_js_enabled'],
-        'accept' => [], 'publish' => ['runtime_v2_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
-        'rollback' => ['runtime_v2_enabled'], 'import' => ['package_import_enabled'],
+        'accept' => [], 'publish' => ['publication_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
+        'rollback' => ['publication_enabled'], 'import' => ['package_import_enabled'],
         'export' => [], 'delete' => [], 'security' => [],
     ];
 
     public static function enabled(string $key): bool
     {
+        if ($key === 'publication_enabled') {
+            return defined('ATF_STUDIO_PUBLICATION_ENABLED') && ATF_STUDIO_PUBLICATION_ENABLED === true
+                && defined('ATF_STORAGE_VERIFIED') && ATF_STORAGE_VERIFIED === true
+                && defined('ATF_STUDIO_WORKER_ENABLED') && ATF_STUDIO_WORKER_ENABLED === true;
+        }
         // Deployment gates cannot be bypassed by a profile or a request flag.
         if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled', 'package_import_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';

@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 9;
+    public const VERSION = 10;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array

@@ -19,7 +19,7 @@ final class ArtifactVerifier
     {
         $manifestBytes = $this->storage->readPrivate($record['manifest_digest'], min(2097152, $budget));
         $manifest = json_decode($manifestBytes, false, 64, JSON_THROW_ON_ERROR);
-        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, Compiler::VERSION], true)
+        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, 9, Compiler::VERSION], true)
             || !is_string($manifest->buildHash ?? null)) {
             throw new DomainException('atf.invalid_manifest');
         }
@@ -52,5 +52,32 @@ final class ArtifactVerifier
             throw new DomainException('atf.invalid_artifact_size');
         }
         return ['hash' => $buildHash, 'manifest' => $manifestBytes, 'css' => $css];
+    }
+    /** Verify the entire media set from an authenticated manifest, within the operation budget. */
+    public function verifyResources(array $verified, int $budget, ?float $deadline = null): void
+    {
+        require_once dirname(__DIR__).'/Assets/Media.php';
+        $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
+        $remaining = $budget - strlen($verified['manifest']) - strlen($verified['css']);
+        $seen = [];
+        foreach ($manifest['resources'] as $resource) {
+            $blob = $resource['blob'] ?? null;
+            if ($blob === null) continue;
+            $media = $resource['media'] ?? [];
+            if (($media['sha256'] ?? null) !== $blob || !is_int($media['bytes'] ?? null)) {
+                throw new DomainException('atf.build_media_metadata');
+            }
+            $passport = Compiler::canonicalJson($media);
+            $key = hash('sha256', $passport);
+            if (isset($seen[$key])) continue;
+            if ($media['bytes'] > $remaining || ($deadline !== null && microtime(true) >= $deadline)) {
+                throw new DomainException('atf.integrity_budget');
+            }
+            [, $bytes] = \ATF\Assets\Media::verifiedDerivative($this->storage, [
+                'mime'=>$media['mime'],'original_hash'=>$media['source'],'derivative'=>$passport,
+            ]);
+            $remaining -= strlen($bytes);
+            $seen[$key] = true;
+        }
     }
 }

@@ -109,13 +109,18 @@ final class Diagnostics
         if ($schemaEnabled && $mybb->request_method === 'post') {
             $action = $mybb->get_input('studio_action');
             $target = $mybb->get_input('operationId', \MyBB::INPUT_INT);
-            if (in_array($action, ['studio.upgrade','studio.inspect','studio.verify_build','studio.retry','studio.cancel'], true)) {
+            if (in_array($action, ['studio.upgrade','studio.inspect','studio.verify_build','studio.retry','studio.cancel','studio.safety'], true)) {
                 $id = bin2hex(random_bytes(12));
                 $outcome = 'failed';
                 try {
                     if ($mybb->get_input('my_post_key') === '' || !verify_post_check($mybb->get_input('my_post_key'), true)) {
                         $outcome = 'denied';
                         echo '<p role="alert">'.UI::e($lang->access_denied).'</p>';
+                    } elseif ($action === 'studio.safety') {
+                        require_once dirname(__DIR__).'/Runtime/Safety.php';
+                        \ATF\Runtime\Safety::change($mybb->get_input('mode'), $mybb->get_input('expectedMode'), $actor);
+                        $outcome = 'saved';
+                        echo '<p role="status">'.$t('diag_safety_saved').'</p>';
                     } elseif ($action === 'studio.upgrade') {
                         if (!af_atf_studio_upgrade()) throw new \DomainException('atf.queue_schema');
                         $outcome = 'saved';
@@ -178,6 +183,18 @@ final class Diagnostics
             echo '<dt>'.$t('diag_'.$key).'</dt><dd>'.UI::e(json_encode($value, JSON_THROW_ON_ERROR)).'</dd>';
         }
         echo '</dl><p>'.$t('diag_budgets').' · '.UI::e(json_encode($snapshot['budgets'], JSON_THROW_ON_ERROR)).'</p></details>';
+        if ($schemaEnabled && !defined('ATF_SAFE_MODE')) {
+            $mode = $snapshot['checks']['runtime']['safeMode'];
+            echo '<form method="post" action="'.UI::e(Admin::url('studio_diagnostics')).'">'
+                .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
+                .'<input type="hidden" name="expectedMode" value="'.UI::e($mode).'">'
+                .'<label>'.$t('diag_safety').' <select name="mode">';
+            foreach (\ATF\Runtime\Safety::MODES as $choice) {
+                echo '<option value="'.$choice.'"'.($choice === $mode ? ' selected' : '').'>'
+                    .$t('diag_safety_'.$choice).'</option>';
+            }
+            echo '</select></label> <button name="studio_action" value="studio.safety">'.$t('diag_safety_save').'</button></form>';
+        }
         echo '<p>'.$t('diag_modules_help').'</p>';
         $date = static fn(int $time): string => $time ? gmdate('Y-m-d H:i:s', $time).' UTC' : '—';
         echo '<p>'.UI::e($queue['issues'] ? $lang->atf_studio_queue_blocked : $lang->atf_studio_queue_ready).'</p>';
