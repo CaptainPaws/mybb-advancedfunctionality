@@ -59,15 +59,15 @@
 | [00.1](reports/00.1.md) | AWAITING_MANUAL_ACCEPTANCE | Карта VF, git diff --stat от аудита | Нет, DB overrides неизвестны | ef63a4e6 |
 | [00.2](reports/00.2.md) | AWAITING_MANUAL_ACCEPTANCE | D-01–09, схема и API | 00.1, активация по условиям ADR | d720dcbc |
 | [01.1](reports/01.1.md) | IMPLEMENTED | ATF src/Contracts/SchemaRegistry.php, src/Families/Family.php | 00.2, без DDL, lookup и resolver внедряются вызывающим кодом, php -l недоступен | 2c9475d2 |
-| [01.2](reports/01.2.md) | IMPLEMENTED | ATF admin.php, manifest.php, adaptivethemeframework.php, src/{Contracts/RuntimeV1,Application/StudioV1,Infrastructure/FamilyStore,Infrastructure/StudioSchema}.php | 01.1, схема выключена, без php -l | 0562718f, f148e4d7, 11f2b4e5 |
-| [01.3](reports/01.3.md) | IMPLEMENTED | ATF manifest.php, tasks/af_atf_operations.php, src/Application/{StudioV1,Recovery}.php, src/Infrastructure/{Operations,Storage,FamilyStore,StudioSchema}.php | 01.1–2, D-05/08 до запуска, без php -l | ae55d59d, 0ead7b9f, dc3d2823, b7901a63 |
+| [01.2](reports/01.2.md) | IMPLEMENTED | ATF admin.php, manifest.php, adaptivethemeframework.php, src/{Contracts/RuntimeV1,Application/StudioV1,Infrastructure/FamilyStore,Infrastructure/StudioSchema}.php | 01.1, схема выключена, без php -l | 0562718f |
+| [01.3](reports/01.3.md) | IMPLEMENTED | ATF manifest.php, tasks/af_atf_operations.php, src/Application/{StudioV1,Recovery}.php, src/Infrastructure/{Operations,Storage,FamilyStore,StudioSchema}.php | 01.1–2, D-05/08 до запуска, без php -l | ae55d59d |
 | [02.1](reports/02.1.md) | IMPLEMENTED | ATF src/{Families/Inheritance,Infrastructure/FamilyStore,Tokens/Resolver}.php | 01.1, карта core, расширение по компонентам, без php -l | 939da04d |
-| [02.2](reports/02.2.md) | IMPLEMENTED | ATF src/{Components/VisualContract,Contracts/RuntimeV1}.php | 02.1, только presentation, без php -l | fc6b2715, fe2bc55a |
+| [02.2](reports/02.2.md) | IMPLEMENTED | ATF src/{Components/VisualContract,Contracts/RuntimeV1}.php | 02.1, только presentation, без php -l | fc6b2715 |
 | [02.3](reports/02.3.md) | IMPLEMENTED | ATF src/{Frames/Geometry,Contracts/RuntimeV1}.php | 02.2, без визуальной проверки и php -l | d8b335dd |
 | [02.4](reports/02.4.md) | IMPLEMENTED | ATF assets/studio-visual.{js,css}, src/{Components/VisualContract,Contracts/RuntimeV1,Runtime/VisualAssets}.php | 02.2–3, выдача отключена, без php -l | 1b9f49ed |
-| [03.1](reports/03.1.md) | IMPLEMENTED | ATF src/{Assets/Catalog,Assets/CatalogSchema,Infrastructure/StudioSchema}.php | 01.3 и 02.3, только impact для удаления, без php -l | da0c6a72, 863fb814 |
-| [03.2](reports/03.2-svg.md) | IN_PROGRESS | ATF src/{Application/StudioV1,Assets/Media,Assets/SvgInspector,Assets/CatalogSchema,Infrastructure/Storage}.php, tasks/af_atf_operations.php | 03.1, карантин и raster, обработка расширенного подмножества SVG и допуск ревизий, без php -l | 9d3f087d, d4819d5d, eaf142f7 |
-| [03.3](reports/03.3.md) | BLOCKED | ATF src/Assets/{Compatibility,CatalogSchema}.php, фильтр и fallback | 03.1 и 03.2, без подтверждённых входов и php -l | d11ea358, 1af3d335 |
+| [03.1](reports/03.1.md) | IMPLEMENTED | ATF src/{Assets/Catalog,Assets/CatalogSchema,Infrastructure/StudioSchema}.php | 01.3 и 02.3, только impact для удаления, без php -l | da0c6a72 |
+| [03.2](reports/03.2-svg.md) | IN_PROGRESS | ATF src/{Application/StudioV1,Assets/Media,Assets/SvgInspector,Assets/CatalogSchema,Infrastructure/Storage}.php, tasks/af_atf_operations.php | 03.1, карантин и raster, обработка расширенного подмножества SVG и допуск ревизий, без php -l | 9d3f087d |
+| [03.3](reports/03.3.md) | BLOCKED | ATF src/Assets/{Compatibility,CatalogSchema}.php, фильтр и fallback | 03.1 и 03.2, без подтверждённых входов и php -l | d11ea358 |
 
 Дополнение 03.3 — ATF src/Assets/{Catalog,CatalogSchema,Compatibility}.php и src/Application/StudioV1.php. Review CAS и аудит в коммите с темой ATF-TS-03.3 Record artistic reviews. Проверка git diff --cached --check. Статус BLOCKED сохраняется.
 
