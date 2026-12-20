@@ -42,10 +42,13 @@
   const familyConfig = seed.dataset.atfFamilyConfig ? JSON.parse(seed.dataset.atfFamilyConfig) : null;
   if (familyConfig?.policy) document.documentElement.dataset.atfMotion = familyConfig.policy.motion;
   function writeFamilyCookie(value, key = 'atf_visual_family') {
+      return setRawCookie(key, encodeURIComponent(value));
+    }
+  function setRawCookie(key, raw) {
       // The server must see the choice before rendering SVG and component markup.
       const {name, path, domain, secure} = familyConfig.cookie;
-      const pair = name.replace(/atf_visual_family$/, key) + '=' + encodeURIComponent(value);
-      document.cookie = pair + '; Max-Age=31536000; Path=' + (path || '/') + '; SameSite=Lax'
+      const pair = name.replace(/atf_visual_family$/, key) + '=' + (raw ?? '');
+      document.cookie = pair + '; Max-Age=' + (raw === null ? 0 : 31536000) + '; Path=' + (path || '/') + '; SameSite=Lax'
         + (domain ? '; Domain=' + domain : '') + (secure ? '; Secure' : '');
       return document.cookie.split(/;\s*/).includes(pair);
     }
@@ -311,10 +314,25 @@
           families[slug] = {...families[slug], resources};
           const next = {schemaVersion:2, selected:slug, families, global:{...saved.global, motion:fields.motion.value, hidePersonal:fields.hidePersonal.checked}};
           const previous = localStorage.getItem(key);
-          localStorage.setItem(key, JSON.stringify(next));
-          if (!familyConfig?.cookie || !writeFamilyCookie(fields.motion.value, 'atf_motion')
-              || !writeFamilyCookie(fields.hidePersonal.checked ? '1' : '0', 'atf_hide_personal')
-              || !writeFamilyCookie(slug)) {
+          if (!familyConfig?.cookie) throw Error();
+          const undo = [];
+          try {
+            localStorage.setItem(key, JSON.stringify(next));
+            for (const [name, value] of Object.entries({
+              atf_motion: fields.motion.value,
+              atf_hide_personal: fields.hidePersonal.checked ? '1' : '0',
+              atf_visual_family: slug
+            })) {
+              const prefix = familyConfig.cookie.name.replace(/atf_visual_family$/, name) + '=';
+              const raw = document.cookie.split(/;\s*/).find(item => item.startsWith(prefix))?.slice(prefix.length) ?? null;
+              if (raw === encodeURIComponent(value)) continue;
+              undo.push([name, raw]);
+              if (!writeFamilyCookie(value, name)) throw Error();
+            }
+          } catch (_) {
+            for (const [name, raw] of undo.reverse()) {
+              try { setRawCookie(name, raw); } catch (_) { /* Browser policy may prevent recovery. */ }
+            }
             if (previous === null) localStorage.removeItem(key);
             else localStorage.setItem(key, previous);
             throw Error();
