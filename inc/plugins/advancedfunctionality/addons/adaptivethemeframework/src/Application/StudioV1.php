@@ -184,6 +184,8 @@ final class StudioV1
                     'backup.create' => self::allowed('security') ? 'export' : 'forbidden',
                     'families.restore', 'backup.restore' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
                     'package.palette' => 'export',
+                    'portable.export', 'portable.build_export' => self::allowed('assets') ? 'export' : 'forbidden',
+                    'portable.upload', 'portable.compare', 'portable.install' => self::allowed('assets') && self::allowed('create') ? 'import' : 'forbidden',
                     'script.grant', 'script.revoke' => 'security',
                     'migration.library' => self::allowed('assets') ? 'security' : 'forbidden',
                     'migration.seed' => self::allowed('create') ? 'security' : 'forbidden',
@@ -306,6 +308,9 @@ final class StudioV1
                             } elseif (in_array($action, ['asset.cleanup','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire','asset.copy','asset.tags'], true)) {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
+                            } elseif (in_array($action,['portable.export','portable.build_export','portable.upload','portable.compare','portable.install'],true)) {
+                                require_once __DIR__.'/PackagePanel.php';
+                                $data = PackagePanel::handle($db,$mybb,$action);
                             } elseif ($action === 'package.inspect' || $action === 'package.apply') {
                                 require_once dirname(__DIR__).'/Packages/ThemePack.php';
                                 $data = \ATF\Packages\ThemePack::inspect($_FILES['package'] ?? [], $db);

@@ -56,7 +56,16 @@ function task_af_atf_operations(array $task): void
             require_once AF_ADDONS.'adaptivethemeframework/src/Build/BuildJob.php';
             return (new \ATF\Build\BuildJob($db))->process($job, $deadline, $limit);
         };
+        $package = static function (array $job, float $deadline, int $limit) use ($db): int {
+            require_once AF_ADDONS.'adaptivethemeframework/src/Packages/PackageJobs.php';
+            return \ATF\Packages\PackageJobs::process($db,$job,$deadline,$limit);
+        };
         $id = $queue->tick([
+            'package_prepare_export' => $package,
+            'package_export' => $package,
+            'package_inspect' => $package,
+            'package_compare' => $package,
+            'package_install' => $package,
             'studio_backup' => static function (array $job, float $deadline, int $limit) use ($db): int {
                 require_once AF_ADDONS.'adaptivethemeframework/src/Packages/Backup.php';
                 return \ATF\Packages\Backup::capture($db, $job, $deadline, $limit);

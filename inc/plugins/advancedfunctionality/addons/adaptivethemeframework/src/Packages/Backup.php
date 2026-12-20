@@ -63,6 +63,16 @@ final class Backup
                         throw new DomainException('atf.backup_budget');
                     }
                     if (isset($row['blob_hash'])) $blobs[$row['blob_hash']] = true;
+                    if ($name === 'resource_revisions' && isset($row['blob_hash'])) {
+                        $passport = json_decode($row['passport_json'],true,64,JSON_THROW_ON_ERROR);
+                        if (is_string($passport['media']['source'] ?? null)) $blobs[$passport['media']['source']] = true;
+                    } elseif ($name === 'family_revisions') {
+                        $config = json_decode($row['config_json'],true,64,JSON_THROW_ON_ERROR);
+                        foreach ($config['extensions']['javascript'] ?? [] as $module) {
+                            if (!is_string($module['digest'] ?? null)) throw new DomainException('atf.backup_format');
+                            $blobs[$module['digest']] = true;
+                        }
+                    }
                     $data[$name][] = $row;
                 }
             }
@@ -80,6 +90,12 @@ final class Backup
             $storage->archive($storage->stage($bytes, min(16777216,$limit)), $digest);
             $query("INSERT INTO {$p}backups (operation_id,digest,actor,created_at)
                 VALUES ({$op},'{$digest}',{$actor},UNIX_TIMESTAMP())");
+            foreach ($data['resource_revisions'] as $revision) {
+                $revisionId = (int)$revision['id'];
+                $query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
+                    SELECT 'backup',{$op},id,'backup' FROM {$p}resource_revisions WHERE id={$revisionId}
+                    ON DUPLICATE KEY UPDATE source_id={$op}");
+            }
             foreach (array_chunk(array_keys($blobs), 100) as $chunk) {
                 $values = implode(',', array_map(static fn($hash) => "({$op},'{$hash}')", $chunk));
                 $query("INSERT INTO {$p}backup_blobs (operation_id,digest) VALUES {$values}");

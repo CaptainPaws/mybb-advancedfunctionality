@@ -109,6 +109,32 @@ final class Catalog
         return "'{$hash}'";
     }
 
+    /** Portable bytes and graph have been validated by the queue. Uses its enclosing transaction. */
+    public function appendPortable(int $resource,int $expected,array $passport,string $type): int
+    {
+        $derivative = $passport['media'] ?? null;
+        $id = $this->appendRevision($resource,$expected,$passport,null,null,$derivative,true);
+        $record = $this->revision($id);
+        if ($record['type'] !== $type) throw new DomainException('atf.resource_role');
+        if ($type === 'palette') {
+            require_once __DIR__.'/Compatibility.php';
+            Compatibility::palette($passport['colors'] ?? [],[],0);
+        } elseif ($type === 'header') {
+            require_once __DIR__.'/HeaderAppearance.php';
+            HeaderAppearance::design($passport['design'] ?? []);
+            if (!is_string($passport['afnRevision'] ?? null)) throw new DomainException('atf.invalid_header_snapshot');
+        } else {
+            $this->verifyCatalogType($record,$passport);
+        }
+        $p = TABLE_PREFIX.'af_atf_';
+        $this->query("UPDATE {$p}resource_revisions SET status='validated' WHERE id={$id} AND status='draft'");
+        if ($derivative !== null) {
+            $hash = $record['blob_hash'];
+            $this->query("UPDATE {$p}asset_blobs SET status='validated' WHERE sha256='{$hash}' AND status='private'");
+        }
+        return $id;
+    }
+
     public function append(int $resource, int $expected, array $passport): int
     {
         return $this->appendRevision($resource, $expected, $passport, null);
@@ -776,7 +802,7 @@ final class Catalog
         $impact = $this->impact($revision);
         $hash = $impact['blob_hash'];
         if (!is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
-            return $impact + ['backups'=>0,'media'=>0,'artifacts'=>0];
+            return $impact + ['backups'=>0,'media'=>0,'artifacts'=>0,'pending'=>0];
         }
         $p = TABLE_PREFIX;
         return $impact + $this->row("SELECT
@@ -784,16 +810,27 @@ final class Catalog
             (SELECT COUNT(*) FROM {$p}af_atf_media WHERE original_hash='{$hash}'
                 OR JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.sha256'))='{$hash}') AS media,
             (SELECT COUNT(*) FROM {$p}af_atf_build_artifacts WHERE manifest_digest='{$hash}'
-                OR css_digest='{$hash}') AS artifacts");
+                OR css_digest='{$hash}') AS artifacts,
+            (SELECT COUNT(*) FROM {$p}af_atf_operations
+                WHERE kind IN ('package_prepare_export','package_export','package_inspect','package_compare','package_install','studio_backup')
+                AND (state IN ('queued','running') OR lease_until>UNIX_TIMESTAMP())) AS pending");
     }
 
     public function assessCleanup(int $revision, string $digest): string
+    {
+        return $this->transaction(function () use ($revision,$digest): string {
+            $this->row('SELECT id FROM '.TABLE_PREFIX."af_atf_resource_revisions WHERE id={$revision} FOR UPDATE");
+            return $this->assessCleanupLocked($revision,$digest);
+        });
+    }
+
+    private function assessCleanupLocked(int $revision,string $digest): string
     {
         $impact = $this->cleanupImpact($revision);
         if (!hash_equals($impact['digest'], $digest)) throw new DomainException('atf.cleanup_revision');
         if ($impact['origin'] !== 'custom' || $impact['owner'] !== 'adaptivethemeframework') return 'atf.cleanup_protected';
         if ($impact['status'] !== 'archived' || !$impact['blob_hash']) return 'atf.cleanup_not_archived';
-        foreach (['dependents','pins','collections','shared','backups','media','artifacts'] as $field) {
+        foreach (['dependents','pins','collections','shared','backups','media','artifacts','pending'] as $field) {
             if ((int)$impact[$field] > 0) return 'atf.cleanup_referenced';
         }
         $days = defined('ATF_STUDIO_RETENTION_DAYS') ? ATF_STUDIO_RETENTION_DAYS : null;
@@ -801,7 +838,7 @@ final class Catalog
         if ((int)$impact['archived_at'] === 0 || time() - (int)$impact['archived_at'] < $days * 86400) {
             return 'atf.cleanup_retention';
         }
-        // Backups and portable packages still lack a complete reverse index.
+        // Older installations and external providers may still have unindexed consumers.
         return 'atf.cleanup_graph_unconfirmed';
     }
 
