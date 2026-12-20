@@ -21,7 +21,7 @@ final class Acceptance
             throw new DomainException('atf.build_accept_input');
         }
         $p = TABLE_PREFIX;
-        $result = $this->db->write_query("SELECT a.* FROM {$p}af_atf_build_artifacts a
+        $result = $this->db->write_query("SELECT a.*,f.portable_id,s.revision_no FROM {$p}af_atf_build_artifacts a
             JOIN {$p}af_atf_operations o ON o.id=a.operation_id
             JOIN {$p}af_atf_family_revisions s ON s.id=a.snapshot_id AND s.state='snapshot'
             JOIN {$p}af_atf_families f ON f.id=s.family_id

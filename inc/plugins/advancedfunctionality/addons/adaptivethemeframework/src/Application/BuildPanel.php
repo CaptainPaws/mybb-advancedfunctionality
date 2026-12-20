@@ -20,11 +20,11 @@ final class BuildPanel
         $generation = (int)($last['generation'] ?? 0);
         $requested = max(0, $mybb->get_input('result', \MyBB::INPUT_INT));
         $snapshot = $mybb->get_input('snapshot', \MyBB::INPUT_INT);
-        $rows = $db->write_query("SELECT f.slug,o.id,o.kind,o.state,o.actor,o.progress,o.diagnostic_id,o.updated_at,o.attempts,o.journal,r.revision_no,
+        $rows = $db->write_query("SELECT f.slug,f.portable_id,o.input_digest,o.id,o.kind,o.state,o.actor,o.progress,o.diagnostic_id,o.updated_at,o.attempts,o.journal,r.revision_no,
             a.build_hash,a.manifest_digest,a.css_digest,c.actor AS reviewer FROM {$p}operations o
             JOIN {$p}family_revisions r ON o.target=r.id
             JOIN {$p}families f ON f.id=r.family_id
-            LEFT JOIN {$p}build_artifacts a ON a.operation_id=o.id
+            LEFT JOIN {$p}build_artifacts a ON a.operation_id=o.id AND a.snapshot_id=r.id AND a.input_digest=o.input_digest
             LEFT JOIN {$p}build_acceptances c ON c.operation_id=o.id AND c.build_hash=a.build_hash
             WHERE o.kind IN ('compile_snapshot','compile_preview') AND r.family_id={$family} ORDER BY (o.id={$requested}) DESC,o.id DESC LIMIT 50", true);
         if (!$rows) {

@@ -17,7 +17,7 @@ require_once dirname(__DIR__).'/Tokens/Resolver.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -108,6 +108,8 @@ final class Compiler
             }
         }
         $manifest = [
+            'inputDigest'=>$definitions['inputDigest'] ?? throw new DomainException('atf.build_digest_missing'),
+            'capabilities'=>['previewOnly'=>$preview,'trustedJavaScript'=>false,'customCss'=>false],
             'compilerVersion' => self::VERSION,
             'family' => $config->portableId,
             'schemaVersion' => $config->schemaVersion,

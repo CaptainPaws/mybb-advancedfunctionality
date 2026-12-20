@@ -209,9 +209,10 @@ final class BuildJob
             $definitions['frames'][$role] = \ATF\Frames\Geometry::inspect(
                 $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height);
         }
-        $digest = hash('sha256', json_encode([Compiler::VERSION,
-            array_map(static fn(Family $entry) => $entry->json, $lineage),
-            $defaults, $resources, $palette, $definitions], JSON_THROW_ON_ERROR));
+        $digest = hash('sha256', Compiler::canonicalJson([Compiler::VERSION,
+            array_map(static fn(Family $entry) => [$entry->revision, $entry->config()], $lineage),
+            $defaults, $resources, $palette, $definitions]));
+        $definitions['inputDigest'] = $digest;
         return [$digest, $family, $snapshotLookup, $defaults, $resources, $palette, $definitions];
     }
 
@@ -333,11 +334,21 @@ final class BuildJob
         $this->query("INSERT INTO {$table} (operation_id,snapshot_id,input_digest,build_hash,manifest_digest,css_digest)
             VALUES ({$id},{$snapshot},'{$digest}','{$compiled['hash']}','{$files['manifest']}','{$files['css']}')
             ON DUPLICATE KEY UPDATE operation_id=operation_id");
-        $row = $this->db->fetch_array($this->query("SELECT build_hash,input_digest,manifest_digest,css_digest FROM {$table} WHERE operation_id={$id}"));
-        if (!$row || $row['input_digest'] !== $digest || $row['build_hash'] !== $compiled['hash']) {
+        $row = $this->db->fetch_array($this->query("SELECT snapshot_id,build_hash,input_digest,manifest_digest,css_digest FROM {$table} WHERE operation_id={$id}"));
+        if (!$row || (int)$row['snapshot_id'] !== $snapshot || $row['input_digest'] !== $digest || $row['build_hash'] !== $compiled['hash']) {
             throw new DomainException('atf.build_conflict');
         }
-        (new ArtifactVerifier($storage))->verify($row);
+        (new ArtifactVerifier($storage))->verify($row + [
+            'kind'=>$job['kind'], 'portable_id'=>$family->config()->portableId, 'revision_no'=>$family->revision,
+        ]);
+        if ($resources) {
+            $prefix = TABLE_PREFIX.'af_atf_';
+            $ids = implode(',', array_keys($resources));
+            $this->query("INSERT INTO {$prefix}resource_refs (scope,source_id,resource_revision_id,role)
+                SELECT 'build',{$id},v.id,r.type FROM {$prefix}resource_revisions v
+                JOIN {$prefix}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
+                ON DUPLICATE KEY UPDATE source_id={$id}");
+        }
         return 100;
     }
 }
