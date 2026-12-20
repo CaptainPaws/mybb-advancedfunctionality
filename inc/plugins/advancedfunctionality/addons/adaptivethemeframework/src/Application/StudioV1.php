@@ -184,7 +184,7 @@ final class StudioV1
                     'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
                     'preview.document' => 'preview',
-                    'preview.tokens' => self::allowed('preview') ? 'edit' : 'forbidden',
+                    'preview.tokens' => 'edit',
                     'recipes.preview' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
                     'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
@@ -224,7 +224,7 @@ final class StudioV1
                                     require_once __DIR__.'/ForumPreview.php';
                                     require_once dirname(__DIR__).'/Tokens/Styles.php';
                                     $tokens = ForumPreview::tokens($view);
-                                    $data = ['tokens'=>$tokens,'tokenCss'=>\ATF\Tokens\Styles::rules('body.atf-active',$tokens)];
+                                    $data = ['tokens'=>$tokens,'familyTokens'=>$view['tokens']['values'],'tokenCss'=>\ATF\Tokens\Styles::rules('body.atf-active',$tokens)];
                                 } else {
                                     $id = $mybb->get_input('snapshot',\MyBB::INPUT_INT);
                                     if ($id > 0) {
@@ -448,6 +448,11 @@ final class StudioV1
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            if ($error instanceof \ATF\Tokens\TokenException) {
+                                $data['tokens'] = $error->tokens;
+                                $key = 'atf_studio_workspace_'.substr($error->getMessage(),4);
+                                $data['message'] = $lang->$key ?? $error->getMessage();
+                            }
                             if (str_starts_with($error->getMessage(), 'atf.frame_')) {
                                 require_once dirname(__DIR__).'/Frames/Renderer.php';
                                 $data['message'] = \ATF\Frames\Renderer::diagnostic($error->getMessage());

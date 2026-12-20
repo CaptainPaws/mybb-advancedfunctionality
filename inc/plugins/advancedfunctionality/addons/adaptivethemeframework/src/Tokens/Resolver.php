@@ -9,6 +9,14 @@ use stdClass;
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Components/Recipe.php';
 
+final class TokenException extends DomainException
+{
+    public function __construct(string $reason, public readonly array $tokens)
+    {
+        parent::__construct($reason);
+    }
+}
+
 final class Resolver
 {
     public const LAYERS = ['reset', 'base', 'family', 'palette', 'components', 'personal', 'extensions', 'protected'];
@@ -131,6 +139,8 @@ final class Resolver
             } elseif ($rule['type'] === 'dimension'
                 && preg_match('/^([0-9]+(?:\.[0-9]+)?)([a-z]+)$/D', $value, $match)) {
                 $value = (object)['value'=>(float)$match[1], 'unit'=>$match[2]];
+            } elseif ($rule['type'] === 'boolean' && in_array($value, ['true','false'], true)) {
+                $value = $value === 'true';
             } elseif ($rule['type'] === 'number' && preg_match('/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/D', $value)) {
                 $value = (float)$value;
             }
@@ -243,7 +253,7 @@ final class Resolver
                 return $result[$id];
             }
             if (isset($visiting[$id]) || count($visiting) >= 64) {
-                throw new DomainException('atf.token_cycle_or_depth');
+                throw new TokenException('atf.token_cycle_or_depth', array_keys($visiting));
             }
             $visiting[$id] = true;
             $rule = $this->schema[$id];
@@ -258,11 +268,11 @@ final class Resolver
                 $provenance[$id]['valueSource'] = $provenance[$ref]['valueSource'];
                 $palette[$id] = $palette[$id] || $palette[$ref];
                 if ($palette[$id] && empty($rule['palette'])) {
-                    throw new DomainException('atf.palette_leak');
+                    throw new TokenException('atf.palette_leak', [$id,$ref]);
                 }
             }
             if (!$this->validResolved($rule, $value)) {
-                throw new DomainException('atf.invalid_literal');
+                throw new TokenException('atf.invalid_literal', [$id]);
             }
             unset($visiting[$id]);
             return $result[$id] = $value;
@@ -285,10 +295,10 @@ final class Resolver
                 || self::LEVELS[$this->schema[$ref]['level']] > self::LEVELS[$rule['level']]
                 || (isset($this->schema[$ref]['target'])
                     && $this->schema[$ref]['target'] !== ($rule['target'] ?? null))) {
-                throw new DomainException('atf.invalid_reference');
+                throw new TokenException('atf.invalid_reference', [$id]);
             }
         } elseif (!self::valid($rule, $value)) {
-            throw new DomainException('atf.invalid_literal');
+            throw new TokenException('atf.invalid_literal', [$id]);
         }
         return $value;
     }

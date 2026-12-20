@@ -303,40 +303,14 @@ final class Workspace
             <label>'.$text('name').' <input name="name" required maxlength="191" value="'.UI::e($data->name).'"></label>
             <button type="button" data-back>'.$text('undo').'</button> <button type="button" data-forward>'.$text('redo').'</button>
             <button>'.$text('save').'</button> <output aria-live="polite">'.$text('saved').'</output><output data-atf-version></output>
-            <fieldset><legend>'.$text('workspace_global').'</legend><label>'.$text('workspace_search')
-            .' <input type="search" data-atf-token-search></label>';
-        foreach ($view['tokenDefinitions'] as $key=>$rule) {
-            $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
-            $value = $data->tokens->{$group}->{$key}
-                ?? ($group === 'family' ? ($data->tokens->semantic->{$key} ?? null) : null);
-            if ($group === 'foundation') $value = $data->tokens->family->{$key} ?? $value;
-            if ($value instanceof \stdClass && in_array($value->{'$op'} ?? null, ['override', 'replace'], true)) {
-                $value = $value->value;
-            }
-            $options = array_merge($rule['approvedIds'] ?? [], $rule['references'], isset($rule['target']) ? ['disable'] : []);
-            $constraints = match ($rule['type']) {
-                'dimension' => $rule['min'].'–'.$rule['max'].' '.implode('/', $rule['units']),
-                'number' => $rule['min'].'–'.$rule['max'],
-                'color' => '#RRGGBB / #RRGGBBAA',
-                default => '',
-            };
-            $hint = implode(' · ', array_filter([$constraints, implode(', ', $options)]));
-            echo '<p data-atf-token-field="'.UI::e($key).'"><label>'.UI::e($key).' <input data-token="'.UI::e($key).'" data-token-type="'.UI::e($rule['type']).'"
-                value="'.UI::e(Resolver::display($value)).'" placeholder="'.$text('inherit_value').'"></label>
-                <button type="button" data-reset>'.$text('reset').'</button> '.UI::e($hint).'</p>';
-        }
-        echo '</fieldset><details><summary>'.$text('tokens').'</summary>
-            <table><thead><tr><th>'.$text('token').'</th><th>'.$text('type').'</th><th>'.$text('value').'</th><th>'.$text('source').'</th>
-            <th>'.$text('dependent_tokens').'</th><th>'.$text('allowed_refs').'</th></tr></thead><tbody>';
-        foreach ($view['tokenDefinitions'] as $key=>$rule) {
-            echo '<tr data-token-row="'.UI::e($key).'"><td>'.UI::e($key).'</td><td>'.UI::e($rule['type']).'</td>'
-                .'<td data-effective>'.UI::e(Resolver::display($tokens['values'][$key])).'</td>'
-                .'<td data-origin>'.UI::e(Resolver::source($tokens['provenance'][$key])).'</td>'
-                .'<td data-dependents>'.UI::e(implode(', ', $tokens['dependents'][$key] ?? [])).'</td>'
-                .'<td>'.UI::e(implode(', ', $rule['references'])).'</td>';
-            echo '</tr>';
-        }
-        echo '</tbody></table></details>';
+            ';
+        $parent = (new Resolver(Resolver::core()))->resolve(array_slice($view['lineage'],0,-1));
+        require_once __DIR__.'/ForumPreview.php';
+        try { $effective = ForumPreview::tokens($view); }
+        catch (\DomainException $error) { $effective = $tokens; }
+        require_once dirname(__DIR__).'/Components/VisualContract.php';
+        $catalog = \ATF\Components\VisualContract::catalog();
+        self::tokenManager($data,$view['tokenDefinitions'],$parent,$tokens,$effective,$catalog);
         if (StudioV1::enabled('expert_mode_enabled') && StudioV1::allowed('templates')) {
             echo '<details data-atf-json data-atf-workspace-mode="expert"><summary>'.$text('tokens_json').'</summary>
                 <textarea data-atf-expert-editor aria-label="'.$text('token_values').'" rows="14" cols="70"></textarea>
@@ -437,6 +411,68 @@ final class Workspace
             echo $form.'>'.$hidden.'<p>'.$text('build_hint').'</p>
                 <button name="studio_action" value="build.compile">'.$text('build').'</button></form>';
         } else echo '<p>'.UI::e($lang->atf_studio_queue_blocked).$diagnostics.'</p>';
+    }
+
+    private static function tokenManager(object $data,array $schema,array $parent,array $local,array $effective,array $catalog): void
+    {
+        $text = static fn(string $key): string => self::label($key);
+        $usedBy = [];
+        foreach ($catalog as $component=>$entry) {
+            foreach ($entry['contract']['tokens'] ?? [] as $token) $usedBy[$token][] = $component;
+        }
+        echo '<fieldset><legend>'.$text('workspace_global').'</legend><label>'.$text('workspace_search')
+            .' <input type="search" data-atf-token-search></label> '
+            .'<label data-atf-workspace-mode="advanced">'.$text('workspace_filter').' <select data-atf-token-filter>'
+            .'<option value="">'.$text('workspace_all').'</option><option value="local">'.$text('local_value').'</option>'
+            .'<option value="referenced">'.$text('dependent_tokens').'</option></select></label>'
+            .'<p role="alert" data-atf-token-errors hidden></p>';
+        foreach (['foundation','semantic','components','context'] as $level) {
+            echo '<details open data-atf-token-group><summary>'.$text('token_'.$level).'</summary>';
+            foreach ($schema as $key=>$rule) {
+                if ($rule['level'] !== $level) continue;
+                $value = in_array($level, ['foundation','semantic'], true)
+                    ? ($data->tokens->family->$key ?? $data->tokens->$level->$key ?? null)
+                    : ($data->tokens->$level->$key ?? null);
+                if ($value instanceof \stdClass && in_array($value->{'$op'} ?? null, ['override','replace'], true)) $value = $value->value;
+                $display = Resolver::display($value);
+                $options = $rule['approvedIds'] ?? [];
+                if ($rule['type'] === 'boolean') $options = ['true','false'];
+                $options = array_merge($options,$rule['references'],isset($rule['target']) ? ['disable'] : []);
+                $attrs = ' name="tokenValues['.UI::e($key).']" data-token="'.UI::e($key).'" data-token-type="'.UI::e($rule['type']).'"';
+                echo '<div class="atf-token-row" id="atf-token-'.UI::e($key).'" data-token-row="'.UI::e($key)
+                    .'" data-atf-token-field="'.UI::e($key).'" data-atf-token-type="'.UI::e($rule['type']).'"><div>'
+                    .'<label>'.UI::e($key).' <small>'.UI::e($rule['type']).'</small> ';
+                if (isset($rule['approvedIds']) || $rule['type'] === 'boolean') {
+                    echo '<select'.$attrs.'><option value="">'.$text('inherit_value').'</option>';
+                    foreach ($options as $option) echo '<option'.($option === $display ? ' selected' : '').'>'.UI::e($option).'</option>';
+                    echo '</select>';
+                } else {
+                    echo '<input'.$attrs.' value="'.UI::e($display).'" placeholder="'.$text('inherit_value').'">';
+                }
+                echo '</label> <button type="button" data-reset>'.$text('reset').'</button>';
+                if (!isset($rule['approvedIds']) && $options) {
+                    echo ' <label data-atf-workspace-mode="advanced">'.$text('allowed_refs').' <select data-token-reference><option value="">—</option>';
+                    foreach ($options as $option) echo '<option>'.UI::e($option).'</option>';
+                    echo '</select></label>';
+                }
+                echo '</div><dl data-atf-workspace-mode="advanced">';
+                foreach ([
+                    'token_base'=>Resolver::display($rule['default']),
+                    'token_parent'=>Resolver::display($parent['values'][$key]).' · '.Resolver::source($parent['provenance'][$key]),
+                    'token_family'=>Resolver::display($local['values'][$key]),
+                    'token_effective'=>Resolver::display($effective['values'][$key]),
+                    'source'=>Resolver::source($effective['provenance'][$key]),
+                    'dependent_tokens'=>implode(', ',$effective['dependents'][$key] ?? []),
+                    'token_usage'=>implode(', ',array_merge($usedBy[$key] ?? [],array_filter([$rule['target'] ?? null,$rule['css'] ?? null]))),
+                ] as $label=>$detail) {
+                    $output = ['token_effective'=>'effective','source'=>'origin','dependent_tokens'=>'dependents','token_family'=>'family'][$label] ?? '';
+                    echo '<dt>'.$text($label).'</dt><dd'.($output !== '' ? ' data-'.$output : '').'>'.UI::e($detail).'</dd>';
+                }
+                echo '</dl></div>';
+            }
+            echo '</details>';
+        }
+        echo '</fieldset>';
     }
 
     private static function history(object $db, object $request, array $selected, string $form, string $hidden, ?object $config): void
