@@ -87,22 +87,42 @@ final class BuildPanel
                             echo '</details>';
                         }
                         if ($preview) {
-                            $document = '<!doctype html><html data-atf-build-family="'.UI::e($row['slug']).'"><head>'
-                                .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;">'
-                                .'<style>'.$verified['css'].'body{background:var(--atf-color-surface);color:var(--atf-color-text)}'
-                                .'section{background:var(--atf-frame-background,var(--atf-color-surface-raised));'
-                                .'border:1px solid var(--atf-frame-edge,var(--atf-color-border));'
-                                .'padding:max(var(--atf-space-3,12px),var(--atf-frame-ornament-inset,0px));'
-                                .'border-radius:var(--atf-frame-cut,0px)}'
-                                .'section::before{content:"";display:block;width:var(--atf-frame-ornament-size,0px);'
-                                .'height:2px;background:var(--atf-frame-edge-soft,var(--atf-color-border))}'
-                                .'strong{color:var(--atf-color-accent)}</style></head><body class="atf-active">'
-                                .'<section><p>Закрытый образец · <strong>Акцент</strong></p></section></body></html>';
+                            require_once dirname(__DIR__).'/Frames/Renderer.php';
+                            require_once dirname(__DIR__).'/Components/VisualContract.php';
+                            $definitions = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR)['definitions'] ?? [];
+                            $frames = $definitions['frames'] ?? [];
+                            $entry = $frames['card'] ?? reset($frames);
+                            $role = $entry['base']['role'] ?? 'card';
+                            $component = \ATF\Components\VisualContract::preview('atf.studio.card','default','default','default');
+                            $familyCss = '';
+                            if (!empty($entry['base'])) {
+                                $family = $entry['base']['family'];
+                                $sprite = \ATF\Frames\Geometry::sprite($family)['markup'];
+                                if (!hash_equals($entry['spriteDigest'], hash('sha256', $sprite))) {
+                                    throw new \DomainException('atf.frame_sprite_changed');
+                                }
+                                $body = \ATF\Frames\Renderer::compose($entry['base'], $component, $definitions['recipes'][$role] ?? []);
+                            } else {
+                                $family = af_atf_default_visual_family();
+                                $sprite = \ATF\Frames\Geometry::sprite($family)['markup'];
+                                $familyCss = \ATF\Frames\Renderer::presetCss($family);
+                                $body = \ATF\Frames\Renderer::preset('card', $family, $component);
+                            }
+                            $commonCss = file_get_contents(dirname(__DIR__, 2).'/assets/studio-visual.css');
+                            $document = '<!doctype html><html data-atf-build-family="'.UI::e($row['slug'])
+                                .'" data-atf-visual-family="'.UI::e($family).'"><head>'
+                                .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;unsafe-inline&apos;">'
+                                .'<style>'.$commonCss.$familyCss.$verified['css'].'body{margin:0;background:var(--atf-color-surface);color:var(--atf-color-text)}'
+                                .'</style></head><body class="atf-active">'.$sprite.$body.'</body></html>';
                             echo '<iframe sandbox="" title="Проверенный CSS сборки" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe>';
                         }
                         if (StudioV1::allowed('css')) echo '<pre>'.UI::e($verified['css']).'</pre>';
                     } catch (\Throwable $error) {
-                        echo '<p role="alert">Проверка результата не прошла. Проверьте доступность и целостность закрытых файлов.</p>';
+                        if ($error instanceof \DomainException && $error->getMessage() === 'atf.frame_sprite_changed') {
+                            echo '<p role="alert">Спрайт изменился после сборки. Соберите сохранённую ревизию заново.</p>';
+                        } else {
+                            echo '<p role="alert">Проверка результата не прошла. Проверьте доступность и целостность закрытых файлов.</p>';
+                        }
                     }
                 } elseif (StudioV1::allowed('preview')) {
                     echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', [

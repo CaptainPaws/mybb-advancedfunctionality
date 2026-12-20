@@ -280,7 +280,7 @@ final class Workspace
             echo '</details>';
         }
         require_once __DIR__.'/RecipeEditor.php';
-        RecipeEditor::render($data, $form, $hidden);
+        RecipeEditor::render($data, $form, $hidden, $mybb->get_input('width', \MyBB::INPUT_INT));
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
             $contract = $entry['contract'];

@@ -232,7 +232,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   for (const button of panel.querySelectorAll('[data-scale]')) {
     button.addEventListener('click', () => {
       const scale = Number(button.dataset.scale);
-      if ([1, 2, 4].includes(scale)) frame.srcdoc = initial.replace('style="zoom:1"', 'style="zoom:' + scale + '"');
+      if ([1, 1.25, 1.5, 2, 4].includes(scale)) frame.srcdoc = initial.replace('style="zoom:1"', 'style="zoom:' + scale + '"');
     });
   }
 }
@@ -249,6 +249,10 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     try {
       const url = new URL(form.dataset.atfPlayground, document.baseURI);
       const controls = new FormData(form);
+      if (preview.dataset.atfFramedComponent && preview.dataset.atfFramedComponent !== controls.get('component')) {
+        form.requestSubmit();
+        return;
+      }
       for (const key of ['component', 'variants', 'sizes', 'states']) url.searchParams.set(key, controls.get(key));
       const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -262,4 +266,44 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       button.disabled = false;
     }
   });
+})();
+
+
+(() => {
+  const preview = document.querySelector('[data-atf-adaptive-frame]');
+  const form = document.querySelector('[data-atf-playground]');
+  if (!preview || !form || !('ResizeObserver' in window)) return;
+  const baseline = new URL(location.href);
+  const selected = new FormData(form);
+  baseline.search = new URLSearchParams(selected).toString();
+  let renderedWidth = Number(preview.dataset.atfAdaptiveFrame), timer, request;
+  const update = () => {
+    clearTimeout(timer);
+    const width = preview.clientWidth;
+    if (width === renderedWidth || width < 1 || document.activeElement === preview) {
+      if (request) request.abort();
+      return;
+    }
+    timer = setTimeout(async () => {
+      request?.abort();
+      request = new AbortController();
+      const controller = request;
+      const url = new URL(baseline);
+      url.searchParams.set('frameWidth', String(width));
+      try {
+        const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
+        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const next = doc.querySelector('[data-atf-adaptive-frame]');
+        if (!next || controller.signal.aborted || preview.clientWidth !== width || document.activeElement === preview) return;
+        renderedWidth = Number(next.dataset.atfAdaptiveFrame);
+        if (renderedWidth === width) preview.srcdoc = next.srcdoc;
+      } catch (error) {
+        // Keep the verified plan on network failure.
+      } finally {
+        if (request === controller) request = null;
+      }
+    }, 200);
+  };
+  new ResizeObserver(update).observe(preview);
+  preview.addEventListener('blur', update);
 })();

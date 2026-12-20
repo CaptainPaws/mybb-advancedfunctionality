@@ -72,6 +72,17 @@ Geometry passport: role, SVG viewBox, intrinsic bounds, render size (typed dimen
 
 Local layering: surface/background → rear decor → edge/rail → content → foreground ornamental node → protected interactive/focus. Sprites decorative aria-hidden, pointer-events:none, stable SVG ID namespace; global overlay/modals governed by existing modal contract. Clip only according to role; do not cut intended foreground stone. Test manual at 320/390/834/1440 and fractional zoom/DPR; compare edge joints/line thickness, avatar/frame and modal safe zones. Inspector previews sizes/orientations, mismatch diagnostics, highlighted bounds; technical geometry validation is not artistic acceptance.
 
+
+### Паспорт рамки v2
+
+Если поле `version` отсутствует, действуют координаты и направления паспорта v1. В v2 `minSize` и `maxSize` ограничивают фактический размер компонента. Без них используется заданный размер рецепта. `responsive` задаётся объектом с числовыми ключами максимальной ширины. Первая подходящая точка переопределяет только `safeInsets`, `overflow` и/или `pieces`.
+
+`Geometry::resources()` возвращает ViewBox, intrinsic size, роль и режимы детали из доверенного упакованного спрайта. `bounds` задаются в осях компонента, `viewBox` и якорь — в исходных осях детали. Разрешены повороты на четверть оборота и отражения `none/x/y/both` с учётом ограничений ресурса. `attach` задаёт поведение по двум осям: `start/center/end/fill`. Заполнение доступно только на оси растягиваемой или повторяемой грани после поворота. `scaleLimits` ограничивает фактический масштаб относительно исходного размера. `visualBounds` ограничивает видимую область внутри ViewBox. У периодической грани используются полный ViewBox и собственный период при заданном поперечном масштабе.
+
+Якорь в v2 задаётся как `[x, y, dx, dy]` в координатах ресурса. Движок переводит точку и касательную в координаты компонента, затем сверяет совпадение точек, противоположные касательные, материал, толщину и фазу. Фаза вычисляется по координате на рейке относительно `textureOrigin`, заданной в локальных CSS-пикселях, с учётом `phase` и периода. Некорректный конкретный размер отклоняется и после успешной проверки контрольных размеров при компиляции.
+
+`Renderer::frame()` использует тот же план в инспекторе, Playground и специализированном входе Visual API. Декорации ограничены заявленным overflow. Содержимое в отдельном слое сохраняет обычное течение и клавиатурный фокус. Ориентация проверяется до вывода SVG. `Compiler v9` закрепляет паспорт, проверенный план, материал и дайджест упакованного спрайта. Старые артефакты сохраняют проверяемость. Штатные композиции шести семейств остаются в своём реестре и выводятся прежним SVG/CSS-путём.
+
 ## 6. Personal & element policies (A03–A04, A14–A16, A62–A63, A133–A134)
 
 Adaptive: owner cosmetics translated into current viewer family within allowed token/slot assignments. Personal: independently selected personal preset rendered inside authorized component scope, subject to viewer opt-out, access, entitlement and criticality. Viewer opt-out always uses own family base; no revoking cosmetics or changing stored owner preference. AdvancedAppearance owns assignments, presets, images/crop, entitlements/slot grants, post masks and editing rights; ATF owns visual template, composition/frame, tokens, fallback. Existing [Appearance surfaces](../contracts/ADVANCED_APPEARANCE_SURFACES.md) and [personal presets](../contracts/ADVANCED_APPEARANCE_PERSONAL_PRESETS.md) respected.

@@ -6,6 +6,8 @@ namespace ATF\Application;
 use AF_Admin_UI as UI;
 use ATF\Components\VisualContract;
 use ATF\Tokens\Styles;
+use ATF\Frames\Geometry;
+use ATF\Frames\Renderer;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Components/VisualContract.php';
@@ -31,7 +33,8 @@ final class Playground
             <input type="hidden" name="atf_tab" value="studio">
             <input type="hidden" name="snapshot" value="'.$snapshot.'">';
         $choices = ['scenario'=>['component','profile','profile-long'], 'component'=>array_keys($catalog), 'variants'=>$contract['variants'],
-            'sizes'=>$contract['sizes'], 'states'=>$contract['states'], 'width'=>['320','390','834','1440']];
+            'sizes'=>$contract['sizes'], 'states'=>$contract['states'], 'width'=>['320','390','834','1440'],
+            'frameFamily'=>array_merge(['none'], array_keys(af_atf_previewable_visual_families()))];
         $values = [];
         foreach ($choices as $name=>$options) {
             $input = $request->get_input($name);
@@ -42,7 +45,9 @@ final class Playground
             }
             echo '</select></label> ';
         }
-        echo '<button>Показать</button> ';
+        $requestedHeight = max(0, min(32768, $request->get_input('frameHeight', \MyBB::INPUT_INT)));
+        echo '<label>Высота рамки · px <input type="number" min="1" max="32768" name="frameHeight" value="'
+            .($requestedHeight ?: '').'"></label> <button>Показать</button> ';
         if ($values['scenario'] === 'component') {
             echo '<button type="button" data-atf-load-fragment>'.UI::e($lang->atf_studio_component_fragment).'</button>'
                 .'<output aria-live="polite" data-atf-fragment-status data-error="'.UI::e($lang->atf_studio_load_error).'"></output>';
@@ -76,11 +81,43 @@ final class Playground
         }
         require_once dirname(__DIR__).'/Tokens/Styles.php';
         $tokenCss = $view ? Styles::rules('body.atf-active', $view['tokens']) : '';
-        $css .= 'body.atf-active{background:var(--atf-color-surface);color:var(--atf-color-text);overflow-wrap:anywhere;'
+        $css .= 'body.atf-active{margin:0;background:var(--atf-color-surface);color:var(--atf-color-text);overflow-wrap:anywhere;'
             .'font-size:var(--atf-font-size-md,1rem);line-height:var(--atf-line-height,1.5)}';
         $css .= VisualContract::tokenCss($catalog, 'body.atf-active');
-        $document = '<!doctype html><html data-atf-build-family="'.UI::e($family).'"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
-            .'<style>'.$css.'</style><style id="atf-preview-tokens">'.$tokenCss.'</style><body class="atf-active"><!-- atf-fragment-start -->'.$html.'<!-- atf-fragment-end --></body>';
-        echo '<iframe data-atf-token-preview sandbox="" title="Компонент ATF" width="'.$values['width'].'" srcdoc="'.UI::e($document).'"></iframe>';
+        $frameRole = $values['scenario'] === 'component' ? ($contract['frameRole'] ?? ($contract['role'] === 'card' ? 'card' : 'none')) : 'none';
+        $visualFamily = $values['frameFamily'];
+        $sprite = '';
+        $actualWidth = (int)$values['width'];
+        $html = '<!-- atf-fragment-start -->'.$html.'<!-- atf-fragment-end -->';
+        $adaptive = false;
+        if ($frameRole !== 'none') {
+            require_once dirname(__DIR__).'/Frames/Renderer.php';
+            $frame = $view['resolved']->frames->$frameRole ?? null;
+            try {
+                if ($frame) {
+                    $visualFamily = $frame->family;
+                    $name = $frame->recipe ?? '';
+                    $adaptive = ($frame->passport->version ?? 1) === 2;
+                    $requestedWidth = $request->get_input('frameWidth', \MyBB::INPUT_INT);
+                    if ($adaptive && $requestedWidth >= 1 && $requestedWidth <= $actualWidth) $actualWidth = $requestedWidth;
+                    $html = Renderer::frame($frameRole,$frame,$html,$view['resolved']->materials->$name ?? null,
+                        $view['resolved']->animations->$name ?? null, $adaptive ? [$actualWidth,$requestedHeight ?: $frame->height] : null);
+                    $sprite = Geometry::sprite($visualFamily)['markup'];
+                } elseif ($visualFamily !== 'none') {
+                    $css .= Renderer::presetCss($visualFamily);
+                    $sprite = Geometry::sprite($visualFamily)['markup'];
+                    $html = Renderer::preset($frameRole,$visualFamily,$html);
+                }
+            } catch (\DomainException $error) {
+                echo '<p role="alert">Геометрия рамки · '.UI::e(Renderer::diagnostic($error->getMessage())).'</p>';
+                $html = '<p role="alert">Геометрия рамки · '.UI::e(Renderer::diagnostic($error->getMessage())).'</p>'.$html;
+            }
+        }
+        $document = '<!doctype html><html data-atf-build-family="'.UI::e($family).'" data-atf-visual-family="'.UI::e($visualFamily)
+            .'"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'">'
+            .'<style>'.$css.'</style><style id="atf-preview-tokens">'.$tokenCss.'</style><body class="atf-active">'.$sprite.$html.'</body>';
+        echo '<iframe data-atf-token-preview'.($adaptive ? ' data-atf-adaptive-frame="'.$actualWidth.'"' : '')
+            .($frameRole !== 'none' ? ' data-atf-framed-component="'.UI::e($id).'"' : '')
+            .' sandbox="" style="max-width:100%" title="Компонент ATF" width="'.$values['width'].'" srcdoc="'.UI::e($document).'"></iframe>';
     }
 }

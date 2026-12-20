@@ -56,10 +56,22 @@ final class RuntimeV1
         return \ATF\Runtime\VisualAssets::document(self::active(), $rendered);
     }
 
-    public static function frame(string $role, ?string $family = null): string
+    public static function frame(string $role, ?string $family = null, ?object $configuration = null, array $context = []): string
     {
         require_once dirname(__DIR__).'/Frames/Geometry.php';
-        return \ATF\Frames\Geometry::render($role, $family);
+        if ($configuration === null) return \ATF\Frames\Geometry::render($role, $family);
+        $html = $context['content'] ?? '';
+        if (defined('IN_ADMINCP')) {
+            if (!\ATF\Application\StudioV1::allowed('preview')) return '';
+        } else {
+            require_once dirname(__DIR__).'/Runtime/Safety.php';
+            if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true
+                || !defined('ATF_STUDIO_FLAGS') || (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) !== true
+                || \ATF\Runtime\Safety::mode() !== 'normal') return $html;
+        }
+        require_once dirname(__DIR__).'/Frames/Renderer.php';
+        return \ATF\Frames\Renderer::frame($role,$configuration,$html,$context['material'] ?? null,
+            $context['effect'] ?? null,$context['size'] ?? null);
     }
 
     public static function appearance(array $index, string $default, ?array $account, array $guest, bool $reduced): array

@@ -64,7 +64,7 @@ class AF_Admin_Adaptivethemeframework
                     503=>$lang->atf_studio_result_unavailable,
                     default=>$lang->atf_studio_result_revision,
                 };
-                echo '<p role="alert">'.AF_Admin_UI::e($message).'</p>';
+                echo '<p role="alert">'.AF_Admin_UI::e($result['data']['message'] ?? $message).'</p>';
                 if ($result['code'] === 503 && \ATF\Application\StudioV1::allowed('security')) {
                     echo AF_Admin_UI::link(self::url('studio_diagnostics'), $lang->atf_studio_diagnostics);
                 }

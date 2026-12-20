@@ -6,58 +6,55 @@ namespace ATF\Application;
 use AF_Admin_UI as UI;
 use ATF\Components\Recipe;
 use ATF\Frames\Geometry;
+use ATF\Frames\Renderer;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
-require_once dirname(__DIR__).'/Components/Recipe.php';
+require_once dirname(__DIR__).'/Frames/Renderer.php';
 
 final class RecipeEditor
 {
     public static function input(object $request): array
     {
         $data = [];
-        foreach (['frameRole','family','recipe','mode','base','highlight','shadow','trigger','easing','direction','pieces'] as $key) {
+        foreach (['frameRole','family','recipe','mode','base','highlight','shadow','trigger','easing','direction','pieces','geometry'] as $key) {
             $data[$key] = $request->get_input($key);
         }
-        if (strlen($data['pieces']) > 65536) throw new \DomainException('atf.frame_limit');
+        if (strlen($data['pieces']) + strlen($data['geometry']) > 131072) throw new \DomainException('atf.frame_limit');
         foreach (['width','height','duration','delay','intensity','iterations'] as $key) {
             $data[$key] = $request->get_input($key, \MyBB::INPUT_INT);
         }
         foreach (['insets','overflow'] as $field) {
             foreach (['top','right','bottom','left'] as $side) {
-                $data[$field][] = $request->get_input($field.'_'.$side, \MyBB::INPUT_INT);
+                $value = $request->get_input($field.'_'.$side);
+                if (!preg_match('/^\d+(?:\.\d+)?$/D', $value)) throw new \DomainException('atf.frame_bounds');
+                $data[$field][] = (float)$value;
             }
         }
         $data['remove'] = $request->get_input('remove') === '1';
         return $data;
     }
 
-    private static function inspect(string $role, object $frame): void
+    private static function inspect(string $role, object $frame, ?object $material, ?object $effect, int $width): void
     {
-        $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
-        $plan = Geometry::inspect($role, $frame->family, $passport, $frame->width, $frame->height);
-        $sprite = af_adaptivethemeframework_frame_library($frame->family);
-        $css = file_get_contents(dirname(__DIR__, 2).'/assets/ornaments.css');
-        [$x,$y,$w,$h] = $plan['content'];
-        $style = "position:relative;width:{$frame->width}px;height:{$frame->height}px";
-        $body = '<div style="'.$style.'">'.Geometry::render($role, $frame->family)
-            .'<div style="position:absolute;outline:1px dashed teal;pointer-events:none;left:'.$x.'px;top:'.$y.'px;width:'.$w.'px;height:'.$h.'px"></div>';
-        foreach ($plan['pieces'] as $piece) {
-            [$px,$py,$pw,$ph] = $piece['bounds'];
-            $body .= '<div style="position:absolute;outline:1px dotted orange;pointer-events:none;left:'.$px.'px;top:'.$py.'px;width:'.$pw.'px;height:'.$ph.'px"></div>';
+        $size = ($frame->passport->version ?? 1) === 2 && $width > 0 ? [$width,$frame->height] : null;
+        $body = Renderer::frame($role,$frame,'<button type="button">Область содержимого</button>',
+            $material,$effect,$size,true);
+        $sprite = Geometry::sprite($frame->family)['markup'];
+        $actual = $size[0] ?? $frame->width;
+        echo '<details data-geometry><summary>Геометрия · '.(int)$actual.' × '.(int)$frame->height.'</summary>
+            <p>Бирюзовый контур обозначает безопасную область. Оранжевые контуры показывают видимые границы деталей.</p>';
+        foreach ([1,1.25,1.5,2,4] as $scale) {
+            echo '<button type="button" data-scale="'.$scale.'">'.($scale*100).'%</button>';
         }
-        $body .= '</div>';
-        echo '<details data-geometry><summary>Геометрия · '.(int)$frame->width.' × '.(int)$frame->height.'</summary>
-            <p>Штатная рамка ATF. Бирюзовый контур показывает безопасную область, оранжевые контуры — границы деталей рецепта.</p>';
-        foreach ([1,2,4] as $scale) echo '<button type="button" data-scale="'.$scale.'">'.($scale*100).'%</button>';
         $html = '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;">'
-            .'<style>'.$css.'</style><body class="atf-active" style="zoom:1">'.$sprite.$body.'</body>';
+            .'<body class="atf-active" style="zoom:1">'.$sprite.$body.'</body>';
         echo '<iframe sandbox="" title="Геометрия рамки" width="100%" height="350" loading="lazy" srcdoc="'
             .htmlspecialchars($html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe></details>';
     }
 
-    public static function render(object $config, string $form, string $hidden): void
+    public static function render(object $config, string $form, string $hidden, int $width = 0): void
     {
-        $families = array_keys(af_atf_ready_visual_families());
+        $families = array_keys(af_atf_previewable_visual_families());
         foreach (array_merge([''], array_keys((array)$config->frames)) as $role) {
             $frame = $config->frames->$role ?? null;
             $name = $frame->recipe ?? '';
@@ -89,20 +86,30 @@ final class RecipeEditor
             foreach (['insets'=>'safeInsets','overflow'=>'overflow'] as $field=>$key) {
                 echo '<fieldset><legend>'.$key.' · px</legend>';
                 foreach (['top','right','bottom','left'] as $i=>$side) {
-                    $value = (int)($frame->passport->$key[$i] ?? 0);
-                    echo '<label>'.$side.' <input type="number" required min="0" max="32768" name="'.$field.'_'.$side.'" value="'.$value.'"></label>';
+                    $value = (float)($frame->passport->$key[$i] ?? 0);
+                    echo '<label>'.$side.' <input type="number" required min="0" max="32768" step="any" name="'.$field.'_'.$side.'" value="'.$value.'"></label>';
                 }
                 echo '</fieldset>';
             }
             if ($frame && StudioV1::allowed('preview')) {
                 try {
-                    self::inspect($role, $frame);
+                    self::inspect($role,$frame,$material,$effect,$width);
                 } catch (\DomainException $error) {
-                    echo '<p role="alert">Проверьте геометрию · '.UI::e($error->getMessage()).'</p>';
+                    echo '<p role="alert">Проверьте геометрию · '.UI::e(Renderer::diagnostic($error->getMessage())).'</p>';
                 }
             }
             $pieces = $frame->passport->pieces ?? [];
-            foreach ($pieces as $piece) unset($piece->material);
+            $settings = array_intersect_key((array)($frame->passport ?? null), array_flip(['version','minSize','maxSize','responsive']));
+            echo '<label>Паспорт v2 · версия, диапазон размеров и адаптивные правила
+                <textarea rows="4" cols="65" name="geometry">'.UI::e($settings
+                    ? json_encode((object)$settings, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) : '').'</textarea></label>';
+            $parts = Geometry::resources($frame->family ?? ($families[0] ?? 'gothic'));
+            echo '<details><summary>Роли и ViewBox деталей спрайта</summary><ul>';
+            foreach ($parts as $part=>$info) {
+                echo '<li>'.UI::e($part.' · '.$info['kind'].' · '.implode(' ', $info['viewBox'])
+                    .' · '.implode(', ', $info['modes'])).'</li>';
+            }
+            echo '</ul></details>';
             echo '<label>Детали рамки · JSON <textarea rows="5" cols="65" name="pieces">'
                 .UI::e(json_encode($pieces, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</textarea></label>';
             if ($frame) echo '<label><input type="checkbox" name="remove" value="1"> Вернуть наследование рамки</label>';
