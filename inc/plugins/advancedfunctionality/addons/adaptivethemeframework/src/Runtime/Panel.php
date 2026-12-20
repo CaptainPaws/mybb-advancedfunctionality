@@ -230,13 +230,17 @@ final class Panel
                 }
             }
             if ($request->get_input('resetAll') === '1') {
-                self::query("UPDATE {$p}af_atf_user_family_preferences SET preferences=JSON_REMOVE(preferences,'$.resources','$.effects','$.darkening'),
+                self::query("UPDATE {$p}af_atf_user_family_preferences SET preferences=JSON_REMOVE(preferences,'$.resources','$.effects','$.darkening','$.pendingLegacyResources'),
                     edit_version=edit_version+1 WHERE uid={$uid}");
             }
             $json = $db->escape_string(json_encode(['resources'=>$resources], JSON_THROW_ON_ERROR));
+            $pending = 'preferences';
+            foreach (array_keys($resources) as $role) $pending = "JSON_REMOVE({$pending},'$.pendingLegacyResources.{$role}')";
+            if ($request->get_input('resetCurrent') === '1') $pending = "JSON_REMOVE({$pending},'$.pendingLegacyResources')";
             self::query("INSERT INTO {$p}af_atf_user_family_preferences
                 (uid,family_id,schema_version,edit_version,preferences) VALUES ({$uid},{$id},1,1,'{$json}')
-                ON DUPLICATE KEY UPDATE preferences=JSON_SET(preferences,'$.resources',JSON_EXTRACT('{$json}','$.resources')),
+                ON DUPLICATE KEY UPDATE preferences=JSON_SET({$pending},
+                    '$.resources',JSON_EXTRACT('{$json}','$.resources')),
                 edit_version=edit_version+1");
             foreach (['visual_family'=>$slug,'atf_motion'=>$motion,
                 'atf_hide_personal'=>$request->get_input('hidePersonal') === '1' ? '1' : '0'] as $key=>$value) {

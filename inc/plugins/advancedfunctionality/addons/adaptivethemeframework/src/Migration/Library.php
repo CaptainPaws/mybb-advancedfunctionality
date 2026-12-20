@@ -6,7 +6,6 @@ namespace ATF\Migration;
 use ATF\Assets\Catalog;
 use ATF\Assets\Media;
 use ATF\Build\Compiler;
-use ATF\Infrastructure\Storage;
 use DomainException;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
@@ -21,10 +20,7 @@ final class Library
         if ($cursor < 0 || $actor < 1 || !\ATF\Application\StudioV1::allowed('assets')) {
             throw new DomainException('atf.migration_input');
         }
-        $snapshot = json_decode(Storage::configured()->readPrivate($digest, 16777216), true, 64, JSON_THROW_ON_ERROR);
-        $plan = Inventory::plan();
-        if ($plan['blockers'] || ($snapshot['step'] ?? null) !== 'M1' || ($snapshot['version'] ?? null) !== 1
-            || !hash_equals($plan['sourceDigest'], $digest)) throw new DomainException('atf.migration_stale');
+        $snapshot = Inventory::checked($digest);
         $presets = $snapshot['presets']['library']['records'];
         $backgrounds = $snapshot['backgrounds']['library'];
         $images = $backgrounds['records'];
@@ -33,7 +29,18 @@ final class Library
         $type = $palette ? 'palette' : 'background';
         $records = $palette ? $presets : $images;
         $key = array_keys($records)[$palette ? $cursor : $cursor-count($presets)] ?? null;
-        if ($key === null) return ['cursor'=>$cursor, 'done'=>true];
+        $total = count($presets)+count($images);
+        $header = $snapshot['headerAppearance'] ?? null;
+        if ($key === null) {
+            if (!$header || $cursor !== $total) return ['cursor'=>$cursor, 'done'=>true];
+            $key = 'afn-'.substr(hash('sha256', $header['revision']), 0, 24);
+            $passport = ['schemaVersion'=>1,'name'=>'FastNews','license'=>'provider-owned','author'=>'Advanced FastNews',
+                'source'=>'Advanced FastNews published snapshot','description'=>'','tags'=>[],'dependencies'=>[],
+                'legacyKey'=>$key,'sourceDigest'=>hash('sha256', Compiler::canonicalJson($header)),
+                'afnRevision'=>$header['revision']];
+            $revision = (new Catalog($db))->seedLegacy('header', $key, $passport, null);
+            return ['revisionId'=>$revision,'cursor'=>$cursor+1,'done'=>true];
+        }
         $record = $records[$key];
         $passport = ['schemaVersion'=>1, 'name'=>($record['name'] ?? '') ?: ($record['label'] ?? $key),
             'license'=>'legacy-review-required', 'author'=>'legacy-unknown', 'source'=>'AF_Config_Store',
@@ -44,6 +51,10 @@ final class Library
             $accent = $record['mode'] === 'advanced' ? ($record['colors']['crystal'] ?? $record['main']) : $record['main'];
             if (!af_atf_preset_hex($accent)) throw new DomainException('atf.invalid_palette');
             $passport['colors'] = ['color.accent'=>$accent];
+        } elseif (strtolower(pathinfo($record['image'], PATHINFO_EXTENSION)) === 'gif') {
+            // Preserve the existing animated original without silently flattening it.
+            $passport['migrationStatus'] = 'legacy-only';
+            $passport['migrationReason'] = 'atf.migration_animated_gif';
         } else {
             $job = Media::configured($db)->migrateBackground($record['image'], $snapshot['images'][$key]['image']);
             $id = (int)$job['mediaId'];
@@ -62,6 +73,6 @@ final class Library
             $media = [$id,$actor];
         }
         $revision = (new Catalog($db))->seedLegacy($type, $key, $passport, $media);
-        return ['revisionId'=>$revision, 'cursor'=>$cursor+1, 'done'=>$cursor+1 === count($presets)+count($images)];
+        return ['revisionId'=>$revision, 'cursor'=>$cursor+1, 'done'=>$cursor+1 === $total && !$header] + (isset($passport['migrationReason']) ? ['notice'=>$passport['migrationReason']] : []);
     }
 }

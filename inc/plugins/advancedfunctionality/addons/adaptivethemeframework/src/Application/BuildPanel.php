@@ -102,6 +102,10 @@ final class BuildPanel
                             require_once dirname(__DIR__).'/Frames/Renderer.php';
                             require_once dirname(__DIR__).'/Components/VisualContract.php';
                             $definitions = $manifest['definitions'] ?? [];
+                            if (isset($definitions['systemFiles'])) {
+                                require_once dirname(__DIR__).'/Families/SystemProfile.php';
+                                \ATF\Families\SystemProfile::verify($definitions['systemFiles']);
+                            }
                             $frames = $definitions['frames'] ?? [];
                             $entry = $frames['card'] ?? reset($frames);
                             $role = $entry['base']['role'] ?? 'card';

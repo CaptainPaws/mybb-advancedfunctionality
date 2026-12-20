@@ -45,21 +45,19 @@ final class SystemSeeds
     {
         if ($actor < 1 || !\ATF\Application\StudioV1::allowed('security')
             || !\ATF\Application\StudioV1::allowed('create')) throw new DomainException('atf.seed_denied');
-        $plan = Inventory::plan();
-        if ($plan['blockers'] || !hash_equals($plan['sourceDigest'], $digest)) {
-            throw new DomainException('atf.migration_stale');
-        }
+        $snapshot = Inventory::checked($digest);
         $storage = Storage::configured();
-        $snapshot = json_decode($storage->readPrivate($digest, 16777216), true, 64, JSON_THROW_ON_ERROR);
         $query = static fn(string $sql) => $db->write_query($sql, true) ?: throw new \RuntimeException('atf.seed_write');
         $p = TABLE_PREFIX.'af_atf_';
+        require_once dirname(__DIR__).'/Assets/Catalog.php';
+        $catalog = new \ATF\Assets\Catalog($db);
         $created = 0;
         $query('START TRANSACTION');
         try {
             foreach (Family::SYSTEM as $slug) {
                 $profile = Compiler::canonicalJson($snapshot['profiles'][$slug]);
                 $hash = hash('sha256', $profile);
-                $row = $db->fetch_array($query("SELECT f.origin,r.config_json FROM {$p}families f
+                $row = $db->fetch_array($query("SELECT f.origin,r.config_json,r.id AS snapshot_id FROM {$p}families f
                     LEFT JOIN {$p}family_revisions r ON r.family_id=f.id AND r.revision_no=1
                     WHERE f.slug='{$slug}' FOR UPDATE"));
                 if ($row) {
@@ -67,6 +65,8 @@ final class SystemSeeds
                     if ($row['origin'] !== 'system' || ($existing['compatibility']['legacyProfileDigest'] ?? null) !== $hash) {
                         throw new DomainException('atf.seed_conflict');
                     }
+                    $snapshotId = (int)$row['snapshot_id'];
+                    foreach ($snapshot['profiles'][$slug]['files'] as $path=>$fileDigest) $catalog->seedPackaged($path, $fileDigest, $snapshotId);
                     continue;
                 }
                 $storage->archive($storage->stage($profile, 1048576), $hash);
@@ -80,6 +80,8 @@ final class SystemSeeds
                 $query("INSERT INTO {$p}family_revisions (family_id,revision_no,schema_version,config_json,
                     digest,state,edit_version,author,created_at,updated_at)
                     VALUES ({$id},1,{$config->schemaVersion},'{$json}','{$checksum}','snapshot',1,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+                $snapshotId = (int)$db->insert_id();
+                foreach ($snapshot['profiles'][$slug]['files'] as $path=>$fileDigest) $catalog->seedPackaged($path, $fileDigest, $snapshotId);
                 ++$created;
             }
             $query('COMMIT');

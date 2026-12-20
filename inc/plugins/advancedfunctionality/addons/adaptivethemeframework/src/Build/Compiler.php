@@ -27,7 +27,7 @@ final class Compiler
         $lineage = $snapshot->lineage($lookup);
         $config = Inheritance::flatten($lineage);
         $preview = ($definitions['previewOnly'] ?? false) === true;
-        if ($preview && ($config->type !== 'custom' || $defaults || $resources || $palette
+        if ($preview && (($config->type !== 'custom' && empty($definitions['systemFiles'])) || $defaults || $resources || $palette
             || array_intersect_key((array)$config->defaults, array_flip(['palette','background','header'])))) {
             throw new DomainException('atf.preview_resources');
         }
@@ -71,6 +71,15 @@ final class Compiler
             if ($role === 'palette') {
                 $choice = $resolver->resolve($lineage, ['palette'=>$resource['colors']]);
                 $css .= Styles::rules($selector, $choice, $effective, 'palette');
+                $legacy = '';
+                foreach ($resource['legacyAppearance'] ?? [] as $property=>$value) {
+                    if (!preg_match('/^--atf-[a-z0-9-]+$/D', $property) || !is_string($value)
+                        || !preg_match('/^[#a-z0-9.%(), +\/-]+$/iD', $value) || stripos($value, 'url(') !== false) {
+                        throw new DomainException('atf.invalid_palette');
+                    }
+                    $legacy .= $property.':'.$value.';';
+                }
+                if ($legacy !== '') $css .= '@layer palette {'.$selector.'{'.$legacy."}}\n";
                 continue;
             }
             $extension = match ($resource['media']['mime'] ?? null) {

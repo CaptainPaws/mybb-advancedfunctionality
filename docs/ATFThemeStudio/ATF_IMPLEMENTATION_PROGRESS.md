@@ -32,9 +32,9 @@
 | [03.3](reports/03.3.md) | IN_PROGRESS | be93299b, 61bfdf2b, 1af3d335 |
 | [04.1](reports/04.1.md) | IN_PROGRESS | 59d9850a, 64fbc61c, a0291a87, c058dcc5, 79a68fb0, 524a1177 |
 | [04.2](reports/04.2.md) | IN_PROGRESS | 583fc810, 768976c5, be90148f |
-| [05.1](reports/05.1.md) | IN_PROGRESS | 25fb6644, 755e8feb, 672a44ea, c9f01267 |
-| [05.2](reports/05.2.md) | IN_PROGRESS | 2f60cabb, a7d0a12a, 656a4c98, 878bd757 |
-| [05.3](reports/05.3.md) | IN_PROGRESS | 6f8033fc, 792fc150, f5195824, 319a9cfd |
+| [05.1](reports/05.1.md) | SOURCE_COMPLETE · Dry Run, снимки v1/v2, восстановление ATF-библиотек через CAS и возобновление по журналу | D-05/D-08 перед переносом. WARP и ручная приёмка на 12.1 |
+| [05.2](reports/05.2.md) | SOURCE_COMPLETE · шесть системных снимков, закрытая сборка, закреплённые ресурсы и ссылка AFN | D-05/D-08 перед переносом. WARP и ручная приёмка на 12.1 |
+| [05.3](reports/05.3.md) | SOURCE_COMPLETE · перенос предпочтений без перезаписи, гостевой формат v2 и безопасный fallback | D-05/D-08 перед переносом. WARP и ручная приёмка на 12.1 |
 | [06.1](reports/06.1.md) | IN_PROGRESS | 48ecce08, 038dec06, c3e1ac47, 0d47763f, 2a0c3897, fc76eec9 |
 | [06.2](reports/06.2.md) | IN_PROGRESS | 9b9cbd48, c2b625a4, e111a7f4 |
 | [06.3](reports/06.3.md) | IN_PROGRESS | 7f368d35, 4bfa9305 |

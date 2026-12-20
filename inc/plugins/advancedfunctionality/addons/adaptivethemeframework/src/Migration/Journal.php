@@ -50,7 +50,7 @@ final class Journal
                     $completed = false;
                 }
             }
-            if ($completed) {
+            if ($completed && $step !== 'M2') {
                 return compact('step','cursor') + ['state'=>'completed','reused'=>true];
             }
             $attempt = bin2hex(random_bytes(12));
@@ -67,13 +67,7 @@ final class Journal
                 VALUES ('{$digest}',1,'{$step}','running',0,{$actor},UNIX_TIMESTAMP())
                 ON DUPLICATE KEY UPDATE state='running',actor={$actor},updated_at=UNIX_TIMESTAMP()");
             try {
-                if ($step === 'M4') {
-                    \ATF\Infrastructure\Storage::configured()->readPrivate($digest, 16777216);
-                    $current = Inventory::plan();
-                    if ($current['blockers'] || !hash_equals($digest, $current['sourceDigest'])) {
-                        throw new DomainException('atf.migration_stale');
-                    }
-                }
+                if ($step === 'M4') Inventory::checked($digest);
                 $data = match ($step) {
                     'M1'=>Inventory::plan($digest),
                     'M2'=>SystemSeeds::register($db, $digest, $actor),

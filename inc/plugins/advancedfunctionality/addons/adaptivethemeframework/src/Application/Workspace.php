@@ -102,11 +102,17 @@ final class Workspace
             }
             echo '<details><summary>'.$text('migration').'</summary>';
             echo UI::link(Admin::url('studio_v1', ['studio_action'=>'migration.plan']), $text('migration_plan'));
+            echo '<p>'.$text('migration_resume_help').'</p>';
             echo $form.'>'.$hidden.'<label>'.$text('source_hash').' <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
                 <button name="studio_action" value="migration.snapshot">'.$text('migration_snapshot').'</button>';
             if (StudioV1::allowed('create')) echo '<button name="studio_action" value="migration.seed">'.$text('migration_families').'</button>';
             if (StudioV1::allowed('assets')) echo '<button name="studio_action" value="migration.library">'.$text('migration_resource').'</button>';
             echo '<button name="studio_action" value="migration.preferences">'.$text('migration_users').'</button></form>';
+            echo $form.'>'.$hidden.'<fieldset><legend>'.$text('migration_rollback').'</legend>
+                <label>'.$text('source_hash').' <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
+                <label>'.$text('migration_current_hash').' <input name="expectedDigest" required pattern="[a-f0-9]{64}"></label>
+                <label><input type="checkbox" name="confirmRestore" value="1" required> '.$text('migration_confirm_restore').'</label>
+                <button name="studio_action" value="migration.rollback">'.$text('migration_rollback').'</button></fieldset></form>';
             if ($db->table_exists('af_atf_migrations')) {
                 $runs = $db->write_query("SELECT source_digest,step,state,position_id FROM {$p}af_atf_migrations
                     ORDER BY updated_at DESC LIMIT 20", true);
@@ -153,6 +159,11 @@ final class Workspace
         if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
             require_once __DIR__.'/AssetManager.php';
             AssetManager::render($db, $mybb, (int)($selected['family_id'] ?? 0), $form);
+        }
+        if ($selected && $selected['origin'] === 'system' && (int)$selected['revision_no'] === 1
+            && StudioV1::allowed('security') && StudioV1::allowed('preview')) {
+            echo $form.'>'.$hidden.'<button name="studio_action" value="build.system_preview">'
+                .$text('migration_system_preview').'</button></form>';
         }
         if ($selected && StudioV1::allowed('export')) {
             echo $form.'>'.$hidden.'<fieldset><legend>'.$text('export').'</legend>
