@@ -240,6 +240,39 @@ final class Family
         return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
     }
 
+    public function visual(array $input,int $expected,callable $lookup): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        $catalog = \ATF\Components\VisualContract::catalog();
+        $id = $input['component'];
+        if (empty($catalog[$id]['active'])) throw new DomainException('atf.layout_target');
+        $key = \ATF\Components\Layout::address($input['scope'],$catalog[$id]['contract']);
+        $data = $this->config();
+        $data->components->$id ??= new stdClass();
+        $rules = $data->components->$id->visual ??= new stdClass();
+        if ($input['reset'] || !$input['properties']) unset($rules->$key);
+        else $rules->$key = (object)$input['properties'];
+        if (!(array)$rules) unset($data->components->$id->visual);
+        if (!(array)$data->components->$id) unset($data->components->$id);
+        $draft = self::snapshot($data,$this->internalId,$this->revision,$expected+1,true);
+        $config = Inheritance::flatten($draft->lineage($lookup));
+        \ATF\Components\Layout::properties($id,$input['properties'],$catalog,$config);
+        \ATF\Components\Layout::styles($config,$catalog);
+        return $draft;
+    }
+
+    public function policy(array $input,int $expected,callable $lookup): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once __DIR__.'/VisualPolicy.php';
+        $data = $this->config();
+        VisualPolicy::apply($data,$input);
+        $draft = self::snapshot($data,$this->internalId,$this->revision,$expected+1,true);
+        VisualPolicy::validate(Inheritance::flatten($draft->lineage($lookup)),\ATF\Components\VisualContract::catalog());
+        return $draft;
+    }
+
     public function editTokens(string $name, array $patch, int $expected, callable $lookup, ?array &$resolved = null): self
     {
         require_once dirname(__DIR__).'/Tokens/Resolver.php';

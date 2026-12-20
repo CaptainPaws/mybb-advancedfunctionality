@@ -8,8 +8,11 @@ use ATF\Assets\Catalog;
 use ATF\Assets\Compatibility;
 use ATF\Assets\HeaderAppearance;
 use ATF\Frames\Geometry;
+use ATF\Families\VisualPolicy;
 use ATF\Frames\Renderer;
 use ATF\Tokens\Resolver;
+use ATF\Components\VisualContract;
+use DomainException;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 
@@ -17,6 +20,7 @@ require_once __DIR__.'/StudioText.php';
 require_once dirname(__DIR__, 3).'/advancedappearance/surfaces.php';
 require_once dirname(__DIR__).'/Frames/Renderer.php';
 require_once dirname(__DIR__).'/Assets/HeaderAppearance.php';
+require_once dirname(__DIR__).'/Families/VisualPolicy.php';
 
 /** The scenario adapters pass prepared models to the forum's actual presentations. */
 final class ForumPreview
@@ -29,6 +33,7 @@ final class ForumPreview
         'profile'=>['adaptivethemeframework',['profile']],
         'profile-long'=>['adaptivethemeframework',['profile']],
         'sheet'=>['charactersheets',[]],
+        'application'=>['charactersheets',['showthread','postbit']],
         'inventory'=>['advancedinventory',[]],
         'shop'=>['advancedshop',[]],
         'combat'=>['advancedcombatsystem',[]],
@@ -39,6 +44,7 @@ final class ForumPreview
 
     private const ADDON_STYLES = [
         'sheet'=>['charactersheets/assets/charactersheets.css'],
+        'application'=>['charactersheets/assets/charactersheets.css'],
         'inventory'=>['advancedinventory/assets/advancedinventory.css'],
         'shop'=>['advancedshop/assets/advancedshop.css'],
         'combat'=>['advancedcombatsystem/assets/presentation.css'],
@@ -53,7 +59,7 @@ final class ForumPreview
     private array $issues = [];
 
     public function __construct(private readonly ?array $view, private readonly string $family,
-        private readonly int $viewport, private readonly int $container)
+        private readonly int $viewport, private readonly int $container, private readonly string $personal = 'configured')
     {
         $this->sprites[$family] = Geometry::sprite($family)['markup'];
     }
@@ -93,9 +99,10 @@ final class ForumPreview
         $body = Geometry::closed(fn(): string => match ($scenario) {
             'index-grid','index-full'=>$this->index($scenario === 'index-full'),
             'forum-display'=>$this->forum(),
-            'thread'=>$this->thread(),
-            'profile','profile-long'=>$this->profile($scenario === 'profile-long'),
-            'sheet'=>$this->sheet(),
+            'thread'=>$this->applySurface('thread',$this->thread()),
+            'profile','profile-long'=>$this->applySurface('profile',$this->profile($scenario === 'profile-long')),
+            'sheet'=>$this->applySurface('character-sheet',$this->sheet()),
+            'application'=>$this->application(),
             'inventory'=>$this->inventory(),
             'shop'=>$this->shop(),
             'combat'=>$this->combat(),
@@ -106,17 +113,26 @@ final class ForumPreview
         $body = self::inert($body);
         $styles = self::styles($scenario,$this->family);
         $styles .= $this->background();
+        $config = $this->view['resolved'] ?? null;
+        if ($config) {
+            try {
+                $policies = VisualPolicy::validate($config,VisualContract::catalog(),$this->publishedHeader ?: null);
+                $styles .= VisualPolicy::css($config,$policies);
+            } catch (DomainException $error) {
+                $this->issues[] = StudioText::raw('policy_invalid').' · '.$error->getMessage();
+            }
+        }
         $styles .= $this->container > 0 ? '.atf-forum-preview-container{inline-size:'.$this->container.'px}' : '';
         return ['html'=>($this->source['backgroundPainted'] ?? '') . implode('',$this->sprites).'<div class="atf-forum-preview-container">'.$body.'</div>',
             'css'=>$styles,'classes'=>implode(' ',$this->layoutClasses),'tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
             'issues'=>$this->issues,'header'=>str_contains($body,'data-atf-header-composition='),'background'=>isset($this->source['backgroundPainted'])];
     }
 
-    public function component(string $html,string $role): array
+    public function component(string $html,string $role,array $visual = []): array
     {
         $this->loadVerifiedResources();
         if ($role !== 'none') {
-            $html = $this->frame($role,$html);
+            $html = $this->frame($role,$html,null,$visual['material'] ?? null,$visual['recipe'] ?? null);
         }
         $css = Renderer::presetCss($this->family)
             .file_get_contents(dirname(__DIR__,2).'/assets/background-layer.css').$this->background();
@@ -198,6 +214,7 @@ final class ForumPreview
             $map = json_decode(json_encode($frame->passport,JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
             foreach (Geometry::libraryIds($map) as $id) $ids[$id] ??= 'artwork';
         }
+        foreach (VisualPolicy::resources($config) as $id) $ids[$id] ??= 'policy';
         foreach ($config->materials as $material) {
             $id = $material->texture->resourceRevisionId ?? 0;
             if ($id) $ids[$id] ??= 'texture';
@@ -205,8 +222,8 @@ final class ForumPreview
         $matrix = (new Compatibility($catalog))->matrix($this->view['familyId'],true,array_keys($ids));
         foreach ($ids as $id=>$role) {
             $review = $matrix[$id] ?? [];
-            if (empty($review['selectable']) || ($role === 'artwork'
-                ? !in_array($review['role'],['ornament','svg','image','icon'],true) : $review['role'] !== $role)) {
+            if (empty($review['selectable']) || (in_array($role,['artwork','policy'],true)
+                ? !in_array($review['role'],['ornament','svg','image','icon','texture','background'],true) : $review['role'] !== $role)) {
                 $this->issues[] = self::text('missing_resource').' · '.$role.' #'.(int)$id;
                 continue;
             }
@@ -246,7 +263,7 @@ final class ForumPreview
         }
     }
 
-    private function frame(string $role,string $html,?int $width = null): string
+    private function frame(string $role,string $html,?int $width = null,?string $materialOverride = null,?string $recipeOverride = null): string
     {
         $frame = $this->view['resolved']->frames->$role ?? null;
         if (!$frame) return Renderer::preset($role,$this->family,$html);
@@ -255,8 +272,9 @@ final class ForumPreview
             $this->sprites[$family] ??= Geometry::sprite($family)['markup'];
             $size = null;
             if (($frame->passport->version ?? 1) === 2) $size = [$width ?? ($this->container ?: $this->viewport),$frame->height];
-            $recipe = $frame->recipe ?? '';
-            $material = $this->view['resolved']->materials->$recipe ?? null;
+            $recipe = $recipeOverride ?? $frame->recipe ?? '';
+            $materialId = $materialOverride ?? $recipe;
+            $material = $this->view['resolved']->materials->$materialId ?? null;
             $effect = $this->view['resolved']->animations->$recipe ?? null;
             $passport = json_decode(json_encode($frame->passport,JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
             $library = $media = [];
@@ -341,7 +359,7 @@ final class ForumPreview
                     'message'=>'<p>'.self::text('sample_message').'</p>','af_atf_meta_line'=>'<time>12:30</time>',
                     'af_atf_frame_post'=>isset($this->view['resolved']->frames->post) ? '' : af_atf_component_frame('post',$this->family)],
             ]);
-            $post .= isset($this->view['resolved']->frames->post) ? $this->frame('post',$body) : $body;
+            $post .= $this->applySurface('postbit',isset($this->view['resolved']->frames->post) ? $this->frame('post',$body) : $body);
         }
         $reply = self::template('adaptivethemeframework','showthread_quickreply',['tid'=>1,'reply_subject'=>self::text('discussion')]);
         if (af_is_addon_enabled('advancededitor')) {
@@ -393,6 +411,69 @@ final class ForumPreview
         $path = rtrim(MYBB_ROOT,'/').'/images/default_avatar.png';
         if (!is_file($path) || filesize($path) > 262144) return '';
         return 'data:image/png;base64,'.base64_encode(file_get_contents($path));
+    }
+
+    private function policyImage(int $id): string
+    {
+        $media = $this->resources[$id]['media'] ?? null;
+        if (!$media) return '';
+        try {
+            $library = Renderer::artwork([$id=>[]],[$id=>$media],self::storage());
+            return $library[$id]['data'];
+        } catch (\Throwable $error) {
+            $this->issues[] = self::text('missing_resource').' · #'.$id;
+            return '';
+        }
+    }
+
+    private function applySurface(string $surface,string $html): string
+    {
+        $config = $this->view['resolved'] ?? null;
+        if (!$config) return $html;
+        require_once dirname(__DIR__).'/Contracts/RuntimeV1.php';
+        $personal = $config->policies->personalAppearance->$surface ?? null;
+        $element = $config->policies->elementTheme->$surface ?? null;
+        if (!af_is_addon_enabled('advancedappearance')) $personal = null;
+        if (!af_is_addon_enabled('advancedelementtheme')) $element = null;
+        $mode = $this->personal === 'configured' ? ($personal->mode ?? 'adaptive') : $this->personal;
+        $scope = \ATF\Contracts\RuntimeV1::scope($surface,$mode,true,$this->personal === 'opt-out',true,true,'full',false);
+        if ($scope['appearance'] === 'base') $personal = null;
+        $attrs = $personal ? ' data-atf-personal-policy="'.UI::e($surface).'" data-atf-personal-mode="'.UI::e($mode)
+            .'" data-atf-policy-motion="'.UI::e($personal->motion ?? 'minimal').'"' : '';
+        if ($element && in_array($scope['element'],['local','sheet'],true)) {
+            $attrs .= ' data-atf-element-policy="'.UI::e($surface).'" data-atf-element-motion="'.UI::e($element->motion ?? 'minimal')
+                .'" data-atf-motion-budget="'.(int)($element->effectBudget ?? 0).'"';
+            if (!empty($element->chip) || isset($element->icon)) {
+                $budget = min((int)($element->effectBudget ?? 0),($element->motion ?? 'minimal') === 'moderate' ? 50 : 100);
+                $motion = $scope['element'] === 'sheet' && $budget > 0
+                    ? ' data-atf-animated style="--atf-preview-element-lift:-'.($budget / 35).'px"' : '';
+                $html = '<p class="atf-meta" data-atf-element-emblem'.$motion.'>'.(isset($element->icon)
+                    ? af_adaptivethemeframework_frame_icon($element->icon,$this->family) : '')
+                    .(!empty($element->chip) ? StudioText::label('policy_sample_element') : '').'</p>'.$html;
+            }
+        }
+        $active = $element ?? ($mode === 'personal' ? $personal : null);
+        if ($active) {
+            $id = $active->ornament->resourceRevisionId ?? 0;
+            if ($id) {
+                $data = $this->policyImage($id);
+                if ($data !== '') $html = '<img class="atf-policy-ornament" alt="" src="'.UI::e($data).'">'.$html;
+            }
+            if (isset($active->frame)) $html = $this->frame($active->frame,$html,null,$active->material ?? null);
+        }
+        return $attrs === '' ? $html : '<section'.$attrs.'><div class="atf-policy-surface">'.$html.'</div></section>';
+    }
+
+    private function application(): string
+    {
+        $application = self::template('adaptivethemeframework','postbit_structured_first',[
+            'post'=>['pid'=>1,'uid'=>1,'message'=>'<p>'.self::text('sample_message').'</p>',
+                'af_atf_slots'=>['post.author.identity'=>self::text('sample_person')]],
+            'structured_fields'=>'<p>'.self::text('sample_role').'</p>',
+        ]);
+        return $this->applySurface('application',self::template('charactersheets','af_cs_page_modal',[
+            'page_title'=>StudioText::label('policy_surface_application'),'af_cs_content'=>$application,
+        ]));
     }
 
     private function sheet(): string
@@ -567,13 +648,30 @@ final class ForumPreview
                 $this->issues[] = self::text('missing_resource').' · header';
             }
         }
+        if (!empty((array)($this->view['resolved']->defaults->headerVisual ?? []))) {
+            try {
+                $config = $this->view['resolved'];
+                $projection = VisualPolicy::header($config,$record,$this->family);
+                $header = array_replace($header,$projection['visual']);
+                $header['_atfAppearance'] = $projection;
+                $appearance = $config->defaults->headerVisual->appearance ?? null;
+                $image = $appearance->image->resourceRevisionId ?? 0;
+                if ($image && ($data = $this->policyImage($image)) !== '') {
+                    $header['_atfStudioArt'] = $data;
+                    $header['show_banner'] = true;
+                }
+            } catch (DomainException $error) {
+                $this->issues[] = StudioText::raw('policy_afn_snapshot');
+            }
+        }
         if (empty($published['composition'])) {
             foreach ($blocks as $id=>$block) {
                 $zone = match ($block['type']) {'banner'=>'hero','links'=>'below',default=>'panel'};
                 $panel['composition']['base'][$id] ??= ['zone'=>$zone];
             }
         }
-        return af_atf_render_header_zones($header,$panel,$modules,$family,false);
+        $markup = af_atf_render_header_zones($header,$panel,$modules,$family,false);
+        return isset($appearance->frame) ? $this->frame($appearance->frame,$markup) : $markup;
     }
 
     private function headerModule(string $type,array $block,array $header,array $family): string

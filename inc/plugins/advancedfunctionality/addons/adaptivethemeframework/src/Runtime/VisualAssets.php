@@ -91,12 +91,15 @@ final class VisualAssets
         }
         $messages['preview_overflow'] = $lang->atf_studio_panel_forum_preview_overflow ?? '';
         $messages['preview_clipped'] = $lang->atf_studio_panel_forum_preview_clipped ?? '';
+        foreach (['contrast','contrast_manual','focus','motion_budget','overlap'] as $code) {
+            $messages[$code] = $lang->{'atf_studio_panel_policy_'.$code} ?? '';
+        }
         $config = ['family'=>$family,'tokens'=>$tokens,'messages'=>$messages] + $preview;
         return '<meta data-atf-visual-config="'.htmlspecialchars_uni(json_encode($config, JSON_THROW_ON_ERROR)).'">';
     }
 
     /** Packaged managed script inside an opaque-origin ACP sandbox, never Trusted JS. */
-    public static function preview(string $family, bool $header = false): array
+    public static function preview(string $family, bool $header = false,array $animations = []): array
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('preview')) return [];
         $script = file_get_contents(dirname(__DIR__, 2).'/'.self::FILES['js']);
@@ -114,7 +117,7 @@ final class VisualAssets
             $zones = file_get_contents(dirname(__DIR__,2).'/assets/header-zones.js');
             if ($zones && stripos($zones,'</script') === false) $scripts[] = $zones;
         }
-        $source = self::config($family,$preview);
+        $source = self::config($family,$preview + ['managedAnimation'=>$animations]);
         $csp = [];
         foreach ($scripts as $bytes) {
             $csp[] = "'sha256-".base64_encode(hash('sha256',$bytes,true))."'";

@@ -29,7 +29,9 @@ final class Playground
         $contract = $catalog[$id]['contract'];
         $choices = ['scenario'=>['component',...ForumPreview::scenarios()],'component'=>array_keys($catalog),
             'variants'=>$contract['variants'],'sizes'=>$contract['sizes'],'states'=>$contract['states'],
-            'width'=>self::WIDTHS,'frameFamily'=>['auto','none',...array_keys(af_atf_previewable_visual_families())]];
+            'state2'=>['',...array_values(array_intersect($contract['states'],['hover','active','focus','focus-visible']))],
+            'width'=>self::WIDTHS,'personal'=>['configured','adaptive','personal','opt-out'],
+            'motion'=>['full','moderate','minimal'],'frameFamily'=>['auto','none',...array_keys(af_atf_previewable_visual_families())]];
         $values = [];
         foreach ($choices as $name=>$options) {
             $value = $request->get_input($name);
@@ -74,10 +76,13 @@ final class Playground
             <input type="hidden" name="snapshot" value="'.$snapshot.'">';
         foreach ($selection['choices'] as $name=>$options) {
             $key = 'atf_visual_field_'.$name;
-            echo '<label>'.UI::e((string)$lang->{$key}).' <select name="'.$name.'">';
+            echo '<label>'.UI::e(match ($name) {
+                'state2'=>StudioText::raw('visual_secondary'),'personal'=>StudioText::raw('policy_personal'),
+                'motion'=>StudioText::raw('policy_motion'),default=>(string)$lang->{$key}
+            }).' <select name="'.$name.'">';
             foreach ($options as $option) {
                 $disabled = false;
-                $label = $option;
+                $label = $option !== '' ? $option : '—';
                 if ($name === 'scenario') {
                     $label = $option === 'component' ? (string)$lang->atf_visual_scenario_component
                         : StudioText::raw('forum_preview_'.str_replace('-','_',$option));
@@ -123,8 +128,8 @@ final class Playground
         if (!$catalog) throw new \DomainException('atf.preview_scenario_disabled');
         $selection = self::selection($request,$catalog,$view);
         return self::document($selection,$catalog,$view) + [
-            'options'=>array_intersect_key($selection['choices'],array_flip(['variants','sizes','states'])),
-            'values'=>array_intersect_key($selection['values'],array_flip(['component','scenario','variants','sizes','states'])),
+            'options'=>array_intersect_key($selection['choices'],array_flip(['variants','sizes','states','state2'])),
+            'values'=>array_intersect_key($selection['values'],array_flip(['component','scenario','variants','sizes','states','state2'])),
         ];
     }
 
@@ -140,24 +145,27 @@ final class Playground
         $id = $values['component'];
         $role = $selection['contract']['frameRole'] ?? 'none';
         if ($values['frameFamily'] === 'none') $role = 'none';
-        $preview = new ForumPreview($view,$family,$selection['viewport'],$selection['container']);
+        $preview = new ForumPreview($view,$family,$selection['viewport'],$selection['container'],$values['personal']);
+        $config = $view['resolved'] ?? null;
         if ($component) {
-            $markup = VisualContract::preview($id,$values['variants'],$values['sizes'],$values['states']);
-            $result = $preview->component('<div data-atf-preview-fragment>'.ForumPreview::inert($markup).'</div>',$role);
+            $states = array_values(array_unique(array_filter([$values['states'],$values['state2']])));
+            $rules = $config ? \ATF\Components\Layout::effective($config,$id,$values['variants'],$values['sizes'],$states,
+                $selection['viewport'],$selection['container'] ?: $selection['viewport']) : [];
+            $role = $values['frameFamily'] !== 'none' ? ($rules['frame'] ?? $role) : 'none';
+            $markup = VisualContract::preview($id,$values['variants'],$values['sizes'],$values['states'],'document',
+                $values['state2'] === $values['states'] ? '' : $values['state2']);
+            $result = $preview->component('<div data-atf-preview-fragment>'.ForumPreview::inert($markup).'</div>',$role,$rules);
         } else {
             $result = $preview->render($values['scenario']);
         }
-        $config = $view['resolved'] ?? null;
         $slug = $config->id ?? $family;
         $css = file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css').$result['css'];
         foreach ($catalog as $key=>$_) {
-            if (isset($config->components->$key->layout)) {
-                $css .= \ATF\Components\Layout::css($slug,$key,$config->components->$key->layout,$catalog);
-            }
             if (isset($config->templates->$key->slots)) {
                 $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$catalog);
             }
         }
+        if ($config) $css .= \ATF\Components\Layout::styles($config,VisualContract::catalog());
         $tokenCss = $result['tokens'] ? Styles::rules('body.atf-active',$result['tokens']) : '';
         $css .= VisualContract::tokenCss($catalog,'body.atf-active');
         $css .= 'body.atf-active{margin:0;background-color:var(--atf-color-surface);color:var(--atf-color-text);'
@@ -171,13 +179,22 @@ final class Playground
             if ($faces['missing']) $result['issues'][] = (string)$lang->atf_visual_font_fallback;
         }
         if (stripos($css.$tokenCss,'</style') !== false) throw new \DomainException('atf.preview_styles');
-        $managed = \ATF\Runtime\VisualAssets::preview($family,$result['header']);
+        $animations = [];
+        if ($config) {
+            try { $animations = \ATF\Families\VisualPolicy::validate($config,VisualContract::catalog())['animations'] ?? []; }
+            catch (\DomainException $error) { $result['issues'][] = StudioText::raw('policy_invalid').' · '.$error->getMessage(); }
+        }
+        $managed = \ATF\Runtime\VisualAssets::preview($family,$result['header'],$animations);
         $policy = $managed ? '; script-src '.$managed['csp'] : '';
         if (empty($managed['channel'])) $result['issues'][] = StudioText::raw('forum_preview_channel_unavailable');
         $dialog = '';
+        if ($animations) {
+            $dialog .= '<button type="button" data-atf-preview-play-effects>'.StudioText::label('policy_play').'</button>'
+                .'<button type="button" data-atf-preview-stop-effects>'.StudioText::label('policy_stop').'</button>';
+        }
         if ($component) {
             $state = in_array('loading',$selection['contract']['states'],true) ? 'loading' : 'default';
-            $dialog = '<button type="button" data-atf-preview-open-dialog>'.UI::e($lang->atf_visual_open_modal).'</button>'
+            $dialog .= '<button type="button" data-atf-preview-open-dialog>'.UI::e($lang->atf_visual_open_modal).'</button>'
                 .'<dialog data-atf-preview-dialog aria-label="'.UI::e($lang->atf_visual_open_modal).'">'
                 .'<button type="button" autofocus data-atf-preview-close-dialog>'.UI::e($lang->atf_visual_close_modal).'</button>'
                 .ForumPreview::inert(VisualContract::preview($id,$values['variants'],$values['sizes'],$state)).'</dialog>'
@@ -188,7 +205,7 @@ final class Playground
                 .'<output aria-live="polite" data-atf-preview-metrics-output></output>';
         }
         $document = '<!doctype html><html data-atf-build-family="'.UI::e($slug).'" data-atf-visual-family="'.UI::e($family).'"'
-            .($result['background'] ? ' data-atf-style-background="preview"' : '').'><head><meta charset="utf-8">'
+            .($result['background'] ? ' data-atf-style-background="preview"' : '').' data-atf-motion="'.UI::e($values['motion']).'"><head><meta charset="utf-8">'
             .'<meta name="viewport" content="width=device-width, initial-scale=1">'
             .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; base-uri &apos;none&apos;; '
             .'form-action &apos;none&apos;; img-src data:; font-src data:; style-src &apos;unsafe-inline&apos;'.UI::e($policy).'">'

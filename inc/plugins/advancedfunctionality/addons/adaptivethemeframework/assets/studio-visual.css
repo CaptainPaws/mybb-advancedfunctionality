@@ -165,3 +165,23 @@
 }
 
 [data-atf-inspected] { outline: 2px solid Highlight !important; outline-offset: -2px; }
+
+[data-atf-forum-preview] .atf-policy-ornament {
+    display: block;
+    max-inline-size: 4rem;
+    max-block-size: 4rem;
+    object-fit: contain;
+    pointer-events: none;
+}
+@keyframes atf-preview-element-accent {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(var(--atf-preview-element-lift, 0)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    html[data-atf-motion="full"] [data-atf-element-policy]:is([data-atf-element-motion="full"],[data-atf-element-motion="moderate"])
+    [data-atf-element-emblem][data-atf-animated],
+    html[data-atf-motion="moderate"] [data-atf-element-policy]:not([data-atf-element-motion="minimal"])
+    [data-atf-element-emblem][data-atf-animated] {
+        animation: atf-preview-element-accent 1.8s ease-in-out 2;
+    }
+}

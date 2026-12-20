@@ -111,7 +111,8 @@ final class StudioV1
             } elseif ($action === 'component.fragment' && $mybb->request_method === 'get' && self::allowed('preview')) {
                 require_once dirname(__DIR__).'/Components/VisualContract.php';
                 $html = \ATF\Components\VisualContract::preview($mybb->get_input('component'),
-                    $mybb->get_input('variants'), $mybb->get_input('sizes'), $mybb->get_input('states'), 'fragment');
+                    $mybb->get_input('variants'), $mybb->get_input('sizes'), $mybb->get_input('states'), 'fragment', $mybb->get_input('state2') !== $mybb->get_input('states')
+                        ? $mybb->get_input('state2') : '');
                 $status = $html === '' ? 422 : 200;
                 if ($html !== '') {
                     require_once __DIR__.'/ForumPreview.php';
@@ -184,7 +185,10 @@ final class StudioV1
                     'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
                     'preview.document' => 'preview',
-                    'preview.tokens' => self::allowed('preview') ? 'edit' : 'forbidden',
+                    'preview.visual' => self::allowed('preview') ? 'edit' : 'forbidden',
+                    'families.visual', 'families.policy' => 'edit',
+                    'preview.policy' => self::allowed('preview') ? 'edit' : 'forbidden',
+                    'preview.tokens' => 'edit',
                     'recipes.preview' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
                     'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
@@ -213,7 +217,24 @@ final class StudioV1
                                 && !self::allowed('assets')) {
                                 throw new \DomainException('atf.build_missing_resource');
                             }
-                            if ($action === 'preview.document' || $action === 'preview.tokens') {
+                            if (in_array($action,['families.visual','preview.visual','families.policy','preview.policy'],true)) {
+                                require_once __DIR__.'/ComponentEditor.php';
+                                $store = new \ATF\Infrastructure\FamilyStore($db);
+                                $source = $mybb->get_input('source');
+                                $revision = $mybb->get_input('revision',\MyBB::INPUT_INT);
+                                $expected = $mybb->get_input('expectedVersion',\MyBB::INPUT_INT);
+                                $policy = str_ends_with($action,'.policy');
+                                if ($policy) require_once __DIR__.'/PolicyEditor.php';
+                                $input = $policy ? PolicyEditor::input($mybb) : ComponentEditor::input($mybb);
+                                if (str_starts_with($action,'families.')) {
+                                    $data = $store->save($action,'','',$source,$revision,$expected,
+                                        (int)$mybb->user['uid'],$diagnostic,'','',$input);
+                                } else {
+                                    require_once __DIR__.'/Playground.php';
+                                    $view = $store->previewVisual($source,$revision,$expected,$input,$policy);
+                                    $data = Playground::request($mybb,$view);
+                                }
+                            } elseif ($action === 'preview.document' || $action === 'preview.tokens') {
                                 $store = new \ATF\Infrastructure\FamilyStore($db);
                                 $view = null;
                                 if ($action === 'preview.tokens') {
@@ -224,7 +245,7 @@ final class StudioV1
                                     require_once __DIR__.'/ForumPreview.php';
                                     require_once dirname(__DIR__).'/Tokens/Styles.php';
                                     $tokens = ForumPreview::tokens($view);
-                                    $data = ['tokens'=>$tokens,'tokenCss'=>\ATF\Tokens\Styles::rules('body.atf-active',$tokens)];
+                                    $data = ['tokens'=>$tokens,'familyTokens'=>$view['tokens']['values'],'tokenCss'=>\ATF\Tokens\Styles::rules('body.atf-active',$tokens)];
                                 } else {
                                     $id = $mybb->get_input('snapshot',\MyBB::INPUT_INT);
                                     if ($id > 0) {
@@ -448,6 +469,11 @@ final class StudioV1
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            if ($error instanceof \ATF\Tokens\TokenException) {
+                                $data['tokens'] = $error->tokens;
+                                $key = 'atf_studio_workspace_'.substr($error->getMessage(),4);
+                                $data['message'] = $lang->$key ?? $error->getMessage();
+                            }
                             if (str_starts_with($error->getMessage(), 'atf.frame_')) {
                                 require_once dirname(__DIR__).'/Frames/Renderer.php';
                                 $data['message'] = \ATF\Frames\Renderer::diagnostic($error->getMessage());
@@ -461,6 +487,9 @@ final class StudioV1
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
                                 default => 422,
                             };
+                        } catch (\JsonException | \TypeError $error) {
+                            $status = 422;
+                            $data = ['reason'=>'atf.invalid_payload'];
                         } catch (\Throwable $error) {
                             $status = 503;
                             error_log('[ATF] '.$diagnostic.' '.$action.' '.$error::class);
@@ -469,9 +498,9 @@ final class StudioV1
                 }
             }
         }
-        if (!in_array($action,['recipes.preview','preview.document','preview.tokens'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
+        if (!in_array($action,['recipes.preview','preview.document','preview.tokens','preview.visual','preview.policy'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
-            'families.recipe','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
+            'families.recipe','families.visual','families.policy','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
             'package.apply','compatibility.review','families.restore','draft.history',
         ], true))) {
             require_once dirname(__DIR__).'/Infrastructure/Audit.php';

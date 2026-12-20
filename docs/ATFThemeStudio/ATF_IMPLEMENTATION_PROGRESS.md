@@ -41,9 +41,9 @@
 | [07.1](reports/07.1.md) | SOURCE_COMPLETE · общая история черновика, проверенный комплект в мастере, сравнение и повторный CAS | Ручная проверка на 12.1 |
 | [07.2](reports/07.2.md) | SOURCE_COMPLETE · материалы, рецепты и рамки с закреплёнными ресурсами, каталог и визуальный выбор | Ручная проверка на 12.1 |
 | [07.3](reports/07.3.md) | SOURCE_COMPLETE · Component Playground и 12 сценариев Forum Preview, реальный viewport и безопасные данные | Ручная проверка на 12.1 |
-| [08.1](reports/08.1.md) | IN_PROGRESS | c9bf9013 |
-| [08.2](reports/08.2.md) | IN_PROGRESS | a4564491, d757bf7e |
-| [08.3](reports/08.3.md) | IN_PROGRESS | 481edc16, 0abe8c63 |
+| [08.1](reports/08.1.md) | SOURCE_COMPLETE · Token Manager и инспектор родительской цепочки | Ручная проверка на 12.1 |
+| [08.2](reports/08.2.md) | SOURCE_COMPLETE · компоновка, состояния, адаптивные правила и дерево слотов | Ручная проверка на 12.1 |
+| [08.3](reports/08.3.md) | SOURCE_COMPLETE · Animation Studio, визуальные политики AFN, Appearance и Element, диагностика | Ручная проверка на 12.1 |
 | [09.1](reports/09.1.md) | IN_PROGRESS | aba97e6e, 29daef55 |
 | [09.2](reports/09.2.md) | IN_PROGRESS | 4807a555 |
 | [09.3](reports/09.3.md) | IN_PROGRESS | 193dfed1 |

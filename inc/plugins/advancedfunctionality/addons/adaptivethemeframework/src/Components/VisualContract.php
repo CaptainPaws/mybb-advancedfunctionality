@@ -232,7 +232,7 @@ final class VisualContract
             default=>['label'=>[$label($role)]],
         };
         return ['slots'=>$slots, 'variant'=>$context['variant'] ?? 'default',
-            'size'=>$context['size'] ?? 'default','states'=>[$context['state'] ?? 'default'],
+            'size'=>$context['size'] ?? 'default','states'=>array_values(array_filter([$context['state'] ?? 'default',$context['secondary'] ?? ''])),
             'data'=>match ($role) {
                 'link'=>['url'=>'index.php'], 'progress'=>['value'=>60,'max'=>100],
                 'icon'=>['symbol'=>'info'], 'avatar'=>['initials'=>'AT'],
@@ -284,11 +284,11 @@ final class VisualContract
         return $provider ? af_adaptivethemeframework_render_component($provider, $context) : '';
     }
 
-    public static function preview(string $id, string $variant, string $size, string $state, string $response = 'document'): string
+    public static function preview(string $id, string $variant, string $size, string $state, string $response = 'document', string $secondary = ''): string
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('preview')
             || empty(self::catalog()[$id]['preview'])) return '';
-        return self::instance($id, compact('variant','size','state','response'));
+        return self::instance($id, compact('variant','size','state','response','secondary'));
     }
 
     private static function render(array $contract, mixed $model): string
