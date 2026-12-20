@@ -2775,7 +2775,11 @@ function af_adaptivethemeframework_register_component(array $component): bool
         || !in_array($slot, af_adaptivethemeframework_slots(), true)) {
         return false;
     }
-    if (!is_callable($component['renderer'] ?? null) && !array_key_exists('html', $component)) {
+    // Metadata for a native owner surface has no slot output.
+    $native = $slot === 'studio.preview' && ($component['visibility'] ?? null) === false
+        && ($component['atf_visual_v1']['criticality'] ?? null) === 'protected'
+        && is_callable($component['native_source'] ?? null);
+    if (!$native && !is_callable($component['renderer'] ?? null) && !array_key_exists('html', $component)) {
         return false;
     }
 

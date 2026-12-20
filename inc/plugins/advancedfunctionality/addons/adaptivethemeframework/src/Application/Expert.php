@@ -30,6 +30,9 @@ final class Expert
                 $contract = $entry['contract'];
                 if (!$entry['active'] || $contract['criticality'] !== 'presentation' || $contract['type'] === 'primitive') continue;
                 $slots = $resolved->templates->$id->slots ?? array_keys($contract['slots']);
+                if ($id === 'atf.studio.card' && count($slots) === 3 && !in_array('actions', $slots, true)) {
+                    $slots[] = 'actions';
+                }
                 echo $form.'>'.$hidden.'<fieldset><legend>Шаблон · '.UI::e($id).'</legend>
                     <input type="hidden" name="component" value="'.UI::e($id).'">
                     <label>Порядок слотов <textarea name="slots" required rows="4" cols="60">'

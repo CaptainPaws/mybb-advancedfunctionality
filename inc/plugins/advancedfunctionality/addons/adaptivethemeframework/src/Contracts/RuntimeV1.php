@@ -34,6 +34,13 @@ final class RuntimeV1
         return af_adaptivethemeframework_render_slot($slot, $context);
     }
 
+    /** Render a registered instance after the shared AF owner/context checks. */
+    public static function component(string $id, array $context = []): string
+    {
+        require_once dirname(__DIR__).'/Components/VisualContract.php';
+        return \ATF\Components\VisualContract::instance($id, $context);
+    }
+
     /** Response facts come only from the visual renderer after permission filtering. */
     public static function assets(string $response): array
     {

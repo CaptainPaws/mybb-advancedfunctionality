@@ -9,7 +9,6 @@
   let saved = read(), history = [saved], index = 0, timer, busy = false, blocked = false, last, time = 0;
   const dirty = () => fields.some((field, i) => field.value !== saved[i]);
   const preview = document.querySelector('[data-atf-token-preview]');
-  const original = preview?.srcdoc;
   function tokenText(value) {
     if (value === null || value === undefined) return '';
     if (typeof value !== 'object') return String(value);
@@ -30,7 +29,7 @@
   }
   function refreshPreview(result) {
     if (preview && typeof result.tokenCss === 'string') {
-      preview.srcdoc = original.replace(/(<style id="atf-preview-tokens">)[\s\S]*?(<\/style>)/,
+      preview.srcdoc = preview.srcdoc.replace(/(<style id="atf-preview-tokens">)[\s\S]*?(<\/style>)/,
         (_, open, close) => open + result.tokenCss + close);
     }
     if (!result.tokens) return;
@@ -237,3 +236,30 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     });
   }
 }
+
+(() => {
+  const form = document.querySelector('[data-atf-playground]');
+  const button = form?.querySelector('[data-atf-load-fragment]');
+  const preview = document.querySelector('[data-atf-token-preview]');
+  if (!button || !preview) return;
+  const status = form.querySelector('[data-atf-fragment-status]');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    status.value = '';
+    try {
+      const url = new URL(form.dataset.atfPlayground, document.baseURI);
+      const controls = new FormData(form);
+      for (const key of ['component', 'variants', 'sizes', 'states']) url.searchParams.set(key, controls.get(key));
+      const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
+      if (!result.ok || typeof result.data.fragment !== 'string') throw Error();
+      preview.srcdoc = preview.srcdoc.replace(/(<!-- atf-fragment-start -->)[\s\S]*?(<!-- atf-fragment-end -->)/,
+        (_, start, end) => start + result.data.fragment + end);
+    } catch {
+      status.value = status.dataset.error;
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
