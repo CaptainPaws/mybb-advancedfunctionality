@@ -197,3 +197,5 @@
 05.3 · TS-A131. src/Migration/Preferences.php. Ожидающие записи выбираются одним LEFT JOIN с блокируемой группой. Проверить группу со смешанными состояниями. Проверка git diff --cached --check. [Отчёт](reports/05.3.md).
 
 ATF-TS-01.2 · RECOVERY · manifest, bootstrap 0.49.17, admin, StudioSchema, StudioV1 и Workspace. Права выдаются штатно через MyBB. Отдельный POST security с CSRF для существующей установки. Установка и активация создают недостающие таблицы. При новом создании строка задачи включена, прежнее состояние сохраняется AF. IN_PROGRESS до сквозной проверки очереди. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-01.3 · RECOVERY · QueueReadiness, Operations, task, Workspace, BuildPanel, StudioV1. При выключенной или отсутствующей задаче, устаревшем файле и просрочке есть указания в ACP. Worker явно загружает ATF. D-05/08 остаются обязательными, Expert закрыт по умолчанию по D-09. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.

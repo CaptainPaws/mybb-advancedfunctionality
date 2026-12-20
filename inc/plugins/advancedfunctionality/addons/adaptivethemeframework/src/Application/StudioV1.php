@@ -22,7 +22,7 @@ final class StudioV1
         if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled', 'package_import_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';
         }
-        $defaults = ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled'];
+        $defaults = ['studio_enabled', 'custom_families_enabled', 'preview_enabled'];
         if (defined('ATF_STUDIO_FLAGS')) {
             if (!is_array(ATF_STUDIO_FLAGS)) return false;
             if (array_key_exists($key, ATF_STUDIO_FLAGS)) return ATF_STUDIO_FLAGS[$key] === true;
@@ -271,7 +271,7 @@ final class StudioV1
                             $status = 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
-                            $status = match ($error->getMessage()) {
+                            $status = str_starts_with($error->getMessage(), 'atf.queue_') ? 503 : match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
                                 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,

@@ -82,6 +82,15 @@ final class Workspace
         echo '<p>Таблицы Studio доступны. Права · '.UI::e(implode(', ', array_filter(
             ['view','create','edit','preview','assets','templates','css','security','import','export'], [StudioV1::class,'allowed']))).'</p>';
         $p = TABLE_PREFIX;
+        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db);
+        echo '<section class="af-acp-panel"><strong>Очередь af_atf_operations</strong>';
+        foreach ($queue['issues'] as $issue) echo '<p role="alert">'.UI::e($issue).'</p>';
+        if (!$queue['issues']) echo '<p>Предварительные проверки пройдены. Результат появится после обработки MyBB.</p>';
+        echo '<p>Последний запуск · '.($queue['last'] ? gmdate('Y-m-d H:i', $queue['last']).' UTC' : 'нет данных')
+            .' · следующий · '.($queue['next'] ? gmdate('Y-m-d H:i', $queue['next']).' UTC' : 'нет данных').'</p>';
+        if ($security) echo UI::link('index.php?module=tools-tasks', 'Диспетчер задач MyBB');
+        echo '</section>';
         $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
             FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
             ORDER BY f.slug,r.revision_no DESC LIMIT 200", true);
@@ -296,6 +305,6 @@ final class Workspace
             }
             echo '</details>';
         }
-        echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
+        if (!$queue['issues']) echo $form.'>'.$hidden.'<button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
     }
 }

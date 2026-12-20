@@ -18,17 +18,20 @@ final class BuildPanel
                 FROM {$p}publications WHERE family_id={$family} ORDER BY generation DESC LIMIT 1"));
         }
         $generation = (int)($last['generation'] ?? 0);
-        $rows = $db->write_query("SELECT o.id,o.state,o.actor,o.progress,o.diagnostic_id,r.revision_no,
+        $rows = $db->write_query("SELECT o.id,o.state,o.actor,o.progress,o.diagnostic_id,o.updated_at,o.attempts,o.journal,r.revision_no,
             a.build_hash,c.actor AS reviewer FROM {$p}operations o
             JOIN {$p}family_revisions r ON o.target=r.id
             LEFT JOIN {$p}build_artifacts a ON a.operation_id=o.id
             LEFT JOIN {$p}build_acceptances c ON c.operation_id=o.id AND c.build_hash=a.build_hash
             WHERE o.kind='compile_snapshot' AND r.family_id={$family} ORDER BY o.id DESC LIMIT 50", true);
-        if (!$rows) return;
+        if (!$rows) {
+            echo '<p role="alert">Не удалось прочитать результаты. Проверьте схему операций Studio.</p>';
+            return;
+        }
         $accept = StudioV1::allowed('accept');
         $publish = StudioV1::allowed('publish');
         $rollback = StudioV1::allowed('rollback');
-        echo '<details><summary>Сборки · поколение '.$generation.'</summary>';
+        echo '<details open><summary>Сборки · поколение '.$generation.'</summary>';
         while ($row = $db->fetch_array($rows)) {
             $id = (int)$row['id'];
             $hash = UI::e((string)$row['build_hash']);
@@ -38,6 +41,15 @@ final class BuildPanel
                 <input type="hidden" name="expectedGeneration" value="'.$generation.'">
                 <p>#'.$id.' · ревизия '.(int)$row['revision_no'].' · '.UI::e($row['state']).' · '.(int)$row['progress'].'%
                 · '.UI::e($row['diagnostic_id']).'</p>';
+            $steps = json_decode($row['journal'], true, 16);
+            $code = $steps ? (end($steps)['code'] ?? '') : '';
+            if ($code || $row['state'] === 'failed') {
+                echo '<p role="alert">'.UI::e($code ?: 'atf.lease_expired').' · попыток '.(int)$row['attempts']
+                    .' · проверьте журнал задачи по идентификатору диагностики и доступ worker к закрытому хранилищу.</p>';
+            }
+            if (in_array($row['state'], ['queued','running'], true) && (int)$row['updated_at'] < time()-300) {
+                echo '<p role="alert">Нет прогресса более пяти минут. Сверьте последний запуск, очередь и журнал af_atf_operations в MyBB.</p>';
+            }
             if ($row['state'] === 'queued' && (int)$row['actor'] === (int)$mybb->user['uid'] && StudioV1::allowed('edit')) {
                 echo '<button name="studio_action" value="build.cancel">Отменить сборку</button>';
             }

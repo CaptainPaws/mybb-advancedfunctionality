@@ -6,12 +6,13 @@ function task_af_atf_operations(array $task): void
     global $db;
     if (!function_exists('af_task_runtime_available') || !af_task_runtime_available('adaptivethemeframework')
         || !defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true
-        || !defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true
+        || (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED !== true)
         || !$db->table_exists('af_atf_operations')) {
         return;
     }
     require_once AF_ADDONS.'adaptivethemeframework/src/Infrastructure/Operations.php';
     try {
+        require_once AF_ADDONS.'adaptivethemeframework/adaptivethemeframework.php';
         $queue = new \ATF\Infrastructure\Operations($db, defined('ATF_STUDIO_LIMITS') ? ATF_STUDIO_LIMITS : []);
         $media = static function (array $job, float $deadline) use ($db): int {
             require_once AF_ADDONS.'adaptivethemeframework/src/Assets/Media.php';
