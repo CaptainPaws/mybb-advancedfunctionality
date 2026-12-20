@@ -222,7 +222,12 @@ final class Workspace
                 echo '<button type="button" data-atf-inspect aria-pressed="false">'.UI::e($labels['inspector']).'</button>'
                     .'<output data-atf-inspect-selection aria-live="polite"></output>'
                     .'<label>'.UI::e($labels['parent']).' <select data-atf-inspect-parent></select></label>'
-                    .'<label>'.UI::e($labels['children']).' <select data-atf-inspect-children></select></label>';
+                    .'<label>'.UI::e($labels['children']).' <select data-atf-inspect-children></select></label>'
+                    .'<details data-atf-style-conflicts data-saved="'.$text('expert_conflict_saved').'"
+                        data-effective="'.$text('expert_conflict_effective').'" data-computed="'.$text('expert_conflict_computed').'"
+                        data-base="'.$text('expert_conflict_base').'" data-confirmed="'.$text('expert_conflict_confirmed').'"
+                        data-candidate="'.$text('expert_conflict_candidate').'"><summary>'.$text('expert_conflict').'</summary>
+                        <ul aria-live="polite"></ul></details>';
             }
             Playground::render($mybb, (int)($selected['id'] ?? 0), $view);
             echo '</section>';
@@ -257,7 +262,7 @@ final class Workspace
         if ($selected && StudioV1::enabled('expert_mode_enabled')) {
             require_once __DIR__.'/Expert.php';
             echo '<section data-atf-workspace-mode="expert">';
-            Expert::render($db, $selected, $form, $hidden, $view['resolved'] ?? null);
+            Expert::render($db, $selected, $form, $hidden, $view);
             echo '</section>';
         }
         if ($selected && StudioV1::allowed('edit') && ($selected['state'] === 'draft'
@@ -311,13 +316,6 @@ final class Workspace
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $catalog = \ATF\Components\VisualContract::catalog();
         self::tokenManager($data,$view['tokenDefinitions'],$parent,$tokens,$effective,$catalog);
-        if (StudioV1::enabled('expert_mode_enabled') && StudioV1::allowed('templates')) {
-            echo '<details data-atf-json data-atf-workspace-mode="expert"><summary>'.$text('tokens_json').'</summary>
-                <textarea data-atf-expert-editor aria-label="'.$text('token_values').'" rows="14" cols="70"></textarea>
-                <button type="button" data-apply>'.$text('apply').'</button>
-                <button type="button" data-read>'.$text('from_form').'</button>
-                <output aria-live="polite"></output></details>';
-        }
         echo '</form><section class="af-acp-panel" data-atf-draft-conflict hidden aria-live="polite"></section>';
         echo '<details><summary>'.$text('contrast').'</summary>';
         foreach ([['text','surface'], ['text-muted','surface'], ['accent-contrast','accent']] as [$fg,$bg]) {

@@ -287,3 +287,19 @@ figure:not(.atf-acp-frame-sample--wide) .atf-acp-frame-sample .atf-frame__vertic
   color:#e5edf6;
   --atf-color-text-muted:#c1cedc;
 }
+
+.atf-expert-code {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  border: 1px solid currentColor;
+  margin-block: 0.5rem;
+}
+.atf-expert-code .cm-editor {
+  max-block-size: 28rem;
+}
+.atf-expert-code .cm-scroller {
+  overflow: auto;
+}
+[data-atf-style-conflicts] li {
+  overflow-wrap: anywhere;
+}

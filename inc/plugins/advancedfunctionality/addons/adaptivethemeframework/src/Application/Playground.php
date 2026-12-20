@@ -160,12 +160,22 @@ final class Playground
         }
         $slug = $config->id ?? $family;
         $css = file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css').$result['css'];
-        foreach ($catalog as $key=>$_) {
-            if (isset($config->templates->$key->slots)) {
-                $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$catalog);
+        $contracts = VisualContract::catalog();
+        foreach ($contracts as $key=>$entry) {
+            if (isset($config->templates->$key->slots) && $entry['active']) {
+                $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$contracts);
             }
         }
-        if ($config) $css .= \ATF\Components\Layout::styles($config,VisualContract::catalog());
+        if ($config) $css .= \ATF\Components\Layout::styles($config,$contracts);
+        require_once dirname(__DIR__).'/Runtime/Safety.php';
+        $extensionsEnabled = \ATF\Runtime\Safety::mode() === 'normal';
+        $customStyles = '';
+        if ($extensionsEnabled && !empty($config->extensions->css)) {
+            require_once dirname(__DIR__).'/Expert/CssModules.php';
+            foreach (\ATF\Expert\CssModules::compile($config->extensions->css, $slug, $contracts) as $module=>$rules) {
+                $customStyles .= '<style data-atf-expert-module="'.UI::e($module).'">'.$rules.'</style>';
+            }
+        }
         $tokenCss = $result['tokens'] ? Styles::rules('body.atf-active',$result['tokens']) : '';
         $css .= VisualContract::tokenCss($catalog,'body.atf-active');
         $css .= 'body.atf-active{margin:0;background-color:var(--atf-color-surface);color:var(--atf-color-text);'
@@ -180,7 +190,7 @@ final class Playground
         }
         if (stripos($css.$tokenCss,'</style') !== false) throw new \DomainException('atf.preview_styles');
         $animations = [];
-        if ($config) {
+        if ($config && $extensionsEnabled) {
             try { $animations = \ATF\Families\VisualPolicy::validate($config,VisualContract::catalog())['animations'] ?? []; }
             catch (\DomainException $error) { $result['issues'][] = StudioText::raw('policy_invalid').' · '.$error->getMessage(); }
         }
@@ -204,13 +214,28 @@ final class Playground
             $dialog .= '<button type="button" data-atf-preview-metrics>'.StudioText::label('diag_metrics').'</button>'
                 .'<output aria-live="polite" data-atf-preview-metrics-output></output>';
         }
+        $colorBindings = [];
+        $colorProperties = ['text'=>'color','surface'=>'background-color','border'=>'border-top-color'];
+        foreach (VisualContract::catalog() as $entry) {
+            $contract = $entry['contract'];
+            foreach (array_intersect_key($contract['tokens'] ?? [],$colorProperties) as $role=>$token) {
+                if (isset($result['tokens']['values'][$token])) {
+                    $colorBindings[$contract['id']][$colorProperties[$role]] = [
+                        'token'=>$token,
+                        'value'=>\ATF\Tokens\Resolver::display($result['tokens']['values'][$token]),
+                        'origin'=>$result['tokens']['provenance'][$token] ?? '',
+                    ];
+                }
+            }
+        }
         $document = '<!doctype html><html data-atf-build-family="'.UI::e($slug).'" data-atf-visual-family="'.UI::e($family).'"'
             .($result['background'] ? ' data-atf-style-background="preview"' : '').' data-atf-motion="'.UI::e($values['motion']).'"><head><meta charset="utf-8">'
             .'<meta name="viewport" content="width=device-width, initial-scale=1">'
             .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; base-uri &apos;none&apos;; '
             .'form-action &apos;none&apos;; img-src data:; font-src data:; style-src &apos;unsafe-inline&apos;'.UI::e($policy).'">'
-            .'<style>'.$css.'</style><style id="atf-preview-tokens">'.$tokenCss.'</style></head><body class="atf-active '
-            .UI::e($result['classes']).'" data-atf-forum-preview>'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';
+            .'<style>'.$css.'</style><style id="atf-preview-tokens">'.$tokenCss.'</style>'.$customStyles.'</head><body class="atf-active '
+            .UI::e($result['classes']).'" data-atf-forum-preview data-atf-color-bindings="'
+            .UI::e(json_encode($colorBindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';
         return ['document'=>$document,'channel'=>$managed['channel'] ?? '','width'=>$selection['viewport'],
             'framedComponent'=>$component && $role !== 'none' ? $id : '', 'issues'=>array_values(array_unique($result['issues']))];
     }

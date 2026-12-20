@@ -199,6 +199,44 @@ final class Family
         return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
     }
 
+    public function configure(stdClass $data, int $expected): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        $current = $this->config();
+        foreach (['schemaVersion','id','portableId','type'] as $key) {
+            if (($data->$key ?? null) !== $current->$key) throw new DomainException('atf.invalid_identity');
+        }
+        require_once dirname(__DIR__).'/Build/Compiler.php';
+        if (\ATF\Build\Compiler::canonicalJson($data->extensions ?? null) !== \ATF\Build\Compiler::canonicalJson($current->extensions)
+            || \ATF\Build\Compiler::canonicalJson($data->responsive ?? null) !== \ATF\Build\Compiler::canonicalJson($current->responsive)) {
+            throw new DomainException('atf.schema_scope');
+        }
+        if (array_diff(array_keys((array)($data->defaults ?? null)), ['palette','background','header','fonts','headerVisual'])) {
+            throw new DomainException('atf.schema_scope');
+        }
+        if (isset($data->compatibility->description) && (!is_string($data->compatibility->description)
+                || strlen($data->compatibility->description) > 1024
+                || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $data->compatibility->description))) {
+            throw new DomainException('atf.schema_scope');
+        }
+        $oldFacts = (array)$current->compatibility;
+        $newFacts = (array)($data->compatibility ?? null);
+        unset($oldFacts['description'],$newFacts['description']);
+        if ($oldFacts != $newFacts) throw new DomainException('atf.schema_scope');
+        $data->extensions = $current->extensions;
+        return self::snapshot($data,$this->internalId,$this->revision,$expected+1,true);
+    }
+
+    public function modules(string $kind, array $modules, int $expected): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected || !in_array($kind, ['css','javascript'], true)) {
+            throw new DomainException('atf.immutable_or_stale');
+        }
+        $data = $this->config();
+        $data->extensions->$kind = $modules;
+        return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
+    }
+
     public function template(array $input, int $expected): self
     {
         if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
@@ -360,6 +398,8 @@ final class Family
                 throw new DomainException('atf.unresolved_clone');
             }
         }
+        // Private script references and trust never transfer to another identity.
+        $data->extensions->javascript = [];
         foreach (['id', 'name', 'portableId', 'type'] as $key) {
             $data->$key = $identity->$key;
         }

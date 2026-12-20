@@ -42,6 +42,7 @@ final class Diagnostics
     {
         require_once dirname(__DIR__).'/Runtime/Safety.php';
         require_once dirname(__DIR__).'/Build/Compiler.php';
+        require_once __DIR__.'/ScriptTrust.php';
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $schema = defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true;
         $missing = $schema ? StudioSchema::missing($db) : [];
@@ -59,7 +60,8 @@ final class Diagnostics
                 'resolveMicros'=>$resolveMicros, 'memoHits'=>$cacheReads, 'memoReads'=>2],
             'registry'=>['contracts'=>count(\ATF\Components\VisualContract::catalog())],
             'compiler'=>['version'=>\ATF\Build\Compiler::VERSION],
-            'preview'=>['allowed'=>StudioV1::allowed('preview'), 'trustedJs'=>StudioV1::enabled('trusted_js_enabled')],
+            'preview'=>['allowed'=>StudioV1::allowed('preview'), 'trustedJs'=>StudioV1::enabled('trusted_js_enabled'),
+                'trustedCode'=>ScriptTrust::previewStatus(), 'cssParser'=>function_exists('iconv')],
         ];
         $counts = [];
         $recent = [];
@@ -75,6 +77,30 @@ final class Diagnostics
         return ['checks'=>$checks,'acp'=>Environment::inspect(),'queue'=>$queue,'operations'=>$counts,'recent'=>$recent,
             'budgets'=>array_combine($keys = ['attempts','seconds','bytes','upload','pixels','entries','archive','ratio'],
                 array_map([$operations, 'limit'], $keys))];
+    }
+
+    private static function scriptTrust(object $db, object $mybb): void
+    {
+        if (!StudioV1::enabled('expert_mode_enabled') || !$db->table_exists('af_atf_script_trust')) return;
+        $t = [StudioText::class, 'label'];
+        echo '<details><summary>'.$t('expert_trust').'</summary><p>'.$t('expert_scripts_disabled').'</p>';
+        $table = TABLE_PREFIX.'af_atf_script_trust';
+        $query = $db->write_query("SELECT revision_id,digest,build_hash,allowed FROM {$table} ORDER BY id DESC LIMIT 100",true);
+        $seen = [];
+        while ($query && ($entry = $db->fetch_array($query))) {
+            $identity = $entry['revision_id'].':'.$entry['digest'].':'.$entry['build_hash'];
+            if (isset($seen[$identity])) continue;
+            $seen[$identity] = true;
+            if (!(int)$entry['allowed']) continue;
+            echo '<form method="post" action="'.UI::e(Admin::url('studio_v1')).'">
+                <input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
+                <input type="hidden" name="revisionId" value="'.(int)$entry['revision_id'].'">
+                <input type="hidden" name="digest" value="'.UI::e($entry['digest']).'">
+                <input type="hidden" name="buildHash" value="'.UI::e($entry['build_hash']).'">
+                <code>#'.(int)$entry['revision_id'].' · '.UI::e($entry['digest']).' · '.UI::e($entry['build_hash']).'</code>
+                <button name="studio_action" value="script.revoke">'.$t('expert_revoke').'</button></form>';
+        }
+        echo '</details>';
     }
 
     private static function describe(array $environment): void
@@ -196,6 +222,7 @@ final class Diagnostics
             echo '</select></label> <button name="studio_action" value="studio.safety">'.$t('diag_safety_save').'</button></form>';
         }
         echo '<p>'.$t('diag_modules_help').'</p>';
+        self::scriptTrust($db,$mybb);
         $date = static fn(int $time): string => $time ? gmdate('Y-m-d H:i:s', $time).' UTC' : '—';
         echo '<p>'.UI::e($queue['issues'] ? $lang->atf_studio_queue_blocked : $lang->atf_studio_queue_ready).'</p>';
         foreach ($queue['issues'] as $issue) echo '<p role="alert">'.self::message($issue).'</p>';

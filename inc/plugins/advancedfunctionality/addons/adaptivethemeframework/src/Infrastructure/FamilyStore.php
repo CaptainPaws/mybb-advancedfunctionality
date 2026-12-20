@@ -82,8 +82,26 @@ final class FamilyStore
             'tokens'=>$resolver->resolve($lineage)];
     }
 
+    public function previewTemplate(string $slug, int $revision, int $expected, array $input): array
+    {
+        $view = $this->inspect($slug,$revision,$expected);
+        $candidate = $this->load($slug,$revision)->template($input,$expected);
+        $view['lineage'] = $candidate->lineage(fn(string $key,int $number): Family => $this->load($key,$number));
+        $view['resolved'] = \ATF\Families\Inheritance::flatten($view['lineage']);
+        return $view;
+    }
+
+    public function previewCss(string $slug, int $revision, int $expected, array $modules): array
+    {
+        $view = $this->inspect($slug, $revision, $expected);
+        $draft = $this->cssDraft($this->load($slug,$revision), ['modules'=>$modules], $expected);
+        $view['lineage'] = $draft->lineage(fn(string $key, int $number): Family => $this->load($key,$number));
+        $view['resolved'] = \ATF\Families\Inheritance::flatten($view['lineage']);
+        return $view;
+    }
+
     public const HISTORY_ACTIONS = ['families.edit','families.rename','families.defaults',
-        'families.recipe','families.layout','families.visual','families.policy','families.template','fonts.assign','fonts.reset',
+        'families.recipe','families.layout','families.visual','families.policy','families.template','families.css','families.javascript','families.schema','fonts.assign','fonts.reset',
         'families.restore','backup.restore'];
 
     /** A browser checkpoint must match the exact recorded write and its opposite state. */
@@ -103,8 +121,11 @@ final class FamilyStore
         if (!hash_equals($row[$undo ? 'after_digest' : 'before_digest'], hash('sha256', $base->json))) {
             throw new DomainException('atf.immutable_or_stale');
         }
+        if ($input['action'] === 'families.schema') {
+            return $this->schemaDraft($base,json_decode($input['config'],false,64,JSON_THROW_ON_ERROR),$base->editVersion,$lookup);
+        }
         return $this->restoreBackup($base, ['family_id'=>$base->internalId,'config_json'=>$input['config']],
-            $lookup, $input['action'] === 'families.template');
+            $lookup, $input['action']);
     }
 
     public function save(string $action, string $slug, string $name, string $source,
@@ -171,14 +192,29 @@ final class FamilyStore
             'config_json'=>json_encode($restore, JSON_THROW_ON_ERROR)], $lookup);
     }
 
-    private function restoreBackup(Family $base, array $row, callable $lookup, bool $template = false): Family
+    private function restoreBackup(Family $base, array $row, callable $lookup, string $action = ''): Family
     {
         if (!$base->draft || (int)$row['family_id'] !== $base->internalId) throw new DomainException('atf.backup_identity');
         $draft = Family::restore($base->internalId, $base->revision, $base->editVersion+1, true, $row['config_json']);
         $old = $draft->config();
         $current = $base->config();
+        $template = $action === 'families.template';
+        $oldExtensions = clone $old->extensions;
+        $currentExtensions = clone $current->extensions;
+        if ($action === 'families.css') {
+            require_once dirname(__DIR__).'/Expert/CssModules.php';
+            require_once dirname(__DIR__).'/Components/VisualContract.php';
+            \ATF\Expert\CssModules::compile($oldExtensions->css, $old->id, \ATF\Components\VisualContract::catalog());
+            unset($oldExtensions->css,$currentExtensions->css);
+        }
+        if ($action === 'families.javascript') {
+            require_once dirname(__DIR__).'/Expert/ScriptModules.php';
+            $storage = Storage::configured();
+            foreach ($oldExtensions->javascript as $module) \ATF\Expert\ScriptModules::source($storage,$module);
+            unset($oldExtensions->javascript,$currentExtensions->javascript);
+        }
         if ($old->portableId !== $current->portableId || $old->id !== $current->id || $old->extends != $current->extends
-            || $old->extensions != $current->extensions || (!$template && $old->templates != $current->templates)) {
+            || $oldExtensions != $currentExtensions || (!$template && $old->templates != $current->templates)) {
             throw new DomainException('atf.backup_scope');
         }
         if ($template) {
@@ -196,6 +232,45 @@ final class FamilyStore
         (new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core()))->resolve($draft->lineage($lookup));
         if (isset($old->defaults->palette)) $this->resourceDefaults($draft, (array)$old->defaults, $draft->editVersion);
         return $draft;
+    }
+
+    private function schemaDraft(Family $base, object $config, int $expected, callable $lookup): Family
+    {
+        require_once dirname(__DIR__).'/Build/BuildJob.php';
+        $candidate = $base->configure($config,$expected);
+        (new \ATF\Build\BuildJob($this->db))->validateDraft($candidate,$lookup);
+        return $candidate;
+    }
+
+    public function previewSchema(string $slug, int $revision, int $expected, object $config): array
+    {
+        $lookup = fn(string $id, int $number): Family => $this->load($id,$number);
+        $draft = $this->schemaDraft($lookup($slug,$revision),$config,$expected,$lookup);
+        $lineage = $draft->lineage($lookup);
+        $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+        return ['familyId'=>$draft->internalId,'lineage'=>$lineage,'config'=>$config,
+            'resolved'=>\ATF\Families\Inheritance::flatten($lineage),'tokens'=>$resolver->resolve($lineage)];
+    }
+
+    private function scriptDraft(Family $base, array $input, int $expected): Family
+    {
+        if (!$base->draft || $base->internalId === null) throw new DomainException('atf.immutable_or_stale');
+        $row = $this->db->fetch_array($this->write('SELECT edit_version FROM '.TABLE_PREFIX."af_atf_family_revisions
+            WHERE family_id={$base->internalId} AND revision_no={$base->revision} AND state='draft' FOR UPDATE"));
+        if (!$row || (int)$row['edit_version'] !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once dirname(__DIR__).'/Expert/ScriptModules.php';
+        $modules = \ATF\Expert\ScriptModules::save(Storage::configured(),$base->config()->extensions->javascript,
+            $input['ids'],$input['sources']);
+        return $base->modules('javascript',$modules,$expected);
+    }
+
+    private function cssDraft(Family $base, array $input, int $expected): Family
+    {
+        require_once dirname(__DIR__).'/Expert/CssModules.php';
+        require_once dirname(__DIR__).'/Components/VisualContract.php';
+        $modules = $input['modules'];
+        \ATF\Expert\CssModules::compile($modules, $base->config()->id, \ATF\Components\VisualContract::catalog());
+        return $base->modules('css', $modules, $expected);
     }
 
     private function resourceDefaults(Family $family, array $defaults, int $expected): Family
@@ -257,6 +332,9 @@ final class FamilyStore
                     'draft.history' => $this->restoreCheckpoint($base, $defaults, $actor, $lookup),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
                     'families.template' => $base->template($defaults, $expected),
+                    'families.css' => $this->cssDraft($base, $defaults, $expected),
+                    'families.javascript' => $this->scriptDraft($base, $defaults, $expected),
+                    'families.schema' => $this->schemaDraft($base,$defaults['config'],$expected,$lookup),
                     'families.recipe' => $base->recipe(\ATF\Components\Recipe::resolveResources(
                         $this->db, (int)$base->internalId, $defaults), $expected),
                     'families.layout' => $base->layout($defaults, $expected),
@@ -312,7 +390,22 @@ final class FamilyStore
                     state,edit_version,author,created_at,updated_at)
                     VALUES ({$id},1,1,{$json},{$hash},{$parent},'draft',1,{$actor},{$now},{$now})");
             } else {
-                $this->write("UPDATE {$revisions} SET config_json={$json},digest={$hash},
+                $schemaEdit = $action === 'families.schema' || ($action === 'draft.history'
+                    && ($defaults['action'] ?? '') === 'families.schema');
+                $parentUpdate = '';
+                if ($schemaEdit) {
+                    if ($data->extends !== null) {
+                        $slug = $this->quote($data->extends->family);
+                        $number = (int)$data->extends->revision;
+                        $row = $this->db->fetch_array($this->write("SELECT r.id FROM {$revisions} r
+                            JOIN {$families} f ON f.id=r.family_id
+                            WHERE f.slug={$slug} AND r.revision_no={$number} AND r.state<>'draft' FOR UPDATE"));
+                        if (!$row) throw new DomainException('atf.unavailable_parent');
+                        $parent = (int)$row['id'];
+                    }
+                    $parentUpdate = "parent_revision_id={$parent},";
+                }
+                $this->write("UPDATE {$revisions} SET {$parentUpdate}config_json={$json},digest={$hash},
                     edit_version=edit_version+1,updated_at={$now},author={$actor}
                     WHERE family_id={$id} AND revision_no={$revision} AND state='draft' AND edit_version={$expected}");
                 if ($this->db->affected_rows() !== 1) {
@@ -345,6 +438,13 @@ final class FamilyStore
                 && !empty($data->defaults->palette)) {
                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                 (new \ATF\Assets\Catalog($this->db))->pinDefaults((int)$saved['id'], (array)$data->defaults);
+            }
+            if (!empty($schemaEdit)) {
+                require_once dirname(__DIR__).'/Assets/Catalog.php';
+                $catalog = new \ATF\Assets\Catalog($this->db);
+                foreach ((new \ATF\Build\BuildJob($this->db))->validateDraft($stored,$lookup) as $pin) {
+                    $catalog->pin('snapshot',(int)$saved['id'],$pin,'editor-reference',true);
+                }
             }
             if ($action === 'families.policy' || $action === 'draft.history') {
                 require_once dirname(__DIR__).'/Families/VisualPolicy.php';

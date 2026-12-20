@@ -33,7 +33,8 @@ final class ArtifactVerifier
             && (!isset($record['input_digest']) || ($manifest->inputDigest ?? null) !== $record['input_digest']
                 || ($manifest->capabilities->previewOnly ?? null) !== $preview
                 || ($manifest->capabilities->trustedJavaScript ?? null) !== false
-                || ($manifest->capabilities->customCss ?? null) !== false)) {
+                || (($manifest->capabilities->customCss ?? null) !== false
+                    && (!$preview || $manifest->compilerVersion < 10 || $manifest->capabilities->customCss !== true)))) {
             throw new DomainException('atf.artifact_scope');
         }
         $buildHash = $manifest->buildHash;

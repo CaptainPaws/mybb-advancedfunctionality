@@ -27,11 +27,12 @@ final class Compiler
         $lineage = $snapshot->lineage($lookup);
         $config = Inheritance::flatten($lineage);
         $preview = ($definitions['previewOnly'] ?? false) === true;
-        if ($preview && (($config->type !== 'custom' && empty($definitions['systemFiles'])) || $defaults || $palette
+        $barePreview = $preview && empty($definitions['previewWithDefaults']);
+        if ($barePreview && (($config->type !== 'custom' && empty($definitions['systemFiles'])) || $defaults || $palette
             || array_intersect_key((array)$config->defaults, array_flip(['palette','background','header'])))) {
             throw new DomainException('atf.preview_resources');
         }
-        foreach ($preview ? [] : ['palette', 'background', 'header'] as $role) {
+        foreach ($barePreview ? [] : ['palette', 'background', 'header'] as $role) {
             $id = $defaults[$role] ?? null;
             if (!is_int($id) || $id < 1 || ($config->defaults->$role ?? null) !== $id
                 || ($resources[$id]['role'] ?? null) !== $role) {
@@ -48,8 +49,13 @@ final class Compiler
         foreach (array_keys($resources) as $id) {
             self::height($resources, $id, $heights, $visiting);
         }
-        if ($config->extensions->css || $config->extensions->javascript) {
+        if (!$preview && ($config->extensions->css || $config->extensions->javascript)) {
             throw new DomainException('atf.build_extension_disabled');
+        }
+        $custom = [];
+        if ($config->extensions->css) {
+            require_once dirname(__DIR__).'/Expert/CssModules.php';
+            $custom = \ATF\Expert\CssModules::compile($config->extensions->css, $config->id, $definitions['components'] ?? []);
         }
 
         $resolver = new Resolver(Resolver::core());
@@ -117,9 +123,10 @@ final class Compiler
             }
             $css .= "}}\n";
         }
+        $css .= implode('', $custom);
         $manifest = [
             'inputDigest'=>$definitions['inputDigest'] ?? throw new DomainException('atf.build_digest_missing'),
-            'capabilities'=>['previewOnly'=>$preview,'trustedJavaScript'=>false,'customCss'=>false],
+            'capabilities'=>['previewOnly'=>$preview,'trustedJavaScript'=>false,'customCss'=>(bool)$custom],
             'compilerVersion' => self::VERSION,
             'family' => $config->portableId,
             'schemaVersion' => $config->schemaVersion,

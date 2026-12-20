@@ -167,6 +167,71 @@ final class BuildJob
             $key = $this->db->escape_string($slug);
             return $this->family("f.slug='{$key}' AND r.revision_no={$revision}")[0];
         };
+        return $this->inputsFor($family,$lookup);
+    }
+
+    public function validateDraft(Family $family, callable $lookup): array
+    {
+        if (!$family->draft) throw new DomainException('atf.immutable_or_stale');
+        $inputs = $this->inputsFor($family,$lookup);
+        $lineage = $family->lineage($lookup);
+        $config = Inheritance::flatten($lineage);
+        $catalog = $inputs[5]['components'];
+        (new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core()))->resolve($lineage,['palette'=>$inputs[4]]);
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        require_once dirname(__DIR__).'/Expert/CssModules.php';
+        \ATF\Expert\CssModules::compile($config->extensions->css,$config->id,$catalog);
+        foreach ($config->components as $component) {
+            if (!$component instanceof \stdClass || array_diff(array_keys((array)$component), ['layout','visual'])) {
+                throw new DomainException('atf.layout_rule');
+            }
+        }
+        \ATF\Components\Layout::styles($config,$catalog);
+        foreach ($config->templates as $id=>$entry) {
+            if (($entry->version ?? null) !== 1 || !is_array($entry->slots ?? null) || count((array)$entry) !== 2) {
+                throw new DomainException('atf.template_schema');
+            }
+            \ATF\Components\Layout::slots($id,$entry->slots,$catalog);
+        }
+        require_once dirname(__DIR__).'/Components/Recipe.php';
+        $resources = $inputs[3];
+        foreach ($config->materials as $name=>$material) {
+            $effect = $config->animations->$name ?? null;
+            if (!$material instanceof \stdClass || !$effect instanceof \stdClass) throw new DomainException('atf.recipe');
+            \ATF\Components\Recipe::validate($name,$material,$effect);
+            foreach (['color','texture'] as $role) {
+                if (!property_exists($material,$role)) continue;
+                $id = $material->$role->resourceRevisionId ?? null;
+                if (!is_int($id) || ($resources[$id]['role'] ?? null) !== $role) {
+                    throw new DomainException('atf.build_missing_resource');
+                }
+                if ($role === 'color' && (!isset($material->$role->value)
+                    || $material->$role->value !== ($resources[$id]['definition']['value'] ?? null))) {
+                    throw new DomainException('atf.invalid_palette');
+                }
+                if ($role === 'texture' && !in_array($resources[$id]['media']['mime'] ?? null,
+                    ['image/png','image/jpeg','image/webp','image/avif'],true)) {
+                    throw new DomainException('atf.build_media_metadata');
+                }
+            }
+            if (isset($material->resourceRevisionId)
+                && !in_array($resources[$material->resourceRevisionId]['role'] ?? null,['material','recipe'],true)) {
+                throw new DomainException('atf.build_missing_resource');
+            }
+            if (isset($effect->resourceRevisionId) && ($resources[$effect->resourceRevisionId]['role'] ?? null) !== 'recipe') {
+                throw new DomainException('atf.build_missing_resource');
+            }
+        }
+        foreach ($config->animations as $name=>$effect) {
+            if ($name !== 'atf.managed' && !isset($config->materials->$name)) throw new DomainException('atf.effect_missing');
+        }
+        $explicit = [];
+        self::resourceRoots($config,$explicit);
+        return $explicit;
+    }
+
+    private function inputsFor(Family $family, callable $lookup): array
+    {
         $lineage = $family->lineage($lookup);
         $config = Inheritance::flatten($lineage);
         $roles = array_intersect_key((array)$config->defaults, array_flip(['palette','background','header']));
@@ -183,7 +248,10 @@ final class BuildJob
         $contracts = \ATF\Components\VisualContract::catalog();
         ksort($contracts, SORT_STRING);
         $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
-        if ($preview) $definitions['previewOnly'] = true;
+        if ($preview || $config->extensions->css || $config->extensions->javascript) {
+            $definitions['previewOnly'] = true;
+        }
+        if (!$preview && !empty($definitions['previewOnly'])) $definitions['previewWithDefaults'] = true;
         if ($packaged) {
             require_once dirname(__DIR__).'/Families/SystemProfile.php';
             $definitions['systemFiles'] = \ATF\Families\SystemProfile::files($config->compatibility->legacyProfileDigest);

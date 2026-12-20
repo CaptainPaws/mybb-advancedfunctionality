@@ -40,6 +40,7 @@ final class Inheritance
                 }
             }
             $resolved = self::merge($resolved ?? new stdClass(), $data, '', $optional);
+            $resolved->extensions->javascript = $data->extensions->javascript;
         }
         return $resolved ?? throw new DomainException('atf.empty_lineage');
     }
