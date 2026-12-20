@@ -35,7 +35,11 @@ final class FamilyPayload
             if (!$row) throw new DomainException('atf.package_dependency');
             $dependencies[] = ['role'=>$role,'id'=>$row['portable_id'],'digest'=>$row['digest'],'required'=>true];
         }
-        $data = (object)['tokens'=>$view['tokens']['values'], 'materials'=>$config->materials,
+        $tokens = $view['tokens']['values'];
+        foreach (Resolver::core() as $id=>$rule) {
+            if (empty($rule['legacyRequired']) && $view['tokens']['origins'][$id] === 'base') unset($tokens[$id]);
+        }
+        $data = (object)['tokens'=>(object)$tokens, 'materials'=>$config->materials,
             'frames'=>$config->frames, 'animations'=>$config->animations, 'components'=>$config->components];
         $payload = \ATF\Build\Compiler::canonicalJson($data);
         self::validate(json_decode($payload, false, 32, JSON_THROW_ON_ERROR));
@@ -48,13 +52,7 @@ final class FamilyPayload
         foreach (['tokens','materials','frames','animations','components'] as $section) {
             if (!(($data->$section ?? null) instanceof \stdClass)) throw new DomainException('atf.family_section');
         }
-        $schema = Resolver::core();
-        if (count((array)$data->tokens) !== count($schema)) throw new DomainException('atf.package_tokens');
-        foreach ($schema as $key=>$rule) {
-            if (!is_string($data->tokens->$key ?? null) || !preg_match('/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/iD', $data->tokens->$key)) {
-                throw new DomainException('atf.package_token');
-            }
-        }
+        (new Resolver(Resolver::core()))->validatePackage($data->tokens);
         if (count((array)$data->materials) !== count((array)$data->animations)) throw new DomainException('atf.package_recipes');
         foreach ($data->materials as $name=>$material) {
             $effect = $data->animations->$name ?? throw new DomainException('atf.package_effect');

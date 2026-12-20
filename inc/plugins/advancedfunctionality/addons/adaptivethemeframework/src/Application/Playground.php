@@ -5,6 +5,7 @@ namespace ATF\Application;
 
 use AF_Admin_UI as UI;
 use ATF\Components\VisualContract;
+use ATF\Tokens\Styles;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Components/VisualContract.php';
@@ -44,13 +45,12 @@ final class Playground
         if ($values['scenario'] !== 'component') {
             $long = $values['scenario'] === 'profile-long';
             $text = $long ? str_repeat('Название раздела ', 25) : 'Архив';
-            $html = af_adaptivethemeframework_render_profile_main(['native'=>[
+            $html = '<div data-atf-token-scope="personal">'.af_adaptivethemeframework_render_profile_main(['native'=>[
                 'profilefields'=>'<tr><td>Раздел</td><td>'.$text.'</td></tr><tr><td>Статус</td><td>Участник</td></tr>',
                 'signature'=>'',
-            ]]);
+            ]]).'</div>';
             $css .= file_get_contents(dirname(__DIR__, 2).'/assets/adaptivethemeframework.css');
         }
-        $variables = [];
         $family = '';
         if ($view && $values['scenario'] === 'component') {
             require_once dirname(__DIR__).'/Components/Layout.php';
@@ -63,21 +63,22 @@ final class Playground
                 $css .= \ATF\Components\Layout::slots($id, $config->templates->$id->slots, $catalog);
             }
         }
-        if ($view) {
-            foreach (\ATF\Tokens\Resolver::core() as $key=>$rule) {
-                $variables[$key] = $rule['css'];
-                $css .= 'body.atf-active{'.$rule['css'].':'.$view['tokens']['values'][$key].'}';
-            }
-        }
-        $css .= 'body.atf-active{background:var(--atf-color-surface);color:var(--atf-color-text);overflow-wrap:anywhere}'
+        require_once dirname(__DIR__).'/Tokens/Styles.php';
+        $tokenCss = $view ? Styles::rules('body.atf-active', $view['tokens']) : '';
+        $css .= 'body.atf-active{background:var(--atf-color-surface);color:var(--atf-color-text);overflow-wrap:anywhere;'
+            .'font-size:var(--atf-font-size-md,1rem);line-height:var(--atf-line-height,1.5)}'
             .'[data-atf-component]{background:var(--atf-color-surface-raised);color:var(--atf-color-accent)}';
-        $css .= '.atf-card{display:flex;flex-direction:column;gap:8px;padding:12px}'
-            .'.atf-card--accent,.atf-button--accent{border:2px solid var(--atf-color-accent)}'
+        $css .= '.atf-card{display:flex;flex-direction:column;gap:var(--atf-component-gap,8px);'
+            .'padding:var(--atf-space-3,12px);border-radius:var(--atf-family-card-radius,0)}'
+            .'.atf-button{background:var(--atf-family-button-surface);color:var(--atf-family-button-text);'
+            .'border-radius:var(--atf-family-button-radius,0);min-height:var(--atf-control-height,2.5rem);'
+            .'padding-inline:var(--atf-control-padding-inline,1rem);border-width:var(--atf-control-border-width,1px)}'
+            .'.atf-card--accent,.atf-button--accent{border:var(--atf-control-border-width,2px) solid var(--atf-color-accent)}'
             .'[data-atf-size=compact]{font-size:80%}[data-atf-state~=focus]{outline:2px solid currentColor}'
             .'[data-atf-state~=hover]{text-decoration:underline}[data-atf-state~=active]{font-weight:bold}'
-            .'[data-atf-state~=disabled],[data-atf-state~=loading]{opacity:.55}';
+            .'[data-atf-state~=disabled],[data-atf-state~=loading]{opacity:var(--atf-ui-disabled-opacity,.55)}';
         $document = '<!doctype html><html data-atf-build-family="'.UI::e($family).'"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
-            .'<style>'.$css.'</style><body class="atf-active">'.$html.'</body>';
-        echo '<iframe data-preview-vars="'.UI::e(json_encode($variables, JSON_THROW_ON_ERROR)).'" sandbox="" title="Компонент ATF" width="'.$values['width'].'" srcdoc="'.UI::e($document).'"></iframe>';
+            .'<style>'.$css.'</style><style id="atf-preview-tokens">'.$tokenCss.'</style><body class="atf-active">'.$html.'</body>';
+        echo '<iframe data-atf-token-preview sandbox="" title="Компонент ATF" width="'.$values['width'].'" srcdoc="'.UI::e($document).'"></iframe>';
     }
 }

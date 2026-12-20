@@ -19,7 +19,7 @@ final class ArtifactVerifier
     {
         $manifestBytes = $this->storage->readPrivate($record['manifest_digest'], 2097152);
         $manifest = json_decode($manifestBytes, false, 64, JSON_THROW_ON_ERROR);
-        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, Compiler::VERSION], true)
+        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, Compiler::VERSION], true)
             || !is_string($manifest->buildHash ?? null)) {
             throw new DomainException('atf.invalid_manifest');
         }
@@ -29,7 +29,7 @@ final class ArtifactVerifier
             || (isset($record['revision_no']) && ($manifest->revision ?? null) !== (int)$record['revision_no'])) {
             throw new DomainException('atf.artifact_identity');
         }
-        if ($manifest->compilerVersion === Compiler::VERSION
+        if ($manifest->compilerVersion >= 6
             && (!isset($record['input_digest']) || ($manifest->inputDigest ?? null) !== $record['input_digest']
                 || ($manifest->capabilities->previewOnly ?? null) !== $preview
                 || ($manifest->capabilities->trustedJavaScript ?? null) !== false

@@ -218,7 +218,7 @@ class AF_Admin_Adaptivethemeframework
     public static function asset(string $file): void
     {
         $base = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/';
-        $url = af_atf_header_escape($file === 'admin.css'
+        $url = af_atf_header_escape(in_array($file, ['admin.css', 'studio-workspace.js'], true)
             ? af_asset_build_url('/'.$base.$file)
             : af_atf_style_url($base.$file).'?v='.AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
         echo str_ends_with($file, '.js') ? '<script src="'.$url.'" defer></script>' : '<link rel="stylesheet" href="'.$url.'">';

@@ -6,18 +6,19 @@ namespace ATF\Build;
 use ATF\Families\Family;
 use ATF\Families\Inheritance;
 use ATF\Tokens\Resolver;
+use ATF\Tokens\Styles;
 use DomainException;
 use stdClass;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Families/Family.php';
 require_once dirname(__DIR__).'/Families/Inheritance.php';
-require_once dirname(__DIR__).'/Tokens/Resolver.php';
+require_once dirname(__DIR__).'/Tokens/Styles.php';
 
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -51,25 +52,15 @@ final class Compiler
             throw new DomainException('atf.build_extension_disabled');
         }
 
-        $schema = Resolver::core();
-        $resolver = new Resolver($schema);
-        $values = $resolver->resolve($lineage, ['palette' => $palette])['values'];
-        $properties = [];
-        foreach ($values as $id => $value) {
-            $key = $schema[$id]['css'];
-            if (!preg_match('/^--atf-[a-z0-9-]+$/D', $key) || !is_string($value)
-                || !preg_match('/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/iD', $value)) {
-                throw new DomainException('atf.build_css_value');
-            }
-            $properties[$key] = strtolower($value);
-        }
-        ksort($properties, SORT_STRING);
-        $css = '@layer '.implode(', ', Resolver::LAYERS).";\n";
-        $css .= '@layer family { html[data-atf-build-family="'.$config->id.'"] > body.atf-active {'. "\n";
-        foreach ($properties as $key => $value) $css .= "  {$key}: {$value};\n";
-        $css .= "} }\n";
-
+        $resolver = new Resolver(Resolver::core());
+        $base = $resolver->resolve($lineage);
+        $effective = $resolver->resolve($lineage, ['palette'=>$palette]);
         $scope = 'html[data-atf-build-family="'.$config->id.'"]';
+        $root = $scope.' > body.atf-active';
+        $css = '@layer '.implode(', ', Resolver::LAYERS).";\n";
+        $css .= Styles::rules($root, $base, null, 'family');
+        $css .= Styles::rules($root, $effective, $base, 'palette');
+
         foreach ($definitions['selection'] ?? [] as $revision=>$entry) {
             $resource = $resources[$revision] ?? throw new DomainException('atf.build_missing_resource');
             $role = $entry['role'];
@@ -78,21 +69,19 @@ final class Compiler
                 || !$entry['selectable'] || $resource['role'] !== $role) throw new DomainException('atf.build_choice');
             $selector = $scope.'[data-atf-'.$role.'="'.$revision.'"] > body.atf-active';
             if ($role === 'palette') {
-                $declarations = '';
-                $resolved = $resolver->resolve($lineage, ['palette'=>$resource['colors']])['values'];
-                foreach ($resolved as $token=>$value) {
-                    if (!preg_match('/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/iD', $value)) throw new DomainException('atf.build_css_value');
-                    $declarations .= $schema[$token]['css'].':'.strtolower($value).';';
-                }
-            } else {
-                $extension = match ($resource['media']['mime'] ?? null) {
-                    'image/png'=>'png', 'image/webp'=>'webp', default=>throw new DomainException('atf.background_type'),
-                };
-                if (!preg_match('/^[a-f0-9]{64}$/D', $resource['blob'])) throw new DomainException('atf.background_blob');
-                $effects = af_atf_background_effects($resource['effects'], true) ?? throw new DomainException('atf.background_effects');
-                $declarations = af_atf_background_tokens($effects, $resource['blob'].'.'.$extension);
+                $choice = $resolver->resolve($lineage, ['palette'=>$resource['colors']]);
+                $css .= Styles::rules($selector, $choice, $effective, 'palette');
+                continue;
             }
-            $css .= '@layer palette {'.$selector.'{'.$declarations."}}\n";
+            $extension = match ($resource['media']['mime'] ?? null) {
+                'image/png'=>'png', 'image/webp'=>'webp', default=>throw new DomainException('atf.background_type'),
+            };
+            if (!preg_match('/^[a-f0-9]{64}$/D', $resource['blob'])) throw new DomainException('atf.background_blob');
+            $effects = af_atf_background_effects($resource['effects'], true) ?? throw new DomainException('atf.background_effects');
+            $declarations = af_atf_background_tokens($effects, $resource['blob'].'.'.$extension);
+            // The selected preset takes precedence over the family fallback on this local surface.
+            $css .= '@layer palette {'.$selector.'{'.$declarations.'}'
+                .$selector.' .atf-background-layer{--atf-bg-tint:'.$effects['tint'].";}}\n";
         }
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach ($config->templates as $id=>$template) {
@@ -116,6 +105,8 @@ final class Compiler
             'revision' => $snapshot->revision,
             'configDigest' => hash('sha256', self::canonicalJson($config)),
             'definitions' => $definitions,
+            'tokens' => $effective['values'],
+            'tokenOrigins' => $effective['provenance'],
             'defaults' => $defaults,
             'resources' => $resources,
             'artifacts' => ['family.css' => ['mime' => 'text/css', 'bytes' => strlen($css),
