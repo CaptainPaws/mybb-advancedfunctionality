@@ -60,8 +60,15 @@ class AF_Admin_Adaptivethemeframework
             'families' => [af_atf_header_lang('visual_family_preview_tab'), af_atf_header_lang('visual_family_preview_hint'), 'platform'],
         ];
         require_once __DIR__.'/src/Application/StudioV1.php';
-        if (\ATF\Application\StudioV1::allowed('view')) {
+        if (!function_exists('advancedfunctionality_admin_permissions')
+            || empty(advancedfunctionality_admin_permissions()['permissions']['atf_studio_view'])) {
+            echo '<p role="alert">Theme Studio · права ACP не зарегистрированы. Проверьте обновление AdvancedFunctionality, запись module_meta.php и перезагрузите страницу.</p>';
+        } elseif (!\ATF\Application\StudioV1::enabled('studio_enabled')) {
+            echo '<p>Theme Studio отключена в ATF_STUDIO_FLAGS.</p>';
+        } elseif (\ATF\Application\StudioV1::allowed('view')) {
             $sections['studio'] = ['Theme Studio', 'Семейства и черновики', 'platform'];
+        } else {
+            echo '<p>Для Theme Studio требуются права AdvancedFunctionality · Доступ и ATF Studio · View.</p>';
         }
         if (\ATF\Application\StudioV1::allowed('assets')) {
             $sections['studio_fonts'] = [$lang->atf_fonts_title, $lang->atf_fonts_hint, 'filesystem'];

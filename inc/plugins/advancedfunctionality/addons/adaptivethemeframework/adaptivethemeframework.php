@@ -13,6 +13,10 @@ if (!defined('AF_ADDONS')) {
     die('AdvancedFunctionality core required');
 }
 
+// Additive Studio tables only. Deployment flags may explicitly opt out.
+if (!defined('ATF_STUDIO_SCHEMA_ENABLED')) define('ATF_STUDIO_SCHEMA_ENABLED', true);
+if (!defined('ATF_CATALOG_SCHEMA_ENABLED')) define('ATF_CATALOG_SCHEMA_ENABLED', true);
+
 function af_atf_surface_attributes(string $id): string
 {
     if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
@@ -39,7 +43,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.16');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.17');
 
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
@@ -3021,6 +3025,16 @@ function af_atf_studio_install_schema(): bool
     return is_object($db) && \ATF\Infrastructure\StudioSchema::install($db);
 }
 
+// The Studio maintenance action must not acquire templates or migrate live settings.
+function af_atf_studio_upgrade(): bool
+{
+    if (!af_atf_studio_install_schema()) return false;
+    if (ATF_STUDIO_SCHEMA_ENABLED === true) {
+        AF_Task_Manager::requireSync('upgrade', AF_ADAPTIVETHEMEFRAMEWORK_ID);
+    }
+    return true;
+}
+
 function af_adaptivethemeframework_install(): bool
 {
     af_adaptivethemeframework_ensure_page_settings();
@@ -3039,13 +3053,13 @@ function af_adaptivethemeframework_is_installed(): bool
 function af_adaptivethemeframework_activate(): bool
 {
     af_adaptivethemeframework_ensure_page_settings();
-    return af_atf_config_migrate() && af_atf_forum_image_schema() && af_adaptivethemeframework_acquire_templates();
+    return af_atf_studio_install_schema() && af_atf_config_migrate() && af_atf_forum_image_schema() && af_adaptivethemeframework_acquire_templates();
 }
 
 function af_adaptivethemeframework_upgrade(): bool
 {
     af_adaptivethemeframework_ensure_page_settings();
-    return af_atf_studio_install_schema() && af_atf_config_migrate() && af_atf_forum_image_schema() && af_adaptivethemeframework_acquire_templates();
+    return af_atf_studio_upgrade() && af_atf_config_migrate() && af_atf_forum_image_schema() && af_adaptivethemeframework_acquire_templates();
 }
 
 function af_adaptivethemeframework_deactivate(): bool

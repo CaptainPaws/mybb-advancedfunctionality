@@ -7,7 +7,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 final class StudioSchema
 {
-    public static function install(object $db): bool
+    private static function tables(): array
     {
         $tables = [
             'af_atf_family_imports' => "
@@ -109,10 +109,24 @@ final class StudioSchema
             require_once dirname(__DIR__).'/Assets/CatalogSchema.php';
             $tables += \ATF\Assets\CatalogSchema::tables();
         }
-        foreach ($tables as $table => $definition) {
+        return $tables;
+    }
+
+    public static function missing(object $db): array
+    {
+        $missing = [];
+        foreach (array_keys(self::tables()) as $table) {
+            if (!$db->table_exists($table)) $missing[] = $table;
+        }
+        return $missing;
+    }
+
+    public static function install(object $db): bool
+    {
+        foreach (self::tables() as $table => $definition) {
             if (!$db->table_exists($table)) {
                 $db->write_query('CREATE TABLE IF NOT EXISTS '.TABLE_PREFIX.$table
-                    .' ('.$definition.') ENGINE=InnoDB '.$db->build_create_table_collation());
+                    .' ('.$definition.') ENGINE=InnoDB '.$db->build_create_table_collation(), true);
             }
             if (!$db->table_exists($table)) {
                 return false;

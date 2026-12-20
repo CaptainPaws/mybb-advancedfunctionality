@@ -50,11 +50,37 @@ final class Workspace
     public static function render(object $db, object $mybb): void
     {
         if (!StudioV1::allowed('view')) return;
-        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true
-            || !$db->table_exists('af_atf_family_revisions')) {
-            echo '<p>Схема Studio недоступна.</p>';
+        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) {
+            echo '<p role="alert">Схема отключена. Проверьте ATF_STUDIO_SCHEMA_ENABLED в конфигурации.</p>';
             return;
         }
+        require_once dirname(__DIR__).'/Infrastructure/StudioSchema.php';
+        $security = StudioV1::allowed('security');
+        if ($security && $mybb->request_method === 'post' && $mybb->get_input('studio_action') === 'studio.upgrade'
+            && $mybb->get_input('my_post_key') !== '' && verify_post_check($mybb->get_input('my_post_key'), true)) {
+            try {
+                if (!af_atf_studio_upgrade()) throw new \RuntimeException();
+                echo '<p role="status">Схема и регистрация задачи обновлены. Проверьте состояние очереди.</p>';
+            } catch (\AF_Task_Sync_Failure $error) {
+                echo '<p role="alert">Синхронизация MyBB Tasks · '.UI::e($error->getMessage()).'</p>';
+            } catch (\Throwable $error) {
+                echo '<p role="alert">Обновление не завершено. Проверьте права CREATE, InnoDB и поддержку JSON.</p>';
+            }
+        }
+        echo '<p>ATF '.UI::e(AF_ADAPTIVETHEMEFRAMEWORK_VERSION).' · закрытая рабочая область · публикация и Trusted JS недоступны.</p>';
+        if ($security) {
+            echo '<form method="post" action="'.UI::e(Admin::url('studio')).'">
+                <input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
+                <button name="studio_action" value="studio.upgrade">Обновить схему Studio и задачу MyBB</button></form>';
+        }
+        $missing = \ATF\Infrastructure\StudioSchema::missing($db);
+        if ($missing) {
+            echo '<p role="alert">Отсутствуют таблицы Studio ('.count($missing).'). '
+                .($security ? 'Выполните обновление выше. '.UI::e(implode(', ', $missing)) : 'Обратитесь к администратору с правом ATF Studio · Manage security.').'</p>';
+            return;
+        }
+        echo '<p>Таблицы Studio доступны. Права · '.UI::e(implode(', ', array_filter(
+            ['view','create','edit','preview','assets','templates','css','security','import','export'], [StudioV1::class,'allowed']))).'</p>';
         $p = TABLE_PREFIX;
         $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
             FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id

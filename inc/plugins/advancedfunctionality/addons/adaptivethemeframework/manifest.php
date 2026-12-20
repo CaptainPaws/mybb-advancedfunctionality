@@ -6,7 +6,7 @@ return [
     'id' => 'adaptivethemeframework',
     'name' => 'Adaptive Theme Framework',
     'description' => 'Presentation framework for adaptive AF component-slot layouts.',
-    'version' => '0.49.16',
+    'version' => '0.49.17',
     'author' => 'AdvancedFunctionality',
     'bootstrap' => 'adaptivethemeframework.php',
     'tasks' => [
@@ -14,7 +14,7 @@ return [
             'source' => 'tasks/af_atf_operations.php',
             'title' => 'ATF Theme Studio',
             'description' => 'Resume a bounded Studio operation.',
-            'minute' => '*', 'hour' => '*', 'enabled' => 0, 'logging' => 1,
+            'minute' => '*', 'hour' => '*', 'enabled' => 1, 'logging' => 1,
         ],
     ],
     'admin' => [
