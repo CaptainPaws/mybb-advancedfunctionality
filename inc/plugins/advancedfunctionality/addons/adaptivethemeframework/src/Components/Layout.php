@@ -61,7 +61,7 @@ final class Layout
                 || !is_int($rule->gap ?? null) || $rule->gap < 0 || $rule->gap > 64
                 || !is_int($rule->columns ?? null) || $rule->columns < 1 || $rule->columns > 6
                 || $contract['type'] === 'primitive') throw new DomainException('atf.layout_rule');
-            $selector = $target.'.atf-'.$contract['role'].'--'.$rule->variant.'[data-atf-state~="'.$rule->state.'"]';
+            $selector = $target.'[class~="atf-'.$contract['role'].'--'.$rule->variant.'"][data-atf-state~="'.$rule->state.'"]';
             $declarations = match ($rule->mode) {
                 'grid'=>'display:grid;grid-template-columns:repeat('.$rule->columns.',minmax(0,1fr))',
                 'flex'=>'display:flex;flex-flow:row wrap',
@@ -135,6 +135,17 @@ final class Layout
             } elseif ($field === 'order') {
                 if (!is_array($value)) throw new DomainException('atf.template_slot');
                 self::slots($id,$value,$catalog);
+            } elseif ($field === 'slotStyle') {
+                $slot = $value->slot ?? '';
+                if (!$value instanceof \stdClass || !isset($contract['slots'][$slot])
+                    || !empty($contract['slots'][$slot]['protected']) || array_diff(array_keys((array)$value),['slot','padding','width'])) {
+                    throw new DomainException('atf.template_slot');
+                }
+                foreach (['padding'=>64,'width'=>2560] as $measure=>$max) {
+                    if (isset($value->$measure) && (!is_int($value->$measure) || $value->$measure < 0 || $value->$measure > $max)) {
+                        throw new DomainException('atf.layout_rule');
+                    }
+                }
             } elseif ($field === 'frame') {
                 if (!is_string($value) || $value !== ($contract['frameRole'] ?? 'none') || !isset($config->frames->$value)) {
                     throw new DomainException('atf.frame_role');
@@ -188,10 +199,16 @@ final class Layout
                 [$context,$variant,$size,$state,$secondary] = $scope;
                 $values = self::properties($id,(array)$rule,$catalog,$config);
                 $selector = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active [data-atf-component="'.$id.'"]'
-                    .'.atf-'.$contract['role'].'--'.$variant.'[data-atf-size="'.$size.'"]'
+                    .'[class~="atf-'.$contract['role'].'--'.$variant.'"][data-atf-size="'.$size.'"]'
                     .self::stateSelector($state).($secondary === '' ? '' : self::stateSelector($secondary));
                 $block = self::declarations($values,$config);
                 $order = isset($values['order']) ? self::slots($id,$values['order'],$catalog,$selector) : '';
+                if (isset($values['slotStyle'])) {
+                    $slot = $values['slotStyle'];
+                    $order .= $selector.' > [data-atf-slot="'.$slot->slot.'"]{'
+                        .(isset($slot->padding) ? 'padding:'.$slot->padding.'px;' : '')
+                        .(isset($slot->width) ? 'inline-size:'.$slot->width.'px;max-inline-size:100%;' : '').'}';
+                }
                 if (($values['mode'] ?? '') === 'overlay') $order .= $selector.' > [data-atf-slot]{grid-area:1/1}';
                 $byContext[$context][$key] = ($block !== '' ? $selector.'{'.$block.'}' : '').$order;
             }

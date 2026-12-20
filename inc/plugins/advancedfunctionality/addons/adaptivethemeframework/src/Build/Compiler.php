@@ -101,6 +101,12 @@ final class Compiler
             $order = \ATF\Components\Layout::slots($id, $template->slots, $definitions['components']);
             $css .= '@layer components { @scope ('.$scope.' > body.atf-active) {'.$order."}}\n";
         }
+        if (!empty($definitions['visualPolicies'])) {
+            require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+            $policies = $definitions['visualPolicies'];
+            $visualCss = \ATF\Families\VisualPolicy::css($config,$policies);
+            if ($visualCss !== '') $css .= '@layer components {'.$visualCss."}\n";
+        }
         $layout = \ATF\Components\Layout::styles($config,$definitions['components'] ?? []);
         if ($layout !== '') $css .= '@layer components {'.$layout."}\n";
         foreach ($definitions['frames'] ?? [] as $role=>$frame) {

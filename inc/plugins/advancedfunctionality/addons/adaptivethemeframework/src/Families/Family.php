@@ -262,6 +262,17 @@ final class Family
         return $draft;
     }
 
+    public function policy(array $input,int $expected,callable $lookup): self
+    {
+        if (!$this->draft || $this->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
+        require_once __DIR__.'/VisualPolicy.php';
+        $data = $this->config();
+        VisualPolicy::apply($data,$input);
+        $draft = self::snapshot($data,$this->internalId,$this->revision,$expected+1,true);
+        VisualPolicy::validate(Inheritance::flatten($draft->lineage($lookup)),\ATF\Components\VisualContract::catalog());
+        return $draft;
+    }
+
     public function editTokens(string $name, array $patch, int $expected, callable $lookup, ?array &$resolved = null): self
     {
         require_once dirname(__DIR__).'/Tokens/Resolver.php';

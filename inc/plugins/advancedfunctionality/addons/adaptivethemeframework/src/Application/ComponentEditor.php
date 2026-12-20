@@ -20,7 +20,7 @@ final class ComponentEditor
         $properties = [];
         if (!$reset) {
             foreach (Layout::NUMERIC as $key=>$_) {
-                $value = $request->get_input($key);
+                $value = $request->get_input('visual_'.$key);
                 if ($value === '') continue;
                 if (!ctype_digit($value) || strlen($value) > 4) throw new \DomainException('atf.layout_rule');
                 $properties[$key] = (int)$value;
@@ -28,6 +28,17 @@ final class ComponentEditor
             foreach (array_merge(array_keys(Layout::CHOICES),['surface','text','border','material','frame','recipe']) as $key) {
                 $value = $request->get_input($key);
                 if ($value !== '') $properties[$key] = $value;
+            }
+            $slot = $request->get_input('styledSlot');
+            if ($slot !== '') {
+                $slotStyle = ['slot'=>$slot];
+                foreach (['padding','width'] as $key) {
+                    $value = $request->get_input('slot_'.$key);
+                    if ($value === '') continue;
+                    if (!ctype_digit($value) || strlen($value) > 4) throw new \DomainException('atf.layout_rule');
+                    $slotStyle[$key] = (int)$value;
+                }
+                $properties['slotStyle'] = (object)$slotStyle;
             }
             if ($request->get_input('editOrder') === '1') {
                 $properties['order'] = array_values($request->get_input('slotOrder',\MyBB::INPUT_ARRAY));
@@ -75,7 +86,7 @@ final class ComponentEditor
             }
             foreach (Layout::NUMERIC as $name=>[$min,$max]) {
                 if ($contract['type'] === 'primitive' && in_array($name,['gap','columns'],true)) continue;
-                echo '<label>'.$t('visual_'.$name).' <input type="number" name="'.$name.'" min="'.$min.'" max="'.$max
+                echo '<label>'.$t('visual_'.$name).' <input type="number" name="visual_'.$name.'" min="'.$min.'" max="'.$max
                     .'" value="'.UI::e((string)($local->$name ?? '')).'" placeholder="'.UI::e((string)($properties->$name ?? '')).'"></label> ';
             }
             echo '</fieldset><fieldset><legend>'.$t('visual_surface').'</legend>';
@@ -107,7 +118,13 @@ final class ComponentEditor
                         ? UI::e($original[$position]).' · '.$t('visual_protected').'<input type="hidden" name="slotOrder[]" value="'.UI::e($original[$position]).'">'
                         : self::select('slotOrder[]',$movable,$slot,false)).'</li>';
                 }
-                echo '</ol></fieldset>';
+                echo '</ol><label>'.$t('visual_styled_slot').' '
+                    .self::select('styledSlot',$movable,$local->slotStyle->slot ?? '').'</label> ';
+                foreach (['padding'=>64,'width'=>2560] as $measure=>$max) {
+                    echo '<label>'.$t('visual_'.$measure).' <input type="number" name="slot_'.$measure.'" min="0" max="'.$max.'" value="'
+                        .UI::e((string)($local->slotStyle->$measure ?? '')).'"></label> ';
+                }
+                echo '</fieldset>';
             }
             echo '<label><input type="checkbox" name="resetRule" value="1"> '.$t('visual_reset').'</label> '
                 .'<button name="studio_action" value="families.visual">'.$t('visual_save').'</button> ';

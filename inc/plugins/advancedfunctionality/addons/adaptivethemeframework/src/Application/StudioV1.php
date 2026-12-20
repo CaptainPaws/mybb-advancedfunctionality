@@ -186,7 +186,8 @@ final class StudioV1
                     'build.accept' => 'accept',
                     'preview.document' => 'preview',
                     'preview.visual' => self::allowed('preview') ? 'edit' : 'forbidden',
-                    'families.visual' => 'edit',
+                    'families.visual', 'families.policy' => 'edit',
+                    'preview.policy' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'preview.tokens' => 'edit',
                     'recipes.preview' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
@@ -216,19 +217,21 @@ final class StudioV1
                                 && !self::allowed('assets')) {
                                 throw new \DomainException('atf.build_missing_resource');
                             }
-                            if ($action === 'families.visual' || $action === 'preview.visual') {
+                            if (in_array($action,['families.visual','preview.visual','families.policy','preview.policy'],true)) {
                                 require_once __DIR__.'/ComponentEditor.php';
                                 $store = new \ATF\Infrastructure\FamilyStore($db);
                                 $source = $mybb->get_input('source');
                                 $revision = $mybb->get_input('revision',\MyBB::INPUT_INT);
                                 $expected = $mybb->get_input('expectedVersion',\MyBB::INPUT_INT);
-                                $input = ComponentEditor::input($mybb);
-                                if ($action === 'families.visual') {
+                                $policy = str_ends_with($action,'.policy');
+                                if ($policy) require_once __DIR__.'/PolicyEditor.php';
+                                $input = $policy ? PolicyEditor::input($mybb) : ComponentEditor::input($mybb);
+                                if (str_starts_with($action,'families.')) {
                                     $data = $store->save($action,'','',$source,$revision,$expected,
                                         (int)$mybb->user['uid'],$diagnostic,'','',$input);
                                 } else {
                                     require_once __DIR__.'/Playground.php';
-                                    $view = $store->previewVisual($source,$revision,$expected,$input);
+                                    $view = $store->previewVisual($source,$revision,$expected,$input,$policy);
                                     $data = Playground::request($mybb,$view);
                                 }
                             } elseif ($action === 'preview.document' || $action === 'preview.tokens') {
@@ -484,6 +487,9 @@ final class StudioV1
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
                                 default => 422,
                             };
+                        } catch (\JsonException | \TypeError $error) {
+                            $status = 422;
+                            $data = ['reason'=>'atf.invalid_payload'];
                         } catch (\Throwable $error) {
                             $status = 503;
                             error_log('[ATF] '.$diagnostic.' '.$action.' '.$error::class);
@@ -492,9 +498,9 @@ final class StudioV1
                 }
             }
         }
-        if (!in_array($action,['recipes.preview','preview.document','preview.tokens','preview.visual'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
+        if (!in_array($action,['recipes.preview','preview.document','preview.tokens','preview.visual','preview.policy'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
-            'families.recipe','families.visual','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
+            'families.recipe','families.visual','families.policy','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
             'package.apply','compatibility.review','families.restore','draft.history',
         ], true))) {
             require_once dirname(__DIR__).'/Infrastructure/Audit.php';

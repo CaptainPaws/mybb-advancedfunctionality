@@ -17,7 +17,7 @@ const afAtfSendPreview = (frame, type, value) => {
   const workspace = form.closest('[data-atf-workspace]');
   const conflict = workspace.querySelector('[data-atf-draft-conflict]');
   const historyActions = new Set(['families.edit','families.rename','families.defaults','families.recipe',
-    'families.layout','families.visual','families.template','fonts.assign','fonts.reset','families.restore','backup.restore']);
+    'families.layout','families.visual','families.policy','families.template','fonts.assign','fonts.reset','families.restore','backup.restore']);
   const storageKey = 'af-atf-history:' + form.dataset.atfDraftKey;
   let saved = read(), history = [], cursor = 0, pending = [saved], pendingIndex = 0, lastField, lastEdit = 0,
     timer, busy = false, blocked = false, dragging;
@@ -154,10 +154,11 @@ const afAtfSendPreview = (frame, type, value) => {
     if (fields.includes(event.target)) change(event.target);
   });
   form.addEventListener('change', event => {
-    if (!event.target.matches('[data-token-reference]') || !event.target.value) return;
+    if (!event.target.matches('[data-token-reference],[data-token-literal]') || !event.target.value) return;
     const field = event.target.closest('[data-token-row]').querySelector('[data-token]');
-    field.value = event.target.value;
-    event.target.value = '';
+    if (!event.target.checkValidity()) return;
+    field.value = event.target.value + (event.target.dataset.unit || '');
+    if (event.target.matches('[data-token-reference]')) event.target.value = '';
     change(field);
   });
   form.addEventListener('pointerdown', event => {
@@ -496,7 +497,7 @@ const afAtfSendPreview = (frame, type, value) => {
     if (!editor || event.target.type === 'hidden') return;
     workspace.dispatchEvent(new CustomEvent('af:atf:visual-candidate',{detail:{editor}}));
     clearTimeout(formTimers.get(editor));
-    if (['context','variant','size','state','secondary','resetRule'].includes(event.target.name)) return;
+    if (['context','variant','size','state','secondary','resetRule','resetPolicy','effectComponent'].includes(event.target.name)) return;
     formTimers.set(editor,setTimeout(() => {
       if (!editor.isConnected || blocked || busy || dirty() || !editor.checkValidity()) return;
       const submit = editor.querySelector('button[name=studio_action]');
@@ -603,6 +604,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const status = form.querySelector('[data-atf-fragment-status]');
   const diagnostics = document.querySelector('[data-atf-layout-diagnostics]');
   const issues = document.querySelector('[data-atf-scenario-status]');
+  const notices = document.querySelector('[data-atf-visual-diagnostics]');
   const componentFields = ['component','variants','sizes','states','state2'];
   let pending, timer;
   const setModes = () => {
@@ -639,8 +641,19 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         const [kind,width] = draft.get('context').split('-');
         if (kind === 'viewport') data.set('viewportWidth',width);
         if (kind === 'container') data.set('containerWidth',width);
-      } else {
-        data.set('component',form.elements.component.value);
+      } else if (candidate.select && editor.matches('[data-atf-advanced-policy]')) {
+        const kind = draft.get('policyKind'), target = draft.get('policyTarget');
+        if (kind === 'animation') {
+          data.set('scenario','component');
+          data.set('component',target || draft.get('effectComponent'));
+        } else if (kind === 'header') {
+          data.set('scenario','header');
+          const mode = target.split(':')[0];
+          if (mode !== 'appearance') data.set('viewportWidth',({desktop:1440,tablet:834,mobile:390})[mode]);
+        } else {
+          data.set('scenario',({postbit:'thread',profile:'profile',thread:'thread',
+            application:'application','character-sheet':'sheet'})[target]);
+        }
       }
     }
     try {
@@ -661,6 +674,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       preview.hidden = false;
       preview.srcdoc = view.document;
       diagnostics.value = '';
+      notices?.replaceChildren();
       issues.value = view.issues.join(' · ');
       for (const [name,options] of Object.entries(view.options)) {
         form.elements[name].replaceChildren(...options.map(option => new Option(option,option,false,option === view.values[name])));
@@ -719,9 +733,28 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   window.addEventListener('message',event => {
     const data = event.data;
     if (event.source !== preview.contentWindow || event.origin !== 'null' || data?.version !== 1
-        || !preview.dataset.atfPreviewChannel || data.channel !== preview.dataset.atfPreviewChannel
-        || data.type !== 'layout-diagnostics' || typeof data.value !== 'string') return;
-    diagnostics.value = data.value.slice(0,512);
+        || !preview.dataset.atfPreviewChannel || data.channel !== preview.dataset.atfPreviewChannel) return;
+    if (data.type === 'layout-diagnostics' && typeof data.value === 'string') {
+      diagnostics.value = data.value.slice(0,512);
+    } else if (data.type === 'visual-diagnostic' && notices && notices.children.length < 30) {
+      const issue = data.value;
+      if (typeof issue?.message !== 'string' || typeof issue.id !== 'string') return;
+      const row = document.createElement('li');
+      row.textContent = issue.message.slice(0,250);
+      const target = document.getElementById('atf-component-' + issue.id);
+      if (target) {
+        const link = document.createElement('a');
+        link.href = '#' + target.id;
+        link.textContent = issue.id;
+        link.addEventListener('click',() => {
+          document.querySelector('[data-atf-mode=advanced]')?.click();
+          target.open = true;
+          target.querySelector('summary')?.focus();
+        });
+        row.append(' · ',link);
+      }
+      notices.append(row);
+    }
   });
   setModes();
 })();

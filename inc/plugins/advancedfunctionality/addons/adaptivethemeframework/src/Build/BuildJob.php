@@ -206,6 +206,18 @@ final class BuildJob
                 throw new DomainException('atf.build_component_unavailable');
             }
         }
+        require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+        $policies = \ATF\Families\VisualPolicy::validate($config,$contracts);
+        if ($policies) {
+            foreach (\ATF\Families\VisualPolicy::resources($config) as $revision) {
+                if (empty($resources[$revision]['media'])) throw new DomainException('atf.build_missing_resource');
+            }
+            if (isset($policies['header'])) {
+                $policies['headerProjection'] = \ATF\Families\VisualPolicy::header($config,
+                    \ATF\Assets\HeaderAppearance::published(),$config->id);
+            }
+            $definitions['visualPolicies'] = $policies;
+        }
         foreach ($config->components as $id=>$component) {
             if (isset($component->visual)) $definitions['componentAppearance'][$id] = $component->visual;
         }

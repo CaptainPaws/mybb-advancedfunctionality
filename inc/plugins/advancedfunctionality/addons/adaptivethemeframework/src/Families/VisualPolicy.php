@@ -1,0 +1,243 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Families;
+
+use ATF\Assets\HeaderAppearance;
+use ATF\Components\Recipe;
+use ATF\Components\VisualContract;
+use DomainException;
+use stdClass;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+
+require_once dirname(__DIR__).'/Components/Recipe.php';
+require_once dirname(__DIR__).'/Components/VisualContract.php';
+require_once dirname(__DIR__).'/Assets/HeaderAppearance.php';
+
+/** Palette, appearance and element semantics keep their original owners. */
+final class VisualPolicy
+{
+    public const EFFECTS = ['pulse','lift','reveal','sway'];
+    public const TRIGGERS = ['hover','focus','visible','state','loop'];
+    public const MOTION = ['full','moderate','minimal'];
+    public const PERSONAL = ['postbit','profile','thread'];
+    public const ELEMENT = ['postbit','profile','application','character-sheet'];
+    public const ICONS = ['star','chat','file'];
+    public const HEADER_MODES = ['desktop','tablet','mobile'];
+
+    public static function apply(stdClass $config,array $input): void
+    {
+        $target = $input['target'];
+        $kind = $input['kind'];
+        $entry = $input['values'];
+        switch ($kind) {
+            case 'animation':
+                $map = $config->animations->{'atf.managed'} ??= new stdClass();
+                break;
+            case 'personal':
+                $map = $config->policies->personalAppearance;
+                if (!in_array($target,self::PERSONAL,true)) throw new DomainException('atf.policy_target');
+                break;
+            case 'element':
+                $map = $config->policies->elementTheme;
+                if (!in_array($target,self::ELEMENT,true)) throw new DomainException('atf.policy_target');
+                break;
+            case 'header':
+                $map = $config->defaults->headerVisual ??= new stdClass();
+                if ($target !== 'appearance' && !preg_match('/^(desktop|tablet|mobile):[a-z0-9_-]{1,64}$/D',$target)) {
+                    throw new DomainException('atf.policy_target');
+                }
+                break;
+            default:
+                throw new DomainException('atf.policy_target');
+        }
+        if ($input['reset']) unset($map->$target);
+        else $map->$target = (object)$entry;
+    }
+
+    public static function validate(stdClass $config,array $catalog,?array $headerRecord = null): array
+    {
+        $effects = (array)($config->animations->{'atf.managed'} ?? []);
+        if (count($effects) > 12) throw new DomainException('atf.effect_budget');
+        $loops = 0;
+        foreach ($effects as $id=>$effect) {
+            if (empty($catalog[$id]['active']) || $catalog[$id]['contract']['criticality'] !== 'presentation'
+                || !$effect instanceof stdClass || array_diff(array_keys((array)$effect),
+                    ['type','trigger','duration','delay','iterations','intensity','direction','easing','state'])) {
+                throw new DomainException('atf.policy_target');
+            }
+            if (!in_array($effect->type ?? null,self::EFFECTS,true) || !in_array($effect->trigger ?? null,self::TRIGGERS,true)
+                || !in_array($effect->direction ?? null,['normal','reverse','alternate'],true)
+                || !in_array($effect->easing ?? null,Recipe::EASING,true)
+                || ($effect->trigger === 'state' && !in_array($effect->state ?? null,$catalog[$id]['contract']['states'],true))) {
+                throw new DomainException('atf.effect_budget');
+            }
+            foreach (['duration'=>[200,10000],'delay'=>[0,5000],'intensity'=>[0,100],'iterations'=>[1,10]] as $key=>[$min,$max]) {
+                if (!is_int($effect->$key ?? null) || $effect->$key < $min || $effect->$key > $max) {
+                    throw new DomainException('atf.effect_budget');
+                }
+            }
+            if ($effect->trigger === 'loop' && (++$loops > 3 || $effect->duration < 800)) throw new DomainException('atf.effect_budget');
+        }
+        $personal = (array)$config->policies->personalAppearance;
+        foreach ($personal as $surface=>$rule) self::validateSurface($config,'personal',$surface,$rule);
+        $element = (array)$config->policies->elementTheme;
+        foreach ($element as $surface=>$rule) self::validateSurface($config,'element',$surface,$rule);
+        $header = (array)($config->defaults->headerVisual ?? []);
+        if ($header) self::validateHeader($config,$header,$headerRecord ?? HeaderAppearance::published());
+        return array_filter(['animations'=>$effects,'header'=>$header,'personal'=>$personal,'element'=>$element]);
+    }
+
+    private static function validateSurface(stdClass $config,string $kind,string $surface,mixed $rule): void
+    {
+        $local = in_array($surface,['postbit','profile'],true);
+        if (!$rule instanceof stdClass || !in_array($surface,$kind === 'personal' ? self::PERSONAL : self::ELEMENT,true)) {
+            throw new DomainException('atf.policy_target');
+        }
+        $allowed = $kind === 'personal' ? ['mode','accent','frame','material','ornament','overrides','motion']
+            : ['accent','icon','chip','ornament','motion','effectBudget',...($local ? [] : ['material','frame'])];
+        if (array_diff(array_keys((array)$rule),$allowed)
+            || ($kind === 'personal' && !in_array($rule->mode ?? null,['adaptive','personal'],true))) {
+            throw new DomainException('atf.policy_target');
+        }
+        if (isset($rule->accent) && (!is_string($rule->accent) || !preg_match('/^#[a-f0-9]{6}$/iD',$rule->accent))) {
+            throw new DomainException('atf.invalid_literal');
+        }
+        if (isset($rule->icon) && !in_array($rule->icon,self::ICONS,true)) throw new DomainException('atf.policy_target');
+        if (isset($rule->chip) && !is_bool($rule->chip)) throw new DomainException('atf.policy_target');
+        if (isset($rule->motion) && (!in_array($rule->motion,self::MOTION,true)
+            || ($kind === 'element' && $local && $rule->motion !== 'minimal'))) throw new DomainException('atf.effect_budget');
+        if (isset($rule->effectBudget) && (!is_int($rule->effectBudget) || $rule->effectBudget < 0
+            || $rule->effectBudget > ($local ? 0 : 100))) throw new DomainException('atf.effect_budget');
+        if (isset($rule->overrides) && (!is_array($rule->overrides)
+            || array_diff($rule->overrides,['accent','frame','ornament','background','motion']))) {
+            throw new DomainException('atf.policy_target');
+        }
+        self::appearance($config,$rule,$kind === 'personal' ? ['avatar','card',$surface === 'postbit' ? 'post' : 'card'] : ['card','page']);
+    }
+
+    private static function appearance(stdClass $config,stdClass $rule,array $roles): void
+    {
+        if (isset($rule->frame) && (!is_string($rule->frame) || !in_array($rule->frame,$roles,true)
+            || !isset($config->frames->{$rule->frame}))) throw new DomainException('atf.frame_role');
+        if (isset($rule->material)) {
+            $id = $rule->material;
+            if (!is_string($id) || !isset($config->materials->$id,$config->animations->$id)) {
+                throw new DomainException('atf.material_missing');
+            }
+            Recipe::validate($id,$config->materials->$id,$config->animations->$id);
+        }
+        foreach (['ornament','image'] as $field) {
+            if (isset($rule->$field) && (!$rule->$field instanceof stdClass || count((array)$rule->$field) !== 1
+                || !is_int($rule->$field->resourceRevisionId ?? null) || $rule->$field->resourceRevisionId < 1)) {
+                throw new DomainException('atf.build_missing_resource');
+            }
+        }
+    }
+
+    private static function validateHeader(stdClass $config,array $rules,array $record): void
+    {
+        if (($record['source'] ?? '') !== 'current') throw new DomainException('atf.invalid_header_snapshot');
+        require_once AF_ADDONS.'fastnews/header-composition.php';
+        $blocks = $record['data']['header']['panel']['blocks'] ?? [];
+        foreach ($rules as $key=>$rule) {
+            if (!$rule instanceof stdClass || ($rule->revision ?? '') !== ($record['revision'] ?? null)) {
+                throw new DomainException('atf.invalid_header_snapshot');
+            }
+            if ($key === 'appearance') {
+                if (array_diff(array_keys((array)$rule),['revision','material','frame','image','typography','fit','height'])) {
+                    throw new DomainException('atf.policy_target');
+                }
+                HeaderAppearance::design(['typography'=>$rule->typography ?? '']);
+                if ((isset($rule->fit) && !in_array($rule->fit,['cover','contain','fill'],true))
+                    || (isset($rule->height) && (!is_int($rule->height) || $rule->height < 100 || $rule->height > 800))) {
+                    throw new DomainException('atf.policy_target');
+                }
+                self::appearance($config,$rule,['header']);
+                continue;
+            }
+            [$device,$id] = array_pad(explode(':',$key,2),2,'');
+            $patch = (array)($rule->patch ?? []);
+            if (!in_array($device,self::HEADER_MODES,true) || !isset($blocks[$id])
+                || count((array)$rule) !== 2 || array_diff(array_keys($patch),
+                    ['zone','width','position','order','style','padding','max_width','text_align','anchor'])
+                || af_fastnews_normalize_display_patch($patch,false) === null) {
+                throw new DomainException('atf.policy_target');
+            }
+        }
+    }
+
+    public static function header(stdClass $config,array $record,string $family): array
+    {
+        $rules = (array)($config->defaults->headerVisual ?? []);
+        if (!$rules) return [];
+        self::validateHeader($config,$rules,$record);
+        $projection = HeaderAppearance::project($record,$record['revision'],$family);
+        $panel = $record['data']['header']['panel'];
+        foreach ($rules as $key=>$rule) {
+            if ($key === 'appearance') continue;
+            [$device,$id] = explode(':',$key,2);
+            $visual = null;
+            $zone = 'panel';
+            foreach ($projection['layout'][$device] ?? [] as $location=>$blocks) {
+                if (!isset($blocks[$id])) continue;
+                $zone = $location;
+                $visual = $blocks[$id];
+                unset($projection['layout'][$device][$location][$id]);
+                break;
+            }
+            if ($visual === null || !isset($panel['blocks'][$id])) continue;
+            $patch = (array)$rule->patch;
+            $projection['layout'][$device][$patch['zone'] ?? $zone][$id] = array_replace($visual,$patch);
+        }
+        if (isset($rules['appearance'])) {
+            $appearance = $rules['appearance'];
+            $projection['design'] = HeaderAppearance::design(['typography'=>$appearance->typography ?? '',
+                'material'=>isset($appearance->material) ? $config->materials->{$appearance->material}->base : '']);
+            if (isset($appearance->fit)) $projection['visual']['banner_fit'] = $appearance->fit;
+            if (isset($appearance->height)) $projection['visual']['banner_height'] = $appearance->height;
+        }
+        return $projection;
+    }
+
+    public static function css(stdClass $config,array $policies): string
+    {
+        $css = '';
+        $root = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active ';
+        foreach (['personal','element'] as $kind) {
+            foreach ($policies[$kind] ?? [] as $surface=>$rule) {
+                $rule = (object)$rule;
+                $scope = $root.'[data-atf-'.$kind.'-policy="'.$surface.'"]';
+                if (isset($rule->accent)) {
+                    $css .= $scope.'{--atf-color-accent:'.$rule->accent.';--atf-theme-accent:'.$rule->accent.'}';
+                }
+                if (isset($rule->material)) {
+                    if ($kind === 'personal') $scope .= '[data-atf-personal-mode="personal"]';
+                    $paint = Recipe::paint($config->materials->{$rule->material});
+                    $css .= $scope.' > .atf-policy-surface{background:'.$paint.'}';
+                }
+            }
+        }
+        $header = (object)($policies['header']['appearance'] ?? []);
+        if (isset($header->material)) {
+            $css .= $root.'.atf-header-zones__frame{background:'.Recipe::paint($config->materials->{$header->material}).'}';
+        }
+        return $css;
+    }
+
+    public static function resources(stdClass $config): array
+    {
+        $ids = [];
+        foreach ([$config->policies->personalAppearance,$config->policies->elementTheme,
+            $config->defaults->headerVisual ?? []] as $map) {
+            foreach ($map as $rule) {
+                foreach (['ornament','image'] as $field) {
+                    $id = $rule->$field->resourceRevisionId ?? 0;
+                    if ($id) $ids[$id] = $id;
+                }
+            }
+        }
+        return array_values($ids);
+    }
+}

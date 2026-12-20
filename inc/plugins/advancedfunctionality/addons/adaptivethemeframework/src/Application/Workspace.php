@@ -114,7 +114,7 @@ final class Workspace
         }
         echo '<a href="#atf-studio-builds">'.$text('build').'</a> <a href="#atf-studio-history">'.$text('revisions').'</a></div>';
         echo '<nav class="atf-studio-tree" aria-label="'.$text('workspace_sections').'">';
-        foreach (['global'=>'workspace_global','resources'=>'workspace_resources','recipes'=>'workspace_recipes','components'=>'workspace_components'] as $id=>$label) {
+        foreach (['global'=>'workspace_global','resources'=>'workspace_resources','recipes'=>'workspace_recipes','components'=>'workspace_components','policies'=>'workspace_policies','visual-diagnostics'=>'workspace_visual_diagnostics'] as $id=>$label) {
             echo '<a href="#atf-studio-'.$id.'">'.$text($label).'</a> ';
         }
         echo '</nav>';
@@ -367,7 +367,7 @@ final class Workspace
                     .($entry['active'] ? '' : ' · '.UI::e($lang->atf_studio_component_inactive)).'</p>';
                 continue;
             }
-            echo '<details data-atf-inspector-component="'.UI::e($component).'"><summary>'.UI::e($component).' · v'.(int)$contract['version'].'</summary>';
+            echo '<details id="atf-component-'.UI::e($component).'" data-atf-inspector-component="'.UI::e($component).'"><summary>'.UI::e($component).' · v'.(int)$contract['version'].'</summary>';
             if (!$entry['active']) {
                 echo '<p>'.UI::e($lang->atf_studio_component_inactive).'</p></details>';
                 continue;
@@ -409,6 +409,10 @@ final class Workspace
             echo '</details>';
         }
         echo '</section>';
+        require_once __DIR__.'/PolicyEditor.php';
+        echo '<section id="atf-studio-visual-diagnostics" data-atf-workspace-mode="advanced"><h2>'
+            .StudioText::label('policy_diagnostics').'</h2><ul data-atf-visual-diagnostics aria-live="polite"></ul></section>';
+        PolicyEditor::render($view,$matrix,$form,$hidden);
         if (empty($queue['issues'])) {
             echo $form.'>'.$hidden.'<p>'.$text('build_hint').'</p>
                 <button name="studio_action" value="build.compile">'.$text('build').'</button></form>';
@@ -451,7 +455,18 @@ final class Workspace
                 } else {
                     echo '<input'.$attrs.' value="'.UI::e($display).'" placeholder="'.$text('inherit_value').'">';
                 }
-                echo '</label> <button type="button" data-reset>'.$text('reset').'</button>';
+                echo '</label>';
+                if ($rule['type'] === 'color') {
+                    $swatch = preg_match('/^#[a-f0-9]{6}/i',$display,$match) ? $match[0] : '#000000';
+                    echo ' <input type="color" data-token-literal data-atf-workspace-mode="advanced" aria-label="'.UI::e($key)
+                        .'" value="'.$swatch.'">';
+                } elseif (in_array($rule['type'],['dimension','number'],true)) {
+                    $unit = $rule['units'][0] ?? '';
+                    echo ' <input type="number" data-token-literal data-unit="'.UI::e($unit).'"
+                        data-atf-workspace-mode="advanced" aria-label="'.UI::e($key).'" step="any"
+                        min="'.$rule['min'].'" max="'.$rule['max'].'" placeholder="'.UI::e($unit).'">';
+                }
+                echo ' <button type="button" data-reset>'.$text('reset').'</button>';
                 if (!isset($rule['approvedIds']) && $options) {
                     echo ' <label data-atf-workspace-mode="advanced">'.$text('allowed_refs').' <select data-token-reference><option value="">—</option>';
                     foreach ($options as $option) echo '<option>'.UI::e($option).'</option>';

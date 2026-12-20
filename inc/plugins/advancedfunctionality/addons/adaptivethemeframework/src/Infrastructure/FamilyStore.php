@@ -70,10 +70,11 @@ final class FamilyStore
             'tokens'=>$resolver->resolve($lineage)];
     }
 
-    public function previewVisual(string $slug,int $revision,int $expected,array $input): array
+    public function previewVisual(string $slug,int $revision,int $expected,array $input,bool $policy = false): array
     {
         $lookup = fn(string $family,int $version): Family => $this->load($family,$version);
-        $candidate = $lookup($slug,$revision)->visual($input,$expected,$lookup);
+        $base = $lookup($slug,$revision);
+        $candidate = $policy ? $base->policy($input,$expected,$lookup) : $base->visual($input,$expected,$lookup);
         $lineage = $candidate->lineage($lookup);
         require_once dirname(__DIR__).'/Tokens/Resolver.php';
         $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
@@ -82,7 +83,7 @@ final class FamilyStore
     }
 
     public const HISTORY_ACTIONS = ['families.edit','families.rename','families.defaults',
-        'families.recipe','families.layout','families.visual','families.template','fonts.assign','fonts.reset',
+        'families.recipe','families.layout','families.visual','families.policy','families.template','fonts.assign','fonts.reset',
         'families.restore','backup.restore'];
 
     /** A browser checkpoint must match the exact recorded write and its opposite state. */
@@ -260,6 +261,7 @@ final class FamilyStore
                         $this->db, (int)$base->internalId, $defaults), $expected),
                     'families.layout' => $base->layout($defaults, $expected),
                     'families.visual' => $base->visual($defaults,$expected,$lookup),
+                    'families.policy' => $base->policy($defaults,$expected,$lookup),
                     'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup, $editedTokens),
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),
@@ -343,6 +345,22 @@ final class FamilyStore
                 && !empty($data->defaults->palette)) {
                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                 (new \ATF\Assets\Catalog($this->db))->pinDefaults((int)$saved['id'], (array)$data->defaults);
+            }
+            if ($action === 'families.policy' || $action === 'draft.history') {
+                require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+                $pins = \ATF\Families\VisualPolicy::resources($data);
+                if ($pins) {
+                    require_once dirname(__DIR__).'/Assets/Catalog.php';
+                    require_once dirname(__DIR__).'/Assets/Compatibility.php';
+                    $catalog = new \ATF\Assets\Catalog($this->db);
+                    $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix($id,true,$pins);
+                    foreach ($pins as $pin) {
+                        if (empty($matrix[$pin]['selectable']) || !in_array($matrix[$pin]['role'],['image','texture','ornament','background','svg'],true)) {
+                            throw new DomainException('atf.build_missing_resource');
+                        }
+                        $catalog->pin('snapshot',(int)$saved['id'],$pin,'policy',true);
+                    }
+                }
             }
             if ($action === 'families.recipe' || $action === 'draft.history') {
                 $this->pinRecipeResources((int)$saved['id'], $data);

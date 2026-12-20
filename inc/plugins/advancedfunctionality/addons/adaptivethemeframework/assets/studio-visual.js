@@ -24,10 +24,13 @@
 
     function report(code, id = '') {
         const value = Object.freeze({version:1, code, id, message: config.messages?.[code] || 'ATF_' + code.toUpperCase()});
+        if (config.channel && diagnostics.some(item => item.id === id && item.code === code)) return;
         if (diagnostics.length >= 50) diagnostics.shift();
         diagnostics.push(value);
         const output = document.querySelector('[data-atf-preview-diagnostics]');
         if (output) output.textContent = value.message;
+        if (config.channel && config.origin) window.parent.postMessage(
+            {version:1,channel:config.channel,type:'visual-diagnostic',value},config.origin);
     }
 
     function emit(type, id, facts = {}) {
@@ -138,9 +141,21 @@
             if (!surface) continue;
             const style = getComputedStyle(surface);
             const background = style.backgroundImage === 'none' && rgb(style.backgroundColor);
-            if (!background) continue;
+            if (!background) {
+                if (config.channel && surface && (style.backgroundImage !== 'none' || style.backgroundColor.startsWith('rgba('))) {
+                    report('contrast_manual',element.dataset.atfComponent);
+                }
+                continue;
+            }
             const tones = [luminance(foreground),luminance(background)].sort((a,b) => a-b);
-            if ((tones[1]+.05)/(tones[0]+.05) < 4.5) target.setAttribute('data-atf-contrast-fallback','');
+            if ((tones[1]+.05)/(tones[0]+.05) < 4.5) {
+                target.setAttribute('data-atf-contrast-fallback','');
+                if (config.channel) report('contrast',element.dataset.atfComponent);
+            }
+            if (config.channel && target.matches(':focus-visible')) {
+                const focusStyle = getComputedStyle(target);
+                if (focusStyle.outlineStyle === 'none' && focusStyle.boxShadow === 'none') report('focus',element.dataset.atfComponent);
+            }
         }
     }
 
@@ -212,6 +227,7 @@
             },
             animate(frames, options) {
                 if (limitedMotion() || signal.aborted || typeof element.animate !== 'function') return null;
+                let dispose;
                 const animation = element.animate(frames,options);
                 let visibleInViewport = typeof IntersectionObserver !== 'function';
                 const sync = () => {
@@ -225,14 +241,102 @@
                         sync();
                     });
                     observer.observe(element);
-                    manage(() => observer.disconnect());
+                    dispose = () => observer.disconnect();
                 }
                 document.addEventListener('visibilitychange',sync,{signal});
-                manage(() => animation.cancel());
+                const release = () => {
+                    dispose?.();
+                    document.removeEventListener('visibilitychange',sync);
+                    const index = record.cleanup.indexOf(cancel);
+                    if (index !== -1) record.cleanup.splice(index,1);
+                };
+                const cancel = () => {
+                    dispose?.();
+                    document.removeEventListener('visibilitychange',sync);
+                    animation.removeEventListener('finish',release);
+                    animation.removeEventListener('cancel',release);
+                    animation.cancel();
+                };
+                manage(cancel);
+                animation.addEventListener('finish',release,{once:true});
+                animation.addEventListener('cancel',release,{once:true});
                 sync();
                 return animation;
             }
         });
+    }
+
+    const managedAnimations = Object.create(null);
+    const activeStudioEffects = new Set();
+    let pausedStudioEffects = false;
+    let auditionStudioEffect = false;
+    function studioAnimation(element,managed,rule) {
+        let active;
+        let observer;
+        const stop = () => {
+            if (!active) return;
+            activeStudioEffects.delete(active);
+            active.cancel();
+            active = null;
+        };
+        const play = () => {
+            if (active || limitedMotion() || pausedStudioEffects || managed.signal.aborted || !visible(element)) return;
+            if (activeStudioEffects.size >= 6) {
+                report('motion_budget',element.dataset.atfComponent);
+                return;
+            }
+            const moderate = root.dataset.atfMotion === 'moderate';
+            const intensity = Math.min(1,Math.max(0,rule.intensity / 100)) * (moderate ? .5 : 1);
+            const frames = ({
+                pulse:[{opacity:1},{opacity:1-.35*intensity},{opacity:1}],
+                lift:[{transform:'translateY(0)'},{transform:'translateY(-' + intensity*4 + 'px)'},{transform:'translateY(0)'}],
+                reveal:[{opacity:1-.4*intensity,transform:'translateY(' + intensity*5 + 'px)'},{opacity:1,transform:'translateY(0)'}],
+                sway:[{transform:'rotate(0deg)'},{transform:'rotate(' + intensity + 'deg)'},{transform:'rotate(0deg)'}],
+            })[rule.type];
+            if (!frames || !intensity) return;
+            const animation = managed.animate(frames,{duration:rule.duration,delay:rule.delay,easing:rule.easing,
+                direction:rule.direction,iterations:moderate && rule.trigger === 'loop' ? 1 : rule.iterations});
+            if (!animation) return;
+            active = animation;
+            activeStudioEffects.add(animation);
+            const release = () => {
+                activeStudioEffects.delete(animation);
+                if (active === animation) active = null;
+            };
+            animation.addEventListener('finish',release,{once:true});
+            animation.addEventListener('cancel',release,{once:true});
+        };
+        managed.manage(stop);
+        if (auditionStudioEffect) play();
+        switch (rule.trigger) {
+            case 'hover':
+                managed.listen(element,'pointerenter',play);
+                managed.listen(element,'pointerleave',stop);
+                if (element.matches(':hover')) play();
+                break;
+            case 'focus':
+                managed.listen(element,'focusin',play);
+                managed.listen(element,'focusout',event => { if (!element.contains(event.relatedTarget)) stop(); });
+                if (element.contains(document.activeElement)) play();
+                break;
+            case 'state': {
+                const evaluate = () => {
+                    if (element.dataset.atfState?.split(/\s+/).includes(rule.state)) play();
+                    else stop();
+                };
+                observer = new MutationObserver(evaluate);
+                observer.observe(element,{attributes:true,attributeFilter:['data-atf-state']});
+                managed.manage(() => observer.disconnect());
+                evaluate();
+                break;
+            }
+            default:
+                if ('IntersectionObserver' in window) {
+                    observer = new IntersectionObserver(entries => { if (entries.at(-1).isIntersecting) play(); else stop(); });
+                    observer.observe(element);
+                    managed.manage(() => observer.disconnect());
+                } else play();
+        }
     }
 
     function runEffect(element, id) {
@@ -259,7 +363,8 @@
     }
 
     function syncEffect(element, record) {
-        const id = element.dataset.atfEffect ?? '';
+        const userEffect = config.channel ? managedAnimations[record.id] : '';
+        const id = userEffect && !pausedStudioEffects ? userEffect : (element.dataset.atfEffect ?? '');
         if (record.effect !== id || limitedMotion()) stopEffects(record);
         record.effect = id;
         if (id) runEffect(element,id);
@@ -359,6 +464,29 @@
         managed.animate([{filter:'brightness(1)'},{filter:'brightness(1.25)'},{filter:'brightness(1)'}],
             {duration:900,iterations:Infinity});
     });
+
+    if (config.channel) {
+        for (const [id,rule] of Object.entries(config.managedAnimation || {}).slice(0,12)) {
+            if (!/^[a-z][a-z0-9_.-]{0,95}$/.test(id) || !rule || !['pulse','lift','reveal','sway'].includes(rule.type)) continue;
+            const effectId = 'studio.' + id;
+            managedAnimations[id] = effectId;
+            effects.set(effectId,(element,managed) => studioAnimation(element,managed,rule));
+        }
+        document.addEventListener('click',event => {
+            const play = event.target.closest?.('[data-atf-preview-play-effects]');
+            if (!play && !event.target.closest?.('[data-atf-preview-stop-effects]')) return;
+            pausedStudioEffects = !play;
+            auditionStudioEffect = Boolean(play);
+            try {
+                for (const [element,record] of mounted) {
+                    stopEffects(record);
+                    syncEffect(element,record);
+                }
+            } finally {
+                auditionStudioEffect = false;
+            }
+        });
+    }
 
     atf.visual = Object.freeze({
         getFamily:family,
@@ -529,6 +657,10 @@
                 refresh(parent,'preview-tab');
             },true);
             document.addEventListener('submit',event => event.preventDefault(),true);
+            document.addEventListener('focusin',event => {
+                const component = event.target.closest(selector);
+                if (component) requestAnimationFrame(() => protectContrast(component));
+            });
             document.addEventListener('keydown',event => {
                 if (event.key === 'Escape') closeDrawer();
                 if (event.key !== 'Tab' || !drawer || drawer.hidden || !drawer.contains(document.activeElement)) return;
@@ -552,9 +684,29 @@
                 let clipped = 0;
                 for (const node of document.querySelectorAll('[data-atf-component],.atf-card,.af-shop-card,.af-inv-card,.af-cs-tab')) {
                     if (!node.getClientRects().length) continue;
+                    const active = [...node.querySelectorAll(':scope > [data-atf-slot]')]
+                        .filter(slot => slot.getClientRects().length).slice(0,24);
+                    const required = active.filter(slot => slot.hasAttribute('data-atf-slot-protected'));
+                    if (required.some(slot => {
+                        const a = slot.getBoundingClientRect();
+                        return active.some(peer => {
+                            if (peer === slot) return false;
+                            const b = peer.getBoundingClientRect();
+                            return Math.min(a.right,b.right) - Math.max(a.left,b.left) > 1
+                                && Math.min(a.bottom,b.bottom) - Math.max(a.top,b.top) > 1;
+                        });
+                    })) report('overlap',node.dataset.atfComponent || '');
                     const style = getComputedStyle(node);
                     if ((['clip','hidden'].includes(style.overflowX) && node.scrollWidth > node.clientWidth + 1)
                         || (['clip','hidden'].includes(style.overflowY) && node.scrollHeight > node.clientHeight + 1)) clipped++;
+                }
+                const focused = document.activeElement;
+                if (focused?.matches?.(':focus-visible') && focused.getClientRects().length) {
+                    const rect = focused.getBoundingClientRect();
+                    const point = document.elementFromPoint(rect.left + rect.width / 2,rect.top + rect.height / 2);
+                    if (point && point !== focused && !focused.contains(point)) {
+                        report('overlap',focused.closest(selector)?.dataset.atfComponent || '');
+                    }
                 }
                 if (clipped) issues.push((config.messages?.preview_clipped || 'Clipped components') + ' · ' + clipped);
                 notifyParent('layout-diagnostics',issues.join(' · '));
