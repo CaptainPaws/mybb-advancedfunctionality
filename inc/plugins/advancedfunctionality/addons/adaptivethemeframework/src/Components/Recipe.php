@@ -85,7 +85,8 @@ final class Recipe
         require_once dirname(__DIR__).'/Assets/Catalog.php';
         require_once dirname(__DIR__).'/Assets/Compatibility.php';
         $catalog = new \ATF\Assets\Catalog($db);
-        $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix($family, true);
+        $compatibility = new \ATF\Assets\Compatibility($catalog);
+        $matrix = $compatibility->matrix($family,true,array_values(array_unique([...$references,...$ornaments])));
         foreach (['recipeRevision'=>'recipe','materialRevision'=>'material'] as $key=>$role) {
             if (!isset($references[$key])) continue;
             $id = $references[$key];
@@ -112,6 +113,13 @@ final class Recipe
                 }
             }
         }
+        $derived = $ornaments;
+        foreach (['texture','color'] as $role) {
+            $id = $input['materialReference'][$role]['resourceRevisionId'] ?? 0;
+            if ($id) $derived[] = $id;
+        }
+        $missing = array_diff(array_unique($derived),array_keys($matrix));
+        if ($missing) $matrix += $compatibility->matrix($family,true,array_values($missing));
         foreach (['textureRevision'=>'texture','accentRevision'=>'color'] as $key=>$role) {
             $id = $references[$key] ?? $input['materialReference'][$role]['resourceRevisionId'] ?? 0;
             if (!$id) continue;

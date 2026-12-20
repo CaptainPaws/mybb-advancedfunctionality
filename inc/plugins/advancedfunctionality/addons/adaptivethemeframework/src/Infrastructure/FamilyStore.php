@@ -55,8 +55,19 @@ final class FamilyStore
         if ($family->editVersion !== $expected) throw new DomainException('atf.immutable_or_stale');
         $lineage = $family->lineage(fn(string $key, int $number): Family => $this->load($key, $number));
         $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
-        return ['familyId'=>$family->internalId,'config'=>$family->config(), 'resolved'=>\ATF\Families\Inheritance::flatten($lineage),
+        return ['familyId'=>$family->internalId,'lineage'=>$lineage,'config'=>$family->config(), 'resolved'=>\ATF\Families\Inheritance::flatten($lineage),
             'tokens'=>$resolver->resolve($lineage), 'tokenDefinitions'=>$resolver->definitions()];
+    }
+
+    public function previewTokens(string $slug, int $revision, int $expected, array $patch): array
+    {
+        $lookup = fn(string $family,int $version): Family => $this->load($family,$version);
+        $base = $lookup($slug,$revision);
+        $candidate = $base->editTokens($base->config()->name,$patch,$expected,$lookup);
+        $lineage = $candidate->lineage($lookup);
+        $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+        return ['familyId'=>$base->internalId,'lineage'=>$lineage,'resolved'=>\ATF\Families\Inheritance::flatten($lineage),
+            'tokens'=>$resolver->resolve($lineage)];
     }
 
     public const HISTORY_ACTIONS = ['families.edit','families.rename','families.defaults',

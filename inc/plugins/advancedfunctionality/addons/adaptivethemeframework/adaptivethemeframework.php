@@ -2312,6 +2312,16 @@ function af_adaptivethemeframework_has_modal_surface(string $html): bool
     return (bool)preg_match('~data-(?:afcs-(?:open|sheet|application)|af-(?:apui-modal|shop-modal|balance-modal|kb-status-(?:modal|open))|atf-modal-trigger)|atf-modal-(?:dialog|overlay)|af-am-(?:drawer-shell|navigation)|af_(?:aas|aam)_modal|af-(?:wanted-modal-(?:host|backdrop)|kb-(?:modal-host|chip|insert)|character-sheet-modal-host|atf-kb-modal-backdrop|inv-support-modal|buy-now|checkout)~', $html);
 }
 
+/** Shared host for the public modal providers and the isolated Studio document. */
+function af_atf_modal_host_markup(string $content, bool $preview = false): string
+{
+    $attributes = $preview && defined('IN_ADMINCP')
+        ? ' data-atf-component="atf.modal.host" data-atf-state="default" data-atf-size="default"'
+        : af_atf_surface_attributes('atf.modal.host');
+    return '<div id="atf-global-modal-host" class="atf-global-modal-host"'.$attributes
+        .' data-atf-modal-host aria-live="polite">'.$content.'</div>';
+}
+
 /** Single canonical footer, shared by owned seeds and the legacy fallback. */
 function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string $page = ''): string
 {
@@ -2361,8 +2371,7 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
     }
     return "\n<div id=\"atf-footer-composition\" class=\"atf-footer-composition\" data-atf-footer-components>"
         . $components . "</div>\n"
-        . '<div id="atf-global-modal-host" class="atf-global-modal-host"'.af_atf_surface_attributes('atf.modal.host').' data-atf-modal-host aria-live="polite">'
-        . $modals . "</div>\n" . $modalFrame . $scripts;
+        . af_atf_modal_host_markup($modals) . "\n" . $modalFrame . $scripts;
 }
 
 /** The core ModCP entry gate; section predicates deliberately build on it. */

@@ -89,12 +89,14 @@ final class VisualAssets
             $name = 'atf_visual_'.$key;
             $messages[$key] = $lang->{$name} ?? '';
         }
+        $messages['preview_overflow'] = $lang->atf_studio_panel_forum_preview_overflow ?? '';
+        $messages['preview_clipped'] = $lang->atf_studio_panel_forum_preview_clipped ?? '';
         $config = ['family'=>$family,'tokens'=>$tokens,'messages'=>$messages] + $preview;
         return '<meta data-atf-visual-config="'.htmlspecialchars_uni(json_encode($config, JSON_THROW_ON_ERROR)).'">';
     }
 
     /** Packaged managed script inside an opaque-origin ACP sandbox, never Trusted JS. */
-    public static function preview(string $family): array
+    public static function preview(string $family, bool $header = false): array
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('preview')) return [];
         $script = file_get_contents(dirname(__DIR__, 2).'/'.self::FILES['js']);
@@ -107,7 +109,17 @@ final class VisualAssets
             $preview = ['channel'=>$channel, 'origin'=>$url['scheme'].'://'.$url['host']
                 .(isset($url['port']) ? ':'.$url['port'] : '')];
         }
-        return ['source'=>self::config($family,$preview).'<script>'.$script.'</script>', 'channel'=>$preview['channel'] ?? '',
-            'csp'=>"'sha256-".base64_encode(hash('sha256',$script,true))."'"];
+        $scripts = [$script];
+        if ($header) {
+            $zones = file_get_contents(dirname(__DIR__,2).'/assets/header-zones.js');
+            if ($zones && stripos($zones,'</script') === false) $scripts[] = $zones;
+        }
+        $source = self::config($family,$preview);
+        $csp = [];
+        foreach ($scripts as $bytes) {
+            $csp[] = "'sha256-".base64_encode(hash('sha256',$bytes,true))."'";
+            $source .= '<script>'.$bytes.'</script>';
+        }
+        return ['source'=>$source,'channel'=>$preview['channel'] ?? '', 'csp'=>implode(' ',$csp)];
     }
 }

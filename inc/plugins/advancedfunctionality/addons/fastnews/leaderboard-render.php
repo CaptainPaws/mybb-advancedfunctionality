@@ -60,16 +60,17 @@ function af_fastnews_leaderboard_characters(array $rows, bool $portraits, bool $
     return $characters;
 }
 
-function af_fastnews_render_leaderboard(array $settings, bool $guestPreview): string
+function af_fastnews_render_leaderboard(array $settings, bool $guestPreview, ?array $preparedPreview = null): string
 {
-    $snapshot = af_fastnews_leaderboard_snapshot($settings, $guestPreview);
+    $prepared = defined('IN_ADMINCP') && $preparedPreview !== null;
+    $snapshot = $prepared ? $preparedPreview : af_fastnews_leaderboard_snapshot($settings, $guestPreview);
     if (empty($snapshot['rows'])) return '';
 
     $e = 'af_fastnews_panel_escape';
     $t = 'af_fastnews_lang';
     $limit = $settings['layout'] === 'podium' ? min(3, $settings['limit']) : $settings['limit'];
     $rows = array_slice($snapshot['rows'], 0, $limit);
-    $characters = $settings['link'] === 'character' || $settings['avatar'] === 'character'
+    $characters = !$prepared && ($settings['link'] === 'character' || $settings['avatar'] === 'character')
         ? af_fastnews_leaderboard_characters($rows, $settings['avatar'] === 'character', $guestPreview) : [];
     $html = '';
     foreach ($rows as $row) {

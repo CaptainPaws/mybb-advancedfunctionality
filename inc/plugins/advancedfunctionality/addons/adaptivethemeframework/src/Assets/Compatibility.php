@@ -15,13 +15,13 @@ final class Compatibility
     public function __construct(private readonly Catalog $catalog) {}
 
     /** Input rows are server-owned validation and administrative review records. */
-    public function matrix(int $family, bool $forBuild = false): array
+    public function matrix(int $family, bool $forBuild = false, ?array $revisions = null): array
     {
         if ($family < 1) {
             throw new DomainException('atf.family_id');
         }
         $result = [];
-        $reviews = $this->catalog->reviews($family);
+        $reviews = $this->catalog->reviews($family,$revisions);
         $roots = array_filter($reviews, static fn(array $row): bool => $row['technical'] === 'valid');
         $eligible = $this->catalog->eligibility(array_column($roots, 'revisionId'), $forBuild);
         foreach ($reviews as $row) {

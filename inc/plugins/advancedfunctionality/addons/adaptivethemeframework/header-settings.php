@@ -200,16 +200,19 @@ function af_atf_header_art(array $data, bool $preview = false): string
 {
     if (!$data['show_banner']) return '<div class="atf-index__hero-surface atf-index__hero-surface--empty" aria-hidden="true"></div>';
     $default = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/warp-city.svg';
+    $prepared = defined('IN_ADMINCP') && !empty($data['_atfStudioArt'])
+        && preg_match('~^data:image/(?:svg\+xml|png|jpeg|webp|avif);base64,[a-z0-9+/=]+$~iD',$data['_atfStudioArt'])
+        ? $data['_atfStudioArt'] : null;
     if (!empty($data['banner_effects'])) {
         $effects = af_atf_background_effects($data['banner_effects'], true);
         if ($effects === null) throw new UnexpectedValueException(af_atf_header_lang('invalid_banner_effects'));
-        $image = af_atf_header_absolute_url($data['banner_url'] ?: $default);
+        $image = $prepared ?? af_atf_header_absolute_url($data['banner_url'] ?: $default);
         return '<div class="atf-index__hero-surface atf-index__hero-surface--effects" aria-hidden="true" style="'
             .af_atf_header_escape(af_atf_background_tokens($effects, $image).'--afn-effect-focus:'.$effects['x'].'% '.$effects['y'].'%;').'">'
             .af_atf_background_layer().'</div>';
     }
     return '<div class="atf-index__hero-surface" aria-hidden="true"><img class="atf-index__banner-art" src="'
-        .af_atf_header_escape(af_atf_header_absolute_url($data['banner_url'] ?: $default))
+        .af_atf_header_escape($prepared ?? af_atf_header_absolute_url($data['banner_url'] ?: $default))
         .'" alt=""'.($preview ? '' : ' fetchpriority="high"').'></div>';
 }
 

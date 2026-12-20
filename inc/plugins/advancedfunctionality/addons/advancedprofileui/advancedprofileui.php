@@ -339,7 +339,8 @@ function af_apui_render_atf_profile_hero(array $context): string
 {
     $i = (array)($context['identity'] ?? []);
     $uidClass = htmlspecialchars_uni((string)($context['appearance']['uid_class'] ?? ''));
-    $stats = function_exists('af_adaptivethemeframework_render_slot')
+    $prepared = defined('IN_ADMINCP') && !empty($context['studio_preview']);
+    $stats = !$prepared && function_exists('af_adaptivethemeframework_render_slot')
         ? af_adaptivethemeframework_render_slot('profile.stats', $context)
         : '';
     return '<section class="atf-profile-hero ' . $uidClass . '" data-atf-profile-hero="1">'

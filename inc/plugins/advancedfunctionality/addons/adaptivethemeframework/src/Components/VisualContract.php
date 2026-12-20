@@ -227,7 +227,8 @@ final class VisualContract
         $slots = match ($role) {
             'card'=>['title'=>[$label('forum')], 'description'=>[$label('discussion')], 'meta'=>[$label('topics')],
                 'actions'=>[['label'=>$label('open'),'url'=>'forumdisplay.php']]],
-            'panel'=>['title'=>[$label('forum')], 'content'=>[$label('discussion')]],
+            'panel'=>['title'=>[$label('forum')], 'content'=>[$label('discussion'),
+                ['previewComponent'=>'atf.studio.card'], ['previewComponent'=>'atf.studio.button']]],
             default=>['label'=>[$label($role)]],
         };
         return ['slots'=>$slots, 'variant'=>$context['variant'] ?? 'default',
@@ -329,6 +330,9 @@ final class VisualContract
                     $label = self::text($item['label'] ?? null);
                     $body .= $disabled ? '<span aria-disabled="true">'.$label.'</span>'
                         : '<a href="'.self::localUrl($item['url'] ?? null).'">'.$label.'</a>';
+                } elseif ($contract['id'] === 'atf.studio.panel' && $key === 'content' && is_array($item)
+                    && in_array($item['previewComponent'] ?? '',['atf.studio.card','atf.studio.button'],true)) {
+                    $body .= self::preview($item['previewComponent'],'default','default',$disabled ? 'disabled' : 'default');
                 } else {
                     $text = self::text($item);
                     $body .= $text;
@@ -336,7 +340,7 @@ final class VisualContract
                 }
             }
             if (!$modern || !$items) continue;
-            $slotTag = match ($key) {'title'=>'h3','description'=>'p','actions'=>'div',default=>'span'};
+            $slotTag = match ($key) {'title'=>'h3','description'=>'p','actions'=>'div','content'=>'div',default=>'span'};
             $content .= '<'.$slotTag.' data-atf-slot="'.$key.'"'.(!empty($slot['protected']) ? ' data-atf-slot-protected' : '')
                 .'>'.$body.'</'.$slotTag.'>';
             if ($key === 'label') $labels = $body;

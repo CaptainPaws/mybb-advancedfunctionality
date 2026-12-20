@@ -81,6 +81,31 @@ const afAtfSendPreview = (frame, type, value) => {
       row.querySelector('[data-dependents]').textContent = (result.tokens.dependents[id] || []).join(', ');
     });
   }
+  function previewTokens() {
+    clearTimeout(liveTimer);
+    livePreview?.abort();
+    if (!preview || !form.checkValidity() || blocked) return;
+    liveTimer = setTimeout(async () => {
+      livePreview = new AbortController();
+      const {signal} = livePreview;
+      const data = new FormData(form);
+      const patch = {};
+      fields.forEach((field,i) => {
+        if (field.dataset.token && field.value !== saved[i]) patch[field.dataset.token] = typedValue(field);
+      });
+      data.set('studio_action','preview.tokens');
+      data.set('patch',JSON.stringify(patch));
+      try {
+        const response = await fetch(form.action,{method:'POST',body:data,credentials:'same-origin',signal});
+        const page = new DOMParser().parseFromString(await response.text(),'text/html');
+        const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
+        if (!signal.aborted && String(data.get('expectedVersion')) === version.value && result.ok) refreshPreview(result.data);
+      } catch {
+        // Keep the last validated display while the editor or transport is unavailable.
+      }
+    },320);
+  }
+  preview?.addEventListener('load',() => { if (dirty()) previewTokens(); });
   function schedule() {
     clearTimeout(timer);
     form.querySelector('[data-back]').disabled = busy || blocked || (!pendingIndex && cursor === 0);
@@ -101,6 +126,7 @@ const afAtfSendPreview = (frame, type, value) => {
     lastField = field;
     lastEdit = now;
     blocked = !conflict.hidden;
+    previewTokens();
     schedule();
   }
   form.addEventListener('input', event => {
@@ -126,6 +152,7 @@ const afAtfSendPreview = (frame, type, value) => {
         pendingIndex += undo ? -1 : 1;
         fields.forEach((field,i) => { field.value = pending[pendingIndex][i]; });
         lastField = null;
+        previewTokens();
       } else {
         replay(undo);
         return;
@@ -242,6 +269,10 @@ const afAtfSendPreview = (frame, type, value) => {
     const nextPreview = page.querySelector('[data-atf-token-preview]');
     if (nextPreview && preview) {
       preview.dataset.atfPreviewChannel = nextPreview.dataset.atfPreviewChannel || '';
+      preview.dataset.atfPreviewScenario = nextPreview.dataset.atfPreviewScenario || '';
+      preview.dataset.atfFramedComponent = nextPreview.dataset.atfFramedComponent || '';
+      preview.width = nextPreview.width;
+      preview.setAttribute('sandbox',nextPreview.getAttribute('sandbox'));
       preview.srcdoc = nextPreview.srcdoc;
     }
   }
@@ -256,7 +287,7 @@ const afAtfSendPreview = (frame, type, value) => {
     element.addEventListener('click',run);
     return element;
   }
-  let comparison;
+  let comparison, livePreview, liveTimer;
   async function compare(editor, submitter, result, checkpoint) {
     comparison?.abort();
     comparison = new AbortController();
@@ -383,7 +414,7 @@ const afAtfSendPreview = (frame, type, value) => {
         pendingIndex = pending.length - 1;
         lastField = null;
         submitted.forEach(([field,value]) => baseline.set(field,value));
-        refreshPreview(result.data);
+        previewTokens();
       } else {
         submitted.forEach(([field,value]) => baseline.set(field,value));
         const fresh = await readWorkspace();
@@ -520,80 +551,100 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
 
 (() => {
   const form = document.querySelector('[data-atf-playground]');
-  const button = form?.querySelector('[data-atf-load-fragment]');
+  const fragment = form?.querySelector('[data-atf-load-fragment]');
   const preview = document.querySelector('[data-atf-token-preview]');
-  if (!button || !preview) return;
+  if (!fragment || !preview) return;
   const status = form.querySelector('[data-atf-fragment-status]');
-  button.addEventListener('click', async () => {
-    button.disabled = true;
+  const diagnostics = document.querySelector('[data-atf-layout-diagnostics]');
+  const issues = document.querySelector('[data-atf-scenario-status]');
+  const componentFields = ['component','variants','sizes','states'];
+  let pending, timer;
+  const setModes = () => {
+    const component = form.elements.scenario.value === 'component';
+    fragment.hidden = !component;
+    for (const name of componentFields) form.elements[name].closest('label').hidden = !component;
+  };
+  const begin = () => {
+    pending?.abort();
+    pending = new AbortController();
     status.value = '';
+    return pending.signal;
+  };
+  async function requestDocument() {
+    if (!form.reportValidity()) return;
+    const signal = begin();
+    const data = new FormData(form);
+    data.set('my_post_key',form.dataset.atfPreviewKey);
+    data.set('studio_action','preview.document');
     try {
-      const url = new URL(form.dataset.atfPlayground, document.baseURI);
-      const controls = new FormData(form);
-      if (preview.dataset.atfFramedComponent && preview.dataset.atfFramedComponent !== controls.get('component')) {
-        form.requestSubmit();
-        return;
-      }
-      for (const key of ['component', 'variants', 'sizes', 'states']) url.searchParams.set(key, controls.get(key));
-      const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
-      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const response = await fetch(form.dataset.atfPreviewUrl,{method:'POST',body:data,credentials:'same-origin',signal});
+      const page = new DOMParser().parseFromString(await response.text(),'text/html');
       const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
-      if (!result.ok || typeof result.data.fragment !== 'string') throw Error();
-      if (!afAtfSendPreview(preview,'fragment',result.data.fragment)) {
-        preview.srcdoc = preview.srcdoc.replace(/(<!-- atf-fragment-start -->)[\s\S]*?(<!-- atf-fragment-end -->)/,
-          (_, start, end) => start + result.data.fragment + end);
+      if (signal.aborted) return;
+      if (!result.ok || typeof result.data.document !== 'string') throw Error();
+      const view = result.data;
+      preview.width = view.width;
+      preview.dataset.atfPreviewChannel = view.channel;
+      preview.dataset.atfPreviewScenario = view.values.scenario;
+      preview.dataset.atfFramedComponent = view.framedComponent;
+      preview.setAttribute('sandbox',view.channel ? 'allow-scripts' : '');
+      preview.hidden = false;
+      preview.srcdoc = view.document;
+      diagnostics.value = '';
+      issues.value = view.issues.join(' · ');
+      for (const [name,options] of Object.entries(view.options)) {
+        form.elements[name].replaceChildren(...options.map(option => new Option(option,option,false,option === view.values[name])));
       }
+      const url = new URL(location.href);
+      for (const [name,value] of new FormData(form)) {
+        if (value) url.searchParams.set(name,value);
+        else url.searchParams.delete(name);
+      }
+      history.replaceState(history.state,'',url);
+      setModes();
     } catch {
-      status.value = status.dataset.error;
-    } finally {
-      button.disabled = false;
+      if (!signal.aborted) status.value = status.dataset.error;
     }
-  });
-})();
-
-
-(() => {
-  const preview = document.querySelector('[data-atf-adaptive-frame]');
-  const form = document.querySelector('[data-atf-playground]');
-  if (!preview || !form || !('ResizeObserver' in window)) return;
-  const baseline = new URL(location.href);
-  const selected = new FormData(form);
-  baseline.search = new URLSearchParams(selected).toString();
-  let renderedWidth = Number(preview.dataset.atfAdaptiveFrame), timer, request;
-  const update = () => {
+  }
+  form.addEventListener('submit',event => {
+    event.preventDefault();
     clearTimeout(timer);
-    const width = preview.clientWidth;
-    if (width === renderedWidth || width < 1 || document.activeElement === preview) {
-      if (request) request.abort();
+    requestDocument();
+  });
+  form.addEventListener('change',event => {
+    if (event.target === form.elements.width) form.elements.viewportWidth.value = '';
+    clearTimeout(timer);
+    timer = setTimeout(requestDocument,200);
+    setModes();
+  });
+  fragment.addEventListener('click',async () => {
+    if (preview.dataset.atfPreviewScenario !== 'component'
+        || (preview.dataset.atfFramedComponent && preview.dataset.atfFramedComponent !== form.elements.component.value)) {
+      await requestDocument();
       return;
     }
-    timer = setTimeout(async () => {
-      request?.abort();
-      request = new AbortController();
-      const controller = request;
-      const url = new URL(baseline);
-      url.searchParams.set('frameWidth', String(width));
-      try {
-        const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
-        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const next = doc.querySelector('[data-atf-adaptive-frame]');
-        if (!next || controller.signal.aborted || preview.clientWidth !== width || document.activeElement === preview) return;
-        renderedWidth = Number(next.dataset.atfAdaptiveFrame);
-        if (renderedWidth === width) {
-          preview.dataset.atfPreviewChannel = next.dataset.atfPreviewChannel || '';
-          preview.srcdoc = next.srcdoc;
-        }
-      } catch (error) {
-        // Keep the verified plan on network failure.
-      } finally {
-        if (request === controller) request = null;
-      }
-    }, 200);
-  };
-  new ResizeObserver(update).observe(preview);
-  preview.addEventListener('blur', update);
+    const signal = begin();
+    try {
+      const url = new URL(form.dataset.atfPlayground,document.baseURI);
+      for (const name of componentFields) url.searchParams.set(name,form.elements[name].value);
+      const response = await fetch(url,{credentials:'same-origin',cache:'no-store',signal});
+      const page = new DOMParser().parseFromString(await response.text(),'text/html');
+      const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
+      if (signal.aborted) return;
+      if (!result.ok || typeof result.data.fragment !== 'string' || !afAtfSendPreview(preview,'fragment',result.data.fragment)) throw Error();
+    } catch {
+      if (!signal.aborted) status.value = status.dataset.error;
+    }
+  });
+  window.addEventListener('message',event => {
+    const data = event.data;
+    if (event.source !== preview.contentWindow || event.origin !== 'null' || data?.version !== 1
+        || !preview.dataset.atfPreviewChannel || data.channel !== preview.dataset.atfPreviewChannel
+        || data.type !== 'layout-diagnostics' || typeof data.value !== 'string') return;
+    diagnostics.value = data.value.slice(0,512);
+  });
+  setModes();
 })();
-
 
 // A locally approved editor can subscribe before focus. No dependency is
 // assumed and the native textarea remains the default.

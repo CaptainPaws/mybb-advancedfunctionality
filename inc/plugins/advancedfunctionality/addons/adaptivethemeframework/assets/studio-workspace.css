@@ -41,3 +41,6 @@
     background-image:var(--atf-sample-texture,none); background-size:var(--atf-sample-texture-size);
     background-repeat:var(--atf-sample-texture-repeat);
 }
+
+.atf-preview-viewport { overflow:auto; max-inline-size:100%; }
+.atf-preview-viewport > iframe { display:block; max-inline-size:none; }

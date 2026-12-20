@@ -1587,13 +1587,14 @@ function af_advancedmenu_render_login_fallback(): string
         .'<nav class="af-am-login-links"><a href="'.$action.'?action=lostpw">Забыли пароль?</a><a href="'.$action.'?action=register">Регистрация</a></nav></form></template>';
 }
 
-function af_advancedmenu_render_frontend_nav(): string
+function af_advancedmenu_render_frontend_nav(?array $preparedPreview = null): string
 {
-    $navigation = af_advancedmenu_navigation_rows();
-    $main = af_advancedmenu_build_container_html('main', $navigation);
-    $secondary = af_advancedmenu_build_container_html('secondary', $navigation);
-    $drawer = af_advancedmenu_build_drawer_html($navigation);
-    $mobile = function_exists('af_adaptivethemeframework_presentation_is_active')
+    $preview = $preparedPreview !== null && defined('IN_ADMINCP');
+    $navigation = $preview ? [] : af_advancedmenu_navigation_rows();
+    $main = $preview ? $preparedPreview['main'] : af_advancedmenu_build_container_html('main', $navigation);
+    $secondary = $preview ? $preparedPreview['secondary'] : af_advancedmenu_build_container_html('secondary', $navigation);
+    $drawer = $preview ? $preparedPreview['drawer'] : af_advancedmenu_build_drawer_html($navigation);
+    $mobile = $preview || function_exists('af_adaptivethemeframework_presentation_is_active')
         && af_adaptivethemeframework_presentation_is_active();
     $mobileHead = $mobile
         ? '<div class="af-am-mobile-head"><button type="button" class="af-am-burger" aria-label="Меню"'
@@ -1608,16 +1609,16 @@ function af_advancedmenu_render_frontend_nav(): string
     return '<div class="af-am-shell af-am-navigation" data-af-am-navigation="1">'
         .'<div class="af-am-rail">'.($mobile ? '<span class="af-am-mobile-frame">'.af_adaptivethemeframework_frame('compact').'</span>' : '')
         .'<div class="af-am-rail-scroll">'.$mobileHead
-        .af_advancedmenu_render_user_avatar().af_advancedmenu_render_guest_account_bar()
+        .($preview ? '' : af_advancedmenu_render_user_avatar().af_advancedmenu_render_guest_account_bar())
         .(trim($main) !== '' ? '<nav class="af-am-bar af-am-main" aria-label="Основное меню"><ul class="af-am-list">'.$main.'</ul></nav>' : '')
         .(trim($secondary) !== '' ? '<nav class="af-am-bar af-am-secondary" aria-label="Дополнительное меню"><ul class="af-am-list">'.$secondary.'</ul></nav>' : '')
-        .af_advancedmenu_render_user_controls($navigation).af_advancedmenu_render_logout()
+        .($preview ? '' : af_advancedmenu_render_user_controls($navigation).af_advancedmenu_render_logout())
         .'</div></div></div><div class="af-am-drawer-shell" data-af-am-drawer-shell hidden>'
         .'<button class="af-am-drawer-overlay" type="button" tabindex="-1" aria-label="Закрыть пользовательское меню"></button>'
         .'<aside id="af-am-user-drawer" class="af-am-drawer" role="dialog" aria-modal="true" aria-label="Пользовательское меню" tabindex="-1">'
         .'<div class="af-am-drawer-header"><strong data-af-am-drawer-title>Меню пользователя</strong><button class="af-am-drawer-close" type="button" aria-label="Закрыть пользовательское меню">&times;</button></div>'
-        .'<div class="af-am-drawer-body">'.af_advancedmenu_render_drawer_account()
-        .($mobile ? '<ul class="af-am-drawer-list af-am-mobile-drawer-links" aria-label="Навигация" hidden></ul>' : '').$drawer.'</div></aside></div>'.af_advancedmenu_render_login_fallback();
+        .'<div class="af-am-drawer-body">'.($preview ? '' : af_advancedmenu_render_drawer_account())
+        .($mobile ? '<ul class="af-am-drawer-list af-am-mobile-drawer-links" aria-label="Навигация" hidden></ul>' : '').$drawer.'</div></aside></div>'.($preview ? '' : af_advancedmenu_render_login_fallback());
 }
 
 /** Remove duplicate legacy controls while retaining provider-owned runtime. */
