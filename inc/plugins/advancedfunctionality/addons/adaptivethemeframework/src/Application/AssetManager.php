@@ -20,13 +20,22 @@ final class AssetManager
     public static function save(object $db, object $request): array
     {
         $catalog = new Catalog($db);
+        $action = $request->get_input('studio_action');
+        if ($action === 'collection.add') {
+            $collection = $request->get_input('collectionId', \MyBB::INPUT_INT);
+            $catalog->collect($collection, $request->get_input('resourceId', \MyBB::INPUT_INT));
+            return ['collectionId'=>$collection];
+        }
         $type = $request->get_input('type');
-        if (!isset(self::TYPES[$type])) throw new DomainException('atf.resource_role');
-        if ($request->get_input('studio_action') === 'asset.create') {
+        if ($action !== 'collection.create' && !isset(self::TYPES[$type])) throw new DomainException('atf.resource_role');
+        if ($action === 'asset.create' || $action === 'collection.create') {
             $bytes = random_bytes(16);
             $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
             $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
             $uuid = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+            if ($action === 'collection.create') {
+                return ['collectionId'=>$catalog->collection($uuid, $request->get_input('name'))];
+            }
             return ['resourceId'=>$catalog->create($uuid, $request->get_input('slug'), $type, 'adaptivethemeframework')];
         }
         $id = $request->get_input('resourceId', \MyBB::INPUT_INT);
@@ -90,11 +99,35 @@ final class AssetManager
             $id = (int)$row['id'];
             $options .= '<option value="'.$id.'">#'.$id.'</option>';
         }
+        echo '<details><summary>Коллекции</summary>'.$form.'>'.$token.'
+            <label>Название <input name="name" required maxlength="191"></label>
+            <button name="studio_action" value="collection.create">Создать коллекцию</button></form>';
+        $collections = $db->write_query("SELECT c.id,c.name,COUNT(i.resource_id) AS members
+            FROM {$p}af_atf_collections c LEFT JOIN {$p}af_atf_collection_items i ON i.collection_id=c.id
+            GROUP BY c.id,c.name ORDER BY c.id DESC LIMIT 100", true);
+        $choices = '';
+        $filter = max(0, $request->get_input('collectionId', \MyBB::INPUT_INT));
+        $params = ['snapshot'=>$request->get_input('snapshot', \MyBB::INPUT_INT)];
+        echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params), 'Все ресурсы');
+        while ($collections && ($collection = $db->fetch_array($collections))) {
+            $id = (int)$collection['id'];
+            $choices .= '<option value="'.$id.'">'.UI::e($collection['name']).'</option>';
+            echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params+['collectionId'=>$id]),
+                $collection['name'].' ('.$collection['members'].')');
+        }
+        echo '</details>';
+        $scope = $filter ? " AND EXISTS (SELECT 1 FROM {$p}af_atf_collection_items ci
+            WHERE ci.resource_id=r.id AND ci.collection_id={$filter})" : '';
         $resources = $db->write_query("SELECT r.id,r.slug,r.type,r.origin,MAX(v.revision_no) AS version
             FROM {$p}af_atf_resources r LEFT JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
             WHERE r.state NOT IN ('archived','quarantined') AND r.type IN ('palette','background','header')
-            GROUP BY r.id,r.slug,r.type,r.origin ORDER BY r.id DESC LIMIT 100", true);
+            {$scope} GROUP BY r.id,r.slug,r.type,r.origin ORDER BY r.id DESC LIMIT 100", true);
         while ($resources && ($row = $db->fetch_array($resources))) {
+            if ($choices !== '') {
+                echo $form.'>'.$token.'<input type="hidden" name="resourceId" value="'.(int)$row['id'].'">
+                    <label>'.UI::e($row['slug']).' <select name="collectionId">'.$choices.'</select></label>
+                    <button name="studio_action" value="collection.add">Добавить в коллекцию</button></form>';
+            }
             if ($row['origin'] === 'system') continue;
             $type = $row['type'];
             echo '<details><summary>'.self::TYPES[$type].' · '.UI::e($row['slug']).'</summary>'.$form.'>'.$token.'
@@ -118,8 +151,18 @@ final class AssetManager
             JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_compatibility c ON c.resource_revision_id=v.id AND c.family_id={$family}
             WHERE r.type IN ('palette','background','header') AND v.status IN ('draft','validated','available')
-            ORDER BY v.id DESC LIMIT 100", true);
+            {$scope} ORDER BY v.id DESC LIMIT 100", true);
         while ($rows && ($row = $db->fetch_array($rows))) {
+            $revision = (int)$row['id'];
+            if ($request->get_input('impact', \MyBB::INPUT_INT) === $revision) {
+                $impact = (new Catalog($db))->impact($revision);
+                echo '<p>Ревизия #'.$revision.' · '.UI::e($impact['status']).' · зависимых ревизий '.(int)$impact['dependents']
+                    .' · закреплений '.(int)$impact['pins'].' · коллекций '.(int)$impact['collections']
+                    .' · общий файл с другими ревизиями '.(int)$impact['shared'].'</p>';
+            } else {
+                echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params+['impact'=>$revision,'collectionId'=>$filter]),
+                    'Связи #'.$revision);
+            }
             echo $form.'>'.$token.UI::e($row['slug']).' · #'.(int)$row['id'].'
                 <input type="hidden" name="familyId" value="'.$family.'">
                 <input type="hidden" name="revisionId" value="'.(int)$row['id'].'">';
