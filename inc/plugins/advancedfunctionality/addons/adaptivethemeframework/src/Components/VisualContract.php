@@ -161,6 +161,9 @@ final class VisualContract
         'mybb.pm.navigation'=>['mybb','panel','private.php',['folders','management'], 'af_adaptivethemeframework_render_pm_navigation'],
         'mybb.userlist.card'=>['advancedaccountswitcher','card','userlist.php',['avatar','identity','metadata'],
             'af_adaptivethemeframework_render_userlist'],
+        'atf.appearance.postbit'=>['advancedappearance','card','showthread.php',['identity','content','actions'], 'af_aa_render_page_css'],
+        'atf.appearance.profile'=>['advancedappearance','panel','member.php',['identity','content','actions'], 'af_aa_render_page_css'],
+        'atf.appearance.thread'=>['advancedappearance','panel','showthread.php',['content'], 'af_aa_render_thread_runtime_css'],
         'atf.modal.host'=>['adaptivethemeframework','panel','modal',['content'], 'af_adaptivethemeframework_render_footer'],
     ];
 

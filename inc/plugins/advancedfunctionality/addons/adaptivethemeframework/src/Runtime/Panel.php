@@ -161,45 +161,138 @@ final class Panel
         }
         $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'
             .base64_encode(hex2bin($digest)).'">';
-        return compact('attrs','link');
+        $header = $family['headers'][$resolved['effective']['header'] ?? 0] ?? null;
+        return compact('attrs','link','header','slug');
+    }
+
+    public static function headerAppearance(string $revision): ?array
+    {
+        $document = self::document();
+        $selected = $document['header'] ?? null;
+        if (!is_array($selected) || ($selected['version'] ?? null) !== 1
+            || !is_string($selected['revision'] ?? null) || !hash_equals($selected['revision'], $revision)) return null;
+        return $selected + ['family'=>$document['slug']];
+    }
+
+    /** Render only authorized packaged ornaments and visual layout metadata. No preferences are written. */
+    public static function previewStructure(object $request): array
+    {
+        if (!self::enabled() || $request->request_method !== 'post'
+            || !verify_post_check($request->get_input('my_post_key'), true)) return [];
+        $slug = $request->get_input('family');
+        $model = self::model((int)$request->user['uid'], false);
+        $family = $model['index'][$slug] ?? null;
+        if (!$family) return [];
+        $profile = af_atf_resolve_visual_family(isset(af_atf_ready_visual_families()[$slug]) ? $slug : null);
+        $roles = $request->get_input('roles', \MyBB::INPUT_ARRAY);
+        if (count($roles) > 64) return [];
+        $frames = [];
+        foreach ($roles as $role) {
+            if (is_string($role) && preg_match('/^[a-z][a-z-]{0,47}$/D', $role)) {
+                $frames[$role] = af_atf_component_frame($role, $profile['id']);
+            }
+        }
+        $layouts = [];
+        $uuid = $request->get_input('header');
+        $revision = $family['defaults']['header'] ?? 0;
+        foreach ($family['matrix'] as $id=>$entry) {
+            if ($entry['role'] === 'header' && $entry['portableId'] === $uuid && $entry['selectable']
+                && $entry['technical'] && $entry['artistic'] === 'compatible') $revision = $id;
+        }
+        $header = $family['headers'][$revision] ?? [];
+        if (isset($header['revision']) && $header['revision'] === $request->get_input('afnRevision')
+            && af_is_addon_enabled('fastnews')) {
+            require_once dirname(__DIR__, 2).'/header-grid.php';
+            foreach (['desktop','tablet','mobile'] as $mode) {
+                $layout = $header['layout'][$mode] ?? [];
+                if (!$layout) continue;
+                $layouts[$mode] = [
+                    'hero'=>array_map(static fn($band) => array_map('af_atf_header_grid_attributes', $band),
+                        af_atf_header_grid_bands($layout['hero'] ?? [])),
+                    'panel'=>array_map('af_atf_header_grid_attributes', af_atf_header_grid_flow($layout['panel'] ?? [])),
+                    'below'=>array_map('af_atf_header_grid_attributes', af_atf_header_grid_flow($layout['below'] ?? [])),
+                ];
+            }
+        }
+        return ['frames'=>(object)$frames,'sprite'=>af_adaptivethemeframework_frame_library($profile['id']),
+            'family'=>$profile['id'],'layouts'=>$layouts,'design'=>$layouts ? ($header['design'] ?? []) : []];
+    }
+
+    public static function preferences(): array
+    {
+        global $mybb;
+        if (!self::enabled()) return [];
+        try {
+            $uid = (int)$mybb->user['uid'];
+            $model = self::model($uid, false);
+            $model['choices'] = $model['preview'] = [];
+            $root = realpath(MYBB_ROOT);
+            $dir = ATF_STORAGE_ROOTS['public'] ?? '';
+            if (!$root || !is_string($dir) || !str_starts_with($dir, $root.'/') || realpath($dir) !== $dir) return [];
+            $base = substr($dir, strlen($root));
+            foreach ($model['index'] as $slug=>$family) {
+                $digest = $family['css'];
+                if (!preg_match('/^[a-f0-9]{64}$/D', $digest) || !is_file($dir.'/'.$digest.'.css')
+                    || is_link($dir.'/'.$digest.'.css')) continue;
+                $model['preview'][$slug] = ['css'=>af_asset_build_url($base.'/'.$digest.'.css'),
+                    'integrity'=>'sha256-'.base64_encode(hex2bin($digest)), 'defaults'=>$family['defaults'],
+                    'resources'=>[], 'thumbnail'=>''];
+                if (isset(af_atf_visual_family_registry()[$slug])) {
+                    $model['preview'][$slug]['thumbnail'] = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/'
+                        .'adaptivethemeframework/assets/family-thumbnails/'.$slug.'.svg');
+                }
+                foreach ($family['matrix'] as $revision=>$entry) {
+                    if (empty($entry['selectable']) || empty($entry['technical']) || $entry['artistic'] !== 'compatible') continue;
+                    $role = $entry['role'];
+                    $uuid = $entry['portableId'];
+                    $model['choices'][$slug][$role][$uuid] = $entry['slug'];
+                    $media = $family['media'][$revision] ?? '';
+                    $image = is_string($media) && preg_match('/^[a-f0-9]{64}\.(?:png|webp)$/D', $media)
+                        && is_file($dir.'/'.$media) && !is_link($dir.'/'.$media) ? af_asset_build_url($base.'/'.$media) : '';
+                    $model['preview'][$slug]['resources'][$role][$uuid] = ['id'=>(int)$revision,'image'=>$image];
+                }
+            }
+            $model['names'] = array_intersect_key($model['names'], $model['preview']);
+            if (!isset($model['names'][$model['default']])) return [];
+            foreach ($model['saved']['families'] ?? [] as $slug=>$settings) {
+                $model['saved']['families'][$slug] = ['resources'=>$settings['resources'] ?? []];
+            }
+            $model['effective'] = Appearance::resolve($model['index'], $model['default'], $uid ? $model['saved'] : null,
+                ['selected'=>$mybb->cookies['atf_visual_family'] ?? ''], false);
+            unset($model['effective']['saved'], $model['index']);
+            return $model;
+        } catch (\Throwable $error) {
+            return [];
+        }
     }
 
     public static function render(): string
     {
-        global $mybb;
-        if (!self::enabled()) return '';
-        try {
-            $model = self::model((int)$mybb->user['uid'], false);
-            foreach ($model['saved']['families'] ?? [] as $slug=>$settings) {
-                $model['saved']['families'][$slug] = ['resources'=>$settings['resources'] ?? []];
-            }
-            $model['choices'] = [];
-            foreach ($model['index'] as $slug=>$family) {
-                foreach ($family['matrix'] as $entry) {
-                    $model['choices'][$slug][$entry['role']][$entry['portableId']] = $entry['slug'];
-                }
-            }
-            unset($model['index']);
-            $json = htmlspecialchars_uni(json_encode($model, JSON_THROW_ON_ERROR));
-        } catch (\Throwable $error) {
-            return '';
+        global $mybb, $lang;
+        $model = self::preferences();
+        if (!$model) return '';
+        af_load_addon_lang('adaptivethemeframework', false);
+        $label = static fn(string $key): string => htmlspecialchars_uni((string)($lang->{'atf_panel_'.$key} ?? $key));
+        foreach (['default','unavailable','reset_notice','save_error'] as $key) {
+            $model['labels'][$key] = (string)($lang->{'atf_panel_'.$key} ?? $key);
         }
-        return '<form class="af-am-style-editor" data-atf-appearance="'.$json.'" method="post" action="'
-            .htmlspecialchars_uni(af_atf_style_url('misc.php?action=atf_presentation_preference')).'">
-            <input type="hidden" name="my_post_key" value="'.htmlspecialchars_uni($mybb->post_code).'">
-            <input type="hidden" name="preference_key" value="appearance">
-            <fieldset><legend>Оформление</legend>
-            <label>Семейство <select name="family"></select></label>
-            <label>Палитра <select name="palette"></select></label>
-            <label>Фон <select name="background"></select></label>
-            <label>Шапка <select name="header"></select></label>
-            <label><input type="checkbox" name="hidePersonal" value="1"> Скрыть чужое оформление</label>
-            <label>Движение <select name="motion"><option value="full">Полное</option>
-            <option value="moderate">Умеренное</option><option value="minimal">Минимальное</option></select></label>
-            <button type="submit">Применить</button><button type="reset">Отмена</button>
-            <button type="button" data-clear="current">Сбросить семейство</button>
-            <button type="button" data-clear="all">Сбросить все семейства</button>
-            <p role="status" aria-live="polite"></p></fieldset></form>';
+        $json = htmlspecialchars_uni(json_encode($model, JSON_THROW_ON_ERROR));
+        $html = '<form class="af-am-style-editor" data-atf-appearance="'.$json.'" method="post" action="'
+            .htmlspecialchars_uni(af_atf_style_url('misc.php?action=atf_presentation_preference')).'">'
+            .'<input type="hidden" name="my_post_key" value="'.htmlspecialchars_uni($mybb->post_code).'">'
+            .'<input type="hidden" name="preference_key" value="appearance"><fieldset><legend>'.$label('title').'</legend>';
+        foreach (['family','palette','background','header'] as $role) {
+            $html .= '<label>'.$label($role).' <select name="'.$role.'"></select></label>';
+        }
+        $html .= '<img width="120" alt="" data-atf-family-preview hidden><img width="120" alt="" data-atf-resource-preview hidden>'
+            .'<label><input type="checkbox" name="hidePersonal" value="1"> '.$label('hide_personal').'</label>'
+            .'<label>'.$label('motion').' <select name="motion">';
+        foreach (['full','moderate','minimal'] as $motion) {
+            $html .= '<option value="'.$motion.'">'.$label($motion).'</option>';
+        }
+        return $html.'</select></label><button type="submit">'.$label('apply').'</button>'
+            .'<button type="reset">'.$label('cancel').'</button><button type="button" data-clear="current">'.$label('reset').'</button>'
+            .'<button type="button" data-clear="all">'.$label('reset_all').'</button><p role="status" aria-live="polite"></p></fieldset></form>';
     }
 
     public static function save(object $request, int $uid): array

@@ -84,7 +84,7 @@ final class RuntimeV1
     public static function scope(string $surface, string $mode, bool $entitled, bool $viewerOptOut,
         bool $presetAllowed, bool $recipeAllowed, string $motion, bool $reduced): array
     {
-        $personal = in_array($surface, ['postbit','profile','avatar','decor'], true)
+        $personal = in_array($surface, ['postbit','profile','thread','avatar','decor'], true)
             && !$viewerOptOut && $entitled;
         $appearance = !$personal ? 'base' : match ($mode) {
             'personal' => $presetAllowed ? 'personal' : 'base',
@@ -101,6 +101,24 @@ final class RuntimeV1
         $animate = !$reduced && in_array($motion, ['full','moderate'], true)
             && in_array($element, ['recipe','sheet'], true);
         return ['appearance'=>$appearance, 'element'=>$element, 'motion'=>$animate ? $motion : 'minimal'];
+    }
+
+    public static function elementPolicy(string $surface, string $motion): array
+    {
+        $family = self::family();
+        $policies = $family['elementPolicy'] ?? [];
+        $scope = self::scope($surface, 'adaptive', false, false, false, false, $motion, false);
+        $sheet = $scope['element'] === 'sheet';
+        $cap = $sheet ? match ($motion) {'full'=>100, 'moderate'=>50, default=>0} : 0;
+        $limit = $policies[$surface]['effectBudget'] ?? 100;
+        return ['family'=>$family['id'], 'scope'=>$scope['element'], 'motion'=>$scope['motion'],
+            'effectBudget'=>min($cap, is_int($limit) ? max(0,min(100,$limit)) : 100)];
+    }
+
+    public static function appearancePreferences(): array
+    {
+        require_once dirname(__DIR__).'/Runtime/Panel.php';
+        return \ATF\Runtime\Panel::preferences();
     }
 
     public static function preferences(): array

@@ -171,6 +171,7 @@ function af_aa_mask_preload_postbit(array &$post): void {
     af_aa_mask_preload($ids);
 }
 function af_aa_mask_runtime(int $pid,int $uid): ?array {
+    if (!af_aa_viewer_allows_personal($uid)) return null;
     $row=af_aa_mask_row($pid);
     if(!$row || !$row['is_enabled'] || (int)$row['mask_owner_uid']!==$uid || (int)$row['post_visible']===-2) return null;
     return $row;
@@ -227,7 +228,7 @@ function af_aa_mask_register_hooks(): void {
 function af_aa_mask_runtime_payload(int $pid,int $uid): array {
     $row=af_aa_mask_runtime($pid,$uid);$user=get_user($uid);$native=af_aa_preview_abs_url((string)($user['avatar']??''));
     if($native==='') $native=rtrim((string)($GLOBALS['mybb']->settings['bburl']??''),'/').'/images/default_avatar.png';
-    $active=af_aa_personal_active_row($uid);$s=[];
+    $active=af_aa_viewer_allows_personal($uid)?af_aa_personal_active_row($uid):[];$s=[];
     if($row)$s=$row['snapshot'];elseif($active) $s=af_aa_personal_decode($active['settings_json'],$uid,true,false,true);
     $top=(int)($row['mask_topbar_media_id']??0);$side=(int)($row['mask_sidebar_media_id']??0);
     $topUrl=$top?ag_resolve_media_url($top,'full'):'';

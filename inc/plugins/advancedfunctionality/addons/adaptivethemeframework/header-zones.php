@@ -28,6 +28,25 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
     $ownsNews = false;
     foreach (AF_FASTNEWS_COMPOSITION_BREAKPOINTS as $mode) {
         $zones = af_fastnews_resolve_composition($panel, $preview ? $previewFamily : $family['id'], $mode, $preview);
+        $projection = !$preview ? ($header['_atfAppearance']['layout'][$mode] ?? []) : [];
+        if ($projection) {
+            // Reuse AFN's normalized content and visibility, applying only the saved visual projection.
+            $byId = [];
+            foreach ($zones as $entries) foreach ($entries as $id=>$display) $byId[$id] = $display;
+            foreach (['hero','panel','below'] as $zone) {
+                foreach ($projection[$zone] ?? [] as $id=>$style) {
+                    if (!isset($byId[$id]) || !is_array($style)) continue;
+                    $patch = af_fastnews_normalize_display_patch(array_intersect_key($style, array_flip([
+                        'position','width','anchor','max_width','text_align','padding','style','layer','order','hide_title',
+                    ])), false);
+                    if ($patch === null) continue;
+                    foreach (array_keys($zones) as $prior) unset($zones[$prior][$id]);
+                    $zones[$zone][$id] = array_replace($byId[$id], $patch, ['zone'=>$zone]);
+                }
+            }
+            foreach ($zones as &$entries) uasort($entries, static fn($a,$b) => $a['order'] <=> $b['order']);
+            unset($entries);
+        }
         foreach ($zones as $zone => &$entries) {
             foreach ($entries as $id => $display) {
                 $module = $modules[$id] ?? null;
@@ -142,9 +161,18 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         .$e(af_atf_header_absolute_url($logo)).'" alt="" aria-hidden="true">';
     $style = af_atf_header_art_style($header);
     $script = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/header-zones.js').'&atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
+    $styleVars = '';
+    if (!empty($header['_atfAppearance']['design'])) {
+        require_once __DIR__.'/src/Assets/HeaderAppearance.php';
+        $design = \ATF\Assets\HeaderAppearance::design($header['_atfAppearance']['design']);
+        if (isset($design['material'])) $styleVars .= '--atf-header-material:'.$design['material'].';';
+        if (isset($design['typography'])) $styleVars .= '--atf-header-type:'.\ATF\Assets\HeaderAppearance::FONTS[$design['typography']].';';
+    }
     return '<div class="atf-header-zones"'.($ownsNews ? ' data-afn-news-owner="1"' : '')
+        .($styleVars === '' ? '' : ' style="'.$e($styleVars).'"')
         .' data-afn-mode="'.$e($initialMode).'"'
         .($previewMode === $initialMode ? ' data-afn-preview-mode="'.$e($initialMode).'"' : '')
+        .' data-afn-revision="'.$e($header['_atfSourceRevision'] ?? '').'"'
         .' data-atf-header-composition="'
         .$e(json_encode($layouts, JSON_THROW_ON_ERROR)).'" data-atf-visual-family="'.$e($family['id']).'" data-mobile="'.$breakpoints['af_atf_breakpoint_mobile']
         .'" data-tablet="'.$breakpoints['af_atf_breakpoint_tablet'].'"'.$logoMarkup['attributes'].'>'.$logoMarkup['before']

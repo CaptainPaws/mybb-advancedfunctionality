@@ -1426,8 +1426,24 @@ function af_aa_pre_output_page(string &$page): void
 
         $threadId = (int)($thread['tid'] ?? ($tid ?? $mybb->get_input('tid', MyBB::INPUT_INT)));
         if ($threadId > 0) {
-            $runtimeCss .= af_aa_render_thread_runtime_css($threadId);
+            $policy = af_aa_atf_scope('thread', (int)($thread['uid'] ?? 0), true);
+            if ($policy === null || $policy['appearance'] !== 'base') $runtimeCss .= af_aa_render_thread_runtime_css($threadId);
         }
+    }
+
+    if (function_exists('af_atf_viewer_policy') && af_atf_viewer_policy() !== null && $uids) {
+        require_once AF_ADDONS.'adaptivethemeframework/src/Components/VisualContract.php';
+        $page = preg_replace_callback('~<(?:article|main)\b[^>]*\bdata-(author|profile)-uid="([0-9]+)"[^>]*>~i',
+            static function (array $match) use ($uids): string {
+                $uid = (int)$match[2];
+                if (!isset($uids[$uid]) || str_contains($match[0], 'data-atf-appearance-mode=')) return $match[0];
+                $surface = $match[1] === 'profile' ? 'profile' : 'postbit';
+                $payload = af_aa_build_user_css_payload($uid);
+                $scope = af_aa_atf_scope($surface, $uid, !empty($payload[$surface.'_personal']));
+                if ($scope === null) return $match[0];
+                return substr($match[0], 0, -1).' data-atf-appearance-mode="'.$scope['appearance'].'"'
+                    .\ATF\Components\VisualContract::attributes('atf.appearance.'.$surface).'>';
+            }, $page) ?? $page;
     }
 
     if ($runtimeCss !== '') {
@@ -1982,6 +1998,9 @@ function af_aa_build_user_css_payload(int $uid): array
 
     $payload = [
         'uid' => $uid,
+        'profile_personal' => (function_exists('af_atf_viewer_policy') && af_atf_viewer_policy() !== null && af_aa_personal_active_row($uid, 'profile')) || !empty($profilePack) || (bool)$profileCustomCssBlocks || $selectedBodyImage !== 'none',
+        'postbit_personal' => (function_exists('af_atf_viewer_policy') && af_atf_viewer_policy() !== null && af_aa_personal_active_row($uid)) || !empty($postbitPack) || (bool)$postbitCustomCssBlocks
+            || !empty($postbitSettings['postbit_author_bg_url']) || !empty($postbitSettings['postbit_plaque_bg_url']),
         'profile_selector' => '.af-aa-profile-user-' . $uid,
         'profile_body_selector' => 'body.af-apui-member-profile-page.af-aa-profile-user-' . $uid,
         'postbit_selector' => '.af-aa-postbit-user-' . $uid,
@@ -2024,6 +2043,24 @@ function af_aa_build_user_css_payload(int $uid): array
     return $payload;
 }
 
+/** Shared viewer decision for live personal surfaces and AJAX. */
+function af_aa_viewer_allows_personal(int $uid): bool
+{
+    $viewer = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
+    return $uid === (int)($GLOBALS['mybb']->user['uid'] ?? 0) || empty($viewer['hidePersonal']);
+}
+
+/** Existing preset lookups remain responsible for authorization and ownership. */
+function af_aa_atf_scope(string $surface, int $owner, bool $hasApprovedPreset): ?array
+{
+    $viewer = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
+    if ($viewer === null || !defined('AF_ADDONS')) return null;
+    require_once AF_ADDONS.'adaptivethemeframework/src/Contracts/RuntimeV1.php';
+
+    return \ATF\Contracts\RuntimeV1::scope($surface, $hasApprovedPreset ? 'personal' : 'adaptive',
+        $owner > 0, !af_aa_viewer_allows_personal($owner), $hasApprovedPreset, false, $viewer['motion'], false);
+}
+
 function af_aa_render_page_css(array $uidsOnPage): string
 {
     $viewerPolicy = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
@@ -2052,6 +2089,15 @@ function af_aa_render_page_css(array $uidsOnPage): string
         $payload = af_aa_build_user_css_payload($uid);
         if (empty($payload)) {
             continue;
+        }
+
+        $profilePolicy = af_aa_atf_scope('profile', $uid, !empty($payload['profile_personal']));
+        $postbitPolicy = af_aa_atf_scope('postbit', $uid, !empty($payload['postbit_personal']));
+        if ($profilePolicy !== null && $profilePolicy['appearance'] !== 'personal') {
+            $payload['profile_custom_css_blocks'] = [];
+        }
+        if ($postbitPolicy !== null && $postbitPolicy['appearance'] !== 'personal') {
+            $payload['postbit_custom_css_blocks'] = [];
         }
 
         $profileSelector = trim((string)($payload['profile_selector'] ?? ''));

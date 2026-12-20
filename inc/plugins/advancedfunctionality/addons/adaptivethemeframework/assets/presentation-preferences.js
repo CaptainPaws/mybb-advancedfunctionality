@@ -267,18 +267,132 @@
     }
     function populate(select, choices, selected, allowDefault) {
       select.replaceChildren();
-      if (allowDefault) select.add(new Option('По умолчанию', ''));
+      if (allowDefault) select.add(new Option(model.labels.default, ''));
       for (const [id, label] of Object.entries(choices)) select.add(new Option(label, id));
       if (Object.hasOwn(choices, selected)) select.value = selected;
+    }
+    const root = document.documentElement;
+    const keys = ['atfBuildFamily', 'atfPalette', 'atfBackground', 'atfHeader', 'atfMotion'];
+    const initialAttrs = Object.fromEntries(keys.map(name => [name, root.dataset[name]]));
+    const currentSheet = document.querySelector('link[data-atf-build]');
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    let draftSheet, previewSerial = 0;
+    const ornaments = new Map();
+    const familyNodes = new Map();
+    let structuralRequest;
+    function restoreStructure() {
+      structuralRequest?.abort();
+      for (const [original, replacement] of ornaments) {
+        if (replacement.isConnected) replacement.replaceWith(original);
+      }
+      ornaments.clear();
+      for (const [node, value] of familyNodes) node.dataset.atfVisualFamily = value;
+      familyNodes.clear();
+      document.querySelector('[data-atf-preview-sprite]')?.remove();
+      document.dispatchEvent(new CustomEvent('atf:header-preview'));
+    }
+    async function previewStructure(slug, serial) {
+      restoreStructure();
+      const nodes = [...document.querySelectorAll('span[data-atf-frame-role]')];
+      const endpoint = new URL(form.action);
+      endpoint.searchParams.set('action', 'atf_appearance_structure');
+      const body = new URLSearchParams({family:slug, header:fields.header.value, my_post_key:fields.my_post_key.value,
+        afnRevision:document.querySelector('[data-afn-revision]')?.dataset.afnRevision ?? ''});
+      for (const role of new Set(nodes.map(node => node.dataset.atfFrameRole))) body.append('roles[]', role);
+      const controller = new AbortController();
+      structuralRequest = controller;
+      try {
+        const response = await fetch(endpoint, {method:'POST', body, credentials:'same-origin', signal:controller.signal});
+        if (!response.ok || serial !== previewSerial) return;
+        const result = await response.json();
+        if (serial !== previewSerial) return;
+        const template = document.createElement('template');
+        if (result.sprite && result.family !== initialAttrs.atfBuildFamily) {
+          template.innerHTML = result.sprite;
+          const sprite = template.content.firstElementChild;
+          if (sprite && ![...sprite.querySelectorAll('[id]')].some(item => document.getElementById(item.id))) {
+            sprite.setAttribute('data-atf-preview-sprite', '');
+            document.body.prepend(sprite);
+          }
+        }
+        for (const node of nodes) {
+          if (!node.isConnected || !Object.hasOwn(result.frames, node.dataset.atfFrameRole)) continue;
+          template.innerHTML = result.frames[node.dataset.atfFrameRole];
+          const replacement = template.content.firstElementChild ?? document.createComment('atf-frame');
+          ornaments.set(node, replacement);
+          node.replaceWith(replacement);
+        }
+        for (const node of document.querySelectorAll('[data-atf-visual-family]')) {
+          familyNodes.set(node, node.dataset.atfVisualFamily);
+          node.dataset.atfVisualFamily = result.family;
+        }
+        document.dispatchEvent(new CustomEvent('atf:header-preview', {detail:result}));
+        document.dispatchEvent(new CustomEvent('atf:preferences-applied'));
+      } catch (_) { /* An interrupted preview leaves the original structure intact. */ }
+    }
+    function restorePage() {
+      ++previewSerial;
+      restoreStructure();
+      draftSheet?.remove();
+      draftSheet = undefined;
+      for (const name of keys) {
+        if (initialAttrs[name] === undefined) delete root.dataset[name];
+        else root.dataset[name] = initialAttrs[name];
+      }
+      document.dispatchEvent(new CustomEvent('atf:preferences-applied'));
+    }
+    function preview() {
+      const slug = fields.family.value;
+      const choice = model.preview[slug];
+      if (!choice) return;
+      const serial = ++previewSerial;
+      const resource = choice.resources.background?.[fields.background.value];
+      for (const [selector, url] of [['[data-atf-family-preview]', choice.thumbnail], ['[data-atf-resource-preview]', resource?.image]]) {
+        const image = form.querySelector(selector);
+        image.hidden = !url;
+        if (url) image.src = url;
+        else image.removeAttribute('src');
+      }
+      const apply = () => {
+        if (serial !== previewSerial) return;
+        root.dataset.atfBuildFamily = slug;
+        for (const role of roles) {
+          const revision = choice.resources[role]?.[fields[role].value]?.id ?? choice.defaults[role];
+          const attribute = 'data-atf-' + role;
+          if (Number.isSafeInteger(revision)) root.setAttribute(attribute, revision);
+          else root.removeAttribute(attribute);
+        }
+        root.dataset.atfMotion = motion.matches ? 'minimal' : fields.motion.value;
+        previewStructure(slug, serial);
+        document.dispatchEvent(new CustomEvent('atf:preferences-applied'));
+      };
+      if (draftSheet?.integrity === choice.integrity && draftSheet.sheet) {
+        apply();
+        return;
+      }
+      draftSheet?.remove();
+      draftSheet = undefined;
+      if (currentSheet?.integrity === choice.integrity) {
+        apply();
+        return;
+      }
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = choice.css;
+      link.integrity = choice.integrity;
+      link.addEventListener('load', apply, {once:true});
+      link.addEventListener('error', () => { if (serial === previewSerial) restorePage(); }, {once:true});
+      draftSheet = link;
+      document.head.append(link);
     }
     function load(clear) {
       const slug = fields.family.value;
       const resources = clear || resetAll ? {} : saved.families?.[slug]?.resources || {};
       for (const role of roles) {
-        const choices = model.choices[slug][role];
+        const choices = model.choices[slug]?.[role] || {};
         populate(fields[role], choices, resources[role], true);
         if (typeof resources[role] === 'string' && !Object.hasOwn(choices, resources[role])) {
-          const keep = new Option('Недоступно · сохранить выбор', resources[role], false, true);
+          const keep = new Option(model.labels.unavailable, resources[role], false, true);
           fields[role].add(keep);
         }
       }
@@ -293,8 +407,12 @@
       load(false);
       status.textContent = '';
     }
-    fields.family.addEventListener('change', () => { resetCurrent = false; load(false); });
-    form.addEventListener('reset', event => { event.preventDefault(); restore(); });
+    fields.family.addEventListener('change', () => { resetCurrent = false; load(false); preview(); });
+    for (const role of [...roles, 'motion']) fields[role].addEventListener('change', preview);
+    const cancelPreview = () => { restore(); restorePage(); };
+    form.closest('dialog')?.addEventListener('close', cancelPreview);
+    form.closest('[data-af-am-drawer-shell]')?.addEventListener('af-menu-drawer-close', cancelPreview);
+    form.addEventListener('reset', event => { event.preventDefault(); restore(); restorePage(); });
     form.querySelectorAll('[data-clear]').forEach(button => button.addEventListener('click', () => {
       if (button.dataset.clear === 'all') {
         resetAll = true;
@@ -304,7 +422,8 @@
       }
       resetCurrent = true;
       load(true);
-      status.textContent = 'Сброс вступит в силу после применения';
+      preview();
+      status.textContent = model.labels.reset_notice;
     }));
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -354,7 +473,8 @@
       } catch (_) {
         pending = false;
         form.querySelector('fieldset').disabled = false;
-        status.textContent = 'Не удалось сохранить. Обновите страницу и проверьте выбор.';
+        restorePage();
+        status.textContent = model.labels.save_error;
       }
     });
     restore();

@@ -468,6 +468,7 @@ function af_aa_personal_legacy_settings(array $row): array
 /** Approved personal presentation is scoped to existing postbit nodes; no grid/layout/identity mutation. */
 function af_aa_personal_render_css(int $uid): string
 {
+    if (!af_aa_viewer_allows_personal($uid)) return '';
     $row=af_aa_personal_active_row($uid);if (!$row) return af_aa_personal_compile_css($uid,[]);
     try {$s=af_aa_personal_decode($row['settings_json'],$uid,true,false,true);}catch(AF_AA_PersonalException $e){return '';}
     return af_aa_personal_compile_css($uid,$s);

@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.22');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.23');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -518,6 +518,19 @@ function af_adaptivethemeframework_save_presentation_preference(): void
 {
     global $db, $mybb;
     if ($mybb->get_input('action') === 'atf_family_preview') af_atf_family_preview_request();
+    if ($mybb->get_input('action') === 'atf_appearance_structure') {
+        require_once __DIR__.'/src/Runtime/Panel.php';
+        try {
+            $result = \ATF\Runtime\Panel::previewStructure($mybb);
+        } catch (\Throwable $error) {
+            $result = [];
+        }
+        http_response_code($result ? 200 : 403);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: private, no-store');
+        echo json_encode($result, JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
     if ($mybb->get_input('action') !== 'atf_presentation_preference') return;
     if ($mybb->get_input('preference_key') !== '') {
         [$status, $body] = af_adaptivethemeframework_presentation_save_request((string)$mybb->get_input('preference_key'));

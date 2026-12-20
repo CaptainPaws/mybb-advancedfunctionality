@@ -148,6 +148,7 @@
     (closeButton || drawer).focus();
   }
   function closeDrawer(restoreFocus) {
+    if (!shell.hidden) shell.dispatchEvent(new CustomEvent('af-menu-drawer-close'));
     shell.hidden = true;
     document.body.classList.remove('af-am-drawer-open');
     triggers.forEach(function (trigger) { trigger.setAttribute('aria-expanded', 'false'); trigger.classList.remove('is-active'); });
