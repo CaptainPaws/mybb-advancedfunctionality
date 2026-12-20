@@ -5,10 +5,8 @@ namespace ATF\Application;
 
 use AF_Admin_Adaptivethemeframework as Admin;
 use AF_Admin_UI as UI;
-use ATF\Tokens\Resolver;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
-require_once dirname(__DIR__).'/Tokens/Resolver.php';
 
 final class Workspace
 {
@@ -213,19 +211,29 @@ final class Workspace
             <button type="button" data-back>'.$text('undo').'</button> <button type="button" data-forward>'.$text('redo').'</button>
             <button>'.$text('save').'</button> <output aria-live="polite">'.$text('saved').'</output>
             <fieldset><legend>'.$text('colors').'</legend>';
-        foreach (Resolver::core() as $key=>$rule) {
+        foreach ($view['tokenDefinitions'] as $key=>$rule) {
             $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
-            $value = $data->tokens->{$group}->{$key} ?? null;
+            $value = $data->tokens->{$group}->{$key}
+                ?? ($group === 'family' ? ($data->tokens->semantic->{$key} ?? null) : null);
+            if ($value instanceof \stdClass && in_array($value->{'$op'} ?? null, ['override', 'replace'], true)) {
+                $value = $value->value;
+            }
             if (is_object($value)) $value = $value->ref ?? null;
-            echo '<p><label>'.UI::e($key).' <input data-token="'.UI::e($key).'" value="'.UI::e((string)$value).'"
+            echo '<p><label>'.UI::e($key).' <input data-token="'.UI::e($key).'" data-references="'
+                .UI::e(json_encode($rule['references'], JSON_THROW_ON_ERROR)).'" value="'.UI::e((string)$value).'"
                 placeholder="'.$text('inherit_value').'"></label> <button type="button" data-reset>'.$text('reset').'</button></p>';
         }
         echo '</fieldset><details><summary>'.$text('tokens').'</summary>
             <table><thead><tr><th>'.$text('token').'</th><th>'.$text('type').'</th><th>'.$text('value').'</th><th>'.$text('source').'</th>
             <th>'.$text('dependent_tokens').'</th><th>'.$text('allowed_refs').'</th></tr></thead><tbody>';
-        foreach (Resolver::core() as $key=>$rule) {
+        foreach ($view['tokenDefinitions'] as $key=>$rule) {
             echo '<tr>';
-            foreach ([$key, $rule['type'], $tokens['values'][$key], $tokens['origins'][$key],
+            $provenance = $tokens['provenance'][$key];
+            $source = $provenance['source'];
+            if ($provenance['reference'] !== null) {
+                $source .= ' → '.$provenance['reference'].' → '.$provenance['valueSource'];
+            }
+            foreach ([$key, $rule['type'], $tokens['values'][$key], $source,
                 implode(', ', $tokens['dependents'][$key] ?? []), implode(', ', $rule['references'])] as $cell) {
                 echo '<td>'.UI::e($cell).'</td>';
             }

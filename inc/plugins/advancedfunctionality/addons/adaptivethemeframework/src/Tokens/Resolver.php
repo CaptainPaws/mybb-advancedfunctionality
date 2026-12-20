@@ -34,15 +34,21 @@ final class Resolver
         return $schema;
     }
 
+    /** Editor metadata for a known token. Never accepts schema from the request. */
+    public function definitions(): array
+    {
+        return $this->schema;
+    }
+
     /** $lineage is Family::lineage(). Each overlay is an ID => literal/reference map. */
     public function resolve(array $lineage, array $overlays = []): array
     {
         if (array_diff(array_keys($overlays), self::SCOPES)) {
             throw new DomainException('atf.unknown_scope');
         }
-        $values = $origins = $dependents = $result = $visiting = $palette = [];
+        $values = $origins = $dependents = $result = $visiting = $palette = $provenance = [];
         foreach ($this->schema as $id => $rule) {
-            $values[$id] = $rule['default'];
+            $values[$id] = $this->assignment($id, $rule['default']);
             $origins[$id] = 'base';
         }
         foreach ($lineage as $family) {
@@ -70,22 +76,25 @@ final class Resolver
                         }
                         $value = $value->value;
                     }
-                    $values[$id] = $value;
+                    $values[$id] = $this->assignment($id, $value);
                     $origins[$id] = $config->id.'@'.$family->revision;
                 }
             }
         }
         foreach (self::SCOPES as $scope) {
+            if (array_key_exists($scope, $overlays) && !is_array($overlays[$scope])) {
+                throw new DomainException('atf.invalid_scope');
+            }
             foreach ($overlays[$scope] ?? [] as $id => $value) {
                 $rule = $this->schema[$id] ?? throw new DomainException('atf.unknown_token');
                 if (!in_array($scope, $rule['scopes'], true) || ($scope === 'palette' && empty($rule['palette']))) {
                     throw new DomainException('atf.forbidden_scope');
                 }
-                $values[$id] = $value;
+                $values[$id] = $this->assignment($id, $value);
                 $origins[$id] = $scope;
             }
         }
-        $visit = function (string $id) use (&$visit, &$result, &$visiting, &$dependents, &$palette, $values, $origins) {
+        $visit = function (string $id) use (&$visit, &$result, &$visiting, &$dependents, &$palette, &$provenance, $values, $origins) {
             if (array_key_exists($id, $result)) {
                 return $result[$id];
             }
@@ -96,15 +105,13 @@ final class Resolver
             $rule = $this->schema[$id];
             $value = $values[$id];
             $palette[$id] = $origins[$id] === 'palette';
+            $provenance[$id] = ['source' => $origins[$id], 'reference' => null, 'valueSource' => $origins[$id]];
             if ($value instanceof stdClass && property_exists($value, 'ref')) {
                 $ref = $value->ref;
-                if (!is_string($ref) || count((array)$value) !== 1 || !isset($this->schema[$ref])
-                    || !in_array($ref, $rule['references'], true) || $this->schema[$ref]['type'] !== $rule['type']
-                    || self::LEVELS[$this->schema[$ref]['level']] > self::LEVELS[$rule['level']]) {
-                    throw new DomainException('atf.invalid_reference');
-                }
                 $value = $visit($ref);
                 $dependents[$ref][] = $id;
+                $provenance[$id]['reference'] = $ref;
+                $provenance[$id]['valueSource'] = $provenance[$ref]['valueSource'];
                 $palette[$id] = $palette[$id] || $palette[$ref];
                 if ($palette[$id] && empty($rule['palette'])) {
                     throw new DomainException('atf.palette_leak');
@@ -120,7 +127,24 @@ final class Resolver
             $visit($id);
         }
         ksort($result);
-        return ['values' => $result, 'origins' => $origins, 'dependents' => $dependents];
+        ksort($provenance);
+        return ['values' => $result, 'origins' => $origins, 'dependents' => $dependents, 'provenance' => $provenance];
+    }
+
+    private function assignment(string $id, mixed $value): mixed
+    {
+        $rule = $this->schema[$id];
+        if ($value instanceof stdClass && property_exists($value, 'ref')) {
+            $ref = $value->ref;
+            if (!is_string($ref) || count((array)$value) !== 1 || !isset($this->schema[$ref])
+                || !in_array($ref, $rule['references'], true) || $this->schema[$ref]['type'] !== $rule['type']
+                || self::LEVELS[$this->schema[$ref]['level']] > self::LEVELS[$rule['level']]) {
+                throw new DomainException('atf.invalid_reference');
+            }
+        } elseif (!self::valid($rule, $value)) {
+            throw new DomainException('atf.invalid_literal');
+        }
+        return $value;
     }
 
     private static function valid(array $rule, mixed $value): bool
