@@ -63,7 +63,9 @@ final class QueueReadiness
                 FROM ".TABLE_PREFIX."af_atf_worker_health WHERE id=1 AND task_id={$tid} AND script_hash='{$hash}'", true);
             $proof = $health ? $db->fetch_array($health) : null;
             $read = (int)($proof['checked_at'] ?? 0);
-            if (!$proof || (int)$proof['age_seconds'] > 300) {
+            if ($proof && !$read) {
+                $issues['task_flag'] = 'В процессе MyBB Tasks ATF_STUDIO_WORKER_ENABLED отсутствует или не равен true. Сверьте общую конфигурацию с ACP и дождитесь следующего запуска.';
+            } elseif (!$proof || (int)$proof['age_seconds'] < 0 || (int)$proof['age_seconds'] > 300) {
                 $issues['heartbeat'] = 'Нет свежего подтверждения чтения очереди. Дождитесь штатного запуска и обновите страницу. Если отметка не появилась, проверьте журнал MyBB Tasks, версию PHP, флаги и права хранилища именно процесса задачи.';
             }
         } elseif (!$db->table_exists('af_atf_worker_health')) {
