@@ -369,8 +369,9 @@ function af_advancedelementtheme_pre_output(string &$page): void
         if (!str_contains($tag, 'data-element-surface=')) $tag = substr($tag, 0, -1) . ' data-element-surface="' . $surface . '">';
         return preg_replace_callback('/\bdata-element=(["\'])(.*?)\1/', static fn($m) => 'data-element="' . af_elementtheme_resolve_key($m[2]) . '"', $tag) ?? $tag;
     }, $page) ?? $page;
+    $viewerPolicy = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
     // Approved ATF/APUI context is copied to the profile page host, never viewer data.
-    if ($profileKey !== null) {
+    if ($profileKey !== null && $viewerPolicy === null) {
         $page = preg_replace_callback('/<body\b[^>]*>/i', static function ($match) use ($profileKey) {
             $tag = $match[0];
             if (!preg_match('/\bclass=(["\'])(.*?)\1/i', $tag, $class)) return $tag;
@@ -387,7 +388,6 @@ function af_advancedelementtheme_pre_output(string &$page): void
     $css = af_elementtheme_overrides()['css'];
     if ($css !== '' && !preg_match('/<style\b[^>]*\sdata-af-element-theme-overrides(?:\s|>|=)/i', $page)) $html .= '<style data-af-element-theme-overrides>' . $css . '</style>';
     $effects = af_elementtheme_overrides()['effects'];
-    $viewerPolicy = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
     if ($viewerPolicy !== null) {
         foreach ($effects['settings'] as $key=>$effect) {
             $surfaces = array_values(array_intersect($effect['surfaces'], ['sheet','application']));
