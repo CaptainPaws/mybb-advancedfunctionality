@@ -370,10 +370,13 @@ final class Catalog
     public function reviews(int $family): array
     {
         $p = TABLE_PREFIX;
-        $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,
+        $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,m.source_key,
             JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision FROM {$p}af_atf_compatibility c
             JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
-            JOIN {$p}af_atf_resources r ON r.id=v.resource_id WHERE c.family_id={$family}
+            JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+            LEFT JOIN {$p}af_atf_source_map m ON m.resource_id=r.id AND m.owner='adaptivethemeframework'
+                AND m.kind=r.type AND r.origin='system'
+            WHERE c.family_id={$family}
             AND r.type IN ('palette','background','header') ORDER BY c.resource_revision_id LIMIT 1025");
         $rows = [];
         $published = null;
@@ -390,6 +393,7 @@ final class Catalog
             }
             $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
                 'role' => $row['type'], 'slug' => $row['slug'], 'portableId' => $row['portable_id'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
+                'legacyKey'=>$row['source_key'],
                 'palettePatch' => $row['type'] === 'palette' ? json_decode($row['overrides'], true, 4, JSON_THROW_ON_ERROR) : [],
                 'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
         }

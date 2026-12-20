@@ -42,8 +42,10 @@ final class Preferences
             }
             if ($keys) {
                 $list = implode(',', $keys);
-                $result = $query("SELECT type,slug,portable_id FROM {$p}af_atf_resources
-                    WHERE origin='system' AND slug IN ({$list})");
+                $result = $query("SELECT r.type,r.slug,r.portable_id FROM {$p}af_atf_resources r
+                    JOIN {$p}af_atf_source_map m ON m.resource_id=r.id AND m.kind=r.type
+                    AND m.owner='adaptivethemeframework' AND r.slug=CONCAT('legacy.',m.kind,'.',m.source_key)
+                    WHERE r.origin='system' AND r.slug IN ({$list})");
                 while ($resource = $db->fetch_array($result)) {
                     $resources[$resource['type']][$resource['slug']] = $resource['portable_id'];
                 }

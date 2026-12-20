@@ -106,6 +106,17 @@ final class Panel
                 $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
             }
             if (!$uid) {
+                if (defined('ATF_GUEST_PREFERENCE_MIGRATION') && ATF_GUEST_PREFERENCE_MIGRATION === true) {
+                    $legacy = [];
+                    foreach ($family['matrix'] as $entry) {
+                        $key = $entry['legacyKey'] ?? null;
+                        $role = $entry['role'];
+                        if (is_string($key) && isset($resolved['choices'][$role][$entry['portableId']])) {
+                            $legacy[$role][$key] = $entry['portableId'];
+                        }
+                    }
+                    $attrs .= ' data-atf-legacy-map="'.htmlspecialchars_uni(json_encode($legacy, JSON_THROW_ON_ERROR)).'"';
+                }
                 $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
             }
             $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'

@@ -40,18 +40,6 @@
   }
 
   const familyConfig = seed.dataset.atfFamilyConfig ? JSON.parse(seed.dataset.atfFamilyConfig) : null;
-  if (guest && document.documentElement.dataset.atfChoices) {
-    try {
-      const root = document.documentElement;
-      const choices = JSON.parse(root.dataset.atfChoices);
-      const local = JSON.parse(localStorage.getItem('af-presentation-preferences:v2'));
-      const requested = local?.schemaVersion === 2 && local.families?.[root.dataset.atfBuildFamily]?.resources;
-      for (const role of ['palette', 'background', 'header']) {
-        const revision = choices[role]?.[requested?.[role]];
-        if (Number.isSafeInteger(revision) && revision > 0) root.setAttribute('data-atf-' + role, String(revision));
-      }
-    } catch (_) { /* The server has already selected verified defaults. */ }
-  }
   if (familyConfig?.policy) document.documentElement.dataset.atfMotion = familyConfig.policy.motion;
   function writeFamilyCookie(value, key = 'atf_visual_family') {
       // The server must see the choice before rendering SVG and component markup.
@@ -223,6 +211,36 @@
   }
 
   document.documentElement.dataset.atfPostbitSidebar = initial.postbit_sidebar_hidden ? 'hidden' : 'visible';
+  if (guest && document.documentElement.dataset.atfChoices) {
+    try {
+      const root = document.documentElement;
+      const choices = JSON.parse(root.dataset.atfChoices);
+      const local = JSON.parse(localStorage.getItem('af-presentation-preferences:v2'));
+      const slug = root.dataset.atfBuildFamily;
+      const savedFamily = local?.schemaVersion === 2 && local.families?.[slug];
+      if (familyConfig?.migratePreferences && !familyConfig.preview && savedFamily && !Object.hasOwn(savedFamily, 'resources')
+          && root.dataset.atfLegacyMap) {
+        const map = JSON.parse(root.dataset.atfLegacyMap);
+        const resources = {};
+        let complete = true;
+        for (const role of ['palette', 'background']) {
+          const key = savedFamily[role];
+          if (!key || key === 'default') continue;
+          if (typeof key !== 'string' || !Object.hasOwn(map[role] || {}, key)) { complete = false; continue; }
+          const uuid = map[role][key];
+          if (Object.hasOwn(choices[role] || {}, uuid)) resources[role] = uuid;
+          else complete = false;
+        }
+        savedFamily.resources = resources;
+        if (complete) localStorage.setItem('af-presentation-preferences:v2', JSON.stringify(local));
+      }
+      const requested = savedFamily?.resources;
+      for (const role of ['palette', 'background', 'header']) {
+        const revision = choices[role]?.[requested?.[role]];
+        if (Number.isSafeInteger(revision) && revision > 0) root.setAttribute('data-atf-' + role, String(revision));
+      }
+    } catch (_) { /* The server has already selected verified defaults. */ }
+  }
   function appearancePanel(form) {
     if (form.dataset.bound) return;
     form.dataset.bound = '1';
