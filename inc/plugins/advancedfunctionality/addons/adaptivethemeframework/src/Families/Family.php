@@ -176,7 +176,7 @@ final class Family
             if (!array_key_exists($role, $defaults)) throw new DomainException('atf.invalid_default');
             $data->defaults->$role = $defaults[$role];
         }
-        return self::snapshot($data, $this->internalId, $this->revision, $expectedVersion + 1, true);
+        return self::snapshot($data, $this->internalId, $this->revision, $this->internalId === null ? 1 : $expectedVersion + 1, true);
     }
 
     public function withFont(string $role, ?array $reference, int $expectedVersion): self

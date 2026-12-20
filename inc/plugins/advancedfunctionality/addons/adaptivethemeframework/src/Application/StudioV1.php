@@ -66,6 +66,35 @@ final class StudioV1
         return defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true;
     }
 
+    private static function creationInput(object $request): array
+    {
+        $input = ['description'=>$request->get_input('description')];
+        $defaults = [];
+        foreach (['palette','background','header'] as $role) {
+            $defaults[$role] = $request->get_input($role.'Revision', \MyBB::INPUT_INT);
+        }
+        if (array_filter($defaults)) {
+            $reference = $request->get_input('referenceFamily', \MyBB::INPUT_INT);
+            if (!self::allowed('assets') || $reference < 1 || min($defaults) < 1
+                || $request->get_input('confirmDefaults') !== '1') {
+                throw new \DomainException('atf.invalid_default');
+            }
+            $input += ['initial'=>$defaults,'referenceFamily'=>$reference];
+        }
+        return $input;
+    }
+
+    private static function canReplay(string $action): bool
+    {
+        return in_array($action, \ATF\Infrastructure\FamilyStore::HISTORY_ACTIONS, true)
+            && match ($action) {
+                'families.template' => self::allowed('templates'),
+                'families.restore', 'backup.restore' => self::allowed('security') && self::allowed('assets'),
+                'families.defaults', 'fonts.assign', 'fonts.reset' => self::allowed('assets'),
+                default => true,
+            };
+    }
+
     public static function dispatch(): array
     {
         global $mybb, $lang, $db;
@@ -89,6 +118,20 @@ final class StudioV1
                 try {
                     require_once dirname(__DIR__).'/Migration/Inventory.php';
                     $data = \ATF\Migration\Inventory::dryRun($db);
+                    $status = 200;
+                } catch (\Throwable $error) {
+                    $status = 503;
+                }
+            } elseif ($action === 'families.creation_defaults' && $mybb->request_method === 'get'
+                && self::allowed('create') && self::allowed('assets')) {
+                try {
+                    require_once dirname(__DIR__).'/Assets/Catalog.php';
+                    require_once dirname(__DIR__).'/Assets/Compatibility.php';
+                    $compatibility = new \ATF\Assets\Compatibility(new \ATF\Assets\Catalog($db));
+                    $data = ['options'=>array_filter($compatibility->matrix(
+                        $mybb->get_input('referenceFamily', \MyBB::INPUT_INT), true),
+                        static fn(array $entry): bool => $entry['selectable']
+                            && in_array($entry['role'], ['palette','background','header'], true))];
                     $status = 200;
                 } catch (\Throwable $error) {
                     $status = 503;
@@ -128,7 +171,7 @@ final class StudioV1
                     'build.system_preview' => self::allowed('preview') ? 'security' : 'forbidden',
                     'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
-                    'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'build.cancel' => 'edit',
+                    'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
                     'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.source' => self::allowed('templates') && self::mediaEnabled() ? 'assets' : 'forbidden',
@@ -147,7 +190,21 @@ final class StudioV1
                         && !\ATF\Infrastructure\StudioSchema::missing($db)) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
-                            if ($action === 'backup.create' || $action === 'backup.restore') {
+                            if ($action === 'draft.history') {
+                                $original = $mybb->get_input('originalAction');
+                                $direction = $mybb->get_input('direction');
+                                $reference = $mybb->get_input('reference');
+                                $config = $mybb->get_input('checkpoint');
+                                if (!self::canReplay($original) || !in_array($direction, ['undo','redo'], true)
+                                    || !preg_match('/^[a-f0-9]{24}$/D', $reference) || strlen($config) > 262144) {
+                                    throw new \DomainException('atf.invalid_checkpoint');
+                                }
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $diagnostic, '', '', ['action'=>$original,'direction'=>$direction,
+                                        'reference'=>$reference,'config'=>$config]);
+                            } elseif ($action === 'backup.create' || $action === 'backup.restore') {
                                 require_once dirname(__DIR__).'/Packages/Backup.php';
                                 $actor = (int)$mybb->user['uid'];
                                 if ($action === 'backup.create') {
@@ -302,7 +359,7 @@ final class StudioV1
                                 if (!$parent) throw new \DomainException('atf.unavailable_parent');
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, $mybb->get_input('slug'),
                                     $mybb->get_input('name'), $parent['slug'], (int)$parent['revision_no'], (int)$match[2],
-                                    (int)$mybb->user['uid'], $diagnostic, '', '', ['description'=>$mybb->get_input('description')]);
+                                    (int)$mybb->user['uid'], $diagnostic, '', '', self::creationInput($mybb));
                             } elseif ($action === 'families.restore') {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
@@ -331,9 +388,11 @@ final class StudioV1
                                         'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
                                     ] : ($action === 'families.edit'
                                         ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR)
-                                        : ['description'=>$mybb->get_input('description')])));
-                                if (!self::allowed('preview')) unset($data['tokenCss']);
+                                        : ($action === 'families.create' ? self::creationInput($mybb) : []))));
+
                             }
+                            if (!self::allowed('preview')) unset($data['tokenCss']);
+                            if ($mybb->get_input('workspace') !== '1') unset($data['checkpoint']);
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
@@ -361,7 +420,7 @@ final class StudioV1
         if ($permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
             'families.recipe','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
-            'package.apply','compatibility.review','families.restore',
+            'package.apply','compatibility.review','families.restore','draft.history',
         ], true))) {
             require_once dirname(__DIR__).'/Infrastructure/Audit.php';
             $target = (int)($data['id'] ?? $data['familyId'] ?? $data['resourceId'] ?? $data['operationId'] ?? $data['mediaId'] ?? $data['collectionId'] ?? 0);

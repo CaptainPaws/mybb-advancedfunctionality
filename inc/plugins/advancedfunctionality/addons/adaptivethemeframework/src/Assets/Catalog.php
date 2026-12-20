@@ -651,6 +651,23 @@ final class Catalog
         }
     }
 
+    /** Called inside family creation after explicit ACP confirmation of these exact defaults. */
+    public function confirmCreationDefaults(int $family, int $reference, array $defaults, int $actor): void
+    {
+        $p = TABLE_PREFIX;
+        $ids = implode(',', array_map('intval', $defaults));
+        $this->query("SELECT resource_revision_id FROM {$p}af_atf_compatibility
+            WHERE family_id={$reference} AND resource_revision_id IN ({$ids}) FOR UPDATE");
+        require_once __DIR__.'/Compatibility.php';
+        (new Compatibility($this))->verifyDefaults($reference, $defaults);
+        $this->query("INSERT INTO {$p}af_atf_compatibility
+            (family_id,resource_revision_id,technical,artistic,enabled,reason,overrides,actor,updated_at)
+            SELECT {$family},resource_revision_id,technical,artistic,enabled,'studio.creation_defaults',
+                overrides,{$actor},UNIX_TIMESTAMP() FROM {$p}af_atf_compatibility
+            WHERE family_id={$reference} AND resource_revision_id IN ({$ids})");
+        if ($this->db->affected_rows() !== count($defaults)) throw new DomainException('atf.invalid_default');
+    }
+
     /** Retain exact defaults of a recoverable draft or a frozen snapshot, including closed validated inputs. */
     public function pinDefaults(int $familyRevision, array $defaults): void
     {

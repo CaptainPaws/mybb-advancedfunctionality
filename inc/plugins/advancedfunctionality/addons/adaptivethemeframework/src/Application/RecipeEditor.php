@@ -64,7 +64,7 @@ final class RecipeEditor
             $name = $frame->recipe ?? '';
             $material = $config->materials->$name ?? null;
             $effect = $config->animations->$name ?? null;
-            echo $form.'>'.$hidden.'<details><summary>'.$t('recipe_frame').' · '.UI::e($role ?: $t('recipe_new_role')).'</summary>
+            echo $form.'>'.$hidden.'<input type="hidden" name="editorRole" value="'.UI::e($role).'"><details><summary>'.$t('recipe_frame').' · '.UI::e($role ?: $t('recipe_new_role')).'</summary>
                 <label>'.$t('recipe_name').' <input name="recipe" required pattern="[a-z][a-z0-9-]{0,47}" value="'.UI::e($name).'"></label>';
             foreach (['frameRole'=>[$role ? [$role] : Geometry::ROLES,$role],
                 'family'=>[$families,$frame->family ?? ''], 'mode'=>[Recipe::MODES,$material->mode ?? ''],

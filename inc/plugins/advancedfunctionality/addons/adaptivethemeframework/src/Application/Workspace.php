@@ -168,7 +168,7 @@ final class Workspace
             echo '</details>';
         }
         if (StudioV1::allowed('create')) {
-            echo $form.'>'.$hidden.'<fieldset><legend>'.$text('family').'</legend>
+            echo $form.' data-atf-create-family>'.$hidden.'<fieldset><legend>'.$text('family').'</legend>
                 <label>'.$text('name').' <input name="name" maxlength="191" required></label>
                 <label>'.$text('slug').' <input name="slug" required></label>
                 <label>'.$text('workspace_description').' <textarea name="description" maxlength="4096"></textarea></label>
@@ -183,7 +183,29 @@ final class Workspace
                     .((int)$entry['id'] === $requested ? ' selected' : '').'>'
                     .UI::e($entry['name'].' · #'.$entry['revision_no'].' · '.$entry['state']).'</option>';
             }
-            echo '</select></label> <button>'.$text('draft_create').'</button></fieldset></form>';
+            echo '</select></label>';
+            if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+                echo '<fieldset data-atf-creation-defaults="'.UI::e(Admin::url('studio_v1',
+                    ['studio_action'=>'families.creation_defaults'])).'"><legend>'.$text('defaults').'</legend>'
+                    .'<label>'.$text('source').' <select name="referenceFamily"><option value="">'.$text('resource').'</option>';
+                $shown = [];
+                foreach ($catalogRows as $entry) {
+                    $family = (int)$entry['family_id'];
+                    if (isset($shown[$family])) continue;
+                    $shown[$family] = true;
+                    echo '<option value="'.$family.'">'.UI::e($entry['name']).'</option>';
+                }
+                echo '</select></label>';
+                foreach (['palette','background','header'] as $role) {
+                    echo '<label>'.$text($role).' <select name="'.$role.'Revision" data-atf-default-role="'.$role.'"
+                        disabled><option value="">'.$text('resource').'</option></select></label>';
+                }
+                echo '<label><input type="checkbox" name="confirmDefaults" value="1" disabled> '
+                    .$text('confirm_creation_defaults').'</label><output data-atf-default-status aria-live="polite"
+                    data-error="'.$text('save_failed').'"></output></fieldset>';
+            }
+            echo '<button>'.$text('draft_create').'</button><output data-atf-create-status aria-live="polite" data-error="'
+                .$text('save_failed').'"></output></fieldset></form>';
         }
         $view = null;
         if ($selected && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
@@ -266,13 +288,13 @@ final class Workspace
         $tokens = $view['tokens'];
         $labels = [];
         foreach (['dirty', 'conflict', 'invalid', 'json', 'saving', 'invalid_draft', 'save_failed',
-            'save_first', 'stopped', 'static_sample', 'playing', 'hover', 'focus', 'saved'] as $key) {
+            'save_first', 'server_value', 'local_value', 'merge', 'reload', 'stopped', 'static_sample', 'playing', 'hover', 'focus', 'saved'] as $key) {
             $labels[$key] = $text($key);
         }
-        echo $form.' id="atf-studio-global" data-atf-draft="'.UI::e(json_encode($labels, JSON_THROW_ON_ERROR)).'">'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
+        echo $form.' id="atf-studio-global" data-atf-draft="'.UI::e(json_encode($labels, JSON_THROW_ON_ERROR)).'" data-atf-draft-key="'.(int)$mybb->user['uid'].':'.(int)$selected['id'].'" data-atf-version-label="'.$text('confirmed_version').'">'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
             <label>'.$text('name').' <input name="name" required maxlength="191" value="'.UI::e($data->name).'"></label>
             <button type="button" data-back>'.$text('undo').'</button> <button type="button" data-forward>'.$text('redo').'</button>
-            <button>'.$text('save').'</button> <output aria-live="polite">'.$text('saved').'</output>
+            <button>'.$text('save').'</button> <output aria-live="polite">'.$text('saved').'</output><output data-atf-version></output>
             <fieldset><legend>'.$text('workspace_global').'</legend><label>'.$text('workspace_search')
             .' <input type="search" data-atf-token-search></label>';
         foreach ($view['tokenDefinitions'] as $key=>$rule) {
@@ -314,7 +336,7 @@ final class Workspace
                 <button type="button" data-read>'.$text('from_form').'</button>
                 <output aria-live="polite"></output></details>';
         }
-        echo '</form>';
+        echo '</form><section class="af-acp-panel" data-atf-draft-conflict hidden aria-live="polite"></section>';
         echo '<details><summary>'.$text('contrast').'</summary>';
         foreach ([['text','surface'], ['text-muted','surface'], ['accent-contrast','accent']] as [$fg,$bg]) {
             $a = self::luminance($tokens['values']['color.'.$fg]);

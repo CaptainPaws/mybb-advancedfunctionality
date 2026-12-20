@@ -59,12 +59,37 @@ final class FamilyStore
             'tokens'=>$resolver->resolve($lineage), 'tokenDefinitions'=>$resolver->definitions()];
     }
 
+    public const HISTORY_ACTIONS = ['families.edit','families.rename','families.defaults',
+        'families.recipe','families.layout','families.template','fonts.assign','fonts.reset',
+        'families.restore','backup.restore'];
+
+    /** A browser checkpoint must match the exact recorded write and its opposite state. */
+    private function restoreCheckpoint(Family $base, array $input, int $actor, callable $lookup): Family
+    {
+        $audit = TABLE_PREFIX.'af_atf_audit_log';
+        $source = $this->quote($input['action']);
+        $reference = $this->quote($input['reference']);
+        $row = $this->db->fetch_array($this->write("SELECT before_digest,after_digest FROM {$audit}
+            WHERE actor={$actor} AND target={$base->internalId} AND revision={$base->revision}
+              AND outcome='saved' AND action={$source} AND correlation_id={$reference} LIMIT 1"));
+        $undo = $input['direction'] === 'undo';
+        if (!$base->draft || !$row || !is_string($row['before_digest']) || !is_string($row['after_digest'])
+            || !hash_equals($row[$undo ? 'before_digest' : 'after_digest'], hash('sha256', $input['config']))) {
+            throw new DomainException('atf.invalid_checkpoint');
+        }
+        if (!hash_equals($row[$undo ? 'after_digest' : 'before_digest'], hash('sha256', $base->json))) {
+            throw new DomainException('atf.immutable_or_stale');
+        }
+        return $this->restoreBackup($base, ['family_id'=>$base->internalId,'config_json'=>$input['config']],
+            $lookup, $input['action'] === 'families.template');
+    }
+
     public function save(string $action, string $slug, string $name, string $source,
         int $revision, int $expected, int $actor, string $correlation, string $role = '', string $fontId = '', array $defaults = []): array
     {
         $operation = fn() => $this->persist($action, $slug, $name, $source, $revision, $expected,
             $actor, $correlation, $role, $fontId, $defaults);
-        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone', 'backup.restore', 'families.restore'], true)) {
+        if (in_array($action, ['fonts.assign', 'fonts.reset', 'families.clone', 'backup.restore', 'families.restore', 'draft.history'], true)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             $saved = \AF_LocalFonts::locked($this->db, $operation);
         } else {
@@ -123,15 +148,23 @@ final class FamilyStore
             'config_json'=>json_encode($restore, JSON_THROW_ON_ERROR)], $lookup);
     }
 
-    private function restoreBackup(Family $base, array $row, callable $lookup): Family
+    private function restoreBackup(Family $base, array $row, callable $lookup, bool $template = false): Family
     {
         if (!$base->draft || (int)$row['family_id'] !== $base->internalId) throw new DomainException('atf.backup_identity');
         $draft = Family::restore($base->internalId, $base->revision, $base->editVersion+1, true, $row['config_json']);
         $old = $draft->config();
         $current = $base->config();
         if ($old->portableId !== $current->portableId || $old->id !== $current->id || $old->extends != $current->extends
-            || $old->extensions != $current->extensions || $old->templates != $current->templates) {
+            || $old->extensions != $current->extensions || (!$template && $old->templates != $current->templates)) {
             throw new DomainException('atf.backup_scope');
+        }
+        if ($template) {
+            require_once dirname(__DIR__).'/Components/Layout.php';
+            foreach ($old->templates as $id=>$entry) {
+                if ($entry != ($current->templates->$id ?? null)) {
+                    \ATF\Components\Layout::slots($id, $entry->slots, \ATF\Components\VisualContract::catalog());
+                }
+            }
         }
         foreach (($old->defaults->fonts ?? []) as $font) {
             \ATF\Assets\EditorFonts::reference($font->id, $font->sha256);
@@ -177,6 +210,7 @@ final class FamilyStore
                     'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
                     'families.restore' => $this->restoreRevision($base, $lookup($source, $defaults['revision']), $lookup),
                     'backup.restore' => $this->restoreBackup($base, $defaults, $lookup),
+                    'draft.history' => $this->restoreCheckpoint($base, $defaults, $actor, $lookup),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
                     'families.template' => $base->template($defaults, $expected),
                     'families.recipe' => $base->recipe($defaults, $expected),
@@ -201,6 +235,9 @@ final class FamilyStore
                 && ($defaults['description'] ?? '') !== '') {
                 $draft = $draft->describe($defaults['description']);
             }
+            if (isset($defaults['initial'])) {
+                $draft = $draft->withResourceDefaults($defaults['initial'], $draft->editVersion);
+            }
             $data = $draft->config();
             $label = $this->quote($data->name);
             $json = $this->quote($draft->json);
@@ -217,6 +254,11 @@ final class FamilyStore
                 $id = (int)$this->db->insert_id();
                 if ($id < 1) {
                     throw new \RuntimeException('atf.insert');
+                }
+                if (isset($defaults['initial'])) {
+                    require_once dirname(__DIR__).'/Assets/Catalog.php';
+                    (new \ATF\Assets\Catalog($this->db))->confirmCreationDefaults($id,
+                        $defaults['referenceFamily'], $defaults['initial'], $actor);
                 }
                 $this->write("INSERT INTO {$revisions}
                     (family_id,revision_no,schema_version,config_json,digest,parent_revision_id,
@@ -241,14 +283,17 @@ final class FamilyStore
                     (family_id,package_id,digest,manifest,actor,created_at) VALUES ('.$id.','.
                     $this->quote($defaults['manifest']['id']).','.$this->quote($defaults['digest']).",{$metadata},{$actor},UNIX_TIMESTAMP())");
             }
-            $before = isset($base) ? $this->quote(hash('sha256', $base->json)) : 'NULL';
-            $this->write('INSERT INTO '.TABLE_PREFIX.'af_atf_audit_log
-                (actor,action,target,revision,before_digest,after_digest,outcome,correlation_id,created_at) VALUES ('
-                .$actor.','.$this->quote($action).','.$id.','.$draft->revision.','.$before.','.$hash.",'saved',"
-                .$this->quote($correlation).','.$now.')');
-            $saved = $this->db->fetch_array($this->write("SELECT id FROM {$revisions}
+            $saved = $this->db->fetch_array($this->write("SELECT id,config_json FROM {$revisions}
                 WHERE family_id={$id} AND revision_no={$draft->revision} AND state='draft'"));
             if (!$saved) throw new \RuntimeException('atf.draft_missing');
+            // MySQL normalizes JSON key order when persisting the draft.
+            $stored = Family::restore($id, $draft->revision, $draft->editVersion, true, $saved['config_json']);
+            $before = isset($base) ? $this->quote(hash('sha256', $base->json)) : 'NULL';
+            $after = $this->quote(hash('sha256', $stored->json));
+            $this->write('INSERT INTO '.TABLE_PREFIX.'af_atf_audit_log
+                (actor,action,target,revision,before_digest,after_digest,outcome,correlation_id,created_at) VALUES ('
+                .$actor.','.$this->quote($action).','.$id.','.$draft->revision.','.$before.','.$after.",'saved',"
+                .$this->quote($correlation).','.$now.')');
             if (defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true
                 && !empty($data->defaults->palette)) {
                 require_once dirname(__DIR__).'/Assets/Catalog.php';
@@ -259,6 +304,11 @@ final class FamilyStore
                 require_once dirname(__DIR__).'/Tokens/Styles.php';
                 $preview['tokenCss'] = \ATF\Tokens\Styles::rules('body.atf-active', $editedTokens);
                 $preview['tokens'] = $editedTokens;
+            }
+            if (isset($base) && $base->draft && in_array($action, self::HISTORY_ACTIONS, true)
+                && $base->json !== $stored->json) {
+                $preview['checkpoint'] = ['reference'=>$correlation, 'action'=>$action,
+                    'before'=>$base->json, 'after'=>$stored->json];
             }
             $this->write('COMMIT');
             return ['draftId'=>(int)$saved['id'], 'id' => $id, 'slug' => $data->id, 'portableId' => $data->portableId,
