@@ -47,6 +47,11 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframewo
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
 define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.17');
 
+if (defined('IN_ADMINCP') || defined('IN_TASK')) {
+    require_once __DIR__.'/src/Components/VisualContract.php';
+    \ATF\Components\VisualContract::registerStudio();
+}
+
 /** Load activation compatibility callbacks declared by enabled AF addons. */
 function af_adaptivethemeframework_discover_compatibility_providers(): void
 {
@@ -2718,6 +2723,7 @@ function af_adaptivethemeframework_render_ucp_navigation(string $level, array $c
 function af_adaptivethemeframework_slots(): array
 {
     return [
+        'studio.preview',
         'profile.hero', 'profile.navigation', 'profile.forum_info', 'profile.quick_links', 'profile.extra', 'profile.stats',
         'profile.character_sheet', 'profile.rewards', 'profile.application', 'profile.timeline',
         'profile.activity', 'profile.balance', 'profile.post_counter',
