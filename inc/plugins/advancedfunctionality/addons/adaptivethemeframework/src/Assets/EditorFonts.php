@@ -30,6 +30,40 @@ final class EditorFonts
         return ['items' => $items, 'page' => $page, 'total' => count($rows)];
     }
 
+    /** Only the exact faces used by a protected preview. No public font release. */
+    public static function previewCss(object $configured, array $roles): array
+    {
+        $wanted = array_intersect_key((array)$configured, array_flip($roles));
+        if (!$wanted) return ['css'=>'','missing'=>false];
+        $faces = $declarations = $files = [];
+        foreach ($wanted as $role=>$font) {
+            if (($font->provider ?? null) !== 'advancededitor' || !is_string($font->id ?? null)
+                || !is_string($font->sha256 ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $font->sha256)) continue;
+            $files[$font->id][] = $role;
+        }
+        foreach ($files ? AF_LocalFonts::rows() : [] as $row) {
+            $id = AF_LocalFonts::id($row['rel']);
+            if (!isset($files[$id]) || $row['size'] < 1 || $row['size'] > 2097152
+                || !AF_LocalFonts::matchesHeader($row['abs'], $row['ext'])) continue;
+            $bytes = file_get_contents($row['abs'], false, null, 0, 2097153);
+            if ($bytes === false || strlen($bytes) !== $row['size']) continue;
+            $hash = hash('sha256', $bytes);
+            $alias = 'atf-preview-'.$id;
+            foreach ($files[$id] as $role) {
+                if (!hash_equals($wanted[$role]->sha256, $hash)) continue;
+                $target = $role === 'heading' ? 'body.atf-active :is(h1,h2,h3,summary)' : 'body.atf-active';
+                $declarations[$role] = $target.'{font-family:'.$alias.',system-ui;font-weight:'
+                    .(int)$row['weight'].';font-style:'.$row['style'].'}';
+            }
+            if ($declarations && array_intersect(array_keys($declarations), $files[$id])) {
+                $faces[$id] = '@font-face{font-family:'.$alias.';src:url(data:font/'.$row['ext'].';base64,'
+                    .base64_encode($bytes).');font-weight:'.(int)$row['weight'].';font-style:'.$row['style'].';font-display:swap}';
+            }
+            if (count($declarations) === count($wanted)) break;
+        }
+        return ['css'=>implode('', $faces).implode('', $declarations), 'missing'=>count($declarations) !== count($wanted)];
+    }
+
     public static function reference(string $id, ?string $expectedDigest = null): array
     {
         if (!preg_match('/^[a-f0-9]{64}$/D', $id)) throw new DomainException('atf.font_id');

@@ -91,7 +91,12 @@ final class VisualContract
                 return '';
             }
         };
-        return af_adaptivethemeframework_register_component($provider);
+        if (!af_adaptivethemeframework_register_component($provider)) return false;
+        require_once dirname(__DIR__).'/Runtime/Events.php';
+        \ATF\Runtime\Events::notify('component.registered', [
+            'component'=>$contract['id'],'owner'=>$provider['owner'],'contractVersion'=>$contract['version'],
+        ]);
+        return true;
     }
 
     private static function requiredStates(string $role, int $version): array
@@ -237,6 +242,10 @@ final class VisualContract
         if (!isset(self::ADAPTERS[$id]) || !defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
         require_once dirname(__DIR__).'/Runtime/Safety.php';
         if (\ATF\Runtime\Safety::mode() !== 'normal') return '';
+        $owner = self::ADAPTERS[$id][0];
+        if ($id !== 'atf.modal.host' && af_adaptivethemeframework_owner_is_enabled($owner)) {
+            $GLOBALS['af_atf_visual_native_rendered'][$id] = $owner;
+        }
         return ' data-atf-component="'.$id.'" data-atf-state="default" data-atf-size="default"';
     }
 
@@ -268,7 +277,7 @@ final class VisualContract
         $context['component'] = $id;
         $providers = af_adaptivethemeframework_components_for_slot($entry['slot'], $context);
         $provider = $providers[$entry['identity']] ?? null;
-        return $provider ? af_adaptivethemeframework_render_value($provider['renderer'], $context, $provider) : '';
+        return $provider ? af_adaptivethemeframework_render_component($provider, $context) : '';
     }
 
     public static function preview(string $id, string $variant, string $size, string $state, string $response = 'document'): string
@@ -391,6 +400,7 @@ final class VisualContract
                 if (!in_array('collapsed', $states, true)) $attrs .= ' open';
                 $content = preg_replace('/<h3([^>]*)>(.*?)<\/h3>/s', '<summary$1>$2</summary>', $content, 1);
             }
+            if (in_array('loading', $states, true)) $attrs .= ' data-atf-effect="loading"';
             if ($disabled && in_array($role, ['card','panel'], true)) $attrs .= ' aria-disabled="true"';
         }
         return '<'.$tag.$attrs.' class="atf-'.$role.' atf-'.$role.'--'.$variant.'" data-atf-component="'

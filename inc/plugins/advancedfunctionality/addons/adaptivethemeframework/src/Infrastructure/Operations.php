@@ -114,6 +114,7 @@ final class Operations
         if ((int)$row['acquired'] !== 1) {
             return null;
         }
+        $completed = null;
         try {
             $maximum = $this->limit('attempts');
             $this->query("UPDATE {queue} SET journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT(
@@ -161,9 +162,16 @@ final class Operations
             if ($this->db->affected_rows() !== 1) {
                 throw new \RuntimeException('atf.lease_lost');
             }
+            if ($state === 'done' && in_array($job['kind'], ['compile_snapshot','compile_preview'], true)) {
+                $completed = ['operationId'=>$id,'snapshotId'=>(int)$job['target'],'kind'=>$job['kind']];
+            }
             return $job['diagnostic_id'];
         } finally {
             $this->query("SELECT RELEASE_LOCK('{$lock}')");
+            if ($completed !== null) {
+                require_once dirname(__DIR__).'/Runtime/Events.php';
+                \ATF\Runtime\Events::notify('build.completed', $completed);
+            }
         }
     }
 }

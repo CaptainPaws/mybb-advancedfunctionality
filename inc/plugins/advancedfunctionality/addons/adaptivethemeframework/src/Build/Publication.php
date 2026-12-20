@@ -113,6 +113,9 @@ final class Publication
         }
         global $cache;
         if (isset($cache)) $cache->delete('af_atf_pointer_'.$family);
-        return ['familyId' => $family, 'generation' => $next, 'operationId' => $operation];
+        $result = ['familyId' => $family, 'generation' => $next, 'operationId' => $operation];
+        require_once dirname(__DIR__).'/Runtime/Events.php';
+        \ATF\Runtime\Events::notify($rollback ? 'family.rolled_back' : 'family.published', $result);
+        return $result;
     }
 }

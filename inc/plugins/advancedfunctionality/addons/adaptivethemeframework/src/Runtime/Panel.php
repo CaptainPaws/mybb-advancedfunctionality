@@ -211,6 +211,8 @@ final class Panel
                     ON DUPLICATE KEY UPDATE preference_value='{$value}',updated_at=UNIX_TIMESTAMP()");
             }
             self::query('COMMIT');
+            require_once __DIR__.'/Events.php';
+            Events::notify('preferences.changed', ['uid'=>$uid,'preference'=>'appearance']);
             return [200, ['saved'=>true]];
         } catch (\Throwable $error) {
             $db->write_query('ROLLBACK', true);

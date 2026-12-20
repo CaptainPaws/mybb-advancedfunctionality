@@ -130,3 +130,36 @@
     cursor: not-allowed;
 }
 }
+
+@layer protected {
+    [data-atf-visual-version="2"]:is(.atf-button, .atf-link),
+    [data-atf-visual-version="2"] :is(button, a[href], input) {
+        min-block-size: 24px;
+        max-inline-size: 100%;
+        overflow-wrap: anywhere;
+    }
+    [data-atf-contrast-fallback],
+    [data-atf-contrast-fallback]:is(:hover,:active,:focus-visible) {
+        color: CanvasText;
+        background: Canvas;
+        border-color: CanvasText;
+    }
+    [data-atf-visual-version="2"]:focus-visible,
+    [data-atf-visual-version="2"] :focus-visible {
+        outline: 2px solid Highlight;
+        box-shadow: 0 0 0 2px Canvas;
+        outline-offset: 2px;
+    }
+    @media (forced-colors: active) {
+        [data-atf-visual-version="2"] [aria-invalid="true"] { border: 2px solid CanvasText; }
+        [data-atf-visual-version="2"] :focus-visible { outline-color: Highlight; }
+    }
+}
+
+@container (max-width: 24rem) {
+    [data-atf-visual-version="2"] > [data-atf-slot="actions"] {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--atf-space-2, .5rem);
+    }
+}

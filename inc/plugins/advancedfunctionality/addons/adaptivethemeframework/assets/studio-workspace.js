@@ -1,4 +1,11 @@
 'use strict';
+const afAtfSendPreview = (frame, type, value) => {
+  const channel = frame?.dataset.atfPreviewChannel;
+  if (!channel || !frame.contentWindow) return false;
+  // The iframe has an opaque origin. It authenticates the parent and nonce.
+  frame.contentWindow.postMessage({version:1, channel, type, value}, '*');
+  return true;
+};
 (() => {
   const form = document.querySelector('[data-atf-draft]');
   if (!form) return;
@@ -28,7 +35,7 @@
     return value;
   }
   function refreshPreview(result) {
-    if (preview && typeof result.tokenCss === 'string') {
+    if (preview && typeof result.tokenCss === 'string' && !afAtfSendPreview(preview,'tokens',result.tokenCss)) {
       preview.srcdoc = preview.srcdoc.replace(/(<style id="atf-preview-tokens">)[\s\S]*?(<\/style>)/,
         (_, open, close) => open + result.tokenCss + close);
     }
@@ -258,8 +265,10 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
       if (!result.ok || typeof result.data.fragment !== 'string') throw Error();
-      preview.srcdoc = preview.srcdoc.replace(/(<!-- atf-fragment-start -->)[\s\S]*?(<!-- atf-fragment-end -->)/,
-        (_, start, end) => start + result.data.fragment + end);
+      if (!afAtfSendPreview(preview,'fragment',result.data.fragment)) {
+        preview.srcdoc = preview.srcdoc.replace(/(<!-- atf-fragment-start -->)[\s\S]*?(<!-- atf-fragment-end -->)/,
+          (_, start, end) => start + result.data.fragment + end);
+      }
     } catch {
       status.value = status.dataset.error;
     } finally {
@@ -296,7 +305,10 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         const next = doc.querySelector('[data-atf-adaptive-frame]');
         if (!next || controller.signal.aborted || preview.clientWidth !== width || document.activeElement === preview) return;
         renderedWidth = Number(next.dataset.atfAdaptiveFrame);
-        if (renderedWidth === width) preview.srcdoc = next.srcdoc;
+        if (renderedWidth === width) {
+          preview.dataset.atfPreviewChannel = next.dataset.atfPreviewChannel || '';
+          preview.srcdoc = next.srcdoc;
+        }
       } catch (error) {
         // Keep the verified plan on network failure.
       } finally {
@@ -307,3 +319,13 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   new ResizeObserver(update).observe(preview);
   preview.addEventListener('blur', update);
 })();
+
+
+// A locally approved editor can subscribe before focus. No dependency is
+// assumed and the native textarea remains the default.
+document.addEventListener('focusin', event => {
+  const textarea = event.target.closest?.('textarea[data-atf-expert-editor]');
+  if (!textarea || textarea.dataset.atfEditorOpened) return;
+  textarea.dataset.atfEditorOpened = 'true';
+  textarea.dispatchEvent(new CustomEvent('af:atf:expert-editor-open', {bubbles:true}));
+});

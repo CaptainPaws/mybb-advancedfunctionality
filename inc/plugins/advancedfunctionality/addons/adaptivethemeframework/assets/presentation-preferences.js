@@ -26,6 +26,7 @@
   function applyStyle(style) {
     document.documentElement.dataset.atfStyleAccent = style.accent || styleConfig.defaults.accent;
     document.documentElement.dataset.atfStyleBackground = style.background || styleConfig.defaults.background;
+    if (window.ATF?.visual) document.dispatchEvent(new CustomEvent('atf:preferences-applied'));
   }
 
   let initialStyle;

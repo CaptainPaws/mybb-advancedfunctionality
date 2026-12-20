@@ -523,7 +523,8 @@ function af_atf_mount_visual_family(string &$page, ?string $requested = null): v
     $links = '';
     foreach ($family['design']['css'] ?? [] as $file) {
         $path = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/'.$file;
-        if (is_file(MYBB_ROOT.$path)) {
+        if (is_file(MYBB_ROOT.$path) && !str_contains($page, $path)
+            && (defined('IN_ADMINCP') || af_frontend_asset_allowed('adaptivethemeframework', $file, null, ['family'=>$id]))) {
             $links .= '<link rel="stylesheet" href="'.htmlspecialchars_uni(af_asset_build_url('/'.$path).'&atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION)).'">';
         }
     }
