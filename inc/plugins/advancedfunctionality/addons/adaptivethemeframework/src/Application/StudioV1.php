@@ -183,7 +183,8 @@ final class StudioV1
                             } elseif ($action === 'build.cancel') {
                                 require_once dirname(__DIR__).'/Infrastructure/Operations.php';
                                 $data = ['cancelled'=>(new \ATF\Infrastructure\Operations($db))->cancel(
-                                    $mybb->get_input('operationId', \MyBB::INPUT_INT), (int)$mybb->user['uid'], 'compile_snapshot')];
+                                    $mybb->get_input('operationId', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $mybb->get_input('operationKind') === 'compile_preview' ? 'compile_preview' : 'compile_snapshot')];
                             } elseif ($action === 'build.accept') {
                                 require_once dirname(__DIR__).'/Build/Acceptance.php';
                                 $data = (new \ATF\Build\Acceptance($db))->record(

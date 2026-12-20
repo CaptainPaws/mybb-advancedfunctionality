@@ -57,18 +57,10 @@ final class BuildJob
         }
     }
 
-    private function inputs(int $id): array
+    private function resources(\stdClass $config, int $familyId): array
     {
-        [$family] = $this->family("r.id={$id}");
-        $lookup = function (string $slug, int $revision): Family {
-            $key = $this->db->escape_string($slug);
-            return $this->family("f.slug='{$key}' AND r.revision_no={$revision}")[0];
-        };
-        $lineage = $family->lineage($lookup);
-        $config = Inheritance::flatten($lineage);
         $catalog = new Catalog($this->db);
         $compatibility = new Compatibility($catalog);
-        $familyId = (int)$family->internalId;
         $matrix = $compatibility->matrix($familyId, true);
         $defaults = Compatibility::resolve($familyId, $matrix, (array)$config->defaults, [])['effective'];
         // Prefer the exact default over a newer revision of that same logical resource.
@@ -146,6 +138,28 @@ final class BuildJob
                 'required' => (bool)$edge['required'],
             ];
         }
+        return [$defaults, $resources, $palette, $selection];
+    }
+
+    private function inputs(int $id): array
+    {
+        [$family] = $this->family("r.id={$id}");
+        $lookup = function (string $slug, int $revision): Family {
+            $key = $this->db->escape_string($slug);
+            return $this->family("f.slug='{$key}' AND r.revision_no={$revision}")[0];
+        };
+        $lineage = $family->lineage($lookup);
+        $config = Inheritance::flatten($lineage);
+        $roles = array_intersect_key((array)$config->defaults, array_flip(['palette','background','header']));
+        $preview = !$roles && $config->type === 'custom';
+        if ($preview) {
+            $roots = [];
+            self::resourceRoots($config, $roots);
+            if ($roots) throw new DomainException('atf.build_missing_resource');
+            $defaults = $resources = $palette = $selection = [];
+        } else {
+            [$defaults, $resources, $palette, $selection] = $this->resources($config, (int)$family->internalId);
+        }
         $frozen = [];
         foreach ($lineage as $entry) {
             $frozen[$entry->config()->id][$entry->revision] = $entry;
@@ -155,6 +169,7 @@ final class BuildJob
         $contracts = \ATF\Components\VisualContract::catalog();
         ksort($contracts, SORT_STRING);
         $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
+        if ($preview) $definitions['previewOnly'] = true;
         if (isset($config->defaults->fonts)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             if (!$config->defaults->fonts instanceof \stdClass) throw new DomainException('atf.font_map');
@@ -284,14 +299,18 @@ final class BuildJob
             || !$this->db->table_exists('af_atf_build_artifacts')) {
             throw new DomainException('atf.build_unavailable');
         }
-        [$digest] = $this->inputs($snapshot);
-        return (new Operations($this->db))->enqueue('compile_snapshot', $actor, $snapshot, $digest, 'compiler-v'.Compiler::VERSION);
+        [$digest,,,,,, $definitions] = $this->inputs($snapshot);
+        $kind = !empty($definitions['previewOnly']) ? 'compile_preview' : 'compile_snapshot';
+        return (new Operations($this->db))->enqueue($kind, $actor, $snapshot, $digest, 'compiler-v'.Compiler::VERSION);
     }
 
     public function process(array $job, float $deadline, int $limit): int
     {
         $snapshot = (int)$job['target'];
         [$digest, $family, $lookup, $defaults, $resources, $palette, $definitions] = $this->inputs($snapshot);
+        if (($job['kind'] === 'compile_preview') !== !empty($definitions['previewOnly'])) {
+            throw new DomainException('atf.build_kind');
+        }
         if (!hash_equals($job['input_digest'], $digest)) throw new DomainException('atf.build_inputs_changed');
         $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
         $storage = Storage::configured();

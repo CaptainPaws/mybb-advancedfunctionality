@@ -18,15 +18,17 @@ function task_af_atf_operations(array $task): void
             require_once AF_ADDONS.'adaptivethemeframework/src/Assets/Media.php';
             return \ATF\Assets\Media::configured($db)->process($job, $deadline);
         };
+        $compile = static function (array $job, float $deadline, int $limit) use ($db): int {
+            require_once AF_ADDONS.'adaptivethemeframework/src/Build/BuildJob.php';
+            return (new \ATF\Build\BuildJob($db))->process($job, $deadline, $limit);
+        };
         $id = $queue->tick([
             'studio_backup' => static function (array $job, float $deadline, int $limit) use ($db): int {
                 require_once AF_ADDONS.'adaptivethemeframework/src/Packages/Backup.php';
                 return \ATF\Packages\Backup::capture($db, $job, $deadline, $limit);
             },
-            'compile_snapshot' => static function (array $job, float $deadline, int $limit) use ($db): int {
-                require_once AF_ADDONS.'adaptivethemeframework/src/Build/BuildJob.php';
-                return (new \ATF\Build\BuildJob($db))->process($job, $deadline, $limit);
-            },
+            'compile_snapshot' => $compile,
+            'compile_preview' => $compile,
             'raster' => $media,
             'svg_inspect' => $media,
             'inspect_schema' => static function (array $job) use ($db): int {

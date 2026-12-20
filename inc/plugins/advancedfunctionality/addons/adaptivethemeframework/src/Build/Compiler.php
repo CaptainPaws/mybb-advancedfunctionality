@@ -25,7 +25,12 @@ final class Compiler
         if ($snapshot->draft) throw new DomainException('atf.build_requires_snapshot');
         $lineage = $snapshot->lineage($lookup);
         $config = Inheritance::flatten($lineage);
-        foreach (['palette', 'background', 'header'] as $role) {
+        $preview = ($definitions['previewOnly'] ?? false) === true;
+        if ($preview && ($config->type !== 'custom' || $defaults || $resources || $palette
+            || array_intersect_key((array)$config->defaults, array_flip(['palette','background','header'])))) {
+            throw new DomainException('atf.preview_resources');
+        }
+        foreach ($preview ? [] : ['palette', 'background', 'header'] as $role) {
             $id = $defaults[$role] ?? null;
             if (!is_int($id) || $id < 1 || ($config->defaults->$role ?? null) !== $id
                 || ($resources[$id]['role'] ?? null) !== $role) {
