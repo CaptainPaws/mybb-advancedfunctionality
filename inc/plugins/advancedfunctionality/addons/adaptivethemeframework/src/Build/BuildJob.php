@@ -116,6 +116,7 @@ final class BuildJob
             if (isset($selection[$revision]) && $row['type'] === 'palette') {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
                 $colors = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $familyId);
+                $colors = Compatibility::palette($colors, [$familyId=>$selection[$revision]['palettePatch']], $familyId);
                 $resources[$revision]['colors'] = $colors;
                 if ($revision === $defaults['palette']) $palette = $colors;
             }

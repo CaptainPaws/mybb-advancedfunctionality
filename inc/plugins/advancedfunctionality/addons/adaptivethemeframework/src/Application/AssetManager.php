@@ -163,7 +163,7 @@ final class AssetManager
             } else echo '<p>Будет закреплена опубликованная ревизия FastNews.</p>';
             echo '<button name="studio_action" value="asset.append">Добавить ревизию</button></form></details>';
         }
-        $rows = $db->write_query("SELECT v.id,r.slug,c.artistic,c.edit_version FROM {$p}af_atf_resource_revisions v
+        $rows = $db->write_query("SELECT v.id,r.slug,r.type,c.technical,c.reason,c.overrides,c.artistic,c.edit_version FROM {$p}af_atf_resource_revisions v
             JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_compatibility c ON c.resource_revision_id=v.id AND c.family_id={$family}
             WHERE r.type IN ('palette','background','header') AND v.status IN ('draft','validated','available')
@@ -185,7 +185,11 @@ final class AssetManager
             if ($row['edit_version'] === null) {
                 echo '<button name="studio_action" value="compatibility.prepare">Проверить совместимость</button>';
             } else {
-                echo ' · '.UI::e($row['artistic']).'
+                if ($row['type'] === 'palette') {
+                    echo '<label>Поправки только этого семейства · JSON, например {&quot;color.accent&quot;:&quot;#8fb7ff&quot;}
+                        <textarea required name="palettePatch" maxlength="2048">'.UI::e($row['overrides']).'</textarea></label>';
+                }
+                echo ' · '.UI::e($row['technical'].' · '.$row['artistic'].' · '.$row['reason']).'
                     <input type="hidden" name="expectedVersion" value="'.(int)$row['edit_version'].'">
                     <select name="artistic" required aria-label="Художественное решение"><option value="">Выберите</option>
                     <option>compatible</option><option>incompatible</option><option>unreviewed</option></select>

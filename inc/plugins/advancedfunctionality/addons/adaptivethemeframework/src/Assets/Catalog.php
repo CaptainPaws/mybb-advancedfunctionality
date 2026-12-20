@@ -294,15 +294,15 @@ final class Catalog
 
     /** Administrative review may only change the artistic axis of a technical record. */
     public function review(int $family, int $revision, int $expected, string $decision,
-        string $reason, int $actor, string $correlation): array
+        string $reason, int $actor, string $correlation, ?string $palettePatch = null): array
     {
         if (!in_array($decision, ['compatible', 'incompatible', 'unreviewed'], true)
             || $actor < 1 || !preg_match('/^[a-f0-9]{24}$/D', $correlation)) {
             throw new DomainException('atf.review_input');
         }
-        return $this->transaction(function () use ($family, $revision, $expected, $decision, $reason, $actor, $correlation) {
+        return $this->transaction(function () use ($family, $revision, $expected, $decision, $reason, $actor, $correlation, $palettePatch) {
             $p = TABLE_PREFIX;
-            $review = $this->row("SELECT c.artistic,c.technical,c.reason,c.edit_version,r.type
+            $review = $this->row("SELECT c.artistic,c.technical,c.reason,c.edit_version,c.overrides,v.passport_json,r.type
                 FROM {$p}af_atf_compatibility c JOIN {$p}af_atf_families f ON f.id=c.family_id
                 JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
                 JOIN {$p}af_atf_resources r ON r.id=v.resource_id
@@ -313,17 +313,31 @@ final class Catalog
             if ($decision === 'compatible' && ($review['technical'] !== 'valid' || !$this->eligible($revision, true))) {
                 throw new DomainException('atf.invalid_technical_review');
             }
+            $patch = $review['overrides'];
+            if ($palettePatch !== null) {
+                if ($review['type'] !== 'palette' || strlen($palettePatch) > 2048) throw new DomainException('atf.palette_patch');
+                $values = json_decode($palettePatch, false, 4);
+                if (!$values instanceof \stdClass) throw new DomainException('atf.palette_patch');
+                require_once __DIR__.'/Compatibility.php';
+                $colors = Compatibility::palette([], [$family=>(array)$values], $family);
+                $patch = json_encode((object)$colors, JSON_THROW_ON_ERROR);
+            }
+            if ($decision === 'compatible' && $review['type'] === 'header') {
+                $passport = json_decode($review['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                HeaderAppearance::project(HeaderAppearance::published(), $passport['afnRevision'] ?? '');
+            }
+            $encoded = $this->db->escape_string($patch);
             $label = $this->text($reason);
-            $this->query("UPDATE {$p}af_atf_compatibility SET artistic='{$decision}',enabled=IF('{$decision}'='compatible',1,0),reason={$label},
+            $this->query("UPDATE {$p}af_atf_compatibility SET overrides='{$encoded}',artistic='{$decision}',enabled=IF('{$decision}'='compatible',1,0),reason={$label},
                 actor={$actor},updated_at=UNIX_TIMESTAMP(),edit_version=edit_version+1
                 WHERE family_id={$family} AND resource_revision_id={$revision} AND edit_version={$expected}");
             if ($this->db->affected_rows() !== 1) {
                 throw new DomainException('atf.immutable_or_stale');
             }
-            $digest = static fn(string $art, string $why): string =>
-                hash('sha256', json_encode([$family, $revision, $art, $why], JSON_THROW_ON_ERROR));
-            $before = $digest($review['artistic'], $review['reason']);
-            $after = $digest($decision, $reason);
+            $digest = static fn(string $art, string $why, string $colors): string =>
+                hash('sha256', json_encode([$family, $revision, $art, $why, $colors], JSON_THROW_ON_ERROR));
+            $before = $digest($review['artistic'], $review['reason'], $review['overrides']);
+            $after = $digest($decision, $reason, $patch);
             $this->query("INSERT INTO {$p}af_atf_audit_log
                 (actor,action,target,before_digest,after_digest,outcome,correlation_id,created_at)
                 VALUES ({$actor},'compatibility.review',{$revision},'{$before}','{$after}',
@@ -355,6 +369,7 @@ final class Catalog
             }
             $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
                 'role' => $row['type'], 'slug' => $row['slug'], 'portableId' => $row['portable_id'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
+                'palettePatch' => $row['type'] === 'palette' ? json_decode($row['overrides'], true, 4, JSON_THROW_ON_ERROR) : [],
                 'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
         }
         return $rows;

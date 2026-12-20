@@ -215,7 +215,8 @@ final class StudioV1
                                     $mybb->get_input('revisionId', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
                                     $mybb->get_input('artistic'), $mybb->get_input('reason'),
-                                    (int)$mybb->user['uid'], $diagnostic);
+                                    (int)$mybb->user['uid'], $diagnostic,
+                                    $mybb->get_input('palettePatch') !== '' ? $mybb->get_input('palettePatch') : null);
                             } elseif ($action === 'media.admit') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                                 $input = $mybb->get_input('passport');
