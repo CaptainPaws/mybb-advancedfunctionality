@@ -71,7 +71,7 @@ final class StudioV1
             } elseif ($action === 'migration.plan' && $mybb->request_method === 'get' && self::allowed('security')) {
                 try {
                     require_once dirname(__DIR__).'/Migration/Inventory.php';
-                    $data = \ATF\Migration\Inventory::plan();
+                    $data = \ATF\Migration\Inventory::dryRun($db);
                     $status = 200;
                 } catch (\Throwable $error) {
                     $status = 503;

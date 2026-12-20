@@ -22,8 +22,9 @@ final class Library
             throw new DomainException('atf.migration_input');
         }
         $snapshot = json_decode(Storage::configured()->readPrivate($digest, 16777216), true, 64, JSON_THROW_ON_ERROR);
-        if (($snapshot['step'] ?? null) !== 'M1' || ($snapshot['version'] ?? null) !== 1
-            || !hash_equals(Inventory::plan()['sourceDigest'], $digest)) throw new DomainException('atf.migration_stale');
+        $plan = Inventory::plan();
+        if ($plan['blockers'] || ($snapshot['step'] ?? null) !== 'M1' || ($snapshot['version'] ?? null) !== 1
+            || !hash_equals($plan['sourceDigest'], $digest)) throw new DomainException('atf.migration_stale');
         $presets = $snapshot['presets']['library']['records'];
         $backgrounds = $snapshot['backgrounds']['library'];
         $images = $backgrounds['records'];
