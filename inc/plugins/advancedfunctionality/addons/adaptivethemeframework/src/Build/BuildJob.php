@@ -189,7 +189,7 @@ final class BuildJob
                 throw new DomainException('atf.build_component_unavailable');
             }
         }
-        require_once dirname(__DIR__).'/Frames/Geometry.php';
+        require_once dirname(__DIR__).'/Frames/Renderer.php';
         foreach ((array)$config->frames as $role => $frame) {
             if (!$frame instanceof \stdClass || !is_string($frame->family ?? null)
                 || !is_numeric($frame->width ?? null) || !is_numeric($frame->height ?? null)
@@ -198,16 +198,16 @@ final class BuildJob
             }
             $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
             if (isset($frame->recipe)) {
-                require_once dirname(__DIR__).'/Components/Recipe.php';
                 $name = $frame->recipe;
                 $material = $config->materials->$name ?? throw new DomainException('atf.material_missing');
                 $effect = $config->animations->$name ?? throw new DomainException('atf.effect_missing');
-                \ATF\Components\Recipe::validate($name, $material, $effect);
-                $definitions['recipes'][$role] = ['name'=>$name, 'paint'=>\ATF\Components\Recipe::paint($material),
-                    'motion'=>$effect];
+                \ATF\Frames\Geometry::bindMaterial($passport, $name, true);
+                $definitions['recipes'][$role] = ['name'=>$name, 'motion'=>$effect]
+                    + \ATF\Frames\Renderer::material($name,$material,$effect);
             }
-            $definitions['frames'][$role] = \ATF\Frames\Geometry::inspect(
-                $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height);
+            $definitions['frames'][$role] = \ATF\Frames\Geometry::plans(
+                $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height)
+                + ['passport'=>$passport, 'spriteDigest'=>hash('sha256', \ATF\Frames\Geometry::sprite($frame->family)['markup'])];
         }
         $digest = hash('sha256', Compiler::canonicalJson([Compiler::VERSION,
             array_map(static fn(Family $entry) => [$entry->revision, $entry->config()], $lineage),

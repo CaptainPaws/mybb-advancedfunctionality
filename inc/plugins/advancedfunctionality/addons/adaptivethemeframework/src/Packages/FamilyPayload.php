@@ -62,17 +62,12 @@ final class FamilyPayload
         foreach ($data->frames as $role=>$frame) {
             if (!is_string($frame->recipe ?? null) || !isset($data->materials->{$frame->recipe})
                 || !is_int($frame->width ?? null) || !is_int($frame->height ?? null)
-                || count((array)$frame) !== 5 || count((array)$frame->passport) !== 4) {
+                || count((array)$frame) !== 5 || !(($frame->passport ?? null) instanceof \stdClass)) {
                 throw new DomainException('atf.package_frame');
             }
             $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 12, JSON_THROW_ON_ERROR);
-            foreach ($passport['pieces'] ?? [] as $piece) {
-                if (!is_array($piece) || ($piece['material'] ?? null) !== $frame->recipe
-                    || array_diff(array_keys($piece), ['part','mode','layer','viewBox','bounds','anchors','thickness','phase','material'])) {
-                    throw new DomainException('atf.package_piece');
-                }
-            }
-            \ATF\Frames\Geometry::inspect($role, $frame->family, $passport, $frame->width, $frame->height);
+            \ATF\Frames\Geometry::bindMaterial($passport, $frame->recipe, true);
+            \ATF\Frames\Geometry::plans($role, $frame->family, $passport, $frame->width, $frame->height);
         }
         $catalog = VisualContract::catalog();
         foreach ($data->components as $id=>$component) {

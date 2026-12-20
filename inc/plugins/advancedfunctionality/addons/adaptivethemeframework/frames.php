@@ -59,6 +59,13 @@ function af_atf_component_frame(string $role, ?string $requested = null): string
     return $frame === '' ? '' : '<span data-atf-frame-role="'.$role.'"'.substr($frame, strlen('<span'));
 }
 
+/** Shared local SVG reference for packaged frame symbols. */
+function af_atf_frame_use(string $symbol, string $width = '100%', string $height = '100%'): string
+{
+    return '<use href="#'.htmlspecialchars($symbol, ENT_QUOTES, 'UTF-8').'" width="'
+        .htmlspecialchars($width, ENT_QUOTES, 'UTF-8').'" height="'.htmlspecialchars($height, ENT_QUOTES, 'UTF-8').'"/>';
+}
+
 function af_adaptivethemeframework_frame_piece(string $part, string $position = '', ?string $family = null, string $style = ''): string
 {
     $symbol = af_atf_frame_symbol($part, $family ?? af_atf_active_visual_family());
@@ -67,7 +74,7 @@ function af_adaptivethemeframework_frame_piece(string $part, string $position = 
     // let a family position/count/asymmetrise ornaments without new renderers.
     $attr = $style === '' ? '' : ' style="'.htmlspecialchars($style, ENT_QUOTES, 'UTF-8').'"';
     return '<svg class="atf-frame__piece atf-frame__'.$part.($position === '' ? '' : ' atf-frame__'.$position)
-        .'"'.$attr.' aria-hidden="true" focusable="false"><use href="#'.$symbol.'" width="100%" height="100%"/></svg>';
+        .'"'.$attr.' aria-hidden="true" focusable="false">'.af_atf_frame_use($symbol).'</svg>';
 }
 
 function af_adaptivethemeframework_frame(string $variant, ?string $requested = null): string

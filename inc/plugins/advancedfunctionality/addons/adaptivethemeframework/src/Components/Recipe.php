@@ -48,19 +48,15 @@ final class Recipe
             unset($config->frames->$role);
             return;
         }
-        $pieces = json_decode($input['pieces'], true, 12, JSON_THROW_ON_ERROR);
-        if (!is_array($pieces) || !array_is_list($pieces) || count($pieces) > 128) {
-            throw new DomainException('atf.frame_pieces');
+        $pieces = json_decode($input['pieces'], true, 24, JSON_THROW_ON_ERROR);
+        $raw = $input['geometry'] ?? '';
+        $geometry = $raw === '' ? [] : json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
+        if (!is_array($geometry) || array_diff(array_keys($geometry), ['version','minSize','maxSize','responsive'])) {
+            throw new DomainException('atf.frame_fields');
         }
-        foreach ($pieces as $index=>$piece) {
-            if (!is_array($piece) || array_diff(array_keys($piece),
-                ['part','mode','layer','viewBox','bounds','anchors','thickness','phase'])) {
-                throw new DomainException('atf.frame_fields');
-            }
-            $pieces[$index]['material'] = $name;
-        }
-        $passport = ['role'=>$role, 'safeInsets'=>$input['insets'], 'overflow'=>$input['overflow'], 'pieces'=>$pieces];
-        Geometry::inspect($role, $input['family'], $passport, $input['width'], $input['height']);
+        $passport = Geometry::bindMaterial($geometry + ['role'=>$role, 'safeInsets'=>$input['insets'],
+            'overflow'=>$input['overflow'], 'pieces'=>$pieces], $name);
+        Geometry::plans($role, $input['family'], $passport, $input['width'], $input['height']);
         $config->materials->$name = $material;
         $config->animations->$name = $effect;
         $config->frames->$role = (object)['family'=>$input['family'],'width'=>$input['width'],'height'=>$input['height'],

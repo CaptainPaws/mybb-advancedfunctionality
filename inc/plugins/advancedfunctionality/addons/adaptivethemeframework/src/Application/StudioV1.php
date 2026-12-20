@@ -280,6 +280,10 @@ final class StudioV1
                             $status = 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            if (str_starts_with($error->getMessage(), 'atf.frame_')) {
+                                require_once dirname(__DIR__).'/Frames/Renderer.php';
+                                $data['message'] = \ATF\Frames\Renderer::diagnostic($error->getMessage());
+                            }
                             $status = str_starts_with($error->getMessage(), 'atf.queue_') ? 503 : match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
                                 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,

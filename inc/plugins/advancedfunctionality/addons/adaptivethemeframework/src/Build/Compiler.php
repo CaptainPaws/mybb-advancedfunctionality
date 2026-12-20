@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 8;
+    public const VERSION = 9;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -97,6 +97,14 @@ final class Compiler
                 $css .= '@layer components {'.\ATF\Components\Layout::css($config->id, $id,
                     $component->layout, $definitions['components'])."}\n";
             }
+        }
+        foreach ($definitions['frames'] ?? [] as $role=>$frame) {
+            if (!in_array($role, \ATF\Frames\Geometry::ROLES, true)) throw new DomainException('atf.frame_role');
+            $css .= '@layer components {'.$root.' .atf-composed-frame[data-atf-frame-role="'.$role.'"]{';
+            foreach (array_combine(['top','right','bottom','left'], $frame['base']['safeInsets']) as $side=>$inset) {
+                $css .= '--atf-frame-safe-'.$side.':'.json_encode($inset, JSON_THROW_ON_ERROR).'px;';
+            }
+            $css .= "}}\n";
         }
         $manifest = [
             'inputDigest'=>$definitions['inputDigest'] ?? throw new DomainException('atf.build_digest_missing'),
