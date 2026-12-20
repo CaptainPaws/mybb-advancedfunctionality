@@ -147,6 +147,7 @@ function af_atf_style_editor_model(): array
 function af_atf_inject_forum_style(string &$page): void
 {
     if (!preg_match('~<html(?=[\s>])~i', $page) || stripos($page, '</head>') === false || str_contains($page, 'data-atf-forum-style>')) return;
+    if (af_atf_base_recovery()) return;
     $build = null;
     if (defined('ATF_STUDIO_FLAGS') && !empty(ATF_STUDIO_FLAGS['runtime_v2_enabled'])
         && !preg_match('~<body\b[^>]*\sdata-af-layout=(["\'])content-only\1~i', $page)) {

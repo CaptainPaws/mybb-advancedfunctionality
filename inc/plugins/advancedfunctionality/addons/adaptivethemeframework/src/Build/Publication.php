@@ -32,11 +32,16 @@ final class Publication
         }
         $p = TABLE_PREFIX.'af_atf_';
         $journal = $p.'publications';
-        $request = bin2hex(random_bytes(12));
+        $request = substr(hash('sha256', implode(':', [$action,$operation,$hash,$generation,$actor])), 0, 24);
+        $prior = $this->committed($journal, $request);
+        if ($prior !== null) {
+            self::invalidate($prior['familyId']);
+            return $prior;
+        }
         $this->query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
         $this->query('START TRANSACTION');
         try {
-            $record = $this->db->fetch_array($this->query("SELECT a.*,r.revision_no,f.portable_id,r.family_id,r.digest,r.edit_version,
+            $record = $this->db->fetch_array($this->query("SELECT a.*,r.revision_no,f.portable_id,r.family_id,r.digest,r.edit_version,r.state AS snapshot_state,
                 f.active_revision_id,f.origin FROM {$p}build_artifacts a
                 JOIN {$p}build_acceptances c ON c.operation_id=a.operation_id AND c.build_hash=a.build_hash
                 JOIN {$p}operations o ON o.id=a.operation_id AND o.state='done' AND o.kind='compile_snapshot'
@@ -52,7 +57,7 @@ final class Publication
             $old = (int)($last['operation_id'] ?? 0);
             $previous = (int)($last['snapshot_id'] ?? 0);
             if ((int)($last['generation'] ?? 0) !== $generation || $previous !== (int)$record['active_revision_id']
-                || $old === $operation || ($rollback && (int)($last['previous_operation'] ?? 0) !== $operation)) {
+                || $old === $operation) {
                 throw new DomainException('atf.pointer_conflict');
             }
             if (!$rollback && $record['origin'] === 'system') {
@@ -66,16 +71,52 @@ final class Publication
                     throw new DomainException('atf.publication_stale');
                 }
             }
-            (new BuildJob($this->db))->assertCurrent($snapshot, $record['input_digest']);
+            if ($rollback) {
+                $priorPublication = $this->db->fetch_array($this->query("SELECT generation FROM {$journal}
+                    WHERE family_id={$family} AND operation_id={$operation} AND generation<{$generation}
+                    ORDER BY generation DESC LIMIT 1"));
+                if (!$priorPublication || $record['snapshot_state'] !== 'historical') {
+                    throw new DomainException('atf.rollback_unverified');
+                }
+            } else {
+                if ($record['snapshot_state'] !== 'snapshot') throw new DomainException('atf.publication_stale');
+                (new BuildJob($this->db))->assertCurrent($snapshot, $record['input_digest']);
+            }
+            $forum = realpath(MYBB_ROOT);
+            $public = ATF_STORAGE_ROOTS['public'] ?? '';
+            if (!$forum || !is_string($public) || realpath($public) !== $public || !str_starts_with($public, $forum.'/')) {
+                throw new DomainException('atf.publication_path');
+            }
             $storage = Storage::configured();
-            $verified = (new ArtifactVerifier($storage))->verify($record);
+            $verifier = new ArtifactVerifier($storage);
+            $verified = $verifier->verify($record);
+            $verifier->verifyResources($verified, (new \ATF\Infrastructure\Operations($this->db))->limit('bytes'));
             $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
-            foreach ($manifest['resources'] as $resource) {
+            if (($manifest['capabilities']['previewOnly'] ?? null) !== false
+                || ($manifest['capabilities']['trustedJavaScript'] ?? null) !== false
+                || ($manifest['capabilities']['customCss'] ?? null) !== false) {
+                throw new DomainException('atf.artifact_scope');
+            }
+            $resourceIds = array_keys($manifest['resources']);
+            $available = (new \ATF\Assets\Catalog($this->db))->eligibility($resourceIds, true);
+            if (!$resourceIds || count($resourceIds) !== count($available) || in_array(false, $available, true)) {
+                throw new DomainException('atf.publication_resources');
+            }
+            if ($rollback) {
+                $matrix = (new \ATF\Assets\Compatibility(new \ATF\Assets\Catalog($this->db)))->matrix($family, true);
+                foreach ($manifest['definitions']['selection'] ?? [] as $revision=>$entry) {
+                    if (empty($matrix[$revision]['selectable']) || $matrix[$revision]['role'] !== $entry['role']) {
+                        throw new DomainException('atf.rollback_unverified');
+                    }
+                }
+            }
+            $mediaFiles = [];
+            foreach ($manifest['resources'] as $id=>$resource) {
                 if ($resource['blob'] === null) continue;
                 if (($resource['media']['sha256'] ?? null) !== $resource['blob']) {
                     throw new DomainException('atf.publication_media');
                 }
-                $storage->publishDerivative($resource['media']);
+                $mediaFiles[$id] = $storage->publishDerivative($resource['media']);
             }
             $storage->publishCss($verified['css'], $record['css_digest']);
             $ids = implode(',', array_map('intval', array_keys($manifest['resources'])));
@@ -85,11 +126,12 @@ final class Publication
                 WHERE id={$previous} AND family_id={$family} AND state='active'");
             $this->query("UPDATE {$p}family_revisions SET state='active'
                 WHERE id={$snapshot} AND family_id={$family} AND state IN ('historical','snapshot')");
+            if ($this->db->affected_rows() !== 1) throw new DomainException('atf.pointer_conflict');
             $this->query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
                 SELECT 'build',{$operation},v.id,r.type FROM {$p}resource_revisions v
                 JOIN {$p}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
                 ON DUPLICATE KEY UPDATE source_id={$operation}");
-            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults']];
+            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles];
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)
                 VALUES ({$operation},'{$hash}','{$json}') ON DUPLICATE KEY UPDATE choices='{$json}'");
@@ -105,17 +147,29 @@ final class Publication
             $this->query('COMMIT');
         } catch (\Throwable $error) {
             $this->db->write_query('ROLLBACK', true);
-            $check = $this->query("SELECT family_id,generation FROM {$journal} WHERE request_id='{$request}'");
-            $committed = $this->db->fetch_array($check);
-            if (!$committed) throw $error;
-            $family = (int)$committed['family_id'];
-            $next = (int)$committed['generation'];
+            $committed = $this->committed($journal, $request);
+            if ($committed === null) throw $error;
+            $family = $committed['familyId'];
+            $next = $committed['generation'];
         }
-        global $cache;
-        if (isset($cache)) $cache->delete('af_atf_pointer_'.$family);
+        self::invalidate($family);
         $result = ['familyId' => $family, 'generation' => $next, 'operationId' => $operation];
         require_once dirname(__DIR__).'/Runtime/Events.php';
         \ATF\Runtime\Events::notify($rollback ? 'family.rolled_back' : 'family.published', $result);
         return $result;
+    }
+
+    private static function invalidate(int $family): void
+    {
+        global $cache;
+        if (isset($cache)) $cache->delete('af_atf_pointer_'.$family);
+    }
+
+    private function committed(string $journal, string $request): ?array
+    {
+        $record = $this->db->fetch_array($this->query("SELECT family_id,generation,operation_id
+            FROM {$journal} WHERE request_id='{$request}'"));
+        return $record ? ['familyId'=>(int)$record['family_id'],'generation'=>(int)$record['generation'],
+            'operationId'=>(int)$record['operation_id']] : null;
     }
 }

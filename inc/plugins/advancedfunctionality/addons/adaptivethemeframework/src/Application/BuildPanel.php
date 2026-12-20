@@ -20,6 +20,12 @@ final class BuildPanel
             $last = $db->fetch_array($db->write_query("SELECT generation,operation_id,previous_operation
                 FROM {$p}publications WHERE family_id={$family} ORDER BY generation DESC LIMIT 1"));
         }
+        $published = [];
+        if (!empty($last['generation'])) {
+            $history = $db->write_query("SELECT operation_id FROM {$p}publications
+                WHERE family_id={$family} AND generation<".(int)$last['generation']." ORDER BY generation DESC LIMIT 50", true);
+            while ($history && ($entry = $db->fetch_array($history))) $published[(int)$entry['operation_id']] = true;
+        }
         $generation = (int)($last['generation'] ?? 0);
         $requested = max(0, $mybb->get_input('result', \MyBB::INPUT_INT));
         $snapshot = $mybb->get_input('snapshot', \MyBB::INPUT_INT);
@@ -52,7 +58,9 @@ final class BuildPanel
             $steps = json_decode($row['journal'], true, 16);
             $code = $steps ? (end($steps)['code'] ?? '') : '';
             if ($code || $row['state'] === 'failed') {
-                echo '<p role="alert">'.UI::e($code ?: 'atf.build_failed').' · '.$t('build_attempts').' '.(int)$row['attempts']
+                global $lang;
+                $key = str_replace('atf.', 'atf_studio_reason_', $code);
+                echo '<p role="alert">'.UI::e($lang->{$key} ?? ($code ?: 'atf.build_failed')).' · '.$t('build_attempts').' '.(int)$row['attempts']
                     .' · '.$t('build_worker').'</p>';
             }
             if (in_array($row['state'], ['queued','running'], true) && (int)$row['updated_at'] < time()-300) {
@@ -72,7 +80,8 @@ final class BuildPanel
                 if ($requested === $id && StudioV1::allowed('preview')) {
                     require_once dirname(__DIR__).'/Build/ArtifactVerifier.php';
                     try {
-                        $verified = (new \ATF\Build\ArtifactVerifier(\ATF\Infrastructure\Storage::configured()))->verify($row);
+                        $storage = \ATF\Infrastructure\Storage::configured();
+                        $verified = (new \ATF\Build\ArtifactVerifier($storage))->verify($row);
                         echo '<p>'.$t('build_verified').' · '.strlen($verified['css']).' '.$t('build_size').'</p>';
                         $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
                         foreach ($manifest['resources'] ?? [] as $revision=>$resource) {
@@ -89,10 +98,10 @@ final class BuildPanel
                             }
                             echo '</details>';
                         }
-                        if ($preview) {
+                        if (StudioV1::allowed('preview')) {
                             require_once dirname(__DIR__).'/Frames/Renderer.php';
                             require_once dirname(__DIR__).'/Components/VisualContract.php';
-                            $definitions = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR)['definitions'] ?? [];
+                            $definitions = $manifest['definitions'] ?? [];
                             $frames = $definitions['frames'] ?? [];
                             $entry = $frames['card'] ?? reset($frames);
                             $role = $entry['base']['role'] ?? 'card';
@@ -106,16 +115,51 @@ final class BuildPanel
                                 }
                                 $body = \ATF\Frames\Renderer::compose($entry['base'], $component, $definitions['recipes'][$role] ?? []);
                             } else {
-                                $family = af_atf_default_visual_family();
+                                $family = isset(af_atf_previewable_visual_families()[$row['slug']])
+                                    ? $row['slug'] : af_atf_default_visual_family();
                                 $sprite = \ATF\Frames\Geometry::sprite($family)['markup'];
                                 $familyCss = \ATF\Frames\Renderer::presetCss($family);
                                 $body = \ATF\Frames\Renderer::preset('card', $family, $component);
                             }
                             $commonCss = file_get_contents(dirname(__DIR__, 2).'/assets/studio-visual.css');
-                            $document = '<!doctype html><html data-atf-build-family="'.UI::e($row['slug'])
-                                .'" data-atf-visual-family="'.UI::e($family).'"><head>'
-                                .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;unsafe-inline&apos;">'
-                                .'<style>'.$commonCss.$familyCss.$verified['css'].'body{margin:0;background:var(--atf-color-surface);color:var(--atf-color-text)}'
+                            $css = $verified['css'];
+                            $attrs = '';
+                            foreach (['palette','background','header'] as $key) {
+                                if (is_int($manifest['defaults'][$key] ?? null)) {
+                                    $attrs .= ' data-atf-'.$key.'="'.$manifest['defaults'][$key].'"';
+                                }
+                            }
+                            $background = $manifest['resources'][$manifest['defaults']['background'] ?? 0] ?? [];
+                            if (!empty($background['blob'])) {
+                                require_once dirname(__DIR__).'/Assets/Media.php';
+                                $media = $background['media'];
+                                [$metadata,$bytes] = \ATF\Assets\Media::verifiedDerivative($storage, [
+                                    'mime'=>$media['mime'],'original_hash'=>$media['source'],
+                                    'derivative'=>json_encode($media, JSON_THROW_ON_ERROR),
+                                ]);
+                                $extension = match ($metadata['mime']) {
+                                    'image/png'=>'png', 'image/webp'=>'webp', default=>throw new \DomainException('atf.background_type'),
+                                };
+                                $css = str_replace('url("'.$metadata['sha256'].'.'.$extension.'")',
+                                    'url("data:'.$metadata['mime'].';base64,'.base64_encode($bytes).'")', $css);
+                            }
+                            if (!empty($definitions['fonts'])) {
+                                require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+                                $fontCss = \ATF\Assets\EditorFonts::previewCss(json_decode(json_encode($definitions['fonts'],
+                                    JSON_THROW_ON_ERROR), false, 32, JSON_THROW_ON_ERROR), ['body','heading']);
+                                $css .= $fontCss['css'];
+                                if ($fontCss['missing']) echo '<p>'.$t('build_font_fallback').'</p>';
+                            }
+                            if (stripos($commonCss.$familyCss.$css, '</style') !== false) {
+                                throw new \DomainException('atf.preview_css');
+                            }
+                            $document = '<!doctype html><html data-atf-build-family="'.UI::e($row['slug']).'"'.$attrs
+                                .' data-atf-visual-family="'.UI::e($family).'"><head>'
+                                .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; font-src data:; style-src &apos;unsafe-inline&apos;">'
+                                .'<style>'.$commonCss.$familyCss.$css
+                                .'body{margin:0;color:var(--atf-color-text);background-color:var(--atf-color-surface);'
+                                .'background-image:var(--atf-style-background-image,none);background-position:var(--atf-bg-position,center);'
+                                .'background-size:var(--atf-bg-size,cover);background-repeat:var(--atf-bg-repeat,no-repeat)}'
                                 .'</style></head><body class="atf-active">'.$sprite.$body.'</body></html>';
                             echo '<iframe sandbox="" title="'.$t('build_iframe').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe>';
                         }
@@ -124,7 +168,9 @@ final class BuildPanel
                         if ($error instanceof \DomainException && $error->getMessage() === 'atf.frame_sprite_changed') {
                             echo '<p role="alert">'.$t('build_sprite').'</p>';
                         } else {
-                            echo '<p role="alert">'.$t('build_integrity').'</p>';
+                            $reason = $error instanceof \DomainException && preg_match('/^atf\.[a-z0-9_]+$/D', $error->getMessage())
+                                ? $error->getMessage() : 'atf.build_preview_failed';
+                            echo '<p role="alert">'.$t('build_integrity').' · '.UI::e($reason).' · '.UI::e($row['diagnostic_id']).'</p>';
                             self::previous($db, $family, (int)($last['previous_operation'] ?? 0), $id);
                         }
                     }
@@ -138,7 +184,7 @@ final class BuildPanel
                 } elseif ($row['reviewer']) {
                     echo $t('build_reviewer').' '.(int)$row['reviewer'].' ';
                     if ($id === (int)($last['operation_id'] ?? 0)) echo $t('build_active');
-                    elseif ($rollback && $id === (int)($last['previous_operation'] ?? 0)) {
+                    elseif ($rollback && isset($published[$id])) {
                         echo '<button name="studio_action" value="build.rollback">'.$t('build_rollback').'</button>';
                     } elseif ($publish) echo '<button name="studio_action" value="build.publish">'.$t('build_publish').'</button>';
                 }

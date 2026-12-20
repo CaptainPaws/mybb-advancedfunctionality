@@ -171,11 +171,6 @@ final class BuildJob
         } else {
             [$defaults, $resources, $palette, $selection] = $this->resources($config, (int)$family->internalId);
         }
-        $frozen = [];
-        foreach ($lineage as $entry) {
-            $frozen[$entry->config()->id][$entry->revision] = $entry;
-        }
-        $snapshotLookup = static fn(string $slug, int $revision): ?Family => $frozen[$slug][$revision] ?? null;
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $contracts = \ATF\Components\VisualContract::catalog();
         ksort($contracts, SORT_STRING);
@@ -219,16 +214,42 @@ final class BuildJob
                 $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height)
                 + ['passport'=>$passport, 'spriteDigest'=>hash('sha256', \ATF\Frames\Geometry::sprite($frame->family)['markup'])];
         }
-        $digest = hash('sha256', Compiler::canonicalJson([Compiler::VERSION,
-            array_map(static fn(Family $entry) => [$entry->revision, $entry->config()], $lineage),
-            $defaults, $resources, $palette, $definitions]));
+        $entries = array_map(static fn(Family $entry): array => [
+            'id'=>$entry->internalId,'revision'=>$entry->revision,'editVersion'=>$entry->editVersion,
+            'config'=>Compiler::canonicalJson($entry->config()),
+        ], $lineage);
+        return [Compiler::VERSION,$entries,$defaults,$resources,$palette,$definitions];
+    }
+
+    private function frozenInput(string $digest, int $snapshot): array
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $digest)) throw new DomainException('atf.build_inputs_changed');
+        $table = TABLE_PREFIX.'af_atf_build_inputs';
+        $record = $this->db->fetch_array($this->query("SELECT payload FROM {$table} WHERE input_digest='{$digest}'"));
+        $bytes = json_decode($record['payload'] ?? 'null', true, 64, JSON_THROW_ON_ERROR);
+        if (!is_string($bytes) || !hash_equals($digest, hash('sha256', $bytes))) {
+            throw new DomainException('atf.build_inputs_missing');
+        }
+        [$version,$entries,$defaults,$resources,$palette,$definitions] = json_decode($bytes, true, 64, JSON_THROW_ON_ERROR);
+        if ($version !== Compiler::VERSION || !$entries) throw new DomainException('atf.build_inputs_missing');
+        $frozen = [];
+        foreach ($entries as $entry) {
+            $family = Family::restore($entry['id'],$entry['revision'],$entry['editVersion'],false,$entry['config']);
+            $frozen[$family->config()->id][$family->revision] = $family;
+        }
+        [$saved] = $this->family("r.id={$snapshot}");
+        if ($family->internalId !== $saved->internalId || $family->revision !== $saved->revision
+            || Compiler::canonicalJson($family->config()) !== Compiler::canonicalJson($saved->config())) {
+            throw new DomainException('atf.build_snapshot');
+        }
+        $lookup = static fn(string $slug, int $revision): ?Family => $frozen[$slug][$revision] ?? null;
         $definitions['inputDigest'] = $digest;
-        return [$digest, $family, $snapshotLookup, $defaults, $resources, $palette, $definitions];
+        return [$family,$lookup,$defaults,$resources,$palette,$definitions];
     }
 
     public function assertCurrent(int $snapshot, string $digest): void
     {
-        if (!hash_equals($digest, $this->inputs($snapshot)[0])) {
+        if (!hash_equals($digest, hash('sha256', Compiler::canonicalJson($this->inputs($snapshot))))) {
             throw new DomainException('atf.build_inputs_changed');
         }
     }
@@ -316,32 +337,63 @@ final class BuildJob
             || !$this->db->table_exists('af_atf_build_artifacts')) {
             throw new DomainException('atf.build_unavailable');
         }
-        [$digest,,,,,, $definitions] = $this->inputs($snapshot);
-        $kind = !empty($definitions['previewOnly']) ? 'compile_preview' : 'compile_snapshot';
-        return (new Operations($this->db))->enqueue($kind, $actor, $snapshot, $digest, 'compiler-v'.Compiler::VERSION);
+        $inputs = $this->inputs($snapshot);
+        $bytes = Compiler::canonicalJson($inputs);
+        if (strlen($bytes) > min(8388608, (new Operations($this->db))->limit('bytes'))) {
+            throw new DomainException('atf.build_input_budget');
+        }
+        $digest = hash('sha256', $bytes);
+        // An encoded JSON string preserves the canonical bytes across MySQL JSON round trips.
+        $payload = $this->db->escape_string(json_encode($bytes, JSON_THROW_ON_ERROR));
+        $table = TABLE_PREFIX.'af_atf_build_inputs';
+        $this->query("INSERT INTO {$table} (input_digest,payload) VALUES ('{$digest}','{$payload}')
+            ON DUPLICATE KEY UPDATE input_digest=input_digest");
+        $kind = !empty($inputs[5]['previewOnly']) ? 'compile_preview' : 'compile_snapshot';
+        $operation = (new Operations($this->db))->enqueue($kind, $actor, $snapshot, $digest, 'compiler-v'.Compiler::VERSION);
+        if ($inputs[3]) {
+            $p = TABLE_PREFIX.'af_atf_';
+            $ids = implode(',', array_keys($inputs[3]));
+            $this->query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
+                SELECT 'lease',{$operation},v.id,r.type FROM {$p}resource_revisions v
+                JOIN {$p}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
+                ON DUPLICATE KEY UPDATE source_id={$operation}");
+        }
+        return $operation;
     }
 
     public function process(array $job, float $deadline, int $limit): int
     {
         $snapshot = (int)$job['target'];
-        [$digest, $family, $lookup, $defaults, $resources, $palette, $definitions] = $this->inputs($snapshot);
+        $digest = $job['input_digest'];
+        [$family, $lookup, $defaults, $resources, $palette, $definitions] = $this->frozenInput($digest, $snapshot);
         if (($job['kind'] === 'compile_preview') !== !empty($definitions['previewOnly'])) {
             throw new DomainException('atf.build_kind');
         }
-        if (!hash_equals($job['input_digest'], $digest)) throw new DomainException('atf.build_inputs_changed');
-        $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
-        $storage = Storage::configured();
-        foreach ($resources as $resource) {
-            if ($resource['blob'] !== null) {
-                if (microtime(true) >= $deadline) throw new DomainException('atf.build_deadline');
-                $storage->readPrivate($resource['blob'], $limit);
+        if (!empty($definitions['fonts'])) {
+            require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+            $checked = [];
+            foreach ($definitions['fonts'] as $face) {
+                $checked[$face['id']] ??= \ATF\Assets\EditorFonts::reference($face['id'], $face['sha256']);
+                if (!hash_equals($checked[$face['id']]['sha256'], $face['sha256'])) throw new DomainException('atf.font_changed');
             }
         }
+        $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
+        $storage = Storage::configured();
+        $remaining = $limit - strlen($compiled['manifest']) - strlen($compiled['css']);
+        $availability = $resources ? (new Catalog($this->db))->eligibility(array_keys($resources), true) : [];
+        if (count($availability) !== count($resources) || in_array(false, $availability, true)) {
+            throw new DomainException('atf.build_inputs_changed');
+        }
+        $verifier = new ArtifactVerifier($storage);
+        $verifier->verifyResources($compiled, $limit, $deadline);
         $files = [];
         foreach (['manifest', 'css'] as $key) {
             if (microtime(true) >= $deadline) throw new DomainException('atf.build_deadline');
             $bytes = $compiled[$key];
             $files[$key] = hash('sha256', $bytes);
+            if ($remaining < 0 || strlen($bytes) > ($key === 'manifest' ? 2097152 : 1048576)) {
+                throw new DomainException('atf.build_output_budget');
+            }
             $storage->archive($storage->stage($bytes, $limit), $files[$key]);
         }
         $id = (int)$job['id'];
@@ -353,7 +405,7 @@ final class BuildJob
         if (!$row || (int)$row['snapshot_id'] !== $snapshot || $row['input_digest'] !== $digest || $row['build_hash'] !== $compiled['hash']) {
             throw new DomainException('atf.build_conflict');
         }
-        (new ArtifactVerifier($storage))->verify($row + [
+        $verifier->verify($row + [
             'kind'=>$job['kind'], 'portable_id'=>$family->config()->portableId, 'revision_no'=>$family->revision,
         ]);
         if ($resources) {
@@ -364,6 +416,7 @@ final class BuildJob
                 JOIN {$prefix}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
                 ON DUPLICATE KEY UPDATE source_id={$id}");
         }
+        if ($resources) $this->query("DELETE FROM ".TABLE_PREFIX."af_atf_resource_refs WHERE scope='lease' AND source_id={$id}");
         return 100;
     }
 }

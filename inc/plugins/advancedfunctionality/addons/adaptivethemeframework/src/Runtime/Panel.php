@@ -11,11 +11,11 @@ require_once __DIR__.'/Appearance.php';
 
 final class Panel
 {
-    private static function enabled(): bool
+    private static function enabled(bool $document = false): bool
     {
         return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) === true
             && defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
-            && Safety::mode() === 'normal' && !defined('IN_ADMINCP');
+            && ($document ? Safety::mode() !== 'base' : Safety::mode() === 'normal') && !defined('IN_ADMINCP');
     }
 
     private static function query(string $sql): mixed
@@ -24,25 +24,35 @@ final class Panel
         return $db->write_query($sql, true) ?: throw new \RuntimeException('atf.appearance_read');
     }
 
-    private static function model(int $uid, bool $lock): array
+    private static function model(int $uid, bool $lock, bool $previous = false): array
     {
         global $db;
         static $models = [];
-        if (!$lock && isset($models[$uid])) return $models[$uid];
+        $key = $uid.':'.(int)$previous;
+        if (!$lock && isset($models[$key])) return $models[$key];
         $p = TABLE_PREFIX;
         $suffix = $lock ? ' FOR UPDATE' : '';
+        $invalid = static function (string $operation) use ($p): string {
+            return "EXISTS (SELECT 1 FROM {$p}af_atf_resource_refs x
+                LEFT JOIN {$p}af_atf_resource_revisions v ON x.resource_revision_id=v.id
+                LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+                LEFT JOIN {$p}af_atf_asset_blobs z ON z.sha256=v.blob_hash
+                WHERE x.scope='build' AND x.source_id={$operation}
+                AND (v.id IS NULL OR r.id IS NULL OR v.status IN ('archived','quarantined')
+                    OR r.state IN ('archived','quarantined') OR (v.blob_hash IS NOT NULL AND COALESCE(z.status,'')<>'validated')))";
+        };
+        $operation = $previous ? "(SELECT jp.operation_id FROM {$p}af_atf_publications jp
+            JOIN {$p}af_atf_appearance_index pi ON pi.operation_id=jp.operation_id
+            JOIN {$p}af_atf_build_acceptances pa ON pa.operation_id=pi.operation_id AND pa.build_hash=pi.build_hash
+            WHERE jp.family_id=f.id AND jp.generation<j.generation AND jp.operation_id<>j.operation_id
+            AND NOT ".$invalid('jp.operation_id')." ORDER BY jp.generation DESC LIMIT 1)" : 'j.operation_id';
         $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,j.generation,b.css_digest
             FROM {$p}af_atf_families f JOIN {$p}af_atf_publications j ON j.family_id=f.id
             AND j.generation=(SELECT MAX(generation) FROM {$p}af_atf_publications WHERE family_id=f.id)
-            JOIN {$p}af_atf_appearance_index i ON i.operation_id=j.operation_id
+            JOIN {$p}af_atf_appearance_index i ON i.operation_id={$operation}
             JOIN {$p}af_atf_build_acceptances a ON a.operation_id=i.operation_id AND a.build_hash=i.build_hash
             JOIN {$p}af_atf_build_artifacts b ON b.operation_id=i.operation_id AND b.build_hash=i.build_hash
-            WHERE f.status='active' AND f.active_revision_id=j.snapshot_id
-            AND NOT EXISTS (SELECT 1 FROM {$p}af_atf_resource_refs x
-                LEFT JOIN {$p}af_atf_resource_revisions v ON x.resource_revision_id=v.id
-                LEFT JOIN {$p}af_atf_asset_blobs z ON z.sha256=v.blob_hash
-                WHERE x.scope='build' AND x.source_id=i.operation_id AND
-                (v.id IS NULL OR v.status='quarantined' OR (v.blob_hash IS NOT NULL AND COALESCE(z.status,'')<>'validated')))
+            WHERE f.status='active' AND f.active_revision_id=j.snapshot_id AND NOT ".$invalid('i.operation_id')."
             ORDER BY f.id LIMIT 65{$suffix}");
         $index = $names = $versions = $saved = $ids = [];
         while ($row = $db->fetch_array($rows)) {
@@ -56,7 +66,6 @@ final class Panel
         }
         if (!$index) throw new DomainException('atf.empty_index');
         $default = af_atf_default_visual_family();
-        if (!isset($index[$default])) throw new DomainException('atf.base_missing');
         if ($uid > 0) {
             $rows = self::query("SELECT family_id,schema_version,edit_version,preferences FROM {$p}af_atf_user_family_preferences
                 WHERE uid={$uid} ORDER BY family_id{$suffix}");
@@ -78,7 +87,7 @@ final class Panel
         }
         $version = hash('sha256', json_encode([$versions,$saved,$accountVersions ?? []], JSON_THROW_ON_ERROR));
         $model = compact('index','names','saved','version','default');
-        if (!$lock) $models[$uid] = $model;
+        if (!$lock) $models[$key] = $model;
         return $model;
     }
 
@@ -86,47 +95,73 @@ final class Panel
     public static function document(): ?array
     {
         global $mybb;
-        if (!self::enabled() || !defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true
+        if (!self::enabled(true) || !defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true
             || !defined('ATF_STORAGE_ROOTS') || af_atf_visual_family_live_preview() !== null) return null;
+        $mode = Safety::mode();
+        $previous = $mode === 'previous';
         try {
-            $uid = (int)$mybb->user['uid'];
-            $model = self::model($uid, false);
-            $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? ''];
-            $resolved = Appearance::resolve($model['index'], $model['default'], $uid ? $model['saved'] : null, $guest, false);
-            $slug = $resolved['family'];
-            $family = $model['index'][$slug];
-            $digest = $family['css'];
-            $root = realpath(MYBB_ROOT);
-            $dir = ATF_STORAGE_ROOTS['public'] ?? '';
-            if (!$root || !is_string($dir) || realpath($dir) !== $dir || !str_starts_with($dir, $root.'/')
-                || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !preg_match('/^[a-z0-9-]+$/D', $slug)) return null;
-            $file = $dir.'/'.$digest.'.css';
-            if (!is_file($file) || is_link($file)) return null;
-            $url = af_asset_build_url(substr($file, strlen($root)));
-            $attrs = ' data-atf-build-family="'.$slug.'"';
-            foreach ($resolved['effective'] as $role=>$revision) {
-                $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
-            }
-            if (!$uid) {
-                if (defined('ATF_GUEST_PREFERENCE_MIGRATION') && ATF_GUEST_PREFERENCE_MIGRATION === true) {
-                    $legacy = [];
-                    foreach ($family['matrix'] as $entry) {
-                        $key = $entry['legacyKey'] ?? null;
-                        $role = $entry['role'];
-                        if (is_string($key) && isset($resolved['choices'][$role][$entry['portableId']])) {
-                            $legacy[$role][$key] = $entry['portableId'];
-                        }
-                    }
-                    $attrs .= ' data-atf-legacy-map="'.htmlspecialchars_uni(json_encode($legacy, JSON_THROW_ON_ERROR)).'"';
-                }
-                $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
-            }
-            $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'
-                .base64_encode(hex2bin($digest)).'">';
-            return compact('attrs','link');
+            $build = self::documentFor($previous);
+        } catch (\Throwable $error) {
+            $build = null;
+        }
+        if ($build !== null) return $build;
+        if ($previous) {
+            error_log('[ATF] previous build unavailable; using packaged presentation');
+            return null;
+        }
+        try {
+            $fallback = self::documentFor(true);
+            if ($fallback !== null) error_log('[ATF] active build unavailable; using previous publication');
+            return $fallback;
         } catch (\Throwable $error) {
             return null;
         }
+    }
+
+    private static function documentFor(bool $previous): ?array
+    {
+        global $mybb;
+        $uid = (int)$mybb->user['uid'];
+        $model = self::model($uid, false, $previous);
+        $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? ''];
+        $requested = ($uid ? ($model['saved']['selected'] ?? '') : $guest['selected']);
+        if (is_string($requested) && $requested !== '' && !isset($model['index'][$requested])) return null;
+        $resolved = Appearance::resolve($model['index'], $model['default'], $uid ? $model['saved'] : null, $guest, false);
+        $slug = $resolved['family'];
+        $family = $model['index'][$slug];
+        $digest = $family['css'];
+        $root = realpath(MYBB_ROOT);
+        $dir = ATF_STORAGE_ROOTS['public'] ?? '';
+        if (!$root || !is_string($dir) || realpath($dir) !== $dir || !str_starts_with($dir, $root.'/')
+            || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !preg_match('/^[a-z0-9-]+$/D', $slug)) return null;
+        $file = $dir.'/'.$digest.'.css';
+        if (!is_file($file) || is_link($file)) return null;
+        $media = $family['media'][$resolved['effective']['background'] ?? 0] ?? null;
+        if ($media !== null && (!is_string($media) || !preg_match('/^[a-f0-9]{64}\.(?:png|webp)$/D', $media)
+            || !is_file($dir.'/'.$media) || is_link($dir.'/'.$media))) return null;
+        if ($previous && !hash_equals($digest, hash_file('sha256', $file) ?: '')) return null;
+        $url = af_asset_build_url(substr($file, strlen($root)));
+        $attrs = ' data-atf-build-family="'.$slug.'"';
+        foreach ($resolved['effective'] as $role=>$revision) {
+            $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
+        }
+        if (!$uid) {
+            if (defined('ATF_GUEST_PREFERENCE_MIGRATION') && ATF_GUEST_PREFERENCE_MIGRATION === true) {
+                $legacy = [];
+                foreach ($family['matrix'] as $entry) {
+                    $key = $entry['legacyKey'] ?? null;
+                    $role = $entry['role'];
+                    if (is_string($key) && isset($resolved['choices'][$role][$entry['portableId']])) {
+                        $legacy[$role][$key] = $entry['portableId'];
+                    }
+                }
+                $attrs .= ' data-atf-legacy-map="'.htmlspecialchars_uni(json_encode($legacy, JSON_THROW_ON_ERROR)).'"';
+            }
+            $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
+        }
+        $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'
+            .base64_encode(hex2bin($digest)).'">';
+        return compact('attrs','link');
     }
 
     public static function render(): string

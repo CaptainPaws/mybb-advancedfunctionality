@@ -83,17 +83,9 @@ function task_af_atf_operations(array $task): void
                     throw new DomainException('atf.artifact_identity');
                 }
                 $storage = \ATF\Infrastructure\Storage::configured();
-                $verified = (new \ATF\Build\ArtifactVerifier($storage))->verify($build, $limit);
-                $remaining = $limit - strlen($verified['manifest']) - strlen($verified['css']);
-                $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
-                $seen = [];
-                foreach ($manifest['resources'] ?? [] as $resource) {
-                    $blob = $resource['blob'] ?? null;
-                    if ($blob === null || isset($seen[$blob])) continue;
-                    if ($remaining < 1 || microtime(true) >= $deadline) throw new DomainException('atf.integrity_budget');
-                    $remaining -= strlen($storage->readPrivate($blob, $remaining));
-                    $seen[$blob] = true;
-                }
+                $verifier = new \ATF\Build\ArtifactVerifier($storage);
+                $verified = $verifier->verify($build, $limit);
+                $verifier->verifyResources($verified, $limit, $deadline);
                 return 100;
             },
             'inspect_schema' => static function (array $job) use ($db): int {
