@@ -12,6 +12,15 @@ require_once dirname(__DIR__).'/Build/ArtifactVerifier.php';
 
 final class ScriptTrust
 {
+    public const PREVIEW_BLOCKED = 'ATF_PREVIEW_NOT_ISOLATED';
+
+    /** The managed Playground carries no trusted code or credentials to another origin. */
+    public static function previewStatus(): array
+    {
+        return ['available'=>false, 'reason'=>self::PREVIEW_BLOCKED,
+            'storageVerified'=>defined('ATF_STORAGE_VERIFIED') && ATF_STORAGE_VERIFIED === true];
+    }
+
     public static function decide(object $db, object $request, bool $grant): array
     {
         $actor = (int)$request->user['uid'];
@@ -24,7 +33,7 @@ final class ScriptTrust
         }
         $p = TABLE_PREFIX.'af_atf_';
         if ($grant) {
-            if (Safety::mode() !== 'normal' || !StudioV1::allowed('publish_trusted')
+            if (!self::previewStatus()['available'] || Safety::mode() !== 'normal' || !StudioV1::allowed('publish_trusted')
                 || !defined('ATF_TRUSTED_JS_VERIFIED') || ATF_TRUSTED_JS_VERIFIED !== true
                 || !hash_equals($digest, $request->get_input('confirmDigest'))) {
                 throw new \DomainException('atf.trust_disabled');

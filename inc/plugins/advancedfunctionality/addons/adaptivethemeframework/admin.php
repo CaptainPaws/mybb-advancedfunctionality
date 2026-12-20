@@ -28,7 +28,13 @@ class AF_Admin_Adaptivethemeframework
                     $mybb->get_input('mediaId', MyBB::INPUT_INT), (int)$mybb->user['uid']);
                 // SVG is displayed in image mode. Never insert its markup into ACP.
                 $image = 'data:'.$metadata['mime'].';base64,'.base64_encode($bytes);
-                echo '<figure><img alt="" style="max-width:100%;max-height:480px" src="'
+                echo '<figure>';
+                if ($metadata['mime'] === 'image/svg+xml') {
+                    echo '<label><input type="checkbox" id="atf-svg-dark"> '.AF_Admin_UI::e($lang->atf_studio_panel_expert_dark).'</label>'
+                        .'<style>figure:has(#atf-svg-dark) img{background:#fff}'
+                        .'figure:has(#atf-svg-dark:checked) img{background:#222}</style>';
+                }
+                echo '<img alt="" style="display:block;max-width:100%;max-height:480px" src="'
                     .AF_Admin_UI::e($image).'"><figcaption><pre>'.AF_Admin_UI::e(json_encode(
                         $metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre></figcaption></figure>';
             } catch (Throwable $error) {

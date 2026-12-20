@@ -1,0 +1,26 @@
+{
+  "name": "atf-codemirror",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "esbuild editor.mjs --bundle --format=esm --target=es2020 --minify --outfile=studio-codemirror.js"
+  },
+  "keywords": [],
+  "author": "",
+  "dependencies": {
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-xml": "6.1.0",
+    "codemirror": "6.0.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "private": true
+}

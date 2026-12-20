@@ -10,11 +10,12 @@
     const mounted = new Map();
     const factories = new Map();
     const effects = new Map();
+    const disposed = new WeakSet();
     const suspended = new WeakSet();
     const bus = new EventTarget();
     const diagnostics = [];
     const types = new Set(['family:changed','component:registered','component:mounted','component:updated',
-        'component:unmounted','component:disposed','preferences:changed','motion:changed','asset:ready']);
+        'component:suspended','component:unmounted','component:disposed','preferences:changed','motion:changed','asset:ready']);
     const family = () => root.dataset.atfVisualFamily || config.family || '';
     const limitedMotion = () => motion.matches || root.dataset.atfMotion === 'minimal';
     const modal = () => window.AFModalHost?.get?.();
@@ -181,13 +182,37 @@
             }
         }) : null;
 
-    function unmount(element, permanent = false) {
+    function isSuspended(element) {
+        for (let node = element; node; node = node.parentElement) {
+            if (suspended.has(node)) return true;
+        }
+        return false;
+    }
+
+    function suspend(node, paused = true) {
+        if (node?.nodeType !== 1 || suspended.has(node) === paused) return;
+        if (paused) {
+            suspended.add(node);
+            for (const element of mounted.keys()) {
+                if (node.contains(element)) unmount(element, false, true);
+            }
+        } else {
+            suspended.delete(node);
+            refresh(node,'resume');
+        }
+    }
+
+    function unmount(element, permanent = false, pause = false) {
         const record = mounted.get(element);
-        if (permanent) suspended.add(element);
+        if (permanent) disposed.add(element);
         if (!record) return;
         mounted.delete(element);
         pending.delete(element);
         resize?.unobserve(element);
+        if (pause) {
+            try { record.lifecycle?.suspend?.(); } catch { report('dispose',record.id); }
+            emit('component:suspended',record.id);
+        }
         if (typeof record.lifecycle?.unmount === 'function') {
             try { record.lifecycle.unmount(); } catch { report('dispose',record.id); }
         }
@@ -371,7 +396,7 @@
     }
 
     function mount(element) {
-        if (!element?.matches?.(selector) || suspended.has(element) || !visible(element) || mounted.has(element)) return;
+        if (!element?.matches?.(selector) || disposed.has(element) || isSuspended(element) || !visible(element) || mounted.has(element)) return;
         const id = element.dataset.atfComponent;
         const factory = factories.get(id);
         // Native adapters can have lifecycle notifications without a JS factory.
@@ -393,7 +418,8 @@
     }
 
     function update(element, reason = 'presentation') {
-        if (!visible(element) || !element.matches(selector)) return unmount(element);
+        if (!element.matches(selector) || !element.isConnected) return unmount(element);
+        if (!visible(element) || isSuspended(element)) return unmount(element, false, true);
         const record = mounted.get(element);
         if (!record || record.id !== element.dataset.atfComponent) {
             if (record) unmount(element);
@@ -502,7 +528,7 @@
     });
     atf.events = Object.freeze({on});
     atf.components = Object.freeze({
-        register, refresh, mount(element) { suspended.delete(element); mount(element); },
+        register, refresh, suspend, mount(element) { disposed.delete(element); mount(element); },
         update, unmount(element) { unmount(element,true); }, dispose
     });
     atf.assets = Object.freeze({ensure});
@@ -559,6 +585,46 @@
         let selected;
         const notifyParent = (type,value) => window.parent.postMessage(
             {version:1,channel:config.channel,type,value},origin);
+        const colorBindings = JSON.parse(document.body.dataset.atfColorBindings || '{}');
+        function inspectColors(element) {
+            const properties = ['color','background-color','border-top-color'];
+            const current = getComputedStyle(element);
+            const final = properties.map(property => current.getPropertyValue(property));
+            const sheets = [...document.querySelectorAll('style[data-atf-expert-module]')]
+                .filter(node => node.sheet && !node.sheet.disabled);
+            const matching = Object.fromEntries(properties.map(property => [property,[]]));
+            for (const node of sheets) {
+                for (const rule of node.sheet.cssRules) {
+                    if (!rule.selectorText || !element.matches(rule.selectorText)) continue;
+                    for (const property of properties) {
+                        const value = rule.style.getPropertyValue(property === 'border-top-color' ? 'border-color' : property);
+                        if (value) matching[property].push({id:node.dataset.atfExpertModule,selector:rule.selectorText,value});
+                    }
+                }
+            }
+            let baseline = final;
+            if (sheets.length) {
+                try {
+                    for (const node of sheets) node.sheet.disabled = true;
+                    const style = getComputedStyle(element);
+                    baseline = properties.map(property => style.getPropertyValue(property));
+                } finally {
+                    for (const node of sheets) node.sheet.disabled = false;
+                }
+            }
+            const binding = colorBindings[element.dataset.atfComponent] || {};
+            return properties.map((property,i) => {
+                const candidates = matching[property];
+                const winner = candidates.at(-1);
+                const probe = document.createElement('span');
+                if (winner) probe.style.color = winner.value;
+                const confirmed = Boolean(winner && final[i] !== baseline[i] && final[i] === probe.style.color
+                    && !element.getAnimations?.().some(animation => animation.playState === 'running'));
+                return {property,base:baseline[i],computed:final[i],binding:binding[property] ?? null,
+                    confirmed,candidates:candidates.slice(-8)};
+            });
+        }
+
         function select(element) {
             if (!element?.matches(selector)) return;
             if (selected) selected.removeAttribute('data-atf-inspected');
@@ -568,7 +634,7 @@
             const children = [...element.querySelectorAll(selector)].filter(child =>
                 child.parentElement.closest(selector) === element);
             notifyParent('inspect-component', {id:element.dataset.atfComponent,parent:parent?.dataset.atfComponent || '',
-                children:children.map(child => child.dataset.atfComponent)});
+                children:children.map(child => child.dataset.atfComponent),colors:inspectColors(element)});
         }
         document.addEventListener('click',event => {
             if (!inspecting) return;

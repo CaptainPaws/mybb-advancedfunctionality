@@ -281,6 +281,11 @@ final class AssetManager
             $id = (int)$row['id'];
             if ($row['state'] === 'review') {
                 echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio_media', ['mediaId'=>$id]), 'SVG #'.$id);
+                if (StudioV1::allowed('templates')) {
+                    $snapshot = $request->get_input('snapshot', \MyBB::INPUT_INT);
+                    if ($snapshot > 0) echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',
+                        ['snapshot'=>$snapshot,'editSvg'=>$id]), $t('expert_source'));
+                }
                 $svgOptions[] = '<option value="'.$id.'">SVG #'.$id.'</option>';
             }
             if (in_array($row['state'], ['isolated','quarantined'], true) || ($row['state'] === 'review'

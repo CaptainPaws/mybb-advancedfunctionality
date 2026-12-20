@@ -10,7 +10,7 @@ final class StudioV1
     private const RULES = [
         'view' => [], 'preview' => ['preview_enabled'], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
         'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
-        'javascript' => ['expert_mode_enabled', 'trusted_js_enabled'],
+        'javascript' => ['expert_mode_enabled'],
         'accept' => [], 'publish' => ['publication_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
         'rollback' => ['publication_enabled'], 'import' => ['package_import_enabled'],
         'export' => [], 'delete' => [], 'security' => [],
@@ -84,11 +84,19 @@ final class StudioV1
         return $input;
     }
 
+    public static function canEditSchema(): bool
+    {
+        return self::allowed('edit') && self::allowed('css') && self::allowed('templates') && self::allowed('assets');
+    }
+
     private static function canReplay(string $action): bool
     {
         return in_array($action, \ATF\Infrastructure\FamilyStore::HISTORY_ACTIONS, true)
             && match ($action) {
                 'families.template' => self::allowed('templates'),
+                'families.css' => self::allowed('css'),
+                'families.javascript' => self::allowed('javascript'),
+                'families.schema' => self::canEditSchema(),
                 'families.restore', 'backup.restore' => self::allowed('security') && self::allowed('assets'),
                 'families.defaults', 'fonts.assign', 'fonts.reset' => self::allowed('assets'),
                 default => true,
@@ -196,6 +204,12 @@ final class StudioV1
                     'media.source' => self::allowed('templates') && self::mediaEnabled() ? 'assets' : 'forbidden',
                     'media.submit', 'media.reprocess_svg', 'media.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
                     'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
+                    'preview.template' => self::allowed('templates') && self::allowed('preview') ? 'edit' : 'forbidden',
+                    'families.css' => self::allowed('css') ? 'edit' : 'forbidden',
+                    'families.javascript' => self::allowed('javascript') ? 'edit' : 'forbidden',
+                    'families.schema' => self::canEditSchema() ? 'edit' : 'forbidden',
+                    'preview.schema' => self::canEditSchema() && self::allowed('preview') ? 'edit' : 'forbidden',
+                    'preview.css' => self::allowed('css') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'asset.cleanup' => self::allowed('delete') ? 'assets' : 'forbidden',
                     'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'asset.copy', 'asset.tags', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
@@ -410,14 +424,56 @@ final class StudioV1
                             } elseif ($action === 'media.source') {
                                 require_once dirname(__DIR__).'/Assets/Media.php';
                                 $data = \ATF\Assets\Media::configured($db)->submitSvgSource($mybb->get_input('svgSource'));
-                            } elseif ($action === 'families.template') {
-                                $slots = $mybb->get_input('slots');
-                                if (strlen($slots) > 8192) throw new \DomainException('atf.template_size');
+                            } elseif ($action === 'preview.css') {
+                                require_once __DIR__.'/Expert.php';
+                                require_once __DIR__.'/Playground.php';
+                                $view = (new \ATF\Infrastructure\FamilyStore($db))->previewCss($mybb->get_input('source'),
+                                    $mybb->get_input('revision', \MyBB::INPUT_INT), $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
+                                    Expert::cssInput($mybb));
+                                $data = Playground::request($mybb,$view);
+                            } elseif ($action === 'families.schema' || $action === 'preview.schema') {
+                                $raw = $mybb->get_input('familyConfig');
+                                if (strlen($raw) > 524288) throw new \DomainException('atf.config_limit');
+                                $config = json_decode($raw,false,64,JSON_THROW_ON_ERROR);
+                                if (!$config instanceof \stdClass) throw new \DomainException('atf.invalid_config');
+                                $store = new \ATF\Infrastructure\FamilyStore($db);
+                                $source = $mybb->get_input('source');
+                                $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
+                                $expected = $mybb->get_input('expectedVersion', \MyBB::INPUT_INT);
+                                if ($action === 'families.schema') {
+                                    $data = $store->save($action,'','',$source,$revision,$expected,(int)$mybb->user['uid'],
+                                        $diagnostic,'','',['config'=>$config]);
+                                } else {
+                                    require_once __DIR__.'/Playground.php';
+                                    $data = Playground::request($mybb,$store->previewSchema($source,$revision,$expected,$config));
+                                }
+                            } elseif ($action === 'families.javascript') {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
-                                    $diagnostic, '', '', ['component'=>$mybb->get_input('component'),
-                                        'slots'=>json_decode($slots, false, 4, JSON_THROW_ON_ERROR)]);
+                                    $diagnostic, '', '', ['ids'=>$mybb->get_input('scriptId', \MyBB::INPUT_ARRAY),
+                                        'sources'=>$mybb->get_input('scriptSource', \MyBB::INPUT_ARRAY)]);
+                            } elseif ($action === 'families.css') {
+                                require_once __DIR__.'/Expert.php';
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
+                                    $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
+                                    $diagnostic, '', '', ['modules'=>Expert::cssInput($mybb)]);
+                            } elseif ($action === 'families.template' || $action === 'preview.template') {
+                                $slots = $mybb->get_input('slotOrder', \MyBB::INPUT_ARRAY);
+                                if (count($slots) > 32) throw new \DomainException('atf.template_size');
+                                $store = new \ATF\Infrastructure\FamilyStore($db);
+                                $input = ['component'=>$mybb->get_input('component'),'slots'=>$slots];
+                                $source = $mybb->get_input('source');
+                                $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
+                                $expected = $mybb->get_input('expectedVersion', \MyBB::INPUT_INT);
+                                if ($action === 'families.template') {
+                                    $data = $store->save($action,'','',$source,$revision,$expected,(int)$mybb->user['uid'],
+                                        $diagnostic,'','',$input);
+                                } else {
+                                    require_once __DIR__.'/Playground.php';
+                                    $data = Playground::request($mybb,$store->previewTemplate($source,$revision,$expected,$input));
+                                }
                             } elseif (in_array($action, ['families.clone','families.inherit'], true)
                                 && $mybb->get_input('creationSource') !== '') {
                                 $raw = $mybb->get_input('creationSource');
@@ -474,6 +530,15 @@ final class StudioV1
                                 $key = 'atf_studio_workspace_'.substr($error->getMessage(),4);
                                 $data['message'] = $lang->$key ?? $error->getMessage();
                             }
+                            if (str_starts_with($error->getMessage(), 'atf.css_') || str_starts_with($error->getMessage(), 'atf.script_')
+                                || $error->getMessage() === 'atf.schema_scope') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw(substr($error->getMessage(),4));
+                                $source = $error->getPrevious();
+                                if ($source instanceof \Sabberworm\CSS\Parsing\SourceException && $source->getLineNumber()) {
+                                    $data['location'] = StudioText::raw('expert_line').' '.$source->getLineNumber();
+                                }
+                            }
                             if (str_starts_with($error->getMessage(), 'atf.frame_')) {
                                 require_once dirname(__DIR__).'/Frames/Renderer.php';
                                 $data['message'] = \ATF\Frames\Renderer::diagnostic($error->getMessage());
@@ -498,9 +563,9 @@ final class StudioV1
                 }
             }
         }
-        if (!in_array($action,['recipes.preview','preview.document','preview.tokens','preview.visual','preview.policy'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
+        if (!in_array($action,['recipes.preview','preview.document','preview.tokens','preview.visual','preview.policy','preview.css','preview.schema','preview.template'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
-            'families.recipe','families.visual','families.policy','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
+            'families.recipe','families.visual','families.policy','families.defaults','families.template','families.css','families.javascript','families.schema','fonts.assign','fonts.reset','backup.restore',
             'package.apply','compatibility.review','families.restore','draft.history',
         ], true))) {
             require_once dirname(__DIR__).'/Infrastructure/Audit.php';
