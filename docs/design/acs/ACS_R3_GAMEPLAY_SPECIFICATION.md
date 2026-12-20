@@ -2,7 +2,7 @@
 
 ## Область и приоритет
 
-Версия игровой политики — `acs.gameplay.r3.v1`. Она определяет целевые правила ACS. Готовность кода описана в [аудите ACS-R3-00.1](ACS_R3_GAP_ANALYSIS.md). Приёмка на установленном MyBB имеет статус `INSTALLED_NOT_VERIFIED`.
+Версия игровой политики — `acs.gameplay.r3.v1`. Она определяет целевые правила ACS. Готовность кода описана в [аудите ACS-R3-00.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_R3_GAP_ANALYSIS.md). Приёмка на установленном MyBB имеет статус `INSTALLED_NOT_VERIFIED`.
 
 Для столкновений, явно использующих эту версию, настоящий документ имеет приоритет над несовместимыми игровыми положениями [Master Specification](ACS_MASTER_SPECIFICATION.md), в частности над общим бюджетом AP, платными зельями и прежним лимитом короткого отдыха. Совместимые правила Master Specification, [контракта механик KB](../../contracts/ACS_KB_MECHANICS_CONTRACT.md) и [контракта формул](../../contracts/ACS_KB_FORMULA_CONTRACT.md) применяются в пределах описанных ими политик. Публикационная граница Stage 4 Revision 2 сохраняется по [интеграционным контрактам](../../contracts/ACS_INTEGRATION_CONTRACTS.md).
 
@@ -83,4 +83,4 @@
 
 ## Основания
 
-Действующие правила тиков, очищения и барьеров опираются на S1.1–S1.16, D1.7–D1.13 и A1.17–A1.26. Участие и исход — на A1.27–A1.33, разделы ACS-10.1.1/10.1.2 контракта KB и [ACS-GM-10](ACS_GM_10_EARLY_ENCOUNTER_TERMINATION.md). Пространство и призывы — на A1.81–A1.86 и разделы spatial, cover и awareness. Разрывы между этими правилами и целевой моделью отслеживаются в [ACS-R3-00.1](ACS_R3_GAP_ANALYSIS.md).
+Действующие правила тиков, очищения и барьеров опираются на S1.1–S1.16, D1.7–D1.13 и A1.17–A1.26. Участие и исход — на A1.27–A1.33, разделы ACS-10.1.1/10.1.2 контракта KB и [ACS-GM-10](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_GM_10_EARLY_ENCOUNTER_TERMINATION.md). Пространство и призывы — на A1.81–A1.86 и разделы spatial, cover и awareness. Разрывы между этими правилами и целевой моделью отслеживаются в [ACS-R3-00.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_R3_GAP_ANALYSIS.md).

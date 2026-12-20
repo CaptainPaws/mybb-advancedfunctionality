@@ -8,7 +8,7 @@
 
 ## 2. Inventory and source → target
 
-Переиспользовать [ATF global inventory](../audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), [unification](../audits/ATF_VISUAL_UNIFICATION_AUDIT.md), [Visual Family contract](../contracts/ATF_VISUAL_FAMILY_CONTRACT.md), [AF Config cutovers](../contracts/AF_STRUCTURED_CONFIGURATION.md). Уточнить срез перед каждой миграцией: CSS, inline rules, PHP templates, JS markup/AJAX, SVG, images, ACP settings, SQL records, ownership and registrations. Источники в репозитории не равны данным установленной БД. Не выдавать фиктивные проценты. Для каждого component instance record: stable ID, owner, route/context, target contract, source path, current colors/layers/states/permissions, migration strategy, adapter ID, status, manual evidence.
+Переиспользовать [ATF global inventory](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), [unification](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_VISUAL_UNIFICATION_AUDIT.md), [Visual Family contract](../contracts/ATF_VISUAL_FAMILY_CONTRACT.md), [AF Config cutovers](../contracts/AF_STRUCTURED_CONFIGURATION.md). Уточнить срез перед каждой миграцией: CSS, inline rules, PHP templates, JS markup/AJAX, SVG, images, ACP settings, SQL records, ownership and registrations. Источники в репозитории не равны данным установленной БД. Не выдавать фиктивные проценты. Для каждого component instance record: stable ID, owner, route/context, target contract, source path, current colors/layers/states/permissions, migration strategy, adapter ID, status, manual evidence.
 
 | Источник | Цель/сохранение | Cutover guard |
 |---|---|---|

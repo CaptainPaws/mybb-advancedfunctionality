@@ -1,0 +1,40 @@
+# Adaptive Theme Framework — интеграции
+
+ATF владеет page shell, slots, modal, template lease/restore и визуальными семействами. AFN владеет header content, Menu — навигацией, APUI/APF/Appearance/AET — своими данными. Theme Studio активен; production/runtime и Trusted JS выключены; не удалять legacy без разрешения.
+
+Карта исторически обнаруженных связей (не декларация hard dependencies): [advancedelementtheme](../advancedelementtheme/README.md), [advancedprofilefields](../advancedprofilefields/README.md), [advancedappearance](../advancedappearance/README.md), [advancedprofileui](../advancedprofileui/README.md), [characterworkflow](../characterworkflow/README.md), [advancedthreadfields](../advancedthreadfields/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
+
+## Детальные контракты (читать выборочно)
+
+- [ATF_IMPLEMENTATION_PROGRESS.md](../../ATFThemeStudio/ATF_IMPLEMENTATION_PROGRESS.md)
+- [README.md](../../ATFThemeStudio/README.md)
+- [ATF_FRAME_GEOMETRY_CONTRACT.md](../../contracts/ATF_FRAME_GEOMETRY_CONTRACT.md)
+- [ATF_GLOBAL_MODAL_CONTRACT.md](../../contracts/ATF_GLOBAL_MODAL_CONTRACT.md)
+- [ATF_MODCP_ARCHITECTURE_NAVIGATION_CONTRACT.md](../../contracts/ATF_MODCP_ARCHITECTURE_NAVIGATION_CONTRACT.md)
+- [ATF_PAGE_SHELL_CONTRACT.md](../../contracts/ATF_PAGE_SHELL_CONTRACT.md)
+- [ATF_PRIVATE_MESSAGING_MIGRATION_CONTRACT.md](../../contracts/ATF_PRIVATE_MESSAGING_MIGRATION_CONTRACT.md)
+- [ATF_TEMPLATE_COMPATIBILITY_CONTRACT.md](../../contracts/ATF_TEMPLATE_COMPATIBILITY_CONTRACT.md)
+- [ATF_UCP_ARCHITECTURE_NAVIGATION_CONTRACT.md](../../contracts/ATF_UCP_ARCHITECTURE_NAVIGATION_CONTRACT.md)
+- [ATF_USERLIST_MIGRATION_CONTRACT.md](../../contracts/ATF_USERLIST_MIGRATION_CONTRACT.md)
+- [ATF_VISUAL_FAMILY_CONTRACT.md](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md)
+- [ADAPTIVE_THEME_FRAMEWORK.md](../../design/atf/ADAPTIVE_THEME_FRAMEWORK.md)
+- [ATF_ACS_UI_01_THREAD_DISPLAY.md](../../design/atf/ATF_ACS_UI_01_THREAD_DISPLAY.md)
+- [ATF_CHARACTERSHEETS_WORKFLOW_FRONTEND_CONTEXT_MATRIX.md](../../design/atf/ATF_CHARACTERSHEETS_WORKFLOW_FRONTEND_CONTEXT_MATRIX.md)
+- [ATF_KB_ABILITIES_PICKER_02.md](../../design/atf/ATF_KB_ABILITIES_PICKER_02.md)
+- [ATF_ORNATE_FRAME.md](../../design/atf/ATF_ORNATE_FRAME.md)
+- [ATF_PAGE_SHELL_IMPLEMENTATION_SUMMARY.md](../../design/atf/ATF_PAGE_SHELL_IMPLEMENTATION_SUMMARY.md)
+- [ATF_PIN_FIRST_POST_IMPLEMENTATION.md](../../design/atf/ATF_PIN_FIRST_POST_IMPLEMENTATION.md)
+- [ATF_VF_01_1_GOTHIC_DESIGN.md](../../design/atf/ATF_VF_01_1_GOTHIC_DESIGN.md)
+- [ATF_VF_01_2_GOTHIC_INTEGRATION.md](../../design/atf/ATF_VF_01_2_GOTHIC_INTEGRATION.md)
+- [ATF_VF_01_R1_GOTHIC_CORRECTION.md](../../design/atf/ATF_VF_01_R1_GOTHIC_CORRECTION.md)
+- [ATF_VF_02_1_GRIMDARK_DESIGN.md](../../design/atf/ATF_VF_02_1_GRIMDARK_DESIGN.md)
+- [ATF_VF_02_R1_GRIMDARK_CORRECTION.md](../../design/atf/ATF_VF_02_R1_GRIMDARK_CORRECTION.md)
+- [ATF_VF_03_1_FANTASY_DESIGN.md](../../design/atf/ATF_VF_03_1_FANTASY_DESIGN.md)
+- [ATF_VF_03_R1_FANTASY_REWORK.md](../../design/atf/ATF_VF_03_R1_FANTASY_REWORK.md)
+- [ATF_VF_04_1_CYBERPUNK_DESIGN.md](../../design/atf/ATF_VF_04_1_CYBERPUNK_DESIGN.md)
+- [ATF_VF_04_R1_CYBERPUNK_GEOMETRY.md](../../design/atf/ATF_VF_04_R1_CYBERPUNK_GEOMETRY.md)
+- [ATF_VF_05_1_ASTRAL_DESIGN.md](../../design/atf/ATF_VF_05_1_ASTRAL_DESIGN.md)
+- [ATF_VF_06_1_MINIMAL_DESIGN.md](../../design/atf/ATF_VF_06_1_MINIMAL_DESIGN.md)
+- [stage6-atf-surfaces-hot-path.md](../../design/atf/stage6-atf-surfaces-hot-path.md)
+
+[Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).

@@ -2,7 +2,7 @@
 
 Статус: **дизайн и ресурсы подготовлены, семейство не принято**. Действующий `warp.svg`, публичный профиль Gothic (`ready=true`, `design.sprite=warp.svg`) и реестр `visual-families.php` не изменены. Интеграция профиля выполняется отдельной задачей после ручной приёмки демонстратора.
 
-Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) (Design Baseline Revision 2), [ATF_GLOBAL_COMPONENT_INVENTORY](../../audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), раздел «Визуальные семейства ATF» дорожной карты.
+Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) (Design Baseline Revision 2), [ATF_GLOBAL_COMPONENT_INVENTORY](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), раздел «Визуальные семейства ATF» дорожной карты.
 
 ## Художественное направление
 

@@ -1,0 +1,20 @@
+# База знаний — интеграции
+
+Владелец canonical Meta JSON, ARPG definitions/versions/fingerprints, B1/B2, base_ep и typed math_modifiers. CS/ACS pinned snapshots; Inventory/Shop item defs, Characters canon, AET identity, ATF/AE/ThreadFields/Workflow UI. KB не исполняет AST и не владеет боевыми ресурсами.
+
+Карта исторически обнаруженных связей (не декларация hard dependencies): [adaptivethemeframework](../adaptivethemeframework/README.md), [advancedelementtheme](../advancedelementtheme/README.md), [advancededitor](../advancededitor/README.md), [charactersheets](../charactersheets/README.md), [advancedthreadfields](../advancedthreadfields/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
+
+## Детальные контракты (читать выборочно)
+
+- [ACS_KB_FORMULA_CONTRACT.md](../../contracts/ACS_KB_FORMULA_CONTRACT.md)
+- [ACS_KB_MECHANICS_CONTRACT.md](../../contracts/ACS_KB_MECHANICS_CONTRACT.md)
+- [ACS_KB_NORMALIZATION_CONTRACT.md](../../contracts/ACS_KB_NORMALIZATION_CONTRACT.md)
+- [ARPG_INTEGRATION_CONTRACT.md](../../contracts/ARPG_INTEGRATION_CONTRACT.md)
+- [ARPG_ORIGIN_VARIANT_JSON_CONTRACT.md](../../contracts/ARPG_ORIGIN_VARIANT_JSON_CONTRACT.md)
+- [CHARACTER_ABILITY_EFFECTS_CONTRACT.md](../../contracts/CHARACTER_ABILITY_EFFECTS_CONTRACT.md)
+- [ARPG_KB_SCHEMA_DESIGN.md](../../design/knowledgebase/ARPG_KB_SCHEMA_DESIGN.md)
+- [KB_ABILITIES_CATALOG_01.md](../../design/knowledgebase/KB_ABILITIES_CATALOG_01.md)
+- [KB_TYPES_CATALOG_VISIBILITY.md](../../design/knowledgebase/KB_TYPES_CATALOG_VISIBILITY.md)
+- [knowledgebase_frontend_integration_matrix.md](../../design/knowledgebase/knowledgebase_frontend_integration_matrix.md)
+
+[Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).

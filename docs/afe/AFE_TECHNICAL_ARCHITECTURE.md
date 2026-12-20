@@ -1,6 +1,6 @@
 # AdvancedFunctionality Engine — техническая архитектура
 
-Целевое окружение: MyBB 1.8.41, PHP 8.5.0. [Утверждённые решения AFE-1.5](AFE_DESIGN_DECISIONS.md). Нормативная основа — [мастер-спецификация](AFE_MASTER_SPECIFICATION.md). Исходные ограничения подтверждены [AFE-1.1](../design/afe/AFE_1_1_ARCHITECTURE_AUDIT.md).
+Целевое окружение: MyBB 1.8.41, PHP 8.5.0. [Утверждённые решения AFE-1.5](AFE_DESIGN_DECISIONS.md). Нормативная основа — [мастер-спецификация](AFE_MASTER_SPECIFICATION.md). Исходные ограничения подтверждены [AFE-1.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/afe/AFE_1_1_ARCHITECTURE_AUDIT.md).
 
 ## 1. Компоненты и зависимости
 
@@ -170,7 +170,7 @@ flowchart TD
 | Balance | Идемпотентный контракт наград требует отдельного доверенного scope. Обычные начисления не дают гарантию безопасного повтора. |
 | ACS | Владеет существующими PHP-боями. AGE не зависит от ACS для работы ядра. |
 
-[Основания по владельцам в AFE-1.1](../design/afe/AFE_1_1_ARCHITECTURE_AUDIT.md#6-игровые-аддоны-и-границы-владения)
+[Основания по владельцам в AFE-1.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/afe/AFE_1_1_ARCHITECTURE_AUDIT.md#6-игровые-аддоны-и-границы-владения)
 
 ## 5. ACP, установка и жизненный цикл
 

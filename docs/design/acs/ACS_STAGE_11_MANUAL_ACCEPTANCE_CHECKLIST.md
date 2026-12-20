@@ -2,7 +2,7 @@
 
 ## Статус и порядок работы
 
-**Все сценарии ниже НЕ ВЫПОЛНЕНЫ.** Это рабочий бланк владельца, не протокол PASS Codex. Source review описан в [ACS-11.4.1](ACS_11_4_1_IMPLEMENTATION.md). Проверять на изолированной установленной копии форума с отдельными БД, аккаунтами, owner-хранилищами и очередями; не проводить fault injection/пробные выдачи на production. Production `publication_enabled=false` сохраняется во всех сценариях. После приёмки требуется отдельное решение администратора; этот документ ничего не включает.
+**Все сценарии ниже НЕ ВЫПОЛНЕНЫ.** Это рабочий бланк владельца, не протокол PASS Codex. Source review описан в [ACS-11.4.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_11_4_1_IMPLEMENTATION.md). Проверять на изолированной установленной копии форума с отдельными БД, аккаунтами, owner-хранилищами и очередями; не проводить fault injection/пробные выдачи на production. Production `publication_enabled=false` сохраняется во всех сценариях. После приёмки требуется отдельное решение администратора; этот документ ничего не включает.
 
 PASS означает выполненные шаги и совпадение видимого результата **и** сохранённого механического состояния. FAIL — расхождение, утечка, лишний эффект или небезопасное продолжение. BLOCKED — отсутствует prerequisite, owner contract, разрешённый UI либо подтверждённое installed binding. Отсутствие данных не означает PASS и не подменяется нулевой статистикой. Без отметки сценарий не проверен. Ожидаемый безопасный отказ можно отметить PASS проверки отказа, одновременно оставив положительную функцию BLOCKED.
 
@@ -89,7 +89,7 @@ PASS означает выполненные шаги и совпадение в
 ## A-R2. Обязательная installed acceptance Revision 2
 
 
-Отдельный обязательный gate по [ACS-4.5-R2](ACS_4_5_R2_INTEGRATION_ACCEPTANCE.md), IC-MYBB-1/IC-ACCEPTANCE-1. Исторические формулировки «consumers не реализованы» уточняются текущими Stage 6/10/11 owner contracts; native side effects всё равно проверяются отдельно. A-R2-01 разрешает только изолированный test-only прогон. Даже PASS всех пунктов не включает production capability автоматически. Неизвестный native PID нельзя искать/привязывать по времени, uid/tid, MAX(pid) или тексту.
+Отдельный обязательный gate по [ACS-4.5-R2](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_4_5_R2_INTEGRATION_ACCEPTANCE.md), IC-MYBB-1/IC-ACCEPTANCE-1. Исторические формулировки «consumers не реализованы» уточняются текущими Stage 6/10/11 owner contracts; native side effects всё равно проверяются отдельно. A-R2-01 разрешает только изолированный test-only прогон. Даже PASS всех пунктов не включает production capability автоматически. Неизвестный native PID нельзя искать/привязывать по времени, uid/tid, MAX(pid) или тексту.
 
 
 ### A-R2-01 — Installed source, hooks и staging binding

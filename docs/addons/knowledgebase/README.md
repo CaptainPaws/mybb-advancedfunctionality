@@ -1,0 +1,10 @@
+# База знаний (`knowledgebase`)
+
+База знаний и источник канона Meta JSON.
+
+Владелец canonical Meta JSON, ARPG definitions/versions/fingerprints, B1/B2, base_ep и typed math_modifiers. CS/ACS pinned snapshots; Inventory/Shop item defs, Characters canon, AET identity, ATF/AE/ThreadFields/Workflow UI. KB не исполняет AST и не владеет боевыми ресурсами.
+
+- Исходники: [manifest](../../../inc/plugins/advancedfunctionality/addons/knowledgebase/manifest.php), [bootstrap](../../../inc/plugins/advancedfunctionality/addons/knowledgebase/knowledgebase.php). Доставка frontend: `contextual`; явно найденные routes: `characters.php`, `kb.php`, `misc.php`. Полную конфигурацию и lifecycle читать в коде.
+- [Интеграции и контракты](INTEGRATIONS.md) · [ROADMAP](../../ROADMAP.md) · [AGENTS](../../../AGENTS.md) · [Core](../../ARCHITECTURE.md).
+
+Срез 42065223; runtime не проверялся.

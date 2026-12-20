@@ -2,7 +2,7 @@
 
 Статус: **дизайн и CSS-профиль подготовлены, семейство не принято и не интегрировано**. Реестр: `minimal.ready=false` сохранён; профиль `design`/`header` добавлен для предпросмотра через механику ATF-VF-01.2 (previewable независимо от ready). Публичный Gothic и спрайты других семейств не тронуты. Интеграция/активация — отдельная задача после ручной приёмки.
 
-Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) (Design Baseline Revision 2), [ATF_GLOBAL_COMPONENT_INVENTORY](../../audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), Common Implementation Contract ATF-VF. Референсы: приложенные лаконичные editorial/grid-композиции; геометрия оригинальная.
+Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) (Design Baseline Revision 2), [ATF_GLOBAL_COMPONENT_INVENTORY](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), Common Implementation Contract ATF-VF. Референсы: приложенные лаконичные editorial/grid-композиции; геометрия оригинальная.
 
 ## Концепция
 

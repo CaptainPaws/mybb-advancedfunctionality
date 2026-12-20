@@ -1,6 +1,6 @@
 # Глобальный контракт визуальных семейств ATF
 
-Design Baseline Revision 2 (ATF-VF-00-R1, уточнение ATF-VF-00.2–00.3). Для ATF-VF-07 используйте ATF **0.49.1**, AdvancedMenu **1.0.4** и FastNews **1.7.4**. Список публичных компонентов и механизмов перехода зафиксирован в [реестре ATF-VF-00.1](../audits/ATF_GLOBAL_COMPONENT_INVENTORY.md).
+Design Baseline Revision 2 (ATF-VF-00-R1, уточнение ATF-VF-00.2–00.3). Для ATF-VF-07 используйте ATF **0.49.1**, AdvancedMenu **1.0.4** и FastNews **1.7.4**. Список публичных компонентов и механизмов перехода зафиксирован в [реестре ATF-VF-00.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_GLOBAL_COMPONENT_INVENTORY.md).
 
 ## Выбор семейства
 
@@ -160,4 +160,4 @@ ATF устанавливает `data-atf-visual-family="<id>"` на `html` пу�
 
 Обычная страница и полноэкранный HTML-документ с `data-af-layout="content-only"` получают семейство и пресет от стандартного обработчика ATF. У фрагмента, в том числе вновь добавленного в модалку, токены наследуются от документа назначения. Фрагмент не должен повторно подключать семейный CSS или добавлять спрайт. Полностью отдельный документ не наследует CSS из родителя. Его штатный полный HTML требует своего подключения ATF.
 
-[Матрица покрытия и исключения R1.4](../audits/ATF_VISUAL_UNIFICATION_AUDIT.md#5-покрытие-после-atf-vf-08-r14)
+[Матрица покрытия и исключения R1.4](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_VISUAL_UNIFICATION_AUDIT.md#5-покрытие-после-atf-vf-08-r14)

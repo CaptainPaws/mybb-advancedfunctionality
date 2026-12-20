@@ -1,8 +1,8 @@
 # Архитектура AdvancedFunctionality
 
-**Дата актуальности:** 2026-11-01.  
+**Первоначальный аудит:** 2026-11-01. Навигация обновлена 2026-12-20; номера строк старых аудитов относятся к историческому срезу.  
 **Ветка:** `main`.  
-**Назначение документа:** единая карта проекта для автора и AI-агентов. Документ описывает фактическую архитектуру, а не версионированный стабильный API; детали и границы API см. в [CORE_API_MAP](audits/CORE_API_MAP.md), текущие риски — в [CORE_AUDIT](audits/CORE_AUDIT_2026.md).
+**Назначение документа:** единая карта проекта для автора и AI-агентов. Документ описывает фактическую архитектуру, а не версионированный стабильный API; детали и границы API см. в [CORE_API_MAP](audits/CORE_API_MAP.md), текущие риски — в [CORE_AUDIT](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/CORE_AUDIT_2026.md).
 
 ## 1. Назначение и границы проекта
 
@@ -10,7 +10,7 @@ AdvancedFunctionality — плагин MyBB 1.8.x и экосистема вну
 
 Ядро отвечает за discovery аддонов, lifecycle, языки, master templates, доставку CSS/JS, theme stylesheets, ACP-роутинг и XMLHTTP-маршруты (`docs/audits/CORE_API_MAP.md:58-86`). Предметная логика находится в аддонах; ядро не предоставляет общего frontend-реестра навигации (`inc/plugins/advancedfunctionality.php:1558-1587`; отсутствие общего реестра зафиксировано в `docs/audits/CORE_API_MAP.md:102`).
 
-На дату среза в `addons/` находится **35** папок, а не 37; полный список и фактические связи см. в [ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md) (`docs/audits/ADDONS_REGISTRY.md:3-4`, `docs/audits/ADDONS_REGISTRY.md:52-54`).
+На 2026-12-19 в addons/ находится **36** каталогов, включая AdvancedGameEngine; [реестр](MODULES.md).
 
 ## 2. Структура репозитория
 
@@ -25,7 +25,7 @@ mybb-advancedfunctionality/
 │   ├── gateway_stub.php                        # seed XMLHTTP gateway
 │   └── cache/                                  # runtime-подписи и флаги
 ├── inc/tasks/                                  # задачи планировщика аддонов
-├── docs/                                       # 3 главных файла, contracts/, audits/, design/, archive/
+├── docs/                                       # README, MODULES, ROADMAP, addons/, contracts/, design/, afe/, ATFThemeStudio/
 ├── tests/                                      # регрессионные PHP/CJS-тесты
 └── *.php                                       # установленные публичные entry points
 ```
@@ -165,7 +165,7 @@ XMLHTTP-маршруты:
 - `templates` — master templates (`inc/plugins/advancedfunctionality.php:6523-6577`);
 - `themes`, `themestylesheets` — темы и фактические CSS (`inc/plugins/advancedfunctionality.php:5021-5229`).
 
-Единой сводной схемы таблиц всех аддонов в ядре **не найдено**: install конкретного аддона владеет своей схемой, например KB (`inc/plugins/advancedfunctionality/addons/knowledgebase/knowledgebase.php:1539-1567`) и CS (`inc/plugins/advancedfunctionality/addons/charactersheets/modules/bootstrap.php:26-45`). Фактические общие таблицы и зависимости зафиксированы в [ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md) (`docs/audits/ADDONS_REGISTRY.md:56-62`).
+Единой сводной схемы таблиц всех аддонов в ядре **не найдено**: install конкретного аддона владеет своей схемой, например KB (`inc/plugins/advancedfunctionality/addons/knowledgebase/knowledgebase.php:1539-1567`) и CS (`inc/plugins/advancedfunctionality/addons/charactersheets/modules/bootstrap.php:26-45`). Фактические общие таблицы и зависимости зафиксированы в [ADDONS_REGISTRY](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ADDONS_REGISTRY.md) (`docs/audits/ADDONS_REGISTRY.md:56-62`).
 
 Uninstall ядра намеренно сохраняет `af_theme_stylesheets` и языки (`inc/plugins/advancedfunctionality.php:136-165`). Disable не должен рассматриваться как удаление данных; KB и CS также сохраняют таблицы при uninstall (`inc/plugins/advancedfunctionality/addons/knowledgebase/knowledgebase.php:1837-1856`, `inc/plugins/advancedfunctionality/addons/charactersheets/modules/bootstrap.php:48-93`).
 
@@ -187,22 +187,4 @@ Uninstall ядра намеренно сохраняет `af_theme_stylesheets` 
 
 ## 7. Карта документации
 
-Базовые источники архитектуры:
-
-- [CORE_API_MAP](audits/CORE_API_MAP.md) — полный фактический API ядра, manifest и схема core-таблицы.
-- [CORE_AUDIT](audits/CORE_AUDIT_2026.md) — подтверждённые замечания по безопасности, производительности и PHP 8.5.
-- [ANATOMY_OF_ADDON](design/core/ANATOMY_OF_ADDON.md) — эталонный lifecycle, bootstrap, ACP, standalone pages и чек-листы.
-- [ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md) — фактический состав аддонов и связи.
-- [REPO_INVENTORY](audits/REPO_INVENTORY.md) — структура репозитория и классификация документации.
-- [FRONTEND_ASSET_MANIFEST_CONTRACT](contracts/FRONTEND_ASSET_MANIFEST_CONTRACT.md) — обязательный frontend/asset contract.
-
-Предметные контракты, которые необходимо учитывать при соответствующих интеграциях:
-
-- [ATF_PAGE_SHELL_CONTRACT](contracts/ATF_PAGE_SHELL_CONTRACT.md), [ATF_TEMPLATE_COMPATIBILITY_CONTRACT](contracts/ATF_TEMPLATE_COMPATIBILITY_CONTRACT.md), [ATF_GLOBAL_MODAL_CONTRACT](contracts/ATF_GLOBAL_MODAL_CONTRACT.md) — владение page shell, шаблонами и модалками.
-- [ARPG_INTEGRATION_CONTRACT](contracts/ARPG_INTEGRATION_CONTRACT.md), [ARPG_ORIGIN_VARIANT_JSON_CONTRACT](contracts/ARPG_ORIGIN_VARIANT_JSON_CONTRACT.md), [ELEMENT_THEME_CONTRACT](contracts/ELEMENT_THEME_CONTRACT.md) — Meta JSON и element identity.
-- [CHARACTER_ABILITY_EFFECTS_CONTRACT](contracts/CHARACTER_ABILITY_EFFECTS_CONTRACT.md) — эффекты способностей персонажей.
-- [ADVANCED_APPEARANCE_STUDIO_CONTRACT](contracts/ADVANCED_APPEARANCE_STUDIO_CONTRACT.md) — Appearance Studio.
-- [ADVANCED_GALLERY_MEDIA_API](contracts/ADVANCED_GALLERY_MEDIA_API.md) — Gallery Media API.
-- [ACS_KB_NORMALIZATION_CONTRACT](contracts/ACS_KB_NORMALIZATION_CONTRACT.md), [ACS_KB_MECHANICS_CONTRACT](contracts/ACS_KB_MECHANICS_CONTRACT.md), [ACS_KB_FORMULA_CONTRACT](contracts/ACS_KB_FORMULA_CONTRACT.md) — интеграция ACS/KB.
-
-Типы документов design/implementation/audit не следует смешивать со статусом фактического core API; классификация приведена в `docs/audits/REPO_INVENTORY.md:55-185`.
+[docs/README](README.md) · [MODULES](MODULES.md) · [ROADMAP](ROADMAP.md) · [Core API map](audits/CORE_API_MAP.md) · [Anatomy of addon](design/core/ANATOMY_OF_ADDON.md) · [Frontend asset contract](contracts/FRONTEND_ASSET_MANIFEST_CONTRACT.md). Предметные контракты — из INTEGRATIONS целевого аддона. Исторический audit finding не доказывает текущий дефект.
