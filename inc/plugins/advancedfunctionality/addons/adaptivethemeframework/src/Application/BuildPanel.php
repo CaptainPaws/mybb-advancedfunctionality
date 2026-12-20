@@ -90,8 +90,14 @@ final class BuildPanel
                             $document = '<!doctype html><html data-atf-build-family="'.UI::e($row['slug']).'"><head>'
                                 .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;">'
                                 .'<style>'.$verified['css'].'body{background:var(--atf-color-surface);color:var(--atf-color-text)}'
+                                .'section{background:var(--atf-frame-background,var(--atf-color-surface-raised));'
+                                .'border:1px solid var(--atf-frame-edge,var(--atf-color-border));'
+                                .'padding:max(var(--atf-space-3,12px),var(--atf-frame-ornament-inset,0px));'
+                                .'border-radius:var(--atf-frame-cut,0px)}'
+                                .'section::before{content:"";display:block;width:var(--atf-frame-ornament-size,0px);'
+                                .'height:2px;background:var(--atf-frame-edge-soft,var(--atf-color-border))}'
                                 .'strong{color:var(--atf-color-accent)}</style></head><body class="atf-active">'
-                                .'<p>Закрытый образец · <strong>Акцент</strong></p></body></html>';
+                                .'<section><p>Закрытый образец · <strong>Акцент</strong></p></section></body></html>';
                             echo '<iframe sandbox="" title="Проверенный CSS сборки" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe>';
                         }
                         if (StudioV1::allowed('css')) echo '<pre>'.UI::e($verified['css']).'</pre>';

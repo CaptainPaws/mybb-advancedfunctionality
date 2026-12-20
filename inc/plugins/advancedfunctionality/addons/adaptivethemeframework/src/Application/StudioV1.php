@@ -269,6 +269,7 @@ final class StudioV1
                                         'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
                                     ] : ($action === 'families.edit'
                                         ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR) : [])));
+                                if (!self::allowed('preview')) unset($data['tokenCss']);
                             }
                             $status = 200;
                         } catch (\DomainException $error) {

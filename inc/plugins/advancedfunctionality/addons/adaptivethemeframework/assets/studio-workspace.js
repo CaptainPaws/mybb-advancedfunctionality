@@ -8,20 +8,42 @@
   const read = () => fields.map(field => field.value);
   let saved = read(), history = [saved], index = 0, timer, busy = false, blocked = false, last, time = 0;
   const dirty = () => fields.some((field, i) => field.value !== saved[i]);
-  const preview = document.querySelector('[data-preview-vars]');
+  const preview = document.querySelector('[data-atf-token-preview]');
   const original = preview?.srcdoc;
-  const cssNames = JSON.parse(preview?.dataset.previewVars || '{}');
-  function refreshPreview() {
-    if (!preview) return;
-    let css = '';
-    for (const field of fields) {
-      const name = cssNames[field.dataset.token];
-      if (name && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(field.value)) css += name + ':' + field.value + ';';
+  function tokenText(value) {
+    if (value === null || value === undefined) return '';
+    if (typeof value !== 'object') return String(value);
+    return value.ref ?? String(value.value) + value.unit;
+  }
+  function typedValue(field) {
+    const value = field.value.trim();
+    if (value === '') return null;
+    if (field.dataset.tokenType === 'dimension') {
+      const match = /^([0-9]+(?:\.[0-9]+)?)([a-z]+)$/.exec(value);
+      if (match && Number.isFinite(Number(match[1]))) return {value: Number(match[1]), unit: match[2]};
     }
-    preview.srcdoc = original.replace('</style>', 'body.atf-active{' + css + '}</style>');
+    if (field.dataset.tokenType === 'number' && /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(value)
+        && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return value;
+  }
+  function refreshPreview(result) {
+    if (preview && typeof result.tokenCss === 'string') {
+      preview.srcdoc = original.replace(/(<style id="atf-preview-tokens">)[\s\S]*?(<\/style>)/,
+        (_, open, close) => open + result.tokenCss + close);
+    }
+    if (!result.tokens) return;
+    form.querySelectorAll('[data-token-row]').forEach(row => {
+      const id = row.dataset.tokenRow;
+      const origin = result.tokens.provenance[id];
+      row.querySelector('[data-effective]').textContent = tokenText(result.tokens.values[id]);
+      row.querySelector('[data-origin]').textContent = origin.reference
+        ? [origin.source, origin.reference, origin.valueSource].join(' → ') : origin.source;
+      row.querySelector('[data-dependents]').textContent = (result.tokens.dependents[id] || []).join(', ');
+    });
   }
   function schedule() {
-    refreshPreview();
     clearTimeout(timer);
     form.querySelector('[data-back]').disabled = !index;
     form.querySelector('[data-forward]').disabled = index === history.length - 1;
@@ -60,7 +82,7 @@
     const tokens = fields.filter(field => field.dataset.token).sort((a, b) =>
       a.dataset.token < b.dataset.token ? -1 : 1);
     const serialize = () => JSON.stringify(Object.fromEntries(tokens.map(field =>
-      [field.dataset.token, field.value || null])), null, 2);
+      [field.dataset.token, typedValue(field)])), null, 2);
     let base;
     const load = () => {
       area.value = base = serialize();
@@ -80,14 +102,18 @@
         if (!values || Array.isArray(values) || Object.keys(values).length !== tokens.length) throw Error();
         for (const field of tokens) {
           const key = field.dataset.token, value = values[key];
-          if (value !== null && (typeof value !== 'string' ||
-              (!/^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(value) &&
-              !JSON.parse(field.dataset.references).includes(value)))) {
+          const dimension = field.dataset.tokenType === 'dimension' && value && !Array.isArray(value)
+            && Object.keys(value).length === 2 && Number.isFinite(value.value) && typeof value.unit === 'string'
+            && /^[a-z]+$/.test(value.unit);
+          const reference = value && !Array.isArray(value) && Object.keys(value).length === 1
+            && typeof value.ref === 'string';
+          if (value !== null && typeof value !== 'string' &&
+              !(field.dataset.tokenType === 'number' && Number.isFinite(value)) && !dimension && !reference) {
             feedback.value = labels.invalid + key;
             return;
           }
         }
-        tokens.forEach(field => { field.value = values[field.dataset.token] ?? ''; });
+        tokens.forEach(field => { field.value = tokenText(values[field.dataset.token]); });
         last = null;
         change(area);
         load();
@@ -100,7 +126,7 @@
     if (busy || blocked || !dirty() || !form.checkValidity()) return;
     const current = read(), data = new FormData(form), patch = {};
     fields.forEach((field, i) => {
-      if (field.dataset.token && current[i] !== saved[i]) patch[field.dataset.token] = current[i] || null;
+      if (field.dataset.token && current[i] !== saved[i]) patch[field.dataset.token] = typedValue(field);
     });
     data.set('patch', JSON.stringify(patch));
     busy = true;
@@ -115,6 +141,7 @@
         if (input.form.action === form.action && input.form.elements.source?.value === data.get('source')
             && input.form.elements.revision?.value === data.get('revision')) input.value = result.data.editVersion;
       });
+      refreshPreview(result.data);
       saved = current;
       last = null;
       schedule();

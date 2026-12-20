@@ -53,7 +53,9 @@ final class Family
         $data = self::create($slug, $name)->config();
         foreach (\ATF\Tokens\Resolver::core() as $key=>$rule) {
             $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
-            $data->tokens->$group->$key = $payload->tokens->$key;
+            if (property_exists($payload->tokens, $key)) {
+                $data->tokens->$group->$key = $payload->tokens->$key ?? (object)['$op'=>'disable'];
+            }
         }
         foreach (['materials','frames','animations','components'] as $key) $data->$key = $payload->$key;
         return self::snapshot($data, null, 1, 1, true);
@@ -238,24 +240,25 @@ final class Family
         return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
     }
 
-    public function editTokens(string $name, array $patch, int $expected, callable $lookup): self
+    public function editTokens(string $name, array $patch, int $expected, callable $lookup, ?array &$resolved = null): self
     {
         require_once dirname(__DIR__).'/Tokens/Resolver.php';
-        $schema = \ATF\Tokens\Resolver::core();
+        $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+        $schema = $resolver->definitions();
         $data = $this->rename($name, $expected)->config();
         foreach ($patch as $key => $value) {
             $rule = $schema[$key] ?? throw new DomainException('atf.unknown_token');
             $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
+            if ($group === 'foundation') unset($data->tokens->family->{$key});
             if ($value === null) {
                 unset($data->tokens->{$group}->{$key});
                 if ($group === 'family') unset($data->tokens->semantic->{$key});
-            } elseif (is_string($value) && in_array($value, $rule['references'], true)) {
-                $data->tokens->{$group}->{$key} = (object)['ref'=>$value];
-            } elseif (is_string($value)) $data->tokens->{$group}->{$key} = $value;
-            else throw new DomainException('atf.token_value');
+            } else {
+                $data->tokens->{$group}->{$key} = $resolver->editValue($key, $value);
+            }
         }
         $draft = self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
-        (new \ATF\Tokens\Resolver($schema))->resolve($draft->lineage($lookup));
+        $resolved = $resolver->resolve($draft->lineage($lookup));
         return $draft;
     }
 

@@ -140,6 +140,7 @@ final class FamilyStore
         $this->write('START TRANSACTION');
         try {
             $parent = 'NULL';
+            $editedTokens = null;
             if ($action === 'package.family') {
                 $draft = Family::importPack($slug, $name, $defaults['family']);
             } elseif ($action === 'families.create') {
@@ -159,7 +160,7 @@ final class FamilyStore
                     'families.template' => $base->template($defaults, $expected),
                     'families.recipe' => $base->recipe($defaults, $expected),
                     'families.layout' => $base->layout($defaults, $expected),
-                    'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup),
+                    'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup, $editedTokens),
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),
                     'families.clone' => $base->duplicate($slug, $name, $lookup,
@@ -223,9 +224,15 @@ final class FamilyStore
             $saved = $this->db->fetch_array($this->write("SELECT id FROM {$revisions}
                 WHERE family_id={$id} AND revision_no={$draft->revision} AND state='draft'"));
             if (!$saved) throw new \RuntimeException('atf.draft_missing');
+            $preview = [];
+            if ($editedTokens !== null) {
+                require_once dirname(__DIR__).'/Tokens/Styles.php';
+                $preview['tokenCss'] = \ATF\Tokens\Styles::rules('body.atf-active', $editedTokens);
+                $preview['tokens'] = $editedTokens;
+            }
             $this->write('COMMIT');
             return ['draftId'=>(int)$saved['id'], 'id' => $id, 'slug' => $data->id, 'portableId' => $data->portableId,
-                'revision' => $draft->revision, 'editVersion' => $draft->editVersion];
+                'revision' => $draft->revision, 'editVersion' => $draft->editVersion] + $preview;
         } catch (\Throwable $error) {
             $this->db->write_query('ROLLBACK', true);
             throw $error;

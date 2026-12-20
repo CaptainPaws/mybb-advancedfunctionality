@@ -56,9 +56,18 @@ final class Inheritance
                 if (in_array($op, ['reset', 'inherit'], true) && count((array)$value) === 1) {
                     continue;
                 }
-                if ($op === 'disable' && count((array)$value) === 1 && in_array($field, $optional, true)) {
-                    unset($base->$key);
-                    continue;
+                if ($op === 'disable' && count((array)$value) === 1) {
+                    if ($path === '/tokens/context') {
+                        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+                        if (isset(\ATF\Tokens\Resolver::core()[$key]['target'])) {
+                            $base->$key = $value;
+                            continue;
+                        }
+                    }
+                    if (in_array($field, $optional, true)) {
+                        unset($base->$key);
+                        continue;
+                    }
                 }
                 if (!in_array($op, ['replace', 'override'], true) || count((array)$value) !== 2
                     || !property_exists($value, 'value')) {
