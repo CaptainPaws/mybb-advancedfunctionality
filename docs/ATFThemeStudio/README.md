@@ -56,3 +56,24 @@ SELECT tid,file,enabled,lastrun,nextrun,locked FROM mybb_tasks WHERE file='af_at
 6. После очередного штатного запуска обновить состояние той же операции. Критерий успеха — done, 100%, SHA-256, успешная проверка манифеста и CSS через «Проверить результат», соответствующий цвет в изолированном образце. Для compile_preview приёмка и публикация запрещены. Проверить неизменность форума. При failed записать код, номер попытки и diagnostic ID. Если queued или running сохраняется, проверить время чтения очереди, журнал и расписание. Не присваивать статус приёмки по одному факту постановки.
 
 Приёмка выполняется владельцем. Эта инструкция не подтверждает проверку на установленном форуме.
+
+### Диагностика обработчика без записи
+
+После проверки наличия таблиц подставить префикс форума и заменить 123 на ID сборки из ACP.
+
+```sql
+SELECT t.tid,t.enabled,t.lastrun,t.nextrun,h.script_hash,h.checked_at,
+       UNIX_TIMESTAMP()-h.checked_at AS age_seconds
+FROM mybb_tasks t LEFT JOIN mybb_af_atf_worker_health h ON h.task_id=t.tid AND h.id=1
+WHERE t.file='af_atf_operations';
+
+SELECT o.id,o.kind,o.target,o.state,o.progress,o.diagnostic_id,a.build_hash,a.css_digest
+FROM mybb_af_atf_operations o LEFT JOIN mybb_af_atf_build_artifacts a
+  ON a.operation_id=o.id AND a.snapshot_id=o.target AND a.input_digest=o.input_digest
+WHERE o.id=123 AND o.kind IN ('compile_preview','compile_snapshot');
+```
+
+- enabled=1 относится только к расписанию. Значение ATF_STUDIO_WORKER_ENABLED в ACP должно быть логическим true. Строка «true» и число 1 недопустимы.
+- Сначала сравнить script_hash с SHA-256 обоих файлов задачи. NULL означает отсутствие отчёта для данного tid. При совпадении хэшей checked_at=0 означает, что в процессе планировщика флаг не задан либо не равен true. Сверить общую конфигурацию ACP и task.php. Запуск через ACP не обновляет подтверждение.
+- Возраст 0–300 секунд при ненулевой отметке подтверждает недавнее чтение очереди под блокировкой. При устаревшей отметке проверить расписание, доступ к БД, хранилище и журнал MyBB. Даже свежая отметка не гарантирует успех компиляции.
+- При done и progress=100 сверить build_hash с ACP и открыть проверку результата. Отсутствующий хэш при done означает, что для данной операции и снимка не найден соответствующий артефакт. Проверка SQL не заменяет чтение манифеста и CSS в ACP.

@@ -6,10 +6,10 @@
 |---|---|---|
 | 00.1–00.2 | IMPLEMENTED · карта и ADR | D-05/08 требуют проверки окружения, D-06/09 ограничивают Expert |
 | 01.1 | IMPLEMENTED · идентичность, тип, pinned parent и CAS | Проверить в ACP |
-| 01.2 | IN_PROGRESS · f148e4d7, fffd7a35 · штатные права и обновление без переустановки | Локализация и совместимость установленного ACP |
-| 01.3 | IN_PROGRESS · 0ead7b9f, dc3d2823 · проверка задачи, флага и чтения очереди | Подтвердить D-05/08, восстановление и работу на установке |
-| 02.1–02.4 | IN_PROGRESS · resolver, контракты, геометрия и визуальные примитивы есть | Ограничены набор токенов, зарегистрированные компоненты и интеграция редакторов |
-| 03.1 | IN_PROGRESS · каталог и ссылки | Полный жизненный цикл зависимостей и управление коллекциями |
+| 01.2 | IN_PROGRESS · f148e4d7, 11f2b4e5, fffd7a35 · штатные права и обновление без переустановки | Локализация и совместимость установленного ACP |
+| 01.3 | IN_PROGRESS · 0ead7b9f, dc3d2823, b7901a63 · проверка задачи, флага и чтения очереди | Подтвердить D-05/08, восстановление и работу на установке |
+| 02.1–02.4 | IN_PROGRESS · fe2bc55a · resolver, контракты, геометрия и визуальные примитивы есть | Ограничены набор токенов, зарегистрированные компоненты и интеграция редакторов |
+| 03.1 | IN_PROGRESS · 863fb814 · каталог и ссылки | Полный жизненный цикл зависимостей и управление коллекциями |
 
 04.1 · 79a68fb0 подключает закрытый compile_preview к общей очереди, проверке манифеста и CSS. 07.1 · fffd7a35 связывает формы ACP с конкретным результатом. Готовность к ручной приёмке не присвоена. В 04.2 запрещена активация, в 05 остаются данные и восстановление, в 06 и 11 — интеграции владельцев поверхностей. В 07–08 не все редакторы покрывают контракты. В 09 действуют ограничения Expert и Trusted JS, в 10 ограничены переносимые зависимости и объединение правок. См. записи по задачам ниже.
 
@@ -19,17 +19,17 @@
 
 | Задача | Статус | Коммиты |
 |---|---|---|
-| [03.2](reports/03.2-svg.md) | IN_PROGRESS | f5a65d46, fc95bed7 |
-| [03.3](reports/03.3.md) | IN_PROGRESS | be93299b, 61bfdf2b |
-| [04.1](reports/04.1.md) | IN_PROGRESS | 59d9850a, 64fbc61c, a0291a87 |
+| [03.2](reports/03.2-svg.md) | IN_PROGRESS | f5a65d46, fc95bed7, d4819d5d, eaf142f7 |
+| [03.3](reports/03.3.md) | IN_PROGRESS | be93299b, 61bfdf2b, 1af3d335 |
+| [04.1](reports/04.1.md) | IN_PROGRESS | 59d9850a, 64fbc61c, a0291a87, c058dcc5, 79a68fb0, 524a1177 |
 | [04.2](reports/04.2.md) | IN_PROGRESS | 583fc810, 768976c5, be90148f |
-| [05.1](reports/05.1.md) | IN_PROGRESS | 25fb6644, 755e8feb, 672a44ea |
-| [05.2](reports/05.2.md) | IN_PROGRESS | 2f60cabb, a7d0a12a, 656a4c98 |
-| [05.3](reports/05.3.md) | IN_PROGRESS | 6f8033fc, 792fc150, f5195824 |
-| [06.1](reports/06.1.md) | IN_PROGRESS | 48ecce08, 038dec06, c3e1ac47, 0d47763f, 2a0c3897 |
-| [06.2](reports/06.2.md) | IN_PROGRESS | 9b9cbd48, c2b625a4 |
-| [06.3](reports/06.3.md) | IN_PROGRESS | 7f368d35 |
-| [07.1](reports/07.1.md) | IN_PROGRESS | 53c8a292 |
+| [05.1](reports/05.1.md) | IN_PROGRESS | 25fb6644, 755e8feb, 672a44ea, c9f01267 |
+| [05.2](reports/05.2.md) | IN_PROGRESS | 2f60cabb, a7d0a12a, 656a4c98, 878bd757 |
+| [05.3](reports/05.3.md) | IN_PROGRESS | 6f8033fc, 792fc150, f5195824, 319a9cfd |
+| [06.1](reports/06.1.md) | IN_PROGRESS | 48ecce08, 038dec06, c3e1ac47, 0d47763f, 2a0c3897, fc76eec9 |
+| [06.2](reports/06.2.md) | IN_PROGRESS | 9b9cbd48, c2b625a4, e111a7f4 |
+| [06.3](reports/06.3.md) | IN_PROGRESS | 7f368d35, 4bfa9305 |
+| [07.1](reports/07.1.md) | IN_PROGRESS | 53c8a292, fffd7a35 |
 | [07.2](reports/07.2.md) | IN_PROGRESS | 25598fe9, f37e4bca, 30a65fed |
 | [07.3](reports/07.3.md) | IN_PROGRESS | 4160a3c2, 3617cf36 |
 | [08.1](reports/08.1.md) | IN_PROGRESS | c9bf9013 |
@@ -59,15 +59,15 @@
 | [00.1](reports/00.1.md) | AWAITING_MANUAL_ACCEPTANCE | Карта VF, git diff --stat от аудита | Нет, DB overrides неизвестны | ef63a4e6 |
 | [00.2](reports/00.2.md) | AWAITING_MANUAL_ACCEPTANCE | D-01–09, схема и API | 00.1, активация по условиям ADR | d720dcbc |
 | [01.1](reports/01.1.md) | IMPLEMENTED | ATF src/Contracts/SchemaRegistry.php, src/Families/Family.php | 00.2, без DDL, lookup и resolver внедряются вызывающим кодом, php -l недоступен | 2c9475d2 |
-| [01.2](reports/01.2.md) | IMPLEMENTED | ATF admin.php, manifest.php, adaptivethemeframework.php, src/{Contracts/RuntimeV1,Application/StudioV1,Infrastructure/FamilyStore,Infrastructure/StudioSchema}.php | 01.1, схема выключена, без php -l | 0562718f |
-| [01.3](reports/01.3.md) | IMPLEMENTED | ATF manifest.php, tasks/af_atf_operations.php, src/Application/{StudioV1,Recovery}.php, src/Infrastructure/{Operations,Storage,FamilyStore,StudioSchema}.php | 01.1–2, D-05/08 до запуска, без php -l | ae55d59d |
+| [01.2](reports/01.2.md) | IMPLEMENTED | ATF admin.php, manifest.php, adaptivethemeframework.php, src/{Contracts/RuntimeV1,Application/StudioV1,Infrastructure/FamilyStore,Infrastructure/StudioSchema}.php | 01.1, схема выключена, без php -l | 0562718f, f148e4d7, 11f2b4e5 |
+| [01.3](reports/01.3.md) | IMPLEMENTED | ATF manifest.php, tasks/af_atf_operations.php, src/Application/{StudioV1,Recovery}.php, src/Infrastructure/{Operations,Storage,FamilyStore,StudioSchema}.php | 01.1–2, D-05/08 до запуска, без php -l | ae55d59d, 0ead7b9f, dc3d2823, b7901a63 |
 | [02.1](reports/02.1.md) | IMPLEMENTED | ATF src/{Families/Inheritance,Infrastructure/FamilyStore,Tokens/Resolver}.php | 01.1, карта core, расширение по компонентам, без php -l | 939da04d |
-| [02.2](reports/02.2.md) | IMPLEMENTED | ATF src/{Components/VisualContract,Contracts/RuntimeV1}.php | 02.1, только presentation, без php -l | fc6b2715 |
+| [02.2](reports/02.2.md) | IMPLEMENTED | ATF src/{Components/VisualContract,Contracts/RuntimeV1}.php | 02.1, только presentation, без php -l | fc6b2715, fe2bc55a |
 | [02.3](reports/02.3.md) | IMPLEMENTED | ATF src/{Frames/Geometry,Contracts/RuntimeV1}.php | 02.2, без визуальной проверки и php -l | d8b335dd |
 | [02.4](reports/02.4.md) | IMPLEMENTED | ATF assets/studio-visual.{js,css}, src/{Components/VisualContract,Contracts/RuntimeV1,Runtime/VisualAssets}.php | 02.2–3, выдача отключена, без php -l | 1b9f49ed |
-| [03.1](reports/03.1.md) | IMPLEMENTED | ATF src/{Assets/Catalog,Assets/CatalogSchema,Infrastructure/StudioSchema}.php | 01.3 и 02.3, только impact для удаления, без php -l | da0c6a72 |
-| [03.2](reports/03.2-svg.md) | IN_PROGRESS | ATF src/{Application/StudioV1,Assets/Media,Assets/SvgInspector,Assets/CatalogSchema,Infrastructure/Storage}.php, tasks/af_atf_operations.php | 03.1, карантин и raster, обработка расширенного подмножества SVG и допуск ревизий, без php -l | 9d3f087d |
-| [03.3](reports/03.3.md) | BLOCKED | ATF src/Assets/{Compatibility,CatalogSchema}.php, фильтр и fallback | 03.1 и 03.2, без подтверждённых входов и php -l | d11ea358 |
+| [03.1](reports/03.1.md) | IMPLEMENTED | ATF src/{Assets/Catalog,Assets/CatalogSchema,Infrastructure/StudioSchema}.php | 01.3 и 02.3, только impact для удаления, без php -l | da0c6a72, 863fb814 |
+| [03.2](reports/03.2-svg.md) | IN_PROGRESS | ATF src/{Application/StudioV1,Assets/Media,Assets/SvgInspector,Assets/CatalogSchema,Infrastructure/Storage}.php, tasks/af_atf_operations.php | 03.1, карантин и raster, обработка расширенного подмножества SVG и допуск ревизий, без php -l | 9d3f087d, d4819d5d, eaf142f7 |
+| [03.3](reports/03.3.md) | BLOCKED | ATF src/Assets/{Compatibility,CatalogSchema}.php, фильтр и fallback | 03.1 и 03.2, без подтверждённых входов и php -l | d11ea358, 1af3d335 |
 
 Дополнение 03.3 — ATF src/Assets/{Catalog,CatalogSchema,Compatibility}.php и src/Application/StudioV1.php. Review CAS и аудит в коммите с темой ATF-TS-03.3 Record artistic reviews. Проверка git diff --cached --check. Статус BLOCKED сохраняется.
 
