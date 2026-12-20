@@ -277,8 +277,62 @@
     const currentSheet = document.querySelector('link[data-atf-build]');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     let draftSheet, previewSerial = 0;
+    const ornaments = new Map();
+    const familyNodes = new Map();
+    let structuralRequest;
+    function restoreStructure() {
+      structuralRequest?.abort();
+      for (const [original, replacement] of ornaments) {
+        if (replacement.isConnected) replacement.replaceWith(original);
+      }
+      ornaments.clear();
+      for (const [node, value] of familyNodes) node.dataset.atfVisualFamily = value;
+      familyNodes.clear();
+      document.querySelector('[data-atf-preview-sprite]')?.remove();
+      document.dispatchEvent(new CustomEvent('atf:header-preview'));
+    }
+    async function previewStructure(slug, serial) {
+      restoreStructure();
+      const nodes = [...document.querySelectorAll('span[data-atf-frame-role]')];
+      const endpoint = new URL(form.action);
+      endpoint.searchParams.set('action', 'atf_appearance_structure');
+      const body = new URLSearchParams({family:slug, header:fields.header.value, my_post_key:fields.my_post_key.value,
+        afnRevision:document.querySelector('[data-afn-revision]')?.dataset.afnRevision ?? ''});
+      for (const role of new Set(nodes.map(node => node.dataset.atfFrameRole))) body.append('roles[]', role);
+      const controller = new AbortController();
+      structuralRequest = controller;
+      try {
+        const response = await fetch(endpoint, {method:'POST', body, credentials:'same-origin', signal:controller.signal});
+        if (!response.ok || serial !== previewSerial) return;
+        const result = await response.json();
+        if (serial !== previewSerial) return;
+        const template = document.createElement('template');
+        if (result.sprite && result.family !== initialAttrs.atfBuildFamily) {
+          template.innerHTML = result.sprite;
+          const sprite = template.content.firstElementChild;
+          if (sprite && ![...sprite.querySelectorAll('[id]')].some(item => document.getElementById(item.id))) {
+            sprite.setAttribute('data-atf-preview-sprite', '');
+            document.body.prepend(sprite);
+          }
+        }
+        for (const node of nodes) {
+          if (!node.isConnected || !Object.hasOwn(result.frames, node.dataset.atfFrameRole)) continue;
+          template.innerHTML = result.frames[node.dataset.atfFrameRole];
+          const replacement = template.content.firstElementChild ?? document.createComment('atf-frame');
+          ornaments.set(node, replacement);
+          node.replaceWith(replacement);
+        }
+        for (const node of document.querySelectorAll('[data-atf-visual-family]')) {
+          familyNodes.set(node, node.dataset.atfVisualFamily);
+          node.dataset.atfVisualFamily = result.family;
+        }
+        document.dispatchEvent(new CustomEvent('atf:header-preview', {detail:result}));
+        document.dispatchEvent(new CustomEvent('atf:preferences-applied'));
+      } catch (_) { /* An interrupted preview leaves the original structure intact. */ }
+    }
     function restorePage() {
       ++previewSerial;
+      restoreStructure();
       draftSheet?.remove();
       draftSheet = undefined;
       for (const name of keys) {
@@ -309,6 +363,7 @@
           else root.removeAttribute(attribute);
         }
         root.dataset.atfMotion = motion.matches ? 'minimal' : fields.motion.value;
+        previewStructure(slug, serial);
         document.dispatchEvent(new CustomEvent('atf:preferences-applied'));
       };
       if (draftSheet?.integrity === choice.integrity && draftSheet.sheet) {

@@ -174,6 +174,50 @@ final class Panel
         return $selected + ['family'=>$document['slug']];
     }
 
+    /** Render only authorized packaged ornaments and visual layout metadata. No preferences are written. */
+    public static function previewStructure(object $request): array
+    {
+        if (!self::enabled() || $request->request_method !== 'post'
+            || !verify_post_check($request->get_input('my_post_key'), true)) return [];
+        $slug = $request->get_input('family');
+        $model = self::model((int)$request->user['uid'], false);
+        $family = $model['index'][$slug] ?? null;
+        if (!$family) return [];
+        $profile = af_atf_resolve_visual_family(isset(af_atf_ready_visual_families()[$slug]) ? $slug : null);
+        $roles = $request->get_input('roles', \MyBB::INPUT_ARRAY);
+        if (count($roles) > 64) return [];
+        $frames = [];
+        foreach ($roles as $role) {
+            if (is_string($role) && preg_match('/^[a-z][a-z-]{0,47}$/D', $role)) {
+                $frames[$role] = af_atf_component_frame($role, $profile['id']);
+            }
+        }
+        $layouts = [];
+        $uuid = $request->get_input('header');
+        $revision = $family['defaults']['header'] ?? 0;
+        foreach ($family['matrix'] as $id=>$entry) {
+            if ($entry['role'] === 'header' && $entry['portableId'] === $uuid && $entry['selectable']
+                && $entry['technical'] && $entry['artistic'] === 'compatible') $revision = $id;
+        }
+        $header = $family['headers'][$revision] ?? [];
+        if (isset($header['revision']) && $header['revision'] === $request->get_input('afnRevision')
+            && af_is_addon_enabled('fastnews')) {
+            require_once dirname(__DIR__, 2).'/header-grid.php';
+            foreach (['desktop','tablet','mobile'] as $mode) {
+                $layout = $header['layout'][$mode] ?? [];
+                if (!$layout) continue;
+                $layouts[$mode] = [
+                    'hero'=>array_map(static fn($band) => array_map('af_atf_header_grid_attributes', $band),
+                        af_atf_header_grid_bands($layout['hero'] ?? [])),
+                    'panel'=>array_map('af_atf_header_grid_attributes', af_atf_header_grid_flow($layout['panel'] ?? [])),
+                    'below'=>array_map('af_atf_header_grid_attributes', af_atf_header_grid_flow($layout['below'] ?? [])),
+                ];
+            }
+        }
+        return ['frames'=>(object)$frames,'sprite'=>af_adaptivethemeframework_frame_library($profile['id']),
+            'family'=>$profile['id'],'layouts'=>$layouts,'design'=>$layouts ? ($header['design'] ?? []) : []];
+    }
+
     public static function preferences(): array
     {
         global $mybb;

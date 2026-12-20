@@ -19,6 +19,24 @@ final class HeaderAppearance
         return af_fastnews_header_store()->read('published', [], true);
     }
 
+    public const FONTS = ['system'=>'system-ui', 'serif'=>'serif', 'mono'=>'monospace'];
+
+    public static function design(array $preset): array
+    {
+        $result = [];
+        if (($preset['material'] ?? '') !== '') {
+            $color = $preset['material'];
+            if (!is_string($color) || !preg_match('/^#[a-f0-9]{6}$/iD', $color)) throw new \DomainException('atf.header_material');
+            $result['material'] = strtolower($color);
+        }
+        if (($preset['typography'] ?? '') !== '') {
+            $font = $preset['typography'];
+            if (!is_string($font) || !isset(self::FONTS[$font])) throw new \DomainException('atf.header_typography');
+            $result['typography'] = $font;
+        }
+        return $result;
+    }
+
     public static function project(array $record, string $expected, ?string $family = null): array
     {
         $header = $record['data']['header'] ?? null;

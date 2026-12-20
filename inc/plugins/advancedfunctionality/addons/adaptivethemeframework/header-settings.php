@@ -16,6 +16,7 @@ function af_atf_header_settings(?string &$revision = null): array
             $header = af_fastnews_header_content($revision);
             if (!defined('IN_ADMINCP') && is_string($revision)
                 && defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) === true) {
+                $header['_atfSourceRevision'] = $revision;
                 require_once __DIR__.'/src/Runtime/Panel.php';
                 $projection = \ATF\Runtime\Panel::headerAppearance($revision);
                 if ($projection !== null) {

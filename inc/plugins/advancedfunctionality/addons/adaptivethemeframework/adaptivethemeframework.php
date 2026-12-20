@@ -518,6 +518,19 @@ function af_adaptivethemeframework_save_presentation_preference(): void
 {
     global $db, $mybb;
     if ($mybb->get_input('action') === 'atf_family_preview') af_atf_family_preview_request();
+    if ($mybb->get_input('action') === 'atf_appearance_structure') {
+        require_once __DIR__.'/src/Runtime/Panel.php';
+        try {
+            $result = \ATF\Runtime\Panel::previewStructure($mybb);
+        } catch (\Throwable $error) {
+            $result = [];
+        }
+        http_response_code($result ? 200 : 403);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: private, no-store');
+        echo json_encode($result, JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
     if ($mybb->get_input('action') !== 'atf_presentation_preference') return;
     if ($mybb->get_input('preference_key') !== '') {
         [$status, $body] = af_adaptivethemeframework_presentation_save_request((string)$mybb->get_input('preference_key'));

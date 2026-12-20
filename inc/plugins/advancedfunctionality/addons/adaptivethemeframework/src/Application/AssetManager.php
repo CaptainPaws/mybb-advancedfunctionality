@@ -107,6 +107,8 @@ final class AssetManager
                 $live = HeaderAppearance::published();
                 $passport['afnRevision'] = $live['revision'] ?? '';
                 HeaderAppearance::project($live, $passport['afnRevision']);
+                $passport['design'] = HeaderAppearance::design(['material'=>$request->get_input('headerMaterial'),
+                    'typography'=>$request->get_input('headerTypography')]);
             } elseif ($type === 'palette') {
                 foreach (Resolver::core() as $key=>$rule) {
                     if (in_array('palette', $rule['scopes'], true)) {
@@ -400,7 +402,14 @@ final class AssetManager
                     .UI::e((string)($passport['recommendedPaletteRevision'] ?? '')).'"></label>';
             }
         } elseif ($type === 'header') {
-            echo '<p>'.$t('asset_pinned').'</p>';
+            echo '<p>'.$t('asset_pinned').'</p><label>'.$t('recipe_mode')
+                .' <input name="headerMaterial" maxlength="7" pattern="#[a-fA-F0-9]{6}" value="'
+                .UI::e($passport['design']['material'] ?? '').'"></label>';
+            echo '<label>'.$t('catalog_type_typography').' <select name="headerTypography"><option value="">'.$t('catalog_none').'</option>';
+            foreach (HeaderAppearance::FONTS as $id=>$name) {
+                echo '<option value="'.$id.'"'.(($passport['design']['typography'] ?? '') === $id ? ' selected' : '').'>'.UI::e($name).'</option>';
+            }
+            echo '</select></label>';
         } elseif ($type === 'color') {
             echo '<label>'.$t('catalog_type_color').' <input name="value" type="color" value="'.UI::e($passport['value'] ?? '#43546a').'"></label>';
         } elseif (in_array($type, ['material','effect','animation','recipe'], true)) {

@@ -161,9 +161,18 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         .$e(af_atf_header_absolute_url($logo)).'" alt="" aria-hidden="true">';
     $style = af_atf_header_art_style($header);
     $script = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/header-zones.js').'&atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
+    $styleVars = '';
+    if (!empty($header['_atfAppearance']['design'])) {
+        require_once __DIR__.'/src/Assets/HeaderAppearance.php';
+        $design = \ATF\Assets\HeaderAppearance::design($header['_atfAppearance']['design']);
+        if (isset($design['material'])) $styleVars .= '--atf-header-material:'.$design['material'].';';
+        if (isset($design['typography'])) $styleVars .= '--atf-header-type:'.\ATF\Assets\HeaderAppearance::FONTS[$design['typography']].';';
+    }
     return '<div class="atf-header-zones"'.($ownsNews ? ' data-afn-news-owner="1"' : '')
+        .($styleVars === '' ? '' : ' style="'.$e($styleVars).'"')
         .' data-afn-mode="'.$e($initialMode).'"'
         .($previewMode === $initialMode ? ' data-afn-preview-mode="'.$e($initialMode).'"' : '')
+        .' data-afn-revision="'.$e($header['_atfSourceRevision'] ?? '').'"'
         .' data-atf-header-composition="'
         .$e(json_encode($layouts, JSON_THROW_ON_ERROR)).'" data-atf-visual-family="'.$e($family['id']).'" data-mobile="'.$breakpoints['af_atf_breakpoint_mobile']
         .'" data-tablet="'.$breakpoints['af_atf_breakpoint_tablet'].'"'.$logoMarkup['attributes'].'>'.$logoMarkup['before']

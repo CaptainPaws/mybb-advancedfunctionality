@@ -571,3 +571,11 @@ body.atf-active .af-hw-welcome a.af-hw-btn {
   border-radius: var(--atf-ui-radius);
   background-color: var(--atf-ui-field);
 }
+
+/* These optional variables are set only by a verified Header Appearance Preset. */
+.atf-header-zones[style*="--atf-header-material"] .atf-header-zones__frame {
+    background-color: var(--atf-header-material);
+}
+.atf-header-zones[style*="--atf-header-type"] .atf-hero-panel__heading {
+    font-family: var(--atf-header-type);
+}
