@@ -28,8 +28,7 @@ final class Media
         }
         require_once dirname(__DIR__).'/Infrastructure/Operations.php';
         require_once dirname(__DIR__).'/Infrastructure/Storage.php';
-        return new self(Storage::configured(), new Operations($db,
-            defined('ATF_STUDIO_LIMITS') ? ATF_STUDIO_LIMITS : []), $db);
+        return new self(Storage::configured(), new Operations($db), $db);
     }
 
     public static function verifiedDerivative(Storage $storage, array $record): array

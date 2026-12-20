@@ -41,7 +41,7 @@ class AF_Admin_Adaptivethemeframework
             $result = \ATF\Application\StudioV1::dispatch();
             if (isset($result['data']['package'])) {
                 echo '<a class="af-acp-button" download="theme.atftheme" href="data:application/zip;base64,'
-                    .AF_Admin_UI::e($result['data']['package']).'">Скачать пакет</a>';
+                    .AF_Admin_UI::e($result['data']['package']).'">'.AF_Admin_UI::e($lang->atf_studio_result_download).'</a>';
                 unset($result['data']['package']);
             }
             if (isset($result['data']['mediaId'])) {
@@ -55,19 +55,22 @@ class AF_Admin_Adaptivethemeframework
             $build = $job && isset($result['data']['snapshotId']);
             if ($build) {
                 $params['result'] = $job;
-                echo '<p>Сборка #'.$job.' в очереди. Дождитесь обработки MyBB и проверьте результат.</p>';
+                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' #'.$job.'</p>';
             } elseif (!$result['ok']) {
                 $message = match ($result['code']) {
-                    403=>'Проверьте права и актуальность сеанса ACP.',
-                    409=>'Данные изменились. Загрузите актуальную ревизию перед повтором.',
-                    422=>'Проверьте введённые значения и обязательные ресурсы.',
-                    503=>'Откройте диагностику Studio и проверьте схему, очередь и хранилище.',
-                    default=>'Проверьте выбранную ревизию и доступность операции.',
+                    403=>$lang->atf_studio_result_denied,
+                    409=>$lang->atf_studio_result_conflict,
+                    422=>$lang->atf_studio_result_input,
+                    503=>$lang->atf_studio_result_unavailable,
+                    default=>$lang->atf_studio_result_revision,
                 };
                 echo '<p role="alert">'.AF_Admin_UI::e($message).'</p>';
+                if ($result['code'] === 503 && \ATF\Application\StudioV1::allowed('security')) {
+                    echo AF_Admin_UI::link(self::url('studio_diagnostics'), $lang->atf_studio_diagnostics);
+                }
             }
-            echo AF_Admin_UI::link(self::url('studio', $params), $build ? 'Открыть состояние сборки' :
-                (isset($result['data']['draftId']) ? 'Открыть черновик' : 'Вернуться в Theme Studio'), true);
+            echo AF_Admin_UI::link(self::url('studio', $params), $build ? $lang->atf_studio_result_build :
+                (isset($result['data']['draftId']) ? $lang->atf_studio_result_draft : $lang->atf_studio_result_back), true);
             echo '<pre data-atf-response>'.htmlspecialchars_uni(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)).'</pre>';
             return;
         }
@@ -82,13 +85,16 @@ class AF_Admin_Adaptivethemeframework
         require_once __DIR__.'/src/Application/StudioV1.php';
         if (!function_exists('advancedfunctionality_admin_permissions')
             || empty(advancedfunctionality_admin_permissions()['permissions']['atf_studio_view'])) {
-            echo '<p role="alert">Theme Studio · права ACP не зарегистрированы. Проверьте обновление AdvancedFunctionality, запись module_meta.php и перезагрузите страницу.</p>';
+            echo '<p role="alert">'.AF_Admin_UI::e($lang->atf_studio_permission_missing).'</p>';
         } elseif (!\ATF\Application\StudioV1::enabled('studio_enabled')) {
-            echo '<p>Theme Studio отключена в ATF_STUDIO_FLAGS.</p>';
+            echo '<p>'.AF_Admin_UI::e($lang->atf_studio_disabled).'</p>';
         } elseif (\ATF\Application\StudioV1::allowed('view')) {
-            $sections['studio'] = ['Theme Studio', 'Семейства и черновики', 'platform'];
+            $sections['studio'] = [$lang->atf_studio_title, $lang->atf_studio_workspace_hint, 'platform'];
         } else {
-            echo '<p>Для Theme Studio требуются права AdvancedFunctionality · Доступ и ATF Studio · View.</p>';
+            echo '<p>'.AF_Admin_UI::e($lang->atf_studio_access_hint).'</p>';
+        }
+        if (\ATF\Application\StudioV1::allowed('security')) {
+            $sections['studio_diagnostics'] = [$lang->atf_studio_diagnostics, $lang->atf_studio_diagnostics_hint, 'diagnostics'];
         }
         if (\ATF\Application\StudioV1::allowed('assets')) {
             $sections['studio_fonts'] = [$lang->atf_fonts_title, $lang->atf_fonts_hint, 'filesystem'];
@@ -118,8 +124,12 @@ class AF_Admin_Adaptivethemeframework
                 try {
                     \ATF\Application\Workspace::render($db, $mybb);
                 } catch (Throwable $error) {
-                    echo '<p role="alert">Не удалось загрузить данные Studio.</p>';
+                    echo '<p role="alert">'.AF_Admin_UI::e($lang->atf_studio_load_error).'</p>';
                 }
+                break;
+            case 'studio_diagnostics':
+                require_once __DIR__.'/src/Application/Diagnostics.php';
+                \ATF\Application\Diagnostics::render($db, $mybb);
                 break;
             case 'studio_fonts':
                 require_once __DIR__.'/src/Assets/EditorFonts.php';

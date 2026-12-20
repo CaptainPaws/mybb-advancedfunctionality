@@ -11,12 +11,41 @@ final class Operations
     private const LIMITS = ['attempts' => 3, 'seconds' => 10, 'bytes' => 67108864,
         'upload' => 4194304, 'pixels' => 4000000, 'entries' => 256, 'archive' => 16777216, 'ratio' => 20];
 
+    public const SETTINGS_GROUP = 'af_atf_studio';
+
     public function __construct(private readonly object $db, private readonly array $limits = []) {}
+
+    public static function registerSettings(): void
+    {
+        global $lang;
+        $locale = explode('/', (string)($lang->language ?? ''), 2)[0];
+        $manifest = require dirname(__DIR__, 2).'/manifest.php';
+        $labels = $manifest['lang'][$locale]['admin'] ?? $manifest['lang']['english']['admin'];
+        $hint = $labels['atf_studio_limits_hint'];
+        af_ensure_settinggroup(self::SETTINGS_GROUP, $labels['atf_studio_title'], $hint);
+        $order = 0;
+        foreach (['attempts', 'seconds', 'bytes', 'upload', 'pixels'] as $key) {
+            $cap = self::LIMITS[$key];
+            af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_limit_'.$key, $labels['atf_studio_limit_'.$key],
+                $hint.' (1–'.$cap.')', 'numeric', (string)$cap, ++$order, true);
+        }
+        if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
+    }
+
+    private static function bounded(mixed $value, int $cap): int
+    {
+        if (!is_int($value) && !(is_string($value) && preg_match('/^\d+$/D', $value))) return 1;
+        return max(1, min($cap, (int)$value));
+    }
 
     public function limit(string $name): int
     {
         $cap = self::LIMITS[$name] ?? throw new \DomainException('atf.unknown_limit');
-        return max(1, min($cap, (int)($this->limits[$name] ?? $cap)));
+        global $mybb;
+        $server = defined('ATF_STUDIO_LIMITS') && is_array(ATF_STUDIO_LIMITS) ? ATF_STUDIO_LIMITS : [];
+        $setting = $mybb->settings['af_atf_studio_limit_'.$name] ?? $cap;
+        return min(self::bounded($server[$name] ?? $cap, $cap), self::bounded($setting, $cap),
+            self::bounded($this->limits[$name] ?? $cap, $cap));
     }
 
     private function query(string $sql): mixed
@@ -49,7 +78,9 @@ final class Operations
     public function cancel(int $id, int $actor, ?string $kind = null): bool
     {
         $filter = $kind === null ? '' : " AND kind='".$this->db->escape_string($kind)."'";
-        $this->query("UPDATE {queue} SET state='cancelled',updated_at=UNIX_TIMESTAMP()
+        $this->query("UPDATE {queue} SET state='cancelled',updated_at=UNIX_TIMESTAMP(),
+            journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('code','atf.cancelled','step',progress,
+                'state','cancelled','time',UNIX_TIMESTAMP()))
             WHERE id={$id} AND actor={$actor} AND state='queued'{$filter}");
         return $this->db->affected_rows() === 1;
     }
@@ -64,19 +95,32 @@ final class Operations
         return $counts;
     }
 
+    public function recent(): array
+    {
+        $query = $this->query("SELECT id,kind,state,attempts,diagnostic_id,updated_at-created_at AS duration,
+            JSON_UNQUOTE(JSON_EXTRACT(journal, CONCAT('$[', GREATEST(1,JSON_LENGTH(journal))-1, '].code'))) AS reason
+            FROM {queue} ORDER BY id DESC LIMIT 30");
+        $recent = [];
+        while ($row = $this->db->fetch_array($query)) $recent[] = $row;
+        return $recent;
+    }
+
     /** Handlers stage by operation ID and progress. They must not activate public state. */
     public function tick(array $handlers, ?callable $onRead = null): ?string
     {
         $lock = hash('sha256', TABLE_PREFIX.'af_atf_operations');
         $row = $this->db->fetch_array($this->query("SELECT GET_LOCK('{$lock}',0) AS acquired"));
-        if (empty($row['acquired'])) {
+        if (!isset($row['acquired'])) throw new \RuntimeException('atf.queue_lock');
+        if ((int)$row['acquired'] !== 1) {
             return null;
         }
         try {
             $maximum = $this->limit('attempts');
-            $this->query("UPDATE {queue} SET state=IF(attempts>={$maximum},'failed','queued'),
-                lease=NULL,lease_until=0,updated_at=UNIX_TIMESTAMP()
-                WHERE state='running' AND lease_until<=UNIX_TIMESTAMP()");
+            $this->query("UPDATE {queue} SET journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT(
+                    'code',IF(state='running','atf.lease_expired','atf.attempt_limit'), 'step',progress,
+                    'state',IF(attempts>={$maximum},'failed','queued'),'time',UNIX_TIMESTAMP())),
+                state=IF(attempts>={$maximum},'failed','queued'),lease=NULL,lease_until=0,updated_at=UNIX_TIMESTAMP()
+                WHERE (state='running' AND lease_until<=UNIX_TIMESTAMP()) OR (state='queued' AND attempts>={$maximum})");
             $job = $this->db->fetch_array($this->query("SELECT * FROM {queue}
                 WHERE state='queued' ORDER BY updated_at,id LIMIT 1"));
             if ($onRead !== null) $onRead();

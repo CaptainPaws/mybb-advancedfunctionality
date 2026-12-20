@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.17');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.18');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -3030,7 +3030,10 @@ function af_atf_studio_install_schema(): bool
         return true;
     }
     require_once __DIR__.'/src/Infrastructure/StudioSchema.php';
-    return is_object($db) && \ATF\Infrastructure\StudioSchema::install($db);
+    if (!is_object($db) || !\ATF\Infrastructure\StudioSchema::install($db)) return false;
+    require_once __DIR__.'/src/Infrastructure/Operations.php';
+    \ATF\Infrastructure\Operations::registerSettings();
+    return true;
 }
 
 // The Studio maintenance action must not acquire templates or migrate live settings.

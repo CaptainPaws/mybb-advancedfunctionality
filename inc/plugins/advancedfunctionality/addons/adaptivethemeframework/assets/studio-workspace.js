@@ -2,6 +2,7 @@
 (() => {
   const form = document.querySelector('[data-atf-draft]');
   if (!form) return;
+  const labels = JSON.parse(form.dataset.atfDraft);
   const fields = [...form.querySelectorAll('[name=name],[data-token]')];
   const output = form.querySelector('output');
   const read = () => fields.map(field => field.value);
@@ -25,7 +26,7 @@
     form.querySelector('[data-back]').disabled = !index;
     form.querySelector('[data-forward]').disabled = index === history.length - 1;
     if (blocked) return;
-    output.value = dirty() ? 'Есть изменения' : 'Сохранено';
+    output.value = dirty() ? labels.dirty : labels.saved;
     if (dirty()) timer = setTimeout(save, 1800);
   }
   function change(field) {
@@ -71,7 +72,7 @@
     });
     editor.querySelector('[data-apply]').addEventListener('click', () => {
       if (serialize() !== base) {
-        feedback.value = 'Форма изменилась. Сравните значения и загрузите текущую версию.';
+        feedback.value = labels.conflict;
         return;
       }
       try {
@@ -82,7 +83,7 @@
           if (value !== null && (typeof value !== 'string' ||
               (!/^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(value) &&
               !(key === 'button.surface' && ['color.surface','color.accent'].includes(value))))) {
-            feedback.value = 'Недопустимое значение ' + key;
+            feedback.value = labels.invalid + key;
             return;
           }
         }
@@ -90,7 +91,7 @@
         last = null;
         change(area);
         load();
-      } catch { feedback.value = 'Проверьте JSON и набор ключей.'; }
+      } catch { feedback.value = labels.json; }
     });
     load();
   }
@@ -103,12 +104,12 @@
     });
     data.set('patch', JSON.stringify(patch));
     busy = true;
-    output.value = 'Сохранение…';
+    output.value = labels.saving;
     try {
       const response = await fetch(form.action, {method:'POST', body:data, credentials:'same-origin'});
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
-      if (result.code === 422) { output.value = 'Проверьте имя и значения токенов'; return; }
+      if (result.code === 422) { output.value = labels.invalid_draft; return; }
       if (!result.ok || result.data.editVersion !== Number(data.get('expectedVersion')) + 1) throw Error();
       document.querySelectorAll('form [name=expectedVersion]').forEach(input => {
         if (input.form.action === form.action && input.form.elements.source?.value === data.get('source')
@@ -119,14 +120,14 @@
       schedule();
     } catch {
       blocked = true;
-      output.value = 'Запись не подтверждена. Скопируйте изменения и обновите страницу.';
+      output.value = labels.save_failed;
     } finally { busy = false; }
   }
   form.addEventListener('submit', event => { event.preventDefault(); save(); });
   document.addEventListener('submit', event => {
     if (event.target !== form && event.target.action === form.action && (busy || dirty() || blocked)) {
       event.preventDefault();
-      output.value = 'Сначала подтвердите сохранение черновика';
+      output.value = labels.save_first;
     }
   });
   window.addEventListener('beforeunload', event => {
@@ -147,7 +148,7 @@
     const stop = () => {
       animation?.cancel();
       animation = null;
-      if (armed || status.value === 'Идёт предпросмотр') status.value = 'Остановлено';
+      if (armed || status.value === labels.playing) status.value = labels.stopped;
       armed = false;
     };
     const paint = () => {
@@ -159,7 +160,7 @@
       if (!armed) return;
       if (reduced.matches || document.hidden || !glow.animate) {
         stop();
-        status.value = 'Доступен статический образец';
+        status.value = labels.static_sample;
         return;
       }
       const timing = {direction: fields.direction.value, easing: fields.easing.value};
@@ -171,7 +172,7 @@
       delete timing.intensity;
       animation = glow.animate([{opacity:low}, {opacity:1}, {opacity:low}], timing);
       animation.onfinish = stop;
-      status.value = 'Идёт предпросмотр';
+      status.value = labels.playing;
       armed = false;
     };
     panel.querySelector('[data-play]').onclick = () => {
@@ -179,7 +180,7 @@
       cancelActive = stop;
       armed = true;
       if (fields.trigger.value === 'visible' || reduced.matches) run();
-      else status.value = fields.trigger.value === 'hover' ? 'Наведите указатель на образец' : 'Переведите фокус на образец';
+      else status.value = fields.trigger.value === 'hover' ? labels.hover : labels.focus;
     };
     panel.querySelector('[data-stop]').onclick = stop;
     sample.onmouseenter = () => { if (fields.trigger.value === 'hover') run(); };

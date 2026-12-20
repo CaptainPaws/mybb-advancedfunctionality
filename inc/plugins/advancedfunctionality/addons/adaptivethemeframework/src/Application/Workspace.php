@@ -23,16 +23,24 @@ final class Workspace
         return $sum;
     }
 
+    private static function label(string $key): string
+    {
+        global $lang;
+        $name = 'atf_studio_workspace_'.$key;
+        return (string)$lang->{$name};
+    }
+
     private static function defaults(object $db, array $selected, object $data, string $form, string $hidden): void
     {
+        $text = static fn(string $key): string => self::label($key);
         if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
             require_once dirname(__DIR__).'/Assets/Catalog.php';
             require_once dirname(__DIR__).'/Assets/Compatibility.php';
             $catalog = new \ATF\Assets\Catalog($db);
             $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix((int)$selected['family_id'], true);
-            echo $form.'>'.$hidden.'<fieldset><legend>Комплект по умолчанию</legend>';
-            foreach (['palette'=>'Палитра','background'=>'Фон','header'=>'Шапка'] as $role=>$label) {
-                echo '<label>'.$label.' <select required name="'.$role.'Revision"><option value="">Выберите ресурс</option>';
+            echo $form.'>'.$hidden.'<fieldset><legend>'.$text('defaults').'</legend>';
+            foreach (['palette'=>$text('palette'),'background'=>$text('background'),'header'=>$text('header')] as $role=>$label) {
+                echo '<label>'.$label.' <select required name="'.$role.'Revision"><option value="">'.$text('resource').'</option>';
                 foreach ($matrix as $revision=>$entry) {
                     if (!$entry['selectable'] || $entry['role'] !== $role) continue;
                     $active = ($data->defaults->$role ?? null) === $revision ? ' selected' : '';
@@ -41,59 +49,26 @@ final class Workspace
                 echo '</select></label> ';
             }
             echo $selected['origin'] === 'system'
-                ? '<button name="studio_action" value="build.system">Собрать новый системный снимок</button>'
-                : '<button name="studio_action" value="families.defaults">Сохранить комплект</button>';
+                ? '<button name="studio_action" value="build.system">'.$text('new_snapshot').'</button>'
+                : '<button name="studio_action" value="families.defaults">'.$text('save_set').'</button>';
             echo '</fieldset></form>';
         }
     }
 
     public static function render(object $db, object $mybb): void
     {
+        global $lang;
+        $text = static fn(string $key): string => self::label($key);
         if (!StudioV1::allowed('view')) return;
-        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) {
-            echo '<p role="alert">Схема отключена. Проверьте ATF_STUDIO_SCHEMA_ENABLED в конфигурации.</p>';
-            return;
-        }
-        require_once dirname(__DIR__).'/Infrastructure/StudioSchema.php';
-        $security = StudioV1::allowed('security');
-        if ($security && $mybb->request_method === 'post' && $mybb->get_input('studio_action') === 'studio.upgrade'
-            && $mybb->get_input('my_post_key') !== '' && verify_post_check($mybb->get_input('my_post_key'), true)) {
-            try {
-                if (!af_atf_studio_upgrade()) throw new \RuntimeException();
-                echo '<p role="status">Схема и регистрация задачи обновлены. Проверьте состояние очереди.</p>';
-            } catch (\AF_Task_Sync_Failure $error) {
-                echo '<p role="alert">Синхронизация MyBB Tasks · '.UI::e($error->getMessage()).'</p>';
-            } catch (\Throwable $error) {
-                echo '<p role="alert">Обновление не завершено. Проверьте права CREATE, InnoDB и поддержку JSON.</p>';
-            }
-        }
-        echo '<p>ATF '.UI::e(AF_ADAPTIVETHEMEFRAMEWORK_VERSION).' · закрытая рабочая область · публикация и Trusted JS недоступны.</p>';
-        if ($security) {
-            echo '<form method="post" action="'.UI::e(Admin::url('studio')).'">
-                <input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
-                <button name="studio_action" value="studio.upgrade">Обновить схему Studio и задачу MyBB</button></form>';
-        }
+        $diagnostics = StudioV1::allowed('security')
+            ? ' '.UI::link(Admin::url('studio_diagnostics'), $lang->atf_studio_diagnostics) : '';
         require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
-        $missing = \ATF\Infrastructure\StudioSchema::missing($db);
-        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db, $missing);
-        echo '<section class="af-acp-panel"><strong>Очередь af_atf_operations</strong>';
-        echo '<p>Задача MyBB · '.($queue['enabled'] ? 'включена' : 'отключена или недоступна').'</p>'
-            .'<p>ATF_STUDIO_WORKER_ENABLED в ACP · '.UI::e($queue['flag']).'</p>'
-            .'<p>Чтение очереди обработчиком · '.($queue['read'] ? gmdate('Y-m-d H:i:s', $queue['read']).' UTC' : 'нет подтверждения').'</p>'
-            .'<p>Обработчик · '.($queue['issues'] ? 'не готов или готовность не подтверждена' : 'готов к обработке очереди').'</p>';
-        foreach ($queue['issues'] as $issue) echo '<p role="alert">'.UI::e($issue).'</p>';
-        if (!$queue['issues']) echo '<p>Предварительные проверки пройдены. Результат появится после обработки MyBB.</p>';
-        echo '<p>Последний запуск · '.($queue['last'] ? gmdate('Y-m-d H:i', $queue['last']).' UTC' : 'нет данных')
-            .' · следующий · '.($queue['next'] ? gmdate('Y-m-d H:i', $queue['next']).' UTC' : 'нет данных').'</p>';
-        if ($security) echo UI::link('index.php?module=tools-tasks', 'Диспетчер задач MyBB');
-        echo '</section>';
-        if ($missing) {
-            echo '<p role="alert">Отсутствуют или несовместимы элементы схемы Studio ('.count($missing).'). '
-                .($security ? 'Обновление выше добавляет таблицы. Для существующих проверьте столбцы и InnoDB. '.UI::e(implode(', ', $missing)) : 'Обратитесь к администратору с правом ATF Studio · Manage security.').'</p>';
+        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true
+            || ($missing = \ATF\Infrastructure\StudioSchema::missing($db))) {
+            echo '<p role="alert">'.UI::e($lang->atf_studio_schema_blocked).$diagnostics.'</p>';
             return;
         }
-        echo '<p>Таблицы Studio доступны. Права · '.UI::e(implode(', ', array_filter(
-            ['view','create','edit','preview','assets','templates','css','security','import','export'], [StudioV1::class,'allowed']))).'</p>';
+        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db, $missing);
         $p = TABLE_PREFIX;
         $requested = max(0, $mybb->get_input('snapshot', \MyBB::INPUT_INT));
         $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
@@ -101,7 +76,7 @@ final class Workspace
             ORDER BY (r.id={$requested}) DESC,(r.state='draft') DESC,r.updated_at DESC,r.id DESC LIMIT 200", true);
         if (!$rows) throw new \RuntimeException();
         $selected = null;
-        echo '<nav class="af-acp-panel" aria-label="Ревизии">';
+        echo '<nav class="af-acp-panel" aria-label="'.$text('revisions').'">';
         while ($row = $db->fetch_array($rows)) {
             echo UI::link(Admin::url('studio', ['snapshot'=>$row['id']]),
                 $row['name'].' · '.$row['revision_no'].' · '.$row['state']).' ';
@@ -115,24 +90,24 @@ final class Workspace
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', ['snapshot'=>$requested])).'"';
         if (StudioV1::allowed('security')) {
             if ($db->table_exists('af_atf_backups')) {
-                echo '<details><summary>Studio Backup · закрытые снимки</summary>';
-                if (StudioV1::allowed('export')) echo $form.'>'.$hidden.'<button name="studio_action" value="backup.create">Создать снимок</button></form>';
+                echo '<details><summary>'.$text('backup').'</summary>';
+                if (StudioV1::allowed('export')) echo $form.'>'.$hidden.'<button name="studio_action" value="backup.create">'.$text('make_backup').'</button></form>';
                 $copies = $db->write_query("SELECT b.digest,b.created_at FROM {$p}af_atf_backups b
                     JOIN {$p}af_atf_operations o ON o.id=b.operation_id AND o.state='done' ORDER BY b.operation_id DESC LIMIT 20");
                 while ($copy = $db->fetch_array($copies)) echo '<p>'.gmdate('Y-m-d H:i', (int)$copy['created_at']).' UTC · '.UI::e($copy['digest']).'</p>';
                 if (($selected['state'] ?? '') === 'draft' && StudioV1::allowed('edit') && StudioV1::allowed('assets')) {
-                    echo $form.'>'.$hidden.'<label>SHA-256 снимка <input name="digest" required pattern="[a-f0-9]{64}"></label>
-                        <button name="studio_action" value="backup.restore">Заменить выбранный черновик из снимка</button></form>';
+                    echo $form.'>'.$hidden.'<label>'.$text('backup_hash').' <input name="digest" required pattern="[a-f0-9]{64}"></label>
+                        <button name="studio_action" value="backup.restore">'.$text('restore').'</button></form>';
                 }
                 echo '</details>';
             }
-            echo '<details><summary>Миграция</summary>';
-            echo UI::link(Admin::url('studio_v1', ['studio_action'=>'migration.plan']), 'Рассчитать план без записи');
-            echo $form.'>'.$hidden.'<label>SHA-256 источника <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
-                <button name="studio_action" value="migration.snapshot">M1 · Закрытый снимок</button>';
-            if (StudioV1::allowed('create')) echo '<button name="studio_action" value="migration.seed">M2 · Семейства</button>';
-            if (StudioV1::allowed('assets')) echo '<button name="studio_action" value="migration.library">M3 · Следующий ресурс</button>';
-            echo '<button name="studio_action" value="migration.preferences">M4 · Следующая группа пользователей</button></form>';
+            echo '<details><summary>'.$text('migration').'</summary>';
+            echo UI::link(Admin::url('studio_v1', ['studio_action'=>'migration.plan']), $text('migration_plan'));
+            echo $form.'>'.$hidden.'<label>'.$text('source_hash').' <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
+                <button name="studio_action" value="migration.snapshot">'.$text('migration_snapshot').'</button>';
+            if (StudioV1::allowed('create')) echo '<button name="studio_action" value="migration.seed">'.$text('migration_families').'</button>';
+            if (StudioV1::allowed('assets')) echo '<button name="studio_action" value="migration.library">'.$text('migration_resource').'</button>';
+            echo '<button name="studio_action" value="migration.preferences">'.$text('migration_users').'</button></form>';
             if ($db->table_exists('af_atf_migrations')) {
                 $runs = $db->write_query("SELECT source_digest,step,state,position_id FROM {$p}af_atf_migrations
                     ORDER BY updated_at DESC LIMIT 20", true);
@@ -141,7 +116,7 @@ final class Workspace
                 }
             }
             if ($db->table_exists('af_atf_migration_events')) {
-                echo '<details><summary>Последние 40 событий миграции</summary>';
+                echo '<details><summary>'.$text('migration_recent').'</summary>';
                 $events = $db->write_query("SELECT attempt,step,state,diagnostic,position_id,source_digest
                     FROM {$p}af_atf_migration_events ORDER BY id DESC LIMIT 40", true);
                 while ($events && ($event = $db->fetch_array($events))) {
@@ -152,15 +127,15 @@ final class Workspace
             echo '</details>';
         }
         if (StudioV1::allowed('create')) {
-            echo $form.'>'.$hidden.'<fieldset><legend>Новое семейство</legend>
-                <label>Имя <input name="name" maxlength="191" required></label>
-                <label>Идентификатор <input name="slug" required></label>
-                <select name="studio_action" aria-label="Источник"><option value="families.create">ATF Base</option>';
+            echo $form.'>'.$hidden.'<fieldset><legend>'.$text('family').'</legend>
+                <label>'.$text('name').' <input name="name" maxlength="191" required></label>
+                <label>'.$text('slug').' <input name="slug" required></label>
+                <select name="studio_action" aria-label="'.$text('source').'"><option value="families.create">ATF Base</option>';
             if ($selected) {
-                echo '<option value="families.clone">Копия выбранной ревизии</option>';
-                if ($selected['state'] !== 'draft') echo '<option value="families.inherit">Наследовать ревизию</option>';
+                echo '<option value="families.clone">'.$text('clone').'</option>';
+                if ($selected['state'] !== 'draft') echo '<option value="families.inherit">'.$text('inherit').'</option>';
             }
-            echo '</select> <button>Создать черновик</button></fieldset></form>';
+            echo '</select> <button>'.$text('draft_create').'</button></fieldset></form>';
         }
         $view = null;
         if ($selected && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
@@ -181,13 +156,13 @@ final class Workspace
             AssetManager::render($db, $mybb, (int)$selected['family_id'], $form);
         }
         if ($selected && StudioV1::allowed('export')) {
-            echo $form.'>'.$hidden.'<fieldset><legend>Экспорт сохранённой ревизии</legend>
-                <select name="packageType" aria-label="Пакет"><option value="palette">Палитра</option>
-                <option value="family">Семейство · снимок оформления</option></select>
-                <label>Автор <input name="author" required></label>
-                <label>Лицензия <input name="license" required></label>
-                <label>Версия <input name="version" value="1.0.0" required></label>
-                <button name="studio_action" value="package.palette">Сформировать .atftheme</button></fieldset></form>';
+            echo $form.'>'.$hidden.'<fieldset><legend>'.$text('export').'</legend>
+                <select name="packageType" aria-label="'.$text('package').'"><option value="palette">'.$text('palette').'</option>
+                <option value="family">'.$text('family_snapshot').'</option></select>
+                <label>'.$text('author').' <input name="author" required></label>
+                <label>'.$text('license').' <input name="license" required></label>
+                <label>'.$text('version').' <input name="version" value="1.0.0" required></label>
+                <button name="studio_action" value="package.palette">'.$text('package_create').'</button></fieldset></form>';
         }
         if ($selected && StudioV1::enabled('expert_mode_enabled')) {
             require_once __DIR__.'/Expert.php';
@@ -206,43 +181,48 @@ final class Workspace
                     SELECT family_id,manifest,digest,created_at,revision_no,edit_version FROM {$p}af_atf_palette_imports
                 ) i JOIN {$p}af_atf_families f ON f.id=i.family_id
                 ORDER BY i.created_at DESC,i.family_id DESC,i.revision_no DESC,i.edit_version DESC LIMIT 100");
-                echo '<details><summary>Локальный каталог · последние 100 импортов</summary><ol>';
+                echo '<details><summary>'.$text('imports').'</summary><ol>';
                 while ($item = $db->fetch_array($imports)) {
                     $meta = json_decode($item['manifest'], true, 16, JSON_THROW_ON_ERROR);
                     echo '<li>'.UI::e(implode(' · ', [$meta['name'], $meta['version'], $meta['type'], $meta['mode'],
-                        $meta['author'], $meta['license'], 'Зависимостей '.count($meta['dependencies']),
+                        $meta['author'], $meta['license'], $text('dependencies').' '.count($meta['dependencies']),
                         $item['slug'].' #'.$item['revision_no'], gmdate('Y-m-d H:i', (int)$item['created_at']).' UTC'])).
                         '<br><code>'.UI::e($meta['id'].' / '.$item['digest']).'</code></li>';
                 }
                 echo '</ol></details>';
             }
-            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>Импорт пакета</legend>
-                <label>Новый идентификатор для копии семейства <input name="slug"></label>
+            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$text('package_import').'</legend>
+                <label>'.$text('new_slug').' <input name="slug"></label>
                 <input name="package" type="file" accept=".atftheme" required>
-                <button name="studio_action" value="package.inspect">Проверить без записи</button>
-                <label>SHA-256 проверенного архива <input name="digest" maxlength="64"></label>
+                <button name="studio_action" value="package.inspect">'.$text('package_inspect').'</button>
+                <label>'.$text('package_hash').' <input name="digest" maxlength="64"></label>
                 <button name="studio_action" value="package.apply">'.($paletteTarget
-                    ? 'Применить палитру или создать копию семейства' : 'Создать копию семейства').'</button></fieldset></form>';
+                    ? $text('apply_palette_or_copy') : $text('copy_family')).'</button></fieldset></form>';
         }
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
         $data = $view['config'];
         $tokens = $view['tokens'];
         Admin::asset('studio-workspace.js');
-        echo $form.' data-atf-draft>'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
-            <label>Имя <input name="name" required maxlength="191" value="'.UI::e($data->name).'"></label>
-            <button type="button" data-back>Отменить</button> <button type="button" data-forward>Повторить</button>
-            <button>Сохранить</button> <output aria-live="polite">Сохранено</output>
-            <fieldset><legend>Easy · Цвета</legend>';
+        $labels = [];
+        foreach (['dirty', 'conflict', 'invalid', 'json', 'saving', 'invalid_draft', 'save_failed',
+            'save_first', 'stopped', 'static_sample', 'playing', 'hover', 'focus', 'saved'] as $key) {
+            $labels[$key] = $text($key);
+        }
+        echo $form.' data-atf-draft="'.UI::e(json_encode($labels, JSON_THROW_ON_ERROR)).'">'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
+            <label>'.$text('name').' <input name="name" required maxlength="191" value="'.UI::e($data->name).'"></label>
+            <button type="button" data-back>'.$text('undo').'</button> <button type="button" data-forward>'.$text('redo').'</button>
+            <button>'.$text('save').'</button> <output aria-live="polite">'.$text('saved').'</output>
+            <fieldset><legend>'.$text('colors').'</legend>';
         foreach (Resolver::core() as $key=>$rule) {
             $group = $rule['level'] === 'semantic' ? 'family' : $rule['level'];
             $value = $data->tokens->{$group}->{$key} ?? null;
             if (is_object($value)) $value = $value->ref ?? null;
             echo '<p><label>'.UI::e($key).' <input data-token="'.UI::e($key).'" value="'.UI::e((string)$value).'"
-                placeholder="Наследовать"></label> <button type="button" data-reset>Сбросить</button></p>';
+                placeholder="'.$text('inherit_value').'"></label> <button type="button" data-reset>'.$text('reset').'</button></p>';
         }
-        echo '</fieldset><details><summary>Advanced · Сохранённые токены до применения палитры</summary>
-            <table><thead><tr><th>Токен</th><th>Тип</th><th>Значение</th><th>Источник</th>
-            <th>Зависимые токены</th><th>Допустимые ссылки</th></tr></thead><tbody>';
+        echo '</fieldset><details><summary>'.$text('tokens').'</summary>
+            <table><thead><tr><th>'.$text('token').'</th><th>'.$text('type').'</th><th>'.$text('value').'</th><th>'.$text('source').'</th>
+            <th>'.$text('dependent_tokens').'</th><th>'.$text('allowed_refs').'</th></tr></thead><tbody>';
         foreach (Resolver::core() as $key=>$rule) {
             echo '<tr>';
             foreach ([$key, $rule['type'], $tokens['values'][$key], $tokens['origins'][$key],
@@ -253,35 +233,35 @@ final class Workspace
         }
         echo '</tbody></table></details>';
         if (StudioV1::enabled('expert_mode_enabled') && StudioV1::allowed('templates')) {
-            echo '<details data-atf-json><summary>Expert · JSON токенов</summary>
-                <textarea aria-label="Значения токенов" rows="14" cols="70"></textarea>
-                <button type="button" data-apply>Применить к черновику</button>
-                <button type="button" data-read>Загрузить из формы</button>
+            echo '<details data-atf-json><summary>'.$text('tokens_json').'</summary>
+                <textarea aria-label="'.$text('token_values').'" rows="14" cols="70"></textarea>
+                <button type="button" data-apply>'.$text('apply').'</button>
+                <button type="button" data-read>'.$text('from_form').'</button>
                 <output aria-live="polite"></output></details>';
         }
         echo '</form>';
-        echo '<details><summary>Контраст сохранённых цветов до наложения палитры</summary>';
+        echo '<details><summary>'.$text('contrast').'</summary>';
         foreach ([['text','surface'], ['text-muted','surface'], ['accent-contrast','accent']] as [$fg,$bg]) {
             $a = self::luminance($tokens['values']['color.'.$fg]);
             $b = self::luminance($tokens['values']['color.'.$bg]);
             echo '<p>'.$fg.' / '.$bg.' · ';
-            if ($a === null || $b === null) echo 'Требуется проверка с учётом прозрачности';
+            if ($a === null || $b === null) echo $text('transparent');
             else {
                 $ratio = (max($a,$b) + 0.05) / (min($a,$b) + 0.05);
-                echo number_format($ratio, 2).' ∶ 1'.($ratio < 4.5 ? ' · Низкий контраст обычного текста' : '');
+                echo number_format($ratio, 2).' ∶ 1'.($ratio < 4.5 ? ' · '.$text('low_contrast') : '');
             }
             echo '</p>';
         }
         echo '</details>';
         if (StudioV1::allowed('assets')) {
-            echo '<details><summary>Локальные шрифты Advanced Editor</summary>'
-                .UI::link(Admin::url('studio_fonts'), 'Проверить начертания и покрытие RU/EN');
+            echo '<details><summary>'.$text('fonts').'</summary>'
+                .UI::link(Admin::url('studio_fonts'), $text('fonts_coverage'));
             foreach (['body','heading','decorative','mono','game'] as $role) {
                 $font = $view['resolved']->defaults->fonts->$role ?? null;
                 echo $form.'>'.$hidden.'<input type="hidden" name="role" value="'.$role.'">
                     <label>'.$role.' · ID <input name="fontId" size="66" required pattern="[a-f0-9]{64}" value="'.UI::e($font->id ?? '').'"></label>
-                    <button name="studio_action" value="fonts.assign">Закрепить текущий файл</button>
-                    <button formnovalidate name="studio_action" value="fonts.reset">Вернуть наследование</button>';
+                    <button name="studio_action" value="fonts.assign">'.$text('font_pin').'</button>
+                    <button formnovalidate name="studio_action" value="fonts.reset">'.$text('font_reset').'</button>';
                 if ($font) echo '<p>SHA-256 · '.UI::e($font->sha256).'</p>';
                 echo '</form>';
             }
@@ -293,19 +273,19 @@ final class Workspace
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
             $contract = $entry['contract'];
             if ($contract['criticality'] === 'protected') {
-                echo '<p>'.UI::e($component).' · '.UI::e($entry['route']).' · защищённая разметка</p>';
+                echo '<p>'.UI::e($component).' · '.UI::e($entry['route']).' · '.$text('protected_markup').'</p>';
                 continue;
             }
             if (!$entry['active'] || $contract['type'] === 'primitive') continue;
             echo '<details><summary>'.UI::e($component).'</summary><ul>';
             foreach ($contract['slots'] as $name=>$slot) {
-                echo '<li>'.UI::e($name).' · '.($slot['required'] ? 'обязательный' : 'необязательный').' · ≤ '.$slot['max'].'</li>';
+                echo '<li>'.UI::e($name).' · '.($slot['required'] ? $text('required') : $text('optional')).' · ≤ '.$slot['max'].'</li>';
             }
             echo '</ul>';
             foreach (\ATF\Components\Layout::WIDTHS as $width) {
                 $rule = $view['resolved']->components->$component->layout->$width ?? null;
                 $origin = isset($data->components->$component->layout->$width)
-                    ? 'локальное правило' : ($rule ? 'наследуется' : 'без правила');
+                    ? $text('local_rule') : ($rule ? $text('inherited') : $text('no_rule'));
                 echo $form.'>'.$hidden.'<fieldset><legend>'.UI::e($width).' · '.$origin.'</legend>
                     <input type="hidden" name="component" value="'.UI::e($component).'">
                     <input type="hidden" name="width" value="'.UI::e($width).'">';
@@ -314,19 +294,19 @@ final class Workspace
                     echo '<label>'.$key.' <select name="'.$key.'">';
                     foreach ($options as $value) {
                         echo '<option value="'.UI::e($value).'"'.(($rule->$key ?? null) === $value ? ' selected' : '').'>'
-                            .UI::e($value === 'reset' ? 'Сбросить локальное правило' : $value).'</option>';
+                            .UI::e($value === 'reset' ? $text('reset_rule') : $value).'</option>';
                     }
                     echo '</select></label> ';
                 }
-                echo '<label>Промежуток <input type="number" min="0" max="64" name="gap" value="'.(int)($rule->gap ?? 0).'"></label>
-                    <label>Колонки <input type="number" min="1" max="6" name="columns" value="'.(int)($rule->columns ?? 1).'"></label>
-                    <button name="studio_action" value="families.layout">Применить к черновику</button></fieldset></form>';
+                echo '<label>'.$text('gap').' <input type="number" min="0" max="64" name="gap" value="'.(int)($rule->gap ?? 0).'"></label>
+                    <label>'.$text('columns').' <input type="number" min="1" max="6" name="columns" value="'.(int)($rule->columns ?? 1).'"></label>
+                    <button name="studio_action" value="families.layout">'.$text('apply').'</button></fieldset></form>';
             }
             echo '</details>';
         }
         if (empty($queue['issues'])) {
-            echo $form.'>'.$hidden.'<p>Сборка из сохранённой ревизии. Без комплекта ресурсов доступна только закрытая сборка ATF Base.</p>
-                <button name="studio_action" value="build.compile">Собрать сохранённую версию</button></form>';
-        } else echo '<p>Сборка недоступна. Устраните причины в разделе очереди выше.</p>';
+            echo $form.'>'.$hidden.'<p>'.$text('build_hint').'</p>
+                <button name="studio_action" value="build.compile">'.$text('build').'</button></form>';
+        } else echo '<p>'.UI::e($lang->atf_studio_queue_blocked).$diagnostics.'</p>';
     }
 }
