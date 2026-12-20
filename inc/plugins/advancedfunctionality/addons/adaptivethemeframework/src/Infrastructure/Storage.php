@@ -12,9 +12,20 @@ final class Storage
     /** Precreated, operator-controlled directories. No path comes from an upload. */
     public function __construct(string $webroot, string $private, string $temporary, string $public)
     {
+        self::requireVerified();
+        $this->roots = self::validate($webroot, $private, $temporary, $public);
+    }
+
+    private static function requireVerified(): void
+    {
         if (!defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true) {
             throw new \RuntimeException('atf.storage_disabled');
         }
+    }
+
+    private static function validate(string $webroot, string $private, string $temporary, string $public): array
+    {
+        $roots = [];
         $forum = realpath(MYBB_ROOT);
         if (!$forum || !str_starts_with($forum.'/', $webroot.'/')) {
             throw new \DomainException('atf.storage_webroot');
@@ -23,7 +34,7 @@ final class Storage
             if (!str_starts_with($path, '/') || $path === '/' || realpath($path) !== $path || !is_dir($path)) {
                 throw new \DomainException('atf.invalid_root');
             }
-            foreach ($this->roots as $other => $root) {
+            foreach ($roots as $other => $root) {
                 if ($other === 'webroot' && $key === 'public' && str_starts_with($path, $root.'/')) {
                     continue;
                 }
@@ -34,30 +45,56 @@ final class Storage
             if ($key !== 'webroot' && (!is_writable($path) || (fileperms($path) & 0002))) {
                 throw new \DomainException('atf.storage_permissions');
             }
-            $this->roots[$key] = $path;
+            $roots[$key] = $path;
         }
         $temporaryDevice = @stat($temporary)['dev'] ?? null;
         if ($temporaryDevice === null || $temporaryDevice !== (@stat($private)['dev'] ?? null)
             || $temporaryDevice !== (@stat($public)['dev'] ?? null)) {
             throw new \DomainException('atf.cross_device');
         }
+        return $roots;
     }
 
-    public static function configured(): self
+    private static function configuration(): array
     {
         if (!defined('ATF_STORAGE_ROOTS') || !is_array(ATF_STORAGE_ROOTS)) {
-            throw new \DomainException('atf.storage_disabled');
+            throw new \DomainException('atf.storage_roots');
         }
         if (!function_exists('fsync') || !function_exists('link')) {
             throw new \DomainException('atf.storage_functions');
         }
+        $paths = [];
         foreach (['webroot', 'private', 'temporary', 'public'] as $key) {
             if (!is_string(ATF_STORAGE_ROOTS[$key] ?? null)) {
                 throw new \DomainException('atf.invalid_root');
             }
+            $paths[] = ATF_STORAGE_ROOTS[$key];
         }
-        return new self(ATF_STORAGE_ROOTS['webroot'], ATF_STORAGE_ROOTS['private'],
-            ATF_STORAGE_ROOTS['temporary'], ATF_STORAGE_ROOTS['public']);
+        return $paths;
+    }
+
+    public static function configured(): self
+    {
+        self::requireVerified();
+        return new self(...self::configuration());
+    }
+
+    /** Read-only checks. A matching device number does not prove hard-link or web ACL behavior. */
+    public static function inspect(): array
+    {
+        $verified = defined('ATF_STORAGE_VERIFIED') && ATF_STORAGE_VERIFIED === true;
+        try {
+            $roots = self::validate(...self::configuration());
+            $areas = [];
+            foreach (['private','temporary','public'] as $area) {
+                $total = @disk_total_space($roots[$area]);
+                $free = @disk_free_space($roots[$area]);
+                $areas[$area] = ['totalBytes'=>$total ?: null, 'freeBytes'=>$free === false ? null : $free];
+            }
+            return ['verified'=>$verified, 'reason'=>'', 'areas'=>$areas];
+        } catch (\DomainException $error) {
+            return ['verified'=>$verified, 'reason'=>$error->getMessage(), 'areas'=>[]];
+        }
     }
 
     public function readPrivate(string $digest, int $limit): string
@@ -92,9 +129,12 @@ final class Storage
                 || !fsync($stream)) {
                 throw new \RuntimeException('atf.write');
             }
-        } finally {
+        } catch (\Throwable $error) {
             fclose($stream);
+            @unlink($path);
+            throw $error;
         }
+        fclose($stream);
         return $key;
     }
 
@@ -128,8 +168,12 @@ final class Storage
         $target = $this->roots['public'].'/'.$digest.'.'.$extension;
         if (!file_exists($target)) {
             $file = $this->roots['temporary'].'/'.$this->stage($bytes, $limit);
-            if (!chmod($file, 0644) || (!@link($file, $target) && !file_exists($target))) {
-                throw new \RuntimeException('atf.artifact_promote');
+            try {
+                if (!chmod($file, 0644) || (!@link($file, $target) && !file_exists($target))) {
+                    throw new \RuntimeException('atf.artifact_promote');
+                }
+            } finally {
+                @unlink($file);
             }
         }
         if (is_link($target) || !is_file($target) || hash_file('sha256', $target) !== $digest) {
@@ -146,11 +190,12 @@ final class Storage
         $from = $this->roots['temporary'].'/'.$key;
         $to = $this->roots['private'].'/'.$digest;
         if (is_file($to) && !is_link($to) && hash_file('sha256', $to) === $digest) {
+            if (is_file($from) && !is_link($from) && hash_file('sha256', $from) === $digest) @unlink($from);
             return;
         }
-        if (!is_file($from) || is_link($from) || hash_file('sha256', $from) !== $digest || !link($from, $to)) {
+        if (!is_file($from) || is_link($from) || hash_file('sha256', $from) !== $digest || (!@link($from, $to) && (is_link($to) || !is_file($to) || hash_file('sha256', $to) !== $digest))) {
             throw new \RuntimeException('atf.archive');
         }
-        // Temporary link is retained until journal reconciliation.
+        @unlink($from);
     }
 }

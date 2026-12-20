@@ -7,10 +7,13 @@ use AF_Admin_UI as UI;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 
+require_once __DIR__.'/StudioText.php';
+
 final class BuildPanel
 {
     public static function render(object $db, object $mybb, int $family, string $form): void
     {
+        $t = [StudioText::class, 'label'];
         $p = TABLE_PREFIX.'af_atf_';
         $last = null;
         if ($db->table_exists('af_atf_publications')) {
@@ -28,13 +31,13 @@ final class BuildPanel
             LEFT JOIN {$p}build_acceptances c ON c.operation_id=o.id AND c.build_hash=a.build_hash
             WHERE o.kind IN ('compile_snapshot','compile_preview') AND r.family_id={$family} ORDER BY (o.id={$requested}) DESC,o.id DESC LIMIT 50", true);
         if (!$rows) {
-            echo '<p role="alert">Не удалось прочитать результаты. Проверьте схему операций Studio.</p>';
+            echo '<p role="alert">'.$t('build_load').'</p>';
             return;
         }
         $accept = StudioV1::allowed('accept');
         $publish = StudioV1::allowed('publish');
         $rollback = StudioV1::allowed('rollback');
-        echo '<details open><summary>Сборки · поколение '.$generation.'</summary>';
+        echo '<details open><summary>'.$t('build_generation').' '.$generation.'</summary>';
         while ($row = $db->fetch_array($rows)) {
             $id = (int)$row['id'];
             $preview = $row['kind'] === 'compile_preview';
@@ -44,42 +47,42 @@ final class BuildPanel
                 <input type="hidden" name="operationId" value="'.$id.'">
                 <input type="hidden" name="buildHash" value="'.$hash.'">
                 <input type="hidden" name="expectedGeneration" value="'.$generation.'">
-                <p>#'.$id.' · ревизия '.(int)$row['revision_no'].' · '.UI::e($row['state']).' · '.(int)$row['progress'].'%
+                <p>#'.$id.' · '.$t('build_revision').' '.(int)$row['revision_no'].' · '.UI::e(StudioText::state($row['state'])).' · '.(int)$row['progress'].'%
                 · '.UI::e($row['diagnostic_id']).'</p>';
             $steps = json_decode($row['journal'], true, 16);
             $code = $steps ? (end($steps)['code'] ?? '') : '';
             if ($code || $row['state'] === 'failed') {
-                echo '<p role="alert">'.UI::e($code ?: 'atf.lease_expired').' · попыток '.(int)$row['attempts']
-                    .' · проверьте журнал задачи по идентификатору диагностики и доступ worker к закрытому хранилищу.</p>';
+                echo '<p role="alert">'.UI::e($code ?: 'atf.build_failed').' · '.$t('build_attempts').' '.(int)$row['attempts']
+                    .' · '.$t('build_worker').'</p>';
             }
             if (in_array($row['state'], ['queued','running'], true) && (int)$row['updated_at'] < time()-300) {
-                echo '<p role="alert">Нет прогресса более пяти минут. Сверьте последний запуск, очередь и журнал af_atf_operations в MyBB.</p>';
+                echo '<p role="alert">'.$t('build_progress').'</p>';
             }
             if (in_array($row['state'], ['queued','running'], true)) {
                 echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', [
-                    'snapshot'=>$snapshot,'result'=>$id]), 'Обновить состояние #'.$id);
+                    'snapshot'=>$snapshot,'result'=>$id]), StudioText::raw('build_refresh').$id);
             }
-            if ($row['state'] === 'done' && $hash === '') echo '<p role="alert">Результат сборки отсутствует. Проверьте журнал и таблицу артефактов.</p>';
+            if ($row['state'] === 'done' && $hash === '') echo '<p role="alert">'.$t('build_missing').'</p>';
             if ($row['state'] === 'queued' && (int)$row['actor'] === (int)$mybb->user['uid'] && StudioV1::allowed('edit')) {
-                echo '<button name="studio_action" value="build.cancel">Отменить сборку</button>';
+                echo '<button name="studio_action" value="build.cancel">'.$t('build_cancel').'</button>';
             }
             if ($row['state'] === 'done' && $hash !== '') {
                 echo '<code>'.$hash.'</code> ';
-                if ($preview) echo '<p>Закрытая сборка ATF Base · без каталога · публикация запрещена</p>';
+                if ($preview) echo '<p>'.$t('build_private').'</p>';
                 if ($requested === $id && StudioV1::allowed('preview')) {
                     require_once dirname(__DIR__).'/Build/ArtifactVerifier.php';
                     try {
                         $verified = (new \ATF\Build\ArtifactVerifier(\ATF\Infrastructure\Storage::configured()))->verify($row);
-                        echo '<p>Манифест и CSS проверены · '.strlen($verified['css']).' байт CSS</p>';
+                        echo '<p>'.$t('build_verified').' · '.strlen($verified['css']).' '.$t('build_size').'</p>';
                         $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
                         foreach ($manifest['resources'] ?? [] as $revision=>$resource) {
                             if (empty($resource['appearance']['layout'])) continue;
-                            echo '<details><summary>Шапка #'.(int)$revision.' · размещение блоков AFN</summary>';
+                            echo '<details><summary>'.$t('build_header').(int)$revision.' · '.$t('build_layout').'</summary>';
                             foreach ($resource['appearance']['layout'] as $size=>$zones) {
                                 foreach ($zones as $zone=>$blocks) {
                                     echo '<p>'.UI::e($size.' · '.strtoupper($zone)).'</p><ul>';
                                     foreach ($blocks as $block=>$style) {
-                                        echo '<li>'.UI::e($block.' · '.$style['style'].' · ширина '.$style['width']).'</li>';
+                                        echo '<li>'.UI::e($block.' · '.$style['style'].' · '.$t('build_width').' '.$style['width']).'</li>';
                                     }
                                     echo '</ul>';
                                 }
@@ -114,33 +117,59 @@ final class BuildPanel
                                 .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;unsafe-inline&apos;">'
                                 .'<style>'.$commonCss.$familyCss.$verified['css'].'body{margin:0;background:var(--atf-color-surface);color:var(--atf-color-text)}'
                                 .'</style></head><body class="atf-active">'.$sprite.$body.'</body></html>';
-                            echo '<iframe sandbox="" title="Проверенный CSS сборки" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe>';
+                            echo '<iframe sandbox="" title="'.$t('build_iframe').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe>';
                         }
                         if (StudioV1::allowed('css')) echo '<pre>'.UI::e($verified['css']).'</pre>';
                     } catch (\Throwable $error) {
                         if ($error instanceof \DomainException && $error->getMessage() === 'atf.frame_sprite_changed') {
-                            echo '<p role="alert">Спрайт изменился после сборки. Соберите сохранённую ревизию заново.</p>';
+                            echo '<p role="alert">'.$t('build_sprite').'</p>';
                         } else {
-                            echo '<p role="alert">Проверка результата не прошла. Проверьте доступность и целостность закрытых файлов.</p>';
+                            echo '<p role="alert">'.$t('build_integrity').'</p>';
+                            self::previous($db, $family, (int)($last['previous_operation'] ?? 0), $id);
                         }
                     }
                 } elseif (StudioV1::allowed('preview')) {
                     echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', [
-                        'snapshot'=>$mybb->get_input('snapshot', \MyBB::INPUT_INT), 'result'=>$id]), 'Проверить результат');
+                        'snapshot'=>$mybb->get_input('snapshot', \MyBB::INPUT_INT), 'result'=>$id]), StudioText::raw('build_verify'));
                 }
                 if (!$preview && !$row['reviewer'] && $accept) {
-                    echo '<label><input type="checkbox" required> Проверены состав, отображение и доступность этой сборки</label>
-                        <button name="studio_action" value="build.accept">Подтвердить приёмку</button>';
+                    echo '<label><input type="checkbox" required name="confirmed" value="1"> '.$t('build_check').'</label>
+                        <button name="studio_action" value="build.accept">'.$t('build_accept').'</button>';
                 } elseif ($row['reviewer']) {
-                    echo 'Проверил UID '.(int)$row['reviewer'].' ';
-                    if ($id === (int)($last['operation_id'] ?? 0)) echo 'Активная сборка';
+                    echo $t('build_reviewer').' '.(int)$row['reviewer'].' ';
+                    if ($id === (int)($last['operation_id'] ?? 0)) echo $t('build_active');
                     elseif ($rollback && $id === (int)($last['previous_operation'] ?? 0)) {
-                        echo '<button name="studio_action" value="build.rollback">Вернуть предыдущую сборку</button>';
-                    } elseif ($publish) echo '<button name="studio_action" value="build.publish">Опубликовать</button>';
+                        echo '<button name="studio_action" value="build.rollback">'.$t('build_rollback').'</button>';
+                    } elseif ($publish) echo '<button name="studio_action" value="build.publish">'.$t('build_publish').'</button>';
                 }
             }
             echo '</form>';
         }
         echo '</details>';
+    }
+
+    /** Offer a verified last-good result in ACP without changing any pointer or review. */
+    private static function previous(object $db, int $family, int $operation, int $failed): void
+    {
+        if ($operation < 1 || $operation === $failed) return;
+        require_once __DIR__.'/Recovery.php';
+        $p = TABLE_PREFIX.'af_atf_';
+        $checked = Recovery::resolve('build', ['previous'=>static function () use ($db,$p,$family,$operation): ?array {
+            $query = $db->write_query("SELECT a.*,f.portable_id,r.revision_no,o.kind FROM {$p}build_artifacts a
+                JOIN {$p}operations o ON a.operation_id=o.id AND o.state='done' AND o.kind='compile_snapshot'
+                    AND a.input_digest=o.input_digest AND a.snapshot_id=o.target
+                JOIN {$p}build_acceptances c ON c.operation_id=a.operation_id AND c.build_hash=a.build_hash
+                JOIN {$p}family_revisions r ON r.id=a.snapshot_id AND r.family_id={$family}
+                JOIN {$p}families f ON f.id=r.family_id WHERE a.operation_id={$operation}", true);
+            $row = $query ? $db->fetch_array($query) : null;
+            if (!$row) return null;
+            (new \ATF\Build\ArtifactVerifier(\ATF\Infrastructure\Storage::configured()))->verify($row);
+            return $row;
+        }]);
+        if ($checked['value'] === null) return;
+        $url = \AF_Admin_Adaptivethemeframework::url('studio', [
+            'snapshot'=>(int)$checked['value']['snapshot_id'],'result'=>$operation,
+        ]);
+        echo '<p>'.UI::link($url, StudioText::raw('build_previous').' #'.$operation).'</p>';
     }
 }

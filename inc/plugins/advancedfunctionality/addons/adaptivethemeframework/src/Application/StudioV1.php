@@ -56,14 +56,20 @@ final class StudioV1
         return true;
     }
 
+    private static function mediaEnabled(): bool
+    {
+        return defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true;
+    }
+
     public static function dispatch(): array
     {
         global $mybb, $lang, $db;
         $diagnostic = bin2hex(random_bytes(12));
         $status = 403;
         $data = null;
+        $action = $mybb->get_input('studio_action');
+        $permission = null;
         if (self::allowed('view')) {
-            $action = $mybb->get_input('studio_action');
             if ($action === 'capabilities' && $mybb->request_method === 'get') {
                 $status = 200;
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
@@ -92,16 +98,13 @@ final class StudioV1
                     $status = 503;
                 }
             } elseif ($action === 'diagnostics' && $mybb->request_method === 'get' && self::allowed('security')) {
-                $status = 503;
-                if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
-                    && $db->table_exists('af_atf_operations')) {
-                    require_once dirname(__DIR__).'/Infrastructure/Operations.php';
-                    try {
-                        $data = ['operations' => (new \ATF\Infrastructure\Operations($db))->metrics()];
-                        $status = 200;
-                    } catch (\Throwable $error) {
-                        error_log('[ATF] '.$diagnostic.' queue_metrics');
-                    }
+                require_once __DIR__.'/Diagnostics.php';
+                try {
+                    $data = Diagnostics::snapshot($db);
+                    $status = 200;
+                } catch (\Throwable $error) {
+                    $status = 503;
+                    error_log('[ATF] '.$diagnostic.' diagnostics '.$error::class);
                 }
             } elseif ($mybb->request_method === 'post'
                 && $mybb->get_input('my_post_key') !== ''
@@ -113,15 +116,19 @@ final class StudioV1
                     'backup.restore' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
                     'package.palette' => 'export',
                     'script.grant', 'script.revoke' => 'security',
-                    'migration.library', 'migration.preferences', 'migration.seed', 'migration.snapshot' => 'security',
+                    'migration.library' => self::allowed('assets') ? 'security' : 'forbidden',
+                    'migration.seed' => self::allowed('create') ? 'security' : 'forbidden',
+                    'migration.preferences', 'migration.snapshot' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
-                    'build.system' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
+                    'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
-                    'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'build.cancel', 'build.compile' => 'edit',
+                    'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'build.cancel' => 'edit',
+                    'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
-                    'media.source' => self::allowed('templates') ? 'assets' : 'forbidden',
+                    'media.source' => self::allowed('templates') && self::mediaEnabled() ? 'assets' : 'forbidden',
+                    'media.submit', 'media.reprocess_svg', 'media.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
                     'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
-                    'collection.create', 'collection.add', 'asset.create', 'asset.append', 'media.submit', 'media.reprocess_svg', 'media.admit', 'compatibility.prepare', 'compatibility.review' => 'assets',
+                    'collection.create', 'collection.add', 'asset.create', 'asset.append', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -192,6 +199,7 @@ final class StudioV1
                                     $mybb->get_input('operationId', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
                                     $mybb->get_input('operationKind') === 'compile_preview' ? 'compile_preview' : 'compile_snapshot')];
                             } elseif ($action === 'build.accept') {
+                                if ($mybb->get_input('confirmed') !== '1') throw new \DomainException('atf.accept_confirmation');
                                 require_once dirname(__DIR__).'/Build/Acceptance.php';
                                 $data = (new \ATF\Build\Acceptance($db))->record(
                                     $mybb->get_input('operationId', \MyBB::INPUT_INT),
@@ -277,14 +285,16 @@ final class StudioV1
                                         ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR) : [])));
                                 if (!self::allowed('preview')) unset($data['tokenCss']);
                             }
-                            $status = 200;
+                            $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
                             if (str_starts_with($error->getMessage(), 'atf.frame_')) {
                                 require_once dirname(__DIR__).'/Frames/Renderer.php';
                                 $data['message'] = \ATF\Frames\Renderer::diagnostic($error->getMessage());
                             }
-                            $status = str_starts_with($error->getMessage(), 'atf.queue_') ? 503 : match ($error->getMessage()) {
+                            $status = (str_starts_with($error->getMessage(), 'atf.queue_')
+                                || str_starts_with($error->getMessage(), 'atf.worker_')
+                                || str_starts_with($error->getMessage(), 'atf.storage_')) ? 503 : match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
                                 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
@@ -293,10 +303,25 @@ final class StudioV1
                             };
                         } catch (\Throwable $error) {
                             $status = 503;
+                            error_log('[ATF] '.$diagnostic.' '.$action.' '.$error::class);
                         }
                     }
                 }
             }
+        }
+        if ($permission !== null && ($status !== 200 || !in_array($action, [
+            'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
+            'families.recipe','families.defaults','families.template','fonts.assign','fonts.reset','backup.restore',
+            'package.apply','compatibility.review',
+        ], true))) {
+            require_once dirname(__DIR__).'/Infrastructure/Audit.php';
+            $target = (int)($data['id'] ?? $data['familyId'] ?? $data['resourceId'] ?? $data['operationId'] ?? $data['mediaId'] ?? $data['collectionId'] ?? 0);
+            foreach (['operationId','resourceId','mediaId','familyId','collectionId'] as $key) {
+                if ($target === 0) $target = $mybb->get_input($key, \MyBB::INPUT_INT);
+            }
+            \ATF\Infrastructure\Audit::record($db, (int)$mybb->user['uid'], $action, $target,
+                (int)($data['revisionId'] ?? $data['revision'] ?? $data['snapshotId'] ?? ($mybb->get_input('revisionId', \MyBB::INPUT_INT) ?: $mybb->get_input('revision', \MyBB::INPUT_INT))),
+                match ($status) {200=>'saved',403=>'denied',409=>'conflict',default=>'failed'}, $diagnostic);
         }
         return ['ok' => $status === 200, 'code' => $status, 'data' => $data,
             'diagnosticId' => $diagnostic];

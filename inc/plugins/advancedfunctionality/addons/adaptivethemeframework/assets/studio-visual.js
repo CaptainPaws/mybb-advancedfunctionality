@@ -397,7 +397,33 @@
         },
         play:runEffect
     });
-    atf.diagnostics = Object.freeze({list:() => diagnostics.slice(), mountedCount:() => mounted.size});
+    function metrics() {
+        const assets = document.querySelectorAll('link[rel=stylesheet][href], script[src], style');
+        const encoder = new TextEncoder();
+        let cssBytes = 0;
+        for (const asset of assets) {
+            if (asset.tagName === 'STYLE') cssBytes += encoder.encode(asset.textContent).length;
+            if (asset.tagName === 'LINK' && asset.sheet) {
+                try {
+                    for (const rule of asset.sheet.cssRules) cssBytes += encoder.encode(rule.cssText).length;
+                } catch {
+                    // Cross-origin stylesheet size is unavailable to this document.
+                }
+            }
+        }
+        let activeEffects = 0;
+        for (const record of mounted.values()) activeEffects += record.running.size;
+        return {assets:assets.length, cssBytes, activeEffects, components:mounted.size};
+    }
+
+    atf.diagnostics = Object.freeze({list:() => diagnostics.slice(), mountedCount:() => mounted.size, metrics});
+    document.addEventListener('click', event => {
+        if (!config.channel || !event.target.closest?.('[data-atf-preview-metrics]')) return;
+        const output = document.querySelector('[data-atf-preview-metrics-output]');
+        if (!output) return;
+        output.textContent = Object.entries(metrics()).map(([key, value]) =>
+            (config.messages?.[key] || key) + ' ' + value).join(' · ');
+    });
 
     if (config.channel && config.origin) {
         const origin = new URL(config.origin).origin;

@@ -374,8 +374,8 @@ final class Catalog
             $before = $digest($review['artistic'], $review['reason'], $review['overrides']);
             $after = $digest($decision, $reason, $patch);
             $this->query("INSERT INTO {$p}af_atf_audit_log
-                (actor,action,target,before_digest,after_digest,outcome,correlation_id,created_at)
-                VALUES ({$actor},'compatibility.review',{$revision},'{$before}','{$after}',
+                (actor,action,target,revision,before_digest,after_digest,outcome,correlation_id,created_at)
+                VALUES ({$actor},'compatibility.review',{$family},{$revision},'{$before}','{$after}',
                 '{$decision}','{$correlation}',UNIX_TIMESTAMP())");
             return ['familyId' => $family, 'revisionId' => $revision, 'editVersion' => $expected + 1];
         });

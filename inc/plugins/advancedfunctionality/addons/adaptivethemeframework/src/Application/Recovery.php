@@ -15,6 +15,7 @@ final class Recovery
             'component' => ['requested', 'base'],
             'extension' => ['requested', 'disabled'],
             'build' => ['active', 'previous', 'system', 'legacy'],
+            'family' => ['requested', 'base'],
             default => throw new \DomainException('atf.unknown_scope'),
         };
         require_once dirname(__DIR__).'/Runtime/Safety.php';
@@ -24,8 +25,9 @@ final class Recovery
         if ($mode === 'base' && $scope !== 'extension') $order = $scope === 'build' ? ['system','legacy'] : ['base'];
         $id = null;
         foreach ($order as $key) {
+            if (!isset($providers[$key])) continue;
             try {
-                $value = isset($providers[$key]) ? $providers[$key]() : null;
+                $value = $providers[$key]();
                 if ($value !== null) {
                     return ['value' => $value, 'source' => $key, 'diagnosticId' => $id];
                 }

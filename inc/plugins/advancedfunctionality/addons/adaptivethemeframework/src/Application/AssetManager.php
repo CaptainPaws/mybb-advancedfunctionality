@@ -13,9 +13,11 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Assets/Catalog.php';
 require_once dirname(__DIR__).'/Tokens/Resolver.php';
 
+require_once __DIR__.'/StudioText.php';
+
 final class AssetManager
 {
-    private const TYPES = ['palette'=>'Палитра', 'background'=>'Фон', 'header'=>'Шапка'];
+    private const TYPES = ['palette'=>'palette', 'background'=>'background', 'header'=>'header'];
 
     public static function save(object $db, object $request): array
     {
@@ -46,6 +48,7 @@ final class AssetManager
         $passport = ['schemaVersion'=>1, 'description'=>$request->get_input('description'), 'tags'=>[], 'dependencies'=>[]];
         foreach (['name','author','license','source'] as $key) $passport[$key] = $request->get_input('asset_'.$key);
         if ($type === 'background') {
+            if (!defined('ATF_MEDIA_ENABLED') || ATF_MEDIA_ENABLED !== true) throw new DomainException('atf.media_disabled');
             $revision = $catalog->admitMedia($id, $version, $request->get_input('mediaId', \MyBB::INPUT_INT),
                 (int)$request->user['uid'], $passport);
         } else {
@@ -64,36 +67,37 @@ final class AssetManager
             }
             $revision = $catalog->append($id, $version, $passport);
         }
-        return ['revisionId'=>$revision];
+        return ['resourceId'=>$id,'revisionId'=>$revision];
     }
 
     public static function render(object $db, object $request, int $family, string $form): void
     {
+        $t = [StudioText::class, 'label'];
         $token = '<input type="hidden" name="my_post_key" value="'.UI::e($request->post_code).'">';
         $p = TABLE_PREFIX;
         $actor = (int)$request->user['uid'];
-        echo '<details><summary>Каталог ресурсов</summary>'.$form.'>'.$token.'
-            <label>Идентификатор <input name="slug" required></label><select name="type" aria-label="Тип">';
-        foreach (self::TYPES as $type=>$label) echo '<option value="'.$type.'">'.$label.'</option>';
-        echo '</select><button name="studio_action" value="asset.create">Создать ресурс</button></form>';
+        echo '<details><summary>'.$t('asset_catalog').'</summary>'.$form.'>'.$token.'
+            <label>'.$t('asset_id').' <input name="slug" required></label><select name="type" aria-label="'.$t('asset_type').'">';
+        foreach (self::TYPES as $type=>$label) echo '<option value="'.$type.'">'.$t('asset_'.$label).'</option>';
+        echo '</select><button name="studio_action" value="asset.create">'.$t('asset_create').'</button></form>';
         if (defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true) {
             echo $form.' enctype="multipart/form-data">'.$token.'
                 <input type="file" name="media" required accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml">
-                <details><summary>Кадрирование растра при первой загрузке</summary>
-                <p>Оба размера 0 сохраняют исходный размер. Увеличение запрещено. Точка фокуса указана в процентах.</p>
-                <label>Ширина <input name="cropWidth" type="number" min="0" max="4096" value="0" required></label>
-                <label>Высота <input name="cropHeight" type="number" min="0" max="4096" value="0" required></label>
+                <details><summary>'.$t('asset_cropping').'</summary>
+                <p>'.$t('asset_crop_help').'</p>
+                <label>'.$t('asset_width').' <input name="cropWidth" type="number" min="0" max="4096" value="0" required></label>
+                <label>'.$t('asset_height').' <input name="cropHeight" type="number" min="0" max="4096" value="0" required></label>
                 <label>X <input name="focusX" type="number" min="0" max="100" value="50" required></label>
                 <label>Y <input name="focusY" type="number" min="0" max="100" value="50" required></label>
-                <label>Качество WebP <input name="quality" type="number" min="30" max="100" value="88" required></label></details>
-                <button name="studio_action" value="media.submit">Отправить изображение в карантин</button></form>';
+                <label>'.$t('asset_quality').' <input name="quality" type="number" min="30" max="100" value="88" required></label></details>
+                <button name="studio_action" value="media.submit">'.$t('asset_quarantine').'</button></form>';
         } else {
-            echo '<p>Загрузки закрыты. После проверки хранилища и кодеков проверьте ATF_MEDIA_ENABLED в ACP и задаче.</p>';
+            echo '<p>'.$t('asset_disabled').'</p>';
         }
         $jobs = $db->write_query("SELECT id,target,state,diagnostic_id FROM {$p}af_atf_operations
             WHERE actor={$actor} AND kind IN ('raster','svg_inspect') ORDER BY id DESC LIMIT 20", true);
         while ($jobs && ($job = $db->fetch_array($jobs))) {
-            echo '<p>Загрузка #'.(int)$job['target'].' · операция #'.(int)$job['id'].' · '.UI::e($job['state'])
+            echo '<p>'.$t('asset_upload_number').(int)$job['target'].' · '.$t('asset_operation').(int)$job['id'].' · '.UI::e(StudioText::state($job['state']))
                 .' · '.UI::e($job['diagnostic_id']).'</p>';
         }
         $svg = $db->write_query("SELECT id,state FROM {$p}af_atf_media WHERE actor={$actor}
@@ -104,7 +108,7 @@ final class AssetManager
                 echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio_media', ['mediaId'=>$id]), 'SVG #'.$id);
             } elseif (in_array($row['state'], ['isolated','quarantined'], true)) {
                 echo $form.'>'.$token.'<input type="hidden" name="mediaId" value="'.$id.'">
-                    <button name="studio_action" value="media.reprocess_svg">Повторная проверка SVG #'.$id.'</button></form>';
+                    <button name="studio_action" value="media.reprocess_svg">'.$t('asset_recheck').$id.'</button></form>';
             }
         }
         $media = $db->write_query("SELECT id FROM {$p}af_atf_media WHERE actor={$actor} AND state='review'
@@ -112,19 +116,19 @@ final class AssetManager
         $options = '';
         while ($media && ($row = $db->fetch_array($media))) {
             $id = (int)$row['id'];
-            echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio_media', ['mediaId'=>$id]), 'Изображение #'.$id);
+            echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio_media', ['mediaId'=>$id]), $t('asset_image').$id);
             $options .= '<option value="'.$id.'">#'.$id.'</option>';
         }
-        echo '<details><summary>Коллекции</summary>'.$form.'>'.$token.'
-            <label>Название <input name="name" required maxlength="191"></label>
-            <button name="studio_action" value="collection.create">Создать коллекцию</button></form>';
+        echo '<details><summary>'.$t('asset_collections').'</summary>'.$form.'>'.$token.'
+            <label>'.$t('asset_name').' <input name="name" required maxlength="191"></label>
+            <button name="studio_action" value="collection.create">'.$t('asset_collection_create').'</button></form>';
         $collections = $db->write_query("SELECT c.id,c.name,COUNT(i.resource_id) AS members
             FROM {$p}af_atf_collections c LEFT JOIN {$p}af_atf_collection_items i ON i.collection_id=c.id
             GROUP BY c.id,c.name ORDER BY c.id DESC LIMIT 100", true);
         $choices = '';
         $filter = max(0, $request->get_input('collectionId', \MyBB::INPUT_INT));
         $params = ['snapshot'=>$request->get_input('snapshot', \MyBB::INPUT_INT)];
-        echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params), 'Все ресурсы');
+        echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params), $t('asset_all'));
         while ($collections && ($collection = $db->fetch_array($collections))) {
             $id = (int)$collection['id'];
             $choices .= '<option value="'.$id.'">'.UI::e($collection['name']).'</option>';
@@ -142,16 +146,17 @@ final class AssetManager
             if ($choices !== '') {
                 echo $form.'>'.$token.'<input type="hidden" name="resourceId" value="'.(int)$row['id'].'">
                     <label>'.UI::e($row['slug']).' <select name="collectionId">'.$choices.'</select></label>
-                    <button name="studio_action" value="collection.add">Добавить в коллекцию</button></form>';
+                    <button name="studio_action" value="collection.add">'.$t('asset_collect').'</button></form>';
             }
             if ($row['origin'] === 'system') continue;
             $type = $row['type'];
-            echo '<details><summary>'.self::TYPES[$type].' · '.UI::e($row['slug']).'</summary>'.$form.'>'.$token.'
+            if ($type === 'background' && (!defined('ATF_MEDIA_ENABLED') || ATF_MEDIA_ENABLED !== true)) continue;
+            echo '<details><summary>'.$t('asset_'.self::TYPES[$type]).' · '.UI::e($row['slug']).'</summary>'.$form.'>'.$token.'
                 <input type="hidden" name="resourceId" value="'.(int)$row['id'].'">
                 <input type="hidden" name="resourceVersion" value="'.(int)$row['version'].'">
                 <input type="hidden" name="type" value="'.$type.'">';
-            foreach (['name'=>'Название','author'=>'Автор','license'=>'Лицензия','source'=>'Источник'] as $key=>$label) {
-                echo '<label>'.$label.' <input name="asset_'.$key.'" maxlength="191" required></label> ';
+            foreach (['name','author','license','source'] as $key) {
+                echo '<label>'.$t('asset_'.$key).' <input name="asset_'.$key.'" maxlength="191" required></label> ';
             }
             if ($type === 'palette') {
                 foreach (Resolver::core() as $key=>$rule) {
@@ -159,9 +164,9 @@ final class AssetManager
                     echo '<label>'.$key.' <input type="color" name="'.str_replace('.', '_', $key).'" value="'.$rule['default'].'"></label>';
                 }
             } elseif ($type === 'background') {
-                echo '<label>Загрузка <select name="mediaId" required>'.$options.'</select></label>';
-            } else echo '<p>Будет закреплена опубликованная ревизия FastNews.</p>';
-            echo '<button name="studio_action" value="asset.append">Добавить ревизию</button></form></details>';
+                echo '<label>'.$t('asset_upload').' <select name="mediaId" required>'.$options.'</select></label>';
+            } else echo '<p>'.$t('asset_pinned').'</p>';
+            echo '<button name="studio_action" value="asset.append">'.$t('asset_append').'</button></form></details>';
         }
         $rows = $db->write_query("SELECT v.id,r.slug,r.type,c.technical,c.reason,c.overrides,c.artistic,c.edit_version FROM {$p}af_atf_resource_revisions v
             JOIN {$p}af_atf_resources r ON r.id=v.resource_id
@@ -172,29 +177,31 @@ final class AssetManager
             $revision = (int)$row['id'];
             if ($request->get_input('impact', \MyBB::INPUT_INT) === $revision) {
                 $impact = (new Catalog($db))->impact($revision);
-                echo '<p>Ревизия #'.$revision.' · '.UI::e($impact['status']).' · зависимых ревизий '.(int)$impact['dependents']
-                    .' · закреплений '.(int)$impact['pins'].' · коллекций '.(int)$impact['collections']
-                    .' · общий файл с другими ревизиями '.(int)$impact['shared'].'</p>';
+                echo '<p>'.$t('asset_revision').$revision.' · '.UI::e(StudioText::state($impact['status'])).' · '.$t('asset_dependents').' '.(int)$impact['dependents']
+                    .' · '.$t('asset_pins').' '.(int)$impact['pins'].' · '.$t('asset_membership').' '.(int)$impact['collections']
+                    .' · '.$t('asset_shared').' '.(int)$impact['shared'].'</p>';
             } else {
                 echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params+['impact'=>$revision,'collectionId'=>$filter]),
-                    'Связи #'.$revision);
+                    $t('asset_links').$revision);
             }
             echo $form.'>'.$token.UI::e($row['slug']).' · #'.(int)$row['id'].'
                 <input type="hidden" name="familyId" value="'.$family.'">
                 <input type="hidden" name="revisionId" value="'.(int)$row['id'].'">';
             if ($row['edit_version'] === null) {
-                echo '<button name="studio_action" value="compatibility.prepare">Проверить совместимость</button>';
+                echo '<button name="studio_action" value="compatibility.prepare">'.$t('asset_test').'</button>';
             } else {
                 if ($row['type'] === 'palette') {
-                    echo '<label>Поправки только этого семейства · JSON, например {&quot;color.accent&quot;:&quot;#8fb7ff&quot;}
+                    echo '<label>'.$t('asset_overrides').'
                         <textarea required name="palettePatch" maxlength="2048">'.UI::e($row['overrides']).'</textarea></label>';
                 }
-                echo ' · '.UI::e($row['technical'].' · '.$row['artistic'].' · '.$row['reason']).'
+                echo ' · '.UI::e($row['technical'].' · '.StudioText::state($row['artistic']).' · '.$row['reason']).'
                     <input type="hidden" name="expectedVersion" value="'.(int)$row['edit_version'].'">
-                    <select name="artistic" required aria-label="Художественное решение"><option value="">Выберите</option>
-                    <option>compatible</option><option>incompatible</option><option>unreviewed</option></select>
-                    <label>Причина <input name="reason" required maxlength="191"></label>
-                    <button name="studio_action" value="compatibility.review">Записать решение</button>';
+                    <select name="artistic" required aria-label="'.$t('asset_artistic').'"><option value="">'.$t('asset_choose').'</option>
+                    <option value="compatible">'.UI::e(StudioText::state('compatible')).'</option>
+                    <option value="incompatible">'.UI::e(StudioText::state('incompatible')).'</option>
+                    <option value="unreviewed">'.UI::e(StudioText::state('unreviewed')).'</option></select>
+                    <label>'.$t('asset_reason').' <input name="reason" required maxlength="191"></label>
+                    <button name="studio_action" value="compatibility.review">'.$t('asset_review').'</button>';
             }
             echo '</form>';
         }

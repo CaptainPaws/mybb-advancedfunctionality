@@ -15,9 +15,9 @@ final class ArtifactVerifier
 {
     public function __construct(private readonly Storage $storage) {}
 
-    public function verify(array $record): array
+    public function verify(array $record, int $budget = 3145728): array
     {
-        $manifestBytes = $this->storage->readPrivate($record['manifest_digest'], 2097152);
+        $manifestBytes = $this->storage->readPrivate($record['manifest_digest'], min(2097152, $budget));
         $manifest = json_decode($manifestBytes, false, 64, JSON_THROW_ON_ERROR);
         if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, Compiler::VERSION], true)
             || !is_string($manifest->buildHash ?? null)) {
@@ -47,7 +47,7 @@ final class ArtifactVerifier
             || ($artifact->sha256 ?? null) !== $record['css_digest']) {
             throw new DomainException('atf.invalid_artifact');
         }
-        $css = $this->storage->readPrivate($record['css_digest'], 1048576);
+        $css = $this->storage->readPrivate($record['css_digest'], min(1048576, $budget - strlen($manifestBytes)));
         if (strlen($css) !== ($artifact->bytes ?? null)) {
             throw new DomainException('atf.invalid_artifact_size');
         }
