@@ -2,7 +2,7 @@
 
 Статус: **дизайн и ресурсы подготовлены, семейство не принято и не интегрировано**. Реестр `visual-families.php` не изменён: `fantasy.ready=false`, `design=null`, `header=null`. Действующие `warp.svg`, `gothic.svg`, `grimdark.svg` и публичный профиль Gothic не тронуты. Интеграция — отдельная задача после ручной приёмки.
 
-Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) (Design Baseline Revision 2), [ATF_GLOBAL_COMPONENT_INVENTORY](../../audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), Common Implementation Contract ATF-VF. Референсы: Средиземье и эльфийская архитектура (приложенные изображения UI-наборов); геометрия и символика оригинальные, без копирования франшизных ресурсов.
+Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) (Design Baseline Revision 2), [ATF_GLOBAL_COMPONENT_INVENTORY](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), Common Implementation Contract ATF-VF. Референсы: Средиземье и эльфийская архитектура (приложенные изображения UI-наборов); геометрия и символика оригинальные, без копирования франшизных ресурсов.
 
 ## Художественное направление и материалы
 

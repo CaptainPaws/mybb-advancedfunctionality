@@ -3,7 +3,7 @@
 **Target:** warprift.ru / MyBB 1.8.40 / PHP 8.5.0
 **Status:** normative migration contract; it does not authorize template replacement in
 the current implementation.  The evidence and dependency inventory are in
-[`../audits/ATF_TEMPLATE_COMPATIBILITY_AUDIT.md`](../audits/ATF_TEMPLATE_COMPATIBILITY_AUDIT.md).
+[`../audits/ATF_TEMPLATE_COMPATIBILITY_AUDIT.md`](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_TEMPLATE_COMPATIBILITY_AUDIT.md).
 
 ## Normative rules
 

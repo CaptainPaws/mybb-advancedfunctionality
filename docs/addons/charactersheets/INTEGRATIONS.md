@@ -1,0 +1,18 @@
+# CharacterSheets — интеграции
+
+Владелец листа/ARPG calculator/read-only combat snapshot. KB canon and definitions, Inventory writer, ThreadFields/Workflow sources, Balance/ATF/APUI/AET/Appearance. EP max: (base origin+archetype+flat) × (1+sum(percent)/100), half_up/clamp; B2 заменяет base; no double count, energy DTO read-only. ACS текущие HP/EP не записывает обратно.
+
+Карта исторически обнаруженных связей (не декларация hard dependencies): [adaptivethemeframework](../adaptivethemeframework/README.md), [advancedelementtheme](../advancedelementtheme/README.md), [advancedappearance](../advancedappearance/README.md), [balance](../balance/README.md), [knowledgebase](../knowledgebase/README.md), [advancedinventory](../advancedinventory/README.md), [characterworkflow](../characterworkflow/README.md), [advancedthreadfields](../advancedthreadfields/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
+
+## Детальные контракты (читать выборочно)
+
+- [ACS_INTEGRATION_CONTRACTS.md](../../contracts/ACS_INTEGRATION_CONTRACTS.md)
+- [ARPG_INTEGRATION_CONTRACT.md](../../contracts/ARPG_INTEGRATION_CONTRACT.md)
+- [ARPG_ORIGIN_VARIANT_JSON_CONTRACT.md](../../contracts/ARPG_ORIGIN_VARIANT_JSON_CONTRACT.md)
+- [CHARACTER_ABILITY_EFFECTS_CONTRACT.md](../../contracts/CHARACTER_ABILITY_EFFECTS_CONTRACT.md)
+- [ATF_CHARACTERSHEETS_WORKFLOW_FRONTEND_CONTEXT_MATRIX.md](../../design/atf/ATF_CHARACTERSHEETS_WORKFLOW_FRONTEND_CONTEXT_MATRIX.md)
+- [CS_LIFECYCLE_01_SHEET_RECREATION.md](../../design/charactersheets/CS_LIFECYCLE_01_SHEET_RECREATION.md)
+- [CS_UI_01_COMPACT_STATS.md](../../design/charactersheets/CS_UI_01_COMPACT_STATS.md)
+- [INVENTORY_SHOP_APPEARANCE_FRONTEND_CONTEXT_MATRIX.md](../../design/frontend/INVENTORY_SHOP_APPEARANCE_FRONTEND_CONTEXT_MATRIX.md)
+
+[Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).

@@ -2,7 +2,7 @@
 
 Статус: **интеграция реализована, публичная композиция не активирована**. Зависимость ATF-VF-01.1 выполнена (PR #1250, ручное утверждение дизайна владельцем). Семейство Gothic остаётся штатным готовым (`ready=true`); публичные документы продолжают использовать базовую композицию WARP до ручной визуальной приёмки интегрированной композиции.
 
-Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md), [ATF_GLOBAL_COMPONENT_INVENTORY](../../audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), Common Implementation Contract ATF-VF.
+Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md), [ATF_GLOBAL_COMPONENT_INVENTORY](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), Common Implementation Contract ATF-VF.
 
 ## Диагностика существующего предпросмотра ACP
 

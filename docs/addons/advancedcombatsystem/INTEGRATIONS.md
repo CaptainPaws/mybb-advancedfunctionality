@@ -1,0 +1,26 @@
+# AdvancedCombatSystem — интеграции
+
+ACS владеет боевым состоянием, round/AP/HP, snapshots, sealed tape, журналом и recovery; Domain вычисляет, Application оркестрирует, Infrastructure хранит/адаптирует, Presentation рисует. KB — pinned definitions/B1/B2; CS — read-only snapshot и energy.ep_max, ACS — будущий current EP. Inventory — equipment/custody/reserve/grant writer и receipts, Balance — награды только через подтверждённый owner contract, ATF — slots, AE — единственная native форма, MyBB — post lifecycle, AAM — outbox. PermanentPetSource read/choices без штатной коллекции; AFE не зависимость. Этап 11 в коде, R3-01.5, Testpack EP и Equipment реализованы; публикация/installed gate и R3 combat EP не подтверждены.
+
+Карта исторически обнаруженных связей (не декларация hard dependencies): [knowledgebase](../knowledgebase/README.md), [charactersheets](../charactersheets/README.md), [adaptivethemeframework](../adaptivethemeframework/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
+
+## Детальные контракты (читать выборочно)
+
+- [ACS_4_1_2_GATEWAY_CONTRACT.md](../../contracts/ACS_4_1_2_GATEWAY_CONTRACT.md)
+- [ACS_INTEGRATION_CONTRACTS.md](../../contracts/ACS_INTEGRATION_CONTRACTS.md)
+- [ACS_INVENTORY_OWNER_PROTOCOL.md](../../contracts/ACS_INVENTORY_OWNER_PROTOCOL.md)
+- [ACS_INVENTORY_OWNER_REQUEST.schema.json](../../contracts/ACS_INVENTORY_OWNER_REQUEST.schema.json)
+- [ACS_KB_FORMULA_CONTRACT.md](../../contracts/ACS_KB_FORMULA_CONTRACT.md)
+- [ACS_KB_MECHANICS_CONTRACT.md](../../contracts/ACS_KB_MECHANICS_CONTRACT.md)
+- [ACS_KB_NORMALIZATION_CONTRACT.md](../../contracts/ACS_KB_NORMALIZATION_CONTRACT.md)
+- [ACS_4_1_4A_ENGINE_MIGRATION_PLAN.md](../../design/acs/ACS_4_1_4A_ENGINE_MIGRATION_PLAN.md)
+- [ACS_BALANCE_DECISIONS.md](../../design/acs/ACS_BALANCE_DECISIONS.md)
+- [ACS_COMBAT_RESOLVER_DESIGN.md](../../design/acs/ACS_COMBAT_RESOLVER_DESIGN.md)
+- [ACS_MASTER_SPECIFICATION.md](../../design/acs/ACS_MASTER_SPECIFICATION.md)
+- [ACS_R3_GAMEPLAY_SPECIFICATION.md](../../design/acs/ACS_R3_GAMEPLAY_SPECIFICATION.md)
+- [ACS_R3_PET_INTEGRATION_CONTRACT.md](../../design/acs/ACS_R3_PET_INTEGRATION_CONTRACT.md)
+- [ACS_STAGE_11_MANUAL_ACCEPTANCE_CHECKLIST.md](../../design/acs/ACS_STAGE_11_MANUAL_ACCEPTANCE_CHECKLIST.md)
+- [ACS_TECHNICAL_ARCHITECTURE.md](../../design/acs/ACS_TECHNICAL_ARCHITECTURE.md)
+- [ACS_TESTPACK_01_MANUAL_SETUP.md](../../design/acs/ACS_TESTPACK_01_MANUAL_SETUP.md)
+
+[Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).

@@ -19,7 +19,7 @@ MyBB полностью отвечает за обычные сообщения,
 
 Политика R2: обычное сообщение может быть видно до COMMITTED; карточка явно сообщает «обрабатывается», «восстановление» или «ожидает модерации» и не показывает ожидающий урон как применённый. При `visible=0` механика ожидает штатного одобрения и повторной проверки актуальности с тем же tape. ACS не меняет prose/visible/approved прямым SQL. Скрытая до commit литература не гарантируется доступной интеграцией.
 
-Реализация и приёмка различаются: [карта R2 и остаток работ](../../audits/ACS_STAGE_4_REVISION_2_AUDIT.md), [порядок публикации](ACS_TECHNICAL_ARCHITECTURE.md#publication-r2), [контракты](../../contracts/ACS_INTEGRATION_CONTRACTS.md#publication-r2), [этап 4](ACS_IMPLEMENTATION_ROADMAP.md#stage-4). Этап 4 не объявлен выполненным.
+Реализация и приёмка различаются: [карта R2 и остаток работ](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ACS_STAGE_4_REVISION_2_AUDIT.md), [порядок публикации](ACS_TECHNICAL_ARCHITECTURE.md#publication-r2), [контракты](../../contracts/ACS_INTEGRATION_CONTRACTS.md#publication-r2), [этап 4](ACS_IMPLEMENTATION_ROADMAP.md#stage-4). Этап 4 не объявлен выполненным.
 
 ## 1. Статус, основания и приоритет
 

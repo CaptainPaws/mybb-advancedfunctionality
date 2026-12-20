@@ -1,130 +1,119 @@
 # ROADMAP AdvancedFunctionality
 
-**Дата актуальности:** 2026-11-04.  
-**Основание:** [CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), [ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), [ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), [CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md).
+Актуализация 2026-12-20; срез исходников 2026-12-19: [42065223](https://github.com/CaptainPaws/mybb-advancedfunctionality/commit/4206522321736e5b2433686517d040889628b7e7). MyBB 1.8.41 / PHP 8.5.12 / MySQL 8.0.46, workers — их фактическая версия PHP (возможен 8.1).
 
-## Текущее состояние
+## Автономная работа
 
-Ядро предоставляет рабочую инфраструктуру аддонов, а проверка безопасности ядра не выявила подтверждённых замечаний по SQL, XSS, CSRF, правам ACP и загрузке файлов ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строки 7–21). Статический аудит завершён для всех **35 аддонов**: 31 неэталонного и четырёх эталонных; среди неэталонных 6 получили `ok`, 25 — `tech-debt` ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 7–261; [MODULES](MODULES.md), строки 6–8). Статус «эталон» обозначает архитектурную роль и не отменяет техдолг `advancedmenu` и `charactersheets`.
+- [AGENTS.md](../AGENTS.md) обязателен. Начать с [MODULES](MODULES.md) → README и INTEGRATIONS целевого аддона, затем только необходимые контракты и исходники. Не читать всю историю.
+- Статусы: PENDING, IN_PROGRESS, IMPLEMENTED (исходники), AWAITING_MANUAL_ACCEPTANCE, ACCEPTED (только подтверждение владельца), BLOCKED (причина). Merge не означает acceptance. Задачи ниже не переоткрывают реализованную часть; сначала сверять текущий код.
+- Выполнять последовательно dependency-ready задачи. Закончить одну, фиксировать отдельный логический commit и статус/пути/ограничения/ручной сценарий здесь; продолжать следующую без ожидания, если нет обязательного gate. При блокере не обходить его, а выбрать независимую разрешённую задачу. Не объявлять частичную реализацию завершённой. Новые per-task reports не создавать.
+- Не изменять MyBB core, чужие схемы, контракты, production flags без разрешения. Только разрешённые AGENTS lightweight integrity checks (git diff --check, точечный php -l изменённых PHP при наличии); никаких авто-тестов, fixtures, БД/HTTP/UI прогона, стендов. Ручная приёмка владельцем.
 
-Основной подтверждённый долг сосредоточен в производительности frontend/XMLHTTP, lifecycle standalone-страниц, межаддонных зависимостях, отдельных проблемах безопасности и расхождениях с контрактами. Приоритет исправления: **blocker → high → medium → low**. Динамическая проверка MyBB/БД, HTTP-сценариев и PHP lint в аудитах не выполнялась, поэтому закрытие пунктов требует отдельной runtime-проверки ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 46; [ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 5).
+## ACS — AdvancedCombatSystem
 
-Для ACS Stage 4 Revision 2 backend fixtures и локальная интеграционная матрица пройдены, но installed MyBB 1.8.41/MySQL 8.0.46/addons acceptance не выполнена; публикация остаётся `publication_enabled=false`, outbox consumers отключены ([ACS_STAGE_4_REVISION_2_AUDIT](audits/ACS_STAGE_4_REVISION_2_AUDIT.md), строки 9–22; [ACS_4_5_R2_INTEGRATION_ACCEPTANCE](design/acs/ACS_4_5_R2_INTEGRATION_ACCEPTANCE.md), строки 84–102). Следующий gate — installed-приёмка и явное решение администратора, а не автоматический переход к этапу 5.
+[Описание](addons/advancedcombatsystem/README.md) · [Интеграции](addons/advancedcombatsystem/INTEGRATIONS.md) · [R3](design/acs/ACS_R3_GAMEPLAY_SPECIFICATION.md) · [Pet](design/acs/ACS_R3_PET_INTEGRATION_CONTRACT.md) · [Stage 11 manual matrix](design/acs/ACS_STAGE_11_MANUAL_ACCEPTANCE_CHECKLIST.md). [Исторический план 1–12 и матрица A1.1–95, N1/N2/M1/H1/C1/D1/S1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_IMPLEMENTATION_ROADMAP.md); [R3 gap analysis](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_R3_GAP_ANALYSIS.md) — до R3-01, не текущий статус.
 
-## 1. Техдолг по направлениям
+### Точка остановки
 
-### 1.1. Безопасность и сохранность файлов/данных
+| Этап | Исходники и ограничения |
+|---|---|
+| 1–3 | Фундамент, сессии/раунды/AP, snapshots, resolver, formula/modifiers/hit/crit/damage/effects реализованы. |
+| 4 R2 | Draft/Seal, bounded Gateway, journal, writer/PublishService/Recovery, moderation/native observers/editor/postbit/GM реализованы; installed gate не подтверждён. По отчётам publication_enabled=false, включение только после подтверждения владельца; неизвестный pid — quarantine, no reroll. |
+| 5–9 | Статусы, реакции, inventory/custody, summons, spatial/cover/awareness, prepared/advanced abilities реализованы для исторических правил; R3 меняет часть семантики. |
+| 10–11 | Исход/архив/добыча/награды/статистика, GM/Builder/Postbit/notifications/ACP/frontend и последующие UX/hotfix реализованы; полная ручная приёмка не подтверждена. |
+| R3-00.1–00.3 | Анализ, версия acs.gameplay.r3.v1, acs.pet-integration.v1; нормы не означают готовый runtime. |
+| R3-01.1–01.5 | KB base_ep и B2/typed math modifiers, CS calc/строка и read-only energy DTO реализованы; base.v1 или B2.v1. |
+| R3-TESTPACK-EP-01, R3-EQUIPMENT-01 | Кольцо/амулет/клинок, shadow beast pin fix, 7 armor/оружейные/ring_1/ring_2/amulet/artifact, legacy accessory_1/2 и CAS замены. |
+| Ручная частичная проверка 06.12.2026 (подтверждение владельца) | Теневой зверь добавился без ошибки и ожидал следующего раунда; три EP-предмета (кольцо энергии, амулет накопления, клинок концентрации), надевание и снятие сработали. Не подтверждены публикация боя, полная матрица и новая сетка два кольца + амулет. |
+| R3 combat EP | EntityService::prepare сохраняет только resources.hp, CS energy read-only; эликсир WAITING_FOR_R3_EP_RESOURCE. |
+| 12 | Не завершён; installed интеграция в целом INSTALLED_NOT_VERIFIED. |
 
-- **high — хранимый HTML AdvancedPostCounter.** `postbit_label_html` выводится после неполной substring-фильтрации; требуется безопасная whitelist-санитизация либо отказ от произвольного HTML ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 113).
-- **medium — TLS SmartUrlTitles.** При отсутствии CA bundle проверка сертификата отключается; небезопасный fallback следует устранить или сделать явно запрещённым ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 252).
-- **medium — ownership задачи AAM.** Installer перезаписывает отличающийся `inc/tasks/af_aam_cleanup.php` без ownership marker; требуется защита чужого target по образцу owned aliases ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 20).
-- **medium — raw image/background URL.** AdvancedAppearance допускает значения вопреки ограничению контракта; необходимо выбрать и последовательно реализовать разрешённую media-модель ([CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md), строки 38 и 59).
-- **Долг безопасности ядра не найден.** Подтверждённые механизмы SQL/XSS/CSRF/ACP/upload следует сохранять при рефакторинге ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строки 7–21).
+### Оставшаяся очередь ACS
 
-### 1.2. Производительность
+| ID / статус | Зависимости | Зона / критерий завершения (ручная проверка владельцем) |
+|---|---|---|
+| ACS-R3-EQUIPMENT-01-MANUAL AWAITING_MANUAL_ACCEPTANCE | R3-EQUIPMENT-01 реализована | Владелец проверяет два кольца + амулет одновременно, независимые EP-вклады, снятие и CAS замены, legacy позиции/резерв ACS. Не повторять реализацию сетки. |
+| ACS-R3-02.1 PENDING | 01.5 | ACS Domain/Application/Infrastructure: pin policy R3 на сессии/encounter/snapshot/Seal/receipt, fail closed unknown version; legacy active/history сохранить. Проверка новой и старой сессий. |
+| ACS-R3-02.2 PENDING | 02.1 | Clock/round/roster: 3 AP на персонажа с GM config; 1 AP постоянного питомца; однократный refresh, остаток сгорает, attack/equipment 1 AP, pause/skip/rejoin без refill. |
+| ACS-R3-02.3 BLOCKED: начальное current EP | 02.1, 01.5; решение владельца | CS adapter→EntityService/CapabilityValidator/persistence: pin energy.ep_max и provenance, current ep отдельно в ACS; old snapshot без EP не ноль; неверный источник блокирует EP путь. |
+| ACS-R3-02.4 PENDING | 02.1–02.3 | Resolver/Seal/Publish/Recovery: единый EP pool, typed costs/effects, virtual preview, durable commit only, insufficient blocks, miss оплачивается, retry без повторного расхода; no auto regen. |
+| ACS-R3-02.5 PENDING | 02.4, Equipment 01 | Inventory/equipment: пересчитать эффективный max из подтверждённого комплекта, clamp current при уменьшении, увеличение не лечит, сумка не даёт вклад; один active weapon, кольца независимы; sealed history неизменна. |
+| ACS-R3-03.1 PENDING | 02.2, 02.4 | Items/Inventory owner: 0 AP, 5 применений на control group/round, reservation+receipt; шестой блок, выполненный неэффективный расход оплачивается, replay без дубля; +30 EP эликсир общий typed effect. |
+| ACS-R3-03.2 PENDING | 02.4, 03.1 | Clock/Session: два short rests на группу/сессию, 25% HP/EP half_up, pool хозяина один раз; GM full rest, квоту не обновляет; вне active/paused/preparing, no dead revive/terminated reward, receipt. |
+| ACS-R3-04.1 PENDING | 02.1, 03.1 | KB/Effects: единый canonical status identity разных источников, version/provenance/scope, stack cap/refresh=max, one tick/decrement, cleanse/dispel, legacy совместимость. |
+| ACS-R3-04.2 BLOCKED: политика силы | 04.1; метрика/tie/длительность/стаки | KB/Effects: stronger replacement по pinned policy; weaker не складывается/не вытесняет, unknown blocks, replay deterministic. |
+| ACS-R3-04.3 PENDING | 04.1 | Damage/Effects: per_target/shared_pool, component absorbs после DEF/RES, true bypass, priority→FIFO→ID, restore без сброса срока, fixed target order. |
+| ACS-R3-04.4 PENDING | 04.1, 04.3 | Cleanup combat scope при выходе/finish/terminate; session/persistent только по контракту; source-bound прекращается, autonomous живёт по KB, 0 HP прекращает upkeep. |
+| ACS-R3-05.1 PENDING | 02.2, 02.4, 04.1 | Reaction/Control: 1 право на entity/round, первый подходящий phase/priority/time/ID; check live control даже внутри Seal, пропуск бесплатно, EP cost/no AP, no chain. |
+| ACS-R3-05.2 BLOCKED: контратака | 05.1; каталог trigger/phase/profile/cost | KB/Resolver: target attacker, собственный pinned result, check range/control/payment/right, no ordinary reaction chain. |
+| ACS-R3-05.3 PENDING | 05.1 | Spatial/Cover/Awareness: один intercept одиночной атаки, actual target same tape с новой защитой, исходное укрытие не переносится; Speed не даёт AP/поиск, movement 1 AP, LoE/visibility/range раздельно. |
+| ACS-R3-06.1 PENDING | 02.2, 04.4, 05.3 | Participation/EndCondition: surrender 0, escape 1 и формула R3, group retreat 1 AP initiator с partial outcome, capture 1, rejoin без refill; incapacitated≠dead, pending_resolution/GM receipt, terminated без наград. |
+| ACS-R3-06.2 BLOCKED: добивание | 06.1; стоимость/дистанция/исключения | Отдельное действие по допустимой цели, policy/ACL, dead лишь подтверждённым сюжетным переходом, replay без дубля. |
+| ACS-R3-07.1 BLOCKED: owner коллекции | 02.1; выбор компонента/схемы | KB arpg_pet pin Bestiary; экземпляр с ID/UID/progress/version; питомник 0→100% за 8ч, materialize, snack через Inventory receipt; expedition independent, PermanentPetSource read/choices. Не создавать параллельную коллекцию. |
+| ACS-R3-07.2 PENDING | 07.1, 02.2, 02.4 | Collection↔ACS reserve pet_id + unique character slot/CAS, HP≥50%, summon 1 AP хозяина, N+1 1 AP питомца, common quota/own reaction; зависимый summon использует AP/EP хозяина. |
+| ACS-R3-07.3 PENDING | 07.2, 04.4, 06.1 | Возврат/отзыв/finish/terminate с pinned HP/owner receipt, unknown quarantine, recall N+2 в том же encounter; другой бой после global release, питомник без лечения in combat, no EP хозяина при incapacitated/dead. |
+| ACS-R3-08.1 PENDING | 03–07 применимые ветки | Testpack R3: ordinary KB defs, диагностика, owned repair only, idempotent POST/CSRF/preview fingerprint; сохранить цены/ID, EP elixir после 03.1. |
+| ACS-R3-08.2 PENDING | 02–08.1 | Builder/GM/ATF/Postbit/Editor: AP/EP/quota/provenance/blocked reason, VIRTUAL vs receipt, audience, pause/roster reload; conditional resources, без самовольного редизайна. |
+| ACS-12.1 PENDING | независимая сверка; финал после R3 | Lifecycle/migration resumable upgrade, engine requirements, disable/re-enable, snapshots/registry; без reset или автоматической миграции production. |
+| ACS-12.2 PENDING | 12.1, выполненные операции R3 | Статическая целевая сверка permissions/races/recovery/performance, native Gateway/unknown pid, CAS, Inventory/Balance/AAM receipt/capability; исправить доказанные дефекты. |
+| ACS-12.3 PENDING | R3, 12.1–12.2 | Владелец проходит Stage 11 + R3 + Stage 4 R2 installed MyBB/DB/Editor/ATF/owner tests вручную, полный бой, lost response/replay/модерация/lifecycle/награды/права. Обновить ledger A1.1–95, явное решение production gate и consumers; UI polish только по утверждённому макету. |
 
-- **high — CSS delivery N+1.** Батчить цепочки тем, registry и stylesheets, memoize delivery decisions вместо повторных запросов на каждый CSS-источник ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 29).
-- **high — повторный финальный CSS-проход.** Передавать уже рассчитанную delivery map либо объединять выборки вместо повторного чтения registry/stylesheets ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 30).
-- **medium — повторный discovery.** Ввести request-local cache манифестов и явную инвалидацию постоянного кэша при активации/deploy ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 31).
-- **medium — генерация языков на каждом запросе.** Перенести синхронизацию в install/activate/deploy или запускать по подписи manifest ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 32).
-- **medium — полный файловый обход templates/CSS.** Перенести sync в activate/deploy либо использовать TTL/общую deploy-подпись ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 33).
-- **medium — XMLHTTP загружает все аддоны.** Сначала определять action, затем загружать только владельца через route map и устранить повторные discovery ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 34).
-- **low — многократные HTML-проходы.** Объединять финальные обходы и ограничивать их полноценными HTML-документами ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 35).
+Открыто: стартовое EP, дополнительные динамические B2 inputs (если понадобятся), сила/равенство/перенос статусов, контратака, добивание, владелец коллекции и возможная граница AFE. До решения соответствующая механика недоступна; независимые задачи продолжать.
 
-Новых замечаний по производительности дозаполненный аудит аддонов не подтвердил.
+## AFE — AdvancedGameEngine / Rust
 
-### 1.3. PHP 8.5
+[Описание AGE](addons/advancedgameengine/README.md) · [Интеграции](addons/advancedgameengine/INTEGRATIONS.md) · [действующие решения](afe/AFE_DESIGN_DECISIONS.md) · [исторический полный план](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/afe/AFE_IMPLEMENTATION_ROADMAP.md). Исходники Rust engine/, PHP addon advancedgameengine/, установленный runtime inc/plugins/advancedfunctionality/engine/ — разные объекты.
 
-- **low — динамические свойства `$lang`.** Подтвердить механизм `MyLanguage` на целевой установке либо заменить запись динамических свойств объявленным контейнером; определение `MyLanguage` в репозитории отсутствует, поэтому факт deprecation не подтверждён ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строки 44–50).
-- **Проверочный пробел:** выполнить PHP lint и runtime-сценарии на PHP 8.5; статический аудит не заменял эти проверки ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 46; [ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 5).
+### Точка остановки
 
-### 1.4. Контракты и зависимости
+- AFE-1, 2.01–2.06: Rust foundation, JSON protocol v1, Guard, portable, signed release trust/pipeline и renewal реализованы. Dev/production разделены; допуск fail closed.
+- [2.07.3](design/afe/AFE_2_07_3_ACCEPTANCE.md): владелец 8 декабря подтвердил offline signed ZIP и First Run PHP→Rust→PHP, ядро 0.1.0, protocol 1, GLIBC 2.28, 66 мс, Disabled.
+- [2.08](design/afe/AFE_2_08_ACCEPTANCE.md): 12/12 основных сценариев ACP management, Portable/Disabled, удаление и reinstall, 59 мс. Это не acceptance online/rollback/maintenance.
+- [2.09](design/afe/AFE_2_09_IMPLEMENTATION.md): updater/rollback, journal SWITCH_PENDING/DIAGNOSTIC, discovery, PHP overlay реализованы. **Infrastructure Ready NOT_VERIFIED**: нужна вторая подходящая signed version, online/offline update, rollback, interrupt, negative checks, trust/cron, сохранность installed runtime. Release v0.1.0 по отчёту draft, публикация/ключи — владелец, серверное состояние не проверялось.
 
-- **high — собственный Canvas/RAF ElementTheme.** Привести runtime к запрету контракта либо официально пересмотреть контракт; pause/reduced-motion не отменяют расхождение ([CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md), строки 12 и 55).
-- **high — Origin Variant `percent`.** Устранить режим, не предусмотренный контрактом, либо изменить контракт с миграционными правилами; сейчас `percent` разрешён и применяется численно ([CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md), строки 50 и 56).
-- **medium — неатомарная запись ATF lease/template.** Обеспечить транзакционную границу либо явно пересмотреть требование атомарности ([CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md), строки 33 и 57).
-- **medium — неполный ARPG consumer pipeline.** Контрактные helper API не найдены, CharacterSheets использует другие/сырые чтения; требуется единый pipeline либо актуализация контракта ([CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md), строки 46–47 и 58).
-- **high — hard dependencies ACS.** Отключение KB/CharacterSheets делает source/snapshot недоступным, ATF component требует ATF; нужна capability-блокировка и явная политика зависимостей ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 49).
-- **high — Shop → Inventory.** Shop загружает bootstrap выключенного Inventory и продолжает grant; checkout должен соблюдать capability boundary и блокироваться при недоступном Inventory ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 153).
-- **high — CharacterSheets → Inventory.** Equipment AJAX содержит незащищённые вызовы Inventory после Disable; требуется guard и контролируемый отказ операции ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 205).
-- **high — Wanted → ThreadFields.** ACP Wanted напрямую загружает bootstrap выключенного ThreadFields; интеграция должна проверять enabled state и не обходить Disable ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 174 и 181).
-- **medium — KB-зависимости Characters/ElementTheme.** Characters сохраняет страницу с ошибкой KB, ElementTheme получает пустой каталог; поведение должно быть согласовано с политикой зависимостей ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 42 и 63).
-- **medium — font API AdvancedEditor.** Отключение AE лишает Appearance/SignatureBuilder custom fonts; graceful degradation уже защищён условиями, но продуктовая политика не зафиксирована ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 56).
-- **medium — зависимости не декларируются.** Manifest не содержит общего поля зависимостей при наличии фактических перекрёстных вызовов; необходимо определить registry/validation policy ([ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), строки 56–60).
-- **medium — language manifests.** Привести к RU/EN front/admin либо задокументировать поддерживаемые исключения для AdvancedEditor, AdvancedFontAwesome, AdvancedJsBandle, AdvancedMenu, AdvancedProfileFields, AdvancedThreadFields, FakeOnline, ForceRefresh, HeaderWelcomeAvatar, IndexRedirect и SmartUrlTitles ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 53, 67, 91, 98, 126, 171, 209, 223, 230, 237 и 251).
-- **medium — frontend manifest FakeOnline.** Кроме языковой структуры, frontend в manifest не найден; требуется согласовать декларацию с фактическим runtime ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 209).
-- **medium — legacy assets blacklist.** Перевести на маршрутную модель или оформить временную legacy-политику для Gallery, Inventory, PostCounter, ProfileFields, Shop, ForceRefresh и Balance ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 74, 81, 112, 126, 150, 185 и 223).
-- **medium — отсутствующий seed APUI.** Manifest объявляет `apstudio.php`, но seed/installer страницы не найден; удалить маршрут или реализовать owned alias ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 133).
-- **medium — IndexRedirect в подкаталоге.** Сравнение только с `/index.php` не покрывает заявленный `/forum/index.php`; привести matching к базовому URL форума ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 240).
-- **low — версия AdvancedJsBandle.** Синхронизировать bootstrap `1.0.2` и manifest `1.0.3`; также оценить коллизии общих глобальных имён функций ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 91 и 94).
+### Оставшаяся очередь AFE
 
-### 1.5. Жизненный цикл
+| ID / статус | Зависимости | Зона / критерий завершения |
+|---|---|---|
+| AFE-2.09A BLOCKED: второй подходящий кандидат не найден | 2.09 code IMPLEMENTED | Поиск 20.12.2026: GitHub Releases содержит только draft v0.1.0 (manifest.json, manifest.sig, payload.tar.gz, PHP ZIP), Actions artifacts — только signed-production-47889359376-1 (тот же f3d9bc9). Второй подходящей подписанной версии не обнаружено; приватные локальные ZIP владельца не проверены. В первую очередь проверить наличие такой версии у владельца либо согласовать выпуск новой через существующий production pipeline. Не реализовывать повторно updater/rollback. До установки проверить manifest/signature/trust/ABI/version. |
+| AFE-2.09B BLOCKED: signed release + owner | 2.09A | Владелец подтверждает вторую подходящую подписанную version, trust metadata, offline/online update, interrupted resume/rollback/negative, cron discovery, PHP deploy с сохранением runtime. Только затем Infrastructure Ready. |
+| AFE-2.10.1 PENDING | 2.09B, agreed TTL/drain | Rust engine/crates: serve + общий Dispatcher, HTTP поверх Unix socket (Axum/Tokio), bounded JSON/protocol v1, local UID/auth, health/readiness/deadline, drain signal, no public listener; без игр. |
+| AFE-2.10.2 PENDING | 2.10.1 | Admission lease/identity expiry/revocation, no new work после потери допуска, correlation/drain, сохранить CLI semantics. |
+| AFE-2.11.1 PENDING | 2.10, 2.08 | AGE Service transport с тем же DTO, instance/version/Guard/trust, bounded timeout и unknown vs skipped; no silent Portable fallback. |
+| AFE-2.11.2 PENDING | 2.11.1 | PHP CLI coordinator, штатный независимый от посещаемости trigger/task, lease refresh и fresh evidence, diagnosis, fail closed. |
+| AFE-2.12.1 BLOCKED: host profile | 2.09–2.11; user/system systemd | Managed service один на site UID, user manager/linger или system unit, без root PHP/new Linux users; manual action при нехватке прав. |
+| AFE-2.12.2 PENDING | 2.12.1 | Management/Updater stop/drain/restart, проверить активную версию после restart, reversible compatible rollback, manual reboot scenario. |
+| AFE-2.13.1 BLOCKED: DB compatibility | 2.09B, 2.05; согласовать MySQL/MariaDB profile | AGE-owned schema/migration ledger, MyBB prefix/connection, несовместимость закрывает writes, resumable без изменения чужих таблиц. |
+| AFE-2.13.2 PENDING | 2.13.1 | Repository boundary, schema compatibility upgrade/rollback/partial migration, read-only diagnostic, инструкция owner manual с custom prefix. |
+| AFE-2.14.1 PENDING | 2.13, 2.09 | Operation journal, immutable snapshots, lease/fencing token, durable result/recovery; late worker не commit, pure step retry safe. |
+| AFE-2.14.2 PENDING | 2.14.1 | Intents/receipts/outbox, bounded MyBB tick, dedupe/ack, crash recovery/drain; инфраструктурная операция, unknown внешние эффекты на сверку. |
+| AFE-2.15.1 PENDING | 2.03, 2.14, утверждённый DTO | Capability registry и pinned read adapters KB/CS/Inventory/Balance, auth и version, disabled/missing owner блокирует capability. ACS независим. |
+| AFE-2.15.2 PENDING | 2.15.1 | Owner write intents/receipts только через утверждённые API; без контракта read-only, никаких прямых записей. |
+| AFE-2.16.1 PENDING | 2.14–2.15 | Game Engine Core: registry modules, session context, pinned snapshots, pure computation/persisted result; общий protocol Portable/Service, одинаковые входы/результат, no silent version change. |
+| AFE-2.16.2 PENDING | 2.16.1, 2.12 для Service | Lifecycle/restart/resume, version compatibility, readiness gates, ручное сравнение режимов. |
+| AFE-2.17.1 BLOCKED: сценарий владельца | 2.09, 2.12–2.16 | Один минимальный game module, pinned snapshot/result/receipt. Без чужих writes если нет контракта. Питомцы/экспедиции/рейды/ACS port — отдельные specs, не автоматически. |
+| AFE-2.17.2 PENDING | 2.17.1, все gates | Owner manual clean install, Guard, signed releases, Portable/Service, update/rollback/recovery, lifecycle DB, выбранный game scenario. Записать конкретные версии/результаты. |
 
-- **blocker — AccountSwitcher Disable.** Удалять или безопасно отключать `userlist.php`: сейчас остаётся публичный seed, вызывающий незагруженную функцию ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 13).
-- **blocker — BuddyList Disable.** Устранить оставшийся `buddy.php` либо обеспечить самостоятельный безопасный response без bootstrap ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 34).
-- **blocker — Gallery Disable.** Устранить оставшийся `gallery.php` либо исключить вызов функции отключённого bootstrap ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 76).
-- **blocker — PostCounter Disable.** Добавить deactivate и удалять owned `postsactivity.php`/`postsbyuser.php`, которые сейчас удаляются только uninstall ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 114).
-- **blocker — Wanted Disable.** Добавить deactivate и удалять owned `wanted.php`, чтобы seed не оставался без bootstrap ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 180).
-- **blocker — Balance Disable.** Удалять `balancemanage.php` при Disable, а не только при uninstall ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 187).
-- **high — Shop изменяет schema Appearance.** Убрать создание/миграцию `af_aa_active` из Shop и DB migration из runtime init; владелец схемы должен изменять её только в своём lifecycle ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 152).
-- **medium — Inventory migration при include.** Перенести DB migration в install/repair, чтобы Disable не запускал миграцию через bootstrap ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 83).
-- **medium — PosterAvatar Disable.** Добавить deactivate и откат template markers, сейчас выполняемый только uninstall ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 121).
-- **medium — деструктивные uninstall.** Явно подтвердить и документировать удаление Appearance presets/assignments/slot grants, FontAwesome forum icons, Gallery media/albums/logs, ProfileFields values, APUI backup table и FakeOnline state table ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 27, 69, 77, 128, 135 и 211).
+После инфраструктурного gate ветки Service 2.10–12 и DB 2.13–14 независимы по зависимостям. Не выдумывать TTL/drain, host profile, DB compatibility, первый module/DTO, owner contract. Не публиковать ключи и не выполнять production настройки.
 
-## 2. Приоритетный план
+## ATF / AFN
 
-### P0 — blocker
+Новая работа PR #1287: [Theme Studio roadmap](ATFThemeStudio/ATF_IMPLEMENTATION_ROADMAP.md), [progress](ATFThemeStudio/ATF_IMPLEMENTATION_PROGRESS.md) 03.2–11.1 IN_PROGRESS, 11.2 BLOCKED требует разрешения удаления Legacy, 12.1 BLOCKED требует матриц владельца; не принимать по merge, не включать Production Runtime/Trusted JS; D-05/08/09. Активный процесс отчётов сохранён. VF: Gothic, Grimdark, Fantasy, Cyberpunk, Astral, Minimal; [contract](contracts/ATF_VISUAL_FAMILY_CONTRACT.md). AFN [header composition](contracts/AFN_HEADER_COMPOSITION_CONTRACT.md) и [activity](contracts/AFN_ACTIVITY_STATISTICS_CONTRACT.md).
 
-1. Исправить Disable standalone aliases AccountSwitcher, BuddyList, Gallery, PostCounter, Wanted и Balance; проверить enable → disable → HTTP request alias → повторный enable для каждого владельца ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 13, 34, 76, 114, 180 и 187).
+## Общий долг
 
-### P1 — high
+Исторические findings из [ROADMAP до консолидации](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/ROADMAP.md) — сначала сверить исходники, не считать автоматически существующими.
 
-1. Устранить небезопасный хранимый HTML AdvancedPostCounter ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 113).
-2. Устранить N+1 и повторные SQL-проходы CSS delivery ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строки 29–30).
-3. Добавить capability guards для ACS → KB/CS/ATF, CharacterSheets → Inventory и Wanted → ThreadFields; блокировать Shop checkout без Inventory ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 49, 153, 174, 181 и 205).
-4. Вернуть Shop в границы собственной schema и убрать runtime migration чужой таблицы ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 152).
-5. Разрешить контрактные конфликты ElementTheme Canvas/RAF и Origin Variant `percent` ([CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md), строки 55–56).
-6. Определить судьбу `advancedjsbandle`: рассинхрон имени кода, тестов и документации имеет критичность high ([ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), строки 28 и 58).
+| ID | Приоритет и работа |
+|---|---|
+| AF-MNT-01 | P0 Disable standalone AccountSwitcher, BuddyList, Gallery, PostCounter, Wanted, Balance; owned alias удалён либо безопасен, re-enable. |
+| AF-MNT-02 | P1 stored HTML PostCounter whitelist; P2 TLS SmartUrlTitles fail closed и SSRF. |
+| AF-MNT-03 | P1 CSS N+1/repeat final delivery, P2 discovery/lang/runtime sync/XMLHTTP owner routing, P3 HTML passes. |
+| AF-MNT-04 | P1 capability guards ACS→KB/CS/ATF, CS→Inventory, Shop→Inventory, Wanted→ThreadFields; KB→Characters/AET, AE fonts graceful. |
+| AF-MNT-05 | P1 Shop не мигрирует Appearance af_aa_active; P2 Inventory no include migration, AAM task owner, PosterAvatar Disable markers. |
+| AF-MNT-06 | P1 Canvas/RAF ElementTheme, Origin Variant percent; P2 ATF atomic lease, ARPG pipeline, Appearance raw URL: сначала решение канона. |
+| AF-MNT-07 | P2 dependency policy, RU/EN front/admin, FakeOnline frontend, legacy blacklist Gallery/Inventory/PostCounter/APF/Shop/ForceRefresh/Balance. |
+| AF-MNT-08 | P2 APUI apstudio route, IndexRedirect subdir; P3 PHP 8.5 MyLanguage dynamic properties, JSB name/version/globals, fastnews_admin structure, cache schema docs. |
+| AF-MNT-09 | P2 uninstall retention Appearance/FA/Gallery/APF/APUI/FakeOnline; не удалять данные без решения владельца. |
 
-### P2 — medium
-
-1. Оптимизировать discovery, languages, runtime sync и XMLHTTP bootstrap ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строки 31–34).
-2. Исправить ownership AAM task, include-time migration Inventory и Disable PosterAvatar ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 20, 83 и 121).
-3. Унифицировать dependency policy, language manifests и legacy blacklist по полному списку аддонов из раздела 1.4 ([ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), строка 59; [ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 53–261).
-4. Устранить отключение TLS verification SmartUrlTitles и подтвердить SSRF/redirect-сценарии runtime-тестами ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 252–254).
-5. Согласовать APUI `apstudio.php`, FakeOnline frontend manifest и IndexRedirect для установки в подкаталоге ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 133, 209 и 240).
-6. Закрыть либо пересмотреть требования ATF transactions, ARPG helpers и Appearance raw URL ([CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md), строки 57–59).
-
-### P3 — low
-
-1. Объединить финальные HTML-проходы после стабилизации высоких приоритетов ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 35).
-2. Проверить и устранить риск динамических свойств `$lang` на PHP 8.5 ([CORE_AUDIT_2026](audits/CORE_AUDIT_2026.md), строка 50).
-3. Синхронизировать версии AdvancedJsBandle и сократить риск коллизий глобальных имён ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 91 и 94).
-4. Решить судьбу нестандартной структуры `fastnews_admin.php`, runtime-артефактов в `cache/` и единственного schema-md вне `docs/` ([ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), строки 45 и 61; [REPO_INVENTORY](audits/REPO_INVENTORY.md), строки 48–53).
-
-## 3. Требует решения автора
-
-1. **`advancedjsbandle`:** сохранить фактическое имя навсегда как public identity или выполнить миграцию в `advancedjsbundle` с алиасами для settings/functions/tests/docs? Аудит фиксирует рассинхрон, но не может выбрать обратно совместимую стратегию ([ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), строки 28 и 58).
-2. **Политика uninstall:** какие пользовательские данные должны сохраняться по умолчанию, а для Appearance, FontAwesome, Gallery, ProfileFields, APUI и FakeOnline — удаляться? Текущие операции подтверждены, но продуктовая целесообразность аудитом не определяется ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 27, 69, 77, 128, 135 и 211).
-3. **Контракт или код:** что является каноном для Canvas/RAF, Origin Variant `flat|percent`, ATF transaction, ARPG helper API и Appearance raw URL? Для каждого конфликта нужно выбрать исправление кода или новую редакцию контракта ([CONTRACT_COMPLIANCE](audits/CONTRACT_COMPLIANCE.md), строки 53–59).
-4. **Модель зависимостей:** требуется ли декларативное поле manifest с проверкой при Enable, достаточно capability guards или нужны оба механизма? Реестр подтверждает фактические связи, но не задаёт целевую модель ([ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), строки 56–60).
-5. **Hard dependency UX:** при отключении KB/CS/ATF/Inventory/AE/ThreadFields следует блокировать зависимый аддон, конкретную операцию или показывать ограниченный интерфейс? Аудит фиксирует последствия, но не выбирает поведение ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 42, 49, 56, 63, 153, 174 и 205).
-6. **Legacy blacklist:** удалять blacklist после миграции routes/response rules или сохранять как поддерживаемый compatibility mode? Семь аддонов используют разные места хранения ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 74, 81, 112, 126, 150, 185 и 223).
-7. **Общие таблицы:** закрепить владельцев `af_shop_orders`, `af_aa_slot_grants` и `af_aa_active` в manifest/contract и определить версионирование схемы между потребителями ([ADDONS_REGISTRY](audits/ADDONS_REGISTRY.md), строка 60; [ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строка 152).
-8. **Политика языковых исключений:** считать ли `lang.front/admin`, плоский `lang` и `ru/en` поддерживаемыми форматами либо обязательно мигрировать их к canonical RU/EN ([ADDONS_AUDIT_2026](audits/ADDONS_AUDIT_2026.md), строки 53, 67, 91, 98, 126, 171, 209, 223, 230, 237 и 251).
-
-## Визуальные семейства ATF
-
-Последовательность художественной реализации по [Design Baseline Revision 2](contracts/ATF_VISUAL_FAMILY_CONTRACT.md).
-
-| ID | Назначение |
-| --- | --- |
-| ATF-VF-01 | Gothic |
-| ATF-VF-02 | Grimdark |
-| ATF-VF-03 | Fantasy |
-| ATF-VF-04 | Cyberpunk |
-| ATF-VF-05 | Astral |
-| ATF-VF-06 | Minimal |
-| ATF-VF-07 | Интеграция AdvancedMenu |
-| ATF-VF-08 | Глобальная унификация компонентов |
-| ATF-VF-09 | Сезонное оформление |
+Решения автора: JSB identity, uninstall retention, canon conflicts, dependency registry/guards и hard-dependency UX, legacy blacklist, ownership schema af_shop_orders/af_aa_slot_grants/af_aa_active, допустимые языковые форматы. Подробности/evidence — [исторический снимок](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/ROADMAP.md). Не читать все исторические документы для обычной задачи.

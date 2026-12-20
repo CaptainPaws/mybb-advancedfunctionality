@@ -1,14 +1,14 @@
 # ACS-4.1.4A — аудит MyISAM и план транзакционного write set MyBB
 
-> Исторический отчёт. По ACS Stage 4 Revision 2 мигратор полностью удалён из репозитория; приведённые пути и команды больше не действуют. Актуальное состояние: [ACS-4.0-CLEANUP](ACS_4_0_CLEANUP.md).
+> Исторический отчёт. По ACS Stage 4 Revision 2 мигратор полностью удалён из репозитория; приведённые пути и команды больше не действуют. Актуальное состояние: [ACS-4.0-CLEANUP](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_4_0_CLEANUP.md).
 
 ## 1. Результат и доказательства
 
 **Это план, не выполненная миграция. IC-MYBB-1 остаётся BLOCKED.** Никакие production-запросы, ALTER TABLE, преобразования движков, изменения ядра/ACS или копирование пользовательских данных в репозиторий не выполнялись.
 
-Проверенная main: `b90a0f93e0ab245472b73d5202561207a77afb63`. PR **#1007** действительно merged в main (`b90a0f93`, содержит `fd71c0ae`); [4.1.4](ACS_4_1_4_POST_HOOK_CONFLICTS.md) сверен также с commit `fd71c0ae` ветки `codex/acs-4-1-4-appearance-uow`. Наличие owner-side Appearance port не означает наличие работающего ACS publication coordinator.
+Проверенная main: `b90a0f93e0ab245472b73d5202561207a77afb63`. PR **#1007** действительно merged в main (`b90a0f93`, содержит `fd71c0ae`); [4.1.4](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_4_1_4_POST_HOOK_CONFLICTS.md) сверен также с commit `fd71c0ae` ветки `codex/acs-4-1-4-appearance-uow`. Наличие owner-side Appearance port не означает наличие работающего ACS publication coordinator.
 
-Прочитаны [Master](ACS_MASTER_SPECIFICATION.md), [Architecture §7–8](ACS_TECHNICAL_ARCHITECTURE.md), [Integration Contracts](../../contracts/ACS_INTEGRATION_CONTRACTS.md), [Roadmap этап 4](ACS_IMPLEMENTATION_ROADMAP.md), [аудит 4.1.1](../../audits/ACS_4_1_1_PUBLICATION_AUDIT.md), [контракт 4.1.2](../../contracts/ACS_4_1_2_GATEWAY_CONTRACT.md), [диагностика 4.1.3](ACS_4_1_3_ENVIRONMENT_DIAGNOSTICS.md), [конфликты 4.1.4](ACS_4_1_4_POST_HOOK_CONFLICTS.md). Механика и нормативный baseline не меняются.
+Прочитаны [Master](ACS_MASTER_SPECIFICATION.md), [Architecture §7–8](ACS_TECHNICAL_ARCHITECTURE.md), [Integration Contracts](../../contracts/ACS_INTEGRATION_CONTRACTS.md), [Roadmap этап 4](ACS_IMPLEMENTATION_ROADMAP.md), [аудит 4.1.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ACS_4_1_1_PUBLICATION_AUDIT.md), [контракт 4.1.2](../../contracts/ACS_4_1_2_GATEWAY_CONTRACT.md), [диагностика 4.1.3](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_4_1_3_ENVIRONMENT_DIAGNOSTICS.md), [конфликты 4.1.4](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_4_1_4_POST_HOOK_CONFLICTS.md). Механика и нормативный baseline не меняются.
 
 Источники различаются:
 

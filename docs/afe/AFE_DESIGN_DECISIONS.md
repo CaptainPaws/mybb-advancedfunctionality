@@ -1,6 +1,6 @@
 # AFE — утверждённые архитектурные решения
 
-**Design Baseline: APPROVED.** Владелец проекта утвердил AFE-D01 — AFE-D16 в задании AFE-1.5. Статус реализации и результаты сверки приведены в [итоговом отчёте AFE-1.5](../design/afe/AFE_1_5_FINAL_DESIGN_BASELINE.md).
+**Design Baseline: APPROVED.** Владелец проекта утвердил AFE-D01 — AFE-D16 в задании AFE-1.5. Статус реализации и результаты сверки приведены в [итоговом отчёте AFE-1.5](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/afe/AFE_1_5_FINAL_DESIGN_BASELINE.md).
 
 Целевая версия MyBB — **1.8.41**, PHP — **8.5.0**. Аудит AFE-1.1 сохраняет фактически исследованную версию MyBB 1.8.40. Эталон WarpRift для первой установки — Ubuntu 22.04, Linux x86_64 GNU, GLIBC 2.35, systemd 249, MySQL, 2 vCPU, 4 ГБ RAM и FASTPANEL. Эти параметры служат ориентиром для поставки и ручной приёмки.
 

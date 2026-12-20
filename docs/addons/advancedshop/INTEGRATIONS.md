@@ -1,0 +1,14 @@
+# Advanced Shop — интеграции
+
+Владелец каталога/заказов af_shop_orders и checkout; KB definitions, Balance currency, Inventory grants, Appearance slot grants. Не мигрировать чужую schema; absent owner блокирует checkout.
+
+Карта исторически обнаруженных связей (не декларация hard dependencies): [advancedappearance](../advancedappearance/README.md), [balance](../balance/README.md), [knowledgebase](../knowledgebase/README.md), [advancedinventory](../advancedinventory/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
+
+## Детальные контракты (читать выборочно)
+
+- [ACS_INVENTORY_OWNER_PROTOCOL.md](../../contracts/ACS_INVENTORY_OWNER_PROTOCOL.md)
+- [ACS_INVENTORY_OWNER_REQUEST.schema.json](../../contracts/ACS_INVENTORY_OWNER_REQUEST.schema.json)
+- [ADVANCED_APPEARANCE_SHOP_SLOTS.md](../../contracts/ADVANCED_APPEARANCE_SHOP_SLOTS.md)
+- [INVENTORY_SHOP_APPEARANCE_FRONTEND_CONTEXT_MATRIX.md](../../design/frontend/INVENTORY_SHOP_APPEARANCE_FRONTEND_CONTEXT_MATRIX.md)
+
+[Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).

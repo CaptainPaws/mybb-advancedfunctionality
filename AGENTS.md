@@ -43,6 +43,8 @@ Without separate explicit authorization, do not:
 - The task specification defines the immediate scope and acceptance criteria.
 - Use the approved specifications, technical documentation and implementation reports relevant to the task.
 - Read explicitly referenced documents first.
+- Use `docs/README.md`, `docs/MODULES.md`, and the target addon `docs/addons/<id>/README.md` plus `INTEGRATIONS.md`. Read only applicable linked contracts; historical docs remain at the immutable Git revision linked from docs/README.md.
+- `docs/ROADMAP.md` is the canonical ACS/AFE/common queue. Active ATF Theme Studio retains its roadmap/progress ledger. For explicitly assigned autonomous roadmap work, complete dependency-ready tasks sequentially, record the status and continue without pausing after an intermediate commit unless actually blocked or instructed to stop. Never bypass an owner decision, manual acceptance or safety gate.
 - Inspect the current implementation of affected files and direct dependencies before editing.
 - Do not scan or read the entire repository by default.
 - Expand investigation only when a concrete dependency, conflict or missing interface requires it.
@@ -136,7 +138,7 @@ Additional rules:
 - Update documentation only when needed to reflect the requested implementation or an explicitly required contract change.
 - Do not rewrite historical reports.
 - Do not modify `docs/ROADMAP.md` unless explicitly authorized.
-- Do not create redundant reports or duplicate existing documentation.
+- Do not create redundant reports or duplicate existing documentation. Update the target addon pair and affected contract; when authorized, record each task result/status in the roadmap instead of creating a per-task report. Active ATF-TS retains its existing reporting process.
 - Preserve established documentation structure and naming conventions.
 
 At completion, report concisely:

@@ -2,7 +2,7 @@
 
 Статус: **дизайн и ресурсы подготовлены, семейство не принято и не интегрировано**. Реестр `visual-families.php` не изменён: `grimdark.ready=false`, `design=null`, `header=null`. Действующие `warp.svg`, `gothic.svg` и публичный профиль Gothic не тронуты. Интеграция — отдельная задача после ручной приёмки.
 
-Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) (Design Baseline Revision 2), [ATF_GLOBAL_COMPONENT_INVENTORY](../../audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), Common Implementation Contract ATF-VF. Референсы: эстетика Warhammer 40,000 без копирования логотипов и ресурсов франшизы; символика оригинальная (шестерни-розетки, печати-сигилы, заклёпки, черепной медальон узла).
+Основание: [ATF_VISUAL_FAMILY_CONTRACT](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) (Design Baseline Revision 2), [ATF_GLOBAL_COMPONENT_INVENTORY](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_GLOBAL_COMPONENT_INVENTORY.md), Common Implementation Contract ATF-VF. Референсы: эстетика Warhammer 40,000 без копирования логотипов и ресурсов франшизы; символика оригинальная (шестерни-розетки, печати-сигилы, заклёпки, черепной медальон узла).
 
 ## Художественное направление и материалы
 

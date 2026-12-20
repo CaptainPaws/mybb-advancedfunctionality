@@ -2,7 +2,7 @@
 
 ## Статус
 
-Проверенная main: **`98ce4cafbb2857ea68fa231125ed89fe5ccfa340`**. Она включает [ACS-4.1.1](../audits/ACS_4_1_1_PUBLICATION_AUDIT.md), принятый PR #1000. Принятие отчёта не означает подтверждение транзакционной безопасности: его явный результат — **IC-MYBB-1 BLOCKED**, IC-EDITOR-1 PROPOSED.
+Проверенная main: **`98ce4cafbb2857ea68fa231125ed89fe5ccfa340`**. Она включает [ACS-4.1.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ACS_4_1_1_PUBLICATION_AUDIT.md), принятый PR #1000. Принятие отчёта не означает подтверждение транзакционной безопасности: его явный результат — **IC-MYBB-1 BLOCKED**, IC-EDITOR-1 PROPOSED.
 
 Зависимость задания «ACS-4.1.1 с доказанной безопасной границей» **не выполнена**. Согласно последнему условию ACS-4.1.2 и Architecture §7.2 публикация остаётся BLOCKED. В этом PR подготовлен только документ контракта; `MybbPostGateway.php`, coordinator, endpoints, editor hooks/fields и миграции **не реализованы**. Критерии готовности исполняемого Gateway не объявляются выполненными.
 

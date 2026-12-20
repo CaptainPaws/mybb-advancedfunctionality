@@ -1,6 +1,6 @@
 # AdvancedFunctionality Engine — мастер-спецификация
 
-Статус: архитектурный фундамент утверждён в AFE-1.5. [Утверждённые решения AFE-1.5](AFE_DESIGN_DECISIONS.md). Основание — [архитектурный аудит AFE-1.1](../design/afe/AFE_1_1_ARCHITECTURE_AUDIT.md). Технические решения описаны в [технической архитектуре](AFE_TECHNICAL_ARCHITECTURE.md), отклонения между возможностями текущего AF и требованиями — в [отчёте AFE-1.2](../design/afe/AFE_1_2_ARCHITECTURE_DESIGN.md).
+Статус: архитектурный фундамент утверждён в AFE-1.5. [Утверждённые решения AFE-1.5](AFE_DESIGN_DECISIONS.md). Основание — [архитектурный аудит AFE-1.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/afe/AFE_1_1_ARCHITECTURE_AUDIT.md). Технические решения описаны в [технической архитектуре](AFE_TECHNICAL_ARCHITECTURE.md), отклонения между возможностями текущего AF и требованиями — в [отчёте AFE-1.2](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/afe/AFE_1_2_ARCHITECTURE_DESIGN.md).
 
 ## Цель и область
 
