@@ -128,6 +128,7 @@ final class StudioV1
                     'media.source' => self::allowed('templates') && self::mediaEnabled() ? 'assets' : 'forbidden',
                     'media.submit', 'media.reprocess_svg', 'media.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
                     'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
+                    'asset.cleanup' => self::allowed('delete') ? 'assets' : 'forbidden',
                     'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
@@ -152,7 +153,7 @@ final class StudioV1
                                     $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '', $source,
                                         $revision, $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), $actor, $diagnostic, '', '', $row);
                                 }
-                            } elseif (in_array($action, ['collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire'], true)) {
+                            } elseif (in_array($action, ['asset.cleanup','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire'], true)) {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
                             } elseif ($action === 'package.inspect' || $action === 'package.apply') {

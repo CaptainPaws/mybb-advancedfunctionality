@@ -32,6 +32,18 @@ final class AssetManager
             };
             return ['collectionId'=>$collection, 'resourceId'=>$resource];
         }
+        if ($action === 'asset.cleanup') {
+            $revision = $request->get_input('revisionId', \MyBB::INPUT_INT);
+            $record = $catalog->revision($revision);
+            $requestId = $request->get_input('request');
+            if ($record['status'] !== 'archived' || !preg_match('/^[a-f0-9]{32}$/D', $requestId)) {
+                throw new DomainException('atf.cleanup_not_archived');
+            }
+            require_once dirname(__DIR__).'/Infrastructure/Operations.php';
+            $job = (new \ATF\Infrastructure\Operations($db))->enqueue('inspect_cleanup',
+                (int)$request->user['uid'], $revision, $record['digest'], $requestId);
+            return ['operationId'=>$job,'resourceId'=>(int)$record['resource_id'],'revisionId'=>$revision];
+        }
         if ($action === 'asset.retire') {
             $revision = $request->get_input('revisionId', \MyBB::INPUT_INT);
             $state = $request->get_input('state');
@@ -492,7 +504,13 @@ final class AssetManager
             foreach (['backups','media','artifacts'] as $key) {
                 echo '<dt>'.$t('catalog_cleanup_'.$key).'</dt><dd>'.(int)$impact[$key].'</dd>';
             }
-            echo '</dl></details>';
+            echo '</dl>';
+            if ($revision['status'] === 'archived') {
+                echo $form.'>'.$token.'<input type="hidden" name="revisionId" value="'.$selected.'">'
+                    .'<input type="hidden" name="request" value="'.bin2hex(random_bytes(16)).'">'
+                    .'<button name="studio_action" value="asset.cleanup">'.$t('catalog_cleanup_queue').'</button></form>';
+            }
+            echo '</details>';
         }
         if ($revision['status'] === 'quarantined') return;
         $choices = StudioV1::allowed('security') ? ['quarantined'] : [];

@@ -630,7 +630,8 @@ final class Catalog
         }
         $p = TABLE_PREFIX;
         $this->query("UPDATE {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id
-            SET v.status='{$state}' WHERE v.id={$revision} AND v.status <> 'quarantined'
+            SET v.archived_at=IF('{$state}'='archived' AND v.status<>'archived',UNIX_TIMESTAMP(),v.archived_at),
+                v.status='{$state}' WHERE v.id={$revision} AND v.status <> 'quarantined'
             AND (r.origin <> 'system' OR '{$state}'='quarantined')
             AND ('{$state}'='quarantined' OR '{$state}'='archived' OR v.status='available')");
         if ($this->db->affected_rows() !== 1) {
@@ -655,11 +656,29 @@ final class Catalog
                 OR css_digest='{$hash}') AS artifacts");
     }
 
+    public function assessCleanup(int $revision, string $digest): string
+    {
+        $impact = $this->cleanupImpact($revision);
+        if (!hash_equals($impact['digest'], $digest)) throw new DomainException('atf.cleanup_revision');
+        if ($impact['origin'] !== 'custom' || $impact['owner'] !== 'adaptivethemeframework') return 'atf.cleanup_protected';
+        if ($impact['status'] !== 'archived' || !$impact['blob_hash']) return 'atf.cleanup_not_archived';
+        foreach (['dependents','pins','collections','shared','backups','media','artifacts'] as $field) {
+            if ((int)$impact[$field] > 0) return 'atf.cleanup_referenced';
+        }
+        $days = defined('ATF_STUDIO_RETENTION_DAYS') ? ATF_STUDIO_RETENTION_DAYS : null;
+        if (!is_int($days) || $days < 1 || $days > intdiv(PHP_INT_MAX, 86400)) return 'atf.cleanup_retention_unset';
+        if ((int)$impact['archived_at'] === 0 || time() - (int)$impact['archived_at'] < $days * 86400) {
+            return 'atf.cleanup_retention';
+        }
+        // Backups and portable packages still lack a complete reverse index.
+        return 'atf.cleanup_graph_unconfirmed';
+    }
+
     /** Read-only impact report. Never authorizes physical deletion. */
     public function impact(int $revision): array
     {
         $p = TABLE_PREFIX;
-        return $this->row("SELECT r.origin,v.status,v.blob_hash,
+        return $this->row("SELECT r.origin,r.owner,v.status,v.blob_hash,v.archived_at,v.digest,
             (SELECT COUNT(*) FROM {$p}af_atf_resource_dependencies WHERE target_revision_id=v.id) AS dependents,
             (SELECT COUNT(*) FROM {$p}af_atf_resource_refs WHERE resource_revision_id=v.id) AS pins,
             (SELECT COUNT(*) FROM {$p}af_atf_collection_items WHERE resource_id=r.id) AS collections,

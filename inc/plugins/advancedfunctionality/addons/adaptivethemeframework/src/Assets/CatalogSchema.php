@@ -33,7 +33,7 @@ final class CatalogSchema
             'af_atf_resource_revisions' => "id {$pk}, resource_id {$id}, revision_no INT UNSIGNED NOT NULL,
                 schema_version INT UNSIGNED NOT NULL, passport_json JSON NOT NULL,
                 blob_hash {$hash} NULL, digest {$hash} NOT NULL, status VARCHAR(16) NOT NULL,
-                created_at {$id}, UNIQUE KEY revision (resource_id,revision_no), KEY blob_usage (blob_hash)",
+                archived_at BIGINT UNSIGNED NOT NULL DEFAULT 0, created_at {$id}, UNIQUE KEY revision (resource_id,revision_no), KEY blob_usage (blob_hash)",
             'af_atf_asset_blobs' => "sha256 {$hash} NOT NULL PRIMARY KEY, storage_key {$key} UNIQUE,
                 bytes {$id}, mime VARCHAR(128) NOT NULL, status VARCHAR(16) NOT NULL, created_at {$id}",
             'af_atf_resource_dependencies' => "resource_revision_id {$id},target_revision_id {$id},
