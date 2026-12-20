@@ -36,7 +36,9 @@ final class Storage
             }
             $this->roots[$key] = $path;
         }
-        if (stat($temporary)['dev'] !== stat($private)['dev'] || stat($temporary)['dev'] !== stat($public)['dev']) {
+        $temporaryDevice = @stat($temporary)['dev'] ?? null;
+        if ($temporaryDevice === null || $temporaryDevice !== (@stat($private)['dev'] ?? null)
+            || $temporaryDevice !== (@stat($public)['dev'] ?? null)) {
             throw new \DomainException('atf.cross_device');
         }
     }
@@ -46,8 +48,16 @@ final class Storage
         if (!defined('ATF_STORAGE_ROOTS') || !is_array(ATF_STORAGE_ROOTS)) {
             throw new \DomainException('atf.storage_disabled');
         }
-        return new self(ATF_STORAGE_ROOTS['webroot'] ?? '', ATF_STORAGE_ROOTS['private'] ?? '',
-            ATF_STORAGE_ROOTS['temporary'] ?? '', ATF_STORAGE_ROOTS['public'] ?? '');
+        if (!function_exists('fsync') || !function_exists('link')) {
+            throw new \DomainException('atf.storage_functions');
+        }
+        foreach (['webroot', 'private', 'temporary', 'public'] as $key) {
+            if (!is_string(ATF_STORAGE_ROOTS[$key] ?? null)) {
+                throw new \DomainException('atf.invalid_root');
+            }
+        }
+        return new self(ATF_STORAGE_ROOTS['webroot'], ATF_STORAGE_ROOTS['private'],
+            ATF_STORAGE_ROOTS['temporary'], ATF_STORAGE_ROOTS['public']);
     }
 
     public function readPrivate(string $digest, int $limit): string

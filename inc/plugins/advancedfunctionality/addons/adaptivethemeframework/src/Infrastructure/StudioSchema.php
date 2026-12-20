@@ -71,7 +71,8 @@ final class StudioSchema
                 KEY by_snapshot (snapshot_id)",
             'af_atf_worker_health' => "
                 id TINYINT UNSIGNED NOT NULL PRIMARY KEY, task_id INT UNSIGNED NOT NULL,
-                script_hash CHAR(64) NOT NULL, checked_at BIGINT UNSIGNED NOT NULL",
+                script_hash CHAR(64) NOT NULL, checked_at BIGINT UNSIGNED NOT NULL,
+                failure VARCHAR(64) NOT NULL DEFAULT ''",
             'af_atf_operations' => "
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 kind VARCHAR(32) NOT NULL, actor INT UNSIGNED NOT NULL,
@@ -150,6 +151,17 @@ final class StudioSchema
         return $missing;
     }
 
+    // Each ALTER is independently restartable. Only fields with safe defaults
+    // may be added to an existing table without reconstructing user records.
+    private const ADDITIVE_COLUMNS = [
+        'af_atf_worker_health.failure' => "VARCHAR(64) NOT NULL DEFAULT ''",
+        'af_atf_operations.attempts' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+        'af_atf_operations.lease' => 'CHAR(32) NULL',
+        'af_atf_operations.lease_until' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+        'af_atf_operations.progress' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+        'af_atf_compatibility.edit_version' => 'INT UNSIGNED NOT NULL DEFAULT 1',
+    ];
+
     public static function install(object $db): bool
     {
         foreach (self::tables() as $table => $definition) {
@@ -161,6 +173,14 @@ final class StudioSchema
                 return false;
             }
         }
-        return !self::missing($db);
+        $missing = self::missing($db);
+        foreach (array_intersect_key(self::ADDITIVE_COLUMNS, array_flip($missing)) as $key => $definition) {
+            [$table, $column] = explode('.', $key, 2);
+            if (in_array($table.'.InnoDB', $missing, true)) continue;
+            // A wrong type (or a concurrent upgrade) makes ADD fail. The
+            // final metadata check determines whether the schema is usable.
+            $db->write_query('ALTER TABLE '.TABLE_PREFIX.$table.' ADD COLUMN '.$column.' '.$definition, true);
+        }
+        return !$missing || !self::missing($db);
     }
 }
