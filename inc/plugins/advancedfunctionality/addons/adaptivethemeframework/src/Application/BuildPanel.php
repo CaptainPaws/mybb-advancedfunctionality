@@ -117,7 +117,14 @@ final class BuildPanel
                                 if (!hash_equals($entry['spriteDigest'], hash('sha256', $sprite))) {
                                     throw new \DomainException('atf.frame_sprite_changed');
                                 }
-                                $body = \ATF\Frames\Renderer::compose($entry['base'], $component, $definitions['recipes'][$role] ?? []);
+                                $material = $definitions['recipes'][$role] ?? [];
+                                $textureMedia = $manifest['resources'][$material['texture']['resourceRevisionId'] ?? 0]['media'] ?? [];
+                                $texture = $textureMedia ? \ATF\Frames\Renderer::texture($textureMedia,$storage) : '';
+                                $library = $entry['library'] ?? [];
+                                $media = [];
+                                foreach (array_keys($library) as $revision) $media[$revision] = $manifest['resources'][$revision]['media'];
+                                if ($library) $library = \ATF\Frames\Renderer::artwork($library,$media,$storage);
+                                $body = \ATF\Frames\Renderer::compose($entry['base'],$component,$material,false,$texture,$library);
                             } else {
                                 $family = isset(af_atf_previewable_visual_families()[$row['slug']])
                                     ? $row['slug'] : af_atf_default_visual_family();

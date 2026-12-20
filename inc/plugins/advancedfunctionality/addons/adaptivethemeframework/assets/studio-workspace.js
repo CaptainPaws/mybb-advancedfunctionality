@@ -223,6 +223,7 @@ const afAtfSendPreview = (frame, type, value) => {
           baseline.set(field,value);
         } else if (value !== baseline.get(field)) stale.add(editor);
       });
+      if (editor.matches('[data-atf-recipe-editor]')) editor.dispatchEvent(new Event('af:atf:draft-refresh'));
     }
     if (except !== form && wasClean) {
       saved = read();
@@ -390,6 +391,14 @@ const afAtfSendPreview = (frame, type, value) => {
         if (next?.value !== version.value) throw Error();
         updateForms(fresh);
         refreshPreview(result.data);
+        const incoming = currentEditors(fresh);
+        const displayed = currentEditors(workspace);
+        if (!dirty() && [...displayed.values()].every(node => controls(node).every(field => valueOf(field) === baseline.get(field)))
+            && (incoming.size !== displayed.size || [...displayed.keys()].some(key => !incoming.has(key)))) {
+          busy = false;
+          location.reload();
+          return;
+        }
       }
       retry = true;
     } catch {
@@ -715,4 +724,383 @@ for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {
       saving = false;
     }
   });
+}
+
+async function afAtfThumbnail(url, signal) {
+  const response = await fetch(url,{credentials:'same-origin',cache:'no-store',signal});
+  const doc = new DOMParser().parseFromString(await response.text(),'text/html');
+  const result = JSON.parse(doc.querySelector('[data-atf-response]').textContent);
+  const image = result.data?.image;
+  return result.ok && typeof image === 'string'
+    && /^data:image\/(png|jpeg|webp|avif|svg\+xml);base64,[a-z0-9+/=]+$/i.test(image) ? image : '';
+}
+
+for (const sample of document.querySelectorAll('[data-atf-material-sample]')) {
+  const form = sample.closest('form');
+  const fields = form.elements;
+  const paint = () => {
+    const opacity = name => Math.round(fields[name].valueAsNumber * 2.55).toString(16).padStart(2,'0');
+    const {base,highlight,shadow} = Object.fromEntries(['base','highlight','shadow'].map(name => [name,fields[name].value]));
+    const angle = fields.gradient.value + 'deg';
+    const gloss = 'linear-gradient(' + angle + ', transparent, ' + highlight + opacity('gloss') + ', transparent)';
+    const depth = fields.depth.valueAsNumber;
+    const unit = Math.max(2,Math.round(fields.textureScale.valueAsNumber/40)) + 'px';
+    const noise = 'repeating-conic-gradient(' + shadow + opacity('noise')
+      + ' 0% 25%, transparent 0% 50%) 0 0 / ' + unit + ' ' + unit;
+    sample.style.setProperty('--atf-sample-paint',
+      gloss + ', ' + noise + ', repeating-linear-gradient(' + angle + ', transparent 0 4px, ' + shadow + opacity('roughness') + ' 4px 5px), '
+      + (fields.mode.value === 'metal' ? 'linear-gradient(155deg,' + shadow + ',' + highlight + ' 35%,' + base + ' 48%,' + shadow + ')'
+        : fields.mode.value === 'wood' ? 'repeating-linear-gradient(5deg,' + base + ',' + shadow + ' 6px,' + highlight + ' 7px,' + base + ' 12px)' : base));
+    sample.style.setProperty('--atf-sample-opacity',String(fields.opacity.valueAsNumber / 100));
+    sample.style.setProperty('--atf-sample-shadow','inset 0 ' + depth / 8 + 'px ' + depth / 3 + 'px ' + shadow);
+    sample.style.setProperty('--atf-sample-texture-size',fields.textureScale.value + '%');
+    sample.style.setProperty('--atf-sample-texture-repeat',fields.textureRepeat.value);
+  };
+  let request;
+  const texture = async () => {
+    request?.abort();
+    sample.style.removeProperty('--atf-sample-texture');
+    if (!fields.textureRevision.value || fields.textureRevision.value === '0') return;
+    request = new AbortController();
+    const {signal} = request;
+    const url = new URL(sample.dataset.atfMaterialSample, document.baseURI);
+    url.searchParams.set('revisionId',fields.textureRevision.value);
+    try {
+      const image = await afAtfThumbnail(url,signal);
+      if (!signal.aborted && image) sample.style.setProperty('--atf-sample-texture','url("' + image + '")');
+    } catch { /* The resource inspector explains unavailable textures. */ }
+  };
+  fields.textureRevision.addEventListener('change',texture);
+  form.addEventListener('input',paint);
+  paint();
+  form.closest('details')?.addEventListener('toggle',event => {
+    if (event.currentTarget.open) texture();
+    else request?.abort();
+  });
+}
+document.addEventListener('input', event => {
+  if (event.target.matches('[data-atf-material]')) event.target.nextElementSibling.value = event.target.value;
+});
+
+for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
+  const form = builder.closest('form');
+  const labels = JSON.parse(builder.closest('[data-atf-recipe-labels]').dataset.atfRecipeLabels);
+  const families = JSON.parse(builder.closest('[data-atf-recipe-labels]')
+    .querySelector('[data-atf-builder-resources]').dataset.atfBuilderResources);
+  const frame = form.querySelector('[data-atf-recipe-sample]');
+  const status = form.querySelector('[data-atf-recipe-status]');
+  const width = form.querySelector('[data-atf-frame-width]');
+  const raw = form.elements.pieces;
+  let pieces, columns, request, timer, active = false, linked = new Map();
+  const resources = () => families[form.elements.family.value] || {};
+  const make = (tag,text) => {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    return element;
+  };
+  function button(label,run) {
+    const node = make('button',label);
+    node.type = 'button';
+    node.addEventListener('click',run);
+    return node;
+  }
+  function field(container, label, value, change, options, min, max) {
+    const control = make(options ? 'select' : 'input');
+    if (options) {
+      for (const [key,text] of Object.entries(options)) control.add(new Option(text,key));
+      if (!(String(value) in options)) control.add(new Option(String(value),String(value)));
+    } else {
+      control.type = typeof value === 'number' ? 'number' : 'text';
+      if (control.type === 'number') {
+        control.step = 'any';
+        if (min !== undefined) control.min = min;
+        if (max !== undefined) control.max = max;
+      }
+    }
+    control.value = value;
+    const wrapper = make('label',label + ' ');
+    wrapper.append(control);
+    container.append(wrapper);
+    control.addEventListener('change',() => {
+      if (!control.reportValidity()) return;
+      const next = control.type === 'number' ? control.valueAsNumber : control.value;
+      if (typeof next === 'number' && !Number.isFinite(next)) return;
+      change(next);
+      write();
+    });
+    return control;
+  }
+  const choices = entries => Object.fromEntries(entries.map(id => [id,id]));
+  function updateResource(piece,part) {
+    const info = resources()[part];
+    if (!info) return;
+    piece.part = part;
+    if (info.resourceRevisionId) {
+      piece.resourceRevisionId = info.resourceRevisionId;
+      const geometry = form.elements.geometry;
+      const settings = JSON.parse(geometry.value || '{}');
+      geometry.value = JSON.stringify({...settings,version:2});
+    } else delete piece.resourceRevisionId;
+    piece.viewBox = info.viewBox;
+    piece.mode = info.modes.includes(piece.mode) ? piece.mode : info.modes[0];
+    if (piece.kind !== undefined) piece.kind = info.kind;
+    if (piece.intrinsic !== undefined) piece.intrinsic = info.intrinsic;
+    if (piece.visualBounds !== undefined) piece.visualBounds = info.viewBox;
+    if (piece.mode === 'fixed') {
+      const rotate = [90,270].includes(piece.rotate);
+      piece.bounds[3] = piece.bounds[2] * (rotate ? info.intrinsic[0] / info.intrinsic[1] : info.intrinsic[1] / info.intrinsic[0]);
+    }
+  }
+  function write() {
+    raw.value = JSON.stringify(pieces);
+    if (active) schedule();
+  }
+  function draw() {
+    builder.replaceChildren(make('h3',labels.builder));
+    columns = make('div');
+    columns.className = 'atf-frame-builder';
+    builder.append(columns);
+    const geometry = form.elements.geometry;
+    let settings = {};
+    try { settings = JSON.parse(geometry.value || '{}'); } catch { /* Advanced source stays in the editor. */ }
+    const version = settings.version || 1;
+    pieces.forEach((piece,index) => {
+      const panel = make('details');
+      panel.dataset.partIndex = index;
+      panel.append(make('summary',labels.piece + ' ' + (index + 1) + ' · ' + piece.part));
+      columns.append(panel);
+      const shapes = Object.fromEntries(Object.entries(resources()).map(([key,value]) => [key,(value.name || key) + ' · ' + value.kind]));
+      field(panel,labels.shape,piece.part,part => {
+        updateResource(piece,part);
+        draw();
+        columns.children[index].open = true;
+      },shapes);
+      const modes = resources()[piece.part]?.modes || [piece.mode];
+      field(panel,labels.material_mode,piece.mode,value => { piece.mode = value; },choices(modes));
+      field(panel,labels.layer,piece.layer,value => { piece.layer = value; },choices(['rear','edge','ornament']));
+      ['x','y','width','height'].forEach((key,i) => {
+        field(panel,labels[key],piece.bounds[i], value => {
+          piece.bounds[i] = value;
+          const peer = linked.get(piece);
+          if (peer && i > 1) {
+            peer.bounds[i] = value;
+            draw();
+            columns.children[index].open = true;
+          }
+        },null,i > 1 ? 0.01 : -32768,32768);
+      });
+      for (const [key, fallback] of [['thickness',1],['phase',0]]) {
+        field(panel,labels[key],piece[key] ?? fallback,value => {
+          piece[key] = value;
+          const peer = linked.get(piece);
+          if (peer && key === 'thickness') peer[key] = value;
+        },null,key === 'phase' ? -32768 : 0.01,32768);
+      }
+      if (version === 2) {
+        field(panel,labels.rotation,piece.rotate ?? 0,value => { piece.rotate = Number(value); },choices([0,90,180,270]));
+        field(panel,labels.mirror,piece.mirror ?? 'none',value => { piece.mirror = value; },choices(['none','x','y','both']));
+        field(panel,labels.scale,piece.scale ?? 1,value => { piece.scale = value; },null,0.05,16);
+        for (let axis = 0; axis < 2; axis++) {
+          field(panel,labels[axis ? 'anchor_y' : 'anchor_x'],piece.attach?.[axis] ?? 'start',value => {
+            piece.attach ??= ['start','start'];
+            piece.attach[axis] = value;
+          },choices(['start','center','end','fill']));
+        }
+      }
+      const peers = Object.fromEntries(pieces.flatMap((candidate,i) =>
+        candidate === piece ? [] : [[i,labels.piece + ' ' + (i+1) + ' · ' + candidate.part]]));
+      field(panel,labels.link,linked.has(piece) ? pieces.indexOf(linked.get(piece)) : '',value => {
+        linked.delete(linked.get(piece));
+        linked.delete(piece);
+        if (value !== '') {
+          const peer = pieces[Number(value)];
+          linked.delete(linked.get(peer));
+          linked.set(peer,piece);
+          linked.set(piece,peer);
+        }
+      },{'':'—',...peers});
+      for (const [key,anchor] of Object.entries(piece.anchors || {})) {
+        const joint = make('fieldset');
+        joint.append(make('legend',labels.join + ' · ' + key));
+        field(joint,labels.join,key,value => {
+          if (!/^[a-z0-9_-]{1,48}$/i.test(value) || Object.hasOwn(piece.anchors,value)) return;
+          delete piece.anchors[key];
+          piece.anchors[value] = anchor;
+          draw();
+          columns.children[index].open = true;
+        });
+        ['x','y','anchor_x','anchor_y'].forEach((name,i) =>
+          field(joint,labels[name],anchor[i],value => { anchor[i] = value; },null,-32768,32768));
+        joint.append(button(labels.join_remove,() => { delete piece.anchors[key]; write(); draw(); columns.children[index].open = true; }));
+        panel.append(joint);
+      }
+      panel.append(button(labels.join_add,() => {
+        piece.anchors ||= {};
+        if (Object.keys(piece.anchors).length >= 8) return;
+        let i = 1;
+        while (Object.hasOwn(piece.anchors,'joint-' + i)) i++;
+        piece.anchors['joint-' + i] = [...piece.viewBox.slice(0,2),1,0];
+        write();
+        draw();
+        columns.children[index].open = true;
+      }));
+      panel.append(button(labels.remove_piece,() => {
+        linked.delete(linked.get(piece));
+        linked.delete(piece);
+        pieces.splice(index,1);
+        write();
+        draw();
+      }));
+    });
+    builder.append(button(labels.add_piece,() => {
+      if (pieces.length >= 128) return;
+      const [part,info] = Object.entries(resources())[0] || [];
+      if (!part) return;
+      if (pieces.length === 0 && geometry.value.trim() === '') {
+        const size = [Number(form.elements.width.value),Number(form.elements.height.value)];
+        geometry.value = JSON.stringify({version:2,minSize:size,maxSize:size});
+      }
+      const ratio = info.intrinsic[1] / info.intrinsic[0];
+      pieces.push({part,viewBox:info.viewBox,bounds:[0,0,24,24*ratio],mode:'fixed',layer:'rear'});
+      write();
+      draw();
+      columns.lastElementChild.open = true;
+    }));
+    if (version === 2) {
+      for (const [key,label] of [['minSize','min'],['maxSize','max']]) {
+        const dimensions = settings[key] ?? [Number(form.elements.width.value),Number(form.elements.height.value)];
+        for (let axis = 0; axis < 2; axis++) {
+          field(builder,label + ' ' + labels[axis ? 'height' : 'width'],dimensions[axis],value => {
+            dimensions[axis] = value;
+            settings[key] = dimensions;
+            form.elements.geometry.value = JSON.stringify(settings);
+          },null,1,32768);
+        }
+      }
+    }
+  }
+  function read() {
+    try {
+      const next = JSON.parse(raw.value);
+      if (!Array.isArray(next) || next.some(piece => !Array.isArray(piece?.bounds))) throw Error();
+      pieces = next;
+      linked.clear();
+      draw();
+    } catch {
+      builder.replaceChildren(make('p',labels.preview_invalid));
+    }
+  }
+  function schedule() {
+    if (!frame || !active) return;
+    clearTimeout(timer);
+    request?.abort();
+    timer = setTimeout(async () => {
+      if (!form.checkValidity()) return;
+      request = new AbortController();
+      const {signal} = request;
+      const data = new FormData(form);
+      data.set('studio_action','recipes.preview');
+      data.set('sampleWidth',width.value);
+      try {
+        const response = await fetch(form.action,{method:'POST',body:data,credentials:'same-origin',signal});
+        const page = new DOMParser().parseFromString(await response.text(),'text/html');
+        const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
+        if (signal.aborted) return;
+        if (!result.ok || typeof result.data.sample !== 'string') {
+          status.value = [result.data?.message || labels.preview_invalid,result.data?.reason,result.diagnosticId].filter(Boolean).join(' · ');
+          return;
+        }
+        frame.hidden = false;
+        frame.dataset.atfPreviewChannel = result.data.channel;
+        frame.srcdoc = result.data.sample;
+        status.value = '';
+      } catch {
+        if (!signal.aborted) status.value = labels.preview_invalid;
+      }
+    },350);
+  }
+  raw.addEventListener('change',read);
+  form.addEventListener('af:atf:draft-refresh',read);
+  form.elements.family.addEventListener('change',draw);
+  form.addEventListener('input',schedule);
+  form.addEventListener('change',schedule);
+  form.querySelector('[data-atf-recipe-preview]')?.addEventListener('click',() => { active = true; schedule(); });
+  if (frame) window.addEventListener('message',event => {
+    const data = event.data;
+    if (event.source !== frame.contentWindow || event.origin !== 'null' || data?.version !== 1
+        || !frame.dataset.atfPreviewChannel || data.channel !== frame.dataset.atfPreviewChannel
+        || data.type !== 'inspect-piece' || !Number.isInteger(data.value)) return;
+    const panel = columns.children[data.value];
+    if (!panel) return;
+    panel.open = true;
+    panel.querySelector('summary').focus();
+  });
+  read();
+}
+
+(() => {
+  const frame = document.querySelector('[data-atf-token-preview]');
+  const button = document.querySelector('[data-atf-inspect]');
+  if (!frame || !button) return;
+  const output = document.querySelector('[data-atf-inspect-selection]');
+  const parent = document.querySelector('[data-atf-inspect-parent]');
+  const children = document.querySelector('[data-atf-inspect-children]');
+  const entries = new Map([...document.querySelectorAll('[data-atf-inspector-component]')].map(node =>
+    [node.dataset.atfInspectorComponent,node]));
+  function send() {
+    afAtfSendPreview(frame,'inspect',button.getAttribute('aria-pressed') === 'true' ? 'on' : 'off');
+  }
+  button.addEventListener('click',() => {
+    button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed') !== 'true'));
+    send();
+  });
+  frame.addEventListener('load',send);
+  parent.addEventListener('change',() => afAtfSendPreview(frame,'inspect-related','parent'));
+  children.addEventListener('change',() => afAtfSendPreview(frame,'inspect-related',children.value));
+  window.addEventListener('message',event => {
+    const data = event.data;
+    if (event.source !== frame.contentWindow || event.origin !== 'null' || data?.version !== 1
+        || !frame.dataset.atfPreviewChannel || data.channel !== frame.dataset.atfPreviewChannel
+        || data.type !== 'inspect-component' || button.getAttribute('aria-pressed') !== 'true') return;
+    const {id,parent:owner,children:nested} = data.value || {};
+    if (typeof id !== 'string' || !Array.isArray(nested)) return;
+    output.value = id;
+    parent.replaceChildren(new Option('—',''));
+    if (owner) parent.add(new Option(owner,'parent'));
+    children.replaceChildren(new Option('—',''));
+    nested.slice(0,128).forEach((name,i) => children.add(new Option(name,i)));
+    const section = entries.get(id);
+    if (section) {
+      if (section.closest('[hidden]')) document.querySelector('[data-atf-mode=advanced]')?.click();
+      section.open = true;
+      section.querySelector('summary')?.focus();
+    }
+  });
+})();
+
+document.addEventListener('change',event => {
+  const control = event.target;
+  if (control.matches('[data-atf-composition]')) {
+    control.form.elements.compositionDigest.value = control.selectedOptions[0]?.dataset.digest || '';
+  }
+});
+
+if ('IntersectionObserver' in window) {
+  const thumbnails = new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      thumbnails.unobserve(target);
+      afAtfThumbnail(target.dataset.atfThumbnail)
+        .then(image => {
+          if (!image) return;
+          target.src = image;
+          target.classList.remove('atf-thumbnail-pending');
+        }).catch(() => { /* The resource inspector explains unavailable media. */ });
+    }
+  });
+  for (const thumbnail of document.querySelectorAll('[data-atf-thumbnail]')) {
+    thumbnail.classList.add('atf-thumbnail-pending');
+    thumbnail.hidden = false;
+    thumbnails.observe(thumbnail);
+  }
 }

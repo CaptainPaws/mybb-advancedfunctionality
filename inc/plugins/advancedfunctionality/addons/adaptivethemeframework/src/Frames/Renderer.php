@@ -29,15 +29,15 @@ final class Renderer
 
     /** Geometry and material are resolved before creating any decorative markup. */
     public static function frame(string $role, object $frame, string $html, ?object $material = null,
-        ?object $effect = null, ?array $size = null, bool $diagnostics = false): string
+        ?object $effect = null, ?array $size = null, bool $diagnostics = false, string $texture = '', array $library = []): string
     {
         if (!is_string($frame->family ?? null) || !is_numeric($frame->width ?? null)
             || !is_numeric($frame->height ?? null) || !is_object($frame->passport ?? null)) {
             throw new \DomainException('atf.build_frame');
         }
         $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
-        $plan = Geometry::inspect($role,$frame->family,$passport,(float)$frame->width,(float)$frame->height,$size);
-        return self::compose($plan, $html, self::material($frame->recipe ?? '',$material,$effect), $diagnostics);
+        $plan = Geometry::inspect($role,$frame->family,$passport,(float)$frame->width,(float)$frame->height,$size,$diagnostics,$library);
+        return self::compose($plan, $html, self::material($frame->recipe ?? '',$material,$effect), $diagnostics,$texture,$library);
     }
 
     public static function material(string $name, ?object $material, ?object $effect): array
@@ -46,11 +46,42 @@ final class Renderer
         if ($material === null || $effect === null) throw new \DomainException('atf.material_missing');
         Recipe::validate($name,$material,$effect);
         return ['paint'=>Recipe::paint($material), 'mode'=>$material->mode, 'base'=>$material->base,'highlight'=>$material->highlight,
-            'shadow'=>$material->shadow];
+            'shadow'=>$material->shadow] + array_intersect_key((array)$material, array_flip([...Recipe::SURFACE,'texture','textureRepeat','color']));
+    }
+
+    public static function texture(array $media, \ATF\Infrastructure\Storage $storage): string
+    {
+        require_once dirname(__DIR__).'/Assets/Media.php';
+        [$facts,$bytes] = \ATF\Assets\Media::verifiedDerivative($storage, [
+            'mime'=>$media['mime'],'original_hash'=>$media['source'],'derivative'=>json_encode($media,JSON_THROW_ON_ERROR),
+        ]);
+        if (!in_array($facts['mime'],['image/png','image/jpeg','image/webp','image/avif'],true) || strlen($bytes) > 1048576) {
+            throw new \DomainException('atf.unverified_derivative');
+        }
+        return 'data:'.$facts['mime'].';base64,'.base64_encode($bytes);
+    }
+
+    public static function artwork(array $library, array $media, \ATF\Infrastructure\Storage $storage): array
+    {
+        require_once dirname(__DIR__).'/Assets/Media.php';
+        $total = 0;
+        foreach ($library as $id=>&$entry) {
+            $resource = $media[$id] ?? throw new \DomainException('atf.frame_symbol');
+            [$facts,$bytes] = \ATF\Assets\Media::verifiedDerivative($storage, [
+                'mime'=>$resource['mime'],'original_hash'=>$resource['source'],
+                'derivative'=>json_encode($resource,JSON_THROW_ON_ERROR),
+            ]);
+            $total += strlen($bytes);
+            if ($total > 2097152 || !in_array($facts['mime'],['image/svg+xml','image/png','image/jpeg','image/webp','image/avif'],true)) {
+                throw new \DomainException('atf.unverified_derivative');
+            }
+            $entry['data'] = 'data:'.$facts['mime'].';base64,'.base64_encode($bytes);
+        }
+        return $library;
     }
 
     /** The verified build can render the same plan without resolving mutable draft state. */
-    public static function compose(array $plan, string $html, array $material = [], bool $diagnostics = false): string
+    public static function compose(array $plan, string $html, array $material = [], bool $diagnostics = false, string $texture = '', array $library = []): string
     {
         static $instance = 0;
         $id = 'atf-plan-'.(++$instance);
@@ -64,6 +95,7 @@ final class Renderer
             .';--atf-profile-lip:'.$material['highlight'].';--atf-profile-shadow:'.$material['shadow']
             .';--atf-frame-metal:'.$material['base'].';' : '';
         $paint = 'var(--atf-frame-background,var(--atf-color-surface-raised))';
+        $surface = '';
         if ($material) {
             if (!in_array($material['mode'] ?? null, Recipe::MODES, true)) throw new \DomainException('atf.material_mode');
             foreach (['base','highlight','shadow'] as $color) {
@@ -72,17 +104,28 @@ final class Renderer
                 }
             }
             $paint = Recipe::paint((object)$material);
+            $surface = Recipe::decoration((object)$material);
         }
+        $accent = (array)($material['color'] ?? []);
+        if (preg_match('/^#[a-f0-9]{6}$/iD',$accent['value'] ?? '')) $surface .= 'border:1px solid '.$accent['value'].';';
         $decor = '<span aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:'
-            .self::escape($paint).'"></span>';
+            .self::escape($paint.';'.$surface).'"></span>';
+        if ($texture !== '' && preg_match('~^data:image/(?:png|jpeg|webp|avif);base64,[a-z0-9+/=]+$~iD',$texture)) {
+            $repeat = $material['textureRepeat'] ?? 'repeat';
+            if (!in_array($repeat,Recipe::REPEAT,true)) throw new \DomainException('atf.material_surface');
+            $decor .= '<span aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;'
+                .'background-image:url('.self::escape($texture).');background-repeat:'.$repeat.';background-size:'
+                .(int)($material['textureScale'] ?? 100).'%;opacity:0.3"></span>';
+        }
         $sprite = Geometry::sprite($plan['family']);
         foreach ($plan['pieces'] as $index=>$piece) {
             // A verified plan can reference only a symbol of this packaged sprite.
-            if (!isset($sprite['symbols'][$piece['symbol']])) throw new \DomainException('atf.frame_symbol');
-            $decor .= self::piece($piece, $id.'-'.$index);
+            $art = isset($piece['resourceRevisionId']) ? ($library[$piece['resourceRevisionId']]['data'] ?? '') : '';
+            if (!isset($sprite['symbols'][$piece['symbol']]) && $art === '') throw new \DomainException('atf.frame_symbol');
+            $decor .= self::piece($piece, $id.'-'.$index,$art);
             if ($diagnostics) {
                 [$px,$py,$pw,$ph] = array_map([self::class,'number'], $piece['visualBounds']);
-                $decor .= '<span style="position:absolute;pointer-events:none;outline:1px dotted orange;left:'
+                $decor .= '<span data-atf-frame-piece="'.($piece['editorIndex'] ?? $index).'" style="position:absolute;pointer-events:none;outline:1px dotted orange;left:'
                     .$px.'px;top:'.$py.'px;width:'.$pw.'px;height:'.$ph.'px"></span>';
             }
         }
@@ -130,14 +173,15 @@ final class Renderer
         return $css;
     }
 
-    private static function piece(array $piece, string $id): string
+    private static function piece(array $piece, string $id, string $art = ''): string
     {
         [$x,$y,$w,$h] = $piece['bounds'];
         [$localW,$localH] = $piece['localSize'];
         [$cx,$cy,$cw,$ch] = $piece['clip'];
         $symbol = $piece['symbol'];
         $size = static fn(float $w,float $h): string => ' width="'.self::number($w).'" height="'.self::number($h).'"';
-        $tile = af_atf_frame_use($symbol,self::number($localW),self::number($localH));
+        $tile = $art !== '' ? '<image'.$size($localW,$localH).' href="'.self::escape($art).'"/>' : '';
+        if ($art === '') $tile = af_atf_frame_use($symbol,self::number($localW),self::number($localH));
         $clip = '<clipPath id="'.$id.'-clip"><rect x="'.self::number($cx).'" y="'.self::number($cy).'"'
             .$size($cw,$ch).'/></clipPath>';
         $defs = $clip;

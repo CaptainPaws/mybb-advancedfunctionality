@@ -94,9 +94,36 @@ final class Geometry
         return $catalogs[$digest] = $catalog;
     }
 
+    public static function libraryResource(int $id, array $media): array
+    {
+        $viewBox = $media['geometry']['viewBox'] ?? [0,0,$media['width'] ?? 0,$media['height'] ?? 0];
+        $viewBox = self::vector($viewBox,4,-32768);
+        if ($id < 1 || min($viewBox[2],$viewBox[3]) <= 0) throw new DomainException('atf.frame_viewbox');
+        return ['symbol'=>'atf-library-'.$id,'kind'=>'ornament','viewBox'=>$viewBox,
+            'intrinsic'=>array_slice($viewBox,2),'modes'=>['fixed'],'resourceRevisionId'=>$id];
+    }
+
+    public static function libraryIds(array $passport): array
+    {
+        $ids = [];
+        $collect = static function (array $pieces) use (&$ids): void {
+            foreach ($pieces as $piece) {
+                if (!isset($piece['resourceRevisionId'])) continue;
+                $id = $piece['resourceRevisionId'];
+                if (!is_int($id) || $id < 1 || count($ids) >= 32 && !isset($ids[$id])) {
+                    throw new DomainException('atf.frame_symbol');
+                }
+                $ids[$id] = $id;
+            }
+        };
+        $collect($passport['pieces'] ?? []);
+        foreach (self::responsive($passport) as $rule) $collect($rule['pieces'] ?? []);
+        return array_values($ids);
+    }
+
     /** Compile one local geometry plan at actual component dimensions. */
     public static function inspect(string $role, string $family, array $passport, float $width, float $height,
-        ?array $size = null): array
+        ?array $size = null, bool $diagnostics = false, array $library = []): array
     {
         $nominal = [self::number($width, 1), self::number($height, 1)];
         [$width, $height] = self::vector($size ?? $nominal, 2, 1);
@@ -135,10 +162,10 @@ final class Geometry
         }
         $catalog = self::resources($family);
         $joints = $plan = [];
-        foreach ($pieces as $piece) {
+        foreach ($pieces as $pieceIndex=>$piece) {
             if (!is_array($piece) || array_diff(array_keys($piece), $version === 2
                 ? ['part','kind','mode','layer','viewBox','bounds','anchors','thickness','phase','material',
-                    'rotate','mirror','scale','scaleLimits','attach','intrinsic','minSize','maxSize','visualBounds','textureOrigin','period']
+                    'rotate','mirror','scale','scaleLimits','attach','intrinsic','minSize','maxSize','visualBounds','textureOrigin','period','resourceRevisionId']
                 : ['part','mode','layer','viewBox','bounds','anchors','thickness','phase','material'])) {
                 throw new DomainException('atf.frame_fields');
             }
@@ -150,7 +177,13 @@ final class Geometry
                 || !in_array($mode, ['fixed','stretch-x','stretch-y','repeat-x','repeat-y'], true)) {
                 throw new DomainException('atf.frame_piece');
             }
-            $resource = $catalog[$part] ?? throw new DomainException('atf.frame_symbol');
+            if (isset($piece['resourceRevisionId'])) {
+                $id = $piece['resourceRevisionId'];
+                if ($version !== 2 || !is_int($id) || $part !== 'library-'.$id) throw new DomainException('atf.frame_symbol');
+                $resource = $library[$id] ?? throw new DomainException('atf.frame_symbol');
+            } else {
+                $resource = $catalog[$part] ?? throw new DomainException('atf.frame_symbol');
+            }
             if ($version === 2 && (($piece['kind'] ?? $resource['kind']) !== $resource['kind']
                 || !in_array($mode, $resource['modes'], true))) throw new DomainException('atf.frame_resource_mode');
             if ($version === 1 && $mode !== 'fixed' && !in_array($part, str_ends_with($mode, '-x')
@@ -273,7 +306,9 @@ final class Geometry
                 'intrinsic'=>$intrinsic,'layer'=>$layer,'mode'=>$mode,'bounds'=>[$x,$y,$w,$h],
                 'visualBounds'=>[$x1,$y1,$x2-$x1,$y2-$y1],'localSize'=>[$localWidth,$localHeight],
                 'matrix'=>$transform,'clip'=>$clip,'period'=>$period,'textureOrigin'=>$textureOrigin,'phase'=>$phase,
-                'pointerEvents'=>'none','ariaHidden'=>true];
+                'pointerEvents'=>'none','ariaHidden'=>true]
+                + (isset($resource['resourceRevisionId']) ? ['resourceRevisionId'=>$resource['resourceRevisionId']] : [])
+                + ($diagnostics ? ['editorIndex'=>$pieceIndex] : []);
         }
         foreach ($joints as $ends) {
             if (count($ends) !== 2) throw new DomainException('atf.frame_open_joint');
@@ -298,9 +333,9 @@ final class Geometry
     }
 
     /** Freeze the reference plan and validate endpoints of every responsive interval. */
-    public static function plans(string $role, string $family, array $passport, float $width, float $height): array
+    public static function plans(string $role, string $family, array $passport, float $width, float $height, array $library = []): array
     {
-        $base = self::inspect($role,$family,$passport,$width,$height);
+        $base = self::inspect($role,$family,$passport,$width,$height,null,false,$library);
         if ($base['version'] === 1) return ['base'=>$base, 'responsive'=>[]];
 
         [$minW,$minH] = self::vector($passport['minSize'] ?? [$width,$height], 2, 1);
@@ -319,7 +354,7 @@ final class Geometry
         foreach ($starts as $i=>$from) {
             foreach (array_unique([$from,$ends[$i]], SORT_REGULAR) as $w) {
                 foreach (array_unique([$minH,$maxH], SORT_REGULAR) as $h) {
-                    self::inspect($role,$family,$passport,$width,$height,[$w,$h]);
+                    self::inspect($role,$family,$passport,$width,$height,[$w,$h],false,$library);
                     $plans[] = [$w,$h];
                 }
             }
