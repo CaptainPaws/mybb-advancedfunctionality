@@ -31,6 +31,30 @@ final class RecipeEditor
         return $data;
     }
 
+    private static function inspect(string $role, object $frame): void
+    {
+        $passport = json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
+        $plan = Geometry::inspect($role, $frame->family, $passport, $frame->width, $frame->height);
+        $sprite = af_adaptivethemeframework_frame_library($frame->family);
+        $css = file_get_contents(dirname(__DIR__, 2).'/assets/ornaments.css');
+        [$x,$y,$w,$h] = $plan['content'];
+        $style = "position:relative;width:{$frame->width}px;height:{$frame->height}px";
+        $body = '<div style="'.$style.'">'.Geometry::render($role, $frame->family)
+            .'<div style="position:absolute;outline:1px dashed teal;pointer-events:none;left:'.$x.'px;top:'.$y.'px;width:'.$w.'px;height:'.$h.'px"></div>';
+        foreach ($plan['pieces'] as $piece) {
+            [$px,$py,$pw,$ph] = $piece['bounds'];
+            $body .= '<div style="position:absolute;outline:1px dotted orange;pointer-events:none;left:'.$px.'px;top:'.$py.'px;width:'.$pw.'px;height:'.$ph.'px"></div>';
+        }
+        $body .= '</div>';
+        echo '<details data-geometry><summary>Геометрия · '.(int)$frame->width.' × '.(int)$frame->height.'</summary>
+            <p>Штатная рамка ATF. Бирюзовый контур показывает безопасную область, оранжевые контуры — границы деталей рецепта.</p>';
+        foreach ([1,2,4] as $scale) echo '<button type="button" data-scale="'.$scale.'">'.($scale*100).'%</button>';
+        $html = '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;">'
+            .'<style>'.$css.'</style><body class="atf-active" style="zoom:1">'.$sprite.$body.'</body>';
+        echo '<iframe sandbox="" title="Геометрия рамки" width="100%" height="350" loading="lazy" srcdoc="'
+            .htmlspecialchars($html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe></details>';
+    }
+
     public static function render(object $config, string $form, string $hidden): void
     {
         $families = array_keys(af_atf_ready_visual_families());
@@ -69,6 +93,13 @@ final class RecipeEditor
                     echo '<label>'.$side.' <input type="number" required min="0" max="32768" name="'.$field.'_'.$side.'" value="'.$value.'"></label>';
                 }
                 echo '</fieldset>';
+            }
+            if ($frame && StudioV1::allowed('preview')) {
+                try {
+                    self::inspect($role, $frame);
+                } catch (\DomainException $error) {
+                    echo '<p role="alert">Проверьте геометрию · '.UI::e($error->getMessage()).'</p>';
+                }
             }
             $pieces = $frame->passport->pieces ?? [];
             foreach ($pieces as $piece) unset($piece->material);

@@ -78,8 +78,10 @@ final class AssetManager
         echo '</select><button name="studio_action" value="asset.create">Создать ресурс</button></form>';
         if (defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true) {
             echo $form.' enctype="multipart/form-data">'.$token.'
-                <input type="file" name="media" required accept="image/png,image/jpeg,image/webp,image/avif">
-                <button name="studio_action" value="media.submit">Загрузить фон</button></form>';
+                <input type="file" name="media" required accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml">
+                <button name="studio_action" value="media.submit">Отправить изображение в карантин</button></form>';
+        } else {
+            echo '<p>Загрузки закрыты. После проверки хранилища и кодеков проверьте ATF_MEDIA_ENABLED в ACP и задаче.</p>';
         }
         $svg = $db->write_query("SELECT id,state FROM {$p}af_atf_media WHERE actor={$actor}
             AND mime='image/svg+xml' ORDER BY id DESC LIMIT 30", true);
@@ -97,6 +99,7 @@ final class AssetManager
         $options = '';
         while ($media && ($row = $db->fetch_array($media))) {
             $id = (int)$row['id'];
+            echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio_media', ['mediaId'=>$id]), 'Изображение #'.$id);
             $options .= '<option value="'.$id.'">#'.$id.'</option>';
         }
         echo '<details><summary>Коллекции</summary>'.$form.'>'.$token.'

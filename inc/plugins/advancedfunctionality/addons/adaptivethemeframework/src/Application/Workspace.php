@@ -273,6 +273,20 @@ final class Workspace
             echo '</p>';
         }
         echo '</details>';
+        if (StudioV1::allowed('assets')) {
+            echo '<details><summary>Локальные шрифты Advanced Editor</summary>'
+                .UI::link(Admin::url('studio_fonts'), 'Проверить начертания и покрытие RU/EN');
+            foreach (['body','heading','decorative','mono','game'] as $role) {
+                $font = $view['resolved']->defaults->fonts->$role ?? null;
+                echo $form.'>'.$hidden.'<input type="hidden" name="role" value="'.$role.'">
+                    <label>'.$role.' · ID <input name="fontId" size="66" required pattern="[a-f0-9]{64}" value="'.UI::e($font->id ?? '').'"></label>
+                    <button name="studio_action" value="fonts.assign">Закрепить текущий файл</button>
+                    <button formnovalidate name="studio_action" value="fonts.reset">Вернуть наследование</button>';
+                if ($font) echo '<p>SHA-256 · '.UI::e($font->sha256).'</p>';
+                echo '</form>';
+            }
+            echo '</details>';
+        }
         require_once __DIR__.'/RecipeEditor.php';
         RecipeEditor::render($data, $form, $hidden);
         require_once dirname(__DIR__).'/Components/Layout.php';
