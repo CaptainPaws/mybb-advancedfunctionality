@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+
+namespace ATF\Families;
+
+use ATF\Infrastructure\Storage;
+use DomainException;
+
+if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Infrastructure/Storage.php';
+
+final class SystemProfile
+{
+    public static function files(string $digest): array
+    {
+        $data = json_decode(Storage::configured()->readPrivate($digest, 1048576), true, 64, JSON_THROW_ON_ERROR);
+        if (!is_array($data['files'] ?? null) || !$data['files'] || count($data['files']) > 32) {
+            throw new DomainException('atf.seed_profile');
+        }
+        self::verify($data['files']);
+        return $data['files'];
+    }
+
+    public static function verify(array $files): void
+    {
+        $root = dirname(__DIR__, 2).'/';
+        foreach ($files as $path=>$digest) {
+            if (!preg_match('~^assets/(?:frames/)?[a-z0-9_-]+\.(?:css|svg)$~D', $path)
+                || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)
+                || realpath($root.$path) !== $root.$path || !is_file($root.$path)
+                || !hash_equals($digest, hash_file('sha256', $root.$path) ?: '')) {
+                throw new DomainException('atf.seed_asset_changed');
+            }
+        }
+    }
+}

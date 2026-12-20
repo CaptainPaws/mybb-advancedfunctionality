@@ -21,23 +21,38 @@ final class Preferences
             $families = $resources = [];
             $result = $query("SELECT id,slug FROM {$p}af_atf_families WHERE origin='system'");
             while ($row = $db->fetch_array($result)) $families[$row['slug']] = (int)$row['id'];
-            $rows = $query("SELECT s.uid,s.preference_value AS style,f.preference_value AS family,q.original
-                FROM {$p}af_presentation_preferences s LEFT JOIN {$p}af_presentation_preferences f
-                ON f.uid=s.uid AND f.preference_key='visual_family'
-                LEFT JOIN {$p}af_atf_pending_preferences q ON q.uid=s.uid AND q.source_digest='{$digest}'
-                WHERE s.preference_key='forum_style' AND s.uid>{$cursor} ORDER BY s.uid LIMIT 100 FOR UPDATE");
+            $fields = "'visual_family','forum_style','forum_layout','postbit_sidebar_hidden','atf_motion','atf_hide_personal'";
+            $users = $query("SELECT DISTINCT uid FROM {$p}af_presentation_preferences
+                WHERE uid>{$cursor} AND preference_key IN ({$fields}) ORDER BY uid LIMIT 100");
+            $ids = [];
+            while ($row = $db->fetch_array($users)) $ids[] = (int)$row['uid'];
+            $grouped = [];
+            if ($ids) {
+                $list = implode(',', $ids);
+                $rows = $query("SELECT uid,preference_key,preference_value FROM {$p}af_presentation_preferences
+                    WHERE uid IN ({$list}) AND preference_key IN ({$fields}) ORDER BY uid,preference_key FOR UPDATE");
+                while ($row = $db->fetch_array($rows)) {
+                    $grouped[(int)$row['uid']][$row['preference_key']] = $row['preference_value'];
+                }
+                $pendingRows = $query("SELECT uid,original FROM {$p}af_atf_pending_preferences
+                    WHERE source_digest='{$digest}' AND uid IN ({$list}) FOR UPDATE");
+                while ($row = $db->fetch_array($pendingRows)) $pendingByUid[(int)$row['uid']] = $row['original'];
+            }
             $batch = $keys = [];
-            while ($row = $db->fetch_array($rows)) {
-                $style = json_decode($row['style'], true, 8);
+            foreach ($ids as $uid) {
+                $values = $grouped[$uid] ?? [];
+                $style = json_decode($values['forum_style'] ?? '{}', true, 8);
                 $choices = [];
                 foreach (['accent'=>'palette','background'=>'background'] as $field => $role) {
                     $key = $style[$field] ?? null;
-                    if (is_string($key) && preg_match('/^[a-z0-9_-]{1,96}$/D', $key) && $key !== 'default') {
+                    if (is_string($key) && preg_match('/^[a-z0-9_-]{1,96}$/D', $key) && $key !== '') {
                         $key = 'legacy.'.$role.'.'.$key;
                         $choices[$role] = $key;
                         $keys[$key] = "'{$key}'";
                     }
                 }
+                $row = ['uid'=>$uid,'style'=>$values['forum_style'] ?? null,'family'=>$values['visual_family'] ?? null,
+                    'original'=>$pendingByUid[$uid] ?? null,'globals'=>array_diff_key($values, ['forum_style'=>true,'visual_family'=>true])];
                 $batch[] = [$row, $choices];
             }
             if ($keys) {
@@ -50,7 +65,7 @@ final class Preferences
                     $resources[$resource['type']][$resource['slug']] = $resource['portable_id'];
                 }
             }
-            $inserted = $unmapped = 0;
+            $inserted = $unmapped = $conflicts = 0;
             foreach ($batch as [$row, $choices]) {
                 $cursor = (int)$row['uid'];
                 $slug = ($row['family'] ?? '') === '' ? $fallback : $row['family'];
@@ -60,7 +75,10 @@ final class Preferences
                 if ($prior) {
                     $raw = json_decode($prior, true, 8, JSON_THROW_ON_ERROR);
                     // A later user edit requires an explicit reconciliation decision.
-                    if ($raw['style'] !== $row['style'] || $raw['family'] !== $row['family']) continue;
+                    if (($raw['style'] ?? null) !== $row['style'] || ($raw['family'] ?? null) !== $row['family']) {
+                        ++$conflicts;
+                        continue;
+                    }
                 }
                 if (!isset($families[$slug])) {
                     if (!$prior) {
@@ -69,11 +87,16 @@ final class Preferences
                     }
                     continue;
                 }
+                if (!$row['style']) continue; // Global-only settings are already in their canonical store.
                 $family = $families[$slug];
-                $saved = ['legacyStyle'=>$row['style'], 'legacyFamily'=>$row['family'], 'resources'=>[]];
+                $saved = ['legacyStyle'=>$row['style'], 'legacyFamily'=>$row['family'],
+                    'legacyGlobals'=>$row['globals'], 'resources'=>[]];
                 foreach ($choices as $role => $key) {
                     if (isset($resources[$role][$key])) $saved['resources'][$role] = $resources[$role][$key];
-                    else ++$unmapped;
+                    else {
+                        $saved['pendingLegacyResources'][$role] = $key;
+                        ++$unmapped;
+                    }
                 }
                 $json = $db->escape_string(json_encode($saved, JSON_THROW_ON_ERROR));
                 $query("INSERT INTO {$p}af_atf_user_family_preferences
@@ -86,7 +109,7 @@ final class Preferences
             $remaining = $end ? (int)$db->fetch_array($query("SELECT COUNT(*) AS n
                 FROM {$p}af_atf_pending_preferences WHERE source_digest='{$digest}'"))['n'] : null;
             $query('COMMIT');
-            return ['cursor'=>$remaining ? 0 : $cursor, 'pendingFamilies'=>$remaining, 'inserted'=>$inserted, 'unmapped'=>$unmapped, 'done'=>$end && !$remaining];
+            return ['cursor'=>$remaining ? 0 : $cursor, 'pendingFamilies'=>$remaining, 'inserted'=>$inserted, 'unmapped'=>$unmapped, 'conflicts'=>$conflicts, 'done'=>$end && !$remaining];
         } catch (\Throwable $error) {
             $db->write_query('ROLLBACK', true);
             throw $error;

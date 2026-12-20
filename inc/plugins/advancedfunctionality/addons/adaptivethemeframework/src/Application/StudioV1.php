@@ -123,8 +123,9 @@ final class StudioV1
                     'script.grant', 'script.revoke' => 'security',
                     'migration.library' => self::allowed('assets') ? 'security' : 'forbidden',
                     'migration.seed' => self::allowed('create') ? 'security' : 'forbidden',
-                    'migration.preferences', 'migration.snapshot' => 'security',
+                    'migration.preferences', 'migration.snapshot', 'migration.rollback' => 'security',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
+                    'build.system_preview' => self::allowed('preview') ? 'security' : 'forbidden',
                     'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'build.cancel' => 'edit',
@@ -188,6 +189,11 @@ final class StudioV1
                             } elseif ($action === 'script.grant' || $action === 'script.revoke') {
                                 require_once __DIR__.'/ScriptTrust.php';
                                 $data = ScriptTrust::decide($db, $mybb, $action === 'script.grant');
+                            } elseif ($action === 'migration.rollback') {
+                                if ($mybb->get_input('confirmRestore') !== '1') throw new \DomainException('atf.migration_input');
+                                require_once dirname(__DIR__).'/Migration/ConfigurationRollback.php';
+                                $data = \ATF\Migration\ConfigurationRollback::restore($db, $mybb->get_input('sourceDigest'),
+                                    $mybb->get_input('expectedDigest'));
                             } elseif (str_starts_with($action, 'migration.')) {
                                 require_once dirname(__DIR__).'/Migration/Journal.php';
                                 $data = \ATF\Migration\Journal::advance($db, $action, $mybb->get_input('sourceDigest'),
@@ -210,6 +216,10 @@ final class StudioV1
                                 $data = (new \ATF\Build\Acceptance($db))->record(
                                     $mybb->get_input('operationId', \MyBB::INPUT_INT),
                                     $mybb->get_input('buildHash'), (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.system_preview') {
+                                require_once dirname(__DIR__).'/Build/BuildJob.php';
+                                $data = (new \ATF\Build\BuildJob($db))->previewSystem(
+                                    $mybb->get_input('snapshot', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
                             } elseif ($action === 'build.system') {
                                 require_once dirname(__DIR__).'/Build/BuildJob.php';
                                 $data = (new \ATF\Build\BuildJob($db))->freezeSystem($mybb->get_input('source'),

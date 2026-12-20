@@ -128,6 +128,10 @@ final class BuildJob
                 $colors = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $familyId);
                 $colors = Compatibility::palette($colors, [$familyId=>$selection[$revision]['palettePatch']], $familyId);
                 $resources[$revision]['colors'] = $colors;
+                if (!empty($selection[$revision]['legacyKey']) && isset($passport['legacyRecord'])) {
+                    $theme = af_atf_preset_theme($passport['legacyRecord'], true);
+                    $resources[$revision]['legacyAppearance'] = $theme['tokens'];
+                }
                 if ($revision === $defaults['palette']) $palette = $colors;
             }
             if (isset($selection[$revision]) && $row['type'] === 'header') {
@@ -162,7 +166,8 @@ final class BuildJob
         $lineage = $family->lineage($lookup);
         $config = Inheritance::flatten($lineage);
         $roles = array_intersect_key((array)$config->defaults, array_flip(['palette','background','header']));
-        $preview = !$roles && $config->type === 'custom';
+        $packaged = $config->type === 'system' && !empty($config->compatibility->legacyProfileDigest);
+        $preview = !$roles && ($config->type === 'custom' || $packaged);
         if ($preview) {
             $roots = [];
             self::resourceRoots($config, $roots);
@@ -176,6 +181,10 @@ final class BuildJob
         ksort($contracts, SORT_STRING);
         $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
         if ($preview) $definitions['previewOnly'] = true;
+        if ($packaged) {
+            require_once dirname(__DIR__).'/Families/SystemProfile.php';
+            $definitions['systemFiles'] = \ATF\Families\SystemProfile::files($config->compatibility->legacyProfileDigest);
+        }
         if (isset($config->defaults->fonts)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             if (!$config->defaults->fonts instanceof \stdClass) throw new DomainException('atf.font_map');
@@ -255,6 +264,14 @@ final class BuildJob
     }
 
     /** Migration-only. Never mutate the protected seed or accept arbitrary system configuration. */
+    public function previewSystem(int $snapshot, int $actor): array
+    {
+        if ($snapshot < 1 || !\ATF\Application\StudioV1::allowed('security')
+            || !\ATF\Application\StudioV1::allowed('preview')) throw new DomainException('atf.system_denied');
+        [$family] = $this->family("r.id={$snapshot} AND f.origin='system' AND r.revision_no=1");
+        return ['snapshotId'=>$snapshot,'revision'=>$family->revision,'operationId'=>$this->enqueue($snapshot, $actor)];
+    }
+
     public function freezeSystem(string $slug, int $expected, array $defaults, int $actor): array
     {
         if ($actor < 1 || !in_array($slug, Family::SYSTEM, true)
@@ -376,6 +393,10 @@ final class BuildJob
                 $checked[$face['id']] ??= \ATF\Assets\EditorFonts::reference($face['id'], $face['sha256']);
                 if (!hash_equals($checked[$face['id']]['sha256'], $face['sha256'])) throw new DomainException('atf.font_changed');
             }
+        }
+        if (isset($definitions['systemFiles'])) {
+            require_once dirname(__DIR__).'/Families/SystemProfile.php';
+            \ATF\Families\SystemProfile::verify($definitions['systemFiles']);
         }
         $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
         $storage = Storage::configured();

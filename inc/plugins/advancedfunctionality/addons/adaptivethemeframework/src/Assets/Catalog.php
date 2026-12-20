@@ -119,11 +119,52 @@ final class Catalog
         return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
     }
 
+    /** Register a reference to a verified file already shipped by ATF, without a duplicate blob. */
+    public function seedPackaged(string $path, string $digest, int $snapshot): void
+    {
+        if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
+            || !\ATF\Application\StudioV1::allowed('create') || $snapshot < 1) throw new DomainException('atf.seed_denied');
+        require_once dirname(__DIR__).'/Families/SystemProfile.php';
+        \ATF\Families\SystemProfile::verify([$path=>$digest]);
+        $type = str_ends_with($path, '.svg') ? 'svg' : 'css';
+        $hash = hash('sha256', 'atf-packaged:'.$path);
+        $uuid = substr($hash,0,8).'-'.substr($hash,8,4).'-4'.substr($hash,13,3).'-8'.substr($hash,17,3).'-'.substr($hash,20,12);
+        $slug = 'atf.packaged.'.substr($hash,0,32);
+        $p = TABLE_PREFIX;
+        $this->query("INSERT INTO {$p}af_atf_resources (portable_id,slug,type,origin,owner,state,created_at,updated_at)
+            VALUES ('{$uuid}','{$slug}','{$type}','system','adaptivethemeframework','validated',UNIX_TIMESTAMP(),UNIX_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE id=id");
+        $resource = $this->row("SELECT id,portable_id,origin,type,owner FROM {$p}af_atf_resources WHERE slug='{$slug}' FOR UPDATE");
+        if ($resource['portable_id'] !== $uuid || $resource['origin'] !== 'system' || $resource['type'] !== $type
+            || $resource['owner'] !== 'adaptivethemeframework') throw new DomainException('atf.seed_conflict');
+        $id = (int)$resource['id'];
+        $prior = $this->db->fetch_array($this->query("SELECT id,revision_no,passport_json FROM {$p}af_atf_resource_revisions
+            WHERE resource_id={$id} ORDER BY revision_no DESC LIMIT 1 FOR UPDATE"));
+        $revision = (int)($prior['id'] ?? 0);
+        $previous = json_decode($prior['passport_json'] ?? '{}', true, 32, JSON_THROW_ON_ERROR);
+        if (($previous['sha256'] ?? null) !== $digest) {
+            $number = (int)($prior['revision_no'] ?? 0) + 1;
+            $passport = json_encode(['schemaVersion'=>1,'portableId'=>$uuid,'slug'=>$slug,'type'=>$type,
+                'name'=>basename($path),'author'=>'AdvancedFunctionality','source'=>'ATF distribution',
+                'license'=>'distribution','description'=>'','tags'=>[],'dependencies'=>[],'revision'=>$number,
+                'packagedPath'=>$path,'sha256'=>$digest], JSON_THROW_ON_ERROR);
+            $checksum = hash('sha256', $passport);
+            $json = $this->db->escape_string($passport);
+            $this->query("INSERT INTO {$p}af_atf_resource_revisions
+                (resource_id,revision_no,schema_version,passport_json,digest,status,created_at)
+                VALUES ({$id},{$number},1,'{$json}','{$checksum}','validated',UNIX_TIMESTAMP())");
+            $revision = (int)$this->db->insert_id();
+        }
+        $this->query("INSERT INTO {$p}af_atf_resource_refs (scope,source_id,resource_revision_id,role)
+            VALUES ('snapshot',{$snapshot},{$revision},'{$type}') ON DUPLICATE KEY UPDATE source_id=source_id");
+    }
+
     public function seedLegacy(string $type, string $key, array $passport, ?array $media): int
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
-            || !\ATF\Application\StudioV1::allowed('assets') || !in_array($type, ['palette','background'], true)
-            || ($type === 'background') !== ($media !== null)) throw new DomainException('atf.seed_denied');
+            || !\ATF\Application\StudioV1::allowed('assets') || !in_array($type, ['palette','background','header'], true)
+            || ($media !== null && $type !== 'background')
+            || ($type === 'background' && $media === null && ($passport['migrationStatus'] ?? null) !== 'legacy-only')) throw new DomainException('atf.seed_denied');
         if (($passport['legacyKey'] ?? null) !== $key) throw new DomainException('atf.seed_key');
         $slug = $this->key('legacy.'.$type.'.'.$key);
         return $this->appendRevision(0, 0, $passport, $media, [$type, $slug]);
@@ -200,7 +241,7 @@ final class Catalog
             if ((int)$last['n'] !== $expected) {
                 throw new DomainException('atf.resource_conflict');
             }
-            $status = 'draft';
+            $status = $seed !== null && ($passport['migrationStatus'] ?? null) === 'legacy-only' ? 'quarantined' : 'draft';
             if ($media !== null) {
                 if (!in_array($identity['type'], self::MEDIA_TYPES, true)) throw new DomainException('atf.resource_role');
                 [$mediaId, $actor] = $media;

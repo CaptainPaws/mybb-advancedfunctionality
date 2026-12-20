@@ -20,7 +20,7 @@ final class Appearance
         $family = $index[$slug] ?? throw new DomainException('atf.missing_base');
         $preferences = $saved['families'][$slug] ?? [];
         $matrix = $family['matrix'];
-        $choices = $ids = [];
+        $choices = $ids = $legacy = [];
         foreach ($matrix as $id => $row) {
             if ($row['familyId'] !== $family['id'] || !$row['selectable'] || !$row['technical']
                 || $row['artistic'] !== 'compatible') continue;
@@ -28,10 +28,15 @@ final class Appearance
             $uuid = $row['portableId'];
             if (isset($choices[$role][$uuid])) throw new DomainException('atf.ambiguous_choice');
             $choices[$role][$uuid] = $id;
+            if (is_string($row['legacyKey'] ?? null)) $legacy[$role]['legacy.'.$role.'.'.$row['legacyKey']] = $id;
         }
+        $resources = $preferences['resources'] ?? [];
         foreach (['palette','background','header'] as $role) {
-            $resources = $preferences['resources'] ?? [];
-            if (!is_array($resources) || !array_key_exists($role, $resources)) continue;
+            if (!is_array($resources) || !array_key_exists($role, $resources)) {
+                $key = $preferences['pendingLegacyResources'][$role] ?? null;
+                if (is_string($key)) $ids[$role] = $legacy[$role][$key] ?? -1;
+                continue;
+            }
             $uuid = $resources[$role];
             $ids[$role] = $uuid === null ? null : (is_string($uuid) ? ($choices[$role][$uuid] ?? -1) : -1);
         }

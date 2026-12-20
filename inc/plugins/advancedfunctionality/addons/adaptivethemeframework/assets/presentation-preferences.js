@@ -71,7 +71,11 @@
               && (legacyStyle === null || legacyStyle.length <= 1024)) {
             const value = JSON.parse(legacyStyle || '{}');
             const saved = {legacyStyle, palette:value?.accent, background:value?.background};
-            localStorage.setItem(key, JSON.stringify({schemaVersion:2, selected, global:initial, families:{[family]:saved}}));
+            const global = {...initial};
+            const motion = familyConfig.policy?.motion;
+            if (['full', 'moderate', 'minimal'].includes(motion)) global.motion = motion;
+            if (typeof familyConfig.policy?.hidePersonal === 'boolean') global.hidePersonal = familyConfig.policy.hidePersonal;
+            localStorage.setItem(key, JSON.stringify({schemaVersion:2, selected, global, families:{[family]:saved}}));
           }
         }
       } catch (_) { /* Keep all v1 keys and the server cookie. */ }
@@ -236,6 +240,7 @@
           else complete = false;
         }
         savedFamily.resources = resources;
+        // Keep the original fields and retry unresolved IDs on later visits.
         if (complete) localStorage.setItem('af-presentation-preferences:v2', JSON.stringify(local));
       }
       const requested = savedFamily?.resources;
@@ -252,7 +257,7 @@
     const fields = form.elements, status = form.querySelector('[role=status]');
     const key = 'af-presentation-preferences:v2';
     const roles = ['palette', 'background', 'header'];
-    let saved = model.saved, resetAll = false, pending = false;
+    let saved = model.saved, resetAll = false, resetCurrent = false, pending = false;
     if (guest) {
       saved = {};
       try {
@@ -280,6 +285,7 @@
     }
     function restore() {
       resetAll = false;
+      resetCurrent = false;
       const preferred = saved.selected || familyConfig?.selected;
       populate(fields.family, model.names, Object.hasOwn(model.names, preferred) ? preferred : model.default, false);
       fields.hidePersonal.checked = saved.global?.hidePersonal === true;
@@ -287,7 +293,7 @@
       load(false);
       status.textContent = '';
     }
-    fields.family.addEventListener('change', () => load(false));
+    fields.family.addEventListener('change', () => { resetCurrent = false; load(false); });
     form.addEventListener('reset', event => { event.preventDefault(); restore(); });
     form.querySelectorAll('[data-clear]').forEach(button => button.addEventListener('click', () => {
       if (button.dataset.clear === 'all') {
@@ -296,6 +302,7 @@
         fields.motion.value = 'moderate';
         fields.hidePersonal.checked = false;
       }
+      resetCurrent = true;
       load(true);
       status.textContent = 'Сброс вступит в силу после применения';
     }));
@@ -306,13 +313,14 @@
       const slug = fields.family.value, data = new FormData(form);
       data.set('version', model.version);
       data.set('resetAll', resetAll ? '1' : '0');
+      data.set('resetCurrent', resetCurrent ? '1' : '0');
       form.querySelector('fieldset').disabled = true;
       try {
         if (guest) {
           const resources = {};
           for (const role of roles) if (fields[role].value) resources[role] = fields[role].value;
           const families = resetAll ? {} : {...saved.families};
-          families[slug] = {...families[slug], resources};
+          families[slug] = resetCurrent ? {resources} : {...families[slug], resources};
           const next = {schemaVersion:2, selected:slug, families, global:{...saved.global, motion:fields.motion.value, hidePersonal:fields.hidePersonal.checked}};
           const previous = localStorage.getItem(key);
           if (!familyConfig?.cookie) throw Error();
