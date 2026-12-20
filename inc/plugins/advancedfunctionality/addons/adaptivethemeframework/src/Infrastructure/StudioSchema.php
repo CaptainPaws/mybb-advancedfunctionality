@@ -115,11 +115,37 @@ final class StudioSchema
         return $tables;
     }
 
+    /** One writer-side metadata read. Only the controlled DDL above supplies identifiers. */
     public static function missing(object $db): array
     {
-        $missing = [];
-        foreach (array_keys(self::tables()) as $table) {
-            if (!$db->table_exists($table)) $missing[] = $table;
+        $tables = self::tables();
+        $names = array_map(static fn(string $name): string => "'".$db->escape_string(TABLE_PREFIX.$name)."'", array_keys($tables));
+        $list = implode(',', $names);
+        $query = $db->write_query("SELECT t.TABLE_NAME AS tbl,t.ENGINE AS engine,c.COLUMN_NAME AS col,c.DATA_TYPE AS kind
+            FROM information_schema.TABLES t JOIN information_schema.COLUMNS c
+            ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME
+            WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN ({$list})", true);
+        if (!$query) return ['information_schema'];
+        $columns = $engines = $missing = [];
+        while ($row = $db->fetch_array($query)) {
+            $engines[$row['tbl']] = strtolower((string)$row['engine']);
+            $columns[$row['tbl']][$row['col']] = strtolower($row['kind']);
+        }
+        foreach ($tables as $table=>$definition) {
+            $name = TABLE_PREFIX.$table;
+            if (!isset($columns[$name])) {
+                $missing[] = $table;
+                continue;
+            }
+            if ($engines[$name] !== 'innodb') $missing[] = $table.'.InnoDB';
+            preg_match_all('/(?:^|,)\s*([a-z_]+)\s+(BIGINT|INT|TINYINT|CHAR|VARCHAR|JSON)\b/', $definition, $fields, PREG_SET_ORDER);
+            foreach ($fields as [, $field, $type]) {
+                $actual = $columns[$name][$field] ?? '';
+                // MariaDB exposes JSON columns as LONGTEXT.
+                if ($actual !== strtolower($type) && !($type === 'JSON' && $actual === 'longtext')) {
+                    $missing[] = $table.'.'.$field;
+                }
+            }
         }
         return $missing;
     }
@@ -135,6 +161,6 @@ final class StudioSchema
                 return false;
             }
         }
-        return true;
+        return !self::missing($db);
     }
 }

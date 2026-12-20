@@ -74,7 +74,8 @@ final class Workspace
                 <button name="studio_action" value="studio.upgrade">Обновить схему Studio и задачу MyBB</button></form>';
         }
         require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
-        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db);
+        $missing = \ATF\Infrastructure\StudioSchema::missing($db);
+        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db, $missing);
         echo '<section class="af-acp-panel"><strong>Очередь af_atf_operations</strong>';
         echo '<p>Задача MyBB · '.($queue['enabled'] ? 'включена' : 'отключена или недоступна').'</p>'
             .'<p>ATF_STUDIO_WORKER_ENABLED в ACP · '.UI::e($queue['flag']).'</p>'
@@ -86,10 +87,9 @@ final class Workspace
             .' · следующий · '.($queue['next'] ? gmdate('Y-m-d H:i', $queue['next']).' UTC' : 'нет данных').'</p>';
         if ($security) echo UI::link('index.php?module=tools-tasks', 'Диспетчер задач MyBB');
         echo '</section>';
-        $missing = \ATF\Infrastructure\StudioSchema::missing($db);
         if ($missing) {
-            echo '<p role="alert">Отсутствуют таблицы Studio ('.count($missing).'). '
-                .($security ? 'Выполните обновление выше. '.UI::e(implode(', ', $missing)) : 'Обратитесь к администратору с правом ATF Studio · Manage security.').'</p>';
+            echo '<p role="alert">Отсутствуют или несовместимы элементы схемы Studio ('.count($missing).'). '
+                .($security ? 'Обновление выше добавляет таблицы. Для существующих проверьте столбцы и InnoDB. '.UI::e(implode(', ', $missing)) : 'Обратитесь к администратору с правом ATF Studio · Manage security.').'</p>';
             return;
         }
         echo '<p>Таблицы Studio доступны. Права · '.UI::e(implode(', ', array_filter(

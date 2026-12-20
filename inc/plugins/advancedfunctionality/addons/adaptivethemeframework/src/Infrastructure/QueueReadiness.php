@@ -5,11 +5,12 @@ namespace ATF\Infrastructure;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once __DIR__.'/Storage.php';
+require_once __DIR__.'/StudioSchema.php';
 
 /** Read-only scheduler preflight. Do not invoke a task or change an operator's schedule. */
 final class QueueReadiness
 {
-    public static function inspect(object $db): array
+    public static function inspect(object $db, ?array $missing = null): array
     {
         $issues = [];
         if (!function_exists('af_task_runtime_available') || !af_task_runtime_available('adaptivethemeframework')) {
@@ -22,7 +23,7 @@ final class QueueReadiness
             $issues['limits'] = 'Исправьте ATF_STUDIO_LIMITS. Ожидается массив лимитов.';
         }
         if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true
-            || !$db->table_exists('af_atf_operations') || !$db->table_exists('af_atf_build_artifacts')) {
+            || ($missing ?? StudioSchema::missing($db))) {
             $issues['schema'] = 'Проверьте ATF_STUDIO_SCHEMA_ENABLED и обновите схему Studio.';
         }
         try {

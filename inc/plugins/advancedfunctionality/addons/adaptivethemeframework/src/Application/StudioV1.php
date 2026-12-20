@@ -122,9 +122,9 @@ final class StudioV1
                     $status = 404;
                 } elseif (self::allowed($permission)) {
                     $status = 503;
+                    require_once dirname(__DIR__).'/Infrastructure/StudioSchema.php';
                     if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
-                        && $db->table_exists('af_atf_audit_log')
-                        && $db->table_exists('af_atf_families') && $db->table_exists('af_atf_family_revisions')) {
+                        && !\ATF\Infrastructure\StudioSchema::missing($db)) {
                         require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
                         try {
                             if ($action === 'backup.create' || $action === 'backup.restore') {

@@ -3037,7 +3037,7 @@ function af_atf_studio_install_schema(): bool
 function af_atf_studio_upgrade(): bool
 {
     if (!af_atf_studio_install_schema()) return false;
-    if (ATF_STUDIO_SCHEMA_ENABLED === true) {
+    if (defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true) {
         AF_Task_Manager::requireSync('upgrade', AF_ADAPTIVETHEMEFRAMEWORK_ID);
     }
     return true;
