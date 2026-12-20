@@ -123,7 +123,7 @@ final class BuildJob
             if (isset($selection[$revision]) && $row['type'] === 'header') {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
                 $resources[$revision]['appearance'] = \ATF\Assets\HeaderAppearance::project(
-                    $published ??= \ATF\Assets\HeaderAppearance::published(), $passport['afnRevision'] ?? '');
+                    $published ??= \ATF\Assets\HeaderAppearance::published(), $passport['afnRevision'] ?? '', $config->id);
             }
         }
         if (array_diff_key($roots, $resources)) throw new DomainException('atf.build_missing_resource');

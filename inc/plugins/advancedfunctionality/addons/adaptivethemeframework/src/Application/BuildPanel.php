@@ -71,6 +71,21 @@ final class BuildPanel
                     try {
                         $verified = (new \ATF\Build\ArtifactVerifier(\ATF\Infrastructure\Storage::configured()))->verify($row);
                         echo '<p>Манифест и CSS проверены · '.strlen($verified['css']).' байт CSS</p>';
+                        $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
+                        foreach ($manifest['resources'] ?? [] as $revision=>$resource) {
+                            if (empty($resource['appearance']['layout'])) continue;
+                            echo '<details><summary>Шапка #'.(int)$revision.' · размещение блоков AFN</summary>';
+                            foreach ($resource['appearance']['layout'] as $size=>$zones) {
+                                foreach ($zones as $zone=>$blocks) {
+                                    echo '<p>'.UI::e($size.' · '.strtoupper($zone)).'</p><ul>';
+                                    foreach ($blocks as $block=>$style) {
+                                        echo '<li>'.UI::e($block.' · '.$style['style'].' · ширина '.$style['width']).'</li>';
+                                    }
+                                    echo '</ul>';
+                                }
+                            }
+                            echo '</details>';
+                        }
                         if ($preview) {
                             $document = '<!doctype html><html data-atf-build-family="'.UI::e($row['slug']).'"><head>'
                                 .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;">'

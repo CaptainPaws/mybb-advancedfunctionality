@@ -246,3 +246,5 @@ ATF-TS-06.1 · IN_PROGRESS A27–31. Runtime/Panel.php и presentation-preferenc
 ATF-TS-RECOVERY · Infrastructure/QueueReadiness.php и tasks/af_atf_operations.php. В штатном IN_TASK при выключенном worker прежняя отметка чтения сбрасывается в 0. ACP сообщает о несовпадении конфигурации. Ручной запуск ACP не подтверждает готовность. Сверить раздельные конфиги ACP и задачи, затем done и CSS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
 
 ATF-TS-06.2 · IN_PROGRESS A62–63. AdvancedElementTheme advancedelementtheme.php не добавляет стихийный host на body профиля в режиме политики Studio. Проверить локальность оформления и эффекты листа. Runtime не включён. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-06.3 · IN_PROGRESS A61/135. Assets/HeaderAppearance, Build/BuildJob, Application/BuildPanel. В закрытом результате сверить размеры, стили и зоны по ID блока. Контент и видимость остаются у AFN. Унификация публичных контейнеров остаётся открытой. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
