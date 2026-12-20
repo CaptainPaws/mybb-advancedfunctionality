@@ -65,7 +65,7 @@ final class Operations
     }
 
     /** Handlers stage by operation ID and progress. They must not activate public state. */
-    public function tick(array $handlers): ?string
+    public function tick(array $handlers, ?callable $onRead = null): ?string
     {
         $lock = hash('sha256', TABLE_PREFIX.'af_atf_operations');
         $row = $this->db->fetch_array($this->query("SELECT GET_LOCK('{$lock}',0) AS acquired"));
@@ -79,6 +79,7 @@ final class Operations
                 WHERE state='running' AND lease_until<=UNIX_TIMESTAMP()");
             $job = $this->db->fetch_array($this->query("SELECT * FROM {queue}
                 WHERE state='queued' ORDER BY updated_at,id LIMIT 1"));
+            if ($onRead !== null) $onRead();
             if (!$job) {
                 return null;
             }

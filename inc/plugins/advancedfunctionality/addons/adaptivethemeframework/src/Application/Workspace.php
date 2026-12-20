@@ -73,6 +73,19 @@ final class Workspace
                 <input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
                 <button name="studio_action" value="studio.upgrade">Обновить схему Studio и задачу MyBB</button></form>';
         }
+        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db);
+        echo '<section class="af-acp-panel"><strong>Очередь af_atf_operations</strong>';
+        echo '<p>Задача MyBB · '.($queue['enabled'] ? 'включена' : 'отключена или недоступна').'</p>'
+            .'<p>ATF_STUDIO_WORKER_ENABLED в ACP · '.UI::e($queue['flag']).'</p>'
+            .'<p>Чтение очереди обработчиком · '.($queue['read'] ? gmdate('Y-m-d H:i:s', $queue['read']).' UTC' : 'нет подтверждения').'</p>'
+            .'<p>Обработчик · '.($queue['issues'] ? 'не готов или готовность не подтверждена' : 'готов к обработке очереди').'</p>';
+        foreach ($queue['issues'] as $issue) echo '<p role="alert">'.UI::e($issue).'</p>';
+        if (!$queue['issues']) echo '<p>Предварительные проверки пройдены. Результат появится после обработки MyBB.</p>';
+        echo '<p>Последний запуск · '.($queue['last'] ? gmdate('Y-m-d H:i', $queue['last']).' UTC' : 'нет данных')
+            .' · следующий · '.($queue['next'] ? gmdate('Y-m-d H:i', $queue['next']).' UTC' : 'нет данных').'</p>';
+        if ($security) echo UI::link('index.php?module=tools-tasks', 'Диспетчер задач MyBB');
+        echo '</section>';
         $missing = \ATF\Infrastructure\StudioSchema::missing($db);
         if ($missing) {
             echo '<p role="alert">Отсутствуют таблицы Studio ('.count($missing).'). '
@@ -82,15 +95,6 @@ final class Workspace
         echo '<p>Таблицы Studio доступны. Права · '.UI::e(implode(', ', array_filter(
             ['view','create','edit','preview','assets','templates','css','security','import','export'], [StudioV1::class,'allowed']))).'</p>';
         $p = TABLE_PREFIX;
-        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
-        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db);
-        echo '<section class="af-acp-panel"><strong>Очередь af_atf_operations</strong>';
-        foreach ($queue['issues'] as $issue) echo '<p role="alert">'.UI::e($issue).'</p>';
-        if (!$queue['issues']) echo '<p>Предварительные проверки пройдены. Результат появится после обработки MyBB.</p>';
-        echo '<p>Последний запуск · '.($queue['last'] ? gmdate('Y-m-d H:i', $queue['last']).' UTC' : 'нет данных')
-            .' · следующий · '.($queue['next'] ? gmdate('Y-m-d H:i', $queue['next']).' UTC' : 'нет данных').'</p>';
-        if ($security) echo UI::link('index.php?module=tools-tasks', 'Диспетчер задач MyBB');
-        echo '</section>';
         $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
             FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
             ORDER BY f.slug,r.revision_no DESC LIMIT 200", true);

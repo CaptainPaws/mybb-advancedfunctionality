@@ -13,6 +13,10 @@ function task_af_atf_operations(array $task): void
     require_once AF_ADDONS.'adaptivethemeframework/src/Infrastructure/Operations.php';
     try {
         require_once AF_ADDONS.'adaptivethemeframework/adaptivethemeframework.php';
+        require_once AF_ADDONS.'adaptivethemeframework/src/Infrastructure/Storage.php';
+        if (!$db->table_exists('af_atf_worker_health') || !$db->table_exists('af_atf_build_artifacts')
+            || !function_exists('fsync') || !function_exists('link')) throw new RuntimeException('atf.worker_setup');
+        \ATF\Infrastructure\Storage::configured();
         $queue = new \ATF\Infrastructure\Operations($db, defined('ATF_STUDIO_LIMITS') ? ATF_STUDIO_LIMITS : []);
         $media = static function (array $job, float $deadline) use ($db): int {
             require_once AF_ADDONS.'adaptivethemeframework/src/Assets/Media.php';
@@ -39,7 +43,16 @@ function task_af_atf_operations(array $task): void
                 }
                 return 100;
             },
-        ]);
+        ], static function () use ($db, $task): void {
+            // Only a scheduler process that held the lease lock and read the queue can attest readiness.
+            $tid = (int)($task['tid'] ?? 0);
+            $hash = hash_file('sha256', __FILE__);
+            if (!$tid || !$hash || !$db->write_query("INSERT INTO ".TABLE_PREFIX."af_atf_worker_health
+                (id,task_id,script_hash,checked_at) VALUES (1,{$tid},'{$hash}',UNIX_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE task_id={$tid},script_hash='{$hash}',checked_at=UNIX_TIMESTAMP()", true)) {
+                throw new RuntimeException('atf.worker_health');
+            }
+        });
         if ($id !== null) {
             add_task_log($task, 'ATF '.$id);
         }

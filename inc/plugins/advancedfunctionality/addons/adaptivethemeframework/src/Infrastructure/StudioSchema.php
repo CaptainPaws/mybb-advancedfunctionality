@@ -69,6 +69,9 @@ final class StudioSchema
                 input_digest CHAR(64) NOT NULL, build_hash CHAR(64) NOT NULL,
                 manifest_digest CHAR(64) NOT NULL, css_digest CHAR(64) NOT NULL,
                 KEY by_snapshot (snapshot_id)",
+            'af_atf_worker_health' => "
+                id TINYINT UNSIGNED NOT NULL PRIMARY KEY, task_id INT UNSIGNED NOT NULL,
+                script_hash CHAR(64) NOT NULL, checked_at BIGINT UNSIGNED NOT NULL",
             'af_atf_operations' => "
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 kind VARCHAR(32) NOT NULL, actor INT UNSIGNED NOT NULL,

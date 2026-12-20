@@ -52,7 +52,23 @@ final class QueueReadiness
             || ((int)$row['locked'] > 0 && (int)$row['locked'] < time() - 300)) {
             $issues['overdue'] = 'Запуск просрочен или блокировка устарела. Проверьте расписание, вызовы планировщика MyBB и журнал задач.';
         }
-        return ['issues'=>$issues, 'last'=>(int)($row['lastrun'] ?? 0), 'next'=>(int)($row['nextrun'] ?? 0)];
+        $enabled = $row && (int)$row['enabled'] === 1 && !isset($issues['duplicate']);
+        $flag = !defined('ATF_STUDIO_WORKER_ENABLED') ? 'не задан' :
+            (ATF_STUDIO_WORKER_ENABLED === true ? 'true' : (ATF_STUDIO_WORKER_ENABLED === false ? 'false' : 'неверный тип'));
+        $read = 0;
+        if ($enabled && !isset($issues['file']) && $db->table_exists('af_atf_worker_health')) {
+            $tid = (int)$row['tid'];
+            $health = $db->write_query("SELECT checked_at,UNIX_TIMESTAMP()-checked_at AS age_seconds
+                FROM ".TABLE_PREFIX."af_atf_worker_health WHERE id=1 AND task_id={$tid} AND script_hash='{$hash}'", true);
+            $proof = $health ? $db->fetch_array($health) : null;
+            $read = (int)($proof['checked_at'] ?? 0);
+            if (!$proof || (int)$proof['age_seconds'] > 300) {
+                $issues['heartbeat'] = 'Нет свежего подтверждения чтения очереди. Дождитесь штатного запуска и обновите страницу. Если отметка не появилась, проверьте журнал MyBB Tasks, версию PHP, флаги и права хранилища именно процесса задачи.';
+            }
+        } elseif (!$db->table_exists('af_atf_worker_health')) {
+            $issues['health'] = 'Обновите схему Studio для проверки состояния обработчика.';
+        }
+        return ['enabled'=>$enabled, 'flag'=>$flag, 'read'=>$read, 'issues'=>$issues, 'last'=>(int)($row['lastrun'] ?? 0), 'next'=>(int)($row['nextrun'] ?? 0)];
     }
 
     public static function ensure(object $db): void

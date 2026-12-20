@@ -203,3 +203,5 @@ ATF-TS-01.3 · RECOVERY · QueueReadiness, Operations, task, Workspace, BuildPan
 ATF-TS-04.1 · RECOVERY · BuildJob, Compiler, BuildPanel, StudioV1 и af_atf_operations. compile_preview использует тот же снимок, архив и ArtifactVerifier. Только для custom без назначенных ресурсов. Acceptance и Publication требуют compile_snapshot. Вручную проверить завершение и чтение CSS по digest. IN_PROGRESS. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
 
 ATF-TS-04.1 · К записи c058dcc5 с описанием относятся исходники этого коммита. Закрытая сборка проверяется через ACP с правом preview. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
+
+ATF-TS-01.3 · QueueReadiness, Workspace, Operations, StudioSchema и задача. Одна отметка af_atf_worker_health с tid, хэшем скрипта и временем только после чтения очереди под блокировкой. Для постановки нужен запуск за 300 секунд. Приёмка требует done и проверки артефактов. Проверки синтаксиса изменённых исходников и git diff --cached --check. Installed не проверено.
