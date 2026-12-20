@@ -267,6 +267,7 @@ final class Diagnostics
         return match ($kind) {
             'inspect_schema' => true,
             'inspect_build' => StudioV1::allowed('preview'),
+            'inspect_cleanup' => StudioV1::allowed('assets') && StudioV1::allowed('delete'),
             'studio_backup' => StudioV1::allowed('export'),
             'compile_snapshot', 'compile_preview' => StudioV1::allowed('edit') && StudioV1::allowed('preview'),
             'raster','svg_inspect' => StudioV1::allowed('assets') && defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true,

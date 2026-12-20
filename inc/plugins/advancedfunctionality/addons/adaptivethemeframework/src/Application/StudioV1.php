@@ -128,7 +128,8 @@ final class StudioV1
                     'media.source' => self::allowed('templates') && self::mediaEnabled() ? 'assets' : 'forbidden',
                     'media.submit', 'media.reprocess_svg', 'media.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
                     'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
-                    'collection.create', 'collection.add', 'asset.create', 'asset.append', 'compatibility.prepare', 'compatibility.review' => 'assets',
+                    'asset.cleanup' => self::allowed('delete') ? 'assets' : 'forbidden',
+                    'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -152,7 +153,7 @@ final class StudioV1
                                     $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '', $source,
                                         $revision, $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), $actor, $diagnostic, '', '', $row);
                                 }
-                            } elseif (in_array($action, ['collection.create','collection.add','asset.create','asset.append'], true)) {
+                            } elseif (in_array($action, ['asset.cleanup','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire'], true)) {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
                             } elseif ($action === 'package.inspect' || $action === 'package.apply') {
@@ -224,13 +225,25 @@ final class StudioV1
                                     $mybb->get_input('revisionId', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
                             } elseif ($action === 'compatibility.review') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
+                                $patch = $mybb->get_input('palettePatch') ?: null;
+                                if ($mybb->get_input('structuredPatch') === '1') {
+                                    $input = $mybb->get_input('paletteColors', \MyBB::INPUT_ARRAY);
+                                    $colors = [];
+                                    foreach ($input as $key=>$value) {
+                                        if (!is_string($value) || ($value !== '' && !preg_match('/^#[0-9a-f]{6}$/iD', $value))) {
+                                            throw new \DomainException('atf.palette_patch');
+                                        }
+                                        if ($value !== '') $colors[$key] = strtolower($value);
+                                    }
+                                    $patch = json_encode((object)$colors, JSON_THROW_ON_ERROR);
+                                }
                                 $data = (new \ATF\Assets\Catalog($db))->review(
                                     $mybb->get_input('familyId', \MyBB::INPUT_INT),
                                     $mybb->get_input('revisionId', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
                                     $mybb->get_input('artistic'), $mybb->get_input('reason'),
                                     (int)$mybb->user['uid'], $diagnostic,
-                                    $mybb->get_input('palettePatch') !== '' ? $mybb->get_input('palettePatch') : null);
+                                    $patch);
                             } elseif ($action === 'media.admit') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                                 $input = $mybb->get_input('passport');

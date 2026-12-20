@@ -11,6 +11,8 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 final class Media
 {
+    public const SVG_POLICY = 'atf-local-svg-v4';
+
     private const TYPES = [
         'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
         'webp' => 'image/webp', 'avif' => 'image/avif', 'svg' => 'image/svg+xml',
@@ -45,7 +47,7 @@ final class Media
         $bytes = $storage->readPrivate($derivative['sha256'], 4194304);
         if (strlen($bytes) !== $derivative['bytes']) throw new DomainException('atf.derivative_size');
         if ($mime === 'image/svg+xml') {
-            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3'], true)) {
+            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3',self::SVG_POLICY], true)) {
                 throw new DomainException('atf.svg_policy');
             }
             require_once __DIR__.'/SvgInspector.php';
@@ -142,7 +144,7 @@ final class Media
         }
         $job = null;
         if ($mime === 'image/svg+xml') {
-            $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, 'svg-inspect-v3');
+            $job = $this->queue->enqueue('svg_inspect', $actor, $id, $hash, self::SVG_POLICY);
         } elseif (in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/avif'], true)) {
             $job = $this->queue->enqueue('raster', $actor, $id, $hash, 'raster-v1');
         }
@@ -154,9 +156,10 @@ final class Media
         $actor = (int)$GLOBALS['mybb']->user['uid'];
         $table = TABLE_PREFIX.'af_atf_media';
         $row = $this->db->fetch_array($this->db->write_query("SELECT original_hash FROM {$table}
-            WHERE id={$id} AND actor={$actor} AND mime='image/svg+xml' AND state IN ('isolated','quarantined')"));
+            WHERE id={$id} AND actor={$actor} AND mime='image/svg+xml' AND (state IN ('isolated','quarantined') OR
+                (state='review' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.policy')),'')<>'".self::SVG_POLICY."'))"));
         if (!$row) throw new DomainException('atf.media_state');
-        $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], 'svg-inspect-v3');
+        $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], self::SVG_POLICY);
         return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
     }
 
@@ -170,14 +173,15 @@ final class Media
         if (!$row || $row['original_hash'] !== $job['input_digest']) {
             throw new DomainException('atf.media_mismatch');
         }
-        if ($row['state'] === 'review') {
+        $svgJob = $job['kind'] === 'svg_inspect' && $row['mime'] === 'image/svg+xml';
+        if ($row['state'] === 'review' && (!$svgJob
+            || (json_decode($row['derivative'] ?? '{}', true, 32, JSON_THROW_ON_ERROR)['policy'] ?? null) === self::SVG_POLICY)) {
             return 100;
         }
-        if ($row['state'] !== 'quarantined'
-            && !($row['state'] === 'isolated' && $job['kind'] === 'svg_inspect')) {
+        if ($row['state'] !== 'quarantined' && !($svgJob && in_array($row['state'], ['isolated','review'], true))) {
             throw new DomainException('atf.media_state');
         }
-        if ($job['kind'] === 'svg_inspect' && $row['mime'] === 'image/svg+xml') {
+        if ($svgJob) {
             require_once __DIR__.'/SvgInspector.php';
             require_once dirname(__DIR__, 4).'/svg-sanitize.php';
             $originalBytes = $this->storage->readPrivate($row['original_hash'], 524288);
@@ -194,7 +198,7 @@ final class Media
             $this->storage->archive($this->storage->stage($clean, 524288), $digest);
             $result = ['source' => $row['original_hash'], 'sha256' => $digest,
                 'bytes' => strlen($clean), 'mime' => 'image/svg+xml',
-                'policy' => 'atf-local-svg-v3', 'geometry' => $geometry];
+                'policy' => self::SVG_POLICY, 'geometry' => $geometry];
             $state = 'review';
         } elseif ($job['kind'] === 'raster') {
             $plan = json_decode($row['derivative'] ?? '{}', true, 16, JSON_THROW_ON_ERROR)['plan'] ?? [];
@@ -205,7 +209,7 @@ final class Media
         }
         $json = $this->db->escape_string(json_encode($result, JSON_THROW_ON_ERROR));
         $original = $this->db->escape_string($row['original_hash']);
-        $previous = $row['state'] === 'isolated' ? 'isolated' : 'quarantined';
+        $previous = $row['state'];
         $this->db->write_query("UPDATE {$table} SET derivative='{$json}',state='{$state}'
             WHERE id={$id} AND state='{$previous}' AND original_hash='{$original}'");
         if ($this->db->affected_rows() !== 1) {

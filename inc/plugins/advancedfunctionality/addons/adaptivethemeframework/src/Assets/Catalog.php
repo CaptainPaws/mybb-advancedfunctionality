@@ -70,11 +70,16 @@ final class Catalog
         return $value;
     }
 
+    public const TYPES = ['palette','background','header','image','svg','texture','icon','color','ornament',
+        'material','frame','typography','icon-set','effect','animation','recipe','template','css','javascript'];
+    public const MEDIA_TYPES = ['background','image','svg','texture','icon','ornament'];
+
     public function create(string $uuid, string $slug, string $type, string $owner): int
     {
         if (in_array($type, ['font', 'woff', 'woff2', 'ttf', 'otf'], true)) {
             throw new DomainException('atf.use_editor_fonts');
         }
+        if (!in_array($type, self::TYPES, true)) throw new DomainException('atf.resource_role');
         $this->query('INSERT INTO '.TABLE_PREFIX."af_atf_resources
             (portable_id,slug,type,origin,owner,state,created_at,updated_at)
             VALUES ('{$this->uuid($uuid)}','{$this->key($slug)}','{$this->key($type)}',
@@ -156,6 +161,10 @@ final class Catalog
         foreach ($passport['tags'] as $tag) {
             $this->text($tag);
         }
+        if (count($passport['tags']) > 32 || strlen($passport['description']) > 4096) {
+            throw new DomainException('atf.passport_limit');
+        }
+        unset($passport['media'], $passport['blob']);
         $validated = false;
         $revision = $this->transaction(function () use ($resource, $expected, $passport, $edges, $media, $seed, &$validated) {
             $prefix = TABLE_PREFIX;
@@ -193,12 +202,18 @@ final class Catalog
             }
             $status = 'draft';
             if ($media !== null) {
+                if (!in_array($identity['type'], self::MEDIA_TYPES, true)) throw new DomainException('atf.resource_role');
                 [$mediaId, $actor] = $media;
                 $record = $this->row("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
                     WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE");
                 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
                 require_once __DIR__.'/Media.php';
                 [$derivative] = Media::verifiedDerivative(\ATF\Infrastructure\Storage::configured(), $record);
+                $isSvg = $derivative['mime'] === 'image/svg+xml';
+                if (($identity['type'] === 'svg' && !$isSvg)
+                    || (in_array($identity['type'], ['background','image','texture'], true) && $isSvg)) {
+                    throw new DomainException('atf.media_type');
+                }
                 $passport['blob'] = array_intersect_key($derivative, array_flip(['sha256', 'bytes', 'mime']));
                 $passport['media'] = $derivative;
                 $status = 'validated';
@@ -230,7 +245,7 @@ final class Catalog
                 }
                 // Immutable edges always point to older revisions, making cycles impossible.
                 $row = $this->row("SELECT resource_id,status FROM {$revisions} WHERE id={$target} FOR UPDATE");
-                if ((int)$row['resource_id'] === $resource || $row['status'] === 'quarantined') {
+                if ((int)$row['resource_id'] === $resource || in_array($row['status'], ['quarantined','archived'], true)) {
                     throw new DomainException('atf.invalid_dependency');
                 }
                 $required = (int)$edge['required'];
@@ -264,6 +279,94 @@ final class Catalog
         if ($this->db->affected_rows() !== 1) {
             throw new DomainException('atf.collection_member');
         }
+    }
+
+    public function renameCollection(int $collection, string $name): void
+    {
+        $p = TABLE_PREFIX;
+        $this->row("SELECT id FROM {$p}af_atf_collections WHERE id={$collection}");
+        $this->query("UPDATE {$p}af_atf_collections SET name={$this->text($name)} WHERE id={$collection}");
+    }
+
+    public function uncollect(int $collection, int $resource): void
+    {
+        $p = TABLE_PREFIX;
+        $this->query("DELETE FROM {$p}af_atf_collection_items WHERE collection_id={$collection} AND resource_id={$resource}");
+    }
+
+    public function listing(string $type, string $state, string $search, string $tag, int $collection, int $before): array
+    {
+        $p = TABLE_PREFIX;
+        $conditions = ['1=1'];
+        if (in_array($type, self::TYPES, true)) $conditions[] = "r.type='{$type}'";
+        if (in_array($state, ['draft','validated','available','deprecated','archived','quarantined'], true)) {
+            $conditions[] = "COALESCE(v.status,r.state)='{$state}'";
+        }
+        if ($before > 0) $conditions[] = "r.id<{$before}";
+        if ($collection > 0) $conditions[] = "EXISTS (SELECT 1 FROM {$p}af_atf_collection_items i
+            WHERE i.resource_id=r.id AND i.collection_id={$collection})";
+        if ($search !== '') {
+            $needle = $this->db->escape_string(substr($search, 0, 120));
+            $conditions[] = "(LOCATE('{$needle}',r.slug)>0 OR LOCATE('{$needle}',
+                JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.name')))>0)";
+        }
+        if ($tag !== '') {
+            $value = $this->db->escape_string(json_encode(substr($tag, 0, 120), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+            $conditions[] = "JSON_CONTAINS(v.passport_json,'{$value}','$.tags')";
+        }
+        $where = implode(' AND ', $conditions);
+        $result = $this->query("SELECT r.*,v.id AS revision_id,v.revision_no,v.passport_json,v.status
+            FROM {$p}af_atf_resources r LEFT JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
+            AND v.revision_no=(SELECT MAX(x.revision_no) FROM {$p}af_atf_resource_revisions x WHERE x.resource_id=r.id)
+            WHERE {$where} ORDER BY r.id DESC LIMIT 51");
+        return $this->rows($result);
+    }
+
+    private function rows(mixed $query): array
+    {
+        $rows = [];
+        while ($row = $this->db->fetch_array($query)) $rows[] = $row;
+        return $rows;
+    }
+
+    public function history(int $resource, int $before): array
+    {
+        $p = TABLE_PREFIX;
+        $filter = $before > 0 ? "AND v.id<{$before}" : '';
+        return $this->rows($this->query("SELECT v.*,r.origin,r.slug,r.type,r.portable_id
+            FROM {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+            WHERE v.resource_id={$resource} {$filter} ORDER BY v.id DESC LIMIT 51"));
+    }
+
+    public function revision(int $id): array
+    {
+        $p = TABLE_PREFIX;
+        return $this->row("SELECT v.*,r.origin,r.slug,r.type,r.portable_id,r.owner,r.updated_at
+            FROM {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id WHERE v.id={$id}");
+    }
+
+    public function usage(int $id, int $page = 1): array
+    {
+        $p = TABLE_PREFIX;
+        $offset = (max(1, min($page, 10000)) - 1) * 256;
+        $edges = $this->rows($this->query("SELECT d.resource_revision_id,d.target_revision_id,d.role,d.required,
+                s.slug AS source_slug,t.slug AS target_slug
+            FROM {$p}af_atf_resource_dependencies d
+            JOIN {$p}af_atf_resource_revisions sv ON sv.id=d.resource_revision_id
+            JOIN {$p}af_atf_resources s ON s.id=sv.resource_id
+            JOIN {$p}af_atf_resource_revisions tv ON tv.id=d.target_revision_id
+            JOIN {$p}af_atf_resources t ON t.id=tv.resource_id
+            WHERE d.resource_revision_id={$id} OR d.target_revision_id={$id}
+            ORDER BY d.resource_revision_id,d.target_revision_id,d.role LIMIT 257 OFFSET {$offset}"));
+        $refs = $this->rows($this->query("SELECT x.scope,x.source_id,x.role,
+                COALESCE(f.name,bf.name) AS family
+            FROM {$p}af_atf_resource_refs x
+            LEFT JOIN {$p}af_atf_families f ON x.scope IN ('family','draft') AND f.id=x.source_id
+            LEFT JOIN {$p}af_atf_operations o ON x.scope='build' AND o.id=x.source_id
+            LEFT JOIN {$p}af_atf_family_revisions fr ON fr.id=IF(x.scope='snapshot',x.source_id,o.target)
+            LEFT JOIN {$p}af_atf_families bf ON bf.id=fr.family_id
+            WHERE x.resource_revision_id={$id} ORDER BY x.scope,x.source_id,x.role LIMIT 257 OFFSET {$offset}"));
+        return compact('edges', 'refs');
     }
 
     /** Populate the technical axis from a verified, non-public resource revision. */
@@ -306,9 +409,10 @@ final class Catalog
                     }
                     break;
                 default:
-                    throw new DomainException('atf.resource_role');
+                    $this->verifyCatalogType($resource, $passport);
+                    break;
             }
-            if (in_array($resource['type'], ['palette', 'header'], true) && $resource['status'] === 'draft') {
+            if ($resource['status'] === 'draft') {
                 $this->query("UPDATE {$p}af_atf_resource_revisions SET status='validated'
                     WHERE id={$revision} AND status='draft'");
                 $validated = $this->db->affected_rows() === 1;
@@ -325,6 +429,40 @@ final class Catalog
             \ATF\Runtime\Events::notify('resource.validated', ['revisionId'=>$revision]);
         }
         return $result;
+    }
+
+    private function verifyCatalogType(array $resource, array $passport): void
+    {
+        $type = $resource['type'];
+        if (in_array($type, self::MEDIA_TYPES, true)) {
+            if ($resource['blob_hash'] === null || !in_array($resource['status'], ['available','validated'], true)) {
+                throw new DomainException('atf.unverified_derivative');
+            }
+        } elseif ($type === 'color') {
+            if (!preg_match('/^#[0-9a-f]{6}$/iD', $passport['value'] ?? '')) throw new DomainException('atf.invalid_palette');
+        } elseif ($type === 'frame') {
+            require_once dirname(__DIR__).'/Frames/Renderer.php';
+            if (!in_array($passport['visual']['role'] ?? '', \ATF\Frames\Geometry::ROLES, true)) {
+                throw new DomainException('atf.frame_role');
+            }
+            \ATF\Frames\Geometry::sprite($passport['visual']['family'] ?? '');
+        } elseif ($type === 'typography') {
+            require_once __DIR__.'/EditorFonts.php';
+            $font = $passport['font'] ?? [];
+            if (!isset($font['id'],$font['sha256'])) throw new DomainException('atf.font_missing');
+            EditorFonts::reference($font['id'], $font['sha256']);
+        } elseif (in_array($type, ['material','effect','animation','recipe'], true)) {
+            require_once dirname(__DIR__).'/Components/Recipe.php';
+            \ATF\Components\Recipe::validate('catalog', (object)($passport['material'] ?? []), (object)($passport['effect'] ?? []));
+        } elseif ($type === 'template') {
+            require_once dirname(__DIR__).'/Components/Layout.php';
+            \ATF\Components\Layout::slots($passport['template']['component'] ?? '', $passport['template']['slots'] ?? [],
+                \ATF\Components\VisualContract::catalog());
+        } elseif ($type === 'icon-set') {
+            if (empty($passport['dependencies'])) throw new DomainException('atf.invalid_dependency');
+        } else {
+            throw new DomainException('atf.resource_role');
+        }
     }
 
     /** Administrative review may only change the artistic axis of a technical record. */
@@ -381,17 +519,25 @@ final class Catalog
         });
     }
 
+    public function verifyPaletteRecommendation(int $revision): void
+    {
+        if ($revision < 1) throw new DomainException('atf.invalid_palette');
+        $row = $this->revision($revision);
+        if ($row['type'] !== 'palette' || !$this->eligible($revision, true)) throw new DomainException('atf.invalid_palette');
+    }
+
     public function reviews(int $family): array
     {
         $p = TABLE_PREFIX;
         $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,m.source_key,
-            JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision FROM {$p}af_atf_compatibility c
+            JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision,
+            JSON_EXTRACT(v.passport_json,'$.recommendedPaletteRevision') AS recommended_palette FROM {$p}af_atf_compatibility c
             JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
             JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_source_map m ON m.resource_id=r.id AND m.owner='adaptivethemeframework'
                 AND m.kind=r.type AND r.origin='system'
             WHERE c.family_id={$family}
-            AND r.type IN ('palette','background','header') ORDER BY c.resource_revision_id LIMIT 1025");
+            ORDER BY c.resource_revision_id LIMIT 1025");
         $rows = [];
         $published = null;
         while ($row = $this->db->fetch_array($records)) {
@@ -407,7 +553,7 @@ final class Catalog
             }
             $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
                 'role' => $row['type'], 'slug' => $row['slug'], 'portableId' => $row['portable_id'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
-                'legacyKey'=>$row['source_key'],
+                'legacyKey'=>$row['source_key'], 'recommendedPalette'=>(int)$row['recommended_palette'],
                 'palettePatch' => $row['type'] === 'palette' ? json_decode($row['overrides'], true, 4, JSON_THROW_ON_ERROR) : [],
                 'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
         }
@@ -464,6 +610,19 @@ final class Catalog
         }
     }
 
+    /** Retain exact defaults of a recoverable draft or a frozen snapshot, including closed validated inputs. */
+    public function pinDefaults(int $familyRevision, array $defaults): void
+    {
+        $p = TABLE_PREFIX;
+        foreach (['palette','background','header'] as $role) {
+            $id = $defaults[$role] ?? null;
+            if (!is_int($id) || $id < 1) continue;
+            $this->query("INSERT INTO {$p}af_atf_resource_refs (scope,source_id,resource_revision_id,role)
+                SELECT 'snapshot',{$familyRevision},id,'{$role}' FROM {$p}af_atf_resource_revisions
+                WHERE id={$id} ON DUPLICATE KEY UPDATE source_id=source_id");
+        }
+    }
+
     public function retire(int $revision, string $state): void
     {
         if (!in_array($state, ['deprecated', 'archived', 'quarantined'], true)) {
@@ -471,7 +630,8 @@ final class Catalog
         }
         $p = TABLE_PREFIX;
         $this->query("UPDATE {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id
-            SET v.status='{$state}' WHERE v.id={$revision} AND v.status <> 'quarantined'
+            SET v.archived_at=IF('{$state}'='archived' AND v.status<>'archived',UNIX_TIMESTAMP(),v.archived_at),
+                v.status='{$state}' WHERE v.id={$revision} AND v.status <> 'quarantined'
             AND (r.origin <> 'system' OR '{$state}'='quarantined')
             AND ('{$state}'='quarantined' OR '{$state}'='archived' OR v.status='available')");
         if ($this->db->affected_rows() !== 1) {
@@ -479,11 +639,46 @@ final class Catalog
         }
     }
 
+    /** Conservative impact assessment. No storage path or file operation belongs on this ACP read path. */
+    public function cleanupImpact(int $revision): array
+    {
+        $impact = $this->impact($revision);
+        $hash = $impact['blob_hash'];
+        if (!is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
+            return $impact + ['backups'=>0,'media'=>0,'artifacts'=>0];
+        }
+        $p = TABLE_PREFIX;
+        return $impact + $this->row("SELECT
+            (SELECT COUNT(*) FROM {$p}af_atf_backup_blobs WHERE digest='{$hash}') AS backups,
+            (SELECT COUNT(*) FROM {$p}af_atf_media WHERE original_hash='{$hash}'
+                OR JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.sha256'))='{$hash}') AS media,
+            (SELECT COUNT(*) FROM {$p}af_atf_build_artifacts WHERE manifest_digest='{$hash}'
+                OR css_digest='{$hash}') AS artifacts");
+    }
+
+    public function assessCleanup(int $revision, string $digest): string
+    {
+        $impact = $this->cleanupImpact($revision);
+        if (!hash_equals($impact['digest'], $digest)) throw new DomainException('atf.cleanup_revision');
+        if ($impact['origin'] !== 'custom' || $impact['owner'] !== 'adaptivethemeframework') return 'atf.cleanup_protected';
+        if ($impact['status'] !== 'archived' || !$impact['blob_hash']) return 'atf.cleanup_not_archived';
+        foreach (['dependents','pins','collections','shared','backups','media','artifacts'] as $field) {
+            if ((int)$impact[$field] > 0) return 'atf.cleanup_referenced';
+        }
+        $days = defined('ATF_STUDIO_RETENTION_DAYS') ? ATF_STUDIO_RETENTION_DAYS : null;
+        if (!is_int($days) || $days < 1 || $days > intdiv(PHP_INT_MAX, 86400)) return 'atf.cleanup_retention_unset';
+        if ((int)$impact['archived_at'] === 0 || time() - (int)$impact['archived_at'] < $days * 86400) {
+            return 'atf.cleanup_retention';
+        }
+        // Backups and portable packages still lack a complete reverse index.
+        return 'atf.cleanup_graph_unconfirmed';
+    }
+
     /** Read-only impact report. Never authorizes physical deletion. */
     public function impact(int $revision): array
     {
         $p = TABLE_PREFIX;
-        return $this->row("SELECT r.origin,v.status,v.blob_hash,
+        return $this->row("SELECT r.origin,r.owner,v.status,v.blob_hash,v.archived_at,v.digest,
             (SELECT COUNT(*) FROM {$p}af_atf_resource_dependencies WHERE target_revision_id=v.id) AS dependents,
             (SELECT COUNT(*) FROM {$p}af_atf_resource_refs WHERE resource_revision_id=v.id) AS pins,
             (SELECT COUNT(*) FROM {$p}af_atf_collection_items WHERE resource_id=r.id) AS collections,

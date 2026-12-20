@@ -66,7 +66,7 @@ final class BuildJob
         // Prefer the exact default over a newer revision of that same logical resource.
         $choices = [];
         foreach ($matrix as $revision=>$entry) {
-            if (!$entry['selectable']) continue;
+            if (!$entry['selectable'] || !array_key_exists($entry['role'], $defaults)) continue;
             $uuid = $entry['portableId'];
             if (($choices[$uuid] ?? null) !== $defaults[$entry['role']]) $choices[$uuid] = $revision;
         }
@@ -75,9 +75,14 @@ final class BuildJob
         $selection = [];
         foreach ($choices as $id) {
             $roots[$id] = $id;
-            $selection[$id] = array_diff_key($matrix[$id], ['reason'=>true]);
+            $selection[$id] = array_diff_key($matrix[$id], ['reason'=>true,'recommendedPalette'=>true]);
         }
-        self::resourceRoots($config, $roots);
+        $explicit = [];
+        self::resourceRoots($config, $explicit);
+        foreach ($explicit as $id) {
+            if (empty($matrix[$id]['selectable'])) throw new DomainException('atf.build_missing_resource');
+            $roots[$id] = $id;
+        }
         $ids = implode(',', $roots);
         $p = TABLE_PREFIX;
         $result = $this->query("WITH RECURSIVE graph(id) AS (
@@ -107,6 +112,11 @@ final class BuildJob
                     throw new DomainException('atf.build_media_metadata');
                 }
                 $resources[$revision]['media'] = $media;
+            }
+            if (isset($explicit[$revision]) && !array_key_exists($row['type'], $defaults)) {
+                $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+                $resources[$revision]['definition'] = array_intersect_key($passport,
+                    array_flip(['value','visual','font','material','effect','template']));
             }
             if (isset($selection[$revision]) && $row['type'] === 'background') {
                 $effects = $passport['legacyRecord']['effects'] ?? [];
@@ -250,6 +260,7 @@ final class BuildJob
                 (family_id,revision_no,schema_version,config_json,digest,state,edit_version,author,created_at,updated_at)
                 VALUES ({$family},{$number},{$data->schemaVersion},'{$json}','{$hash}','snapshot',1,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
             $snapshot = (int)$this->db->insert_id();
+            (new Catalog($this->db))->pinDefaults($snapshot, (array)$data->defaults);
             $operation = $this->enqueue($snapshot, $actor);
             $this->query('COMMIT');
             return ['snapshotId'=>$snapshot, 'operationId'=>$operation, 'revision'=>$number];
@@ -286,6 +297,10 @@ final class BuildJob
                 'snapshot',edit_version,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP()
                 FROM {$p}af_atf_family_revisions WHERE id={$draftId}");
             $snapshot = (int)$this->db->insert_id();
+            if (defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+                $config = json_decode($draft['config_json'], true, 64, JSON_THROW_ON_ERROR);
+                (new Catalog($this->db))->pinDefaults($snapshot, $config['defaults'] ?? []);
+            }
             $operation = $this->enqueue($snapshot, $actor);
             $this->query('COMMIT');
             return ['draftId'=>$draftId, 'snapshotId' => $snapshot, 'revision' => $number, 'operationId' => $operation];

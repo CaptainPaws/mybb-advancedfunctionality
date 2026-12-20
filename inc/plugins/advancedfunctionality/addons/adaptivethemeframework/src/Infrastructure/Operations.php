@@ -184,6 +184,10 @@ final class Operations
             try {
                 $handler = $handlers[$job['kind']] ?? throw new \DomainException('atf.unknown_job');
                 $next = $handler($job, $deadline, $this->limit('bytes'));
+                if ($job['kind'] === 'inspect_cleanup' && is_string($next) && preg_match('/^atf\.cleanup_[a-z_]+$/D', $next)) {
+                    $code = $next;
+                    $next = 100;
+                }
                 if (!is_int($next) || $next <= $progress || $next > 100 || microtime(true) > $deadline) {
                     throw new \RuntimeException('atf.step_failed');
                 }

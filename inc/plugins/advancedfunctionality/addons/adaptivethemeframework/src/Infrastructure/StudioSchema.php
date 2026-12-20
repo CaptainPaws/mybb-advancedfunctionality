@@ -154,6 +154,7 @@ final class StudioSchema
     // Each ALTER is independently restartable. Only fields with safe defaults
     // may be added to an existing table without reconstructing user records.
     private const ADDITIVE_COLUMNS = [
+        'af_atf_resource_revisions.archived_at' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_worker_health.runtime_json' => "VARCHAR(1024) NOT NULL DEFAULT ''",
         'af_atf_audit_log.revision' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_worker_health.failure' => "VARCHAR(64) NOT NULL DEFAULT ''",

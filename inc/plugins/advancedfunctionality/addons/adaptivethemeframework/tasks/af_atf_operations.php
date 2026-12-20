@@ -65,6 +65,10 @@ function task_af_atf_operations(array $task): void
             'compile_preview' => $compile,
             'raster' => $media,
             'svg_inspect' => $media,
+            'inspect_cleanup' => static function (array $job) use ($db): string {
+                require_once AF_ADDONS.'adaptivethemeframework/src/Assets/Catalog.php';
+                return (new \ATF\Assets\Catalog($db))->assessCleanup((int)$job['target'], $job['input_digest']);
+            },
             'inspect_build' => static function (array $job, float $deadline, int $limit) use ($db): int {
                 require_once AF_ADDONS.'adaptivethemeframework/src/Build/ArtifactVerifier.php';
                 $id = (int)$job['target'];
