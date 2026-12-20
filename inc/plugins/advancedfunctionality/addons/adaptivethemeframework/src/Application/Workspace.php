@@ -201,7 +201,7 @@ final class Workspace
         if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
         $data = $view['config'];
         $tokens = $view['tokens'];
-        Admin::asset('studio-workspace.js');
+        if (!StudioV1::allowed('preview')) Admin::asset('studio-workspace.js');
         $labels = [];
         foreach (['dirty', 'conflict', 'invalid', 'json', 'saving', 'invalid_draft', 'save_failed',
             'save_first', 'stopped', 'static_sample', 'playing', 'hover', 'focus', 'saved'] as $key) {
@@ -285,15 +285,27 @@ final class Workspace
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
             $contract = $entry['contract'];
             if ($contract['criticality'] === 'protected') {
-                echo '<p>'.UI::e($component).' · '.UI::e($entry['route']).' · '.$text('protected_markup').'</p>';
+                echo '<p>'.UI::e($component).' · '.UI::e((string)$entry['route']).' · '.$text('protected_markup')
+                    .($entry['active'] ? '' : ' · '.UI::e($lang->atf_studio_component_inactive)).'</p>';
                 continue;
             }
-            if (!$entry['active'] || $contract['type'] === 'primitive') continue;
-            echo '<details><summary>'.UI::e($component).'</summary><ul>';
+            echo '<details><summary>'.UI::e($component).' · v'.(int)$contract['version'].'</summary>';
+            if (!$entry['active']) {
+                echo '<p>'.UI::e($lang->atf_studio_component_inactive).'</p></details>';
+                continue;
+            }
+            echo '<p>'.UI::e(implode(', ', $contract['variants'])).' · '
+                .UI::e(implode(', ', $contract['sizes'])).' · '.UI::e(implode(', ', $contract['states'])).'</p>';
+            echo '<p>'.UI::e(implode(', ', $contract['tokens'] ?? [])).'</p><ul>';
             foreach ($contract['slots'] as $name=>$slot) {
-                echo '<li>'.UI::e($name).' · '.($slot['required'] ? $text('required') : $text('optional')).' · ≤ '.$slot['max'].'</li>';
+                echo '<li>'.UI::e($name).' · '.($slot['required'] ? $text('required') : $text('optional')).' · ≤ '.$slot['max']
+                    .(!empty($slot['protected']) ? ' · '.$text('protected_markup') : '').'</li>';
             }
             echo '</ul>';
+            if ($contract['type'] === 'primitive') {
+                echo '</details>';
+                continue;
+            }
             foreach (\ATF\Components\Layout::WIDTHS as $width) {
                 $rule = $view['resolved']->components->$component->layout->$width ?? null;
                 $origin = isset($data->components->$component->layout->$width)

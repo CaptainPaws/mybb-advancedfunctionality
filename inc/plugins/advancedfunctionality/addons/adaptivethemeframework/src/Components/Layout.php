@@ -19,12 +19,22 @@ final class Layout
         $entry = $catalog[$id] ?? null;
         $contract = $entry['contract'] ?? [];
         if (empty($entry['active']) || $contract['criticality'] !== 'presentation'
-            || $contract['type'] === 'primitive' || !array_is_list($slots)
-            || count($slots) !== count($contract['slots'])) throw new DomainException('atf.template_contract');
+            || $contract['type'] === 'primitive' || !array_is_list($slots)) {
+            throw new DomainException('atf.template_contract');
+        }
         $remaining = $contract['slots'];
+        // Existing v1 card layouts saved only the three original content slots.
+        if ($id === 'atf.studio.card' && count($slots) === 3 && !in_array('actions', $slots, true)) {
+            $slots[] = 'actions';
+        }
+        if (count($slots) !== count($remaining)) throw new DomainException('atf.template_contract');
+        $original = array_keys($remaining);
         $css = '';
         foreach ($slots as $order=>$slot) {
-            if (!is_string($slot) || !isset($remaining[$slot])) throw new DomainException('atf.template_slot');
+            if (!is_string($slot) || !isset($remaining[$slot])
+                || (!empty($remaining[$slot]['protected']) && $original[$order] !== $slot)) {
+                throw new DomainException('atf.template_slot');
+            }
             unset($remaining[$slot]);
             $css .= '[data-atf-component="'.$id.'"] > [data-atf-slot="'.$slot.'"]{order:'.$order.'}';
         }
@@ -61,7 +71,9 @@ final class Layout
             };
             $block = $selector.'{'.$declarations.';gap:'.$rule->gap.'px}';
             if ($rule->mode === 'overlay') {
-                if (count($contract['slots']) !== 1) throw new DomainException('atf.layout_overlap');
+                if (count($contract['slots']) !== 1 || !empty(reset($contract['slots'])['protected'])) {
+                    throw new DomainException('atf.layout_overlap');
+                }
                 $block .= $selector.' > [data-atf-slot]{grid-area:1/1}';
             }
             $css .= ($width === 'base' ? $block : '@media(max-width:'.$width.'px){'.$block.'}')."\n";

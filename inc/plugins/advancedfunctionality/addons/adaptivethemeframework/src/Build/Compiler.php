@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -84,6 +84,8 @@ final class Compiler
                 .$selector.' .atf-background-layer{--atf-bg-tint:'.$effects['tint'].";}}\n";
         }
         require_once dirname(__DIR__).'/Components/Layout.php';
+        $bindings = \ATF\Components\VisualContract::tokenCss($definitions['components'] ?? [], $root);
+        if ($bindings !== '') $css .= '@layer components {'.$bindings."}\n";
         foreach ($config->templates as $id=>$template) {
             if (($template->version ?? null) !== 1 || !is_array($template->slots ?? null)
                 || count((array)$template) !== 2) throw new DomainException('atf.template_schema');

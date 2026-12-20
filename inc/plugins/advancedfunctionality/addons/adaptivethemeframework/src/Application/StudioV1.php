@@ -68,6 +68,12 @@ final class StudioV1
                 $status = 200;
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
                     'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($action === 'component.fragment' && $mybb->request_method === 'get' && self::allowed('preview')) {
+                require_once dirname(__DIR__).'/Components/VisualContract.php';
+                $html = \ATF\Components\VisualContract::preview($mybb->get_input('component'),
+                    $mybb->get_input('variants'), $mybb->get_input('sizes'), $mybb->get_input('states'), 'fragment');
+                $status = $html === '' ? 422 : 200;
+                if ($html !== '') $data = ['fragment'=>$html];
             } elseif ($action === 'migration.plan' && $mybb->request_method === 'get' && self::allowed('security')) {
                 try {
                     require_once dirname(__DIR__).'/Migration/Inventory.php';
