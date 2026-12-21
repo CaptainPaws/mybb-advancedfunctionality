@@ -16,3 +16,5 @@
 - [INVENTORY_SHOP_APPEARANCE_FRONTEND_CONTEXT_MATRIX.md](../../design/frontend/INVENTORY_SHOP_APPEARANCE_FRONTEND_CONTEXT_MATRIX.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+ACS-FOUND-01 читает существующий IC-CS snapshot с отдельной проверкой допущенных талантов для механической проекции. Владение, слоты, арифметика CS и записи листов остаются у владельцев. [Механические свойства персонажа](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md).

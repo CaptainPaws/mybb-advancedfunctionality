@@ -433,17 +433,6 @@ function af_charactersheets_arpg_talent_catalog(): array
     return $rows;
 }
 
-function af_charactersheets_arpg_talent_prerequisite_keys(array $rules): array
-{
-    $keys = [];
-    foreach ((array)($rules['requirements'] ?? []) as $requirement) {
-        $key = is_array($requirement) ? trim((string)($requirement['talent_key'] ?? $requirement['key'] ?? $requirement['id'] ?? '')) : trim((string)$requirement);
-        $kind = is_array($requirement) ? trim((string)($requirement['type'] ?? $requirement['kind'] ?? 'talent')) : 'talent';
-        if ($key !== '' && in_array($kind, ['', 'talent', 'prerequisite'], true)) $keys[$key] = $key;
-    }
-    return array_values($keys);
-}
-
 function af_charactersheets_arpg_collect_talent_rule_sources(array $build, int $uid, ?array &$epSources = null): array
 {
     $state = af_charactersheets_arpg_talent_state($build, $uid);

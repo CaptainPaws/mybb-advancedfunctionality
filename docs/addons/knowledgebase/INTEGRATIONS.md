@@ -18,3 +18,5 @@
 - [knowledgebase_frontend_integration_matrix.md](../../design/knowledgebase/knowledgebase_frontend_integration_matrix.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+ACS-FOUND-01 использует действующие ARPG определения, версии, нормализацию сопротивлений и схему типизированных math_modifiers. Новые каталоги подключаются через отдельные задачи. [Механические свойства персонажа](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md).
