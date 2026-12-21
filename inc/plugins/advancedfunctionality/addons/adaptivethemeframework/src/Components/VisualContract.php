@@ -172,6 +172,8 @@ final class VisualContract
             'af_adaptivethemeframework_compose_postbit'],
         'atf.menu.navigation'=>['advancedmenu','panel','index.php',['rail','drawer'], 'af_advancedmenu_render_frontend_nav'],
         'atf.fastnews.block'=>['fastnews','panel','index.php',['content'], 'af_fastnews_build_block'],
+        'atf.kb.page'=>['knowledgebase','panel','kb.php',['content'], 'af_kb_render_fullpage'],
+        'atf.shop.page'=>['advancedshop','panel','shop.php',['content'], 'af_advancedshop_render_shop_page'],
         'atf.appearance.postbit'=>['advancedappearance','card','showthread.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.profile'=>['advancedappearance','panel','member.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.thread'=>['advancedappearance','panel','showthread.php',['content'], 'af_aa_render_thread_runtime_css'],

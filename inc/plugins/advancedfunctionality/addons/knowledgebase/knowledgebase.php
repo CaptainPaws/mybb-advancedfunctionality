@@ -9559,6 +9559,15 @@ function af_knowledgebase_pre_output(string &$page = ''): void
     $enabled = !empty($mybb->settings['af_knowledgebase_enabled']);
     // Dedupe KB assets/markers regardless of source of injection.
     af_kb_strip_assets_from_html($page);
+
+    // ATF-TS-11.1-C: mark the rendered KB page shell; DB-first template rows stay untouched.
+    if (strpos($page, 'af-kb-page') !== false
+        && strpos($page, 'data-atf-component="atf.kb.page"') === false) {
+        $kbSurface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.kb.page') : '';
+        if ($kbSurface !== '') {
+            $page = preg_replace('~<div\b([^>]*\baf-kb-page\b[^>]*)>~', '<div$1' . $kbSurface . '>', $page, 1);
+        }
+    }
     $hasKbChips = stripos($page, 'af-kb-chip') !== false;
     // Keep this response detection owner-local. Knowledge Base must declare
     // and authorize its editor integration rather than relying on an AF-core
