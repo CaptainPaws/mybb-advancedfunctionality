@@ -176,6 +176,7 @@ final class VisualContract
         'atf.shop.page'=>['advancedshop','panel','shop.php',['content'], 'af_advancedshop_render_shop_page'],
         'atf.inventory.page'=>['advancedinventory','panel','inventory.php',['content'], 'af_advancedinventory_render_inventory'],
         'atf.charactersheet.page'=>['charactersheets','panel','charactersheets.php',['content'], 'af_charactersheets_render_sheet_page'],
+        'atf.acs.thread'=>['advancedcombatsystem','panel','showthread.php',['content'], 'af_advancedcombatsystem_thread_session_link'],
         'atf.appearance.postbit'=>['advancedappearance','card','showthread.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.profile'=>['advancedappearance','panel','member.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.thread'=>['advancedappearance','panel','showthread.php',['content'], 'af_aa_render_thread_runtime_css'],

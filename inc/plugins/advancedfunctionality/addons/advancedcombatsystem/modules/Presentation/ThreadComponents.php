@@ -15,7 +15,12 @@ function af_advancedcombatsystem_register_thread_component(): void
 function af_advancedcombatsystem_thread_session_link(array $context): string
 {
     $entry = af_advancedcombatsystem_thread_entry($context);
-    return $entry['panel'] === '' ? '' : '<div id="acs-thread-panel" tabindex="-1">'.$entry['panel'].'</div>';
+    if ($entry['panel'] === '') {
+        return '';
+    }
+    // ATF-TS-11.1-E: neutral envelope only; combat semantics and the panel anchor stay with the owner.
+    $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.acs.thread') : '';
+    return '<div id="acs-thread-panel" tabindex="-1"'.$surface.'>'.$entry['panel'].'</div>';
 }
 
 function af_advancedcombatsystem_thread_toolbar(array $context): string
