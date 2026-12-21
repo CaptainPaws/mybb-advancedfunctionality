@@ -30,9 +30,14 @@ final class PortableProvider
         if (af_is_addon_enabled('fastnews')) {
             $readers['fastnews'] ??= [\ATF\Assets\HeaderAppearance::class,'packageDependencies'];
         }
-        $result = ['provider_references'=>0,'provider_unknown'=>0];
+        // Disabling AFN leaves historical header configuration in its owner store.
+        $result = ['provider_references'=>0,'provider_unknown'=>
+            !isset($readers['fastnews']) && $resource['type'] === 'header' ? 1 : 0];
         foreach ($readers as $owner=>$reader) {
-            if (!af_is_addon_enabled($owner)) continue;
+            if (!af_is_addon_enabled($owner)) {
+                $result['provider_unknown']++;
+                continue;
+            }
             try { $count = $reader($resource); }
             catch (\Throwable $error) { $count = null; }
             if (!is_int($count) || $count < 0) $result['provider_unknown']++;
