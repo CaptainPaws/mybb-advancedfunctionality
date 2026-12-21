@@ -5,7 +5,7 @@
 ## Автономная работа
 
 - [AGENTS.md](../AGENTS.md) обязателен. Начать с [MODULES](MODULES.md) → README и INTEGRATIONS целевого аддона, затем только необходимые контракты и исходники. Не читать всю историю.
-- Статусы: PENDING, IN_PROGRESS, IMPLEMENTED (исходники), AWAITING_MANUAL_ACCEPTANCE, ACCEPTED (только подтверждение владельца), BLOCKED (причина). DECISIONS_APPROVED относится к документационным решениям. Merge не означает acceptance. Задачи ниже не переоткрывают реализованную часть; сначала сверять текущий код.
+- Статусы: PENDING, IN_PROGRESS, IMPLEMENTED (исходники), AWAITING_MANUAL_ACCEPTANCE, ACCEPTED (только подтверждение владельца), BLOCKED (причина). DECISIONS_APPROVED и DOCS_COMPLETE относятся к документационным результатам. Merge не означает acceptance. Задачи ниже не переоткрывают реализованную часть; сначала сверять текущий код.
 - Выполнять последовательно dependency-ready задачи. Закончить одну, фиксировать отдельный логический commit и статус/пути/ограничения/ручной сценарий здесь; продолжать следующую без ожидания, если нет обязательного gate. При блокере не обходить его, а выбрать независимую разрешённую задачу. Не объявлять частичную реализацию завершённой. Новые per-task reports не создавать.
 - Не изменять MyBB core, чужие схемы, контракты, production flags без разрешения. Только разрешённые AGENTS lightweight integrity checks (git diff --check, точечный php -l изменённых PHP при наличии); никаких авто-тестов, fixtures, БД/HTTP/UI прогона, стендов. Ручная приёмка владельцем.
 
@@ -108,30 +108,73 @@ ACS-EXT-00.1 фиксирует целевую архитектуру общег
 - [2.08](design/afe/AFE_2_08_ACCEPTANCE.md): 12/12 основных сценариев ACP management, Portable/Disabled, удаление и reinstall, 59 мс. Это не acceptance online/rollback/maintenance.
 - [2.09](design/afe/AFE_2_09_IMPLEMENTATION.md): updater/rollback, journal SWITCH_PENDING/DIAGNOSTIC, discovery, PHP overlay реализованы. **Infrastructure Ready NOT_VERIFIED**: нужна вторая подходящая signed version, online/offline update, rollback, interrupt, negative checks, trust/cron, сохранность installed runtime. Release v0.1.0 по отчёту draft, публикация/ключи — владелец, серверное состояние не проверялось.
 
-### Оставшаяся очередь AFE
+### AFE Foundation
 
-| ID / статус | Зависимости | Зона / критерий завершения |
+Общий протокол, Dispatcher, ACL/Guard, Trust, admission, поставка и Service. [Профиль Service и AFE-D10](afe/AFE_DESIGN_DECISIONS.md#afe-d10--краткоживущий-допуск-service) задают исходные лимиты и экономное продление. Service-code можно готовить изолированно; установленная эксплуатация зависит от Infrastructure Ready, совместимого подписанного релиза, Guard и проверки владельца.
+
+| ID / статус | Зависимости | Зона и критерий завершения |
 |---|---|---|
 | AFE-2.09A BLOCKED: второй подходящий кандидат не найден | 2.09 code IMPLEMENTED | Поиск 20.12.2026: GitHub Releases содержит только draft v0.1.0 (manifest.json, manifest.sig, payload.tar.gz, PHP ZIP), Actions artifacts — только signed-production-47889359376-1 (тот же f3d9bc9). Второй подходящей подписанной версии не обнаружено; приватные локальные ZIP владельца не проверены. В первую очередь проверить наличие такой версии у владельца либо согласовать выпуск новой через существующий production pipeline. Не реализовывать повторно updater/rollback. До установки проверить manifest/signature/trust/ABI/version. |
 | AFE-2.09B BLOCKED: signed release + owner | 2.09A | Владелец подтверждает вторую подходящую подписанную version, trust metadata, offline/online update, interrupted resume/rollback/negative, cron discovery, PHP deploy с сохранением runtime. Только затем Infrastructure Ready. |
-| AFE-2.10.1 PENDING | 2.09B, agreed TTL/drain | Rust engine/crates: serve + общий Dispatcher, HTTP поверх Unix socket (Axum/Tokio), bounded JSON/protocol v1, local UID/auth, health/readiness/deadline, drain signal, no public listener; без игр. |
-| AFE-2.10.2 PENDING | 2.10.1 | Admission lease/identity expiry/revocation, no new work после потери допуска, correlation/drain, сохранить CLI semantics. |
-| AFE-2.11.1 PENDING | 2.10, 2.08 | AGE Service transport с тем же DTO, instance/version/Guard/trust, bounded timeout и unknown vs skipped; no silent Portable fallback. |
-| AFE-2.11.2 PENDING | 2.11.1 | PHP CLI coordinator, штатный независимый от посещаемости trigger/task, lease refresh и fresh evidence, diagnosis, fail closed. |
-| AFE-2.12.1 BLOCKED: host profile | 2.09–2.11; user/system systemd | Managed service один на site UID, user manager/linger или system unit, без root PHP/new Linux users; manual action при нехватке прав. |
-| AFE-2.12.2 PENDING | 2.12.1 | Management/Updater stop/drain/restart, проверить активную версию после restart, reversible compatible rollback, manual reboot scenario. |
+| AFE-2.10.1 PENDING | AFE-SPATIAL-05 для последовательности интеграции; 2.09B для установленной работы | Общий Dispatcher, HTTP поверх Unix socket, bounded JSON, UID/ACL, health/readiness, рабочий пул, очередь, дедлайны и drain по профилю Service. Изолированный код допустим до 2.09B; без новой production-службы. |
+| AFE-2.10.2 PENDING | 2.10.1 | Реализовать admission по AFE-D10, отказ при истечении и отзыве, управляемый drain и диагностику. Отдельно проверить версию, расхождение идентичности и потерю координатора. |
+| AFE-2.11.1 PENDING | 2.10.1–2.10.2, 2.08 | AGE Service Transport использует общий DTO и Dispatcher, проверяет экземпляр, релиз и допуск. Сохранять bounded timeout и различие unknown/skipped; без тихого fallback. |
+| AFE-2.11.2 PENDING | 2.11.1 | Координатор и один триггер, независимый от посещаемости. Продление по AFE-D10 без запуска нового Rust-процесса, лишнего bootstrap, полной проверки файлов, SQL/HTTP и бесконечных логов при каждом heartbeat. |
+| AFE-2.12.1 BLOCKED: host profile | 2.09B, 2.10–2.11; подтверждение профиля хоста | Согласовать user/system systemd для одного непривилегированного site UID без новых пользователей. Профиль Service задаёт лимиты вычислений, схема управления хостом остаётся открытой. |
+| AFE-2.12.2 PENDING | 2.12.1 | Штатные stop/drain/restart/rollback, сверка активного релиза и допуска после рестарта, ручная проверка перезагрузки. |
+
+### AFE Spatial
+
+[Архитектура и контракт ACS ↔ AFE](afe/AFE_SPATIAL_ARCHITECTURE.md). ACS-SPATIAL-01 владеет совместным DTO/версией, AGE и Rust владеют регистрацией, транспортом и пространственным расчётом. ACS-SPATIAL-02 владеет PHP-адаптером потребителя и применением результата. Критерии ниже относятся к будущей приёмке; установленные результаты остаются неподтверждёнными.
+
+| ID / статус | Зависимости | Зона и критерий завершения |
+|---|---|---|
+| AFE-SPATIAL-00.1 DOCS_COMPLETE | ACS-EXT-00.2 | Архитектура, профиль и синхронизация очередей зафиксированы. |
+| AFE-SPATIAL-01 PENDING | ACS-SPATIAL-01 | Расширить существующий registry/Dispatcher для версии capability, валидации и типизированных отказов. Диагностика сохраняет совместимость. В изоляции сверить неизвестный контракт и принятую версию. |
+| AFE-SPATIAL-02 PENDING | ACS-SPATIAL-01 | Изолированный Rust-модуль квадратной сетки: координаты, примитивы, дистанции. Вручную сверить границы и детерминированный результат по одобренному контракту. |
+| AFE-SPATIAL-03 PENDING | AFE-SPATIAL-02 | Стены, препятствия, пересечения и проходимость. Сверить закрытый переход, границы клеток и некорректную геометрию. |
+| AFE-SPATIAL-04 PENDING | AFE-SPATIAL-03 | Базовый маршрут и пространственные ограничения. Проверить достижимую и недостижимую цели, границы маршрута и воспроизводимость. Стоимость игровой диагонали требует утверждённой политики. |
+| AFE-SPATIAL-05 PENDING | AFE-SPATIAL-01, AFE-SPATIAL-04, 2.08 | Подключить через существующий bounded Portable stdin/stdout. Точечно расширить diagnostic-only protocol/transport, подтвердить договор о размере и времени, версию, timeout и корректный отказ. Без производственного fallback. |
+| AFE-SPATIAL-06 PENDING | AFE-SPATIAL-05 | Расширить диагностику лимитов геометрии, маршрута, времени и памяти. Установленный профиль очереди, конкурентности, простоя и renewal измерять после готовности 2.17.1, на принятом окружении. |
+| AFE-2.17.1 PENDING | AFE-SPATIAL-05, 2.10–2.11; 2.12 для установленного Service | Подключить первый модуль ACS Spatial Engine к Service Transport через общий Dispatcher. Сверить Portable/Service на одинаковом запросе, результаты, ограничения и ошибки. ACS-интеграция следует ACS-SPATIAL-02. |
+| AFE-SPATIAL-07 PENDING | AFE-SPATIAL-04; каталог правил местности для зависимых случаев | Геометрический вклад местности и области воздействия. ACS-TAC-03/04 применяют стоимость и эффекты в PHP. Сверить область и маршрут на одних входах. |
+| AFE-SPATIAL-08 PENDING | AFE-SPATIAL-07 | Геометрия линии видимости и укрытия; ACS-TAC-05 проецирует разрешённые данные. Сверить закрытие прохода и разделение видимости и линии действия. |
+| AFE-SPATIAL-09 PENDING | AFE-SPATIAL-08 | Гексы и свободные координаты через расширение контракта, отдельно от абстрактного Classic. Сверить сохранность квадратного представления и обработку неизвестной версии. |
+| AFE-SPATIAL-10 PENDING | AFE-SPATIAL-08; политика взаимодействия высот | Настраиваемые абстрактные уровни и геометрия высоты для ACS-TAC-09. Сверить разрешённые маршруты и взаимодействие уровней. |
+| AFE-SPATIAL-11 PENDING | AFE-SPATIAL-08 | Геометрические условия освещения для ACS-TAC-06. Сверить изменение видимости при смене света, отрисовку выполняет клиент. |
+| AFE-2.17.2 PENDING: установленная приёмка после gates | 2.17.1, 2.12, 2.09B; ACS-SPATIAL-02/03 для совместной приёмки | Ручной installed clean install, Guard, signed releases, пара режимов, смена версии, rollback, admission/expiry/drain, очередь и рестарт. Дополнить ACS-ACC-03. Для чистого Spatial отдельная схема AFE не требуется. |
+
+Порядок: ACS-SPATIAL-01 → изолированные AFE-SPATIAL-01–04 → Portable AFE-SPATIAL-05 и проверка контракта → Service Foundation → паритет AFE-2.17.1 → ACS-TAC для установленного Service → ручная приёмка AFE-2.17.2 / ACS-ACC-03. Изолированные PHP-адаптеры, контрактные и диагностические сценарии допустимы раньше. Foundation одновременно закрывает 2.09A/B своим порядком. Приёмка не заменяет разрешение production-активации.
+
+### AFE Game Runtime
+
+Постоянные игровые операции, долговременный журнал и recovery, планирование, владельческие адаптеры и дополнительные модули. Очередь развивается по подтверждённой потребности и не блокирует чистые вычисления Spatial. Особые owner writes требуют подтверждённых контрактов.
+
+| ID / статус | Зависимости | Зона и критерий завершения |
+|---|---|---|
 | AFE-2.13.1 BLOCKED: DB compatibility | 2.09B, 2.05; согласовать MySQL/MariaDB profile | AGE-owned schema/migration ledger, MyBB prefix/connection, несовместимость закрывает writes, resumable без изменения чужих таблиц. |
 | AFE-2.13.2 PENDING | 2.13.1 | Repository boundary, schema compatibility upgrade/rollback/partial migration, read-only diagnostic, инструкция owner manual с custom prefix. |
 | AFE-2.14.1 PENDING | 2.13, 2.09 | Operation journal, immutable snapshots, lease/fencing token, durable result/recovery; late worker не commit, pure step retry safe. |
 | AFE-2.14.2 PENDING | 2.14.1 | Intents/receipts/outbox, bounded MyBB tick, dedupe/ack, crash recovery/drain; инфраструктурная операция, unknown внешние эффекты на сверку. |
-| AFE-2.15.1 PENDING | 2.03, 2.14, утверждённый DTO | Capability registry и pinned read adapters KB/CS/Inventory/Balance, auth и version, disabled/missing owner блокирует capability. ACS независим. |
+| AFE-2.15.1 PENDING | 2.03, 2.14, утверждённый DTO | Владельческие pinned read adapters KB/CS/Inventory/Balance для долговременных операций. Использовать действующий registry и его минимальное расширение AFE-SPATIAL-01. Spatial получает достаточный вход от ACS. |
 | AFE-2.15.2 PENDING | 2.15.1 | Owner write intents/receipts только через утверждённые API; без контракта read-only, никаких прямых записей. |
-| AFE-2.16.1 PENDING | 2.14–2.15 | Game Engine Core: registry modules, session context, pinned snapshots, pure computation/persisted result; общий protocol Portable/Service, одинаковые входы/результат, no silent version change. |
+| AFE-2.16.1 PENDING | 2.14–2.15 | Общий lifecycle и сохранение операций Game Runtime: session context, pinned snapshots, pure/persisted result, версионирование. Использовать общий Dispatcher без второй регистрации Spatial. |
 | AFE-2.16.2 PENDING | 2.16.1, 2.12 для Service | Lifecycle/restart/resume, version compatibility, readiness gates, ручное сравнение режимов. |
-| AFE-2.17.1 BLOCKED: сценарий владельца | 2.09, 2.12–2.16 | Один минимальный game module, pinned snapshot/result/receipt. Без чужих writes если нет контракта. Питомцы/экспедиции/рейды/ACS port — отдельные specs, не автоматически. |
-| AFE-2.17.2 PENDING | 2.17.1, все gates | Owner manual clean install, Guard, signed releases, Portable/Service, update/rollback/recovery, lifecycle DB, выбранный game scenario. Записать конкретные версии/результаты. |
 
-После инфраструктурного gate ветки Service 2.10–12 и DB 2.13–14 независимы по зависимостям. Не выдумывать TTL/drain, host profile, DB compatibility, первый module/DTO, owner contract. Не публиковать ключи и не выполнять production настройки.
+### Пересмотр зависимостей AFE-2.09–2.17
+
+| Этап и статус | Направление | Нужен Spatial | Зависимости и обоснование |
+|---|---|---|---|
+| 2.09 — код реализован | Foundation | Для установленного lifecycle | Переиспользовать updater и rollback. |
+| 2.09A/B — BLOCKED | Foundation | Для installed/production, вне пути изолированной разработки | Нужны второй подписанный релиз и ручная приёмка владельцем. |
+| 2.10–2.12 — PENDING; 2.12.1 BLOCKED | Foundation | Для целевого Service | Разработка общего boot/transport/admission возможна изолированно; установленная служба требует 2.09B и подтверждённого профиля хоста. |
+| 2.13 — 2.13.1 BLOCKED, 2.13.2 PENDING | Game Runtime | Нет | Совместимость БД остаётся условием постоянного хранения. Вход Spatial передаёт PHP. |
+| 2.14 — PENDING | Game Runtime | Нет | Durable journal остаётся условием долговременных операций. Pure вычисление не коммитит состояние. |
+| 2.15 — PENDING | Game Runtime | Только общая регистрация capability | Registry переиспользуется в AFE-SPATIAL-01, owner adapters остаются для их потребителей. |
+| 2.16 — PENDING | Game Runtime | Общий Dispatcher, проверки и типизированные результаты | Минимальные механизмы принадлежат Foundation и AFE-SPATIAL-01; долговременный lifecycle остаётся в 2.16. |
+| 2.17 — реализация PENDING, installed после gates | Spatial | Да | Первый модуль назначен. Service зависит от Portable и Foundation; installed требует 2.09B, 2.12 и совместной приёмки ACS. |
+
+Владение изменениями: AFE Foundation — AGE/протокол/жизненный цикл, Spatial — чистый Rust и общий пространственный контракт, ACS — PHP состояния/публикации/проекций и клиент. Classic, развитие персонажа, GM и закрытая Scene Panel развиваются независимо. AdvancedPets и другие владельцы подключаются только по подтверждённым сценариям.
 
 ## ATF / AFN
 
