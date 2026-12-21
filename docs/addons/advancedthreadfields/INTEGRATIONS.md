@@ -10,3 +10,5 @@
 - [ATF_PIN_FIRST_POST_IMPLEMENTATION.md](../../design/atf/ATF_PIN_FIRST_POST_IMPLEMENTATION.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+Для ACS-SPEC-02 доступны список специализаций KB, типизированный серверный валидатор и авторизованный предпросмотр CS. Поля обычной анкеты и мастера относятся к ACS-SPEC-02. [Контракт специализаций и ручная приёмка](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-spec-01--каталог-и-проверка-специализаций).

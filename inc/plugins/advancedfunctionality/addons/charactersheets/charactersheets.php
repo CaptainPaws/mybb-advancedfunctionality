@@ -252,3 +252,12 @@ function af_charactersheets_read_competencies(int $sheetId, int $actorUid, array
     af_charactersheets_require_modules(['competencies']);
     return af_cs_read_competencies($sheetId, $actorUid, $keys, $sources, $policies, $conditionFacts, $scopes);
 }
+
+
+/** Read-only preview. The selection may be submitted by a player; owner inputs and policies are server supplied. */
+function af_charactersheets_preview_specializations(int $sheetId, int $actorUid, array $selection, array $ownerInputs = [],
+    array $policies = [], array $conditionFacts = [], array $scopes = []): AF_CS_SpecializationPreview
+{
+    af_charactersheets_require_modules(['specializations']);
+    return af_cs_preview_specializations($sheetId, $actorUid, $selection, $ownerInputs, $policies, $conditionFacts, $scopes);
+}

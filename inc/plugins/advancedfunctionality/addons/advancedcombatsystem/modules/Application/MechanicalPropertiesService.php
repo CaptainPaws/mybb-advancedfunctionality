@@ -20,7 +20,13 @@ final class AF_ACS_MechanicalPropertiesService
     public function read(int $sheetId, int $actorUid, array $inputs = [], array $policies = [],
         array $conditionsBySource = [], array $scopes = []): AF_ACS_MechanicalResult
     {
-        $snapshot = AF_ACS_MechanicalSnapshot::read($sheetId, $actorUid);
+        return $this->readSnapshot(AF_ACS_MechanicalSnapshot::read($sheetId, $actorUid), $inputs, $policies, $conditionsBySource, $scopes);
+    }
+
+    /** Evaluate the existing, already-authorized CS mechanical snapshot without another owner read. */
+    public function readSnapshot(array $snapshot, array $inputs = [], array $policies = [],
+        array $conditionsBySource = [], array $scopes = []): AF_ACS_MechanicalResult
+    {
         if (($snapshot['ready'] ?? false) !== true) {
             return new AF_ACS_MechanicalResult(false, ['diagnostics'=>$snapshot['diagnostics']]);
         }

@@ -17,6 +17,7 @@ require_once AF_KB_BASE . 'modules/arpg_ability_catalog.php';
 require_once AF_KB_BASE . 'modules/arpg_editor.php';
 require_once AF_KB_BASE . 'modules/arpg_bestiary.php';
 require_once AF_KB_BASE . 'modules/arpg_competency.php';
+require_once AF_KB_BASE . 'modules/arpg_specialization.php';
 define('AF_KB_MARK', '<!--af_kb_assets-->');
 define('AF_KB_RULES_SCHEMA', 'af_kb.rules.v1');
 define('AF_KB_CHARACTER_SCHEMA', 'af_kb.character.contract.v1');
@@ -100,6 +101,7 @@ function af_kb_arpg_type_registry(): array
         'arpg_item' => ['entity_kind' => 'item', 'service' => false, 'title_ru' => 'ARPG: Предметы', 'title_en' => 'ARPG: Items'],
         'arpg_lore' => ['entity_kind' => 'lore', 'service' => false, 'title_ru' => 'ARPG: Лор', 'title_en' => 'ARPG: Lore'],
         'arpg_mechanics' => ['entity_kind' => 'service_mechanics', 'service' => true, 'title_ru' => 'ARPG: Сервисная механика', 'title_en' => 'ARPG: Service Mechanics'],
+        AF_KB_SPECIALIZATION_TYPE => ['entity_kind'=>'specialization', 'service'=>false, 'title_ru'=>'ARPG: Специализации', 'title_en'=>'ARPG: Specializations'],
         AF_KB_COMPETENCY_TYPE => ['entity_kind'=>'competency', 'service'=>false, 'title_ru'=>'ARPG: Компетенции', 'title_en'=>'ARPG: Competencies'],
     ];
 }
@@ -330,7 +332,7 @@ function af_kb_arpg_envelope_defaults(string $typeKey): array
         ],
     ];
 
-    if ($typeKey === AF_KB_COMPETENCY_TYPE) {
+    if (in_array($typeKey, [AF_KB_COMPETENCY_TYPE, AF_KB_SPECIALIZATION_TYPE], true)) {
         $defaults['rules']['visibility'] = ['catalog'=>true, 'search'=>true, 'internal'=>false];
     }
 
@@ -6043,6 +6045,14 @@ function af_kb_validate_rules_json_by_type_arpg(string $type, string $normalized
         $payload = af_kb_validate_competency_payload(af_kb_decode_json($normalizedJson), $errors);
         return json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
+    if ($type === AF_KB_SPECIALIZATION_TYPE) {
+        if (!is_object(json_decode($normalizedJson))) {
+            $errors[] = af_kb_specialization_label('rules_invalid');
+            return $normalizedJson;
+        }
+        $payload = af_kb_specialization_payload(af_kb_decode_json($normalizedJson), $errors);
+        return json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
     // Explicit editor selections are resolved on the server before validation.
     $unprojected = af_kb_decode_json($normalizedJson);
     if (is_array($unprojected)) {
@@ -6926,6 +6936,10 @@ function af_kb_validate_arpg_envelope(string $type, array $payload, bool $isServ
 
 function af_kb_validate_arpg_public_entity(string $entityKind, array $payload, array &$errors): void
 {
+    if ($entityKind === 'archetype' && array_key_exists('specialization_limit', $payload['rules'])
+        && !af_kb_specialization_limit_valid($payload['rules']['specialization_limit'])) {
+        $errors[] = af_kb_specialization_label('class_limit_invalid');
+    }
     if ($entityKind === 'element') {
         $kind = $payload['rules']['entity_kind'] ?? 'primary_element';
         if (!in_array($kind, ['primary_element','magic_direction'], true)) $errors[] = 'element_kind_invalid';
@@ -10198,6 +10212,12 @@ function af_kb_resolve_entry_visibility(array $entry): array
         $issues = [];
         $rules = af_kb_arpg_acs_source($entry, $issues)['rules'];
         if ($issues || af_kb_competency_rules_error($rules) !== null) {
+            return ['catalog'=>false, 'search'=>false, 'internal'=>true];
+        }
+    } elseif ($type === AF_KB_SPECIALIZATION_TYPE) {
+        $issues = [];
+        $rules = af_kb_arpg_acs_source($entry, $issues)['rules'];
+        if ($issues || af_kb_specialization_rules_diagnostics($rules, true)) {
             return ['catalog'=>false, 'search'=>false, 'internal'=>true];
         }
     } else {
@@ -13972,6 +13992,9 @@ function af_kb_handle_edit(): void
         $mechanicKey = af_kb_get_type_mechanic_key($type);
 
         if ((int)$mybb->get_input('kb_delete', MyBB::INPUT_INT) === 1) {
+            if ($type === AF_KB_SPECIALIZATION_TYPE || ($entry['type'] ?? null) === AF_KB_SPECIALIZATION_TYPE) {
+                error(af_kb_specialization_label('disable_instead'));
+            }
             if ($type === AF_KB_COMPETENCY_TYPE || ($entry['type'] ?? null) === AF_KB_COMPETENCY_TYPE) {
                 error(af_kb_competency_label('disable_instead'));
             }
@@ -14039,6 +14062,21 @@ function af_kb_handle_edit(): void
             if (trim(strip_tags($mybb->get_input('short_ru').$mybb->get_input('short_en')
                 .$mybb->get_input('body_ru').$mybb->get_input('body_en'))) === '') {
                 $errors[] = af_kb_competency_label('description_required');
+            }
+        }
+
+        if (($entry['type'] ?? null) === AF_KB_SPECIALIZATION_TYPE
+            && ($type !== $entry['type'] || $key !== $entry['key'])) {
+            $errors[] = af_kb_specialization_label('identity_locked');
+        }
+        if ($type === AF_KB_SPECIALIZATION_TYPE) {
+            if ($mechanicKey !== 'arpg' || !af_kb_find_type_row($type)) $errors[] = af_kb_specialization_label('install_type');
+            if (trim($mybb->get_input('title_ru')) === '' && trim($mybb->get_input('title_en')) === '') {
+                $errors[] = af_kb_specialization_label('title_required');
+            }
+            if (trim(strip_tags($mybb->get_input('short_ru').$mybb->get_input('short_en')
+                .$mybb->get_input('body_ru').$mybb->get_input('body_en'))) === '') {
+                $errors[] = af_kb_specialization_label('description_required');
             }
         }
 
@@ -14121,8 +14159,8 @@ function af_kb_handle_edit(): void
             }
         }
 
-        if ($type === AF_KB_COMPETENCY_TYPE && $entryRulesRaw === []) {
-            $entryRulesRaw = af_kb_arpg_envelope_defaults(AF_KB_COMPETENCY_TYPE);
+        if (in_array($type, [AF_KB_COMPETENCY_TYPE, AF_KB_SPECIALIZATION_TYPE], true) && $entryRulesRaw === []) {
+            $entryRulesRaw = af_kb_arpg_envelope_defaults($type);
         }
         $entryDataJsonNormalized = af_kb_normalize_json(
             json_encode($entryRulesRaw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}'
@@ -14332,6 +14370,12 @@ function af_kb_handle_edit(): void
 
         if (!$errors) {
             $entryDataJsonNormalized = af_kb_validate_rules_json_by_type($type, $entryDataJsonNormalized, $errors, $mechanicKey);
+        }
+        if (!$errors && $type === AF_KB_SPECIALIZATION_TYPE) {
+            $payload = af_kb_decode_json($entryDataJsonNormalized);
+            $payload['rules'] = af_kb_specialization_prepare_save($key, $payload['rules'],
+                (bool)$mybb->get_input('active', MyBB::INPUT_INT), $errors);
+            $entryDataJsonNormalized = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
 
         if (!$errors) {
@@ -14734,12 +14778,19 @@ function af_kb_handle_edit(): void
 
     $typeSchema = af_kb_get_type_schema($entry['type'], $kb_mechanic_raw);
     // Catalog enumeration belongs only to this authorized edit form, never schema reads.
-    if ($kb_mechanic_raw === 'arpg' && af_kb_can_edit() && $type !== AF_KB_COMPETENCY_TYPE) {
+    if ($kb_mechanic_raw === 'arpg' && af_kb_can_edit()
+        && !in_array($type, [AF_KB_COMPETENCY_TYPE, AF_KB_SPECIALIZATION_TYPE], true)) {
         $typeSchema['editor_choices'] = af_kb_arpg_editor_choices();
     }
     if ($type === AF_KB_COMPETENCY_TYPE) {
         foreach (['catalog','version','catalog_visible','search_visible','internal'] as $label) {
             $typeSchema['competency_labels'][$label] = af_kb_competency_label($label);
+        }
+    }
+    if ($type === AF_KB_SPECIALIZATION_TYPE || $type === 'arpg_archetype') {
+        foreach (['catalog','version','classes','incompatible_with','requirements','competencies','abilities','talent_access',
+            'math_modifiers','editor_hint','class_limit','class_limit_help','catalog_visible','search_visible','internal'] as $label) {
+            $typeSchema['specialization_labels'][$label] = af_kb_specialization_label($label);
         }
     }
     $typeSchema['new_definition'] = empty($entry['id']);
@@ -14880,9 +14931,10 @@ function af_kb_handle_edit(): void
     $kb_relations_index = $relIndex;
     $kb_race_parent_editor = $raceParentEditor;
 
-    $kb_competency_type_readonly = $type === AF_KB_COMPETENCY_TYPE ? 'readonly="readonly"' : '';
-    $kb_competency_key_readonly = $type === AF_KB_COMPETENCY_TYPE && !empty($entry['id']) ? 'readonly="readonly"' : '';
-    $kb_delete_button = !empty($entry['id']) && $type !== AF_KB_COMPETENCY_TYPE ? '<button type="submit" name="kb_delete" value="1" class="af-kb-btn af-kb-btn--delete af-kb-btn-delete">'.$lang->af_kb_delete.'</button>' : '';
+    $identityLocked = in_array($type, [AF_KB_COMPETENCY_TYPE, AF_KB_SPECIALIZATION_TYPE], true);
+    $kb_competency_type_readonly = $identityLocked ? 'readonly="readonly"' : '';
+    $kb_competency_key_readonly = $identityLocked && !empty($entry['id']) ? 'readonly="readonly"' : '';
+    $kb_delete_button = !empty($entry['id']) && !$identityLocked ? '<button type="submit" name="kb_delete" value="1" class="af-kb-btn af-kb-btn--delete af-kb-btn-delete">'.$lang->af_kb_delete.'</button>' : '';
     $kb_help_link = af_kb_can_edit()
         ? '<a class="af-kb-help-link" href="misc.php?action=kb_help" title="'.htmlspecialchars_uni($lang->af_kb_help_title ?? 'KB help').'"><i class="fa-regular fa-circle-question"></i></a>'
         : '';
@@ -14975,6 +15027,9 @@ function af_kb_handle_type_edit(): void
         }
         if ($type === AF_KB_COMPETENCY_TYPE && (!$typeRow || $mechanicKey !== 'arpg')) {
             $errors[] = af_kb_competency_label('install_type');
+        }
+        if ($type === AF_KB_SPECIALIZATION_TYPE && (!$typeRow || $mechanicKey !== 'arpg')) {
+            $errors[] = af_kb_specialization_label('install_type');
         }
         if ($mechanicKey === 'arpg' && !af_kb_is_arpg_ready_type($type)) {
             $errors[] = 'Mechanic "arpg" is allowed only for ARPG-ready types.';
@@ -15125,7 +15180,7 @@ function af_kb_handle_type_edit(): void
     $kb_cancel_link = htmlspecialchars_uni($cancelTarget);
 
     $kb_type_delete_link = '';
-    if (!empty($typeRow['type'])) {
+    if (!empty($typeRow['type']) && $typeRow['type'] !== AF_KB_SPECIALIZATION_TYPE) {
         $confirm = htmlspecialchars_uni($lang->af_kb_type_delete_confirm ?? 'Delete category?');
         $kb_type_delete_link = '<a class="af-kb-btn af-kb-btn--delete af-kb-btn-delete" href="misc.php?action=kb_type_delete&type='.htmlspecialchars_uni($typeRow['type']).'&my_post_key='.htmlspecialchars_uni($mybb->post_code).'" onclick="return confirm(\''.$confirm.'\');">'.htmlspecialchars_uni($lang->af_kb_type_delete ?? 'Delete category').'</a>';
     }
@@ -15184,6 +15239,7 @@ function af_kb_handle_type_delete(): void
     }
 
     if ($typeRow['type'] === AF_KB_COMPETENCY_TYPE) error(af_kb_competency_label('disable_instead'));
+    if ($typeRow['type'] === AF_KB_SPECIALIZATION_TYPE) error(af_kb_specialization_label('disable_instead'));
 
     $entryIds = [];
     $q = $db->simple_select('af_kb_entries', 'id', "type='".$db->escape_string($type)."'");

@@ -10,3 +10,5 @@
 Срез 42065223; runtime не проверялся.
 
 ACS-CMP-01 добавляет тип `arpg_competency` с обычной таксономией KB и входом через ACP → Knowledge Base → Компетенции. Штатная активация KnowledgeBase регистрирует тип. Определения и категории добавляет администратор. [Контракт компетенций и ручная приёмка](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-cmp-01--каталог-и-авторизованное-чтение-компетенций).
+
+ACS-SPEC-01 регистрирует тип arpg_specialization и использует поле specialization_limit в существующем архетипе. Список, поиск и фильтры размещены в ACP KnowledgeBase. Определения редактируются штатными формами KB. [Контракт специализаций и ручная приёмка](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-spec-01--каталог-и-проверка-специализаций).

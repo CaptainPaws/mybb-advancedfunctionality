@@ -180,6 +180,8 @@ Editors/save/read/normalizers должны сохранять primary key, direc
 
 **ACS-CMP-01 IMPLEMENTED, installed NOT_VERIFIED.** KB владеет определениями и категориями компетенций, CharacterSheets — допуском к листу и безопасной проекцией, ACS — выбором максимального ранга и эффективным расчётом. [Интеграция компетенций](ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-cmp-01--каталог-и-авторизованное-чтение-компетенций).
 
+**ACS-SPEC-01 IMPLEMENTED, installed NOT_VERIFIED.** KB хранит определения и ограничения архетипа. CS передаёт подтверждённые данные для авторизованного предпросмотра. ACS валидирует набор по исходным рангам и передаёт вклады в FOUND-01. [Интеграция специализаций](ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-spec-01--каталог-и-проверка-специализаций).
+
 ## 6. IC-INV — AdvancedInventory
 
 **ACS-6.3.2 IMPLEMENTED (local integration scope).** Existing operations journal хранит canonical owner intents и CAS acknowledgements; unknown property outcome → lookup прежнего key, без blind transfer/grant. Critical combat/custody расход остаётся прежним same-writer протоколом. Close/archive сохраняют obligations; GM recovery panel показывает scoped custody/reservations/pending. Unrelated non-item mechanics не получают глобальный Inventory gate. [Поддержанные operations, проверки и installed BLOCKED](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_6_3_2_IMPLEMENTATION.md).

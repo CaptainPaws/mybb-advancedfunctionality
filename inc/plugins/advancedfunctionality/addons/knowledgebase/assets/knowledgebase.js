@@ -1375,6 +1375,7 @@
                 arpg_ability: 'ability',
                 arpg_talent: 'talent',
                 arpg_competency: 'competency',
+                arpg_specialization: 'specialization',
                 arpg_item: 'item',
                 arpg_bestiary: 'bestiary',
                 arpg_mechanics: 'service_mechanics'
@@ -2041,6 +2042,13 @@
                 }
 
                 if (entityType === 'archetype') {
+                    var specializationLabels = typeSchema.specialization_labels;
+                    if (specializationLabels) {
+                        renderRuleFields(rulesRoot, [
+                            {key:'specialization_limit', label:specializationLabels.class_limit, type:'number',
+                                optional:true, min:0, help:specializationLabels.class_limit_help}
+                        ], specializationLabels.catalog);
+                    }
                     renderRuleFields(rulesRoot, [
                         { key: 'base_damage_bonus', label: 'Дополнительная сила атаки', type: 'number', default: 0 },
                         { key: 'base_defense_bonus', label: 'Дополнительная защита', type: 'number', default: 0 },
@@ -2952,6 +2960,28 @@
                     competencyFields.appendChild(caption);
                 });
             }
+            if (entityType === 'specialization') {
+                var specLabels = typeSchema.specialization_labels;
+                var specFields = createSection(rulesRoot, specLabels.catalog, specLabels.editor_hint);
+                specFields.appendChild(fieldCell(payload.rules, {key:'version',label:specLabels.version}, syncToRaw));
+                ['classes','incompatible_with','requirements','competencies','abilities','talent_access','math_modifiers'].forEach(function (key) {
+                    specFields.appendChild(fieldCell(payload.rules, {key:key,label:specLabels[key],type:'json',optional:key !== 'classes'}, syncToRaw));
+                });
+                var specVisibility = ensureObject(payload.rules, 'visibility');
+                ['catalog','search','internal'].forEach(function (flag) {
+                    var caption = document.createElement('label');
+                    var checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.checked = typeof specVisibility[flag] === 'boolean' ? specVisibility[flag] : flag !== 'internal';
+                    bindFieldSync(checkbox, function () {
+                        specVisibility[flag] = checkbox.checked;
+                        syncToRaw();
+                    });
+                    caption.appendChild(checkbox);
+                    caption.append(' ' + specLabels[flag === 'internal' ? 'internal' : flag + '_visible']);
+                    specFields.appendChild(caption);
+                });
+            }
             if (entityType === 'ability') renderAbilityRules();
             if (entityType === 'talent') renderTalentRules();
             if (entityType === 'item') renderItemRules();
@@ -2997,7 +3027,7 @@
                 ]);
                 extraFields.forEach(function (field) { mechanicsSection.appendChild(fieldCell(payload.rules, field, syncToRaw)); });
             }
-            if (heavyTypes.indexOf(entityType) === -1 && simpleTypes.indexOf(entityType) === -1 && entityType !== 'service_mechanics' && entityType !== 'competency') renderSimpleRules();
+            if (heavyTypes.indexOf(entityType) === -1 && simpleTypes.indexOf(entityType) === -1 && entityType !== 'service_mechanics' && entityType !== 'competency' && entityType !== 'specialization') renderSimpleRules();
 
             rawRoot.innerHTML = '<label>Расширенный технический режим JSON</label><textarea id="af-arpg-raw-json" class="af-kb-plain-textarea" data-af-kb-editor-policy="deny"></textarea>';
             var rawField = rawRoot.querySelector('#af-arpg-raw-json');
