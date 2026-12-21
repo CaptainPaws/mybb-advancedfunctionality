@@ -26,3 +26,5 @@ ACS владеет боевым состоянием, round/AP/HP, snapshots, se
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
 
 [Реестр решений ACS](../../design/acs/ACS_ARCHITECTURE_DECISIONS.md) · [Tactical и Scene Panel](../../design/acs/ACS_TACTICAL_SPECIFICATION.md).
+
+ACS-FOUND-01 предоставляет изолированное серверное чтение механических свойств с происхождением вкладов. Клиентские и боевые вызовы используют существующие контракты. [Механические свойства персонажа](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md).

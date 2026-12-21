@@ -201,3 +201,14 @@ function af_charactersheets_arpg_build_stats_from_kb(array $originRules, array $
 
     return $stats;
 }
+
+function af_charactersheets_arpg_talent_prerequisite_keys(array $rules): array
+{
+    $keys = [];
+    foreach ((array)($rules['requirements'] ?? []) as $requirement) {
+        $key = is_array($requirement) ? trim((string)($requirement['talent_key'] ?? $requirement['key'] ?? $requirement['id'] ?? '')) : trim((string)$requirement);
+        $kind = is_array($requirement) ? trim((string)($requirement['type'] ?? $requirement['kind'] ?? 'talent')) : 'talent';
+        if ($key !== '' && in_array($kind, ['', 'talent', 'prerequisite'], true)) $keys[$key] = $key;
+    }
+    return array_values($keys);
+}
