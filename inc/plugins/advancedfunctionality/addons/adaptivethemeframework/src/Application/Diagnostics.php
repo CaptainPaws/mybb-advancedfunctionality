@@ -82,8 +82,17 @@ final class Diagnostics
     private static function scriptTrust(object $db, object $mybb): void
     {
         if (!StudioV1::enabled('expert_mode_enabled') || !$db->table_exists('af_atf_script_trust')) return;
+        require_once __DIR__.'/ScriptTrust.php';
         $t = [StudioText::class, 'label'];
-        echo '<details><summary>'.$t('expert_trust').'</summary><p>'.$t('expert_scripts_disabled').'</p>';
+        $status = ScriptTrust::previewStatus();
+        echo '<details><summary>'.$t('expert_trust').'</summary>';
+        if ($status['available']) {
+            echo '<p>'.$t('expert_preview_isolated').'</p>';
+        } else {
+            $unmet = array_keys(array_filter($status['conditions'], static fn(bool $ok): bool => !$ok));
+            echo '<p>'.$t('expert_scripts_disabled').'</p><p role="alert">'
+                .UI::e(ScriptTrust::PREVIEW_BLOCKED.' · '.implode(', ', $unmet)).'</p>';
+        }
         $table = TABLE_PREFIX.'af_atf_script_trust';
         $query = $db->write_query("SELECT revision_id,digest,build_hash,allowed FROM {$table} ORDER BY id DESC LIMIT 100",true);
         $seen = [];
