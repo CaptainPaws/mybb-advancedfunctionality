@@ -629,8 +629,23 @@ function af_advancedinventory_render_abilities(): void
 
     $af_abilities_content = af_advancedinventory_build_abilities_fragment($ownerUid);
     eval('$page = "' . $templates->get('advancedinventory_abilities_page') . '";');
+    af_advancedinventory_mark_page_surface($page);
     output_page($page);
     exit;
+}
+
+/** ATF-TS-11.1-D: mark the rendered inventory page shell; DB-first template rows stay untouched. */
+function af_advancedinventory_mark_page_surface(string &$page): void
+{
+    if (strpos($page, 'data-af-apui-surface="inventory"') === false
+        || strpos($page, 'data-atf-component="atf.inventory.page"') !== false) {
+        return;
+    }
+    $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.inventory.page') : '';
+    if ($surface === '') {
+        return;
+    }
+    $page = preg_replace('~<div\b([^>]*\baf-apui-surface-page\b[^>]*)>~', '<div$1' . $surface . '>', $page, 1);
 }
 
 function af_advancedinventory_render_inventory(): void
@@ -668,6 +683,7 @@ function af_advancedinventory_render_inventory(): void
 
     $af_inv_content = af_advancedinventory_build_inventory_fragment($ownerUid);
     eval('$page = "' . $templates->get('advancedinventory_inventory_page') . '";');
+    af_advancedinventory_mark_page_surface($page);
     output_page($page);
     exit;
 }
