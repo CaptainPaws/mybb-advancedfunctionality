@@ -200,7 +200,7 @@ final class Workspace
         if ($selected) $admin['atf-studio-builds'] = 'build';
         $admin['atf-studio-packages'] = 'portable_title';
         if (StudioV1::allowed('security')) $admin['atf-studio-migration'] = 'migration';
-        if ($expert && $selected) $admin['atf-studio-expert'] = 'workspace_expert_tools';
+        if ($expert) $admin['atf-studio-expert'] = 'workspace_expert_tools';
         if (StudioV1::allowed('create')) $admin['atf-studio-create'] = 'workspace_new_family';
         foreach ($admin as $id=>$label) echo '<a href="#'.$id.'" data-atf-area-link>'.$text($label).'</a>';
         echo '</div>';
@@ -342,10 +342,15 @@ final class Workspace
                 <button name="studio_action" value="package.palette">'.$text('package_create').'</button></fieldset></form>';
         }
         echo '</section>';
-        if ($selected && (StudioV1::allowed('templates') || StudioV1::allowed('css'))) {
-            require_once __DIR__.'/Expert.php';
-            echo '<section id="atf-studio-expert" data-atf-area="expert" data-atf-workspace-mode="expert" tabindex="-1">';
-            Expert::render($db, $selected, $form, $hidden, $view);
+        if ($expert) {
+            echo '<section id="atf-studio-expert" data-atf-area="expert" data-atf-workspace-mode="expert" tabindex="-1">'
+                .'<h2>'.$text('workspace_expert_tools').'</h2>';
+            if (!$selected) {
+                echo '<p role="status">'.$text('workspace_no_selection').'</p>';
+            } else {
+                require_once __DIR__.'/Expert.php';
+                Expert::render($db, $selected, $form, $hidden, $view);
+            }
             echo '</section>';
         }
         if (StudioV1::allowed('import') && StudioV1::allowed('edit')) {
