@@ -110,12 +110,16 @@ final class Catalog
     }
 
     /** Portable bytes and graph have been validated by the queue. Uses its enclosing transaction. */
-    public function appendPortable(int $resource,int $expected,array $passport,string $type): int
+    public function appendPortable(int $resource,int $expected,array $passport,string $type,?string $historical = null): int
     {
+        if ($historical !== null && !in_array($historical,['archived','quarantined','deprecated'],true)) {
+            throw new DomainException('atf.package_payload');
+        }
         $derivative = $passport['media'] ?? null;
-        $id = $this->appendRevision($resource,$expected,$passport,null,null,$derivative,true);
+        $id = $this->appendRevision($resource,$expected,$passport,null,null,$derivative,true,$historical);
         $record = $this->revision($id);
         if ($record['type'] !== $type) throw new DomainException('atf.resource_role');
+        if ($historical !== null && $derivative === null) return $id;
         if ($type === 'palette') {
             require_once __DIR__.'/Compatibility.php';
             Compatibility::palette($passport['colors'] ?? [],[],0);
@@ -123,6 +127,16 @@ final class Catalog
             require_once __DIR__.'/HeaderAppearance.php';
             HeaderAppearance::design($passport['design'] ?? []);
             if (!is_string($passport['afnRevision'] ?? null)) throw new DomainException('atf.invalid_header_snapshot');
+        } elseif (in_array($type,['css','javascript'],true)) {
+            $code = $passport['code'] ?? [];
+            if (!is_string($code['sha256'] ?? null) || !is_int($code['bytes'] ?? null)) throw new DomainException('atf.package_extension');
+            $source = \ATF\Infrastructure\Storage::configured()->readPrivate($code['sha256'],32768);
+            if (strlen($source) !== $code['bytes']) throw new DomainException('atf.package_extension');
+            $blob = $this->blob(['sha256'=>$code['sha256'],'bytes'=>$code['bytes'],'mime'=>'text/plain']);
+            $prefix = TABLE_PREFIX.'af_atf_';
+            // A catalog source is a private attachment, with no build capability or trust grant.
+            $this->query("UPDATE {$prefix}resource_revisions SET blob_hash={$blob} WHERE id={$id}");
+            $this->query("UPDATE {$prefix}asset_blobs SET status='validated' WHERE sha256={$blob} AND status='private'");
         } else {
             $this->verifyCatalogType($record,$passport);
         }
@@ -215,7 +229,7 @@ final class Catalog
     }
 
     private function appendRevision(int $resource, int $expected, array $passport, ?array $media, ?array $seed = null,
-        ?array $derivative = null, bool $inTransaction = false): int
+        ?array $derivative = null, bool $inTransaction = false, ?string $historical = null): int
     {
         foreach (['name', 'license', 'author', 'source'] as $attribute) {
             $this->text($passport[$attribute] ?? null);
@@ -234,7 +248,7 @@ final class Catalog
         }
         unset($passport['media'], $passport['blob']);
         $validated = false;
-        $write = function () use ($resource, $expected, $passport, $edges, $media, $seed, $derivative, &$validated) {
+        $write = function () use ($resource, $expected, $passport, $edges, $media, $seed, $derivative, $historical, &$validated) {
             $prefix = TABLE_PREFIX;
             $revisions = $prefix.'af_atf_resource_revisions';
             if ($seed !== null) {
@@ -288,6 +302,7 @@ final class Catalog
                 $passport['media'] = $derivative;
                 $status = 'validated';
             }
+            if ($historical !== null) $status = $historical;
             $number = $expected + 1;
             $passport = ['portableId' => $identity['portable_id'], 'slug' => $identity['slug'],
                 'type' => $identity['type'], 'owner' => $identity['owner'], 'revision' => $number,
@@ -315,7 +330,7 @@ final class Catalog
                 }
                 // Immutable edges always point to older revisions, making cycles impossible.
                 $row = $this->row("SELECT resource_id,status FROM {$revisions} WHERE id={$target} FOR UPDATE");
-                if ((int)$row['resource_id'] === $resource || in_array($row['status'], ['quarantined','archived'], true)) {
+                if ((int)$row['resource_id'] === $resource || ($historical === null && in_array($row['status'], ['quarantined','archived'], true))) {
                     throw new DomainException('atf.invalid_dependency');
                 }
                 $required = (int)$edge['required'];
@@ -730,6 +745,17 @@ final class Catalog
         return $eligible;
     }
 
+    public function pinHistorical(string $scope,int $source,int $revision): void
+    {
+        if ($source < 1 || $revision < 1 || !in_array($scope,['snapshot','backup'],true)) {
+            throw new DomainException('atf.reference_scope');
+        }
+        $p = TABLE_PREFIX.'af_atf_';
+        $this->query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
+            SELECT '{$scope}',{$source},id,'portable-history' FROM {$p}resource_revisions WHERE id={$revision}
+            ON DUPLICATE KEY UPDATE source_id={$source}");
+    }
+
     public function pin(string $scope, int $source, int $revision, string $role, bool $includeValidated = false): void
     {
         if (!in_array($scope, ['family', 'draft', 'build', 'package', 'backup', 'snapshot', 'lease'], true)
@@ -802,15 +828,24 @@ final class Catalog
         $impact = $this->impact($revision);
         $hash = $impact['blob_hash'];
         if (!is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
-            return $impact + ['backups'=>0,'media'=>0,'artifacts'=>0,'pending'=>0];
+            return $impact + ['backups'=>0,'media'=>0,'artifacts'=>0,'historical_builds'=>0,'retained_families'=>0,'pending'=>0];
         }
         $p = TABLE_PREFIX;
+        $revisionPath = '$[3]."'.$revision.'"';
         return $impact + $this->row("SELECT
             (SELECT COUNT(*) FROM {$p}af_atf_backup_blobs WHERE digest='{$hash}') AS backups,
             (SELECT COUNT(*) FROM {$p}af_atf_media WHERE original_hash='{$hash}'
                 OR JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.sha256'))='{$hash}') AS media,
             (SELECT COUNT(*) FROM {$p}af_atf_build_artifacts WHERE manifest_digest='{$hash}'
                 OR css_digest='{$hash}') AS artifacts,
+            (SELECT COUNT(*) FROM {$p}af_atf_build_artifacts a
+                JOIN {$p}af_atf_build_inputs i ON i.input_digest=a.input_digest
+                WHERE JSON_EXTRACT(JSON_UNQUOTE(i.payload),'{$revisionPath}') IS NOT NULL) AS historical_builds,
+            (SELECT COUNT(*) FROM {$p}af_atf_family_revisions f
+                WHERE JSON_CONTAINS(COALESCE(JSON_EXTRACT(f.config_json,'$**.resourceRevisionId'),JSON_ARRAY()),CAST({$revision} AS JSON))
+                OR JSON_EXTRACT(f.config_json,'$.defaults.palette')={$revision}
+                OR JSON_EXTRACT(f.config_json,'$.defaults.background')={$revision}
+                OR JSON_EXTRACT(f.config_json,'$.defaults.header')={$revision}) AS retained_families,
             (SELECT COUNT(*) FROM {$p}af_atf_operations
                 WHERE kind IN ('package_prepare_export','package_export','package_inspect','package_compare','package_install','studio_backup')
                 AND (state IN ('queued','running') OR lease_until>UNIX_TIMESTAMP())) AS pending");
@@ -830,7 +865,7 @@ final class Catalog
         if (!hash_equals($impact['digest'], $digest)) throw new DomainException('atf.cleanup_revision');
         if ($impact['origin'] !== 'custom' || $impact['owner'] !== 'adaptivethemeframework') return 'atf.cleanup_protected';
         if ($impact['status'] !== 'archived' || !$impact['blob_hash']) return 'atf.cleanup_not_archived';
-        foreach (['dependents','pins','collections','shared','backups','media','artifacts','pending'] as $field) {
+        foreach (['dependents','pins','collections','shared','backups','media','artifacts','historical_builds','retained_families','pending'] as $field) {
             if ((int)$impact[$field] > 0) return 'atf.cleanup_referenced';
         }
         $days = defined('ATF_STUDIO_RETENTION_DAYS') ? ATF_STUDIO_RETENTION_DAYS : null;

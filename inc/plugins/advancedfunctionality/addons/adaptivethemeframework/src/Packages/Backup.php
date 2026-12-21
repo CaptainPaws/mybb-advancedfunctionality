@@ -28,6 +28,34 @@ final class Backup
         'collection_items'=>['collection_id,resource_id','collection_id,resource_id'],
     ];
 
+    /** Portable summaries omit local primary keys, actors and active publication pointers. */
+    public static function portableSettings(object $db,array $families,bool $all): object
+    {
+        $p = TABLE_PREFIX.'af_atf_';
+        $history = [];
+        $ids = [];
+        foreach ($families as $family) $ids[(int)$family->internalId] = $family->config()->portableId;
+        if ($ids) {
+            $list = implode(',',array_keys($ids));
+            $query = PortableGraph::query($db,"SELECT family_id,package_id,digest,manifest
+                FROM {$p}family_imports WHERE family_id IN ({$list}) ORDER BY family_id");
+            while ($row = $db->fetch_array($query)) {
+                $manifest = json_decode($row['manifest'],true,64,JSON_THROW_ON_ERROR);
+                $history[] = ['family'=>$ids[(int)$row['family_id']],'package'=>$row['package_id'],'sha256'=>$row['digest']]
+                    + array_intersect_key($manifest,array_flip(['type','name','version','author','license']));
+            }
+        }
+        $settings = new \stdClass();
+        if ($all) {
+            foreach (['presets','backgrounds'] as $kind) {
+                $source = af_atf_config_library($kind);
+                if ($source['issues']) throw new DomainException('atf.backup_library');
+                $settings->$kind = $source['library'];
+            }
+        }
+        return (object)['version'=>1,'libraries'=>$settings,'imports'=>$history];
+    }
+
     public static function enqueue(object $db, int $actor): int
     {
         if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true) {

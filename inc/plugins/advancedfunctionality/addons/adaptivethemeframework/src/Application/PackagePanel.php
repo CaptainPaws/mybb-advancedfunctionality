@@ -7,6 +7,7 @@ use AF_Admin_Adaptivethemeframework as Admin;
 use AF_Admin_UI as UI;
 use ATF\Packages\ArchiveV2;
 use ATF\Packages\PackageJobs;
+use ATF\Packages\PublisherSignature;
 use DomainException;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
@@ -21,11 +22,16 @@ final class PackagePanel
         if (!defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true) {
             throw new DomainException('atf.catalog_disabled');
         }
+        if ($action === 'portable.publisher') {
+            PublisherSignature::record($db,strtolower(trim($request->get_input('publisherKey'))),
+                $request->get_input('publisherName'),$request->get_input('publisherDecision'));
+            return ['status'=>'saved'];
+        }
         if ($action === 'portable.build_export') {
             $id = $request->get_input('packageJob',\MyBB::INPUT_INT);
             $row = PackageJobs::info($db,$id,$actor,'package_prepare_export');
             $plan = json_decode($row['summary'],true,32,JSON_THROW_ON_ERROR);
-            if (($plan['manifest']['type'] === 'backup' && !StudioV1::allowed('security'))
+            if ((!empty($plan['sign']) && !StudioV1::allowed('security')) || ($plan['manifest']['type'] === 'backup' && !StudioV1::allowed('security'))
                 || ($plan['manifest']['capabilities']['customCss'] && !StudioV1::allowed('css'))
                 || ($plan['manifest']['capabilities']['privateScripts'] && !StudioV1::allowed('javascript'))) {
                 throw new DomainException('atf.package_metadata');
@@ -58,7 +64,8 @@ final class PackagePanel
                 throw new DomainException('atf.package_plan_changed');
             }
             return PackageJobs::schedule($db,'package_install',$actor,['inspection'=>$id,'planHash'=>$hash,
-                'strategy'=>$request->get_input('resourceStrategy'),'resourceChoices'=>$request->get_input('resourceChoices',\MyBB::INPUT_ARRAY),'slug'=>$request->get_input('slug'),
+                'strategy'=>$request->get_input('resourceStrategy'),'resourceChoices'=>$request->get_input('resourceChoices',\MyBB::INPUT_ARRAY),
+                'afnRevision'=>$request->get_input('afnRevision'),'slug'=>$request->get_input('slug'),
                 'updateOf'=>$request->get_input('updateOf',\MyBB::INPUT_INT),'mergeHash'=>$request->get_input('mergeHash'),
                 'mergeSide'=>$request->get_input('mergeSide',\MyBB::INPUT_ARRAY)]);
         }
@@ -81,6 +88,10 @@ final class PackagePanel
         if (($css && !StudioV1::allowed('css')) || ($scripts && !StudioV1::allowed('javascript'))) {
             throw new DomainException('atf.package_metadata');
         }
+        $sign = $request->get_input('signPackage') === '1';
+        if ($sign && (!StudioV1::allowed('security') || !PublisherSignature::available())) {
+            throw new DomainException('atf.package_sodium');
+        }
         $source = $request->get_input('source');
         $revision = $request->get_input('revision',\MyBB::INPUT_INT);
         $expected = $request->get_input('expectedVersion',\MyBB::INPUT_INT);
@@ -90,7 +101,7 @@ final class PackagePanel
             $id = \ATF\Packages\PortableGraph::uuid();
         }
         return PackageJobs::schedule($db,'package_prepare_export',$actor,
-            compact('type','mode','resources','css','scripts','source','revision','expected','all','id')
+            compact('type','mode','resources','css','scripts','source','revision','expected','all','id','sign')
             + ['name'=>$request->get_input('packageName'),'author'=>$request->get_input('author'),
                 'license'=>$request->get_input('license'),'version'=>$request->get_input('version')]);
     }
@@ -103,9 +114,10 @@ final class PackagePanel
         $actor = (int)$request->user['uid'];
         $import = StudioV1::allowed('import') && StudioV1::allowed('create') && StudioV1::allowed('assets');
         $export = StudioV1::allowed('export') && StudioV1::allowed('assets');
-        if (!$import && !$export) return;
+        if (!$import && !$export && !StudioV1::allowed('security')) return;
         $selectedJob = $request->get_input('packageJob',\MyBB::INPUT_INT);
         echo '<details id="atf-studio-portable"'.($selectedJob ? ' open' : '').'><summary>'.$t('portable_title').'</summary>';
+        self::publishers($db,$form,$hidden);
         if ($export) {
             echo $form.'>'.$hidden.'<fieldset><legend>'.$t('export').'</legend><label>'.$t('package')
                 .' <select name="packageType">';
@@ -121,6 +133,8 @@ final class PackagePanel
                 <label>'.$t('license').' <input name="license" maxlength="191" required></label>
                 <label>'.$t('version').' <input name="version" value="1.0.0" required></label>
                 <label>'.$t('portable_id').' <input name="packageId" maxlength="36"></label>';
+            if (StudioV1::allowed('security') && PublisherSignature::available()) echo
+                '<label><input type="checkbox" name="signPackage" value="1"> '.$t('portable_sign').'</label>';
             if (StudioV1::allowed('css')) echo '<label><input type="checkbox" name="withCss" value="1"> CSS</label>';
             if (StudioV1::allowed('javascript')) echo '<label><input type="checkbox" name="withScripts" value="1"> JavaScript</label>';
             if (StudioV1::allowed('security')) echo '<label><input type="checkbox" name="allFamilies" value="1"> '.$t('portable_all').'</label>';
@@ -172,6 +186,11 @@ final class PackagePanel
                 $meta = $summary['manifest'];
                 echo '<p>'.UI::e($meta['name'].' · '.$meta['type'].' · '.$meta['version'].' · '.$meta['author'].' · '.$meta['license']).'</p>';
                 echo '<ul>';
+                foreach (($summary['inactiveComponents'] ?? []) as $ref=>$sections) {
+                    foreach ($sections as $section=>$components) {
+                        echo '<li>'.$t('portable_optional').' · '.UI::e($ref.' · '.$section.' · '.implode(', ',$components)).'</li>';
+                    }
+                }
                 $resources = $summary['resources'];
                 if ($resources) {
                     $ids = implode(',',array_map('intval',$resources));
@@ -192,6 +211,29 @@ final class PackagePanel
             echo '</details>';
         }
         self::catalog($db,$request,$selectedJob);
+        echo '</details>';
+    }
+
+    private static function publishers(object $db,string $form,string $hidden): void
+    {
+        if (!StudioV1::allowed('security') || !$db->table_exists('af_atf_package_publishers')) return;
+        $t = [StudioText::class,'label'];
+        echo '<details><summary>'.$t('portable_publishers').'</summary>';
+        if (!PublisherSignature::available()) echo '<p>'.$t('package_sodium').'</p>';
+        echo $form.'>'.$hidden.'<input type="hidden" name="publisherDecision" value="record">
+            <label>'.$t('portable_public_key').' <input name="publisherKey" required pattern="[a-fA-F0-9]{64}"></label>
+            <label>'.$t('name').' <input name="publisherName" required maxlength="120"></label>
+            <button name="studio_action" value="portable.publisher">'.$t('save').'</button></form>';
+        $p = TABLE_PREFIX.'af_atf_package_publishers';
+        $rows = $db->write_query("SELECT public_key,label,trusted FROM {$p} ORDER BY label,public_key LIMIT 200",true);
+        while ($rows && ($row=$db->fetch_array($rows))) {
+            $trusted = (int)$row['trusted'] === 1;
+            echo $form.'>'.$hidden.'<input type="hidden" name="publisherKey" value="'.UI::e($row['public_key']).'">
+                <input type="hidden" name="publisherDecision" value="'.($trusted ? 'revoke' : 'trust').'">
+                <span>'.UI::e($row['label']).' <code>'.UI::e($row['public_key']).'</code></span>
+                <button name="studio_action" value="portable.publisher">'
+                .$t($trusted ? 'portable_revoke' : 'portable_trust').'</button></form>';
+        }
         echo '</details>';
     }
 
@@ -255,7 +297,12 @@ final class PackagePanel
         $meta = $summary['manifest'];
         $plan = $summary['plan'];
         echo '<p>'.UI::e($meta['name'].' · '.$meta['type'].' · '.$meta['version'].' · '.$meta['author'].' · '.$meta['license']).'</p>';
-        echo '<p>'.$t('portable_signature').' · '.$t('portable_'.$summary['signature']).'</p><ul>';
+        $signature = PublisherSignature::status($db,$meta,in_array($summary['signature'],['valid','trusted_publisher','unknown_publisher'],true)
+            ? 'valid' : $summary['signature']);
+        echo '<p>'.$t('portable_signature').' · '.$t('portable_'.$signature).'</p>';
+        if (!empty($plan['backup'])) echo '<p>'.$t('backup').' · '
+            .UI::e(implode(', ',$plan['backup']['libraries'])).' · '.(int)$plan['backup']['imports'].'</p>';
+        echo '<ul>';
         foreach ($plan['resources'] as $ref=>$item) {
             $status = $item['installed'] ? 'reuse' : ($item['bundled'] ? ($item['target'] ? 'conflict' : 'new') : 'missing');
             echo '<li>'.UI::e($item['name'].' · '.$ref.' · '.$item['license']).' · '.$t('portable_'.$status).'</li>';
@@ -275,14 +322,17 @@ final class PackagePanel
         $conflicts = [];
         foreach ($plan['resources'] as $ref=>$node) {
             if (!$node['bundled'] || !$node['target']) continue;
-            [$uuid] = explode('@',$ref,2);
-            $conflicts[$uuid] = $node['name'];
+            $conflicts[$ref] = $node['name'].' · '.$ref;
         }
         foreach ($conflicts as $uuid=>$name) {
             echo '<label>'.UI::e($name).' <select name="resourceChoices['.UI::e($uuid).']">
                 <option value="">'.$t('portable_default').'</option>';
             foreach (['reuse','copy','revision'] as $strategy) echo '<option value="'.$strategy.'">'.$t('portable_'.$strategy).'</option>';
             echo '</select></label>';
+        }
+        if (!empty($plan['afn']['target']) && $plan['afn']['source']) {
+            echo '<label><input type="checkbox" name="afnRevision" value="'.UI::e($plan['afn']['target']).'"> '
+                .$t('portable_bind_afn').' <code>'.UI::e($plan['afn']['target']).'</code></label>';
         }
         if ($merge) {
             echo '<input type="hidden" name="updateOf" value="'.(int)$merge['updateOf'].'">
@@ -294,7 +344,7 @@ final class PackagePanel
                 echo '</select>';
                 foreach (['base','local','incoming'] as $side) {
                     echo '<p>'.$t('portable_'.$side).'</p>';
-                    if ($entry['path'] === ['extensions','javascript']) {
+                    if (array_slice($entry['path'],-2) === ['extensions','javascript']) {
                         if (!StudioV1::allowed('javascript')) continue;
                         foreach (array_slice((array)$entry[$side],0,8) as $script) {
                             try {
@@ -305,7 +355,7 @@ final class PackagePanel
                                 echo '<p>'.$t('expert_scripts_storage').'</p>';
                             }
                         }
-                    } elseif ($entry['path'] !== ['extensions','css'] || StudioV1::allowed('css')) {
+                    } elseif (array_slice($entry['path'],-2) !== ['extensions','css'] || StudioV1::allowed('css')) {
                         echo '<pre>'.UI::e(json_encode($entry[$side],
                             JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)).'</pre>';
                     }

@@ -10,6 +10,9 @@ final class StudioSchema
     private static function tables(): array
     {
         $tables = [
+            'af_atf_package_publishers' => "
+                public_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+                label VARCHAR(120) NOT NULL, trusted TINYINT UNSIGNED NOT NULL DEFAULT 0",
             'af_atf_package_results' => "
                 operation_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, result_digest CHAR(64) NULL,
                 summary JSON NOT NULL, KEY by_digest(result_digest)",

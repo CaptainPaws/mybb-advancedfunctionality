@@ -14,6 +14,8 @@ require_once dirname(__DIR__).'/Build/Compiler.php';
 require_once dirname(__DIR__).'/Infrastructure/Operations.php';
 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
 
+require_once __DIR__.'/PublisherSignature.php';
+
 final class ArchiveV2
 {
     public const TYPES = ['family','asset','frame','material','palette','background','header','template','recipe','extension'];
@@ -52,7 +54,7 @@ final class ArchiveV2
         }
     }
 
-    public static function write(Storage $storage, Operations $queue, array $meta, object $payload, array $blobs, float $deadline): array
+    public static function write(Storage $storage, Operations $queue, array $meta, object $payload, array $blobs, float $deadline, bool $sign = false): array
     {
         $data = ['payload.json'=>Compiler::canonicalJson($payload)];
         foreach ($blobs as $digest=>$bytes) {
@@ -64,9 +66,9 @@ final class ArchiveV2
         self::metadata($manifest);
         $manifest['entries'] = array_map(static fn(string $bytes): array =>
             ['bytes'=>strlen($bytes),'sha256'=>hash('sha256',$bytes)],$data);
+        if ($sign) $data[PublisherSignature::ENTRY] = PublisherSignature::sign($manifest);
         $data = ['manifest.json'=>Compiler::canonicalJson($manifest),
             'checksums.json'=>Compiler::canonicalJson($manifest['entries'])] + $data;
-        // Commit the exact byte list before ZIP construction. D-09 has no approved publisher key policy.
         if (count($data) > $queue->limit('entries') || array_sum(array_map('strlen',$data)) > $queue->limit('archive')) {
             throw new DomainException('atf.package_size');
         }
@@ -132,12 +134,12 @@ final class ArchiveV2
             $entries = $manifest['entries'] ?? null;
             if (!is_array($entries) || $manifestBytes !== Compiler::canonicalJson($manifest)
                 || self::content($zip,'checksums.json',$index['checksums.json'],$deadline) !== Compiler::canonicalJson($entries)
-                || array_diff_key($index,$entries,['manifest.json'=>true,'checksums.json'=>true])
+                || array_diff_key($index,$entries,['manifest.json'=>true,'checksums.json'=>true,PublisherSignature::ENTRY=>true])
                 || array_diff_key($entries,$index)) throw new DomainException('atf.package_integrity');
             $files = [];
             foreach ($entries as $name=>$declaration) {
                 if (($declaration['bytes'] ?? null) !== $index[$name] || !is_string($declaration['sha256'] ?? null)
-                    || count((array)$declaration) !== 2 || in_array($name,['manifest.json','checksums.json'],true)) {
+                    || count((array)$declaration) !== 2 || in_array($name,['manifest.json','checksums.json',PublisherSignature::ENTRY],true)) {
                     throw new DomainException('atf.package_integrity');
                 }
                 $files[$name] = self::content($zip,$name,$index[$name],$deadline);
@@ -146,15 +148,10 @@ final class ArchiveV2
                     throw new DomainException('atf.package_integrity');
                 }
             }
-            $signature = 'unsigned';
-            if (isset($manifest['signature']) || isset($files['signature/signature.bin'])) {
-                if (!is_string($manifest['signature']['algorithm'] ?? null) || !is_string($manifest['signature']['keyId'] ?? null)
-                    || ($manifest['signature']['entry'] ?? null) !== 'signature/signature.bin' || !isset($files['signature/signature.bin'])) {
-                    throw new DomainException('atf.package_signature');
-                }
-                $signature = 'unverified';
-                unset($files['signature/signature.bin']);
-            }
+            $entry = PublisherSignature::ENTRY;
+            if (isset($index[$entry]) && $index[$entry] !== 64) throw new DomainException('atf.package_signature_invalid');
+            $signature = PublisherSignature::verify($manifest,isset($index[$entry])
+                ? self::content($zip,$entry,$index[$entry],$deadline) : null);
             $payload = json_decode($files['payload.json'],false,64,JSON_THROW_ON_ERROR);
             if (!$payload instanceof \stdClass || Compiler::canonicalJson($payload) !== $files['payload.json']) {
                 throw new DomainException('atf.package_payload');

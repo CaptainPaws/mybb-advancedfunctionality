@@ -70,11 +70,11 @@ final class PackageJobs
             $files = [];
             foreach ($blobs as $digest=>$blob) $files['blobs/'.$digest.'.bin'] = $blob;
             PackageImport::plan($db,$meta,$payload,$files,$deadline);
-            $hash = hash('sha256',Compiler::canonicalJson([$meta,$payload,array_keys($blobs)]));
+            $hash = hash('sha256',Compiler::canonicalJson([$meta,$payload,array_keys($blobs),$request['sign'] ?? false]));
             if ($prepared) {
                 $plan = json_decode($prepared['summary'],true,32,JSON_THROW_ON_ERROR);
                 if (!hash_equals($plan['graphHash'],$hash)) throw new DomainException('atf.package_plan_changed');
-                [$meta,$bytes] = ArchiveV2::write($storage,$queue,$meta,$payload,$blobs,$deadline);
+                [$meta,$bytes] = ArchiveV2::write($storage,$queue,$meta,$payload,$blobs,$deadline,$request['sign'] ?? false);
                 $summary = $meta + ['bytes'=>strlen($bytes)];
                 $digest = self::archive($storage,$bytes,$queue->limit('archive'));
             } else {
@@ -84,7 +84,7 @@ final class PackageJobs
                     $dependencies[$ref] = ['type'=>$node->type,'owner'=>$node->owner,
                         'license'=>$node->passport->license ?? '', 'bundled'=>isset($node->passport)];
                 }
-                $summary = ['manifest'=>$meta,'graphHash'=>$hash,'dependencies'=>$dependencies,
+                $summary = ['manifest'=>$meta,'sign'=>$request['sign'] ?? false,'graphHash'=>$hash,'dependencies'=>$dependencies,
                     'bytes'=>strlen(Compiler::canonicalJson($payload))+array_sum(array_map('strlen',$blobs))];
             }
             $query('START TRANSACTION');
@@ -92,7 +92,8 @@ final class PackageJobs
                 $catalog = new \ATF\Assets\Catalog($db);
                 foreach ($payload->resources as $node) {
                     $revision = PackageImport::installed($db,$node);
-                    if ($revision) $catalog->pin(!$prepared ? 'lease' : ($meta['type'] === 'backup' ? 'backup' : 'package'),
+                    if ($revision && isset($node->historicalStatus)) $catalog->pinHistorical('backup',$id,$revision);
+                    elseif ($revision) $catalog->pin(!$prepared ? 'lease' : ($meta['type'] === 'backup' ? 'backup' : 'package'),
                         $id,$revision,'portable',true);
                 }
                 self::result($db,$id,$digest,$summary);
@@ -103,12 +104,15 @@ final class PackageJobs
             }
         } elseif ($job['kind'] === 'package_inspect') {
             [$manifest,$payload,$files,$signature] = self::read($storage,$queue,$request['archive'],$deadline);
+            $signature = PublisherSignature::status($db,$manifest,$signature);
             $report = PackageImport::plan($db,$manifest,$payload,$files,$deadline);
             $catalog = new \ATF\Assets\Catalog($db);
             $query('START TRANSACTION');
             try {
-                foreach ($report['resources'] as $item) {
-                    if ($item['installed']) $catalog->pin('lease',$id,$item['installed'],'portable-plan',true);
+                foreach ($report['resources'] as $ref=>$item) {
+                    if (!$item['installed']) continue;
+                    if (isset($payload->resources->$ref->historicalStatus)) $catalog->pinHistorical('backup',$id,$item['installed']);
+                    else $catalog->pin('lease',$id,$item['installed'],'portable-plan',true);
                 }
                 self::result($db,$id,$request['archive'],['manifest'=>$manifest,'signature'=>$signature,'plan'=>$report,
                     'planHash'=>hash('sha256',Compiler::canonicalJson($report))]);
@@ -122,9 +126,9 @@ final class PackageJobs
             [$manifest,$payload,$files] = self::read($storage,$queue,$inspected['result_digest'],$deadline);
             require_once __DIR__.'/PackageMerge.php';
             $merge = PackageMerge::prepare($db,$storage,$queue,$manifest,$payload,$request,$actor,$deadline);
-            unset($merge['localRefs']);
+            unset($merge['localRefs'],$merge['localParents']);
             foreach ($merge['conflicts'] as $entry) {
-                if ($entry['path'] !== ['extensions','javascript']) continue;
+                if (array_slice($entry['path'],-2) !== ['extensions','javascript']) continue;
                 foreach ((array)$entry['incoming'] as $script) {
                     $name = 'blobs/'.$script->digest.'.bin';
                     if (!isset($files[$name])) throw new DomainException('atf.package_integrity');
@@ -167,7 +171,7 @@ final class PackageJobs
                 }
             }
             $query = PortableGraph::query($db,"SELECT v.id FROM {$p}resource_revisions v JOIN {$p}resources r ON r.id=v.resource_id
-                WHERE v.status IN ('validated','available') AND r.state NOT IN ('archived','quarantined') ORDER BY v.id LIMIT 221");
+                WHERE v.status IN ('validated','available','deprecated','archived','quarantined') ORDER BY v.id LIMIT 221");
             while ($row=$db->fetch_array($query)) $resources[] = (int)$row['id'];
         } elseif (in_array($type,['family','backup'],true) || ($type === 'extension' && !$resources)) {
             $families = $store->inspect($request['source'],$request['revision'],$request['expected'])['lineage'];
@@ -192,8 +196,12 @@ final class PackageJobs
             $leaf = end($families)->config();
             if (!$leaf->extensions->css && !$leaf->extensions->javascript) throw new DomainException('atf.package_payload');
         }
-        $graph = new PortableGraph($db,$storage,$deadline,$limit,$mode === 'standalone');
+        $graph = new PortableGraph($db,$storage,$deadline,$limit,$mode === 'standalone',$type === 'backup');
         [$payload,$blobs] = $graph->export($families,$resources,$request['css'],$request['scripts']);
+        if ($type === 'backup') {
+            require_once __DIR__.'/Backup.php';
+            $payload->backupSettings = Backup::portableSettings($db,$families,$request['all']);
+        }
         $leaf = $families ? end($families)->config() : null;
         $meta = ['type'=>$type,'mode'=>$mode,'id'=>$request['id'] ?: ($leaf->portableId ?? throw new DomainException('atf.package_metadata')),
             'name'=>$request['name'],'author'=>$request['author'],'license'=>$request['license'],'version'=>$request['version'],

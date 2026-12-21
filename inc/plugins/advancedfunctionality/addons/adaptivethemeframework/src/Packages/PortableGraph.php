@@ -14,11 +14,14 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Assets/Catalog.php';
 require_once dirname(__DIR__).'/Assets/Media.php';
 
+require_once __DIR__.'/PortableProvider.php';
+require_once __DIR__.'/PortableFonts.php';
+
 final class PortableGraph
 {
     private const PASSPORT = ['schemaVersion','name','license','author','source','description','tags','value','colors',
         'legacyRecord','effects','afnRevision','design','visual','font','material','effect','template','composition',
-        'recommendedPaletteRevision','geometry','media','packagedPath','sha256'];
+        'recommendedPaletteRevision','geometry','media','packagedPath','sha256','code'];
 
     private array $nodes = [];
     private array $local = [];
@@ -27,7 +30,7 @@ final class PortableGraph
     private int $remaining;
 
     public function __construct(private readonly object $db, private readonly Storage $storage,
-        private readonly float $deadline, int $budget, private readonly bool $standalone)
+        private readonly float $deadline, int $budget, private readonly bool $standalone, private readonly bool $backup = false)
     {
         $this->remaining = $budget;
     }
@@ -108,6 +111,19 @@ final class PortableGraph
         $this->blobs[$digest] = $bytes;
     }
 
+    private function font(object $font): void
+    {
+        if (!$this->standalone) return;
+        $entry = PortableFonts::descriptor($font);
+        if ($entry === null) throw new DomainException('atf.package_license');
+        [$metadata,$bytes] = $entry;
+        if (!isset($this->blobs[$font->sha256])) {
+            if (($this->remaining -= strlen($bytes)) < 0) throw new DomainException('atf.package_size');
+            $this->blobs[$font->sha256] = $bytes;
+        }
+        $font->portableFont = $metadata;
+    }
+
     private function resource(mixed $id, bool $root = false): string
     {
         if (!is_int($id) || $id < 1 || isset($this->visiting[$id])
@@ -117,7 +133,8 @@ final class PortableGraph
         if (isset($this->local[$id]) && (!$root || isset($this->nodes[$this->local[$id]]->passport))) return $this->local[$id];
         $catalog = new Catalog($this->db);
         $row = $catalog->revision($id);
-        if (!$catalog->eligible($id,true)) throw new DomainException('atf.package_dependency');
+        $historical = $this->backup && in_array($row['status'],['archived','quarantined','deprecated'],true);
+        if (!$historical && !$catalog->eligible($id,true)) throw new DomainException('atf.package_dependency');
         $ref = $row['portable_id'].'@'.$row['revision_no'];
         if (!self::reference($ref)) throw new DomainException('atf.package_link');
         $this->visiting[$id] = true;
@@ -125,12 +142,13 @@ final class PortableGraph
         $node = (object)['ref'=>$ref,'digest'=>$row['digest'],'type'=>$row['type'],
             'origin'=>$row['origin'],'owner'=>$row['owner'],'slug'=>$row['slug'],'edges'=>[]];
         $passport = json_decode($row['passport_json'],false,64,JSON_THROW_ON_ERROR);
+        if ($historical) $node->historicalStatus = $row['status'];
         $p = TABLE_PREFIX.'af_atf_';
         $edges = self::query($this->db,"SELECT target_revision_id,required,role FROM {$p}resource_dependencies
             WHERE resource_revision_id={$id} ORDER BY target_revision_id,role");
         while ($edge = $this->db->fetch_array($edges)) {
             $target = (int)$edge['target_revision_id'];
-            if (!(int)$edge['required'] && !$catalog->eligible($target,true)) {
+            if (!$this->backup && !(int)$edge['required'] && !$catalog->eligible($target,true)) {
                 $optional = $catalog->revision($target);
                 $optionalRef = $optional['portable_id'].'@'.$optional['revision_no'];
                 $this->nodes[$optionalRef] ??= (object)['ref'=>$optionalRef,'digest'=>$optional['digest'],
@@ -142,12 +160,20 @@ final class PortableGraph
             }
             $node->edges[] = (object)['ref'=>$targetRef,'role'=>$edge['role'],'required'=>(bool)$edge['required']];
         }
-        if ($this->standalone || $root) {
-            if ($row['owner'] !== 'adaptivethemeframework') {
+        if ($historical && $row['owner'] !== 'adaptivethemeframework') {
+            // Historic vendor resources are links until the provider explicitly licenses these revisions.
+            if ($this->standalone) throw new DomainException('atf.package_license');
+        } elseif ($historical && $row['status'] === 'quarantined') {
+            // Preserve catalog identity and metadata. Quarantined or third-party bytes stay outside portable storage.
+            $node->passport = self::references(self::passport($passport),fn(mixed $target): string => $this->resource($target));
+            unset($node->passport->media,$node->passport->code);
+        } elseif ($this->standalone || $root || $historical) {
+            $external = $row['owner'] !== 'adaptivethemeframework';
+            $provider = $external ? PortableProvider::export($row,$passport) : null;
+            if ($external && $provider === null) {
                 if ($this->standalone) throw new DomainException('atf.package_license');
-            } elseif (isset($passport->packagedPath) || $row['type'] === 'typography') {
-                // System files and AF_LocalFonts are resolved against their existing registered provider.
-                if ($this->standalone && $row['type'] === 'typography') throw new DomainException('atf.package_provider');
+            } elseif (isset($passport->packagedPath)) {
+                // A distribution asset resolves against its exact locally installed revision.
             } else {
                 $node->passport = self::references(self::passport($passport),
                     fn(mixed $target): string => $this->resource($target));
@@ -157,10 +183,20 @@ final class PortableGraph
                     $node->passport->legacyRecord = (object)['effects'=>$passport->legacyRecord->effects];
                 }
                 self::dataPolicy($node->passport);
+                if ($provider !== null) $node->providerVersion = $provider;
+                if ($node->type === 'typography') $this->font($node->passport->font);
+                if (in_array($node->type,['css','javascript'],true)) {
+                    $digest = $passport->code->sha256 ?? null;
+                    if (!is_string($digest) || !self::redistributable($passport->license ?? null)) {
+                        throw new DomainException('atf.package_license');
+                    }
+                    $this->blob($digest);
+                }
                 if (isset($passport->media)) {
                     if (!self::redistributable($passport->license ?? null)) {
-                        if ($this->standalone) throw new DomainException('atf.package_license');
-                        unset($node->passport);
+                        if ($historical) unset($node->passport->media);
+                        elseif ($this->standalone) throw new DomainException('atf.package_license');
+                        else unset($node->passport);
                     } else {
                         $facts = (array)$passport->media;
                         Media::verifiedDerivative($this->storage, ['mime'=>$facts['mime'],'original_hash'=>$facts['source'],
@@ -194,6 +230,7 @@ final class PortableGraph
                 require_once dirname(__DIR__).'/Expert/CssModules.php';
                 \ATF\Expert\CssModules::compile($config->extensions->css,$config->id,\ATF\Components\VisualContract::catalog());
             }
+            foreach ((array)($config->defaults->fonts ?? []) as $font) $this->font($font);
             $familyEntries[$ref] = (object)['ref'=>$ref,'state'=>$family->draft ? 'draft' : 'snapshot',
                 'config'=>self::references($config,fn(mixed $id): string => $this->resource($id))];
         }
