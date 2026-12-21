@@ -86,3 +86,8 @@
 .atf-playground-group .atf-studio-toolbar { gap:8px; }
 .atf-playground-group label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.3rem; font-size:.9em; }
 .atf-playground-group input[type=number] { inline-size:6rem; }
+
+.atf-catalog-toolbar { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.5rem; }
+.atf-catalog-group { min-inline-size:0; margin:.35rem 0; padding:.35rem .6rem .5rem; border:1px solid var(--af-border, #737373); }
+.atf-catalog-group legend { padding-inline:.3rem; font-size:.85em; font-weight:600; }
+.atf-catalog-group label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.3rem; font-size:.9em; margin-inline-end:.6rem; }

@@ -1431,6 +1431,33 @@ document.addEventListener('change',event => {
   select.value = control.value;
 });
 
+const fontsMore = document.querySelector('[data-atf-fonts-more]');
+if (fontsMore) fontsMore.addEventListener('click', async () => {
+  const status = document.querySelector('[data-atf-fonts-status]');
+  const page = Number(fontsMore.dataset.atfFontsPage) + 1;
+  fontsMore.disabled = true;
+  if (status) status.textContent = '';
+  try {
+    const response = await fetch(fontsMore.dataset.atfFontsUrl + '&page=' + page, {credentials:'same-origin',cache:'no-store'});
+    const doc = new DOMParser().parseFromString(await response.text(),'text/html');
+    const node = doc.querySelector('[data-atf-response]');
+    const result = node ? JSON.parse(node.textContent) : null;
+    if (!result || !result.ok || !Array.isArray(result.data.items)) throw new Error('fonts.list');
+    for (const select of document.querySelectorAll('select[name=fontId]')) {
+      for (const item of result.data.items) {
+        if ([...select.options].some(option => option.value === item.id)) continue;
+        select.add(new Option(item.family + ' · ' + item.weight + ' · ' + item.style + ' · ' + item.format,item.id));
+      }
+    }
+    fontsMore.dataset.atfFontsPage = String(page);
+    if (page * 50 >= Number(fontsMore.dataset.atfFontsTotal)) fontsMore.hidden = true;
+  } catch (error) {
+    if (status) status.textContent = fontsMore.dataset.atfFontsError;
+  } finally {
+    fontsMore.disabled = false;
+  }
+});
+
 if ('IntersectionObserver' in window) {
   const thumbnails = new IntersectionObserver(entries => {
     for (const {target,isIntersecting} of entries) {

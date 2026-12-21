@@ -423,8 +423,9 @@ final class Workspace
         echo '</details>';
         if (StudioV1::allowed('assets')) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
-            try { $fontItems = \ATF\Assets\EditorFonts::listing(1)['items']; }
-            catch (\DomainException $error) { $fontItems = []; }
+            try { $fontListing = \ATF\Assets\EditorFonts::listing(1); }
+            catch (\DomainException $error) { $fontListing = ['items'=>[],'total'=>0]; }
+            $fontItems = $fontListing['items'];
             echo '<details><summary>'.$text('fonts').'</summary>'
                 .UI::link(Admin::url('studio_fonts'), $text('fonts_coverage'));
             if (!$fontItems) echo '<p>'.$text('fonts_empty').'</p>';
@@ -448,6 +449,12 @@ final class Workspace
                     .'<label>ID <input data-font-id-input size="66" required pattern="[a-f0-9]{64}" value="'.UI::e($font->id ?? '').'"></label>';
                 if ($font) echo '<p>SHA-256 · '.UI::e($font->sha256).'</p>';
                 echo '</details></form>';
+            }
+            if ($fontListing['total'] > count($fontItems)) {
+                echo '<p><button type="button" data-atf-fonts-more data-atf-fonts-page="1" data-atf-fonts-total="'.(int)$fontListing['total'].'"
+                    data-atf-fonts-url="'.UI::e(Admin::url('studio_v1', ['studio_action'=>'fonts.list'])).'"
+                    data-atf-fonts-error="'.$text('fonts_load_failed').'">'.$text('fonts_more').'</button>
+                    <span role="status" data-atf-fonts-status></span></p>';
             }
             echo '</details>';
         }
