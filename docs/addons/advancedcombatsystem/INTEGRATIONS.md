@@ -1,6 +1,6 @@
 # AdvancedCombatSystem — интеграции
 
-ACS владеет боевым состоянием, round/AP/HP, snapshots, sealed tape, журналом и recovery; Domain вычисляет, Application оркестрирует, Infrastructure хранит/адаптирует, Presentation рисует. KB — pinned definitions/B1/B2; CS — read-only snapshot и energy.ep_max, ACS — будущий current EP. Inventory — equipment/custody/reserve/grant writer и receipts, Balance — награды только через подтверждённый owner contract, ATF — slots, AE — единственная native форма, MyBB — post lifecycle, AAM — outbox. PermanentPetSource read/choices без штатной коллекции; AFE не зависимость. Этап 11 в коде, R3-01.5, Testpack EP и Equipment реализованы; публикация/installed gate и R3 combat EP не подтверждены.
+ACS владеет боевым состоянием, round/AP/HP, snapshots, sealed tape, журналом и recovery; Domain вычисляет, Application оркестрирует, Infrastructure хранит/адаптирует, Presentation рисует. KB — pinned definitions/B1/B2; CS — read-only snapshot и energy.ep_max, ACS — будущий current EP. Inventory — equipment/custody/reserve/grant writer и receipts, Balance — награды только через подтверждённый owner contract, ATF — slots, AE — единственная native форма, MyBB — post lifecycle, AAM — outbox. PermanentPetSource read/choices без штатной коллекции в текущем коде. Утверждённый владелец будущей коллекции — [AdvancedPets](../advancedpets/INTEGRATIONS.md). Classic работает без AFE. Tactical вызывает AFE для пространственных расчётов; PHP сохраняет ACL, состояние и commit. Этап 11 в коде, R3-01.5, Testpack EP и Equipment реализованы; публикация/installed gate и R3 combat EP не подтверждены.
 
 Карта исторически обнаруженных связей (не декларация hard dependencies): [knowledgebase](../knowledgebase/README.md), [charactersheets](../charactersheets/README.md), [adaptivethemeframework](../adaptivethemeframework/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
 
@@ -24,3 +24,5 @@ ACS владеет боевым состоянием, round/AP/HP, snapshots, se
 - [ACS_TESTPACK_01_MANUAL_SETUP.md](../../design/acs/ACS_TESTPACK_01_MANUAL_SETUP.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+[Реестр решений ACS](../../design/acs/ACS_ARCHITECTURE_DECISIONS.md) · [Tactical и Scene Panel](../../design/acs/ACS_TACTICAL_SPECIFICATION.md).
