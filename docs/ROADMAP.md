@@ -60,6 +60,12 @@
 
 Открыто: стартовое EP, дополнительные динамические B2 inputs (если понадобятся), сила/равенство/перенос статусов, контратака, добивание, владелец коллекции и возможная граница AFE. До решения соответствующая механика недоступна; независимые задачи продолжать.
 
+### Расширение ACS Classic и Tactical
+
+ACS-EXT-00.1 фиксирует целевую архитектуру общего PHP-ядра и самостоятельного Classic. Tactical добавляет пространственные вычисления AFE Rust. Scene Panel выделена в отдельное направление с ленивой загрузкой, освобождением ресурсов при закрытии и отдельной ручной приёмкой `showthread`.
+
+[Игровая спецификация](design/acs/ACS_GAMEPLAY_SPECIFICATION.md) · [Спецификация сцен](design/acs/ACS_TACTICAL_SPECIFICATION.md) · [Аудит, задачи, зависимости и решения ARC-01–04](design/acs/ACS_EXTENSION_ROADMAP.md). Очередь расширения дополняет задачи Revision 3, Stage 12 и ручной приёмки выше. Задачи с открытым решением или неподтверждённым интеграционным gate проходят приёмку после его закрытия.
+
 ## AFE — AdvancedGameEngine / Rust
 
 [Описание AGE](addons/advancedgameengine/README.md) · [Интеграции](addons/advancedgameengine/INTEGRATIONS.md) · [действующие решения](afe/AFE_DESIGN_DECISIONS.md) · [исторический полный план](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/afe/AFE_IMPLEMENTATION_ROADMAP.md). Исходники Rust engine/, PHP addon advancedgameengine/, установленный runtime inc/plugins/advancedfunctionality/engine/ — разные объекты.
