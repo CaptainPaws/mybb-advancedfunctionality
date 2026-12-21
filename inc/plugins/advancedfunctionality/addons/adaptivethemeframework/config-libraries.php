@@ -112,7 +112,7 @@ function af_atf_config_validate_legacy_effects(array $row): void
     }
 }
 
-function af_atf_config_library(string $kind): array
+function af_atf_config_library(string $kind, bool $fresh = false): array
 {
     global $mybb;
     $preset = $kind === 'presets';
@@ -124,7 +124,7 @@ function af_atf_config_library(string $kind): array
     $migration = 'pending';
     try {
         $config = af_atf_config_store('config');
-        $marker = $config->read('migration-1', []);
+        $marker = $config->read('migration-1', [], $fresh);
         $migration = $marker['source'] === 'current' && isset($marker['data']['legacy']) ? 'ready' : ($marker['reason'] ?? 'invalid_marker');
         if ($migration !== 'ready') {
             // Existing sites can render legacy data until their upgrade has finished.
@@ -132,12 +132,12 @@ function af_atf_config_library(string $kind): array
                 $library = af_atf_config_legacy_library($kind, $mybb->settings);
             }
         } else {
-            $policy = $config->read($kind, array_diff_key($library, ['records'=>true]));
+            $policy = $config->read($kind, array_diff_key($library, ['records'=>true]), $fresh);
             if ($policy['source'] !== 'current') $issues['policy'] = $policy['reason'];
             $store = af_atf_config_store($kind);
             $records = [];
             foreach ($store->ids() as $id) {
-                $row = $store->read($id, []);
+                $row = $store->read($id, [], $fresh);
                 $rows[$id] = $row;
                 if ($row['source'] !== 'current') $issues[$id] = $row['reason'];
                 if ($row['source'] !== 'default') $records[$id] = $row['data'];
@@ -151,11 +151,11 @@ function af_atf_config_library(string $kind): array
 }
 
 /** Serialize edits through the policy revision, then commit changed entity rows together. */
-function af_atf_config_save(string $kind, array $state, array $library): string
+function af_atf_config_save(string $kind, array $state, array $library, bool $inTransaction = false): string
 {
     $config = af_atf_config_store('config');
     $store = af_atf_config_store($kind);
-    return $config->transaction(static function () use ($config, $store, $kind, $state, $library): string {
+    $save = static function () use ($config, $store, $kind, $state, $library): string {
         $policy = array_diff_key($library, ['records'=>true]);
         // Every edit advances the policy revision, even if only one entity changed.
         $policy['mutation'] = bin2hex(random_bytes(8));
@@ -171,5 +171,6 @@ function af_atf_config_save(string $kind, array $state, array $library): string
             if ($store->delete($id, $row['revision'])['status'] !== 'saved') throw new RuntimeException('Удаление объекта не подтверждено.');
         }
         return $claim['revision'];
-    });
+    };
+    return $inTransaction ? $save() : $config->transaction($save);
 }

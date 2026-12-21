@@ -79,3 +79,9 @@ Studio Backup distinct from theme package: chosen/full library, families, draft/
 ## 6. Manual acceptance
 
 Use module-specific authorized manual operation only: reuse shared resource across 2 families, clone/disable/archive while old build pins revision, same blob different logical rights, incorrect geometry, incompatible/unreviewed resource hidden; verify fallback preserves preference. Export standalone/linked, import missing required/optional, ID conflict/system clone, interrupted import no live changes, update 3-way conflict, manual Trusted JS disabled. Security validation is product behavior, not automated test suite. Record revision, digest, diagnostic ID, owner decision; no claim of installed readiness.
+
+## Реализованный профиль контейнера v2
+
+Корень содержит manifest.json, checksums.json и payload.json. Записи blobs/<sha256>.bin хранят одни и те же байты единожды. В manifest.entries указаны точные размер и SHA-256 каждой записи данных. Импорт сверяет каноническое представление и читает только перечисленные записи из закрытого ZIP. Необязательная подпись Ed25519 v1 хранится отдельно в signature/signature.bin как 64 байта. Подписываются доменный префикс ATF-THEME-PACKAGE-ED25519-V1 с LF, канонический JSON манифеста с открытым ключом, LF и канонический JSON контрольных сумм. Список контрольных сумм охватывает все файлы данных. Служебные записи проверяются канонизацией, а отдельная подпись проверяется Sodium. Неподписанный пакет работает без расширения Sodium.
+
+Payload связывает семейства и ресурсы через переносимые идентификаторы и номера ревизий, выделяет корневые ресурсы, матрицу и коллекции. Linked сверяет каталог и поставщиков по точным идентификаторам и контрольным суммам. Standalone переносит только допустимые к распространению байты. Поддержанные эксплуатационные ограничения перечислены в отчётах [10.1](reports/10.1.md), [10.2](reports/10.2.md) и [10.3](reports/10.3.md).

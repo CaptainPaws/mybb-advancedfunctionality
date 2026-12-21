@@ -28,6 +28,100 @@ final class Backup
         'collection_items'=>['collection_id,resource_id','collection_id,resource_id'],
     ];
 
+    /** Portable summaries omit local primary keys, actors and active publication pointers. */
+    public static function portableSettings(object $db,array $families,bool $all): object
+    {
+        $p = TABLE_PREFIX.'af_atf_';
+        $history = [];
+        $ids = [];
+        foreach ($families as $family) $ids[(int)$family->internalId] = $family->config()->portableId;
+        if ($ids) {
+            $list = implode(',',array_keys($ids));
+            $query = PortableGraph::query($db,"SELECT family_id,package_id,digest,manifest
+                FROM {$p}family_imports WHERE family_id IN ({$list}) ORDER BY family_id");
+            while ($row = $db->fetch_array($query)) {
+                $manifest = json_decode($row['manifest'],true,64,JSON_THROW_ON_ERROR);
+                $history[] = ['family'=>$ids[(int)$row['family_id']],'package'=>$row['package_id'],'sha256'=>$row['digest']]
+                    + array_intersect_key($manifest,array_flip(['type','name','version','author','license']));
+            }
+        }
+        $settings = new \stdClass();
+        if ($all) {
+            foreach (['presets','backgrounds'] as $kind) {
+                $source = af_atf_config_library($kind);
+                if ($source['issues']) throw new DomainException('atf.backup_library');
+                $settings->$kind = $source['library'];
+            }
+        }
+        return (object)['version'=>1,'libraries'=>$settings,'imports'=>$history,
+            'legacyFileDigests'=>self::legacyFiles($settings->backgrounds ?? [])];
+    }
+
+    private static function legacyFiles(array $library): array
+    {
+        require_once __DIR__.'/LibraryRestore.php';
+        $files = [];
+        foreach ([...array_values($library['records'] ?? []), $library['stock'] ?? []] as $record) {
+            try {
+                $files += LibraryRestore::assets($record);
+            } catch (DomainException $error) {
+                // Capture keeps the library entry. Restore and impact analysis treat its files as unresolved.
+            }
+        }
+        return $files;
+    }
+
+    public static function stored(object $db,int $id): array
+    {
+        $p = TABLE_PREFIX.'af_atf_';
+        $query = PortableGraph::query($db,"SELECT b.digest FROM {$p}backups b JOIN {$p}operations o
+            ON o.id=b.operation_id AND o.kind='studio_backup' AND o.state='done' WHERE b.operation_id={$id}");
+        $row = $db->fetch_array($query);
+        if (!$row) throw new DomainException('atf.backup_missing');
+        $raw = Storage::configured()->readPrivate($row['digest'],16777216);
+        $data = json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+        if (($data['format'] ?? '') !== 'atf-studio-backup' || ($data['version'] ?? 0) !== 1) {
+            throw new DomainException('atf.backup_format');
+        }
+        return $data;
+    }
+
+    public static function reindex(object $db,int $id,int $operation,float $deadline): void
+    {
+        $data = self::stored($db,$id);
+        $p = TABLE_PREFIX.'af_atf_';
+        af_atf_config_store('config')->transaction(static function () use ($db,$data,$p,$id,$operation,$deadline): void {
+            $catalog = new \ATF\Assets\Catalog($db);
+            $hashes = $pins = [];
+            $unresolved = 0;
+            foreach ($data['resource_revisions'] as $item) {
+                if (microtime(true)>= $deadline) throw new DomainException('atf.backup_deadline');
+                $revision = (int)$item['id'];
+                foreach ([$item['blob_hash'],json_decode($item['passport_json'],true,64,JSON_THROW_ON_ERROR)['media']['source'] ?? null] as $hash) {
+                    if (is_string($hash) && preg_match('/^[a-f0-9]{64}$/D',$hash)) $hashes[$hash] = true;
+                }
+                try {
+                    $row = $catalog->revision($revision);
+                    if (!hash_equals($item['digest'],$row['digest'])) throw new DomainException('atf.backup_digest');
+                    $catalog->pinHistorical('backup',$id,$revision);
+                    $pins[$revision] = true;
+                } catch (DomainException $error) {
+                    $unresolved++;
+                }
+            }
+            foreach ($data['legacyFileDigests'] ?? [] as $hash) {
+                if (is_string($hash) && preg_match('/^[a-f0-9]{64}$/D',$hash)) $hashes[$hash] = true;
+            }
+            foreach (array_chunk(array_keys($hashes),100) as $batch) {
+                $values = implode(',',array_map(static fn(string $hash): string => "({$id},'{$hash}')",$batch));
+                PortableGraph::query($db,"INSERT INTO {$p}backup_blobs (operation_id,digest) VALUES {$values}
+                    ON DUPLICATE KEY UPDATE digest=digest");
+            }
+            PackageJobs::result($db,$operation,null,['backup'=>$id,'pins'=>count($pins),'digests'=>count($hashes),
+                'unresolved'=>$unresolved,'legacyKnown'=>isset($data['legacyFileDigests'])]);
+        });
+    }
+
     public static function enqueue(object $db, int $actor): int
     {
         if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true) {
@@ -63,6 +157,16 @@ final class Backup
                         throw new DomainException('atf.backup_budget');
                     }
                     if (isset($row['blob_hash'])) $blobs[$row['blob_hash']] = true;
+                    if ($name === 'resource_revisions' && isset($row['blob_hash'])) {
+                        $passport = json_decode($row['passport_json'],true,64,JSON_THROW_ON_ERROR);
+                        if (is_string($passport['media']['source'] ?? null)) $blobs[$passport['media']['source']] = true;
+                    } elseif ($name === 'family_revisions') {
+                        $config = json_decode($row['config_json'],true,64,JSON_THROW_ON_ERROR);
+                        foreach ($config['extensions']['javascript'] ?? [] as $module) {
+                            if (!is_string($module['digest'] ?? null)) throw new DomainException('atf.backup_format');
+                            $blobs[$module['digest']] = true;
+                        }
+                    }
                     $data[$name][] = $row;
                 }
             }
@@ -71,6 +175,7 @@ final class Backup
                 if ($state['issues'] || $state['migration'] !== 'ready') throw new DomainException('atf.backup_library');
                 $data['libraries'][$kind] = $state['library'];
             }
+            $data['legacyFileDigests'] = self::legacyFiles($data['libraries']['backgrounds']);
             foreach ($blobs as $digest=>$_) {
                 if (microtime(true) > $deadline) throw new DomainException('atf.backup_deadline');
                 $storage->readPrivate($digest, min($limit, 4194304));
@@ -80,6 +185,12 @@ final class Backup
             $storage->archive($storage->stage($bytes, min(16777216,$limit)), $digest);
             $query("INSERT INTO {$p}backups (operation_id,digest,actor,created_at)
                 VALUES ({$op},'{$digest}',{$actor},UNIX_TIMESTAMP())");
+            foreach ($data['resource_revisions'] as $revision) {
+                $revisionId = (int)$revision['id'];
+                $query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
+                    SELECT 'backup',{$op},id,'backup' FROM {$p}resource_revisions WHERE id={$revisionId}
+                    ON DUPLICATE KEY UPDATE source_id={$op}");
+            }
             foreach (array_chunk(array_keys($blobs), 100) as $chunk) {
                 $values = implode(',', array_map(static fn($hash) => "({$op},'{$hash}')", $chunk));
                 $query("INSERT INTO {$p}backup_blobs (operation_id,digest) VALUES {$values}");

@@ -149,6 +149,37 @@ final class AF_LocalFonts
         }
     }
 
+    /** Add newly validated bytes to the existing catalog. Never replace an installed face. */
+    public static function installPortable(object $db, string $name, string $bytes, string $digest): string
+    {
+        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9 _-]{0,95}\.(woff2?|ttf|otf)$/D',$name)
+            || strlen($bytes)>2097152 || !hash_equals($digest,hash('sha256',$bytes))) {
+            throw new DomainException('atf.package_font_name');
+        }
+        return self::locked($db, static function () use ($name,$bytes,$digest): string {
+            $dir = rtrim(self::directory(),'/');
+            if (!is_dir($dir) || is_link($dir) || realpath($dir) !== $dir) throw new DomainException('atf.font_directory');
+            $target = $dir.'/'.$name;
+            if (is_file($target) && !is_link($target) && hash_file('sha256',$target) === $digest) return self::id($name);
+            if (file_exists($target) || is_link($target)) {
+                // Keep the provider filename semantics. A conflicting filename needs operator resolution.
+                throw new DomainException('atf.package_font_conflict');
+            }
+            $temporary = $dir.'/.atf-'.bin2hex(random_bytes(16));
+            $file = fopen($temporary,'xb');
+            if (!$file) throw new RuntimeException('atf.font_write');
+            try {
+                if (!chmod($temporary,0600) || fwrite($file,$bytes) !== strlen($bytes) || !fflush($file)
+                    || !fsync($file) || !self::matchesHeader($temporary,pathinfo($name,PATHINFO_EXTENSION))
+                    || !chmod($temporary,0644) || !link($temporary,$target)) throw new RuntimeException('atf.font_write');
+            } finally {
+                fclose($file);
+                unlink($temporary);
+            }
+            return self::id($name);
+        });
+    }
+
     public static function remove(object $db, string $relative): void
     {
         self::locked($db, static function () use ($db, $relative) {

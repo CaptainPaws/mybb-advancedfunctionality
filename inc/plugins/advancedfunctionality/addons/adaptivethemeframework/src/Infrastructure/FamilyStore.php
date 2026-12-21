@@ -48,6 +48,191 @@ final class FamilyStore
         return $family;
     }
 
+    /** Register a portable graph in the enclosing package transaction. Active revisions stay untouched. */
+    public function installPortable(object $payload,array $resources,array $request,int $actor,int $operation,
+        array $manifest,float $deadline): array
+    {
+        if (!(array)$payload->families) return ['drafts'=>[],'familyRevisions'=>[],'inactiveComponents'=>[]];
+        require_once dirname(__DIR__).'/Packages/PortableGraph.php';
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        require_once dirname(__DIR__).'/Components/Layout.php';
+        require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+        require_once dirname(__DIR__).'/Expert/ScriptModules.php';
+        require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+        $p = TABLE_PREFIX.'af_atf_';
+        $identities = $revisions = $greatest = $used = $drafts = $sourceDraft = $parents = $inactive = [];
+        $remaining = (array)$payload->families;
+        foreach ($remaining as $ref=>$entry) {
+            [$uuid,$number] = explode('@',$ref,2);
+            $original = $entry->config->id;
+            if (!is_string($original) || !preg_match('/^[a-z][a-z0-9-]{0,95}$/D',$original)
+                || (isset($used[$original]) && $used[$original] !== $uuid)) throw new DomainException('atf.package_conflict');
+            $used[$original] = $uuid;
+            $greatest[$uuid] = max((int)$number,$greatest[$uuid] ?? 0);
+            if ($entry->state === 'draft') $sourceDraft[$uuid] = max((int)$number,$sourceDraft[$uuid] ?? 0);
+        }
+        foreach ($remaining as $entry) {
+            if ($entry->config->extends === null) continue;
+            $parentUuid = $used[$entry->config->extends->family ?? ''] ?? '';
+            $parents[$parentUuid.'@'.($entry->config->extends->revision ?? 0)] = true;
+        }
+        $catalog = new \ATF\Assets\Catalog($this->db);
+        $contracts = \ATF\Components\VisualContract::catalog();
+        $storage = Storage::configured();
+        $translate = static function (mixed $ref) use ($resources): int {
+            if (!is_string($ref) || !isset($resources[$ref])) throw new DomainException('atf.package_link');
+            return $resources[$ref];
+        };
+        while ($remaining) {
+            $progress = false;
+            foreach ($remaining as $ref=>$entry) {
+                if (microtime(true) >= $deadline) throw new DomainException('atf.package_size');
+                [$uuid,$number] = explode('@',$ref,2);
+                $number = (int)$number;
+                $data = \ATF\Packages\PortableGraph::references($entry->config,$translate);
+                $parentId = 'NULL';
+                if ($data->extends !== null) {
+                    $pin = $data->extends;
+                    $localParent = $request['localParents'][$pin->family.'@'.$pin->revision] ?? null;
+                    if ($localParent) {
+                        $originalParent = $this->load($localParent['family'],$localParent['revision']);
+                        if ($originalParent->draft) throw new DomainException('atf.invalid_parent');
+                        $slugSql = $this->quote($localParent['family']);
+                        $revision = (int)$localParent['revision'];
+                        $parentRow = $this->db->fetch_array($this->write("SELECT r.id FROM {$p}family_revisions r
+                            JOIN {$p}families f ON f.id=r.family_id WHERE f.slug={$slugSql} AND r.revision_no={$revision} FOR UPDATE"));
+                        if (!$parentRow) throw new DomainException('atf.invalid_parent');
+                        $parentId = (int)$parentRow['id'];
+                        $data->extends = (object)$localParent;
+                    } else {
+                        $parentUuid = $used[$data->extends->family ?? ''] ?? '';
+                        $parentRef = $parentUuid.'@'.($data->extends->revision ?? 0);
+                        if (!isset($revisions[$parentRef])) continue;
+                        $parent = $revisions[$parentRef];
+                        if ($parent['state'] === 'draft') throw new DomainException('atf.invalid_parent');
+                        $parentId = $parent['row'];
+                        $data->extends->family = $parent['slug'];
+                    }
+                }
+                $original = $data->id;
+                if (!isset($identities[$uuid])) {
+                    $newUuid = \ATF\Packages\PortableGraph::uuid();
+                    $slug = substr(rtrim($original,'-'),0,48).'-'.substr(str_replace('-','',$newUuid),0,20);
+                    $slug = preg_replace('/-+/', '-', $slug);
+                    if (count($greatest) === 1 && ($request['slug'] ?? '') !== '') $slug = $request['slug'];
+                    if (in_array($slug,Family::SYSTEM,true)) throw new DomainException('atf.protected_resource');
+                    $identity = Family::create($slug,$data->name);
+                    $qslug = $this->quote($slug);
+                    if ($this->db->fetch_array($this->write("SELECT id FROM {$p}families WHERE slug={$qslug} FOR UPDATE"))) {
+                        throw new DomainException('atf.slug_taken');
+                    }
+                    $label = $this->quote($identity->config()->name);
+                    $this->write("INSERT INTO {$p}families (portable_id,slug,origin,name,status,created_at,updated_at)
+                        VALUES ('{$newUuid}',{$qslug},'custom',{$label},'draft',UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+                    $id = (int)$this->db->insert_id();
+                    $identities[$uuid] = [$id,$slug,$newUuid];
+                    foreach ((array)($payload->matrix->$uuid ?? []) as $target=>$row) {
+                        $revision = $translate($target);
+                        if (!in_array($row->artistic ?? null,['compatible','incompatible','unreviewed'],true)
+                            || !is_bool($row->technical ?? null) || !is_bool($row->enabled ?? null)) {
+                            throw new DomainException('atf.package_payload');
+                        }
+                        $technical = $row->technical ? 'valid' : 'invalid';
+                        $artist = $row->artistic;
+                        $enabled = (int)($row->technical && $row->enabled && $artist === 'compatible');
+                        $patch = $this->quote(\ATF\Build\Compiler::canonicalJson($row->overrides ?? new \stdClass()));
+                        $this->write("INSERT INTO {$p}compatibility
+                            (family_id,resource_revision_id,technical,artistic,enabled,reason,overrides,actor,updated_at)
+                            VALUES ({$id},{$revision},'{$technical}','{$artist}',{$enabled},'package.import',{$patch},{$actor},UNIX_TIMESTAMP())");
+                    }
+                }
+                [$id,$slug,$newUuid] = $identities[$uuid];
+                $data->id = $slug;
+                $data->portableId = $newUuid;
+                $data->type = 'custom';
+                if (($request['afnRevision'] ?? '') !== '') {
+                    foreach ((array)($data->defaults->headerVisual ?? []) as $rule) {
+                        $rule->revision = $request['afnRevision'];
+                    }
+                }
+                foreach ($data->extensions->javascript as $script) {
+                    // Regenerate the authoring identity. No script-trust table or activation bit crosses this boundary.
+                    $script->version = bin2hex(random_bytes(16));
+                    \ATF\Expert\ScriptModules::source($storage,$script);
+                }
+                if (!empty($request['inactiveProviders'])) {
+                    $inactive[$ref] = self::inactivePackageRules($data,$contracts);
+                    if (!$inactive[$ref]) unset($inactive[$ref]);
+                }
+                $state = !isset($parents[$ref]) && $number === ($sourceDraft[$uuid] ?? $greatest[$uuid]) ? 'draft' : 'snapshot';
+                $candidate = Family::restore($id,$number,1,$state === 'draft',
+                    \ATF\Build\Compiler::canonicalJson($data));
+                $lineage = $candidate->lineage(fn(string $key,int $version): Family => $this->load($key,$version));
+                (new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core()))->resolve($lineage);
+                $config = \ATF\Families\Inheritance::flatten($lineage);
+                \ATF\Components\Layout::styles($config,$contracts);
+                foreach ($config->templates as $component=>$template) {
+                    if (($template->version ?? null) !== 1 || !is_array($template->slots ?? null)) {
+                        throw new DomainException('atf.template_schema');
+                    }
+                    \ATF\Components\Layout::slots($component,$template->slots,$contracts);
+                }
+                foreach ((array)($config->defaults->fonts ?? []) as $font) {
+                    \ATF\Assets\EditorFonts::reference($font->id,$font->sha256);
+                }
+                // AFN availability and exact content revision are checked again by the existing build path.
+                if (($request['afnRevision'] ?? '') === '') unset($config->defaults->headerVisual);
+                \ATF\Families\VisualPolicy::validate($config,$contracts);
+                $json = $this->quote($candidate->json);
+                $digest = $this->quote(hash('sha256',$candidate->json));
+                $this->write("INSERT INTO {$p}family_revisions (family_id,revision_no,schema_version,config_json,digest,
+                    parent_revision_id,state,edit_version,author,created_at,updated_at)
+                    VALUES ({$id},{$number},1,{$json},{$digest},{$parentId},'{$state}',1,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+                $row = (int)$this->db->insert_id();
+                \ATF\Packages\PortableGraph::references($data,function (mixed $id) use ($catalog,$row,$manifest): int {
+                    if (!is_int($id) || $id < 1) throw new DomainException('atf.package_link');
+                    if ($manifest['type'] === 'backup' && !$catalog->eligible($id,true)) $catalog->pinHistorical('snapshot',$row,$id);
+                    else $catalog->pin('snapshot',$row,$id,'portable',true);
+                    return $id;
+                });
+                $revisions[$ref] = compact('row','slug','state');
+                if ($state === 'draft') {
+                    $drafts[$ref] = ['id'=>$row,'familyId'=>$id,'slug'=>$slug,'revision'=>$number];
+                    $meta = $this->quote(\ATF\Build\Compiler::canonicalJson($manifest + ['operation'=>$operation,'sourceRef'=>$ref]));
+                    $package = $this->quote($manifest['id']);
+                    $this->write("INSERT INTO {$p}family_imports (family_id,package_id,digest,manifest,actor,created_at)
+                        VALUES ({$id},{$package},{$digest},{$meta},{$actor},UNIX_TIMESTAMP())");
+                }
+                unset($remaining[$ref]);
+                $progress = true;
+            }
+            if (!$progress) throw new DomainException('atf.invalid_parent');
+        }
+        return ['drafts'=>$drafts,'familyRevisions'=>$revisions,'inactiveComponents'=>$inactive];
+    }
+
+    private static function inactivePackageRules(object $data,array $contracts): array
+    {
+        $suspended = [];
+        $maps = ['components'=>$data->components,'templates'=>$data->templates];
+        if (isset($data->animations->{'atf.managed'})) {
+            $maps['animations'] = $data->animations->{'atf.managed'};
+        }
+        foreach ($maps as $section=>$map) {
+            if (!$map instanceof \stdClass) throw new DomainException('atf.package_payload');
+            foreach ($map as $id=>$rule) {
+                if (!empty($contracts[$id]['active'])) continue;
+                if (!preg_match('/^[a-z][a-z0-9_.-]{0,95}$/D',$id) || !$rule instanceof \stdClass) {
+                    throw new DomainException('atf.package_payload');
+                }
+                // The original revision stays in the verified private archive. Never interpret an absent contract.
+                $suspended[$section][] = $id;
+                unset($map->$id);
+            }
+        }
+        return $suspended;
+    }
+
     public function inspect(string $slug, int $revision, int $expected): array
     {
         require_once dirname(__DIR__).'/Tokens/Resolver.php';

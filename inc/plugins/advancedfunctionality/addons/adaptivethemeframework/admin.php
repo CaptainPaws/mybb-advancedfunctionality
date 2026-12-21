@@ -16,6 +16,16 @@ class AF_Admin_Adaptivethemeframework
         global $mybb, $lang, $db;
         af_sync_addon_languages(require __DIR__.'/manifest.php');
         af_load_addon_lang('adaptivethemeframework', true, explode('/', (string)($lang->language ?? ''), 2)[0]);
+        if ($mybb->get_input('atf_tab') === 'studio_package_download') {
+            require_once __DIR__.'/src/Application/StudioV1.php';
+            require_once __DIR__.'/src/Application/PackagePanel.php';
+            try {
+                \ATF\Application\PackagePanel::download($db,$mybb);
+            } catch (Throwable $error) {
+                echo AF_Admin_UI::e($lang->atf_studio_result_unavailable);
+            }
+            return;
+        }
         if ($mybb->get_input('atf_tab') === 'studio_media') {
             require_once __DIR__.'/src/Application/StudioV1.php';
             if (!\ATF\Application\StudioV1::allowed('assets')) {
@@ -60,6 +70,14 @@ class AF_Admin_Adaptivethemeframework
             if (!empty($result['data']['resourceId'])) $params['resource'] = (int)$result['data']['resourceId'];
             if (isset($params['resource'], $result['data']['revisionId'])) {
                 $params['inspectRevision'] = (int)$result['data']['revisionId'];
+            }
+            if (isset($result['data']['packageJob'])) {
+                $params['packageJob'] = (int)$result['data']['packageJob'];
+                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' #'.$params['packageJob'].'</p>';
+            }
+            if (isset($result['data']['backupIndexedJobs'])) {
+                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' · '.(int)$result['data']['backupIndexedJobs'].'</p>';
+                if (!empty($result['data']['backupIndexAfter'])) $params['backupIndexAfter'] = (int)$result['data']['backupIndexAfter'];
             }
             $job = (int)($result['data']['operationId'] ?? 0);
             $build = $job && isset($result['data']['snapshotId']);

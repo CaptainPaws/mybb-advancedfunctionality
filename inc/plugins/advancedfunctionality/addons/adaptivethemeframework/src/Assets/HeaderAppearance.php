@@ -19,6 +19,16 @@ final class HeaderAppearance
         return af_fastnews_header_store()->read('published', [], true);
     }
 
+    public static function packageDependencies(array $resource): ?int
+    {
+        if ($resource['type'] !== 'header') return null;
+        $passport = json_decode($resource['passport_json'],true,64,JSON_THROW_ON_ERROR);
+        $revision = $passport['afnRevision'] ?? null;
+        $published = self::published();
+        if (!is_string($revision) || ($published['source'] ?? '') !== 'current') return null;
+        return hash_equals($revision,(string)$published['revision']) ? 1 : null;
+    }
+
     public const FONTS = ['system'=>'system-ui', 'serif'=>'serif', 'mono'=>'monospace'];
 
     public static function design(array $preset): array
