@@ -219,13 +219,14 @@ final class Playground
             $dialog .= '<button type="button" data-atf-preview-metrics>'.StudioText::label('diag_metrics').'</button>'
                 .'<output aria-live="polite" data-atf-preview-metrics-output></output>';
         }
-        $colorBindings = [];
-        $colorProperties = ['text'=>'color','surface'=>'background-color','border'=>'border-top-color'];
+        $bindings = [];
+        $bindingProperties = ['text'=>'color','surface'=>'background-color','border'=>'border-top-color',
+            'radius'=>'border-top-left-radius','padding'=>'padding-top','gap'=>'gap','font-size'=>'font-size','height'=>'height'];
         foreach (VisualContract::catalog() as $entry) {
             $contract = $entry['contract'];
-            foreach (array_intersect_key($contract['tokens'] ?? [],$colorProperties) as $role=>$token) {
+            foreach (array_intersect_key($contract['tokens'] ?? [],$bindingProperties) as $role=>$token) {
                 if (isset($result['tokens']['values'][$token])) {
-                    $colorBindings[$contract['id']][$colorProperties[$role]] = [
+                    $bindings[$contract['id']][$bindingProperties[$role]] = [
                         'token'=>$token,
                         'value'=>\ATF\Tokens\Resolver::display($result['tokens']['values'][$token]),
                         'origin'=>$result['tokens']['provenance'][$token] ?? '',
@@ -240,7 +241,7 @@ final class Playground
             .'form-action &apos;none&apos;; img-src data:; font-src data:; style-src &apos;unsafe-inline&apos;'.UI::e($policy).'">'
             .'<style>'.$css.'</style><style id="atf-preview-tokens">'.$tokenCss.'</style>'.$customStyles.'</head><body class="atf-active '
             .UI::e($result['classes']).'" data-atf-forum-preview data-atf-color-bindings="'
-            .UI::e(json_encode($colorBindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';
+            .UI::e(json_encode($bindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';
         return ['document'=>$document,'channel'=>$managed['channel'] ?? '','width'=>$selection['viewport'],
             'framedComponent'=>$component && $role !== 'none' ? $id : '', 'issues'=>array_values(array_unique($result['issues']))];
     }

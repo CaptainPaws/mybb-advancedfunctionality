@@ -1221,8 +1221,12 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   function showColors(colors) {
     if (!conflictsList) return;
     conflictsList.replaceChildren();
-    for (const issue of colors.slice(0,3)) {
-      if (!['color','background-color','border-top-color'].includes(issue?.property)) continue;
+    for (const note of document.querySelectorAll('[data-atf-token-override]')) {
+      note.hidden = true;
+      note.textContent = '';
+    }
+    for (const issue of colors.slice(0,8)) {
+      if (typeof issue?.property !== 'string') continue;
       const row = document.createElement('li');
       const token = issue.binding?.token;
       const field = typeof token === 'string' ? document.getElementById('atf-token-' + token)?.querySelector('[data-token]') : null;
@@ -1262,6 +1266,14 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
           const status = confirmed ? conflicts.dataset.confirmed : conflicts.dataset.candidate;
           row.append(document.createElement('br'),status + ' · ',link,' · '+rule.selector.slice(0,240));
         }
+      }
+      const winner = Array.isArray(issue.candidates) ? issue.candidates.at(-1) : null;
+      const override = typeof token === 'string'
+        ? document.getElementById('atf-token-' + token)?.querySelector('[data-atf-token-override]') : null;
+      if (override && typeof winner?.id === 'string') {
+        override.textContent = (issue.confirmed ? conflicts.dataset.overrideConfirmed : conflicts.dataset.overridePotential)
+          + ' · ' + winner.id + ' · ' + issue.property;
+        override.hidden = false;
       }
       conflictsList.append(row);
     }
