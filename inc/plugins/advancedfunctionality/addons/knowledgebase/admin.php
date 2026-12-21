@@ -1,5 +1,6 @@
 <?php
 if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once __DIR__.'/knowledgebase.php';
 
 class AF_Admin_KnowledgeBase
 {
@@ -25,7 +26,7 @@ class AF_Admin_KnowledgeBase
     {
         $do = isset($_GET['do']) ? (string)$_GET['do'] : 'types';
         $allowed = [
-            'types','kinds',
+            'types','kinds','competencies',
             'type_new','type_edit','type_delete',
             'kind_new','kind_edit','kind_delete',
         ];
@@ -70,17 +71,101 @@ class AF_Admin_KnowledgeBase
 
         echo '<p>';
         echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('types')).'">KB → Типы</a> ';
-        echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('kinds')).'">KB → Подтипы предметов</a>';
+        echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('kinds')).'">KB → Подтипы предметов</a> ';
+        echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('competencies')).'">'
+            .htmlspecialchars_uni(af_kb_competency_label('catalog')).'</a>';
         echo '</p>';
 
         // render by do
         if ($do === 'kinds' || $do === 'kind_new' || $do === 'kind_edit') {
             self::renderKinds($do);
+        } elseif ($do === 'competencies') {
+            self::renderCompetencies();
         } else {
             self::renderTypes($do);
         }
 
         echo '</div></div>';
+    }
+
+    private static function renderCompetencies(): void
+    {
+        global $db, $mybb;
+        if (!af_kb_can_edit()) return;
+        if (!af_kb_find_type_row(AF_KB_COMPETENCY_TYPE) || !$db->table_exists('af_kb_entry_categories')) {
+            echo '<p>'.htmlspecialchars_uni(af_kb_competency_label('install_type')).'</p>';
+            return;
+        }
+        require_once __DIR__.'/../advancedcombatsystem/modules/Domain/CompetenceRank.php';
+        $label = static fn(string $key): string => htmlspecialchars_uni(af_kb_competency_label($key));
+        $link = static fn(string $action, array $params = []): string => htmlspecialchars_uni(
+            rtrim($mybb->settings['bburl'], '/').'/misc.php?'.http_build_query(
+                ['action'=>$action, 'type'=>AF_KB_COMPETENCY_TYPE] + $params, '', '&', PHP_QUERY_RFC3986));
+
+        if (af_kb_categories_enabled()) {
+            echo '<p><a class="button" href="'.$link('kb_edit').'">'.$label('create').'</a> ';
+            if (af_kb_cat_can_manage()) {
+                echo '<a class="button" href="'.$link('kb_manage_categories').'">'.$label('manage_categories').'</a>';
+            }
+            echo '</p>';
+        } else {
+            echo '<p>'.$label('enable_categories').'</p>';
+        }
+        $rankLabels = [];
+        foreach (AF_ACS_CompetenceRank::cases() as $rank) {
+            $rankLabels[] = $label('rank_'.strtolower($rank->name)).' ('.$rank->value.')';
+        }
+        echo '<p>'.implode(' · ', $rankLabels).'</p>';
+
+        $search = trim($mybb->get_input('q'));
+        $category = $mybb->get_input('cat', MyBB::INPUT_INT);
+        $categories = af_kb_cat_get_flat(AF_KB_COMPETENCY_TYPE);
+        $form = new Form('index.php', 'get');
+        foreach (['module'=>'advancedfunctionality', 'af_view'=>'knowledgebase', 'do'=>'competencies'] as $name=>$value) {
+            echo $form->generate_hidden_field($name, $value);
+        }
+        $options = [0=>af_kb_competency_label('all_categories')];
+        foreach ($categories as $id=>$row) $options[$id] = af_kb_pick_text($row, 'title');
+        echo '<label>'.$label('search').' '.$form->generate_text_box('q', $search).'</label> ';
+        echo '<label>'.$label('category').' '.$form->generate_select_box('cat', $options, $category).'</label> ';
+        echo $form->generate_submit_button(af_kb_competency_label('search'));
+        $form->end();
+
+        $prefix = TABLE_PREFIX;
+        $where = "e.type='".AF_KB_COMPETENCY_TYPE."'";
+        if ($search !== '') {
+            $like = $db->escape_string_like($search);
+            $where .= " AND (e.`key` LIKE '%{$like}%' OR e.title_ru LIKE '%{$like}%' OR e.title_en LIKE '%{$like}%')";
+        }
+        if ($category > 0) {
+            $where .= " AND c.cat_id={$category}";
+        }
+        $from = "FROM {$prefix}af_kb_entries e LEFT JOIN {$prefix}af_kb_entry_categories c ON c.entry_id=e.id AND c.is_primary=1 WHERE {$where}";
+        $total = (int)$db->fetch_field($db->query("SELECT COUNT(*) AS total {$from}"), 'total');
+        $page = min(max(1, $mybb->get_input('page', MyBB::INPUT_INT)), max(1, (int)ceil($total / AF_KB_PERPAGE)));
+        $offset = ($page - 1) * AF_KB_PERPAGE;
+        $query = $db->query("SELECT e.`key`,e.title_ru,e.title_en,e.active,e.sortorder,c.cat_id {$from}
+            ORDER BY e.sortorder,e.`key` LIMIT {$offset},".AF_KB_PERPAGE);
+        $table = new Table;
+        foreach (['key','title','category','active','order','edit'] as $column) $table->construct_header($label($column));
+        while ($row = $db->fetch_array($query)) {
+            $table->construct_cell(htmlspecialchars_uni($row['key']));
+            $table->construct_cell(htmlspecialchars_uni(af_kb_pick_text($row, 'title')));
+            $table->construct_cell(htmlspecialchars_uni(af_kb_pick_text($categories[(int)$row['cat_id']] ?? [], 'title')));
+            $table->construct_cell(!empty($row['active']) && af_kb_competency_category_active((int)$row['cat_id'], $categories)
+                ? $label('active') : $label('disabled'));
+            $table->construct_cell((string)(int)$row['sortorder']);
+            $table->construct_cell('<a href="'.$link('kb_edit', ['key'=>$row['key']]).'">'.$label('edit').'</a>');
+            $table->construct_row();
+        }
+        if ($total === 0) {
+            $table->construct_cell($label('empty'), ['colspan'=>6]);
+            $table->construct_row();
+        }
+        $table->output($label('catalog'));
+        if ($total > AF_KB_PERPAGE) {
+            echo draw_admin_pagination($page, AF_KB_PERPAGE, $total, self::baseUrl('competencies', ['q'=>$search,'cat'=>$category]));
+        }
     }
 
     private static function renderTypes(string $do): void
@@ -277,8 +362,15 @@ class AF_Admin_KnowledgeBase
         }
 
         $existing = $id > 0
-            ? $db->fetch_array($db->simple_select('af_kb_types', 'mechanic_key', 'id='.$id, ['limit'=>1]))
+            ? $db->fetch_array($db->simple_select('af_kb_types', 'type,type_key,mechanic_key', 'id='.$id, ['limit'=>1]))
             : [];
+        $existingKey = $existing['type_key'] ?? $existing['type'] ?? '';
+        if (($key === AF_KB_COMPETENCY_TYPE || $existingKey === AF_KB_COMPETENCY_TYPE)
+            && ($key !== $existingKey || ($existing['mechanic_key'] ?? null) !== 'arpg')) {
+            flash_message(af_kb_competency_label('install_type'), 'error');
+            admin_redirect(self::baseUrl('types'));
+            return;
+        }
         $data = [
             'type' => $db->escape_string($key),
             'type_key' => $db->escape_string($key),
@@ -357,6 +449,11 @@ class AF_Admin_KnowledgeBase
         }
 
         $type = (string)($row['type_key'] ?: $row['type']);
+        if ($type === AF_KB_COMPETENCY_TYPE || $row['type'] === AF_KB_COMPETENCY_TYPE) {
+            flash_message(af_kb_competency_label('disable_instead'), 'error');
+            admin_redirect(self::baseUrl('types'));
+            return;
+        }
         $cnt = (int)$db->fetch_field(
             $db->simple_select('af_kb_entries', 'COUNT(*) AS cnt', "type='".$db->escape_string($type)."'"),
             'cnt'
