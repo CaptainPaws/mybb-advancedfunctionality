@@ -1000,6 +1000,148 @@ for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {
   });
 }
 
+for (const migration of document.querySelectorAll('[data-atf-migration]')) {
+  const labels = JSON.parse(migration.dataset.atfMigrationLabels || '{}');
+  const runButton = migration.querySelector('[data-atf-migration-run]');
+  const planStatus = migration.querySelector('[data-atf-migration-status]');
+  const overview = migration.querySelector('[data-atf-migration-overview]');
+  const checksStep = migration.querySelector('[data-atf-migration-checks]');
+  const readyLine = migration.querySelector('[data-atf-migration-ready]');
+  const issuesList = migration.querySelector('[data-atf-migration-issues]');
+  const warningsLabel = migration.querySelector('[data-atf-migration-warnings-label]');
+  const warningsList = migration.querySelector('[data-atf-migration-warnings]');
+  const confirmStep = migration.querySelector('[data-atf-migration-confirm]');
+  const accept = migration.querySelector('[data-atf-migration-accept]');
+  const digestCode = migration.querySelector('[data-atf-migration-digest]');
+  const stagesStep = migration.querySelector('[data-atf-migration-stages]');
+  const resultStep = migration.querySelector('[data-atf-migration-result]');
+  const stageForms = [...migration.querySelectorAll('[data-atf-migration-stage]')];
+  const expected = document.querySelector('[data-atf-migration-expected]');
+  let plan = null;
+  let blocked = true;
+  let busy = false;
+
+  const request = async (url,options) => {
+    const response = await fetch(url,options);
+    const doc = new DOMParser().parseFromString(await response.text(),'text/html');
+    return JSON.parse(doc.querySelector('[data-atf-response]').textContent);
+  };
+  const fillList = (list,items) => {
+    list.replaceChildren();
+    for (const item of items) {
+      const li = document.createElement('li');
+      li.textContent = String(item);
+      list.append(li);
+    }
+  };
+  const renderStages = () => {
+    const progress = new Map((plan?.progress || []).map(entry => [entry.step,entry]));
+    let priorCompleted = true;
+    for (const form of stageForms) {
+      const entry = progress.get(form.dataset.step);
+      const button = form.querySelector('button');
+      const output = form.querySelector('[data-atf-migration-stage-status]');
+      const completed = entry?.state === 'completed';
+      button.disabled = busy || blocked || !accept.checked || !priorCompleted || completed;
+      if (completed) output.value = output.dataset.done;
+      else if (entry?.state === 'awaiting_mapping') output.value = output.dataset.awaiting;
+      else if (entry?.state === 'running') output.value = output.dataset.partial;
+      else if (entry?.state === 'failed' || entry?.state === 'recovery_required') output.value = output.dataset.failed;
+      if (!completed) priorCompleted = false;
+    }
+    resultStep.hidden = progress.get('M4')?.state !== 'completed';
+  };
+  const renderPlan = () => {
+    overview.replaceChildren();
+    const counts = plan.counts || {};
+    for (const [key,label] of Object.entries(labels)) {
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = counts[key] === null || counts[key] === undefined ? '—' : String(counts[key]);
+      overview.append(dt,dd);
+    }
+    overview.hidden = false;
+    const issues = [...(plan.blockers || []),...(plan.prerequisites || []),...(plan.queueIssues || [])];
+    fillList(issuesList,issues);
+    readyLine.textContent = issues.length ? readyLine.dataset.blocked : readyLine.dataset.ready;
+    const notices = plan.notices || [];
+    fillList(warningsList,notices);
+    warningsLabel.hidden = warningsList.hidden = !notices.length;
+    checksStep.hidden = false;
+    blocked = issues.length > 0;
+    confirmStep.hidden = blocked;
+    if (blocked) accept.checked = false;
+    stagesStep.hidden = blocked || !accept.checked;
+    digestCode.textContent = plan.sourceDigest || '';
+    for (const input of migration.querySelectorAll('[data-atf-migration-digest-input]')) input.value = plan.sourceDigest || '';
+    if (expected && !expected.value) expected.value = plan.sourceDigest || '';
+    renderStages();
+  };
+  const loadPlan = async () => {
+    const result = await request(migration.dataset.atfMigration,{credentials:'same-origin',cache:'no-store'});
+    if (!result.ok || !result.data) {
+      planStatus.value = [result.data?.message || planStatus.dataset.error,result.data?.reason,result.diagnosticId]
+        .filter(Boolean).join(' · ');
+      return;
+    }
+    plan = result.data;
+    planStatus.value = '';
+    renderPlan();
+  };
+  runButton.addEventListener('click',async () => {
+    if (busy) return;
+    busy = true;
+    runButton.disabled = true;
+    planStatus.value = '…';
+    try {
+      await loadPlan();
+    } catch {
+      planStatus.value = planStatus.dataset.error;
+    } finally {
+      busy = false;
+      runButton.disabled = false;
+      renderStages();
+    }
+  });
+  accept.addEventListener('change',() => {
+    stagesStep.hidden = blocked || !accept.checked;
+    renderStages();
+  });
+  for (const form of stageForms) {
+    form.addEventListener('submit',async event => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const output = form.querySelector('[data-atf-migration-stage-status]');
+      if (busy || !plan || blocked || !accept.checked || form.querySelector('button').disabled) return;
+      busy = true;
+      renderStages();
+      output.value = '…';
+      try {
+        const body = new FormData(form);
+        body.set('workspace','1');
+        const result = await request(form.action,{method:'POST',body,credentials:'same-origin'});
+        if (!result.ok) {
+          output.value = [result.data?.message || output.dataset.failed,result.data?.reason,result.diagnosticId]
+            .filter(Boolean).join(' · ');
+        } else {
+          const state = result.data?.journalState;
+          if (state === 'completed' && result.data?.done !== false) output.value = output.dataset.done;
+          else if (state === 'awaiting_mapping') output.value = output.dataset.awaiting;
+          else if (state === 'completed' || state === 'running') output.value = output.dataset.partial;
+          else output.value = output.dataset.failed;
+          await loadPlan();
+        }
+      } catch {
+        output.value = output.dataset.failed;
+      } finally {
+        busy = false;
+        renderStages();
+      }
+    });
+  }
+}
+
 async function afAtfThumbnail(url, signal) {
   const response = await fetch(url,{credentials:'same-origin',cache:'no-store',signal});
   const doc = new DOMParser().parseFromString(await response.text(),'text/html');
