@@ -1374,6 +1374,7 @@
                 arpg_lore: 'lore',
                 arpg_ability: 'ability',
                 arpg_talent: 'talent',
+                arpg_competency: 'competency',
                 arpg_item: 'item',
                 arpg_bestiary: 'bestiary',
                 arpg_mechanics: 'service_mechanics'
@@ -2928,6 +2929,29 @@
             renderBlocks();
 
             if (simpleTypes.indexOf(entityType) !== -1) renderSimpleRules();
+            if (entityType === 'competency') {
+                var competencyLabels = typeSchema.competency_labels;
+                var competencyFields = createSection(rulesRoot, competencyLabels.catalog);
+                competencyFields.appendChild(fieldCell(payload.rules, { key: 'version', label: competencyLabels.version }, syncToRaw));
+                var visibility = ensureObject(payload.rules, 'visibility');
+                if (typeof visibility.catalog !== 'boolean') visibility.catalog = true;
+                if (typeof visibility.search !== 'boolean') visibility.search = true;
+                if (typeof visibility.internal !== 'boolean') visibility.internal = false;
+                ['catalog', 'search', 'internal'].forEach(function (flag) {
+                    var flagLabel = competencyLabels[flag === 'internal' ? 'internal' : flag + '_visible'];
+                    var caption = document.createElement('label');
+                    var checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.checked = visibility[flag];
+                    bindFieldSync(checkbox, function () {
+                        visibility[flag] = checkbox.checked;
+                        syncToRaw();
+                    });
+                    caption.appendChild(checkbox);
+                    caption.append(' ' + flagLabel);
+                    competencyFields.appendChild(caption);
+                });
+            }
             if (entityType === 'ability') renderAbilityRules();
             if (entityType === 'talent') renderTalentRules();
             if (entityType === 'item') renderItemRules();
@@ -2973,7 +2997,7 @@
                 ]);
                 extraFields.forEach(function (field) { mechanicsSection.appendChild(fieldCell(payload.rules, field, syncToRaw)); });
             }
-            if (heavyTypes.indexOf(entityType) === -1 && simpleTypes.indexOf(entityType) === -1 && entityType !== 'service_mechanics') renderSimpleRules();
+            if (heavyTypes.indexOf(entityType) === -1 && simpleTypes.indexOf(entityType) === -1 && entityType !== 'service_mechanics' && entityType !== 'competency') renderSimpleRules();
 
             rawRoot.innerHTML = '<label>Расширенный технический режим JSON</label><textarea id="af-arpg-raw-json" class="af-kb-plain-textarea" data-af-kb-editor-policy="deny"></textarea>';
             var rawField = rawRoot.querySelector('#af-arpg-raw-json');

@@ -25,22 +25,59 @@ final class AF_ACS_MechanicalPropertiesService
             return new AF_ACS_MechanicalResult(false, ['diagnostics'=>$snapshot['diagnostics']]);
         }
         try {
-            $view = AF_ACS_MechanicalSnapshot::project($snapshot);
-            $this->resolve($view, $inputs, $policies, $conditionsBySource, $scopes);
-            return new AF_ACS_MechanicalResult(true, $view + [
-                'contract_id'=>AF_ACS_MechanicalResult::VERSION, 'stacking_version'=>self::STACKING_VERSION,
-                'modifier_version'=>AF_ACS_Modifiers::VERSION, 'numeric_policy'=>AF_ACS_Numeric::POLICY,
-            ]);
-        } catch (AF_ACS_FormulaError $error) {
-            return new AF_ACS_MechanicalResult(false, ['diagnostics'=>[$error->diagnostic()]]);
+            return $this->evaluate(AF_ACS_MechanicalSnapshot::project($snapshot), $inputs, $policies, $conditionsBySource, $scopes);
         } catch (DomainException $error) {
-            return new AF_ACS_MechanicalResult(false, ['diagnostics'=>[
-                ['severity'=>'error', 'code'=>$error->getMessage(), 'path'=>'mechanics'],
-            ]]);
+            return self::refusal($error);
         }
     }
 
-    private function resolve(array &$view, array $inputs, array $policies, array $facts, array $scopes): void
+    /** Pure extension path over authorized catalog keys and owner inputs. No combat snapshot required. */
+    public function resolveCompetencies(array $keys, array $inputs, array $policies = [], array $conditionsBySource = [],
+        array $scopes = []): AF_ACS_MechanicalResult
+    {
+        $view = ['properties'=>[], 'provenance'=>[], 'sources'=>[]];
+        try {
+            foreach ($keys as $key) {
+                if (!is_string($key)) self::fail('mechanical_property_key_invalid', 'competence');
+                $rank = new AF_ACS_MechanicalProperty(AF_ACS_MechanicalPropertyKind::LearnedRank, $key);
+                $view['properties'][$rank->id()] = ['rank'=>AF_ACS_CompetenceRank::Unlearned->name,
+                    'value'=>AF_ACS_CompetenceRank::Unlearned->value];
+                $view['properties']['competence.'.$key] = AF_ACS_CompetenceRank::Unlearned->value;
+            }
+            foreach ($inputs as $input) {
+                if (!$input instanceof AF_ACS_MechanicalInput) self::fail('mechanical_source_unsupported', 'source');
+                foreach ($input->contributions as $contribution) {
+                    $property = $contribution->property;
+                    if (!in_array($property->kind, [AF_ACS_MechanicalPropertyKind::LearnedRank, AF_ACS_MechanicalPropertyKind::Competence], true)
+                        || !isset($input->definitionEvidence[$property->id()])) {
+                        self::fail('mechanical_competency_input_invalid', $property->id());
+                    }
+                }
+            }
+            return $this->evaluate($view, $inputs, $policies, $conditionsBySource, $scopes, true);
+        } catch (DomainException $error) {
+            return self::refusal($error);
+        }
+    }
+
+    private function evaluate(array $view, array $inputs, array $policies, array $facts, array $scopes, bool $competenciesOnly = false): AF_ACS_MechanicalResult
+    {
+        $this->resolve($view, $inputs, $policies, $facts, $scopes, $competenciesOnly);
+        return new AF_ACS_MechanicalResult(true, $view + [
+            'contract_id'=>AF_ACS_MechanicalResult::VERSION, 'stacking_version'=>self::STACKING_VERSION,
+            'modifier_version'=>AF_ACS_Modifiers::VERSION, 'numeric_policy'=>AF_ACS_Numeric::POLICY,
+        ]);
+    }
+
+    private static function refusal(DomainException $error): AF_ACS_MechanicalResult
+    {
+        return new AF_ACS_MechanicalResult(false, ['diagnostics'=>[
+            $error instanceof AF_ACS_FormulaError ? $error->diagnostic()
+                : ['severity'=>'error', 'code'=>$error->getMessage(), 'path'=>'mechanics'],
+        ]]);
+    }
+
+    private function resolve(array &$view, array $inputs, array $policies, array $facts, array $scopes, bool $competenciesOnly): void
     {
         $policyByProperty = $modifiers = $ranks = [];
         foreach ($policies as $policy) {
@@ -83,7 +120,8 @@ final class AF_ACS_MechanicalPropertiesService
             foreach ($input->contributions as $contribution) {
                 $property = $contribution->property->id();
                 $fact = $facts[$id][$contribution->conditionRef ?? ''] ?? null;
-                $reason = $sourceReason;
+                $evidence = $input->definitionEvidence[$property] ?? null;
+                $reason = $sourceReason ?? $evidence?->excludedReason;
                 if ($reason === null && $contribution->conditionRef !== null) {
                     $reason = match ($fact) { true=>null, false=>'condition_false', default=>'condition_unresolved' };
                 }
@@ -94,6 +132,11 @@ final class AF_ACS_MechanicalPropertiesService
                     'value'=>$contribution->value instanceof AF_ACS_CompetenceRank ? $contribution->value->value : $contribution->value,
                     'source_path'=>$key, 'conditions'=>['source'=>$source->conditions, 'condition_ref'=>$contribution->conditionRef],
                     'applicable'=>$reason === null, 'exclusion_reason'=>$reason, 'policy_version'=>self::STACKING_VERSION];
+                if ($evidence !== null) {
+                    $row['target_definition'] = $evidence->pin;
+                    $row['definition_exclusion_reason'] = $evidence->excludedReason;
+                    $row['public_modifier_presence'] = $evidence->publicModifierPresence;
+                }
                 if ($contribution instanceof AF_ACS_MechanicalModifier) {
                     $policy = $policyByProperty[$property] ?? null;
                     if ($policy === null) self::fail('mechanical_modifier_policy_missing', $property);
@@ -115,7 +158,9 @@ final class AF_ACS_MechanicalPropertiesService
                 $view['provenance'][$property][] = $row;
             }
         }
-        foreach ($ranks as $property => $grants) $this->resolveRank($view, $property, $grants);
+        foreach ($ranks as $property => $grants) {
+            if (!$competenciesOnly || isset($view['properties'][$property])) $this->resolveRank($view, $property, $grants);
+        }
         ksort($modifiers, SORT_STRING);
         foreach ($modifiers as $property => $bySource) {
             $this->resolveStage($view, $policyByProperty[$property], $bySource);

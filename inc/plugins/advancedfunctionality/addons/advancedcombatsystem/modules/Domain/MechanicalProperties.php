@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/Modifiers.php';
+require_once __DIR__.'/CompetenceRank.php';
 
 enum AF_ACS_MechanicalSourceKind: string
 {
@@ -18,6 +19,12 @@ enum AF_ACS_MechanicalSourceKind: string
     case TemporaryEffect = 'temporary_effect';
     case Rules = 'rules';
     case Progression = 'progression';
+    case StartingChoice = 'starting_choice';
+    case ShopPurchase = 'shop_purchase';
+    case Training = 'training';
+    case Story = 'story';
+    case Achievement = 'achievement';
+    case GmGrant = 'gm_grant';
 }
 
 enum AF_ACS_MechanicalPropertyKind: string
@@ -34,15 +41,6 @@ enum AF_ACS_MechanicalPropertyKind: string
     case Permission = 'permission';
     case Restriction = 'restriction';
     case Action = 'action';
-}
-
-enum AF_ACS_CompetenceRank: int
-{
-    case Unlearned = 0;
-    case Novice = 25;
-    case Specialist = 50;
-    case Expert = 75;
-    case Master = 100;
 }
 
 enum AF_ACS_MechanicalOperation: string
@@ -244,6 +242,16 @@ final class AF_ACS_ImplantMechanicalState
     ) {}
 }
 
+/** Optional target pin and its admission outcome, independent of the source definition version. */
+final class AF_ACS_MechanicalDefinitionEvidence
+{
+    public function __construct(
+        public readonly array $pin,
+        public readonly ?string $excludedReason = null,
+        public readonly bool $publicModifierPresence = false,
+    ) {}
+}
+
 final class AF_ACS_MechanicalInput
 {
     /** @param list<AF_ACS_MechanicalModifier|AF_ACS_MechanicalGrant> $contributions */
@@ -251,9 +259,15 @@ final class AF_ACS_MechanicalInput
         public readonly AF_ACS_MechanicalSource $source,
         public readonly array $contributions,
         public readonly ?AF_ACS_ImplantMechanicalState $implant = null,
+        public readonly array $definitionEvidence = [],
     ) {
         if (!array_is_list($contributions) || ($source->kind === AF_ACS_MechanicalSourceKind::Implant) !== ($implant !== null)) {
             throw new AF_ACS_FormulaError('mechanical_input_invalid', 'mechanics.source');
+        }
+        foreach ($definitionEvidence as $property => $evidence) {
+            if (!is_string($property) || !$evidence instanceof AF_ACS_MechanicalDefinitionEvidence) {
+                throw new AF_ACS_FormulaError('mechanical_definition_evidence_invalid', 'mechanics.source');
+            }
         }
         foreach ($contributions as $contribution) {
             if (!$contribution instanceof AF_ACS_MechanicalModifier && !$contribution instanceof AF_ACS_MechanicalGrant) {

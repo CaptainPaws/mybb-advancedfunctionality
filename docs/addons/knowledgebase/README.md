@@ -8,3 +8,5 @@
 - [Интеграции и контракты](INTEGRATIONS.md) · [ROADMAP](../../ROADMAP.md) · [AGENTS](../../../AGENTS.md) · [Core](../../ARCHITECTURE.md).
 
 Срез 42065223; runtime не проверялся.
+
+ACS-CMP-01 добавляет тип `arpg_competency` с обычной таксономией KB и входом через ACP → Knowledge Base → Компетенции. Штатная активация KnowledgeBase регистрирует тип. Определения и категории добавляет администратор. [Контракт компетенций и ручная приёмка](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-cmp-01--каталог-и-авторизованное-чтение-компетенций).

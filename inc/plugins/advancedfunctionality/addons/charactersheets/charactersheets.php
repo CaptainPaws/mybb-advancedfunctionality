@@ -46,6 +46,7 @@ function af_charactersheets_require_modules(array $modules): void
         'calculator' => ['attributes', 'experience', 'sheets_crud'],
         'render' => ['calculator', 'postbit'],
         'combat_snapshot' => ['permissions', 'metadata', 'arpg_stats', 'experience'],
+        'competencies' => ['combat_snapshot'],
         'ajax' => ['render'],
         'acp_skills' => ['attributes', 'bootstrap'],
     ];
@@ -241,4 +242,13 @@ function af_charactersheets_create_combat_snapshot(int $sheetId, int $actorUid, 
 {
     af_charactersheets_require_modules(['combat_snapshot']);
     return af_charactersheets_prepare_combat_snapshot($sheetId, $actorUid, $context, $grant);
+}
+
+
+/** Explicit authorized read. No new frontend route or persistent state. */
+function af_charactersheets_read_competencies(int $sheetId, int $actorUid, array $keys = [], array $sources = [],
+    array $policies = [], array $conditionFacts = [], array $scopes = []): AF_CS_CompetencyProjection
+{
+    af_charactersheets_require_modules(['competencies']);
+    return af_cs_read_competencies($sheetId, $actorUid, $keys, $sources, $policies, $conditionFacts, $scopes);
 }

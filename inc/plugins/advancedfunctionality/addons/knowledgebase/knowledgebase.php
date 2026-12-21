@@ -16,6 +16,7 @@ require_once AF_KB_BASE . 'modules/arpg_elements.php';
 require_once AF_KB_BASE . 'modules/arpg_ability_catalog.php';
 require_once AF_KB_BASE . 'modules/arpg_editor.php';
 require_once AF_KB_BASE . 'modules/arpg_bestiary.php';
+require_once AF_KB_BASE . 'modules/arpg_competency.php';
 define('AF_KB_MARK', '<!--af_kb_assets-->');
 define('AF_KB_RULES_SCHEMA', 'af_kb.rules.v1');
 define('AF_KB_CHARACTER_SCHEMA', 'af_kb.character.contract.v1');
@@ -99,6 +100,7 @@ function af_kb_arpg_type_registry(): array
         'arpg_item' => ['entity_kind' => 'item', 'service' => false, 'title_ru' => 'ARPG: Предметы', 'title_en' => 'ARPG: Items'],
         'arpg_lore' => ['entity_kind' => 'lore', 'service' => false, 'title_ru' => 'ARPG: Лор', 'title_en' => 'ARPG: Lore'],
         'arpg_mechanics' => ['entity_kind' => 'service_mechanics', 'service' => true, 'title_ru' => 'ARPG: Сервисная механика', 'title_en' => 'ARPG: Service Mechanics'],
+        AF_KB_COMPETENCY_TYPE => ['entity_kind'=>'competency', 'service'=>false, 'title_ru'=>'ARPG: Компетенции', 'title_en'=>'ARPG: Competencies'],
     ];
 }
 
@@ -327,6 +329,10 @@ function af_kb_arpg_envelope_defaults(string $typeKey): array
             'version' => '1.0',
         ],
     ];
+
+    if ($typeKey === AF_KB_COMPETENCY_TYPE) {
+        $defaults['rules']['visibility'] = ['catalog'=>true, 'search'=>true, 'internal'=>false];
+    }
 
     if ($isService) {
         $defaults['rules']['type_profile'] = 'service_mechanics';
@@ -5093,7 +5099,7 @@ function af_kb_cat_update($cat_id, array $data): array
         'active' => (int)($data['active'] ?? $existing['active']) === 1 ? 1 : 0,
         'updated_at' => TIME_NOW,
     ];
-    if (isset($data['key']) && af_kb_cat_validate_key((string)$data['key'])) {
+    if ($existing['type'] !== AF_KB_COMPETENCY_TYPE && isset($data['key']) && af_kb_cat_validate_key((string)$data['key'])) {
         $update['key'] = $db->escape_string((string)$data['key']);
     }
 
@@ -5210,6 +5216,9 @@ function af_kb_entry_set_categories(int $entry_id, array $cat_ids, int $primary_
         }
     }
 
+    if ($type === AF_KB_COMPETENCY_TYPE && $primary_cat_id <= 0) {
+        return ['ok'=>false, 'error'=>af_kb_competency_label('category_required')];
+    }
     if (af_kb_categories_require_primary() && $primary_cat_id <= 0) {
         return ['ok' => false, 'error' => 'Primary category is required'];
     }
@@ -6026,6 +6035,14 @@ function af_kb_validate_rules_json_by_type_dnd(string $type, string $normalizedJ
 
 function af_kb_validate_rules_json_by_type_arpg(string $type, string $normalizedJson, array &$errors): string
 {
+    if ($type === AF_KB_COMPETENCY_TYPE) {
+        if (!is_object(json_decode($normalizedJson))) {
+            $errors[] = af_kb_competency_label('competency_rules_invalid');
+            return $normalizedJson;
+        }
+        $payload = af_kb_validate_competency_payload(af_kb_decode_json($normalizedJson), $errors);
+        return json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
     // Explicit editor selections are resolved on the server before validation.
     $unprojected = af_kb_decode_json($normalizedJson);
     if (is_array($unprojected)) {
@@ -10176,7 +10193,16 @@ function af_kb_resolve_entry_visibility(array $entry): array
         'internal' => false,
     ];
 
-    $rules = kb_parse_rules($entry);
+    $type = (string)($entry['type'] ?? '');
+    if ($type === AF_KB_COMPETENCY_TYPE) {
+        $issues = [];
+        $rules = af_kb_arpg_acs_source($entry, $issues)['rules'];
+        if ($issues || af_kb_competency_rules_error($rules) !== null) {
+            return ['catalog'=>false, 'search'=>false, 'internal'=>true];
+        }
+    } else {
+        $rules = kb_parse_rules($entry);
+    }
     if (isset($rules['visibility']) && is_array($rules['visibility'])) {
         foreach (['catalog', 'search', 'internal'] as $flag) {
             if (array_key_exists($flag, $rules['visibility'])) {
@@ -10185,7 +10211,6 @@ function af_kb_resolve_entry_visibility(array $entry): array
         }
     }
 
-    $type = (string)($entry['type'] ?? '');
     $mechanicKey = af_kb_get_type_mechanic_key($type);
     if (af_kb_is_internal_service_type($type, $mechanicKey)) {
         $visibility['catalog'] = false;
@@ -10202,6 +10227,12 @@ function af_kb_entry_visible_in_context(array $entry, string $context, bool $can
         return true;
     }
 
+    if (($entry['type'] ?? null) === AF_KB_COMPETENCY_TYPE) {
+        static $competencyCategories;
+        $competencyCategories ??= af_kb_cat_get_flat(AF_KB_COMPETENCY_TYPE);
+        $category = af_kb_entry_get_categories((int)($entry['id'] ?? 0))['primary'];
+        if (!af_kb_competency_category_active($category, $competencyCategories)) return false;
+    }
     $visibility = af_kb_resolve_entry_visibility($entry);
     if (!empty($visibility['internal'])) {
         return false;
@@ -11700,6 +11731,8 @@ function af_kb_handle_manage_categories(): void
         error('Type is required');
     }
 
+    $caption = static fn(string $key, string $fallback): string => htmlspecialchars_uni(
+        $type === AF_KB_COMPETENCY_TYPE ? af_kb_competency_label($key) : $fallback);
     $editCatId = (int)$mybb->get_input('edit_cat_id', MyBB::INPUT_INT);
 
     $tree = af_kb_cat_get_tree($type, false);
@@ -11721,14 +11754,14 @@ function af_kb_handle_manage_categories(): void
             . '<td>' . htmlspecialchars_uni((string)$cat['key']) . '</td>'
             . '<td style="padding-left:' . (4 + $indent) . 'px">' . ($indent > 0 ? '↳ ' : '') . htmlspecialchars_uni($title) . '</td>'
             . '<td>' . (int)$cat['sortorder'] . '</td>'
-            . '<td>' . ((int)$cat['active'] === 1 ? 'Yes' : 'No') . '</td>'
+            . '<td>' . ((int)$cat['active'] === 1 ? $caption('active','Yes') : $caption('disabled','No')) . '</td>'
             . '<td>'
-            . '<a class="af-kb-btn" href="misc.php?action=kb_manage_categories&type=' . urlencode($type) . '&edit_cat_id=' . $catId . '">Edit</a> '
+            . '<a class="af-kb-btn" href="misc.php?action=kb_manage_categories&type=' . urlencode($type) . '&edit_cat_id=' . $catId . '">'.$caption('edit','Edit').'</a> '
             . '<form method="post" action="misc.php?action=kb_manage_categories_save" style="display:inline">'
             . '<input type="hidden" name="my_post_key" value="' . htmlspecialchars_uni($mybb->post_code) . '" />'
             . '<input type="hidden" name="type" value="' . htmlspecialchars_uni($type) . '" />'
             . '<input type="hidden" name="cat_id" value="' . $catId . '" />'
-            . '<button class="af-kb-btn af-kb-btn--delete" name="mode" value="delete" onclick="return confirm(\'Delete category?\');">Delete</button>'
+            . '<button class="af-kb-btn af-kb-btn--delete" name="mode" value="delete" onclick="return confirm(this.dataset.confirm);" data-confirm="'.$caption('delete_confirm','Delete category?').'">'.$caption('delete','Delete').'</button>'
             . '</form>'
             . '</td>'
             . '</tr>';
@@ -11758,26 +11791,26 @@ function af_kb_handle_manage_categories(): void
     $formDescriptionEn = $editing ? htmlspecialchars_uni((string)$editing['description_en']) : '';
     $formSortorder = $editing ? (int)$editing['sortorder'] : 0;
     $formActive = !$editing || (int)$editing['active'] === 1 ? 'checked="checked"' : '';
-    $titleSuffix = $editing ? ' (editing #' . $formCatId . ')' : '';
-    $baseManageUrl = 'misc.php?action=kb_manage_categories&type=' . urlencode($type);
-    $cancelEditLink = $editing ? '<a class="af-kb-btn" href="' . $baseManageUrl . '">Cancel edit</a>' : '';
 
-    $content = '<div class="af-kb-header"><h1>Manage KB categories: ' . htmlspecialchars_uni($type) . '</h1></div>'
-        . '<table class="tborder" cellspacing="1" cellpadding="6" width="100%"><tr><th>ID</th><th>Key</th><th>Title</th><th>Sort</th><th>Active</th><th>Actions</th></tr>' . $rows . '</table>'
+    $baseManageUrl = 'misc.php?action=kb_manage_categories&type=' . urlencode($type);
+    $cancelEditLink = $editing ? '<a class="af-kb-btn" href="' . $baseManageUrl . '">'.$caption('cancel','Cancel edit').'</a>' : '';
+
+    $content = '<div class="af-kb-header"><h1>'.$caption('manage_categories','Manage KB categories').' · ' . htmlspecialchars_uni($type) . '</h1></div>'
+        . '<table class="tborder" cellspacing="1" cellpadding="6" width="100%"><tr><th>ID</th><th>'.$caption('key','Key').'</th><th>'.$caption('title','Title').'</th><th>'.$caption('order','Sort').'</th><th>'.$caption('active','Active').'</th><th></th></tr>' . $rows . '</table>'
         . '<form class="af-kb-form" method="post" action="misc.php?action=kb_manage_categories_save">'
         . '<input type="hidden" name="my_post_key" value="' . htmlspecialchars_uni($mybb->post_code) . '" />'
         . '<input type="hidden" name="type" value="' . htmlspecialchars_uni($type) . '" />'
         . '<input type="hidden" name="cat_id" value="' . $formCatId . '" />'
-        . '<h3>Create / edit' . $titleSuffix . '</h3>'
-        . '<label>Parent</label><select name="parent_id">' . $opts . '</select>'
-        . '<label>Key</label><input type="text" name="key" value="' . $formKey . '" ' . ($editing ? 'readonly="readonly"' : '') . ' />'
-        . '<label>Title RU</label><input type="text" name="title_ru" value="' . $formTitleRu . '" />'
-        . '<label>Title EN</label><input type="text" name="title_en" value="' . $formTitleEn . '" />'
-        . '<label>Description RU</label><textarea name="description_ru">' . $formDescriptionRu . '</textarea>'
-        . '<label>Description EN</label><textarea name="description_en">' . $formDescriptionEn . '</textarea>'
-        . '<label>Sortorder</label><input type="number" name="sortorder" value="' . $formSortorder . '" />'
-        . '<label><input type="checkbox" name="active" value="1" ' . $formActive . ' /> Active</label>'
-        . '<div><button class="af-kb-btn" name="mode" value="save">Save</button> ' . $cancelEditLink . '</div>'
+        . '<h3>'.($editing ? $caption('edit','Edit') : $caption('category_create','Create')).'</h3>'
+        . '<label>'.$caption('parent','Parent').'</label><select name="parent_id">' . $opts . '</select>'
+        . '<label>'.$caption('key','Key').'</label><input type="text" name="key" value="' . $formKey . '" ' . ($editing ? 'readonly="readonly"' : '') . ' />'
+        . '<label>'.$caption('title_ru','Title RU').'</label><input type="text" name="title_ru" value="' . $formTitleRu . '" />'
+        . '<label>'.$caption('title_en','Title EN').'</label><input type="text" name="title_en" value="' . $formTitleEn . '" />'
+        . '<label>'.$caption('description_ru','Description RU').'</label><textarea name="description_ru">' . $formDescriptionRu . '</textarea>'
+        . '<label>'.$caption('description_en','Description EN').'</label><textarea name="description_en">' . $formDescriptionEn . '</textarea>'
+        . '<label>'.$caption('order','Sortorder').'</label><input type="number" name="sortorder" value="' . $formSortorder . '" />'
+        . '<label><input type="checkbox" name="active" value="1" ' . $formActive . ' /> '.$caption('active','Active').'</label>'
+        . '<div><button class="af-kb-btn" name="mode" value="save">'.$caption('save','Save').'</button> ' . $cancelEditLink . '</div>'
         . '</form>';
 
     af_kb_render_fullpage($content, 'af_kb_edit_fullpage');
@@ -11800,6 +11833,10 @@ function af_kb_handle_manage_categories_save(): void
     $mode = trim((string)$mybb->get_input('mode'));
     $type = trim((string)$mybb->get_input('type'));
     $catId = (int)$mybb->get_input('cat_id', MyBB::INPUT_INT);
+    $competencyCategories = $type === AF_KB_COMPETENCY_TYPE ? af_kb_cat_get_flat($type) : null;
+    if ($competencyCategories !== null && $catId > 0 && !isset($competencyCategories[$catId])) {
+        error(af_kb_competency_label('category_required'));
+    }
 
     if ($mode === 'delete') {
         $res = af_kb_cat_delete($catId);
@@ -11829,6 +11866,18 @@ function af_kb_handle_manage_categories_save(): void
         'active' => (int)$mybb->get_input('active', MyBB::INPUT_INT) === 1 ? 1 : 0,
     ];
 
+    if ($competencyCategories !== null) {
+        if ($payload['parent_id'] > 0 && !isset($competencyCategories[$payload['parent_id']])) {
+            error(af_kb_competency_label('category_required'));
+        }
+        if ($catId > 0) $payload['key'] = $key = $competencyCategories[$catId]['key'];
+        if ($payload['title_ru'] === '' && $payload['title_en'] === '') error(af_kb_competency_label('title_required'));
+        foreach ($competencyCategories as $id => $category) {
+            if ($id !== $catId && $category['key'] === $key) {
+                error(af_kb_competency_label('category_duplicate'));
+            }
+        }
+    }
     if ($catId > 0) {
         $updateResult = af_kb_cat_update($catId, $payload);
         if (empty($updateResult['ok'])) {
@@ -13296,6 +13345,12 @@ function af_kb_handle_view(): void
     if ($key === '') {
         $escapedType = $db->escape_string($type);
         $where = "e.type='{$escapedType}'";
+        if ($type === AF_KB_COMPETENCY_TYPE && !af_kb_can_edit()) {
+            $categories = af_kb_cat_get_flat($type);
+            $activeIds = array_filter(array_keys($categories), static fn(int $id): bool => af_kb_competency_category_active($id, $categories));
+            $where .= ' AND EXISTS (SELECT 1 FROM '.TABLE_PREFIX.'af_kb_entry_categories pc'
+                .' WHERE pc.entry_id=e.id AND pc.is_primary=1 AND pc.cat_id IN ('.implode(',', $activeIds ?: [0]).'))';
+        }
         if ($type === 'arpg_element' && af_kb_arpg_element_lookup('air')) $where .= " AND e.`key`<>'wind'";
         if (!af_kb_can_edit()) {
             $where .= " AND e.active=1";
@@ -13917,6 +13972,9 @@ function af_kb_handle_edit(): void
         $mechanicKey = af_kb_get_type_mechanic_key($type);
 
         if ((int)$mybb->get_input('kb_delete', MyBB::INPUT_INT) === 1) {
+            if ($type === AF_KB_COMPETENCY_TYPE || ($entry['type'] ?? null) === AF_KB_COMPETENCY_TYPE) {
+                error(af_kb_competency_label('disable_instead'));
+            }
             if ($type === '' || $key === '') {
                 error($lang->af_kb_not_found ?? 'Not found');
             }
@@ -13963,6 +14021,25 @@ function af_kb_handle_edit(): void
         }
         if ($key !== '' && !preg_match(AF_KB_KEY_PATTERN, $key)) {
             $errors[] = $lang->af_kb_invalid_key ?? 'Invalid key.';
+        }
+
+        if (($entry['type'] ?? null) === AF_KB_COMPETENCY_TYPE
+            && ($type !== $entry['type'] || $key !== $entry['key'])) {
+            $errors[] = af_kb_competency_label('identity_locked');
+        }
+        if ($type === AF_KB_COMPETENCY_TYPE) {
+            if (!preg_match(AF_KB_COMPETENCY_KEY_PATTERN, $key) && preg_match(AF_KB_KEY_PATTERN, $key)) {
+                $errors[] = af_kb_competency_label('invalid_key');
+            }
+            if ($mechanicKey !== 'arpg' || !af_kb_find_type_row($type)) $errors[] = af_kb_competency_label('install_type');
+            if (!af_kb_categories_enabled()) $errors[] = af_kb_competency_label('enable_categories');
+            if (trim($mybb->get_input('title_ru')) === '' && trim($mybb->get_input('title_en')) === '') {
+                $errors[] = af_kb_competency_label('title_required');
+            }
+            if (trim(strip_tags($mybb->get_input('short_ru').$mybb->get_input('short_en')
+                .$mybb->get_input('body_ru').$mybb->get_input('body_en'))) === '') {
+                $errors[] = af_kb_competency_label('description_required');
+            }
         }
 
         $metaJson = trim((string)$mybb->get_input('meta_json'));
@@ -14044,6 +14121,9 @@ function af_kb_handle_edit(): void
             }
         }
 
+        if ($type === AF_KB_COMPETENCY_TYPE && $entryRulesRaw === []) {
+            $entryRulesRaw = af_kb_arpg_envelope_defaults(AF_KB_COMPETENCY_TYPE);
+        }
         $entryDataJsonNormalized = af_kb_normalize_json(
             json_encode($entryRulesRaw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}'
         );
@@ -14240,7 +14320,9 @@ function af_kb_handle_edit(): void
                 })));
             }
             $primaryCatId = (int)$mybb->get_input('primary_cat_id', MyBB::INPUT_INT);
-            if (af_kb_categories_require_primary() && $primaryCatId <= 0) {
+            if ($type === AF_KB_COMPETENCY_TYPE && ($primaryCatId <= 0 || !isset(af_kb_cat_get_flat($type)[$primaryCatId]))) {
+                $errors[] = af_kb_competency_label('category_required');
+            } elseif (af_kb_categories_require_primary() && $primaryCatId <= 0) {
                 $errors[] = 'Primary category is required.';
             }
             if ($primaryCatId > 0 && !in_array($primaryCatId, $catIds, true)) {
@@ -14652,7 +14734,14 @@ function af_kb_handle_edit(): void
 
     $typeSchema = af_kb_get_type_schema($entry['type'], $kb_mechanic_raw);
     // Catalog enumeration belongs only to this authorized edit form, never schema reads.
-    if ($kb_mechanic_raw === 'arpg' && af_kb_can_edit()) $typeSchema['editor_choices'] = af_kb_arpg_editor_choices();
+    if ($kb_mechanic_raw === 'arpg' && af_kb_can_edit() && $type !== AF_KB_COMPETENCY_TYPE) {
+        $typeSchema['editor_choices'] = af_kb_arpg_editor_choices();
+    }
+    if ($type === AF_KB_COMPETENCY_TYPE) {
+        foreach (['catalog','version','catalog_visible','search_visible','internal'] as $label) {
+            $typeSchema['competency_labels'][$label] = af_kb_competency_label($label);
+        }
+    }
     $typeSchema['new_definition'] = empty($entry['id']);
     if (in_array($entry['type'], ['arpg_origin','arpg_origin_variant','arpg_archetype'], true)) {
         $typeSchema['character_resistance_baseline'] = af_kb_arpg_character_resistance_baseline();
@@ -14700,9 +14789,11 @@ function af_kb_handle_edit(): void
             $primaryOptions .= '<option value="' . $catId . '"' . ($primaryCat === $catId ? ' selected="selected"' : '') . '>' . htmlspecialchars_uni($title) . '</option>';
         }
 
-        $kb_categories_editor = '<section><h3>Categories</h3>'
+        $categoriesLabel = $type === AF_KB_COMPETENCY_TYPE ? af_kb_competency_label('manage_categories') : 'Categories';
+        $primaryLabel = $type === AF_KB_COMPETENCY_TYPE ? af_kb_competency_label('category') : 'Primary category';
+        $kb_categories_editor = '<section><h3>'.htmlspecialchars_uni($categoriesLabel).'</h3>'
             . '<div>' . $itemsHtml . '</div>'
-            . '<label>Primary category</label><select name="primary_cat_id" data-af-kb-primary="1">' . $primaryOptions . '</select>'
+            . '<label>'.htmlspecialchars_uni($primaryLabel).'</label><select name="primary_cat_id" data-af-kb-primary="1">' . $primaryOptions . '</select>'
             . '<script>(function(){'
             . 'var form=document.querySelector("form.af-kb-form");if(!form){return;}'
             . 'var primary=form.querySelector("select[name=\"primary_cat_id\"]");if(!primary){return;}'
@@ -14789,7 +14880,9 @@ function af_kb_handle_edit(): void
     $kb_relations_index = $relIndex;
     $kb_race_parent_editor = $raceParentEditor;
 
-    $kb_delete_button = !empty($entry['id']) ? '<button type="submit" name="kb_delete" value="1" class="af-kb-btn af-kb-btn--delete af-kb-btn-delete">'.$lang->af_kb_delete.'</button>' : '';
+    $kb_competency_type_readonly = $type === AF_KB_COMPETENCY_TYPE ? 'readonly="readonly"' : '';
+    $kb_competency_key_readonly = $type === AF_KB_COMPETENCY_TYPE && !empty($entry['id']) ? 'readonly="readonly"' : '';
+    $kb_delete_button = !empty($entry['id']) && $type !== AF_KB_COMPETENCY_TYPE ? '<button type="submit" name="kb_delete" value="1" class="af-kb-btn af-kb-btn--delete af-kb-btn-delete">'.$lang->af_kb_delete.'</button>' : '';
     $kb_help_link = af_kb_can_edit()
         ? '<a class="af-kb-help-link" href="misc.php?action=kb_help" title="'.htmlspecialchars_uni($lang->af_kb_help_title ?? 'KB help').'"><i class="fa-regular fa-circle-question"></i></a>'
         : '';
@@ -14879,6 +14972,9 @@ function af_kb_handle_type_edit(): void
             : af_kb_get_default_mechanic_mode();
         if (!af_kb_is_allowed_mechanic_key($mechanicKey)) {
             $errors[] = 'Mechanic key is invalid.';
+        }
+        if ($type === AF_KB_COMPETENCY_TYPE && (!$typeRow || $mechanicKey !== 'arpg')) {
+            $errors[] = af_kb_competency_label('install_type');
         }
         if ($mechanicKey === 'arpg' && !af_kb_is_arpg_ready_type($type)) {
             $errors[] = 'Mechanic "arpg" is allowed only for ARPG-ready types.';
@@ -15086,6 +15182,8 @@ function af_kb_handle_type_delete(): void
     if (!$typeRow) {
         error($lang->af_kb_not_found ?? 'Not found');
     }
+
+    if ($typeRow['type'] === AF_KB_COMPETENCY_TYPE) error(af_kb_competency_label('disable_instead'));
 
     $entryIds = [];
     $q = $db->simple_select('af_kb_entries', 'id', "type='".$db->escape_string($type)."'");
