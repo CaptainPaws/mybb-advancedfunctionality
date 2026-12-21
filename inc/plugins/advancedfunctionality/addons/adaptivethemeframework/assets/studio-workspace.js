@@ -1221,8 +1221,8 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   function showColors(colors) {
     if (!conflictsList) return;
     conflictsList.replaceChildren();
-    for (const issue of colors.slice(0,3)) {
-      if (!['color','background-color','border-top-color'].includes(issue?.property)) continue;
+    for (const issue of colors.slice(0,8)) {
+      if (typeof issue?.property !== 'string') continue;
       const row = document.createElement('li');
       const token = issue.binding?.token;
       const field = typeof token === 'string' ? document.getElementById('atf-token-' + token)?.querySelector('[data-token]') : null;

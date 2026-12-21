@@ -612,20 +612,48 @@
             {version:1,channel:config.channel,type,value},origin);
         const colorBindings = JSON.parse(document.body.dataset.atfColorBindings || '{}');
         function inspectColors(element) {
-            const properties = ['color','background-color','border-top-color'];
+            const properties = ['color','background-color','border-top-color','border-top-left-radius',
+                'padding-top','gap','font-size','height'];
             const current = getComputedStyle(element);
             const final = properties.map(property => current.getPropertyValue(property));
             const sheets = [...document.querySelectorAll('style[data-atf-expert-module]')]
                 .filter(node => node.sheet && !node.sheet.disabled);
             const matching = Object.fromEntries(properties.map(property => [property,[]]));
+            let order = 0;
             for (const node of sheets) {
                 for (const rule of node.sheet.cssRules) {
                     if (!rule.selectorText || !element.matches(rule.selectorText)) continue;
                     for (const property of properties) {
-                        const value = rule.style.getPropertyValue(property === 'border-top-color' ? 'border-color' : property);
-                        if (value) matching[property].push({id:node.dataset.atfExpertModule,selector:rule.selectorText,value});
+                        const declared = property === 'border-top-color' ? 'border-color' : property;
+                        const value = rule.style.getPropertyValue(declared);
+                        if (value) matching[property].push({id:node.dataset.atfExpertModule,selector:rule.selectorText,value,
+                            important:rule.style.getPropertyPriority(declared) === 'important',order:order++});
                     }
                 }
+            }
+            // Approximate specificity of the matching comma parts; :not() arguments are
+            // not expanded, so confirmation below stays value-guarded.
+            const specificity = selector => {
+                let best = [0,0,0];
+                for (const part of selector.split(',')) {
+                    if (!element.matches(part)) continue;
+                    const ids = (part.match(/#[\w-]+/g) || []).length;
+                    const classes = (part.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+/g) || []).length;
+                    const types = (part.replace(/#[\w-]+|\.[\w-]+|\[[^\]]*\]|::?[\w-]+/g,' ')
+                        .match(/[a-zA-Z][\w-]*/g) || []).length;
+                    const score = [ids,classes,types];
+                    if (score[0] > best[0] || (score[0] === best[0] && (score[1] > best[1]
+                        || (score[1] === best[1] && score[2] > best[2])))) best = score;
+                }
+                return best;
+            };
+            for (const property of properties) {
+                matching[property].sort((a,b) => {
+                    if (a.important !== b.important) return a.important ? 1 : -1;
+                    const sa = specificity(a.selector), sb = specificity(b.selector);
+                    for (let i = 0; i < 3; i++) if (sa[i] !== sb[i]) return sa[i] - sb[i];
+                    return a.order - b.order;
+                });
             }
             let baseline = final;
             if (sheets.length) {
@@ -642,8 +670,13 @@
                 const candidates = matching[property];
                 const winner = candidates.at(-1);
                 const probe = document.createElement('span');
-                if (winner) probe.style.color = winner.value;
-                const confirmed = Boolean(winner && final[i] !== baseline[i] && final[i] === probe.style.color
+                const isColor = i < 3;
+                if (winner) probe.style.setProperty(isColor ? 'color' : property, winner.value);
+                const normalized = probe.style.getPropertyValue(isColor ? 'color' : property);
+                // Non-color values confirm only for absolute px literals; relative or
+                // computed-dependent values stay potential overrides.
+                const comparable = isColor || /^-?(?:\d+|\d*\.\d+)px$/.test(winner?.value.trim() ?? '');
+                const confirmed = Boolean(winner && comparable && final[i] !== baseline[i] && final[i] === normalized
                     && !element.getAnimations?.().some(animation => animation.playState === 'running'));
                 return {property,base:baseline[i],computed:final[i],binding:binding[property] ?? null,
                     confirmed,candidates:candidates.slice(-8)};
