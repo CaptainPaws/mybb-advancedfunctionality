@@ -101,3 +101,4 @@
 .atf-migration-wizard [data-atf-migration-stage] { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:.3rem 0; }
 .atf-migration-log { max-inline-size:100%; border-collapse:collapse; font-size:.85em; }
 .atf-migration-log th, .atf-migration-log td { padding:.2rem .5rem; border:1px solid var(--af-border, #737373); text-align:start; overflow-wrap:anywhere; }
+.atf-studio-workspace [data-atf-tech] { font-size:.85em; opacity:.85; overflow-wrap:anywhere; }

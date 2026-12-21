@@ -58,7 +58,7 @@ final class Workspace
     {
         Admin::asset('studio-workspace.css');
         Admin::asset('studio-workspace.js');
-        echo '<div class="atf-studio-workspace" data-atf-workspace>';
+        echo '<div class="atf-studio-workspace" data-atf-workspace data-atf-tech-label="'.UI::e(self::label('tech')).'">';
         try {
             self::workspace($db, $mybb);
         } finally {

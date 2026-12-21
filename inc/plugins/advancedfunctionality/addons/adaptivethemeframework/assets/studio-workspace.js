@@ -6,6 +6,21 @@ const afAtfSendPreview = (frame, type, value) => {
   frame.contentWindow.postMessage({version:1, channel, type, value}, '*');
   return true;
 };
+const afAtfTechDetails = (target, result) => {
+  const parts = [result?.data?.location, result?.data?.reason, result?.diagnosticId].filter(Boolean);
+  let details = target.nextElementSibling;
+  if (!details?.hasAttribute('data-atf-tech')) {
+    if (!parts.length) return;
+    details = document.createElement('details');
+    details.setAttribute('data-atf-tech','');
+    const summary = document.createElement('summary');
+    summary.textContent = target.closest('[data-atf-workspace]')?.dataset.atfTechLabel || '';
+    details.append(summary, document.createElement('p'));
+    target.after(details);
+  }
+  details.lastElementChild.textContent = parts.join(' · ');
+  details.hidden = !parts.length;
+};
 (() => {
   const form = document.querySelector('[data-atf-draft]');
   if (!form) return;
@@ -137,6 +152,7 @@ const afAtfSendPreview = (frame, type, value) => {
     form.querySelector('[data-forward]').disabled = busy || blocked || (pendingIndex === pending.length - 1 && (dirty() || cursor === history.length));
     if (blocked || busy) return;
     output.value = dirty() ? labels.dirty : labels.saved;
+    afAtfTechDetails(output, null);
     if (dirty() && !dragging) timer = setTimeout(save, 1800);
   }
   function change(field) {
@@ -286,8 +302,8 @@ const afAtfSendPreview = (frame, type, value) => {
     }
   }
   function describe(result) {
-    output.value = [result.data?.message || (result.code === 422 ? labels.invalid_draft : labels.save_failed),
-      result.data?.location,result.data?.reason, result.diagnosticId].filter(Boolean).join(' · ');
+    output.value = result.data?.message || (result.code === 422 ? labels.invalid_draft : labels.save_failed);
+    afAtfTechDetails(output, result);
   }
   function button(label, run) {
     const element = document.createElement('button');
@@ -301,7 +317,8 @@ const afAtfSendPreview = (frame, type, value) => {
     comparison?.abort();
     comparison = new AbortController();
     blocked = true;
-    output.value = [labels.conflict,result.diagnosticId].filter(Boolean).join(' · ');
+    output.value = labels.conflict;
+    afAtfTechDetails(output, result);
     conflict.hidden = false;
     conflict.replaceChildren();
     const page = await readWorkspace();
@@ -390,6 +407,7 @@ const afAtfSendPreview = (frame, type, value) => {
     busy = true;
     schedule();
     output.value = labels.saving;
+    afAtfTechDetails(output, null);
     let retry = false;
     try {
       if (stale.has(editor) && !checkpoint) {
@@ -443,13 +461,17 @@ const afAtfSendPreview = (frame, type, value) => {
       retry = true;
     } catch {
       output.value = labels.save_failed;
+      afAtfTechDetails(output, null);
     } finally {
       busy = false;
       const message = output.value;
+      const tech = output.nextElementSibling;
+      const techShown = tech?.hasAttribute('data-atf-tech') && !tech.hidden;
       schedule();
       if (!retry) {
         clearTimeout(timer);
         output.value = message;
+        if (techShown) tech.hidden = false;
       }
     }
   }
@@ -653,7 +675,8 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
       if (signal.aborted) return;
       if (!result.ok || typeof result.data.document !== 'string') {
-        status.value = [result.data?.message || status.dataset.error,result.data?.location,result.data?.reason,result.diagnosticId].filter(Boolean).join(' · ');
+        status.value = result.data?.message || status.dataset.error;
+        afAtfTechDetails(status, result);
         return;
       }
       const view = result.data;
@@ -665,6 +688,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       preview.hidden = false;
       preview.srcdoc = view.document;
       diagnostics.value = '';
+      afAtfTechDetails(status, null);
       notices?.replaceChildren();
       issues.value = view.issues.join(' · ');
       for (const [name,options] of Object.entries(view.options)) {
@@ -984,8 +1008,8 @@ for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {
       const result = JSON.parse(doc.querySelector('[data-atf-response]').textContent);
       const id = result.data?.draftId;
       if (!result.ok || !Number.isInteger(id) || id < 1) {
-        status.value = [result.data?.message || status.dataset.error,result.data?.location,result.data?.reason,result.diagnosticId]
-          .filter(Boolean).join(' · ');
+        status.value = result.data?.message || status.dataset.error;
+        afAtfTechDetails(status, result);
         return;
       }
       const url = new URL(wizard.action);
@@ -1081,12 +1105,13 @@ for (const migration of document.querySelectorAll('[data-atf-migration]')) {
   const loadPlan = async () => {
     const result = await request(migration.dataset.atfMigration,{credentials:'same-origin',cache:'no-store'});
     if (!result.ok || !result.data) {
-      planStatus.value = [result.data?.message || planStatus.dataset.error,result.data?.reason,result.diagnosticId]
-        .filter(Boolean).join(' · ');
+      planStatus.value = result.data?.message || planStatus.dataset.error;
+      afAtfTechDetails(planStatus, result);
       return;
     }
     plan = result.data;
     planStatus.value = '';
+    afAtfTechDetails(planStatus, null);
     renderPlan();
   };
   runButton.addEventListener('click',async () => {
@@ -1122,8 +1147,7 @@ for (const migration of document.querySelectorAll('[data-atf-migration]')) {
         body.set('workspace','1');
         const result = await request(form.action,{method:'POST',body,credentials:'same-origin'});
         if (!result.ok) {
-          output.value = [result.data?.message || output.dataset.failed,result.data?.reason,result.diagnosticId]
-            .filter(Boolean).join(' · ');
+          output.value = result.data?.message || output.dataset.failed;
         } else {
           const state = result.data?.journalState;
           if (state === 'completed' && result.data?.done !== false) output.value = output.dataset.done;
@@ -1132,8 +1156,10 @@ for (const migration of document.querySelectorAll('[data-atf-migration]')) {
           else output.value = output.dataset.failed;
           await loadPlan();
         }
+        afAtfTechDetails(output, result);
       } catch {
         output.value = output.dataset.failed;
+        afAtfTechDetails(output, null);
       } finally {
         busy = false;
         renderStages();
@@ -1423,13 +1449,15 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         const result = JSON.parse(page.querySelector('[data-atf-response]').textContent);
         if (signal.aborted) return;
         if (!result.ok || typeof result.data.sample !== 'string') {
-          status.value = [result.data?.message || labels.preview_invalid,result.data?.reason,result.diagnosticId].filter(Boolean).join(' · ');
+          status.value = result.data?.message || labels.preview_invalid;
+          afAtfTechDetails(status, result);
           return;
         }
         frame.hidden = false;
         frame.dataset.atfPreviewChannel = result.data.channel;
         frame.srcdoc = result.data.sample;
         status.value = '';
+        afAtfTechDetails(status, null);
       } catch {
         if (!signal.aborted) status.value = labels.preview_invalid;
       }
