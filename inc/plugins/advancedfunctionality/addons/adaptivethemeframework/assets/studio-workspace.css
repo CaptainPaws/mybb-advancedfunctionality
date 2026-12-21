@@ -48,3 +48,4 @@
 .atf-token-row { padding:.45rem 0; border-block-end:1px solid var(--af-border, #737373); }
 .atf-token-row dl { display:grid; grid-template-columns:minmax(6rem, 1fr) minmax(0, 2fr); gap:.25rem .6rem; }
 .atf-token-row dd { margin:0; overflow-wrap:anywhere; }
+.atf-token-override { margin:.25rem 0 0; font-size:.85em; font-weight:600; overflow-wrap:anywhere; }

@@ -245,7 +245,9 @@ final class Workspace
                     .'<details data-atf-style-conflicts data-saved="'.$text('expert_conflict_saved').'"
                         data-effective="'.$text('expert_conflict_effective').'" data-computed="'.$text('expert_conflict_computed').'"
                         data-base="'.$text('expert_conflict_base').'" data-confirmed="'.$text('expert_conflict_confirmed').'"
-                        data-candidate="'.$text('expert_conflict_candidate').'"><summary>'.$text('expert_conflict').'</summary>
+                        data-candidate="'.$text('expert_conflict_candidate').'"
+                        data-override-confirmed="'.$text('expert_conflict_override_confirmed').'"
+                        data-override-potential="'.$text('expert_conflict_override_potential').'"><summary>'.$text('expert_conflict').'</summary>
                         <ul aria-live="polite"></ul></details>';
             }
             require_once __DIR__.'/PackagePanel.php';
@@ -496,7 +498,7 @@ final class Workspace
                     foreach ($options as $option) echo '<option>'.UI::e($option).'</option>';
                     echo '</select></label>';
                 }
-                echo '</div><dl data-atf-workspace-mode="advanced">';
+                echo '<p class="atf-token-override" data-atf-token-override hidden></p></div><dl data-atf-workspace-mode="advanced">';
                 foreach ([
                     'token_base'=>Resolver::display($rule['default']),
                     'token_parent'=>Resolver::display($parent['values'][$key]).' · '.Resolver::source($parent['provenance'][$key]),
