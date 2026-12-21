@@ -8,6 +8,7 @@ use stdClass;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once __DIR__.'/Layout.php';
+require_once __DIR__.'/VisualContract.php';
 
 /**
  * Nested declarative decorative composition (TS-A73/A103). The tree contains only
@@ -27,8 +28,9 @@ final class DecorMarkup
         $entry = $catalog[$id] ?? null;
         $contract = $entry['contract'] ?? [];
         if (empty($entry['active']) || ($contract['criticality'] ?? null) !== 'presentation'
-            || ($contract['type'] ?? null) === 'primitive' || !$tree instanceof stdClass
-            || ($tree->type ?? null) !== 'element') {
+            || ($contract['type'] ?? null) === 'primitive'
+            || ($contract['version'] ?? null) !== VisualContract::VERSION
+            || !$tree instanceof stdClass || ($tree->type ?? null) !== 'element') {
             throw new DomainException('atf.template_contract');
         }
         $order = [];
@@ -72,5 +74,28 @@ final class DecorMarkup
             if (!$child instanceof stdClass) throw new DomainException('atf.decor_schema');
             self::node($child, $slots, $order, $count, $depth + 1);
         }
+    }
+
+    /** Emits a validated tree; slot HTML is supplied by the contract renderer. */
+    public static function render(stdClass $tree, array $slotHtml): string
+    {
+        $html = '';
+        self::emit($tree, $slotHtml, $html);
+        return $html;
+    }
+
+    private static function emit(stdClass $node, array $slotHtml, string &$html): void
+    {
+        if ($node->type === 'slot') {
+            $html .= $slotHtml[$node->key] ?? '';
+            return;
+        }
+        if ($node->type === 'text') {
+            $html .= htmlspecialchars_uni($node->value);
+            return;
+        }
+        $html .= '<'.$node->tag.(isset($node->class) ? ' class="'.htmlspecialchars_uni($node->class).'"' : '').'>';
+        foreach ($node->children as $child) self::emit($child, $slotHtml, $html);
+        $html .= '</'.$node->tag.'>';
     }
 }

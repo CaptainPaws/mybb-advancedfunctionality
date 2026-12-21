@@ -83,7 +83,7 @@ final class VisualContract
         $provider['atf_visual_v1'] = $contract;
         $provider['renderer'] = static function (array $context, array $component) use ($viewModel, $contract): string {
             try {
-                $html = self::render($contract, $viewModel($context, $component));
+                $html = self::render($contract, $viewModel($context, $component), $context['decoration'] ?? null);
                 if (in_array($context['response'] ?? 'document',['fragment','modal'],true)) {
                     require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
                     $attributes = \ATF\Runtime\VisualAssets::effectAttributes($contract['id']);
@@ -298,14 +298,16 @@ final class VisualContract
         return $provider ? af_adaptivethemeframework_render_component($provider, $context) : '';
     }
 
-    public static function preview(string $id, string $variant, string $size, string $state, string $response = 'document', string $secondary = ''): string
+    public static function preview(string $id, string $variant, string $size, string $state, string $response = 'document', string $secondary = '', mixed $decoration = null): string
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('preview')
             || empty(self::catalog()[$id]['preview'])) return '';
-        return self::instance($id, compact('variant','size','state','response','secondary'));
+        $context = compact('variant','size','state','response','secondary');
+        if ($decoration !== null) $context['decoration'] = $decoration;
+        return self::instance($id, $context);
     }
 
-    private static function render(array $contract, mixed $model): string
+    private static function render(array $contract, mixed $model, mixed $decoration = null): string
     {
         if (!is_array($model) || !is_array($model['slots'] ?? null)
             || array_diff_key($model['slots'], $contract['slots'])
@@ -329,6 +331,7 @@ final class VisualContract
         $disabled = in_array('disabled', $states, true) || in_array('loading', $states, true);
         if ($disabled) $states = array_values(array_diff($states, ['hover','active']));
         $content = $labels = '';
+        $slotHtml = [];
         foreach ($contract['slots'] as $key => $slot) {
             $items = $model['slots'][$key] ?? [];
             if (!is_array($items) || !array_is_list($items) || count($items) > $slot['max']
@@ -355,8 +358,9 @@ final class VisualContract
             }
             if (!$modern || !$items) continue;
             $slotTag = match ($key) {'title'=>'h3','description'=>'p','actions'=>'div','content'=>'div',default=>'span'};
-            $content .= '<'.$slotTag.' data-atf-slot="'.$key.'"'.(!empty($slot['protected']) ? ' data-atf-slot-protected' : '')
+            $slotHtml[$key] = '<'.$slotTag.' data-atf-slot="'.$key.'"'.(!empty($slot['protected']) ? ' data-atf-slot-protected' : '')
                 .'>'.$body.'</'.$slotTag.'>';
+            $content .= $slotHtml[$key];
             if ($key === 'label') $labels = $body;
         }
 
@@ -423,6 +427,11 @@ final class VisualContract
             }
             if (in_array('loading', $states, true)) $attrs .= ' data-atf-effect="loading"';
             if ($disabled && in_array($role, ['card','panel'], true)) $attrs .= ' aria-disabled="true"';
+        }
+        if ($decoration !== null) {
+            require_once __DIR__.'/DecorMarkup.php';
+            DecorMarkup::validate($contract['id'], $decoration, self::catalog());
+            $content = DecorMarkup::render($decoration, $slotHtml);
         }
         return '<'.$tag.$attrs.' class="atf-'.$role.' atf-'.$role.'--'.$variant.'" data-atf-component="'
             .$contract['id'].'" data-atf-size="'.$size.'" data-atf-state="'.implode(' ', $states).'">'
