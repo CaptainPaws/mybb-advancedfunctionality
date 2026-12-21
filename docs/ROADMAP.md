@@ -60,6 +60,31 @@
 
 Открыто: стартовое EP, дополнительные динамические B2 inputs (если понадобятся), сила/равенство/перенос статусов, контратака, добивание, владелец коллекции и возможная граница AFE. До решения соответствующая механика недоступна; независимые задачи продолжать.
 
+### Очередь восстановления ручной приёмки и подтверждения runtime (21.12.2026)
+
+**Сверено с main `6e508a4e` (21.12.2026); статическая инспекция, НЕ установленный прогон.** Старый срез `42065223` и отметки IMPLEMENTED выше не являются подтверждением работоспособности на сервере. Полный Stage 11 checklist всё ещё содержит незаполненные результаты; отдельная частичная проверка 06.12.2026 подтверждает только появление Теневого зверя с ожиданием раунда и использование/equip/unequip трёх EP-предметов. Не известно, какой именно сбой остановил последнюю приёмку: **не приписывать ей незафиксированный FAIL**.
+
+**Подтверждённые текущим исходным кодом границы:**
+- `EntityService::prepare()` создаёт `initial_resources` и runtime `resources` только для HP и отвергает непроверенные другие ресурсы; R3 current EP и pin ep_max не реализованы этим путём. Не считать read-only `CharacterSheets` max EP боевым ресурсом.
+- `PermanentPetSource.php` содержит только интерфейс read/choices, без штатной коллекции и writer; Теневой зверь testpack — не доказательство готовности постоянных коллекционных питомцев.
+- `PublicationTestGate::allowed()` требует explicit test environment, разрешённые UID, origin, enabled ACS+Editor; diagnostic `PublicationDiagnostics` сохраняет `publication_enabled=false`, IC-MYBB-1 BLOCKED и installed NOT_VERIFIED. Реализованные Gateway/Publish/Recovery не равны пройденному native lifecycle.
+- `PublicationDiagnostics` отмечает transactional combat.committed outbox, но **нет универсального dispatcher и идемпотентной доставки AAM**; отдельные stats/Balance/loot consumer не переоткрывать без конкретного дефекта.
+- Stage 11 checklist D-02 отмечает недостающие controls регистрации/отмены реакций, G-01 — отсутствующую UI-отмену prepared (API существует). Это замечания исходного чеклиста, требующие повторной сверки текущего UI перед реализацией.
+
+| ID / статус | Приоритет | Результат / граница приёмки |
+|---|---|---|
+| ACS-ACC-00.1 PENDING | P0, независима | Владелец восстанавливает **фактический** журнал незавершённого прогона: дата, deployed SHA, роли, TID/SID/EID, экран/шаг, код ошибки, expected/actual; если следов нет — пометить UNKNOWN, не выдумывать прежнюю ошибку. Внести отдельную запись частичного PASS 06.12, не отмечая весь Stage 11. |
+| ACS-ACC-00.2 AWAITING_MANUAL_ACCEPTANCE | P0, после 00.1 | На изолированной копии установленного MyBB/DB/owners пройти A-01–03, B-01–04, C-01–06 и GM/roster/pause/preview/seal с production gate off. Зафиксировать каждый PASS/FAIL/BLOCKED и доказательства; проверить недостающие reaction/prepared controls, 2 rings+amulet и item CAS. Без новых production writes. |
+| ACS-ACC-00.3 BLOCKED: installed gate | P0, после 00.2 | Изолированная **test-only** R2-публикация: A-R2-01–06, native newreply/Quick Reply, post before/after INSERT, lost ACK, replay, double submit, moderation/edit/move, rollback и post/HP/AP/receipts. Прежде доказать test origin/UID, native hooks и schema/integrity; при BLOCKED не снимать gate, не вызывать реальные награды. |
+| ACS-ACC-00.4 PENDING | P0, после 00.2/00.3 | Зарегистрировать обнаруженные воспроизводимые дефекты отдельно: root cause, путь/строки, severity, ожидаемое/факт, исправление минимальным diff, повторный ручной сценарий. Не заменять диагностику масштабным переписыванием. |
+| ACS-ACC-00.5 AWAITING_MANUAL_ACCEPTANCE | P1, после разрешённой публикации | Продолжить Stage 11 D–J, R3 соответствующие ветки только после их runtime-реализации; права, inventory/Balance/CS/AAM, status/reactions, recovery, rewards/loot/stats, archive, mobile. Отдельные gates для позитивной функции и безопасного отказа; нет автоперевода в ACCEPTED. |
+| ACS-UX-11.5 PENDING: verify first | P1, после ACC-00.2 | Проверить текущие Builder/GM и API: доступны ли регистрация/отмена реакций и отмена prepared. Если controls по-прежнему отсутствуют, реализовать минимальные permission-aware UI для существующих команд, без нового resolver, раскрытия hidden data и второй формы Editor. |
+| ACS-INT-AAM-01 BLOCKED: owner receipt contract | P2, после ACC-00.3 | Согласовать и реализовать *только если нужна ACS-доставка* отдельный idempotent dispatcher для combat.committed → AAM с owner acknowledgement/lookup, bounded retry и защитой от дублей native notifications; не путать с уже реализованными статистикой, выдачей добычи и Balance. |
+| ACS-R3-DECISIONS-01 BLOCKED: owner | P0 для соответствующих R3 веток | Зафиксировать начальное current EP (для 02.3), критерии stronger status (04.2), контратаку (05.2), добивание (06.2), владельца коллекции питомцев (07.1). Каждое решение — versioned policy; не подменять неопределённость предположениями. |
+| ACS-ACC-FINAL BLOCKED | P0 gate | Только после ACS-12.1–12.3, R3 и закрытых blocking defects: полный ledger Stage 11/R3, отдельное явное решение владельца о production capability, без автоматического включения публикации. |
+
+**Порядок для Codex:** ACC-00.1 (аудит evidence, без объявления PASS) → source-level сверка ACC-00.2/UX-11.5 (без sandbox-прогонов) → независимая ACS-12.1 → R3-02.1/02.2 → запрос owner-решений для заблокированных R3 → оставшиеся dependency-ready задачи из основной очереди. Ручные ACC-00.2/00.3/00.5 выполняет владелец, Codex не имитирует UI/БД. AFE не является обязательной зависимостью для ACS; не начинать Rust port боевой системы без отдельного решения. Не снимать publication gate и не считать Testpack тестом публикации.
+
 ## AFE — AdvancedGameEngine / Rust
 
 [Описание AGE](addons/advancedgameengine/README.md) · [Интеграции](addons/advancedgameengine/INTEGRATIONS.md) · [действующие решения](afe/AFE_DESIGN_DECISIONS.md) · [исторический полный план](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/afe/AFE_IMPLEMENTATION_ROADMAP.md). Исходники Rust engine/, PHP addon advancedgameengine/, установленный runtime inc/plugins/advancedfunctionality/engine/ — разные объекты.
