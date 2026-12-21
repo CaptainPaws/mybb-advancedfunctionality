@@ -33,6 +33,7 @@ const afAtfSendPreview = (frame, type, value) => {
     if (typeof value === 'boolean') field.checked = value;
     else {
       field.value = value;
+      if (field.dataset.token) syncHelpers(field.closest('[data-token-row]'));
       field.dispatchEvent(new Event('af:atf:editor-refresh'));
     }
   };
@@ -153,19 +154,36 @@ const afAtfSendPreview = (frame, type, value) => {
     previewTokens();
     schedule();
   }
+  function syncHelpers(row) {
+    const raw = row.querySelector('[data-token]').value || row.querySelector('[data-effective]').textContent;
+    const numeric = /^([0-9]+(?:\.[0-9]+)?)/.exec(raw);
+    for (const helper of row.querySelectorAll('[data-token-literal]')) {
+      if (helper.type === 'color') { if (/^#[a-f0-9]{6}/i.test(raw)) helper.value = raw.slice(0,7); }
+      else if (numeric) helper.value = numeric[1];
+    }
+  }
   form.addEventListener('input', event => {
     if (fields.includes(event.target)) change(event.target);
+    else if (event.target.matches('input[type=range][data-token-literal]')) {
+      const row = event.target.closest('[data-token-row]');
+      const field = row.querySelector('[data-token]');
+      field.value = event.target.value + (event.target.dataset.unit || '');
+      syncHelpers(row);
+      change(field);
+    }
   });
   form.addEventListener('change', event => {
     if (!event.target.matches('[data-token-reference],[data-token-literal]') || !event.target.value) return;
-    const field = event.target.closest('[data-token-row]').querySelector('[data-token]');
+    const row = event.target.closest('[data-token-row]');
+    const field = row.querySelector('[data-token]');
     if (!event.target.checkValidity()) return;
     field.value = event.target.value + (event.target.dataset.unit || '');
     if (event.target.matches('[data-token-reference]')) event.target.value = '';
+    syncHelpers(row);
     change(field);
   });
   form.addEventListener('pointerdown', event => {
-    if (event.target.matches('input[type=range][data-token]')) {
+    if (event.target.matches('input[type=range][data-token],input[type=range][data-token-literal]')) {
       dragging = event.target;
       clearTimeout(timer);
     }
@@ -175,14 +193,17 @@ const afAtfSendPreview = (frame, type, value) => {
   });
   form.addEventListener('click', event => {
     if (event.target.matches('[data-reset]')) {
-      const field = event.target.closest('[data-token-row]').querySelector('[data-token]');
+      const row = event.target.closest('[data-token-row]');
+      const field = row.querySelector('[data-token]');
       field.value = '';
+      syncHelpers(row);
       change(field);
     } else if (event.target.matches('[data-back],[data-forward]')) {
       const undo = event.target.matches('[data-back]');
       if (undo ? pendingIndex > 0 : pendingIndex < pending.length - 1) {
         pendingIndex += undo ? -1 : 1;
         fields.forEach((field,i) => { field.value = pending[pendingIndex][i]; });
+        for (const row of form.querySelectorAll('[data-token-row]')) syncHelpers(row);
         lastField = null;
         previewTokens();
       } else {
@@ -1391,6 +1412,15 @@ document.addEventListener('change',event => {
   if (control.matches('[data-atf-composition]')) {
     control.form.elements.compositionDigest.value = control.selectedOptions[0]?.dataset.digest || '';
   }
+});
+
+document.addEventListener('change',event => {
+  const control = event.target;
+  if (!control.matches('[data-font-id-input]') || !control.value || !control.checkValidity()) return;
+  const select = control.form.querySelector('select[name=fontId]');
+  if (!select) return;
+  if (![...select.options].some(option => option.value === control.value)) select.add(new Option(control.value,control.value));
+  select.value = control.value;
 });
 
 if ('IntersectionObserver' in window) {

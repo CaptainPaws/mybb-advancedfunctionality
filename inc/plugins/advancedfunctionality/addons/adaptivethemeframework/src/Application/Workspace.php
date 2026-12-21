@@ -416,16 +416,32 @@ final class Workspace
         }
         echo '</details>';
         if (StudioV1::allowed('assets')) {
+            require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+            try { $fontItems = \ATF\Assets\EditorFonts::listing(1)['items']; }
+            catch (\DomainException $error) { $fontItems = []; }
             echo '<details><summary>'.$text('fonts').'</summary>'
                 .UI::link(Admin::url('studio_fonts'), $text('fonts_coverage'));
+            if (!$fontItems) echo '<p>'.$text('fonts_empty').'</p>';
             foreach (['body','heading','decorative','mono','game'] as $role) {
                 $font = $view['resolved']->defaults->fonts->$role ?? null;
                 echo $form.'>'.$hidden.'<input type="hidden" name="role" value="'.$role.'">
-                    <label>'.$role.' · ID <input name="fontId" size="66" required pattern="[a-f0-9]{64}" value="'.UI::e($font->id ?? '').'"></label>
+                    <label>'.$text('font_role_'.$role).' <select name="fontId" required>
+                    <option value="">'.$text('inherit_value').'</option>';
+                $known = false;
+                foreach ($fontItems as $item) {
+                    $pinned = $font && $item['id'] === $font->id;
+                    $known = $known || $pinned;
+                    echo '<option value="'.UI::e($item['id']).'"'.($pinned ? ' selected' : '').'>'
+                        .UI::e($item['family'].' · '.$item['weight'].' · '.$item['style'].' · '.$item['format']).'</option>';
+                }
+                if ($font && !$known) echo '<option value="'.UI::e($font->id).'" selected>'.UI::e($font->id).'</option>';
+                echo '</select></label>
                     <button name="studio_action" value="fonts.assign">'.$text('font_pin').'</button>
                     <button formnovalidate name="studio_action" value="fonts.reset">'.$text('font_reset').'</button>';
+                echo '<details data-atf-workspace-mode="advanced"><summary>'.$text('font_technical').'</summary>'
+                    .'<label>ID <input data-font-id-input size="66" required pattern="[a-f0-9]{64}" value="'.UI::e($font->id ?? '').'"></label>';
                 if ($font) echo '<p>SHA-256 · '.UI::e($font->sha256).'</p>';
-                echo '</form>';
+                echo '</details></form>';
             }
             echo '</details>';
         }
@@ -546,26 +562,35 @@ final class Workspace
                 if ($rule['type'] === 'boolean') $options = ['true','false'];
                 $options = array_merge($options,$rule['references'],isset($rule['target']) ? ['disable'] : []);
                 $attrs = ' name="tokenValues['.UI::e($key).']" data-token="'.UI::e($key).'" data-token-type="'.UI::e($rule['type']).'"';
+                $name = $text('label_'.str_replace(['.','-'],'_',$key)) ?: $key;
                 echo '<div class="atf-token-row" id="atf-token-'.UI::e($key).'" data-token-row="'.UI::e($key)
                     .'" data-atf-token-field="'.UI::e($key).'" data-atf-token-type="'.UI::e($rule['type']).'"><div>'
-                    .'<label>'.UI::e($key).' <small>'.UI::e($rule['type']).'</small> ';
+                    .'<label><span class="atf-token-name">'.$name.'</span> <small data-atf-workspace-mode="advanced">'
+                    .UI::e($key).' · '.UI::e($rule['type']).'</small> ';
                 if (isset($rule['approvedIds']) || $rule['type'] === 'boolean') {
                     echo '<select'.$attrs.'><option value="">'.$text('inherit_value').'</option>';
                     foreach ($options as $option) echo '<option'.($option === $display ? ' selected' : '').'>'.UI::e($option).'</option>';
                     echo '</select>';
                 } else {
-                    echo '<input'.$attrs.' value="'.UI::e($display).'" placeholder="'.$text('inherit_value').'">';
+                    $raw = in_array($rule['type'],['color','dimension','number'],true) ? ' data-atf-workspace-mode="advanced"' : '';
+                    echo '<input'.$attrs.$raw.' value="'.UI::e($display).'" placeholder="'.$text('inherit_value').'">';
                 }
                 echo '</label>';
                 if ($rule['type'] === 'color') {
                     $swatch = preg_match('/^#[a-f0-9]{6}/i',$display,$match) ? $match[0] : '#000000';
-                    echo ' <input type="color" data-token-literal data-atf-workspace-mode="advanced" aria-label="'.UI::e($key)
+                    echo ' <input type="color" class="atf-token-swatch" data-token-literal aria-label="'.UI::e($name)
                         .'" value="'.$swatch.'">';
                 } elseif (in_array($rule['type'],['dimension','number'],true)) {
                     $unit = $rule['units'][0] ?? '';
-                    echo ' <input type="number" data-token-literal data-unit="'.UI::e($unit).'"
-                        data-atf-workspace-mode="advanced" aria-label="'.UI::e($key).'" step="any"
-                        min="'.$rule['min'].'" max="'.$rule['max'].'" placeholder="'.UI::e($unit).'">';
+                    $step = $unit === 'px' ? '1' : '0.05';
+                    $numeric = preg_match('/^([0-9]+(?:\.[0-9]+)?)/',$display,$match) ? $match[1] : '';
+                    echo ' <input type="range" class="atf-token-slider" data-token-literal data-unit="'.UI::e($unit)
+                        .'" aria-label="'.UI::e($name).'" step="'.$step.'" min="'.$rule['min'].'" max="'.$rule['max']
+                        .'" value="'.UI::e($numeric !== '' ? $numeric : (string)$rule['min']).'">'
+                        .' <input type="number" class="atf-token-number" data-token-literal data-unit="'.UI::e($unit)
+                        .'" aria-label="'.UI::e($name).'" step="any" min="'.$rule['min'].'" max="'.$rule['max']
+                        .'" value="'.UI::e($numeric).'" placeholder="'.UI::e($unit).'">'
+                        .($unit !== '' ? ' <span class="atf-token-unit">'.UI::e($unit).'</span>' : '');
                 }
                 echo ' <button type="button" data-reset>'.$text('reset').'</button>';
                 if (!isset($rule['approvedIds']) && $options) {
@@ -573,17 +598,18 @@ final class Workspace
                     foreach ($options as $option) echo '<option>'.UI::e($option).'</option>';
                     echo '</select></label>';
                 }
-                echo '<p class="atf-token-override" data-atf-token-override hidden></p></div><dl data-atf-workspace-mode="advanced">';
+                echo '<p class="atf-token-override" data-atf-token-override hidden></p>'
+                    .'<dl class="atf-token-inherit"><dt>'.$text('token_effective').'</dt><dd data-effective>'
+                    .UI::e(Resolver::display($effective['values'][$key])).'</dd><dt>'.$text('source').'</dt><dd data-origin>'
+                    .UI::e(Resolver::source($effective['provenance'][$key])).'</dd></dl></div><dl data-atf-workspace-mode="advanced">';
                 foreach ([
                     'token_base'=>Resolver::display($rule['default']),
                     'token_parent'=>Resolver::display($parent['values'][$key]).' · '.Resolver::source($parent['provenance'][$key]),
                     'token_family'=>Resolver::display($local['values'][$key]),
-                    'token_effective'=>Resolver::display($effective['values'][$key]),
-                    'source'=>Resolver::source($effective['provenance'][$key]),
                     'dependent_tokens'=>implode(', ',$effective['dependents'][$key] ?? []),
                     'token_usage'=>implode(', ',array_merge($usedBy[$key] ?? [],array_filter([$rule['target'] ?? null,$rule['css'] ?? null]))),
                 ] as $label=>$detail) {
-                    $output = ['token_effective'=>'effective','source'=>'origin','dependent_tokens'=>'dependents','token_family'=>'family'][$label] ?? '';
+                    $output = ['dependent_tokens'=>'dependents','token_family'=>'family'][$label] ?? '';
                     echo '<dt>'.$text($label).'</dt><dd'.($output !== '' ? ' data-'.$output : '').'>'.UI::e($detail).'</dd>';
                 }
                 echo '</dl></div>';

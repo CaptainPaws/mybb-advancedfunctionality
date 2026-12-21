@@ -70,3 +70,10 @@
 .atf-token-row dl { display:grid; grid-template-columns:minmax(6rem, 1fr) minmax(0, 2fr); gap:.25rem .6rem; }
 .atf-token-row dd { margin:0; overflow-wrap:anywhere; }
 .atf-token-override { margin:.25rem 0 0; font-size:.85em; font-weight:600; overflow-wrap:anywhere; }
+.atf-token-name { font-weight:600; }
+.atf-token-row label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.4rem; }
+.atf-token-swatch { inline-size:2.4rem; block-size:1.6rem; padding:0; border:1px solid var(--af-border,#737373); background:none; cursor:pointer; }
+.atf-token-slider { inline-size:10rem; max-inline-size:45%; vertical-align:middle; accent-color:var(--af-accent,#6ea8fe); }
+.atf-token-number { inline-size:5.5rem; }
+.atf-token-unit { opacity:.75; font-size:.85em; }
+.atf-token-inherit { margin:.25rem 0 0; font-size:.85em; opacity:.85; overflow-wrap:anywhere; }
