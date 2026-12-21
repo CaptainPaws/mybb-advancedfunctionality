@@ -10,3 +10,5 @@ AGE PHP-координатор AFE Rust workspace engine/. Владеет Guard/
 Срез 42065223; runtime не проверялся.
 
 2.09 updater/rollback уже реализованы; второй подходящей подписанной версии в GitHub Releases/Actions на 20.12.2026 не найдено (единственный artifact соответствует draft v0.1.0). Не повторять реализацию; сначала получить/подтвердить кандидат и пройти ручной update/rollback.
+
+[ACS Spatial Engine](../../afe/AFE_SPATIAL_ARCHITECTURE.md) — первый утверждённый вычислительный модуль. AGE владеет admission и обоими транспортами. Portable используется первым для изолированной проверки, Service — целевой режим интерактивного Tactical. [Очереди Foundation, Spatial и Game Runtime](../../ROADMAP.md#afe--advancedgameengine--rust) разделяют разработку и установленную приёмку.
