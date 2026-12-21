@@ -77,3 +77,6 @@
 .atf-token-number { inline-size:5.5rem; }
 .atf-token-unit { opacity:.75; font-size:.85em; }
 .atf-token-inherit { margin:.25rem 0 0; font-size:.85em; opacity:.85; overflow-wrap:anywhere; }
+.atf-component-contract { display:grid; grid-template-columns:minmax(6rem,1fr) minmax(0,2fr); gap:.25rem .6rem; }
+.atf-component-contract dd { margin:0; overflow-wrap:anywhere; }
+.atf-component-contract ul { margin:0; padding-inline-start:1.2rem; }

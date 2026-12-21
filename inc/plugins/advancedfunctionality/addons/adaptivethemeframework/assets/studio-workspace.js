@@ -828,13 +828,13 @@ document.addEventListener('focusin', async event => {
     const owner = element?.closest('[data-atf-area]');
     return owner ? owner.dataset.atfArea : id.replace(/^atf-studio-/,'');
   }
+  function modeAllows(required) {
+    return !required || (required === 'expert' ? currentMode === 'expert' : currentMode !== 'easy');
+  }
   function refresh() {
     for (const section of sections) {
-      const required = section.dataset.atfWorkspaceMode;
-      const modeHidden = Boolean(required) && (currentMode === 'easy'
-        || (required === 'expert' && currentMode !== 'expert'));
       const area = section.dataset.atfArea;
-      section.hidden = modeHidden || (Boolean(area) && area !== activeArea);
+      section.hidden = !modeAllows(section.dataset.atfWorkspaceMode) || (Boolean(area) && area !== activeArea);
     }
     for (const link of areaLinks) {
       if (areaOf(link.hash.slice(1)) === activeArea) link.setAttribute('aria-current','page');
@@ -845,6 +845,12 @@ document.addEventListener('focusin', async event => {
     if (value !== 'easy' && !modes.some(button => button.dataset.atfMode === value && !button.disabled)) value = 'easy';
     currentMode = value;
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.atfMode === value));
+    const areaVisible = area => sections.some(section => section.dataset.atfArea === area && modeAllows(section.dataset.atfWorkspaceMode));
+    if (activeArea && !areaVisible(activeArea)) {
+      activeArea = ['playground','builds','create','migration','packages'].find(area => areaIds.includes(area) && areaVisible(area))
+        || areaIds.find(areaVisible) || '';
+      try { sessionStorage.setItem('af-atf-studio-area',activeArea); } catch { /* Optional preference. */ }
+    }
     refresh();
   }
   function showArea(area, focusId) {
