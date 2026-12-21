@@ -587,9 +587,11 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const notices = document.querySelector('[data-atf-visual-diagnostics]');
   const componentFields = ['component','variants','sizes','states','state2'];
   let pending, timer;
+  const componentGroup = form.querySelector('[data-atf-component-fields]');
   const setModes = () => {
     const component = form.elements.scenario.value === 'component';
     fragment.hidden = !component;
+    if (componentGroup) componentGroup.hidden = !component;
     for (const name of componentFields) form.elements[name].closest('label').hidden = !component;
   };
   const begin = () => {

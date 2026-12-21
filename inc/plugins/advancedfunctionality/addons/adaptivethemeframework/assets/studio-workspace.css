@@ -80,3 +80,9 @@
 .atf-component-contract { display:grid; grid-template-columns:minmax(6rem,1fr) minmax(0,2fr); gap:.25rem .6rem; }
 .atf-component-contract dd { margin:0; overflow-wrap:anywhere; }
 .atf-component-contract ul { margin:0; padding-inline-start:1.2rem; }
+
+.atf-playground-group { min-inline-size:0; margin:.35rem 0; padding:.35rem .6rem .5rem; border:1px solid var(--af-border, #737373); }
+.atf-playground-group legend { padding-inline:.3rem; font-size:.85em; font-weight:600; }
+.atf-playground-group .atf-studio-toolbar { gap:8px; }
+.atf-playground-group label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.3rem; font-size:.9em; }
+.atf-playground-group input[type=number] { inline-size:6rem; }
