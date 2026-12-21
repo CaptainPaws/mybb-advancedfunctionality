@@ -355,7 +355,8 @@ function af_advancededitor_render_shells(string $page, string $toolbar, bool $co
     return preg_replace_callback('~<textarea\b([^>]*)>(.*?)</textarea>~is', static function ($m) use ($toolbar, $counter) {
         if (!preg_match('~\bname\s*=\s*(["\'])message\1|\bclass\s*=\s*(["\'])[^"\']*\b(?:af-atf-bbcode-editor|af-kb-editor|af-ae-signature-editor)\b~i', $m[1])
             || preg_match('~data-af-ae-skip\s*=\s*(["\'])1\1~i', $m[1])) return $m[0];
-        return '<div class="af-ae-shell" data-af-editor-shell="1">' . $toolbar . $m[0] . ($counter ? af_advancededitor_shell_counter_html() : '') . '</div>';
+        $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.editor',defined('IN_XMLHTTP') ? 'fragment' : 'document') : '';
+        return '<div class="af-ae-shell" data-af-editor-shell="1"' . $surface . '>' . $toolbar . $m[0] . ($counter ? af_advancededitor_shell_counter_html() : '') . '</div>';
     }, $page) ?? $page;
 }
 

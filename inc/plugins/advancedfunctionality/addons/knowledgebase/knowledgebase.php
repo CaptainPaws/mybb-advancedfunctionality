@@ -9868,7 +9868,8 @@ function af_kb_parse_message_end(&$message, &$options = null): void
                 $attrs .= ' data-tech-hint="' . htmlspecialchars_uni($techHint) . '"';
             }
 
-            return '<span class="af-kb-chip"' . $attrs . '>' . $iconWrap
+            $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.knowledgebase.tooltip') : '';
+            return '<span class="af-kb-chip"' . $attrs . $surface . '>' . $iconWrap
                  . '<span class="af-kb-chip-label">' . htmlspecialchars_uni($title) . '</span></span>';
         },
         $message

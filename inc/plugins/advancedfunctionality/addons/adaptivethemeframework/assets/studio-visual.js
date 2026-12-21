@@ -126,15 +126,17 @@
     }
 
     function protectContrast(element) {
-        if (element.dataset.atfVisualVersion !== '2') return;
+        const nativePreview = Boolean(config.channel && element.dataset.atfSharedComponent);
+        if (element.dataset.atfVisualVersion !== '2' && !nativePreview) return;
         const rgb = value => value.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/)?.slice(1).map(Number);
         const luminance = channels => channels.map(channel => {
             const value = channel / 255;
             return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
         }).reduce((acc, value, index) => acc + value * [.2126,.7152,.0722][index], 0);
         for (const target of [element,...element.querySelectorAll('a[href], button, input')]) {
+            if (nativePreview && target.closest(selector) !== element) continue;
             if (!target.matches('button, a[href], input') || target.matches(':disabled,[aria-disabled="true"]')) continue;
-            target.removeAttribute('data-atf-contrast-fallback');
+            if (!nativePreview) target.removeAttribute('data-atf-contrast-fallback');
             const foreground = rgb(getComputedStyle(target).color);
             if (!foreground) continue;
             let surface = target;
@@ -151,7 +153,7 @@
             }
             const tones = [luminance(foreground),luminance(background)].sort((a,b) => a-b);
             if ((tones[1]+.05)/(tones[0]+.05) < 4.5) {
-                target.setAttribute('data-atf-contrast-fallback','');
+                if (!nativePreview) target.setAttribute('data-atf-contrast-fallback','');
                 if (config.channel) report('contrast',element.dataset.atfComponent);
             }
             if (config.channel && target.matches(':focus-visible')) {
@@ -392,7 +394,7 @@
     function syncEffect(element, record) {
         const policyApplies = !config.suppressDecorative
             && (config.channel || (config.managedFamily && root.dataset.atfBuildFamily === config.managedFamily));
-        let userEffect = policyApplies ? managedAnimations[record.id] : '';
+        let userEffect = policyApplies ? (managedAnimations[record.id] || managedAnimations[element.dataset.atfSharedComponent]) : '';
         if (policyApplies && !userEffect && !config.channel) {
             const encoded = element.dataset.atfManagedRule;
             if (record.fragmentSource !== encoded) {
@@ -659,7 +661,7 @@
             const children = [...element.querySelectorAll(selector)].filter(child =>
                 child.parentElement.closest(selector) === element);
             notifyParent('inspect-component', {id:element.dataset.atfComponent,parent:parent?.dataset.atfComponent || '',
-                children:children.map(child => child.dataset.atfComponent),colors:inspectColors(element)});
+                editor:element.dataset.atfSharedComponent || element.dataset.atfComponent,children:children.map(child => child.dataset.atfComponent),colors:inspectColors(element)});
         }
         document.addEventListener('click',event => {
             if (!inspecting) return;

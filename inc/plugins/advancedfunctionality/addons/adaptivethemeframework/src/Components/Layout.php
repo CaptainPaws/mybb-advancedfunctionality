@@ -180,12 +180,20 @@ final class Layout
         };
     }
 
+    public static function nativeFields(string $role): array
+    {
+        return in_array($role,['card','panel'],true)
+            ? ['surface','text','border','radius','fontSize','material','recipe'] : ['radius'];
+    }
+
     /** One compiler path for live candidates and frozen family builds. */
-    public static function styles(object $config,array $catalog): string
+    public static function styles(object $config,array $catalog,bool $native = false): string
     {
         $css = '';
         foreach ($config->components as $id=>$component) {
-            if (isset($component->layout)) $css .= self::css($config->id,$id,$component->layout,$catalog);
+            if ($native && (!str_starts_with($id,'atf.studio.')
+                || !array_filter($catalog,static fn(array $entry): bool => ($entry['nativeShared'] ?? null) === $id && $entry['active']))) continue;
+            if (!$native && isset($component->layout)) $css .= self::css($config->id,$id,$component->layout,$catalog);
             if (!isset($component->visual)) continue;
             if (!$component->visual instanceof \stdClass || count((array)$component->visual) > 96 || empty($catalog[$id]['active'])) {
                 throw new DomainException('atf.layout_component');
@@ -201,6 +209,26 @@ final class Layout
                 $selector = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active [data-atf-component="'.$id.'"]'
                     .'[class~="atf-'.$contract['role'].'--'.$variant.'"][data-atf-size="'.$size.'"]'
                     .self::stateSelector($state).($secondary === '' ? '' : self::stateSelector($secondary));
+                if ($native) {
+                    if ($variant !== 'default' || $size !== 'default') continue;
+                    $nativeState = static fn(string $key): ?string => match ($key) {
+                        '', 'default' => '',
+                        'hover' => ':hover',
+                        'focus' => ':is(:focus-visible,:focus-within)',
+                        'active' => ':active',
+                        'disabled' => ':is(:disabled,[aria-disabled="true"])',
+                        default => null,
+                    };
+                    $primary = $nativeState($state);
+                    $combined = $nativeState($secondary);
+                    if ($primary === null || $combined === null) continue;
+                    $selector = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active [data-atf-component][data-atf-shared-component="'.$id.'"]'
+                        .$primary.$combined;
+                    $properties = self::nativeFields($contract['role']);
+                    $paint = self::declarations(array_intersect_key($values,array_flip($properties)),$config);
+                    if ($paint !== '') $byContext[$context][$key] = $selector.'{'.$paint.'}';
+                    continue;
+                }
                 $block = self::declarations($values,$config);
                 $order = isset($values['order']) ? self::slots($id,$values['order'],$catalog,$selector) : '';
                 if (isset($values['slotStyle'])) {

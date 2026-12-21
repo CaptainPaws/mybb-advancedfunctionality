@@ -114,7 +114,7 @@ final class Workspace
         }
         echo '<a href="#atf-studio-builds">'.$text('build').'</a> <a href="#atf-studio-history">'.$text('revisions').'</a></div>';
         echo '<nav class="atf-studio-tree" aria-label="'.$text('workspace_sections').'">';
-        foreach (['global'=>'workspace_global','resources'=>'workspace_resources','portable'=>'portable_title','recipes'=>'workspace_recipes','components'=>'workspace_components','policies'=>'workspace_policies','visual-diagnostics'=>'workspace_visual_diagnostics'] as $id=>$label) {
+        foreach (['global'=>'workspace_global','resources'=>'workspace_resources','portable'=>'portable_title','recipes'=>'workspace_recipes','components'=>'workspace_components','coverage'=>'coverage','policies'=>'workspace_policies','visual-diagnostics'=>'workspace_visual_diagnostics'] as $id=>$label) {
             echo '<a href="#atf-studio-'.$id.'">'.$text($label).'</a> ';
         }
         echo '</nav>';
@@ -319,7 +319,12 @@ final class Workspace
                 <button name="studio_action" value="package.apply">'.($paletteTarget
                     ? $text('apply_palette_or_copy') : $text('copy_family')).'</button></fieldset></form>';
         }
-        if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) return;
+        require_once __DIR__.'/ComponentCoverage.php';
+        if (!$selected || $selected['state'] !== 'draft' || !StudioV1::allowed('edit')) {
+            require_once dirname(__DIR__).'/Components/VisualContract.php';
+            ComponentCoverage::render($db,\ATF\Components\VisualContract::catalog(),$view ?? [],[],false);
+            return;
+        }
         $data = $view['config'];
         $tokens = $view['tokens'];
         $labels = [];
@@ -430,6 +435,7 @@ final class Workspace
             echo '</details>';
         }
         echo '</section>';
+        ComponentCoverage::render($db,\ATF\Components\VisualContract::catalog(),$view,$matrix,$catalog !== null);
         require_once __DIR__.'/PolicyEditor.php';
         echo '<section id="atf-studio-visual-diagnostics" data-atf-workspace-mode="advanced"><h2>'
             .StudioText::label('policy_diagnostics').'</h2><ul data-atf-visual-diagnostics aria-live="polite"></ul></section>';

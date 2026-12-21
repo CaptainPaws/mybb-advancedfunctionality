@@ -1283,7 +1283,7 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
     if (event.source !== frame.contentWindow || event.origin !== 'null' || data?.version !== 1
         || !frame.dataset.atfPreviewChannel || data.channel !== frame.dataset.atfPreviewChannel
         || data.type !== 'inspect-component' || button.getAttribute('aria-pressed') !== 'true') return;
-    const {id,parent:owner,children:nested,colors} = data.value || {};
+    const {id,editor,parent:owner,children:nested,colors} = data.value || {};
     if (typeof id !== 'string' || !Array.isArray(nested)) return;
     output.value = id;
     if (Array.isArray(colors)) showColors(colors);
@@ -1291,7 +1291,7 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
     if (owner) parent.add(new Option(owner,'parent'));
     children.replaceChildren(new Option('—',''));
     nested.slice(0,128).forEach((name,i) => children.add(new Option(name,i)));
-    const section = entries.get(id);
+    const section = entries.get(id) ?? (typeof editor === 'string' ? entries.get(editor) : null);
     if (section) {
       if (section.closest('[hidden]')) document.querySelector('[data-atf-mode=advanced]')?.click();
       section.open = true;

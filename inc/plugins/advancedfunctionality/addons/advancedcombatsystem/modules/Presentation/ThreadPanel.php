@@ -60,7 +60,7 @@ final class AF_ACS_ThreadPanel
 
     public static function missing(string $setupUrl): string
     {
-        return '<section class="af-acs-combat-bar atf-ornate">'.self::frame().'<strong>Боевой эпизод</strong>'
+        return '<section class="af-acs-combat-bar atf-ornate"'.self::surface('atf.combat').'>'.self::frame().'<strong>Боевой эпизод</strong>'
             .'<nav class="af-acs-combat-bar__actions" aria-label="Действия ACS">'.self::action($setupUrl,'Настроить бой','gm').'</nav></section>';
     }
 
@@ -80,7 +80,7 @@ final class AF_ACS_ThreadPanel
         $percent=$values!==null && $values[1]>0 ? min(100,max(0,100*(float)$values[0]/(float)$values[1])) : 0;
         $percentText=number_format($percent,0,'.','').'%';
         $text=$values===null?'—':implode(' / ',$values);
-        $html='<span class="af-acs-combat-bar__meter af-acs-combat-bar__meter--'.$type.'"'.($compact?' aria-hidden="true"':'').'>';
+        $html='<span class="af-acs-combat-bar__meter af-acs-combat-bar__meter--'.$type.'"'.self::surface('atf.combat.meter').($compact?' aria-hidden="true"':'').'>';
         if (!$compact) $html.='<span>'.self::icon($ap?'bolt':'heart').' '.$label.' '.self::esc($text).'</span>';
         $segments=$ap && $values!==null && $values[1]>0 && $values[1]<=10 ? (int)$values[1] : 0;
         $html.='<span class="af-acs-combat-bar__track" aria-hidden="true">';
@@ -106,7 +106,7 @@ final class AF_ACS_ThreadPanel
             $shared=count($group['members'])>1;
             $html.='<div class="af-acs-combat-bar__party">';
             foreach ($group['members'] as $member) {
-                $html.='<div class="af-acs-combat-bar__character">'.self::avatar($member)
+                $html.='<div class="af-acs-combat-bar__character"'.self::surface('atf.combat.character').'>'.self::avatar($member)
                     .'<div class="af-acs-combat-bar__vitals"><strong>'.self::esc($member['name']).'</strong>'
                     .self::meter('hp',$member['hp']);
                 if (!$shared) $html.=self::meter('ap',$member['round_member']?$group['ap']:null);
@@ -165,6 +165,11 @@ final class AF_ACS_ThreadPanel
         return $html.'</div></div>';
     }
 
+    private static function surface(string $id): string
+    {
+        return function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes($id,defined('IN_XMLHTTP') ? 'fragment' : 'document') : '';
+    }
+
     public static function render(array $view,string $tid,bool $canOpenGm): string
     {
         $sid=$view['session_id'];$eid=$view['encounter_id'];
@@ -178,10 +183,10 @@ final class AF_ACS_ThreadPanel
         $title=trim((string)($view['title']??'')) ?: 'Сессия ACS #'.$sid;
         $roster=$view['can_view_roster']??false;
         $html='<section class="af-acs-combat-bar atf-ornate'.($roster?' af-acs-combat-bar--gm':' af-acs-combat-bar--player')
-            .'" aria-label="Панель боя" data-acs-combat-bar>'.self::frame()
+            .'"'.self::surface('atf.combat').' aria-label="Панель боя" data-acs-combat-bar>'.self::frame()
             .'<header class="af-acs-combat-bar__encounter"><span class="af-acs-combat-bar__crest" aria-hidden="true">'
             .self::icon('shield').self::swords().'</span><div><h2>'.self::esc($title).'</h2>'
-            .'<p><span class="af-acs-combat-bar__status'.($eid===null?'':match($status){'active'=>' is-active','paused'=>' is-paused',default=>''}).'">'.self::esc($state).'</span>'
+            .'<p><span class="af-acs-combat-bar__status'.($eid===null?'':match($status){'active'=>' is-active','paused'=>' is-paused',default=>''}).'"'.self::surface('atf.combat.status').'>'.self::esc($state).'</span>'
             .((int)($view['round']??0)>0?' · Раунд '.self::esc($view['round']):'').'</p></div></header>';
         $groups=$view['groups']??[];
         if ($eid!==null) {

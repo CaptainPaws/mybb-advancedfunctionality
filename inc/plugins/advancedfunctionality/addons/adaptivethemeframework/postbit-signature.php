@@ -8,7 +8,9 @@ function af_adaptivethemeframework_signature_markup(string $html,string $pid,?st
     $frame ??= af_atf_component_frame('post-signature');
     static $instance=0;
     $id='atf-signature-'.preg_replace('/[^a-zA-Z0-9_-]/','-',$pid).'-'.(++$instance);
-    return '<details'.($open?' open':'').' class="atf-post__signature-spoiler" data-atf-signature>'
+    $surface = function_exists('af_atf_surface_attributes')
+        ? af_atf_surface_attributes('mybb.postbit.signature',defined('IN_XMLHTTP') ? 'fragment' : 'document') : '';
+    return '<details'.($open?' open':'').' class="atf-post__signature-spoiler" data-atf-signature'.$surface.'>'
         .'<summary class="atf-post__signature-toggle" aria-controls="'.$id.'">'
         .'<span class="atf-post__divider atf-post__signature-separator" aria-hidden="true">'.af_atf_component_frame('signature-divider').'</span>'
         .'<span class="atf-post__signature-label">Подпись</span>'

@@ -2569,6 +2569,10 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
         $attributes = ' data-element="' . $sheet_element_theme_key . '" data-element-surface="sheet" data-af-element-effect-host="sheet"';
         $sheet_inner = '<div class="af-aa-context af-aa-context--sheet af-apui-surface-body atf-active"' . $attributes . '>' . $sheet_inner . '</div>';
     }
+    if (function_exists('af_atf_surface_html')) {
+        $sheet_inner = af_atf_surface_html('atf.sheet', $sheet_inner);
+        $sheet_inner = af_atf_surface_html('atf.sheet.statistics', $sheet_inner);
+    }
     return $sheet_inner;
 }
 
@@ -2770,10 +2774,11 @@ function af_charactersheets_build_stats_html(array $index): string
 function af_charactersheets_render_stat_bar(string $label, string $value, int $percent): string
 {
     $percent = max(0, min(100, $percent));
+    $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.sheet.meter') : '';
     return '<div class="af-cs-stat">'
         . '<div class="af-cs-stat__label">' . htmlspecialchars_uni($label) . '</div>'
         . '<div class="af-cs-stat__value">' . htmlspecialchars_uni($value) . '</div>'
-        . '<div class="af-cs-progress" role="progressbar" aria-valuenow="' . $percent . '" aria-valuemin="0" aria-valuemax="100">'
+        . '<div class="af-cs-progress"' . $surface . ' role="progressbar" aria-valuenow="' . $percent . '" aria-valuemin="0" aria-valuemax="100">'
         . '<span style="width:' . $percent . '%"></span>'
         . '</div>'
         . '</div>';

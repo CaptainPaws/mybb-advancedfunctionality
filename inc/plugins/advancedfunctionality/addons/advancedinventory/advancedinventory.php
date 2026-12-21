@@ -594,7 +594,8 @@ function af_advancedinventory_build_equipment_fragment(int $ownerUid, string $sh
     $entityUrl = af_advancedinventory_url('entity', ['uid' => $ownerUid, 'mode' => $sheetMode], false);
     $firstUrl = af_advancedinventory_url('entity', ['uid' => $ownerUid, 'entity' => 'equipment', 'sub' => 'all', 'ajax' => 1, 'mode' => $sheetMode], false);
     $content = af_advinv_render_entity_tab('equipment', $ownerUid, 'all', 1, true, '', $sheetMode);
-    return '<div class="af-inv-page af-aa-context af-aa-context--inventory af-cs-arsenal" data-owner="' . $ownerUid . '" data-default-tab="equipment" data-entity-base="' . htmlspecialchars_uni($entityUrl) . '" data-first-url="' . htmlspecialchars_uni($firstUrl) . '">'
+    $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.inventory','fragment') : '';
+    return '<div class="af-inv-page af-aa-context af-aa-context--inventory af-cs-arsenal"' . $surface . ' data-owner="' . $ownerUid . '" data-default-tab="equipment" data-entity-base="' . htmlspecialchars_uni($entityUrl) . '" data-first-url="' . htmlspecialchars_uni($firstUrl) . '">'
         . '<div class="af-inv-tab-content"><div id="af-inv-panel">' . $content . '</div></div></div>';
 }
 
@@ -729,7 +730,8 @@ function af_advancedinventory_build_inventory_fragment(int $ownerUid): string
 
     eval('$inventory_inner = "' . $templates->get('advancedinventory_inventory_inner') . '";');
 
-    return $inventory_inner;
+    return function_exists('af_atf_surface_html')
+        ? af_atf_surface_html('atf.inventory', $inventory_inner) : $inventory_inner;
 }
 
 /**
@@ -4189,6 +4191,7 @@ function af_advinv_render_slot_grid(array $items, int $selectedItemId, array $eq
     }
 
     $activeMapByUid = [];
+    $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.inventory.item') : '';
     $html = '<div class="af-inv-slot-grid">';
 
     foreach ($items as $item) {
@@ -4261,7 +4264,7 @@ function af_advinv_render_slot_grid(array $items, int $selectedItemId, array $eq
             $checkbox = '<label class="af-inv-slot__bulk"><input type="checkbox" data-af-bulk-item value="' . $itemId . '" aria-label="Выбрать слот ' . htmlspecialchars_uni($title) . '"></label>';
         }
 
-        $html .= '<button type="button" class="' . htmlspecialchars_uni(implode(' ', $classes)) . '"'
+        $html .= '<button type="button" class="' . htmlspecialchars_uni(implode(' ', $classes)) . '"' . $surface
             . ' data-item-select="' . $itemId . '"'
             . ' data-item-id="' . $itemId . '"'
             . ' aria-label="' . htmlspecialchars_uni($title) . '">'

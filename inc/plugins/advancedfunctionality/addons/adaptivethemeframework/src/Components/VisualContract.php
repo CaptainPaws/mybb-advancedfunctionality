@@ -171,23 +171,141 @@ final class VisualContract
         'atf.appearance.postbit'=>['advancedappearance','card','showthread.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.profile'=>['advancedappearance','panel','member.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.thread'=>['advancedappearance','panel','showthread.php',['content'], 'af_aa_render_thread_runtime_css'],
+        'atf.modal.dialog'=>['adaptivethemeframework','panel','*',['content','actions'], 'assets/adaptivethemeframework.modals.js'],
         'atf.modal.host'=>['adaptivethemeframework','panel','modal',['content'], 'af_adaptivethemeframework_render_footer'],
     ];
+
+    /** Existing renderer, owned class, response contexts and protected content per surface. */
+    private const SURFACES = [
+        'mybb.index' => ['mybb','panel','index.php','templates/index.html','atf-index',['forums'],['document']],
+        'mybb.forum.category' => ['mybb','panel','index.php / forumdisplay.php','templates/forumbit_depth1_cat.html','atf-forum-category',['forums'],['document']],
+        'mybb.forum.card' => ['mybb','card','index.php / forumdisplay.php','templates/forumbit_depth2_forum.html','atf-forum-card',['forum','lastpost'],['document']],
+        'mybb.forum.topics' => ['mybb','panel','forumdisplay.php','templates/forumdisplay.html','atf-forumdisplay',['topics','controls'],['document']],
+        'mybb.topic.card' => ['mybb','card','forumdisplay.php','templates/forumdisplay_thread.html','atf-topic-card',['topic','moderation'],['document']],
+        'mybb.thread' => ['mybb','panel','showthread.php','templates/showthread.html','atf-thread',['posts','actions'],['document']],
+        'mybb.thread.first-post' => ['mybb','card','showthread.php','templates/postbit_structured_first.html','atf-structured-first',['message','moderation'],['document']],
+        'mybb.postbit' => ['mybb','card','showthread.php','templates/postbit_classic.html','atf-post',['author','message','actions'],['document','fragment']],
+        'mybb.postbit.signature' => ['mybb','panel','showthread.php','postbit-signature.php','atf-post__signature-spoiler',['disclosure','signature'],['document','fragment']],
+        'mybb.postbit.avatar' => ['mybb','avatar','showthread.php / private.php','templates/postbit_classic.html','atf-post__primary-avatar',['portrait'],['document','fragment']],
+        'mybb.profile.tab' => ['advancedprofileui','panel','member.php','adaptivethemeframework/templates/member_profile.html','atf-profile__panel',['tabs','content'],['document']],
+        'mybb.profile' => ['mybb','panel','member.php','templates/member_profile.html','atf-profile',['identity','actions'],['document']],
+        'mybb.usercp' => ['mybb','panel','usercp.php','templates/usercp.html','atf-ucp',['forms'],['document']],
+        'mybb.modcp' => ['mybb','panel','modcp.php','templates/modcp.html','atf-modcp',['moderation'],['document']],
+        'mybb.pm' => ['mybb','panel','private.php','templates/private.html','atf-pm',['messages','actions'],['document']],
+        'mybb.members' => ['mybb','panel','memberlist.php','templates/memberlist.html','atf-userlist',['members'],['document']],
+        'mybb.search' => ['mybb','panel','search.php','templates/search.html','atf-search',['search','results'],['document']],
+        'mybb.search.result' => ['mybb','card','search.php','templates/search_results_threads_thread.html','atf-search-result',['result','moderation'],['document']],
+        'mybb.forum.status' => ['mybb','badge','index.php / forumdisplay.php','templates/forumbit_depth2_forum.html','atf-forum-card__status',['status'],['document']],
+        'mybb.compose.field' => ['mybb','input','newthread.php / newreply.php / editpost.php','templates/newreply.html','atf-compose__field',['label','field'],['document']],
+        'mybb.compose' => ['mybb','panel','newthread.php / newreply.php / editpost.php','templates/newreply.html','atf-compose',['editor','submit'],['document']],
+        'atf.menu' => ['advancedmenu','panel','*','advancedmenu.php','af-am-rail',['links','account'],['document']],
+        'atf.menu.drawer' => ['advancedmenu','panel','*','advancedmenu.php','af-am-drawer',['links','account'],['document','modal']],
+        'atf.editor' => ['advancededitor','panel','newthread.php / newreply.php / editpost.php / showthread.php','shell.php','af-ae-shell',['input','toolbar'],['document','fragment']],
+        'atf.messenger.dialog' => ['advancedmessenger','card','private.php','view.php','am-dialog',['message','conversation'],['document']],
+        'atf.messenger.modal' => ['advancedmessenger','panel','private.php','advancedmessenger.php','am-tool-dialog',['messages','actions'],['document','modal']],
+        'atf.balance' => ['balance','panel','showthread.php','templates/postbit_balance.html','af-cs-postbit-stats',['balance','statistics'],['document','fragment']],
+        'atf.alerts' => ['advancedalertsandmentions','panel','*','templates/advancedalertsandmentions.html','af-aam-modal',['alerts','actions'],['document','modal']],
+        'atf.shop' => ['advancedshop','panel','shop.php','templates/advancedshop_shop.html','af-shop-wrap',['items','controls'],['document']],
+        'atf.shop.categories' => ['advancedshop','panel','shop.php','templates/advancedshop_shop.html','af-shop-cats',['filters'],['document']],
+        'atf.shop.button' => ['advancedshop','button','shop.php','templates/advancedshop_shop.html','af-shop-btn',['action'],['document']],
+        'atf.shop.item-slot' => ['advancedshop','button','shop.php','templates/advancedshop_product_card.html','af-shop-card__media',['item-image'],['document'],'atf.studio.item-slot'],
+        'atf.shop.product' => ['advancedshop','card','shop.php','templates/advancedshop_product_card.html','af-shop-card',['price','purchase'],['document']],
+        'atf.inventory' => ['advancedinventory','panel','inventory.php / showthread.php','templates/advancedinventory_inventory_inner.html','af-inv-page',['inventory','actions'],['document','fragment','modal']],
+        'atf.inventory.item' => ['advancedinventory','button','inventory.php / showthread.php / charactersheets.php','advancedinventory.php','af-inv-slot',['item','selection'],['document','fragment','modal'],'atf.studio.item-slot'],
+        'atf.sheet' => ['charactersheets','panel','charactersheets.php / showthread.php','modules/render.php','af-cs-page',['sheet','actions'],['document','fragment','modal']],
+        'atf.sheet.statistics' => ['charactersheets','panel','charactersheets.php / showthread.php','templates/blocks/arpg_stats_panel.html','af-cs-arpg-panel--stats',['statistics'],['document','fragment','modal']],
+        'atf.sheet.meter' => ['charactersheets','progress','charactersheets.php / showthread.php','modules/render.php','af-cs-progress',['value'],['document','fragment','modal']],
+        'atf.sheet.character' => ['charactersheets','card','charactersheets.php','templates/charactersheets_catalog_card.html','af-cs-catalog-card',['identity','sheet'],['document']],
+        'atf.combat.character' => ['advancedcombatsystem','card','showthread.php','modules/Presentation/ThreadPanel.php','af-acs-combat-bar__character',['identity','vitals'],['document','fragment']],
+        'atf.combat.status' => ['advancedcombatsystem','badge','showthread.php','modules/Presentation/ThreadPanel.php','af-acs-combat-bar__status',['status'],['document','fragment']],
+        'atf.combat.meter' => ['advancedcombatsystem','progress','showthread.php','modules/Presentation/ThreadPanel.php','af-acs-combat-bar__meter',['value'],['document','fragment']],
+        'atf.combat' => ['advancedcombatsystem','panel','showthread.php','modules/Presentation/ThreadPanel.php','af-acs-combat-bar',['state','actions'],['document','fragment']],
+        'atf.gallery.image' => ['advancedgallery','card','gallery.php','templates/advancedgallery.html','ag-tile',['media','actions'],['document']],
+        'atf.gallery.album' => ['advancedgallery','card','gallery.php','templates/advancedgallery.html','ag-album-tile',['album','actions'],['document']],
+        'atf.knowledgebase.table' => ['knowledgebase','panel','kb.php / misc.php / characters.php','knowledgebase.php','af-kb-table-wrap',['table'],['document']],
+        'atf.knowledgebase.character' => ['knowledgebase','card','kb.php / misc.php / characters.php','templates/knowledgebase_list_character_entry.html','af-kb-char-card',['character','actions'],['document']],
+        'atf.knowledgebase.tooltip' => ['knowledgebase','tooltip','*','knowledgebase.php','af-kb-chip',['label','knowledgebase'],['document','fragment']],
+        'atf.wanted.detail' => ['advancedwanted','panel','wanted.php / showthread.php','advancedwanted.php','af-wanted-detail',['dossier','actions'],['document','fragment','modal']],
+        'atf.wanted.card' => ['advancedwanted','card','wanted.php','advancedwanted.php','af-wanted-card',['dossier','actions'],['document']],
+        'atf.header.composition' => ['fastnews','panel','*','adaptivethemeframework/header-zones.php','atf-header-zones',['hero','panel','below'],['document']],
+        'atf.header.navigation' => ['fastnews','panel','*','header-panel-render.php','af-fastnews-navigation',['links','visibility'],['document']],
+        'atf.header.featured' => ['fastnews','card','*','featured-game-post.php','af-fastnews-featured',['post','visibility'],['document']],
+    ];
+
+    private const SHARED_ADAPTERS = ['mybb.profile.fields','mybb.pm.navigation','mybb.userlist.card','atf.modal.dialog'];
+
+    private const TAG_PATTERN = <<<'REGEX'
+~<!--.*?-->|<(script|style|textarea|template)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>.*?</\1\s*>|<[a-z][a-z0-9:-]*(?=\s|/?>)(?:[^"'<>]|"[^"]*"|'[^']*')*>~is
+REGEX;
+
+    /** Only decorate roots emitted by known owners. The bytes of slots and controls are untouched. */
+    public static function markNative(string $html, string $response, ?string $id = null, bool $preview = false): string
+    {
+        if ($preview ? !defined('IN_ADMINCP') : (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true)) return $html;
+        $classes = [];
+        foreach ($id === null ? self::SURFACES : array_intersect_key(self::SURFACES, [$id=>true]) as $key=>$surface) {
+            $route = defined('THIS_SCRIPT') ? THIS_SCRIPT : '';
+            if (!$preview && $id === null && $response === 'document' && $surface[2] !== '*'
+                && !in_array($route,explode(' / ',$surface[2]),true)) continue;
+            if (in_array($response, $surface[6], true) && af_adaptivethemeframework_owner_is_enabled($surface[0])) {
+                $classes[$surface[4]] = $key;
+            }
+        }
+        if (!$classes) return $html;
+        return preg_replace_callback(self::TAG_PATTERN, static function (array $match) use ($classes,$preview,$response): string {
+            $tag = $match[0];
+            if (isset($match[1]) || str_starts_with($tag,'<!--')) return $tag;
+            preg_match_all('~\s+([a-z_:][a-z0-9:_.-]*)(?:\s*=\s*(?:"([^"]*)"|\x27([^\x27]*)\x27|[^\s>"\x27=]+))?~i',
+                $tag,$attributes,PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
+            $classList = '';
+            foreach ($attributes as [, $name, $double, $single]) {
+                if (strcasecmp($name,'data-atf-component') === 0) return $tag;
+                if (strcasecmp($name,'class') === 0) $classList = $double ?? $single ?? '';
+            }
+            foreach (preg_split('/\s+/', trim($classList)) as $class) {
+                if (!isset($classes[$class])) continue;
+                $key = $classes[$class];
+                $attributes = self::attributes($key, $preview, $response);
+                return preg_replace_callback('~\s*/?>$~D', static fn(array $end): string => $attributes.$end[0], $tag, 1) ?? $tag;
+            }
+            return $tag;
+        }, $html) ?? $html;
+    }
 
     /** Shared declarations available in ACP and to the closed compiler. */
     public static function registerStudio(): void
     {
         foreach (self::ADAPTERS as $id=>[$owner,$role,$route,$names,$source]) {
+            $shared = in_array($id,self::SHARED_ADAPTERS,true);
             $contract = ['id'=>$id, 'owner'=>$owner, 'version'=>self::VERSION, 'role'=>$role,
                 'type'=>self::TYPES[$role], 'criticality'=>'protected', 'frameRole'=>'none',
-                'variants'=>['default'], 'sizes'=>['default'], 'states'=>['default'], 'tokens'=>[],
-                'slots'=>array_fill_keys($names, ['required'=>true,'max'=>1,'protected'=>true,'kind'=>'native'])];
+                'variants'=>['default'], 'sizes'=>['default'], 'states'=>$shared ? self::nativeStates($role) : ['default'],
+                'tokens'=>$shared ? self::nativeTokens($role) : [], 'slots'=>array_fill_keys($names, ['required'=>true,'max'=>1,'protected'=>true,'kind'=>'native'])];
             af_adaptivethemeframework_register_component(['owner'=>$owner,'key'=>$id,'slot'=>'studio.preview',
-                'native_source'=>$source,'visibility'=>false,'atf_visual_v1'=>$contract,'route'=>$route]);
+                'native_source'=>[self::class,'attributes'],'native_location'=>$source,
+                'native_shared'=>$shared ? 'atf.studio.'.$role : null,
+                'native_responses'=>str_starts_with($id,'atf.modal.') ? ['document','modal'] : ['document'],
+                'visibility'=>false,'atf_visual_v1'=>$contract,'route'=>$route]);
         }
 
-        foreach (array_keys(self::TAGS) as $role) {
-            $id = 'atf.studio.'.$role;
+        foreach (self::SURFACES as $id=>[$owner,$role,$route,$path,$class,$names,$responses]) {
+            $contract = ['id'=>$id, 'owner'=>$owner, 'version'=>self::VERSION, 'role'=>$role,
+                'type'=>self::TYPES[$role], 'criticality'=>'protected', 'frameRole'=>'none',
+                'variants'=>['default'], 'sizes'=>['default'], 'states'=>self::nativeStates($role),
+                'tokens'=>self::nativeTokens($role),
+                'slots'=>array_fill_keys($names, ['required'=>true,'max'=>1,'protected'=>true,'kind'=>'native'])];
+            $directory = $owner === 'mybb' ? AF_ADAPTIVETHEMEFRAMEWORK_ID : $owner;
+            $location = str_starts_with($path,AF_ADAPTIVETHEMEFRAMEWORK_ID.'/') ? $path : $directory.'/'.$path;
+            af_adaptivethemeframework_register_component(['owner'=>$owner,'key'=>$id,'slot'=>'studio.preview',
+                'native_source'=>[self::class,'markNative'],'native_location'=>$location,
+                'native_responses'=>$responses,'native_shared'=>self::SURFACES[$id][7] ?? 'atf.studio.'.$role,
+                'visibility'=>false,'atf_visual_v1'=>$contract,'route'=>$route]);
+        }
+
+        $roles = [];
+        foreach (array_keys(self::TAGS) as $role) $roles['atf.studio.'.$role] = $role;
+        $roles['atf.studio.item-slot'] = 'button';
+        foreach ($roles as $id=>$role) {
             $provider = ['owner'=>AF_ADAPTIVETHEMEFRAMEWORK_ID, 'key'=>$id, 'slot'=>'studio.preview',
                 'context'=>['component'=>$id, 'response'=>['document','fragment']],
                 'visibility'=>static fn(): bool => defined('IN_ADMINCP') && \ATF\Application\StudioV1::allowed('preview')];
@@ -236,7 +354,7 @@ final class VisualContract
                 'actions'=>[['label'=>$label('open'),'url'=>'forumdisplay.php']]],
             'panel'=>['title'=>[$label('forum')], 'content'=>[$label('discussion'),
                 ['previewComponent'=>'atf.studio.card'], ['previewComponent'=>'atf.studio.button']]],
-            default=>['label'=>[$label($role)]],
+            default=>['label'=>[$label(($context['component'] ?? '') === 'atf.studio.item-slot' ? 'item_slot' : $role)]],
         };
         return ['slots'=>$slots, 'variant'=>$context['variant'] ?? 'default',
             'size'=>$context['size'] ?? 'default','states'=>array_values(array_filter([$context['state'] ?? 'default',$context['secondary'] ?? ''])),
@@ -248,14 +366,64 @@ final class VisualContract
             }];
     }
 
-    public static function attributes(string $id): string
+    private static function nativeStates(string $role): array
     {
-        if (!isset(self::ADAPTERS[$id]) || !defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
-        $owner = self::ADAPTERS[$id][0];
-        if ($id !== 'atf.modal.host' && af_adaptivethemeframework_owner_is_enabled($owner)) {
-            $GLOBALS['af_atf_visual_native_rendered'][$id] = $owner;
+        return match ($role) {
+            'button' => ['default','hover','focus','active','disabled'],
+            'progress','badge','input' => ['default'],
+            default => ['default','hover','focus'],
+        };
+    }
+
+    private static function nativeTokens(string $role): array
+    {
+        $contract = self::studioContract('', $role, AF_ADAPTIVETHEMEFRAMEWORK_ID);
+        return array_intersect_key($contract['tokens'], array_flip(in_array($role,['card','panel'],true) ? ['radius','border'] : ['radius']));
+    }
+
+    public static function attributes(string $id, bool $preview = false, string $response = 'document'): string
+    {
+        $surface = self::SURFACES[$id] ?? null;
+        $owner = $surface[0] ?? self::ADAPTERS[$id][0] ?? null;
+        if ($owner === null || !af_adaptivethemeframework_owner_is_enabled($owner)
+            || (!$preview && (defined('IN_ADMINCP') || !defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true))) return '';
+        if (!$preview && $id !== 'atf.modal.host') $GLOBALS['af_atf_visual_native_rendered'][$id] = $owner;
+        $attributes = ' data-atf-component="'.$id.'" data-atf-state="default" data-atf-size="default"';
+        $role = $surface[1] ?? (in_array($id,self::SHARED_ADAPTERS,true) ? self::ADAPTERS[$id][1] : null);
+        if ($role === null) return $attributes;
+        $shared = $surface[7] ?? 'atf.studio.'.$role;
+        $attributes .= ' data-atf-shared-component="'.$shared.'"';
+        if (!$preview && $response !== 'document' && self::nativeShared($id) !== null) {
+            require_once dirname(__DIR__).'/Runtime/VisualAssets.php';
+            $attributes .= \ATF\Runtime\VisualAssets::effectAttributes($shared);
         }
-        return ' data-atf-component="'.$id.'" data-atf-state="default" data-atf-size="default"';
+        return $attributes;
+    }
+
+    public static function nativeShared(string $id): ?string
+    {
+        $role = self::SURFACES[$id][1] ?? (in_array($id,self::SHARED_ADAPTERS,true) ? self::ADAPTERS[$id][1] : null);
+        return in_array($role, ['panel','card'], true) ? 'atf.studio.'.$role : null;
+    }
+
+    /** The list is serialized in immutable build definitions. Older artifacts keep their original CSS. */
+    public static function nativeBindings(array $catalog, string $root): string
+    {
+        $bindings = '';
+        $tokens = Resolver::core();
+        ksort($catalog, SORT_STRING);
+        foreach ($catalog as $entry) {
+            if (empty($entry['active']) || empty($entry['nativeShared'])) continue;
+            $contract = $entry['contract'];
+            $properties = [];
+            foreach (self::nativeTokens($contract['role']) as $property=>$key) {
+                $name = $property === 'radius' ? 'border-radius' : 'border-color';
+                $properties[] = $name.':var('.$tokens[$key]['css'].')';
+            }
+            $bindings .= $root.' [data-atf-component="'.$contract['id'].'"][data-atf-shared-component]{'
+                .implode(';',$properties)."}\n";
+        }
+        return $bindings;
     }
 
     public static function catalog(): array
@@ -267,8 +435,9 @@ final class VisualContract
                 $catalog[$contract['id']] = ['identity' => $identity, 'contract' => $contract,
                     'active' => af_adaptivethemeframework_owner_is_enabled($component['owner']),
                     'slot'=>$component['slot'], 'route'=>$component['route'] ?? null,
-                    'responseModes'=>isset($component['native_source']) ? [] : ['document','fragment','modal'],
-                    'source'=>$component['native_source'] ?? null,
+                    'responseModes'=>$component['native_responses'] ?? (isset($component['native_source']) ? [] : ['document','fragment','modal']),
+                    'source'=>$component['native_location'] ?? $component['native_source'] ?? null,
+                    'nativeShared'=>$component['native_shared'] ?? null,
                     'nativeTag'=>isset($component['native_source']) ? null : self::TAGS[$contract['role']],
                     'assetPolicy'=>is_callable($component['assets'] ?? null) ? 'owner' : 'shared',
                     'preview'=>!isset($component['native_source']) && $component['slot'] === 'studio.preview'];
@@ -281,7 +450,7 @@ final class VisualContract
     public static function instance(string $id, array $context): string
     {
         $entry = self::catalog()[$id] ?? null;
-        if (empty($entry['active']) || !in_array($context['response'] ?? 'document', $entry['responseModes'], true)) return '';
+        if (empty($entry['active']) || $entry['nativeTag'] === null || !in_array($context['response'] ?? 'document', $entry['responseModes'], true)) return '';
         $context += ['response'=>'document'];
         $context['component'] = $id;
         $providers = af_adaptivethemeframework_components_for_slot($entry['slot'], $context);

@@ -123,6 +123,8 @@ final class Compiler
             }
             $css .= "}}\n";
         }
+        $css .= \ATF\Components\VisualContract::nativeBindings($definitions['components'] ?? [], $root);
+        $css .= \ATF\Components\Layout::styles($config,$definitions['components'] ?? [],true);
         $css .= implode('', $custom);
         $manifest = [
             'inputDigest'=>$definitions['inputDigest'] ?? throw new DomainException('atf.build_digest_missing'),

@@ -25,8 +25,13 @@ final class VisualAssets
                 $active[$component['atf_visual_v1']['id']] = $component['slot'] === 'footer.modals';
             }
         }
+        require_once dirname(__DIR__).'/Components/VisualContract.php';
         foreach ($GLOBALS['af_atf_visual_native_rendered'] ?? [] as $id=>$owner) {
-            if (af_adaptivethemeframework_owner_is_enabled($owner)) $active[$id] = $id === 'atf.modal.host';
+            if (!af_adaptivethemeframework_owner_is_enabled($owner)) continue;
+            $modal = in_array($id,['atf.modal.host','atf.modal.dialog','atf.menu.drawer','atf.alerts','atf.messenger.modal'],true);
+            $active[$id] = $modal;
+            $shared = \ATF\Components\VisualContract::nativeShared($id);
+            if ($shared !== null) $active[$shared] = ($active[$shared] ?? true) && $modal;
         }
         return $active;
     }

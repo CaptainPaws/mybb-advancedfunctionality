@@ -19,11 +19,19 @@ if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     if (!defined('ATF_CATALOG_SCHEMA_ENABLED')) define('ATF_CATALOG_SCHEMA_ENABLED', true);
 }
 
-function af_atf_surface_attributes(string $id): string
+function af_atf_surface_attributes(string $id, string $response = 'document'): string
 {
     if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
+    /** Adapt the HTML returned by an owner without re-running its renderer or actions. */
+function af_atf_surface_html(string $id, string $html, string $response = 'fragment'): string
+{
+    if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true || defined('IN_ADMINCP')) return $html;
     require_once __DIR__.'/src/Components/VisualContract.php';
-    return \ATF\Components\VisualContract::attributes($id);
+    return \ATF\Components\VisualContract::markNative($html,$response,$id);
+}
+
+require_once __DIR__.'/src/Components/VisualContract.php';
+    return \ATF\Components\VisualContract::attributes($id,false,$response);
 }
 
 require_once __DIR__ . '/ownership.php';
@@ -1661,6 +1669,7 @@ function af_adaptivethemeframework_preload_postbit_data(array &$post): void
 
 function af_adaptivethemeframework_compose_postbit(array &$post): void
 {
+    $post['af_atf_surface_attributes'] = af_atf_surface_attributes('mybb.postbit',defined('IN_XMLHTTP') ? 'fragment' : 'document');
     foreach (['post', 'post-plaque', 'post-reputation', 'post-divider', 'post-portrait'] as $role) {
         $post['af_atf_frame_'.str_replace('-', '_', $role)] = af_atf_component_frame($role);
     }
@@ -2181,6 +2190,8 @@ function af_atf_visual_document_assets(string &$page): void
     if (af_should_skip_preoutput() || stripos($page, '</head>') === false) return;
     require_once __DIR__.'/src/Runtime/VisualAssets.php';
     if (!\ATF\Runtime\VisualAssets::enabled()) return;
+    require_once __DIR__.'/src/Components/VisualContract.php';
+    $page = \ATF\Components\VisualContract::markNative($page,'document');
     global $lang;
     af_load_addon_lang('adaptivethemeframework', false);
     $tags = \ATF\Runtime\VisualAssets::document(af_atf_active_visual_family(),
@@ -2318,6 +2329,7 @@ function af_atf_modal_host_markup(string $content, bool $preview = false): strin
     $attributes = $preview && defined('IN_ADMINCP')
         ? ' data-atf-component="atf.modal.host" data-atf-state="default" data-atf-size="default"'
         : af_atf_surface_attributes('atf.modal.host');
+    if ($attributes !== '') $attributes .= ' data-atf-dialog-contract="atf.modal.dialog"';
     return '<div id="atf-global-modal-host" class="atf-global-modal-host"'.$attributes
         .' data-atf-modal-host aria-live="polite">'.$content.'</div>';
 }
@@ -2341,6 +2353,7 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
     if ($hasModalRuntime) {
         if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
             $GLOBALS['af_atf_visual_native_rendered']['atf.modal.host'] = AF_ADAPTIVETHEMEFRAMEWORK_ID;
+            $GLOBALS['af_atf_visual_native_rendered']['atf.modal.dialog'] = AF_ADAPTIVETHEMEFRAMEWORK_ID;
         }
         if (!str_contains($page, 'class="atf-frame-library"')) {
             $modalFrame = af_adaptivethemeframework_frame_library();

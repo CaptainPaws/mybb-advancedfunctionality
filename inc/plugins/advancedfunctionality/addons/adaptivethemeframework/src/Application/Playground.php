@@ -158,6 +158,7 @@ final class Playground
         } else {
             $result = $preview->render($values['scenario']);
         }
+        $result['html'] = VisualContract::markNative($result['html'],'document',null,true);
         $slug = $config->id ?? $family;
         $css = file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css').$result['css'];
         $contracts = VisualContract::catalog();
@@ -166,7 +167,9 @@ final class Playground
                 $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$contracts);
             }
         }
-        if ($config) $css .= \ATF\Components\Layout::styles($config,$contracts);
+        $css .= VisualContract::nativeBindings($contracts,'body.atf-active');
+        if ($config) $css .= \ATF\Components\Layout::styles($config,$contracts)
+            .\ATF\Components\Layout::styles($config,$contracts,true);
         require_once dirname(__DIR__).'/Runtime/Safety.php';
         $extensionsEnabled = \ATF\Runtime\Safety::mode() === 'normal';
         $customStyles = '';

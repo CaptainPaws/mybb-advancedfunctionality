@@ -30,8 +30,14 @@
     Array.prototype.forEach.call(node.querySelectorAll(shellSelector), decorateShell);
     var dialogs = '[role="dialog"][aria-modal="true"]';
     function markSurface(dialog) {
-      if (dialog.closest(providerSelector) && !dialog.closest(personalSelector) && !dialog.matches(shellSelector)) {
-        dialog.classList.add('atf-provider-dialog');
+      if (dialog.closest(personalSelector) || (!dialog.matches(shellSelector) && !dialog.closest(providerSelector))) return;
+      if (!dialog.matches(shellSelector)) dialog.classList.add('atf-provider-dialog');
+      var contract = host()?.dataset.atfDialogContract;
+      if (contract && !dialog.dataset.atfComponent) {
+        dialog.dataset.atfComponent = contract;
+        dialog.dataset.atfSharedComponent = 'atf.studio.panel';
+        dialog.dataset.atfSize = 'default';
+        dialog.dataset.atfState = 'default';
       }
     }
     if (node.matches(dialogs)) markSurface(node);

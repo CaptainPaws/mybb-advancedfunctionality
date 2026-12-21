@@ -1,5 +1,5 @@
-[data-atf-component].atf-panel,
-[data-atf-component].atf-card {
+[data-atf-component].atf-panel:not([data-atf-shared-component]),
+[data-atf-component].atf-card:not([data-atf-shared-component]) {
     container-type: inline-size;
     min-inline-size: 0;
     overflow-wrap: anywhere;
