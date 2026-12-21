@@ -37,6 +37,17 @@ final class AF_ACS_MechanicalPropertiesService
         }
     }
 
+    /** Evaluate a transient CS draft base. The caller owns authorization and verified KB inputs. */
+    public function readDraft(array $properties, array $inputs, array $policies): AF_ACS_MechanicalResult
+    {
+        $view = ['properties'=>$properties,'sources'=>[],'provenance'=>[]];
+        try {
+            return $this->evaluate($view, $inputs, $policies, [], []);
+        } catch (DomainException $error) {
+            return self::refusal($error);
+        }
+    }
+
     /** Pure extension path over authorized catalog keys and owner inputs. No combat snapshot required. */
     public function resolveCompetencies(array $keys, array $inputs, array $policies = [], array $conditionsBySource = [],
         array $scopes = []): AF_ACS_MechanicalResult

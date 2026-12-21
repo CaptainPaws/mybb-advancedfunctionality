@@ -1,0 +1,53 @@
+.af-spec-step-hidden,
+.af-spec-inactive,
+.af-spec-review[hidden],
+.af-spec-toolbar [hidden] {
+    display: none !important;
+}
+
+.af-spec-toolbar,
+.af-atf-specializations [data-af-spec-options] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: .75rem;
+    margin-block: .5rem;
+}
+
+.af-spec-toolbar small {
+    flex-basis: 100%;
+}
+
+.af-spec-card {
+    flex: 1 1 15rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--atf-color-border, rgba(127,127,127,.3));
+    border-radius: var(--atf-radius, .5rem);
+    padding: .65rem;
+}
+
+.af-spec-card label {
+    display: flex;
+    align-items: start;
+    gap: .5rem;
+}
+
+.af-spec-card img {
+    inline-size: 1.6rem;
+    block-size: 1.6rem;
+    object-fit: contain;
+}
+
+.af-atf-specializations dl,
+.af-spec-review dl {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: .25rem .65rem;
+    overflow-wrap: anywhere;
+}
+
+.af-atf-specializations dd,
+.af-spec-review dd {
+    margin: 0;
+}

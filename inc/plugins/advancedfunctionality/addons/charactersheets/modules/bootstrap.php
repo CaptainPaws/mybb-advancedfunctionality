@@ -588,6 +588,14 @@ function af_charactersheets_handle_accept_action(): void
         || in_array((string)($workflowBeforeAccept['state'] ?? ''), ['needs_revision', 'accepted', 'transferred'], true)
         || (int)($workflowBeforeAccept['accepted_at'] ?? 0) > 0
         || (int)($workflowBeforeAccept['transferred_at'] ?? 0) > 0;
+    $pinnedPreviously = !empty($existingRow['accepted']) || !empty($existingRow['accepted_at'])
+        || !empty($workflowBeforeAccept['accepted_at']) || !empty($workflowBeforeAccept['transferred_at'])
+        || in_array($workflowBeforeAccept['state'] ?? '', ['accepted','transferred'], true);
+    if (!$pinnedPreviously) {
+        require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
+        $specializationError = af_atf_spec_preaccept($thread);
+        if ($specializationError !== null) error(htmlspecialchars_uni($specializationError));
+    }
     $accepted_pid = $wasPreviouslyAccepted
         ? 0
         : af_charactersheets_resolve_existing_accept_post_pid($tid, $existingRow);
@@ -963,6 +971,8 @@ function af_charactersheets_handle_thread_move_for_acceptance_impl(array $args):
 
     $row = af_charactersheets_get_accept_row($tid);
     if (empty($row['accepted'])) {
+        require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
+        if (af_atf_spec_preaccept($thread) !== null) return;
         af_charactersheets_upsert_accept_row($tid, [
             'uid' => (int)($thread['uid'] ?? 0),
             'accepted' => 1,

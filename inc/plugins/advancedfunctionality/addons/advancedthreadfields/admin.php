@@ -488,6 +488,17 @@ class AF_Admin_Advancedthreadfields
         if ($mybb->request_method === 'post') {
             verify_post_check($mybb->get_input('my_post_key'));
 
+            // Keep specialization pins addressable after a group is retired.
+            if ($db->table_exists(AF_ATF_TABLE_FIELDS) && $db->table_exists(AF_ATF_TABLE_VALUES)) {
+                $prefix = TABLE_PREFIX;
+                $query = $db->write_query("SELECT 1 FROM {$prefix}af_atf_fields f JOIN {$prefix}af_atf_values v
+                    ON v.fieldid=f.fieldid WHERE f.groupid={$gid} AND f.type='character_specializations' LIMIT 1");
+                if ($db->num_rows($query) > 0) {
+                    flash_message(af_atf_spec_label('admin_locked'), 'error');
+                    self::go();
+                }
+            }
+
             // удаляем поля группы (мету) + значения
             if ($db->table_exists(AF_ATF_TABLE_FIELDS)) {
                 $q = $db->simple_select(AF_ATF_TABLE_FIELDS, 'fieldid', "groupid=".(int)$gid);
@@ -663,6 +674,16 @@ class AF_Admin_Advancedthreadfields
             $parse_mycode = (int)$mybb->get_input('parse_mycode');
             $parse_smilies = (int)$mybb->get_input('parse_smilies');
 
+            if ($type === AF_ATF_SPECIALIZATIONS) {
+                $name = AF_ATF_SPECIALIZATIONS;
+                $required = $show_forum = $maxlen = $allow_html = 0;
+                $regex = '';
+            }
+            if ($isEdit && ($field['type'] ?? '') === AF_ATF_SPECIALIZATIONS && $type !== AF_ATF_SPECIALIZATIONS) {
+                flash_message(af_atf_spec_label('admin_locked'), 'error');
+                self::go(['do'=>'field_edit','fieldid'=>$fieldid]);
+                return;
+            }
             if ($groupid <= 0) {
                 flash_message('Group is required (create group first).', 'error');
             } elseif ($name === '' || !preg_match('~^[a-z0-9_]{2,64}$~i', $name)) {
@@ -753,6 +774,7 @@ class AF_Admin_Advancedthreadfields
             'kb_dynamic' => 'KB select: Any KB type',
             'kb_mechanic' => 'KB select: mechanic-aware (dnd/arpg)',
             'character_abilities' => 'Character abilities (JSON repeater)',
+            AF_ATF_SPECIALIZATIONS => af_atf_spec_label('title'),
             'character_stats' => 'Character stats (structured block)',
             'sf_attributes_pointbuy' => $lang->af_atf_type_sf_attributes_pointbuy ?? 'SF attributes point-buy',
         ];
@@ -866,6 +888,13 @@ class AF_Admin_Advancedthreadfields
 
         if ($mybb->request_method === 'post') {
             verify_post_check($mybb->get_input('my_post_key'));
+
+            $type = $db->fetch_field($db->simple_select(AF_ATF_TABLE_FIELDS, 'type', 'fieldid='.(int)$fieldid), 'type');
+            if ($type === AF_ATF_SPECIALIZATIONS) {
+                flash_message(af_atf_spec_label('admin_locked'), 'error');
+                self::go(['do'=>'group_view','gid'=>(int)$gid]);
+                return;
+            }
 
             if ($db->table_exists(AF_ATF_TABLE_VALUES)) {
                 $db->delete_query(AF_ATF_TABLE_VALUES, "fieldid=".(int)$fieldid);

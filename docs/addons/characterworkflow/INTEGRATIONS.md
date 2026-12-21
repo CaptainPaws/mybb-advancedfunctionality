@@ -12,3 +12,7 @@
 - [stage5-character-modal-form-layout.md](../../design/characters/stage5-character-modal-form-layout.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+## ACS-SPEC-02 — Граница принятия
+
+CharacterWorkflow сохраняет штатный жизненный цикл анкеты. Проверка сохранённого выбора специализаций выполняется обработчиком CharacterSheets перед первой записью принятия. При отсутствии выбора используется прежний путь. При ручном переносе проверка предшествует записи принятия, а перемещение темы выполняет штатный механизм MyBB. См. [механический контракт](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-spec-02--анкета-черновик-и-принятие).

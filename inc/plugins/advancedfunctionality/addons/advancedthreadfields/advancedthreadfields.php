@@ -24,6 +24,7 @@ define('AF_ATF_ID', 'advancedthreadfields');
 define('AF_ATF_TABLE_FIELDS', 'af_atf_fields');
 require_once __DIR__ . '/modules/kb_abilities.php';
 require_once __DIR__ . '/modules/custom_abilities.php';
+require_once __DIR__ . '/modules/specializations.php';
 define('AF_ATF_TABLE_VALUES', 'af_atf_values');
 require_once __DIR__.'/acs-thread.php';
 
@@ -578,6 +579,15 @@ function af_advancedthreadfields_pre_output(&$page = ''): void
             $extra .= "\n<meta name=\"af-atf-kb-endpoint\" content=\"{$base}/misc.php?action=af_kb_get\" />\n";
         }
 
+        if ($jsRel === AF_ATF_ASSET_FORM_JS && str_contains($page, 'data-af-spec data-fid=')) {
+            $assetDirectory = 'inc/plugins/advancedfunctionality/addons/'.AF_ATF_ID.'/assets/';
+            foreach (['css','js'] as $ext) {
+                $asset = $assetDirectory.'specializations.'.$ext;
+                $url = htmlspecialchars_uni($base.'/'.$asset.'?v='.(int)filemtime(MYBB_ROOT.$asset));
+                $extra .= $ext === 'css' ? '<link rel="stylesheet" href="'.$url.'">' : '<script src="'.$url.'" defer></script>';
+            }
+        }
+
         $tag = "\n".AF_ATF_MARK
              . "\n<link rel=\"stylesheet\" href=\"{$css}\" />"
              . ($js !== '' ? "\n<script src=\"{$js}\" defer></script>\n" : "\n")
@@ -757,6 +767,10 @@ function af_atf_early_ajax_router(): void
     }
 
     $action = (string)$mybb->get_input('action');
+
+    if ($action === 'af_atf_specializations') {
+        af_atf_spec_endpoint();
+    }
 
     // Перехватываем строго наши JSON-эндпоинты
     if ($action === 'af_atf_user_suggest') {
@@ -2423,6 +2437,7 @@ function af_atf_prepare_input_block(int $fid, int $tid = 0, bool $isEdit = false
 
     $GLOBALS['af_atf_context_fields'] = $fields;
     $GLOBALS['af_atf_context_values'] = $values;
+    $GLOBALS['af_atf_spec_form_tid'] = $tid;
     $af_atf_prepared_input_html = af_atf_render_inputs($fields, $values);
     if ($af_atf_prepared_input_html !== '') {
         if ($isEdit) $af_atf_prepared_input_html .= '<input type="hidden" name="af_atf_form_present" value="1" />';
@@ -2879,7 +2894,8 @@ function af_atf_newthread_start(): void
     }
 
     // чтобы при POST/preview/ошибках поля не стирались
-    af_atf_prepare_input_block($fidI, 0, false);
+    $draftTid = (int)($GLOBALS['tid'] ?? 0); // verified by native newthread before its hooks
+    af_atf_prepare_input_block($fidI, $draftTid, $draftTid > 0);
     $GLOBALS['af_atf_episode_html'] = af_atf_acs_mode_input($fidI);
 
     // Сбрасываем на всякий случай (чтоб не "прилипало" между запросами)
@@ -3549,7 +3565,7 @@ function af_atf_render_inputs(array $fields, array $valuesByFieldId): string
         $title   = htmlspecialchars_uni((string)$f['title']);
         $desc    = af_atf_render_field_description($f);
 
-        $required = ((int)$f['required'] === 1);
+        $required = $f['type'] !== AF_ATF_SPECIALIZATIONS && (int)$f['required'] === 1;
 
         $valRaw = $valuesByFieldId[$fieldid] ?? '';
         $val = is_string($valRaw) ? $valRaw : '';
@@ -3558,7 +3574,7 @@ function af_atf_render_inputs(array $fields, array $valuesByFieldId): string
 
         $requiredMark = $required ? '<span class="af-atf-required">*</span>' : '';
 
-        $fieldSectionClass = in_array((string)$f['type'], ['textarea', 'abilities', 'character_abilities'], true)
+        $fieldSectionClass = in_array((string)$f['type'], ['textarea', 'abilities', 'character_abilities', AF_ATF_SPECIALIZATIONS], true)
             || strpos($input, 'af-atf-abilities') !== false
             ? ' af-atf-form-section' : '';
         if ($compose) {
@@ -3725,6 +3741,8 @@ function af_atf_build_input_html(array $field, string $value): string
         $html .= '</div>';
         return $html;
     }
+
+    if ($type === AF_ATF_SPECIALIZATIONS) return af_atf_spec_render($field, $value);
 
     switch ($type) {
         case 'kb_race':
@@ -4990,7 +5008,8 @@ function af_atf_newthread_do_start(): void
 
     // чтобы при preview/ошибках поля НЕ СТИРАЛИСЬ — готовим блок из POST
     af_atf_acs_validate_mode($fidI);
-    af_atf_prepare_input_block($fidI, 0, false);
+    $draftTid = (int)($GLOBALS['tid'] ?? 0); // verified by native newthread before its hooks
+    af_atf_prepare_input_block($fidI, $draftTid, $draftTid > 0);
 
     // страховка пустого message
     af_atf_force_min_message_if_needed($fidI);
@@ -5118,6 +5137,9 @@ function af_atf_newthread_do_end(): void
             $errorKey = null;
             $normalized = af_atf_sf_pointbuy_normalize($val, $settings, $errorKey);
             $val = !empty($normalized['ok']) ? (string)$normalized['json'] : '';
+        } elseif ($type === AF_ATF_SPECIALIZATIONS) {
+            unset($values[$fieldid]); // Only the validated DataHandler may persist pins.
+            continue;
         } elseif ($type === 'character_stats') {
             $val = af_atf_normalize_character_stats_json($val);
         } elseif ($type === 'character_abilities') {
@@ -6069,7 +6091,7 @@ function af_atf_bridge_collect_character_profile_extras(array $index, array $kno
     }
 
     $excluded = array_flip(array_merge(
-        ['character_abilities', 'character_abil', 'character_ability', 'character_stats'],
+        ['character_abilities', 'character_abil', 'character_ability', 'character_stats', AF_ATF_SPECIALIZATIONS],
         af_atf_character_stats_field_keys()
     ));
 
@@ -6179,9 +6201,11 @@ function af_atf_dh_validate(&$ph): void
     $isEdit = !empty($ph->method) && $ph->method === 'update';
 
     // Не вмешиваемся в ответы (newreply) — ATF только для первого поста темы
-    if (!$isEdit && !empty($ph->data['tid'])) {
-        return;
-    }
+    $draftTid = !$isEdit && defined('THIS_SCRIPT') && THIS_SCRIPT === 'newthread.php'
+        && (int)($GLOBALS['thread']['visible'] ?? 0) === -2
+        && (int)($GLOBALS['thread']['uid'] ?? 0) === (int)($mybb->user['uid'] ?? 0)
+        && (int)($GLOBALS['tid'] ?? 0) === (int)($ph->data['tid'] ?? 0) ? (int)$ph->data['tid'] : 0;
+    if (!$isEdit && !empty($ph->data['tid']) && $draftTid === 0) return;
 
     $forumId = 0;
     if (!empty($ph->data['fid'])) {
@@ -6190,7 +6214,7 @@ function af_atf_dh_validate(&$ph): void
         $forumId = (int)$fid;
     }
 
-    $storedTid = 0;
+    $storedTid = $draftTid;
     // editpost's submission data does not carry fid. Resolve it from the stored post.
     if ($isEdit) {
         $pidCandidate = (int)($ph->data['pid'] ?? $pid ?? 0);
@@ -6227,12 +6251,15 @@ function af_atf_dh_validate(&$ph): void
     $incoming = af_atf_read_posted_fields($fields);
 
     $clean = [];
-    $stored = $isEdit ? af_atf_get_values_by_tid($storedTid) : [];
+    $stored = $storedTid > 0 ? af_atf_get_values_by_tid($storedTid) : [];
     $effectiveValues = $incoming + $stored;
     $GLOBALS['af_atf_context_fid'] = $forumId;
     $GLOBALS['af_atf_context_fields'] = $fields;
     $GLOBALS['af_atf_context_values'] = $effectiveValues;
     $activeMechanic = af_atf_character_active_mechanic();
+    $specializations = af_atf_spec_submit($fields, $incoming, $stored, $storedTid, $forumId, $activeMechanic);
+    if (isset($specializations['error'])) $ph->set_error(htmlspecialchars_uni($specializations['error']));
+    elseif (isset($specializations['id'])) $clean[$specializations['id']] = $specializations['value'];
     $incomingByName = [];
     foreach ($fields as $incomingField) {
         $value = $effectiveValues[(int)$incomingField['fieldid']] ?? '';
@@ -6248,6 +6275,7 @@ function af_atf_dh_validate(&$ph): void
     foreach ($fields as $f) {
         $fieldid = (int)$f['fieldid'];
         $fieldName = (string)($f['name'] ?? '');
+        if ($f['type'] === AF_ATF_SPECIALIZATIONS) continue;
         if ($activeMechanic === 'arpg' && af_atf_arpg_combat_input($f)) continue;
         $storedVariant = $fieldName === 'character_origin_variant' ? (string)($stored[$fieldid] ?? '') : '';
         if ($isEdit && !array_key_exists($fieldid, $incoming)) {
@@ -6572,7 +6600,15 @@ function af_atf_dh_insert_thread(&$ph): void
         return;
     }
 
-    af_atf_save_values($tid, $ph->data['af_atf_values']);
+    $specializationField = af_atf_spec_field(af_atf_get_fields_for_forum($fid));
+    $verify = $specializationField !== null
+        && array_key_exists((int)$specializationField['fieldid'], $ph->data['af_atf_values']);
+    try {
+        af_atf_save_values($tid, $ph->data['af_atf_values'], $verify);
+    } catch (RuntimeException $exception) {
+        if (!$verify) throw $exception;
+        error(htmlspecialchars_uni(af_atf_spec_label('storage_failure')));
+    }
     $GLOBALS['af_atf_datahandler_saved'][$tid] = true;
 }
 
@@ -6630,7 +6666,7 @@ function af_atf_forumdisplay_get_threads(&$query): void
 
     $allowedFieldIds = [];
     foreach ($fields as $f) {
-        $allowedFieldIds[(int)$f['fieldid']] = true;
+        if ($f['type'] !== AF_ATF_SPECIALIZATIONS) $allowedFieldIds[(int)$f['fieldid']] = true;
     }
 
     $conds = [];
@@ -6740,6 +6776,7 @@ function af_atf_format_value_for_display(array $field, string $val): string
 
     $type = (string)$field['type'];
     $val  = (string)$val;
+    if ($type === AF_ATF_SPECIALIZATIONS) return af_atf_spec_display($val);
 
     if ($type === 'kb_race' || $type === 'kb_class' || $type === 'kb_theme') {
         $kbTypeMap = ['kb_race' => 'race', 'kb_class' => 'class', 'kb_theme' => 'theme'];
