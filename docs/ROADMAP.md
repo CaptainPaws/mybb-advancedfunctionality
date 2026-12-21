@@ -5,7 +5,7 @@
 ## Автономная работа
 
 - [AGENTS.md](../AGENTS.md) обязателен. Начать с [MODULES](MODULES.md) → README и INTEGRATIONS целевого аддона, затем только необходимые контракты и исходники. Не читать всю историю.
-- Статусы: PENDING, IN_PROGRESS, IMPLEMENTED (исходники), AWAITING_MANUAL_ACCEPTANCE, ACCEPTED (только подтверждение владельца), BLOCKED (причина). Merge не означает acceptance. Задачи ниже не переоткрывают реализованную часть; сначала сверять текущий код.
+- Статусы: PENDING, IN_PROGRESS, IMPLEMENTED (исходники), AWAITING_MANUAL_ACCEPTANCE, ACCEPTED (только подтверждение владельца), BLOCKED (причина). DECISIONS_APPROVED относится к документационным решениям. Merge не означает acceptance. Задачи ниже не переоткрывают реализованную часть; сначала сверять текущий код.
 - Выполнять последовательно dependency-ready задачи. Закончить одну, фиксировать отдельный логический commit и статус/пути/ограничения/ручной сценарий здесь; продолжать следующую без ожидания, если нет обязательного gate. При блокере не обходить его, а выбрать независимую разрешённую задачу. Не объявлять частичную реализацию завершённой. Новые per-task reports не создавать.
 - Не изменять MyBB core, чужие схемы, контракты, production flags без разрешения. Только разрешённые AGENTS lightweight integrity checks (git diff --check, точечный php -l изменённых PHP при наличии); никаких авто-тестов, fixtures, БД/HTTP/UI прогона, стендов. Ручная приёмка владельцем.
 
@@ -35,30 +35,30 @@
 | ACS-R3-EQUIPMENT-01-MANUAL AWAITING_MANUAL_ACCEPTANCE | R3-EQUIPMENT-01 реализована | Владелец проверяет два кольца + амулет одновременно, независимые EP-вклады, снятие и CAS замены, legacy позиции/резерв ACS. Не повторять реализацию сетки. |
 | ACS-R3-02.1 PENDING | 01.5 | ACS Domain/Application/Infrastructure: pin policy R3 на сессии/encounter/snapshot/Seal/receipt, fail closed unknown version; legacy active/history сохранить. Проверка новой и старой сессий. |
 | ACS-R3-02.2 PENDING | 02.1 | Clock/round/roster: 3 AP на персонажа с GM config; 1 AP постоянного питомца; однократный refresh, остаток сгорает, attack/equipment 1 AP, pause/skip/rejoin без refill. |
-| ACS-R3-02.3 BLOCKED: начальное current EP | 02.1, 01.5; решение владельца | CS adapter→EntityService/CapabilityValidator/persistence: pin energy.ep_max и provenance, current ep отдельно в ACS; old snapshot без EP не ноль; неверный источник блокирует EP путь. |
+| ACS-R3-02.3 PENDING | 02.1, 01.5 | CS adapter→EntityService/CapabilityValidator/persistence: pin energy.ep_max и provenance, current ep отдельно в ACS; полный EP однократно в начале новой сессии, остаток между боями, recovery и повторный вход без пополнения; old snapshot без EP не ноль; неверный источник блокирует EP путь. |
 | ACS-R3-02.4 PENDING | 02.1–02.3 | Resolver/Seal/Publish/Recovery: единый EP pool, typed costs/effects, virtual preview, durable commit only, insufficient blocks, miss оплачивается, retry без повторного расхода; no auto regen. |
 | ACS-R3-02.5 PENDING | 02.4, Equipment 01 | Inventory/equipment: пересчитать эффективный max из подтверждённого комплекта, clamp current при уменьшении, увеличение не лечит, сумка не даёт вклад; один active weapon, кольца независимы; sealed history неизменна. |
 | ACS-R3-03.1 PENDING | 02.2, 02.4 | Items/Inventory owner: 0 AP, 5 применений на control group/round, reservation+receipt; шестой блок, выполненный неэффективный расход оплачивается, replay без дубля; +30 EP эликсир общий typed effect. |
 | ACS-R3-03.2 PENDING | 02.4, 03.1 | Clock/Session: два short rests на группу/сессию, 25% HP/EP half_up, pool хозяина один раз; GM full rest, квоту не обновляет; вне active/paused/preparing, no dead revive/terminated reward, receipt. |
 | ACS-R3-04.1 PENDING | 02.1, 03.1 | KB/Effects: единый canonical status identity разных источников, version/provenance/scope, stack cap/refresh=max, one tick/decrement, cleanse/dispel, legacy совместимость. |
-| ACS-R3-04.2 BLOCKED: политика силы | 04.1; метрика/tie/длительность/стаки | KB/Effects: stronger replacement по pinned policy; weaker не складывается/не вытесняет, unknown blocks, replay deterministic. |
+| ACS-R3-04.2 PENDING | 04.1 | KB/Effects: stronger replacement по pinned policy; слабее или равно сохраняет действующий эффект; сильнее использует свои длительность и стаки, unknown blocks, replay deterministic. |
 | ACS-R3-04.3 PENDING | 04.1 | Damage/Effects: per_target/shared_pool, component absorbs после DEF/RES, true bypass, priority→FIFO→ID, restore без сброса срока, fixed target order. |
 | ACS-R3-04.4 PENDING | 04.1, 04.3 | Cleanup combat scope при выходе/finish/terminate; session/persistent только по контракту; source-bound прекращается, autonomous живёт по KB, 0 HP прекращает upkeep. |
 | ACS-R3-05.1 PENDING | 02.2, 02.4, 04.1 | Reaction/Control: 1 право на entity/round, первый подходящий phase/priority/time/ID; check live control даже внутри Seal, пропуск бесплатно, EP cost/no AP, no chain. |
-| ACS-R3-05.2 BLOCKED: контратака | 05.1; каталог trigger/phase/profile/cost | KB/Resolver: target attacker, собственный pinned result, check range/control/payment/right, no ordinary reaction chain. |
+| ACS-R3-05.2 PENDING | 05.1 | KB/Resolver: право только из разрешённого источника, отдельная реакция, без AP, EP по KB, target attacker, собственный pinned result, check range/control/payment/right, no ordinary reaction chain. |
 | ACS-R3-05.3 PENDING | 05.1 | Spatial/Cover/Awareness: один intercept одиночной атаки, actual target same tape с новой защитой, исходное укрытие не переносится; Speed не даёт AP/поиск, movement 1 AP, LoE/visibility/range раздельно. |
 | ACS-R3-06.1 PENDING | 02.2, 04.4, 05.3 | Participation/EndCondition: surrender 0, escape 1 и формула R3, group retreat 1 AP initiator с partial outcome, capture 1, rejoin без refill; incapacitated≠dead, pending_resolution/GM receipt, terminated без наград. |
-| ACS-R3-06.2 BLOCKED: добивание | 06.1; стоимость/дистанция/исключения | Отдельное действие по допустимой цели, policy/ACL, dead лишь подтверждённым сюжетным переходом, replay без дубля. |
-| ACS-R3-07.1 BLOCKED: owner коллекции | 02.1; выбор компонента/схемы | KB arpg_pet pin Bestiary; экземпляр с ID/UID/progress/version; питомник 0→100% за 8ч, materialize, snack через Inventory receipt; expedition independent, PermanentPetSource read/choices. Не создавать параллельную коллекцию. |
-| ACS-R3-07.2 PENDING | 07.1, 02.2, 02.4 | Collection↔ACS reserve pet_id + unique character slot/CAS, HP≥50%, summon 1 AP хозяина, N+1 1 AP питомца, common quota/own reaction; зависимый summon использует AP/EP хозяина. |
-| ACS-R3-07.3 PENDING | 07.2, 04.4, 06.1 | Возврат/отзыв/finish/terminate с pinned HP/owner receipt, unknown quarantine, recall N+2 в том же encounter; другой бой после global release, питомник без лечения in combat, no EP хозяина при incapacitated/dead. |
+| ACS-R3-06.2 PENDING | 06.1 | Отдельное действие за 1 AP по допустимой недееспособной цели в непосредственном контакте, policy/ACL, dead лишь подтверждённым сюжетным переходом, replay без дубля. |
+| ACS-R3-07.1 PENDING | 02.1; APETS-01, интеграционная готовность APETS-02–05 | AdvancedPets — владелец; KB arpg_pet pin Bestiary; экземпляр с ID/UID/progress/version; питомник 0→100% за 8ч, materialize, snack через Inventory receipt; expedition independent, PermanentPetSource read/choices. Не создавать параллельную коллекцию. |
+| ACS-R3-07.2 PENDING | 07.1, 02.2, 02.4, APETS-06 | Collection↔ACS reserve pet_id + unique character slot/CAS, HP≥50%, summon 1 AP хозяина, N+1 1 AP питомца, common quota/own reaction; зависимый summon использует AP/EP хозяина. |
+| ACS-R3-07.3 PENDING | 07.2, 04.4, 06.1, реализация APETS-07 | Возврат/отзыв/finish/terminate с pinned HP/owner receipt, unknown quarantine, recall N+2 в том же encounter; другой бой после global release, питомник без лечения in combat, no EP хозяина при incapacitated/dead. |
 | ACS-R3-08.1 PENDING | 03–07 применимые ветки | Testpack R3: ordinary KB defs, диагностика, owned repair only, idempotent POST/CSRF/preview fingerprint; сохранить цены/ID, EP elixir после 03.1. |
 | ACS-R3-08.2 PENDING | 02–08.1 | Builder/GM/ATF/Postbit/Editor: AP/EP/quota/provenance/blocked reason, VIRTUAL vs receipt, audience, pause/roster reload; conditional resources, без самовольного редизайна. |
 | ACS-12.1 PENDING | независимая сверка; финал после R3 | Lifecycle/migration resumable upgrade, engine requirements, disable/re-enable, snapshots/registry; без reset или автоматической миграции production. |
 | ACS-12.2 PENDING | 12.1, выполненные операции R3 | Статическая целевая сверка permissions/races/recovery/performance, native Gateway/unknown pid, CAS, Inventory/Balance/AAM receipt/capability; исправить доказанные дефекты. |
 | ACS-12.3 PENDING | R3, 12.1–12.2 | Владелец проходит Stage 11 + R3 + Stage 4 R2 installed MyBB/DB/Editor/ATF/owner tests вручную, полный бой, lost response/replay/модерация/lifecycle/награды/права. Обновить ledger A1.1–95, явное решение production gate и consumers; UI polish только по утверждённому макету. |
 
-Открыто: стартовое EP, дополнительные динамические B2 inputs (если понадобятся), сила/равенство/перенос статусов, контратака, добивание, владелец коллекции и возможная граница AFE. До решения соответствующая механика недоступна; независимые задачи продолжать.
+Политики R3-D01–D06 утверждены в [спецификации R3](design/acs/ACS_R3_GAMEPLAY_SPECIFICATION.md). Параметры отдельных определений KB остаются в каталогах. Installed gate и ручная приёмка сохраняются.
 
 ### Очередь восстановления ручной приёмки и подтверждения runtime (21.12.2026)
 
@@ -79,17 +79,21 @@
 | ACS-ACC-00.4 PENDING | P0, после 00.2/00.3 | Зарегистрировать обнаруженные воспроизводимые дефекты отдельно: root cause, путь/строки, severity, ожидаемое/факт, исправление минимальным diff, повторный ручной сценарий. Не заменять диагностику масштабным переписыванием. |
 | ACS-ACC-00.5 AWAITING_MANUAL_ACCEPTANCE | P1, после разрешённой публикации | Продолжить Stage 11 D–J, R3 соответствующие ветки только после их runtime-реализации; права, inventory/Balance/CS/AAM, status/reactions, recovery, rewards/loot/stats, archive, mobile. Отдельные gates для позитивной функции и безопасного отказа; нет автоперевода в ACCEPTED. |
 | ACS-UX-11.5 PENDING: verify first | P1, после ACC-00.2 | Проверить текущие Builder/GM и API: доступны ли регистрация/отмена реакций и отмена prepared. Если controls по-прежнему отсутствуют, реализовать минимальные permission-aware UI для существующих команд, без нового resolver, раскрытия hidden data и второй формы Editor. |
-| ACS-INT-AAM-01 BLOCKED: owner receipt contract | P2, после ACC-00.3 | Согласовать и реализовать *только если нужна ACS-доставка* отдельный idempotent dispatcher для combat.committed → AAM с owner acknowledgement/lookup, bounded retry и защитой от дублей native notifications; не путать с уже реализованными статистикой, выдачей добычи и Balance. |
-| ACS-R3-DECISIONS-01 BLOCKED: owner | P0 для соответствующих R3 веток | Зафиксировать начальное current EP (для 02.3), критерии stronger status (04.2), контратаку (05.2), добивание (06.2), владельца коллекции питомцев (07.1). Каждое решение — versioned policy; не подменять неопределённость предположениями. |
+| ACS-INT-AAM-01 PENDING: аудит | P2, после ACC-00.3 | Проверить действующих потребителей и потребность. При подтверждённой потребности и согласованной квитанции владельца реализовать отдельный idempotent dispatcher для combat.committed → AAM с owner acknowledgement/lookup, bounded retry и защитой от дублей native notifications; не путать с уже реализованными статистикой, выдачей добычи и Balance. |
+| ACS-R3-DECISIONS-01 DECISIONS_APPROVED | P0 для соответствующих R3 веток | R3-D01–D06 зафиксированы в [спецификации R3](design/acs/ACS_R3_GAMEPLAY_SPECIFICATION.md); runtime и ручная приёмка отслеживаются в своих задачах. |
 | ACS-ACC-FINAL BLOCKED | P0 gate | Только после ACS-12.1–12.3, R3 и закрытых blocking defects: полный ledger Stage 11/R3, отдельное явное решение владельца о production capability, без автоматического включения публикации. |
 
-**Порядок для Codex:** ACC-00.1 (аудит evidence, без объявления PASS) → source-level сверка ACC-00.2/UX-11.5 (без sandbox-прогонов) → независимая ACS-12.1 → R3-02.1/02.2 → запрос owner-решений для заблокированных R3 → оставшиеся dependency-ready задачи из основной очереди. Ручные ACC-00.2/00.3/00.5 выполняет владелец, Codex не имитирует UI/БД. AFE не является обязательной зависимостью для ACS; не начинать Rust port боевой системы без отдельного решения. Не снимать publication gate и не считать Testpack тестом публикации.
+**Порядок для Codex:** ACC-00.1 (аудит evidence, без объявления PASS) → source-level сверка ACC-00.2/UX-11.5 (без sandbox-прогонов) → независимая ACS-12.1 → R3-02.1/02.2 → реализация R3 по утверждённым R3-D01–D06 → оставшиеся dependency-ready задачи из основной очереди. Ручные ACC-00.2/00.3/00.5 выполняет владелец, Codex не имитирует UI/БД. AFE не является обязательной зависимостью для ACS; не начинать Rust port боевой системы без отдельного решения. Не снимать publication gate и не считать Testpack тестом публикации.
 
 ### Расширение ACS Classic и Tactical
 
 ACS-EXT-00.1 фиксирует целевую архитектуру общего PHP-ядра и самостоятельного Classic. Tactical добавляет пространственные вычисления AFE Rust. Scene Panel выделена в отдельное направление с ленивой загрузкой, освобождением ресурсов при закрытии и отдельной ручной приёмкой `showthread`.
 
-[Игровая спецификация](design/acs/ACS_GAMEPLAY_SPECIFICATION.md) · [Спецификация сцен](design/acs/ACS_TACTICAL_SPECIFICATION.md) · [Аудит, задачи, зависимости и решения ARC-01–04](design/acs/ACS_EXTENSION_ROADMAP.md). Очередь расширения дополняет задачи Revision 3, Stage 12 и ручной приёмки выше. Задачи с открытым решением или неподтверждённым интеграционным gate проходят приёмку после его закрытия.
+[Игровая спецификация](design/acs/ACS_GAMEPLAY_SPECIFICATION.md) · [Спецификация сцен](design/acs/ACS_TACTICAL_SPECIFICATION.md) · [Аудит, задачи, зависимости и решения ARC-01–04](design/acs/ACS_EXTENSION_ROADMAP.md). Очередь расширения дополняет задачи Revision 3, Stage 12 и ручной приёмки выше. [Реестр утверждённых решений 0.4–0.7](design/acs/ACS_ARCHITECTURE_DECISIONS.md). Интеграционные gates и действующая ручная приёмка сохраняются.
+
+## AdvancedPets — постоянная коллекция
+
+[Спецификация](addons/advancedpets/README.md) · [Интеграции](addons/advancedpets/INTEGRATIONS.md) · [Roadmap](addons/advancedpets/ROADMAP.md). Самостоятельная очередь по R3-D05 / PET-01. Обычные бои ACS продолжаются независимо от коллекции.
 
 ## AFE — AdvancedGameEngine / Rust
 
