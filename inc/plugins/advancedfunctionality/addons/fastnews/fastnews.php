@@ -272,7 +272,9 @@ function af_fastnews_build_block()
                 require_once __DIR__.'/header-panel-render.php';
                 $entries = array_filter($panel['news'], 'af_fastnews_panel_visible');
                 $html = af_fastnews_panel_news($entries, af_fastnews_panel_data([], $entries, []), false);
-                return $html === '' ? '' : '<!--af_fastnews--><div class="af_fastnews">'.$html.'</div><!--/af_fastnews-->';
+                if ($html === '') return '';
+                $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.fastnews.block') : '';
+                return '<!--af_fastnews--><div class="af_fastnews"'.$surface.'>'.$html.'</div><!--/af_fastnews-->';
             }
         } catch (Throwable) {
             // A faulty header announcement must not interrupt the legacy publisher.
@@ -295,7 +297,8 @@ function af_fastnews_build_block()
     if ($raw === '') return '';
 
     $html  = af_fastnews_parse_message($raw);
-    $block = "<!--af_fastnews-->\n<div class=\"af_fastnews\">{$html}</div><!--/af_fastnews-->\n";
+    $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.fastnews.block') : '';
+    $block = "<!--af_fastnews-->\n<div class=\"af_fastnews\"{$surface}>{$html}</div><!--/af_fastnews-->\n";
 
     return $block;
 }

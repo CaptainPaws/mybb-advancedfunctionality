@@ -170,6 +170,8 @@ final class VisualContract
             'af_adaptivethemeframework_render_userlist'],
         'atf.postbit.composition'=>['adaptivethemeframework','card','showthread.php',['frame','portrait','signature','actions','meta'],
             'af_adaptivethemeframework_compose_postbit'],
+        'atf.menu.navigation'=>['advancedmenu','panel','index.php',['rail','drawer'], 'af_advancedmenu_render_frontend_nav'],
+        'atf.fastnews.block'=>['fastnews','panel','index.php',['content'], 'af_fastnews_build_block'],
         'atf.appearance.postbit'=>['advancedappearance','card','showthread.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.profile'=>['advancedappearance','panel','member.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.thread'=>['advancedappearance','panel','showthread.php',['content'], 'af_aa_render_thread_runtime_css'],
