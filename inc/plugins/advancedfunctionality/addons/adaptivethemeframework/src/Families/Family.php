@@ -245,7 +245,15 @@ final class Family
         $id = $input['component'];
         $slots = $input['slots'];
         \ATF\Components\Layout::slots($id, $slots, \ATF\Components\VisualContract::catalog());
-        $data->templates->$id = (object)['version'=>1, 'slots'=>$slots];
+        $record = (object)['version'=>1, 'slots'=>$slots];
+        if (isset($input['decoration'])) {
+            require_once dirname(__DIR__).'/Components/DecorMarkup.php';
+            $order = \ATF\Components\DecorMarkup::validate($id, $input['decoration'],
+                \ATF\Components\VisualContract::catalog());
+            if ($order !== $slots) throw new DomainException('atf.decor_order');
+            $record->decoration = $input['decoration'];
+        }
+        $data->templates->$id = $record;
         return self::snapshot($data, $this->internalId, $this->revision, $expected + 1, true);
     }
 

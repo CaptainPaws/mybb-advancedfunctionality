@@ -176,6 +176,13 @@ final class FamilyStore
                         throw new DomainException('atf.template_schema');
                     }
                     \ATF\Components\Layout::slots($component,$template->slots,$contracts);
+                    if (isset($template->decoration)) {
+                        require_once dirname(__DIR__).'/Components/DecorMarkup.php';
+                        if (\ATF\Components\DecorMarkup::validate($component,$template->decoration,$contracts)
+                            !== $template->slots) {
+                            throw new DomainException('atf.decor_order');
+                        }
+                    }
                 }
                 foreach ((array)($config->defaults->fonts ?? []) as $font) {
                     \ATF\Assets\EditorFonts::reference($font->id,$font->sha256);

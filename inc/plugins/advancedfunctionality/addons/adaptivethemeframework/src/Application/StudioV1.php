@@ -478,6 +478,15 @@ final class StudioV1
                                 if (count($slots) > 32) throw new \DomainException('atf.template_size');
                                 $store = new \ATF\Infrastructure\FamilyStore($db);
                                 $input = ['component'=>$mybb->get_input('component'),'slots'=>$slots];
+                                $decoration = trim($mybb->get_input('decoration'));
+                                if ($decoration !== '') {
+                                    if (strlen($decoration) > 8192) throw new \DomainException('atf.decor_size');
+                                    $tree = json_decode($decoration, false, 16);
+                                    if (json_last_error() !== JSON_ERROR_NONE || !$tree instanceof \stdClass) {
+                                        throw new \DomainException('atf.decor_schema');
+                                    }
+                                    $input['decoration'] = $tree;
+                                }
                                 $source = $mybb->get_input('source');
                                 $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
                                 $expected = $mybb->get_input('expectedVersion', \MyBB::INPUT_INT);

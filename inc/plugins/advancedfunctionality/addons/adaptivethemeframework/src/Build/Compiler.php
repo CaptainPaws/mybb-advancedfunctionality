@@ -102,9 +102,21 @@ final class Compiler
         $bindings = \ATF\Components\VisualContract::tokenCss($definitions['components'] ?? [], $root);
         if ($bindings !== '') $css .= '@layer components {'.$bindings."}\n";
         foreach ($config->templates as $id=>$template) {
+            $keys = array_keys((array)$template);
+            sort($keys);
             if (($template->version ?? null) !== 1 || !is_array($template->slots ?? null)
-                || count((array)$template) !== 2) throw new DomainException('atf.template_schema');
+                || ($keys !== ['slots','version'] && $keys !== ['decoration','slots','version'])) {
+                throw new DomainException('atf.template_schema');
+            }
             $order = \ATF\Components\Layout::slots($id, $template->slots, $definitions['components']);
+            if (isset($template->decoration)) {
+                require_once dirname(__DIR__).'/Components/DecorMarkup.php';
+                if (\ATF\Components\DecorMarkup::validate($id, $template->decoration, $definitions['components'])
+                    !== $template->slots) throw new DomainException('atf.decor_order');
+                // Decorated compositions render in tree order; flat permutation rules would
+                // conflict with slots nested inside decorative wrappers.
+                continue;
+            }
             $css .= '@layer components { @scope ('.$scope.' > body.atf-active) {'.$order."}}\n";
         }
         if (!empty($definitions['visualPolicies'])) {

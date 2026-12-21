@@ -158,7 +158,15 @@ final class Expert
                     }
                     echo '</select></label>';
                 }
-                echo '</fieldset>'.(StudioV1::allowed('preview') && $entry['preview']
+                echo '</fieldset>';
+                if ($contract['version'] === \ATF\Components\VisualContract::VERSION) {
+                    $decoration = $resolved->templates->$id->decoration ?? null;
+                    echo '<fieldset><legend>'.$t('expert_decor').'</legend><p>'.$t('expert_decor_hint').'</p>
+                        <textarea name="decoration" maxlength="8192" rows="8" cols="75" spellcheck="false"
+                            aria-label="'.$t('expert_decor').'">'.UI::e($decoration !== null
+                                ? (json_encode($decoration, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '') : '').'</textarea></fieldset>';
+                }
+                echo (StudioV1::allowed('preview') && $entry['preview']
                     ? '<button type="button" data-atf-visual-preview>'.$t('expert_check').'</button>' : '')
                     .'<button name="studio_action" value="families.template">'.$t('expert_save').'</button></fieldset></form>';
             }

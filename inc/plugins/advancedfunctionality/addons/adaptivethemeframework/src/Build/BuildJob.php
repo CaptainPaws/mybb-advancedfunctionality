@@ -188,10 +188,19 @@ final class BuildJob
         }
         \ATF\Components\Layout::styles($config,$catalog);
         foreach ($config->templates as $id=>$entry) {
-            if (($entry->version ?? null) !== 1 || !is_array($entry->slots ?? null) || count((array)$entry) !== 2) {
+            $keys = array_keys((array)$entry);
+            sort($keys);
+            if (($entry->version ?? null) !== 1 || !is_array($entry->slots ?? null)
+                || ($keys !== ['slots','version'] && $keys !== ['decoration','slots','version'])) {
                 throw new DomainException('atf.template_schema');
             }
             \ATF\Components\Layout::slots($id,$entry->slots,$catalog);
+            if (isset($entry->decoration)) {
+                require_once dirname(__DIR__).'/Components/DecorMarkup.php';
+                if (\ATF\Components\DecorMarkup::validate($id,$entry->decoration,$catalog) !== $entry->slots) {
+                    throw new DomainException('atf.decor_order');
+                }
+            }
         }
         require_once dirname(__DIR__).'/Components/Recipe.php';
         $resources = $inputs[3];

@@ -153,7 +153,8 @@ final class Playground
                 $selection['viewport'],$selection['container'] ?: $selection['viewport']) : [];
             $role = $values['frameFamily'] !== 'none' ? ($rules['frame'] ?? $role) : 'none';
             $markup = VisualContract::preview($id,$values['variants'],$values['sizes'],$values['states'],'document',
-                $values['state2'] === $values['states'] ? '' : $values['state2']);
+                $values['state2'] === $values['states'] ? '' : $values['state2'],
+                $config->templates->$id->decoration ?? null);
             $result = $preview->component('<div data-atf-preview-fragment>'.ForumPreview::inert($markup).'</div>',$role,$rules);
         } else {
             $result = $preview->render($values['scenario']);
@@ -162,7 +163,10 @@ final class Playground
         $css = file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css').$result['css'];
         $contracts = VisualContract::catalog();
         foreach ($contracts as $key=>$entry) {
-            if (isset($config->templates->$key->slots) && $entry['active']) {
+            // Decorated compositions render in tree order; flat permutation rules would
+            // conflict with slots nested inside decorative wrappers.
+            if (isset($config->templates->$key->slots) && $entry['active']
+                && !isset($config->templates->$key->decoration)) {
                 $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$contracts);
             }
         }
@@ -207,7 +211,8 @@ final class Playground
             $dialog .= '<button type="button" data-atf-preview-open-dialog>'.UI::e($lang->atf_visual_open_modal).'</button>'
                 .'<dialog data-atf-preview-dialog aria-label="'.UI::e($lang->atf_visual_open_modal).'">'
                 .'<button type="button" autofocus data-atf-preview-close-dialog>'.UI::e($lang->atf_visual_close_modal).'</button>'
-                .ForumPreview::inert(VisualContract::preview($id,$values['variants'],$values['sizes'],$state)).'</dialog>'
+                .ForumPreview::inert(VisualContract::preview($id,$values['variants'],$values['sizes'],$state,'document','',
+                    $config->templates->$id->decoration ?? null)).'</dialog>'
                 .'<output aria-live="polite" data-atf-preview-diagnostics></output><output data-atf-preview-count></output>';
         }
         if (StudioV1::allowed('security')) {
