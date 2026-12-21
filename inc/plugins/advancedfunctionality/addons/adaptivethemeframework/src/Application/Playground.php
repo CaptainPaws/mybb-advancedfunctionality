@@ -74,13 +74,13 @@ final class Playground
             <input type="hidden" name="af_view" value="adaptivethemeframework">
             <input type="hidden" name="atf_tab" value="studio">
             <input type="hidden" name="snapshot" value="'.$snapshot.'">';
-        foreach ($selection['choices'] as $name=>$options) {
+        $renderSelect = static function (string $name) use ($selection, $lang): string {
             $key = 'atf_visual_field_'.$name;
-            echo '<label>'.UI::e(match ($name) {
+            $html = '<label>'.UI::e(match ($name) {
                 'state2'=>StudioText::raw('visual_secondary'),'personal'=>StudioText::raw('policy_personal'),
                 'motion'=>StudioText::raw('policy_motion'),default=>(string)$lang->{$key}
             }).' <select name="'.$name.'">';
-            foreach ($options as $option) {
+            foreach ($selection['choices'][$name] as $option) {
                 $disabled = false;
                 $label = $option !== '' ? $option : '—';
                 if ($name === 'scenario') {
@@ -95,18 +95,28 @@ final class Playground
                         default=>af_atf_visual_family_label($option),
                     };
                 }
-                echo '<option value="'.UI::e($option).'"'.($selection['values'][$name] === $option ? ' selected' : '')
+                $html .= '<option value="'.UI::e($option).'"'.($selection['values'][$name] === $option ? ' selected' : '')
                     .($disabled ? ' disabled' : '').'>'.UI::e($label).'</option>';
             }
-            echo '</select></label> ';
+            return $html.'</select></label>';
+        };
+        $groups = ['scenario'=>['scenario'],'component'=>['component','variants','sizes','states','state2'],
+            'size'=>['width'],'context'=>['motion','personal','frameFamily']];
+        foreach ($groups as $group=>$names) {
+            echo '<fieldset class="atf-playground-group"'.($group === 'component' ? ' data-atf-component-fields' : '')
+                .'><legend>'.StudioText::label('playground_group_'.$group).'</legend><div class="atf-studio-toolbar">';
+            foreach ($names as $name) echo $renderSelect($name).' ';
+            if ($group === 'size') {
+                foreach (['viewportWidth'=>'customViewport','containerWidth'=>'container'] as $name=>$key) {
+                    echo '<label>'.StudioText::label('forum_preview_'.$name).' <input type="number" name="'.$name.'" min="'
+                        .($name === 'viewportWidth' ? '240' : '120').'" max="2560" value="'.($selection[$key] ?: '').'"></label> ';
+                }
+            }
+            echo '</div></fieldset>';
         }
-        foreach (['viewportWidth'=>'customViewport','containerWidth'=>'container'] as $name=>$key) {
-            echo '<label>'.StudioText::label('forum_preview_'.$name).' <input type="number" name="'.$name.'" min="'
-                .($name === 'viewportWidth' ? '240' : '120').'" max="2560" value="'.($selection[$key] ?: '').'"></label> ';
-        }
-        echo '<button>'.UI::e($lang->atf_visual_show).'</button> '
+        echo '<div class="atf-studio-toolbar"><button>'.UI::e($lang->atf_visual_show).'</button> '
             .'<button type="button" data-atf-load-fragment>'.UI::e($lang->atf_studio_component_fragment).'</button>'
-            .'<output aria-live="polite" data-atf-fragment-status data-error="'.UI::e($lang->atf_studio_load_error).'"></output>'
+            .'<output aria-live="polite" data-atf-fragment-status data-error="'.UI::e($lang->atf_studio_load_error).'"></output></div>'
             .'</fieldset></form><output data-atf-layout-diagnostics aria-live="polite"></output>';
         try {
             $result = self::document($selection,$catalog,$view);

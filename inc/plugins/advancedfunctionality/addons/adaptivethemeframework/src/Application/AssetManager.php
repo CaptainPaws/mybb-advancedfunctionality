@@ -247,7 +247,7 @@ final class AssetManager
         $actor = (int)$request->user['uid'];
         echo '<details'.($request->get_input('resource', \MyBB::INPUT_INT) || $request->get_input('reviewFamily', \MyBB::INPUT_INT)
             || $request->get_input('search') !== '' || $request->get_input('tag') !== ''
-            || $request->get_input('resourceBefore', \MyBB::INPUT_INT) || $request->get_input('collectionId', \MyBB::INPUT_INT) ? ' open' : '').'><summary>'.$t('asset_catalog').'</summary>'.$form.'>'.$token.'
+            || $request->get_input('resourceBefore', \MyBB::INPUT_INT) || $request->get_input('collectionId', \MyBB::INPUT_INT) ? ' open' : '').'><summary>'.$t('asset_catalog').'</summary>'.$form.' id="atf-catalog-create">'.$token.'
             <label>'.$t('asset_id').' <input name="slug" required></label><select name="type" aria-label="'.$t('asset_type').'">';
         foreach (array_diff(Catalog::TYPES, StudioV1::allowed('templates') ? ['css','javascript'] : ['css','javascript','template']) as $type) {
             echo '<option value="'.$type.'">'.self::typeLabel($type).'</option>';
@@ -265,7 +265,10 @@ final class AssetManager
                 <label>'.$t('asset_quality').' <input name="quality" type="number" min="30" max="100" value="88" required></label></details>
                 <button name="studio_action" value="media.submit">'.$t('asset_quarantine').'</button></form>';
         } else {
-            echo '<p>'.$t('asset_disabled').'</p>';
+            $blocked = [$t('asset_block_flag')];
+            if (!$db->table_exists('af_atf_media')) $blocked[] = $t('asset_block_table');
+            echo '<details open><summary>'.$t('asset_upload_blocked').'</summary><ul><li>'
+                .implode('</li><li>', $blocked).'</li></ul><p>'.$t('asset_disabled').'</p><p>'.$t('asset_upload_available').'</p></details>';
         }
         $jobs = $db->write_query("SELECT id,target,state,diagnostic_id FROM {$p}af_atf_operations
             WHERE actor={$actor} AND kind IN ('raster','svg_inspect') ORDER BY id DESC LIMIT 20", true);
@@ -335,10 +338,11 @@ final class AssetManager
             'resourceSort'=>$request->get_input('resourceSort'),
             'compatibleOnly'=>$request->get_input('compatibleOnly') === '1' ? '1' : '',
         ];
-        echo '<form method="get">';
+        echo '<form method="get" class="atf-catalog-toolbar">';
         foreach (['module'=>'advancedfunctionality','af_view'=>'adaptivethemeframework','atf_tab'=>'studio'] + $params as $key=>$value) {
             echo '<input type="hidden" name="'.$key.'" value="'.UI::e((string)$value).'">';
         }
+        echo '<fieldset class="atf-catalog-group"><legend>'.$t('catalog_group_filters').'</legend>';
         echo '<label>'.$t('catalog_search').' <input name="search" maxlength="120" value="'.UI::e($filters['search']).'"></label>'
             .'<label>'.$t('catalog_tags').' <input name="tag" maxlength="120" value="'.UI::e($filters['tag']).'"></label>';
         foreach (['resourceType'=>Catalog::TYPES,'resourceState'=>['draft','validated','available','deprecated','archived','quarantined']] as $name=>$values) {
@@ -349,15 +353,16 @@ final class AssetManager
             }
             echo '</select></label>';
         }
+        echo '<label><input type="checkbox" name="compatibleOnly" value="1"'
+            .($filters['compatibleOnly'] === '1' ? ' checked' : '').'>'.$t('catalog_compatible_only').'</label></fieldset>';
+        echo '<fieldset class="atf-catalog-group"><legend>'.$t('catalog_group_view').'</legend>';
         foreach (['resourceView'=>['cards','table'],'resourceSort'=>['newest','oldest','name']] as $field=>$options) {
             echo '<label>'.$t('catalog_'.$field).' <select name="'.$field.'">';
             foreach ($options as $option) echo '<option value="'.$option.'"'.($option === $filters[$field] ? ' selected' : '')
                 .'>'.$t('catalog_'.$option).'</option>';
             echo '</select></label> ';
         }
-        echo '<label><input type="checkbox" name="compatibleOnly" value="1"'
-            .($filters['compatibleOnly'] === '1' ? ' checked' : '').'>'.$t('catalog_compatible_only').'</label>';
-        echo '<input type="hidden" name="collectionId" value="'.$filter.'"><button>'.$t('catalog_search').'</button></form>';
+        echo '</fieldset><input type="hidden" name="collectionId" value="'.$filter.'"><button>'.$t('catalog_search').'</button></form>';
         $compatible = null;
         if ($filters['compatibleOnly'] === '1') {
             require_once dirname(__DIR__).'/Assets/Compatibility.php';
@@ -479,6 +484,9 @@ final class AssetManager
             if ($filters['resourceView'] !== 'table') echo '</article>';
         }
         if ($filters['resourceView'] !== 'table') echo '</div>';
+        if (!$resources) {
+            echo '<p role="status">'.$t('catalog_empty').' <a href="#atf-catalog-create">'.$t('asset_create').'</a></p>';
+        }
         if (count($resources) > 50) {
             echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params+$filters+['resourceBefore'=>(int)$resources[49]['id']]),
                 StudioText::raw('catalog_more'));

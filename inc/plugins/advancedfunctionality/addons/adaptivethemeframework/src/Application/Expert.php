@@ -74,6 +74,21 @@ final class Expert
         $t = [StudioText::class, 'label'];
         if (!StudioV1::enabled('expert_mode_enabled')) return;
         $resolved = $view['resolved'] ?? null;
+        if ($row['state'] !== 'draft') {
+            echo '<p role="status">'.$t('expert_readonly').'</p>';
+        } else {
+            $blocked = [];
+            if (!StudioV1::canEditSchema() || !$view) $blocked[] = $t('expert_block_schema');
+            if (!StudioV1::allowed('css') || !StudioV1::allowed('edit') || !$view) $blocked[] = $t('expert_block_css');
+            if (!StudioV1::allowed('javascript') || !StudioV1::allowed('edit') || !$view) $blocked[] = $t('expert_block_scripts');
+            if (!StudioV1::allowed('templates') || !StudioV1::allowed('edit')) $blocked[] = $t('expert_block_templates');
+            if (!StudioV1::allowed('templates') || !StudioV1::allowed('assets')
+                || !defined('ATF_MEDIA_ENABLED') || ATF_MEDIA_ENABLED !== true) $blocked[] = $t('expert_block_media');
+            if ($blocked) {
+                echo '<details open><summary>'.$t('expert_blocked').'</summary><ul><li>'
+                    .implode('</li><li>', $blocked).'</li></ul></details>';
+            }
+        }
         if ($row['state'] === 'draft' && StudioV1::canEditSchema() && $view) {
             require_once dirname(__DIR__).'/Build/Compiler.php';
             $canonical = \ATF\Build\Compiler::canonicalJson($view['config']);

@@ -131,7 +131,7 @@ final class PolicyEditor
             if (!$entry['selectable']) continue;
             if (in_array($entry['role'],['image','svg','ornament','background','texture'],true)) $art[$id] = $entry['slug'].' · #'.$id;
         }
-        echo '<section id="atf-studio-policies" data-atf-workspace-mode="advanced"><h2>'.$t('policy_title').'</h2>'
+        echo '<section id="atf-studio-policies" data-atf-area="policies" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'.$t('policy_title').'</h2>'
             .'<details><summary>'.$t('policy_animation').'</summary>';
         $catalog = VisualContract::catalog();
         $existing = (array)($config->animations->{'atf.managed'} ?? []);

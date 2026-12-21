@@ -37,7 +37,7 @@ final class BuildPanel
             LEFT JOIN {$p}build_acceptances c ON c.operation_id=o.id AND c.build_hash=a.build_hash
             WHERE o.kind IN ('compile_snapshot','compile_preview') AND r.family_id={$family} ORDER BY (o.id={$requested}) DESC,o.id DESC LIMIT 50", true);
         if (!$rows) {
-            echo '<p role="alert">'.$t('build_load').'</p>';
+            echo '<p role="note">'.$t('build_load').'</p>';
             return;
         }
         $accept = StudioV1::allowed('accept');
@@ -48,19 +48,20 @@ final class BuildPanel
             $id = (int)$row['id'];
             $preview = $row['kind'] === 'compile_preview';
             $hash = UI::e((string)$row['build_hash']);
+            $steps = json_decode($row['journal'], true, 16);
+            $code = $steps ? (end($steps)['code'] ?? '') : '';
             echo $form.'><input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
                 <input type="hidden" name="operationKind" value="'.($preview ? 'compile_preview' : 'compile_snapshot').'">
                 <input type="hidden" name="operationId" value="'.$id.'">
                 <input type="hidden" name="buildHash" value="'.$hash.'">
                 <input type="hidden" name="expectedGeneration" value="'.$generation.'">
-                <p>#'.$id.' · '.$t('build_revision').' '.(int)$row['revision_no'].' · '.UI::e(StudioText::state($row['state'])).' · '.(int)$row['progress'].'%
-                · '.UI::e($row['diagnostic_id']).'</p>';
-            $steps = json_decode($row['journal'], true, 16);
-            $code = $steps ? (end($steps)['code'] ?? '') : '';
+                <p>#'.$id.' · '.$t('build_revision').' '.(int)$row['revision_no'].' · '.UI::e(StudioText::state($row['state'])).' · '.(int)$row['progress'].'%</p>
+                <details><summary>'.$t('build_tech').'</summary><p>'.$t('build_diagnostic').': '.UI::e($row['diagnostic_id'])
+                .($code !== '' ? ' · '.UI::e($code) : '').'</p></details>';
             if ($code || $row['state'] === 'failed') {
                 global $lang;
                 $key = str_replace('atf.', 'atf_studio_reason_', $code);
-                echo '<p role="alert">'.UI::e($lang->{$key} ?? ($code ?: 'atf.build_failed')).' · '.$t('build_attempts').' '.(int)$row['attempts']
+                echo '<p role="alert">'.UI::e($lang->{$key} ?? $lang->atf_studio_reason_build_failed ?? 'atf.build_failed').' · '.$t('build_attempts').' '.(int)$row['attempts']
                     .' · '.$t('build_worker').'</p>';
             }
             if (in_array($row['state'], ['queued','running'], true) && (int)$row['updated_at'] < time()-300) {
@@ -181,7 +182,10 @@ final class BuildPanel
                         } else {
                             $reason = $error instanceof \DomainException && preg_match('/^atf\.[a-z0-9_]+$/D', $error->getMessage())
                                 ? $error->getMessage() : 'atf.build_preview_failed';
-                            echo '<p role="alert">'.$t('build_integrity').' · '.UI::e($reason).' · '.UI::e($row['diagnostic_id']).'</p>';
+                            global $lang;
+                            $key = str_replace('atf.', 'atf_studio_reason_', $reason);
+                            echo '<p role="alert">'.$t('build_integrity').' · '.UI::e($lang->{$key} ?? $lang->atf_studio_reason_build_preview_failed ?? $reason).'</p>
+                                <details><summary>'.$t('build_tech').'</summary><p>'.UI::e($reason).'</p></details>';
                             self::previous($db, $family, (int)($last['previous_operation'] ?? 0), $id);
                         }
                     }
