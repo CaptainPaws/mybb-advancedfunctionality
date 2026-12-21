@@ -176,6 +176,8 @@ Editors/save/read/normalizers должны сохранять primary key, direc
 
 **PROPOSED IC-CS-ELEMENTS (этап 2).** CharacterSheets должен передавать 17 основных стихий/RES и отдельную классификацию направлений по IC-KB-2, с сохранением явного damage_element и версий. Лист/бестиарий и ACS adapter используют одну нормализацию ключей и wind→air policy; legacy missing и alias conflict диагностируются, не становятся дополнительным RES или нулём. UI классификация/иконки не определяют боевой урон, equipment modifiers не применяются повторно. Snapshot фиксирует source breakdown и версии всей иерархии; существующий CS view этим контрактом не объявляется безопасным combat snapshot.
 
+**ACS-FOUND-01 IMPLEMENTED, installed NOT_VERIFIED.** Изолированное серверное чтение использует действующий read-only snapshot CharacterSheets и его read set, KB и существующий resolver ACS. Версии, точки расширения, ограничения доступа и ручные сценарии описаны в [механическом контракте](ACS_MECHANICAL_PROPERTIES_CONTRACT.md).
+
 ## 6. IC-INV — AdvancedInventory
 
 **ACS-6.3.2 IMPLEMENTED (local integration scope).** Existing operations journal хранит canonical owner intents и CAS acknowledgements; unknown property outcome → lookup прежнего key, без blind transfer/grant. Critical combat/custody расход остаётся прежним same-writer протоколом. Close/archive сохраняют obligations; GM recovery panel показывает scoped custody/reservations/pending. Unrelated non-item mechanics не получают глобальный Inventory gate. [Поддержанные operations, проверки и installed BLOCKED](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_6_3_2_IMPLEMENTATION.md).

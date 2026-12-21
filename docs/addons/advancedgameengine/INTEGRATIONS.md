@@ -44,3 +44,5 @@ AGE PHP-координатор AFE Rust workspace engine/. Владеет Guard/
 - [AFE_2_09_IMPLEMENTATION.md](../../design/afe/AFE_2_09_IMPLEMENTATION.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+[Пространственный контракт ACS Tactical](../../design/acs/ACS_TACTICAL_SPECIFICATION.md#граница-пространственных-вычислений) — утверждённое направление. Rust выполняет пространственные вычисления через версионированную capability. PHP ACS владеет игровым состоянием и транзакциями. [AdvancedPets](../advancedpets/INTEGRATIONS.md) может использовать вычисления AFE по доказанной потребности.
