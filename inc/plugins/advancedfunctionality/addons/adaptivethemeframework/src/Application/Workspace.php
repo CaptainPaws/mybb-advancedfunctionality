@@ -123,13 +123,32 @@ final class Workspace
             $hidden .= '<input type="hidden" name="'.$key.'" value="'.UI::e((string)($selected[$field] ?? '')).'">';
         }
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', ['snapshot'=>$requested])).'"';
+        if (($selected['state'] ?? null) === 'draft' && StudioV1::allowed('edit')) {
+            echo $form.'>'.$hidden.'<button name="studio_action" value="build.checkpoint">'.$text('portable_checkpoint').'</button></form>';
+        }
         if (StudioV1::allowed('security')) {
             if ($db->table_exists('af_atf_backups')) {
                 echo '<details><summary>'.$text('backup').'</summary>';
                 if (StudioV1::allowed('export')) echo $form.'>'.$hidden.'<button name="studio_action" value="backup.create">'.$text('make_backup').'</button></form>';
-                $copies = $db->write_query("SELECT b.digest,b.created_at FROM {$p}af_atf_backups b
+                $copies = $db->write_query("SELECT b.operation_id,b.digest,b.created_at FROM {$p}af_atf_backups b
                     JOIN {$p}af_atf_operations o ON o.id=b.operation_id AND o.state='done' ORDER BY b.operation_id DESC LIMIT 20");
-                while ($copy = $db->fetch_array($copies)) echo '<p>'.gmdate('Y-m-d H:i', (int)$copy['created_at']).' UTC · '.UI::e($copy['digest']).'</p>';
+                while ($copy = $db->fetch_array($copies)) {
+                    echo '<p>'.gmdate('Y-m-d H:i',(int)$copy['created_at']).' UTC · '.UI::e($copy['digest']).'</p>';
+                    if (StudioV1::allowed('import') && StudioV1::allowed('assets')) {
+                        echo $form.'>'.$hidden.'<input type="hidden" name="legacyBackup" value="'.(int)$copy['operation_id'].'">
+                            <button name="studio_action" value="portable.library_plan">'.$text('portable_library_plan').'</button>
+                            <button name="studio_action" value="portable.backup_index">'.$text('portable_index_backup').'</button></form>';
+                    }
+                }
+                if (StudioV1::allowed('import') && StudioV1::allowed('assets')) {
+                    $after = $mybb->get_input('backupIndexAfter', \MyBB::INPUT_INT);
+                    echo $form.'>'.$hidden.'<input type="hidden" name="backupAfter" value="'.max(0,$after).'">
+                        <button name="studio_action" value="portable.backup_index_batch">'.$text('portable_index_batch').'</button></form>';
+                    echo $form.'>'.$hidden.'<label>'.$text('portable_backup_operation').'
+                        <input type="number" min="1" name="legacyBackup" required></label>
+                        <button name="studio_action" value="portable.library_plan">'.$text('portable_library_plan').'</button>
+                        <button name="studio_action" value="portable.backup_index">'.$text('portable_index_backup').'</button></form>';
+                }
                 if (($selected['state'] ?? '') === 'draft' && StudioV1::allowed('edit') && StudioV1::allowed('assets')) {
                     echo $form.'>'.$hidden.'<label>'.$text('backup_hash').' <input name="digest" required pattern="[a-f0-9]{64}"></label>
                         <button name="studio_action" value="backup.restore">'.$text('restore').'</button></form>';
@@ -229,7 +248,9 @@ final class Workspace
                         data-candidate="'.$text('expert_conflict_candidate').'"><summary>'.$text('expert_conflict').'</summary>
                         <ul aria-live="polite"></ul></details>';
             }
-            Playground::render($mybb, (int)($selected['id'] ?? 0), $view);
+            require_once __DIR__.'/PackagePanel.php';
+            $provider = $selected ? PackagePanel::providerPreview($db,$mybb,$selected,$form,$hidden) : null;
+            Playground::render($mybb, (int)($selected['id'] ?? 0), $provider ?? $view);
             echo '</section>';
         }
         if ($selected) {

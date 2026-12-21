@@ -826,6 +826,8 @@ final class Catalog
     public function cleanupImpact(int $revision): array
     {
         $impact = $this->impact($revision);
+        require_once dirname(__DIR__).'/Packages/PortableProvider.php';
+        $impact += \ATF\Packages\PortableProvider::dependencies($this->revision($revision));
         $hash = $impact['blob_hash'];
         if (!is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
             return $impact + ['backups'=>0,'media'=>0,'artifacts'=>0,'historical_builds'=>0,'retained_families'=>0,'pending'=>0];
@@ -847,7 +849,7 @@ final class Catalog
                 OR JSON_EXTRACT(f.config_json,'$.defaults.background')={$revision}
                 OR JSON_EXTRACT(f.config_json,'$.defaults.header')={$revision}) AS retained_families,
             (SELECT COUNT(*) FROM {$p}af_atf_operations
-                WHERE kind IN ('package_prepare_export','package_export','package_inspect','package_compare','package_install','studio_backup')
+                WHERE kind IN ('package_prepare_export','package_export','package_inspect','package_compare','package_install','studio_backup','library_restore_apply','backup_reindex')
                 AND (state IN ('queued','running') OR lease_until>UNIX_TIMESTAMP())) AS pending");
     }
 
@@ -865,7 +867,7 @@ final class Catalog
         if (!hash_equals($impact['digest'], $digest)) throw new DomainException('atf.cleanup_revision');
         if ($impact['origin'] !== 'custom' || $impact['owner'] !== 'adaptivethemeframework') return 'atf.cleanup_protected';
         if ($impact['status'] !== 'archived' || !$impact['blob_hash']) return 'atf.cleanup_not_archived';
-        foreach (['dependents','pins','collections','shared','backups','media','artifacts','historical_builds','retained_families','pending'] as $field) {
+        foreach (['dependents','pins','collections','shared','backups','media','artifacts','historical_builds','retained_families','provider_references','pending'] as $field) {
             if ((int)$impact[$field] > 0) return 'atf.cleanup_referenced';
         }
         $days = defined('ATF_STUDIO_RETENTION_DAYS') ? ATF_STUDIO_RETENTION_DAYS : null;

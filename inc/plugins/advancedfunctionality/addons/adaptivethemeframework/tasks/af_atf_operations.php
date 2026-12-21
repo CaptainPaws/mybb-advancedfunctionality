@@ -66,6 +66,9 @@ function task_af_atf_operations(array $task): void
             'package_inspect' => $package,
             'package_compare' => $package,
             'package_install' => $package,
+            'library_restore_plan' => $package,
+            'library_restore_apply' => $package,
+            'backup_reindex' => $package,
             'studio_backup' => static function (array $job, float $deadline, int $limit) use ($db): int {
                 require_once AF_ADDONS.'adaptivethemeframework/src/Packages/Backup.php';
                 return \ATF\Packages\Backup::capture($db, $job, $deadline, $limit);

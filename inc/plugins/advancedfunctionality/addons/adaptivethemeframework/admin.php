@@ -75,6 +75,10 @@ class AF_Admin_Adaptivethemeframework
                 $params['packageJob'] = (int)$result['data']['packageJob'];
                 echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' #'.$params['packageJob'].'</p>';
             }
+            if (isset($result['data']['backupIndexedJobs'])) {
+                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' · '.(int)$result['data']['backupIndexedJobs'].'</p>';
+                if (!empty($result['data']['backupIndexAfter'])) $params['backupIndexAfter'] = (int)$result['data']['backupIndexAfter'];
+            }
             $job = (int)($result['data']['operationId'] ?? 0);
             $build = $job && isset($result['data']['snapshotId']);
             if ($build) {

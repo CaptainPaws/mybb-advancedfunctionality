@@ -393,7 +393,7 @@ final class BuildJob
                 VALUES ({$family},{$number},{$data->schemaVersion},'{$json}','{$hash}','snapshot',1,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
             $snapshot = (int)$this->db->insert_id();
             (new Catalog($this->db))->pinDefaults($snapshot, (array)$data->defaults);
-            $operation = $this->enqueue($snapshot, $actor);
+            $operation = $compile ? $this->enqueue($snapshot, $actor) : null;
             $this->query('COMMIT');
             return ['snapshotId'=>$snapshot, 'operationId'=>$operation, 'revision'=>$number];
         } catch (\Throwable $error) {
@@ -402,7 +402,7 @@ final class BuildJob
         }
     }
 
-    public function freezeDraft(string $slug, int $revision, int $version, int $actor): array
+    public function freezeDraft(string $slug, int $revision, int $version, int $actor, bool $compile = true): array
     {
         if ($actor < 1 || $version < 1 || $revision < 1) throw new DomainException('atf.build_input');
         $p = TABLE_PREFIX;
@@ -431,7 +431,13 @@ final class BuildJob
             $snapshot = (int)$this->db->insert_id();
             if (defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
                 $config = json_decode($draft['config_json'], true, 64, JSON_THROW_ON_ERROR);
-                (new Catalog($this->db))->pinDefaults($snapshot, $config['defaults'] ?? []);
+                $catalog = new Catalog($this->db);
+                $catalog->pinDefaults($snapshot, $config['defaults'] ?? []);
+                if (!$compile) {
+                    $resources = [];
+                    self::resourceRoots($config,$resources);
+                    foreach ($resources as $id) $catalog->pin('snapshot',$snapshot,$id,'checkpoint',true);
+                }
             }
             $operation = $this->enqueue($snapshot, $actor);
             $this->query('COMMIT');

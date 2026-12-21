@@ -136,6 +136,31 @@ final class PackageJobs
                 }
             }
             self::result($db,$id,$inspected['result_digest'],$merge + ['inspection'=>$request['inspection'],'updateOf'=>$request['updateOf']]);
+        } elseif (in_array($job['kind'],['library_restore_plan','library_restore_apply'],true)) {
+            require_once __DIR__.'/LibraryRestore.php';
+            $legacy = (int)($request['legacy'] ?? 0);
+            if ($legacy) {
+                require_once __DIR__.'/Backup.php';
+                $data = Backup::stored($db,$legacy);
+                $saved = $data['libraries'];
+                $digests = $data['legacyFileDigests'] ?? [];
+            } else {
+                $installed = self::info($db,(int)$request['installation'],$actor,'package_install');
+                $summary = json_decode($installed['summary'],true,64,JSON_THROW_ON_ERROR);
+                $saved = $summary['backupSettings']['libraries'] ?? [];
+                $digests = $summary['backupSettings']['legacyFileDigests'] ?? [];
+                if (($summary['manifest']['type'] ?? null) !== 'backup' || !$saved) throw new DomainException('atf.backup_library');
+            }
+            if ($job['kind'] === 'library_restore_plan') {
+                $plan = LibraryRestore::plan($saved,$digests);
+                unset($plan['states']);
+                self::result($db,$id,null,$plan + ['installation'=>$request['installation'],'legacy'=>$legacy]);
+            } else {
+                LibraryRestore::apply($db,$id,$saved,$digests,$request['hash'],$request['selection']);
+            }
+        } elseif ($job['kind'] === 'backup_reindex') {
+            require_once __DIR__.'/Backup.php';
+            Backup::reindex($db,(int)$request['legacy'],$id,$deadline);
         } elseif ($job['kind'] === 'package_install') {
             $inspected = self::info($db,(int)$request['inspection'],$actor,'package_inspect');
             [$manifest,$payload,$files] = self::read($storage,$queue,$inspected['result_digest'],$deadline);

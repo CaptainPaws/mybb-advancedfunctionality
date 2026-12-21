@@ -11,6 +11,38 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 final class PortableProvider
 {
     private static array $providers = [];
+    private static array $dependencyReaders = [];
+
+    public static function registerDependencies(string $owner,int $version,callable $references): void
+    {
+        if (!preg_match('/^[a-z][a-z0-9_]{0,63}$/D',$owner) || $version !== 1
+            || !af_is_addon_enabled($owner) || isset(self::$dependencyReaders[$owner])) {
+            throw new DomainException('atf.package_provider');
+        }
+        self::$dependencyReaders[$owner] = $references;
+    }
+
+    /** Version 1 returns a count of confirmed references, or null for an incomplete answer. */
+    public static function dependencies(array $resource): array
+    {
+        require_once dirname(__DIR__).'/Assets/HeaderAppearance.php';
+        $readers = self::$dependencyReaders;
+        if (af_is_addon_enabled('fastnews')) {
+            $readers['fastnews'] ??= [\ATF\Assets\HeaderAppearance::class,'packageDependencies'];
+        }
+        $result = ['provider_references'=>0,'provider_unknown'=>0];
+        foreach ($readers as $owner=>$reader) {
+            if (!af_is_addon_enabled($owner)) continue;
+            try { $count = $reader($resource); }
+            catch (\Throwable $error) { $count = null; }
+            if (!is_int($count) || $count < 0) $result['provider_unknown']++;
+            else $result['provider_references'] += $count;
+        }
+        if ($resource['owner'] !== 'adaptivethemeframework' && !isset($readers[$resource['owner']])) {
+            $result['provider_unknown']++;
+        }
+        return $result;
+    }
 
     public static function register(string $owner, int $version, callable $export, callable $import): void
     {

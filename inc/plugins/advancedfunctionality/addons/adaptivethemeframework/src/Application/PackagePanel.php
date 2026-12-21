@@ -22,6 +22,61 @@ final class PackagePanel
         if (!defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true) {
             throw new DomainException('atf.catalog_disabled');
         }
+        if ($action === 'portable.library_plan') {
+            $installation = $request->get_input('packageJob',\MyBB::INPUT_INT);
+            $legacy = $request->get_input('legacyBackup',\MyBB::INPUT_INT);
+            if (!$legacy) PackageJobs::info($db,$installation,$actor,'package_install');
+            return PackageJobs::schedule($db,'library_restore_plan',$actor,
+                compact('installation','legacy') + ['attempt'=>bin2hex(random_bytes(12))]);
+        }
+        if ($action === 'portable.backup_index_batch') {
+            $after = $request->get_input('backupAfter',\MyBB::INPUT_INT);
+            $p = TABLE_PREFIX.'af_atf_';
+            $rows = \ATF\Packages\PortableGraph::query($db,"SELECT b.operation_id FROM {$p}backups b
+                JOIN {$p}operations o ON o.id=b.operation_id AND o.kind='studio_backup' AND o.state='done'
+                WHERE b.operation_id > {$after} ORDER BY b.operation_id LIMIT 21");
+            $scheduled = $last = 0;
+            while ($row=$db->fetch_array($rows)) {
+                if ($scheduled === 20) break;
+                $last = (int)$row['operation_id'];
+                PackageJobs::schedule($db,'backup_reindex',$actor,['legacy'=>$last]);
+                $scheduled++;
+            }
+            return ['status'=>'saved','backupIndexedJobs'=>$scheduled,
+                'backupIndexAfter'=>$row && $last ? $last : 0];
+        }
+        if ($action === 'portable.backup_index') {
+            $legacy = $request->get_input('legacyBackup',\MyBB::INPUT_INT);
+            if ($legacy < 1) throw new DomainException('atf.backup_missing');
+            return PackageJobs::schedule($db,'backup_reindex',$actor,compact('legacy') + ['attempt'=>bin2hex(random_bytes(12))]);
+        }
+        if ($action === 'portable.library_apply') {
+            $planId = $request->get_input('packageJob',\MyBB::INPUT_INT);
+            $row = PackageJobs::info($db,$planId,$actor,'library_restore_plan');
+            $plan = json_decode($row['summary'],true,64,JSON_THROW_ON_ERROR);
+            $hash = $request->get_input('restoreHash');
+            if ($request->get_input('confirmed') !== '1' || !hash_equals($plan['hash'],$hash)) {
+                throw new DomainException('atf.package_plan_changed');
+            }
+            $installation = (int)$plan['installation'];
+            $legacy = (int)$plan['legacy'];
+            $selection = $request->get_input('restoreRows',\MyBB::INPUT_ARRAY);
+            if (!$selection || count($selection)>1024) throw new DomainException('atf.backup_library');
+            return PackageJobs::schedule($db,'library_restore_apply',$actor,compact('installation','legacy','hash','selection'));
+        }
+        if ($action === 'portable.provider_apply') {
+            require_once dirname(__DIR__).'/Packages/ProviderRestore.php';
+            $operation = $request->get_input('packageJob',\MyBB::INPUT_INT);
+            $draft = $request->get_input('providerDraft',\MyBB::INPUT_INT);
+            $expected = $request->get_input('expectedVersion',\MyBB::INPUT_INT);
+            $candidate = \ATF\Packages\ProviderRestore::candidate($db,$actor,$operation,$draft,$expected);
+            if ($request->get_input('confirmed') !== '1' || !hash_equals($candidate['hash'],$request->get_input('providerHash'))) {
+                throw new DomainException('atf.package_plan_changed');
+            }
+            $store = new \ATF\Infrastructure\FamilyStore($db);
+            return $store->save('families.schema','','',$candidate['slug'],$candidate['revision'],$expected,
+                $actor,bin2hex(random_bytes(12)),'','',['config'=>$candidate['config']]);
+        }
         if ($action === 'portable.publisher') {
             PublisherSignature::record($db,strtolower(trim($request->get_input('publisherKey'))),
                 $request->get_input('publisherName'),$request->get_input('publisherDecision'));
@@ -119,6 +174,7 @@ final class PackagePanel
         echo '<details id="atf-studio-portable"'.($selectedJob ? ' open' : '').'><summary>'.$t('portable_title').'</summary>';
         self::publishers($db,$form,$hidden);
         if ($export) {
+            echo '<p>'.$t('portable_history_scope').'</p>';
             echo $form.'>'.$hidden.'<fieldset><legend>'.$t('export').'</legend><label>'.$t('package')
                 .' <select name="packageType">';
             foreach (ArchiveV2::TYPES as $type) {
@@ -156,7 +212,7 @@ final class PackagePanel
         $ops = $db->write_query("SELECT o.id,o.kind,o.state,o.progress,o.diagnostic_id,
             JSON_UNQUOTE(JSON_EXTRACT(o.journal,'$[last].code')) AS reason,r.summary
             FROM {$p}operations o LEFT JOIN {$p}package_results r ON r.operation_id=o.id
-            WHERE o.actor={$actor} AND o.kind IN ('package_prepare_export','package_export','package_inspect','package_compare','package_install')
+            WHERE o.actor={$actor} AND o.kind IN ('package_prepare_export','package_export','package_inspect','package_compare','package_install','library_restore_plan','library_restore_apply','backup_reindex')
             ORDER BY (o.id={$selectedJob}) DESC,o.id DESC LIMIT 35",true);
         while ($ops && ($op=$db->fetch_array($ops))) {
             $id = (int)$op['id'];
@@ -182,7 +238,18 @@ final class PackagePanel
                 $inspection = (int)$summary['inspection'];
                 $input = PackageJobs::info($db,$inspection,$actor,'package_inspect');
                 self::plan($db,json_decode($input['summary'],true,64,JSON_THROW_ON_ERROR),$form,$hidden,$inspection,$summary);
+            } elseif ($summary && $op['kind'] === 'library_restore_plan' && $import && StudioV1::allowed('security')) {
+                self::libraryPlan($form,$hidden,$summary,$id);
+            } elseif ($summary && $op['kind'] === 'library_restore_apply' && StudioV1::allowed('security')) {
+                echo '<p>'.$t('portable_library_done').' · '.count($summary['applied']).'</p>';
+            } elseif ($summary && $op['kind'] === 'backup_reindex' && StudioV1::allowed('security')) {
+                echo '<p>'.$t('portable_index_backup').' · '.(int)$summary['pins'].' · '.(int)$summary['digests'].'</p>';
+                if ($summary['unresolved'] || !$summary['legacyKnown']) echo '<p>'.$t('portable_index_incomplete').'</p>';
             } elseif ($summary && $op['kind'] === 'package_install' && $import) {
+                if (!empty($summary['backupSettings']['libraries']) && StudioV1::allowed('security')) {
+                    echo $form.'>'.$hidden.'<input type="hidden" name="packageJob" value="'.$id.'">
+                        <button name="studio_action" value="portable.library_plan">'.$t('portable_library_plan').'</button></form>';
+                }
                 $meta = $summary['manifest'];
                 echo '<p>'.UI::e($meta['name'].' · '.$meta['type'].' · '.$meta['version'].' · '.$meta['author'].' · '.$meta['license']).'</p>';
                 echo '<ul>';
@@ -204,7 +271,13 @@ final class PackagePanel
                     }
                 }
                 foreach ($summary['drafts'] as $draft) {
-                    echo '<li>'.UI::link(Admin::url('studio',['snapshot'=>(int)$draft['id']]),UI::e($draft['slug'])).'</li>';
+                    echo '<li>'.UI::link(Admin::url('studio',['snapshot'=>(int)$draft['id']]),UI::e($draft['slug']));
+                    if (!empty($summary['inactiveComponents'])
+                        && StudioV1::canEditSchema() && StudioV1::allowed('preview')) {
+                        echo ' '.UI::link(Admin::url('studio',['snapshot'=>(int)$draft['id'],'providerPreview'=>$id]),
+                            $t('portable_provider_preview'));
+                    }
+                    echo '</li>';
                 }
                 echo '</ul>';
             }
@@ -212,6 +285,52 @@ final class PackagePanel
         }
         self::catalog($db,$request,$selectedJob);
         echo '</details>';
+    }
+
+    private static function libraryPlan(string $form,string $hidden,array $plan,int $operation): void
+    {
+        $t = [StudioText::class,'label'];
+        echo $form.'>'.$hidden.'<fieldset><legend>'.$t('portable_library_plan').'</legend>
+            <input type="hidden" name="packageJob" value="'.$operation.'">
+            <input type="hidden" name="restoreHash" value="'.UI::e($plan['hash']).'">';
+        foreach ($plan['diff'] as $id=>$entry) {
+            echo '<details><summary>'.UI::e($entry['kind'].' / '.$entry['section'].' / '.$entry['key']).'</summary>';
+            if ($entry['error'] !== '') echo '<p>'.$t('library_asset').'</p>';
+            else echo '<label><input type="checkbox" name="restoreRows[]" value="'.UI::e($id).'"> '.$t('portable_restore_choice').'</label>';
+            foreach (['existing'=>'portable_local','next'=>'portable_base'] as $field=>$label) {
+                echo '<p>'.$t($label).'</p><pre>'.UI::e(json_encode($entry[$field],
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)).'</pre>';
+            }
+            echo '</details>';
+        }
+        if (!$plan['diff']) echo '<p>'.$t('portable_library_unchanged').'</p>';
+        else echo '<label><input type="checkbox" required name="confirmed" value="1"> '.$t('portable_confirm').'</label>
+            <button name="studio_action" value="portable.library_apply">'.$t('portable_install').'</button>';
+        echo '</fieldset></form>';
+    }
+
+    public static function providerPreview(object $db,object $request,array $selected,string $form,string $hidden): ?array
+    {
+        $operation = $request->get_input('providerPreview',\MyBB::INPUT_INT);
+        if (!$operation || !StudioV1::canEditSchema() || !StudioV1::allowed('preview') || !StudioV1::allowed('import')) return null;
+        require_once dirname(__DIR__).'/Packages/ProviderRestore.php';
+        $t = [StudioText::class,'label'];
+        try {
+            $candidate = \ATF\Packages\ProviderRestore::candidate($db,(int)$request->user['uid'],$operation,
+                (int)$selected['id'],(int)$selected['edit_version']);
+        } catch (DomainException $error) {
+            echo '<p role="status">'.$t('portable_provider_pending').'</p>';
+            return null;
+        }
+        echo $form.'>'.$hidden.'<fieldset><legend>'.$t('portable_provider_preview').'</legend>
+            <p>'.UI::e(implode(', ',$candidate['active'])).'</p>';
+        if ($candidate['pending']) echo '<p>'.$t('portable_provider_pending').' · '.UI::e(implode(', ',$candidate['pending'])).'</p>';
+        echo '<input type="hidden" name="packageJob" value="'.$operation.'">
+            <input type="hidden" name="providerDraft" value="'.(int)$selected['id'].'">
+            <input type="hidden" name="providerHash" value="'.UI::e($candidate['hash']).'">
+            <label><input type="checkbox" required name="confirmed" value="1"> '.$t('portable_confirm').'</label>
+            <button name="studio_action" value="portable.provider_apply">'.$t('portable_install').'</button></fieldset></form>';
+        return $candidate['view'];
     }
 
     private static function publishers(object $db,string $form,string $hidden): void

@@ -185,6 +185,8 @@ final class StudioV1
                     'families.restore', 'backup.restore' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
                     'package.palette' => 'export',
                     'portable.publisher' => 'security',
+                    'portable.library_plan', 'portable.library_apply', 'portable.backup_index', 'portable.backup_index_batch' => self::allowed('import') && self::allowed('assets') ? 'security' : 'forbidden',
+                    'portable.provider_apply' => self::canEditSchema() && self::allowed('preview') && self::allowed('import') ? 'edit' : 'forbidden',
                     'portable.export', 'portable.build_export' => self::allowed('assets') ? 'export' : 'forbidden',
                     'portable.upload', 'portable.compare', 'portable.install' => self::allowed('assets') && self::allowed('create') ? 'import' : 'forbidden',
                     'script.grant', 'script.revoke' => 'security',
@@ -202,6 +204,7 @@ final class StudioV1
                     'preview.tokens' => 'edit',
                     'recipes.preview' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
+                    'build.checkpoint' => 'edit',
                     'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.source' => self::allowed('templates') && self::mediaEnabled() ? 'assets' : 'forbidden',
@@ -309,7 +312,7 @@ final class StudioV1
                             } elseif (in_array($action, ['asset.cleanup','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire','asset.copy','asset.tags'], true)) {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
-                            } elseif (in_array($action,['portable.publisher','portable.export','portable.build_export','portable.upload','portable.compare','portable.install'],true)) {
+                            } elseif (in_array($action,['portable.publisher','portable.library_plan','portable.library_apply','portable.backup_index','portable.backup_index_batch','portable.provider_apply','portable.export','portable.build_export','portable.upload','portable.compare','portable.install'],true)) {
                                 require_once __DIR__.'/PackagePanel.php';
                                 $data = PackagePanel::handle($db,$mybb,$action);
                             } elseif ($action === 'package.inspect' || $action === 'package.apply') {
@@ -378,6 +381,11 @@ final class StudioV1
                                         'background'=>$mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
                                         'header'=>$mybb->get_input('headerRevision', \MyBB::INPUT_INT),
                                     ], (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.checkpoint') {
+                                require_once dirname(__DIR__).'/Build/BuildJob.php';
+                                $data = (new \ATF\Build\BuildJob($db))->freezeDraft($mybb->get_input('source'),
+                                    $mybb->get_input('revision',\MyBB::INPUT_INT),$mybb->get_input('expectedVersion',\MyBB::INPUT_INT),
+                                    (int)$mybb->user['uid'],false);
                             } elseif ($action === 'build.compile') {
                                 require_once dirname(__DIR__).'/Build/BuildJob.php';
                                 $data = (new \ATF\Build\BuildJob($db))->freezeDraft(
