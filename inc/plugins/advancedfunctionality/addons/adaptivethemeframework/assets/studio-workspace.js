@@ -797,21 +797,67 @@ document.addEventListener('focusin', async event => {
     button.addEventListener('click', () => control.click());
   }
   const modes = [...workspace.querySelectorAll('[data-atf-mode]')];
-  const sections = [...workspace.querySelectorAll('[data-atf-workspace-mode]')];
+  const sections = [...workspace.querySelectorAll('[data-atf-workspace-mode], [data-atf-area]')];
+  const areaLinks = [...workspace.querySelectorAll('[data-atf-area-link]')];
+  let currentMode = 'easy';
+  let activeArea = '';
+  function areaOf(id) {
+    if (id === 'atf-studio-history') return 'builds';
+    const element = document.getElementById(id);
+    const owner = element?.closest('[data-atf-area]');
+    return owner ? owner.dataset.atfArea : id.replace(/^atf-studio-/,'');
+  }
+  function refresh() {
+    for (const section of sections) {
+      const required = section.dataset.atfWorkspaceMode;
+      const modeHidden = Boolean(required) && (currentMode === 'easy'
+        || (required === 'expert' && currentMode !== 'expert'));
+      const area = section.dataset.atfArea;
+      section.hidden = modeHidden || (Boolean(area) && area !== activeArea);
+    }
+    for (const link of areaLinks) {
+      if (areaOf(link.hash.slice(1)) === activeArea) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+  }
   function mode(value) {
     if (value !== 'easy' && !modes.some(button => button.dataset.atfMode === value && !button.disabled)) value = 'easy';
-    for (const section of sections) section.hidden = value === 'easy'
-      || (section.dataset.atfWorkspaceMode === 'expert' && value !== 'expert');
+    currentMode = value;
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.atfMode === value));
+    refresh();
+  }
+  function showArea(area, focusId) {
+    activeArea = area;
+    const target = focusId ? document.getElementById(focusId) : null;
+    const required = target?.closest('[data-atf-area]')?.dataset.atfWorkspaceMode
+      || sections.find(section => section.dataset.atfArea === area)?.dataset.atfWorkspaceMode;
+    if (required === 'advanced' && currentMode === 'easy') mode('advanced');
+    else if (required === 'expert' && currentMode !== 'expert') mode('expert');
+    refresh();
+    try { sessionStorage.setItem('af-atf-studio-area',area); } catch { /* Optional preference. */ }
+    if (target && !target.hidden) {
+      if (target.tagName === 'DETAILS') target.open = true;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest'});
+    }
   }
   for (const button of modes) button.addEventListener('click', () => {
     mode(button.dataset.atfMode);
     try { sessionStorage.setItem('af-atf-studio-mode',button.dataset.atfMode); } catch { /* Optional preference. */ }
   });
-  for (const link of workspace.querySelectorAll('.atf-studio-tree a')) {
-    link.addEventListener('click', () => {
-      const target = document.getElementById(link.hash.slice(1));
-      if (target?.hidden && modes.some(button => button.dataset.atfMode === 'advanced')) mode('advanced');
+  for (const link of areaLinks) {
+    link.addEventListener('click', event => {
+      const id = link.hash.slice(1);
+      if (id === 'atf-studio-global') {
+        event.preventDefault();
+        const form = document.getElementById(id);
+        form?.scrollIntoView({block:'nearest'});
+        form?.querySelector('input, select, button')?.focus();
+        return;
+      }
+      if (!document.getElementById(id)) return;
+      event.preventDefault();
+      showArea(areaOf(id), id);
     });
   }
   let selectedMode;
@@ -821,12 +867,32 @@ document.addEventListener('focusin', async event => {
     if (!link) return;
     const target = document.getElementById(link.hash.slice(1));
     if (!target) return;
-    mode('advanced');
-    target.open = true;
-    target.querySelector('summary')?.focus();
+    showArea('components', target.id);
+    if (!target.hidden) target.querySelector('summary')?.focus();
   });
-  if (new URLSearchParams(location.search).has('editSvg')) selectedMode = 'expert';
+  const areaIds = sections.filter(section => section.dataset.atfArea).map(section => section.dataset.atfArea);
+  let storedArea;
+  try { storedArea = sessionStorage.getItem('af-atf-studio-area'); } catch { /* Optional preference. */ }
+  const hashArea = location.hash ? areaOf(location.hash.slice(1)) : '';
+  const preferred = ['playground','builds','create','migration','packages'].find(area => areaIds.includes(area));
+  activeArea = areaIds.includes(hashArea) ? hashArea
+    : (areaIds.includes(storedArea) ? storedArea : (preferred || areaIds[0] || ''));
+  if (new URLSearchParams(location.search).has('editSvg')) { selectedMode = 'expert'; activeArea = 'expert'; }
   mode(modes.some(button => button.dataset.atfMode === selectedMode) ? selectedMode : 'easy');
+  if (areaIds.includes(hashArea)) {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target && !target.hidden) {
+      if (target.tagName === 'DETAILS') target.open = true;
+      target.scrollIntoView({block:'nearest'});
+    }
+  }
+  const statusUnsaved = workspace.querySelector('[data-atf-status-unsaved]');
+  const draftOutput = workspace.querySelector('[data-atf-draft] output');
+  if (statusUnsaved && draftOutput) {
+    const sync = () => { statusUnsaved.value = draftOutput.value; };
+    new MutationObserver(sync).observe(draftOutput, {childList:true, characterData:true, subtree:true});
+    sync();
+  }
 })();
 
 for (const wizard of document.querySelectorAll('[data-atf-creation-defaults]')) {
