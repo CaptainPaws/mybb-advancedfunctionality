@@ -1890,6 +1890,16 @@ function af_advancedshop_asset_urls(): array
 function af_advancedshop_pre_output(string &$page = ''): void
 {
     global $mybb;
+
+    // ATF-TS-11.1-C: mark the rendered shop page shell; DB-first template rows stay untouched.
+    if (strpos($page, 'data-af-shop-modal') !== false
+        && strpos($page, 'data-atf-component="atf.shop.page"') === false) {
+        $shopSurface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.shop.page') : '';
+        if ($shopSurface !== '') {
+            $page = preg_replace('~<div\b([^>]*\batf-page-shell\b[^>]*)>~', '<div$1' . $shopSurface . '>', $page, 1);
+        }
+    }
+
     if (af_shop_assets_disabled_for_current_page()) {
         af_advancedshop_strip_assets_from_html($page);
         return;

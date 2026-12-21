@@ -2609,6 +2609,14 @@ function af_charactersheets_render_sheet_page(string $slug): void
     }
 
     $page = af_charactersheets_canonicalize_assets_html($page);
+    // ATF-TS-11.1-D: mark the rendered character sheet surface; DB-first template rows stay untouched.
+    if (strpos($page, 'af-cs-page') !== false
+        && strpos($page, 'data-atf-component="atf.charactersheet.page"') === false) {
+        $csSurface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.charactersheet.page') : '';
+        if ($csSurface !== '') {
+            $page = preg_replace('~<div\b([^>]*\baf-cs-page\b[^>]*)>~', '<div$1' . $csSurface . '>', $page, 1);
+        }
+    }
     output_page($page);
     exit;
 }

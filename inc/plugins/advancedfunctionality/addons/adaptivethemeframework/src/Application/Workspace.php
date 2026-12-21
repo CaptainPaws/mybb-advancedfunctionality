@@ -432,7 +432,10 @@ final class Workspace
         echo '</section>';
         require_once __DIR__.'/PolicyEditor.php';
         echo '<section id="atf-studio-visual-diagnostics" data-atf-workspace-mode="advanced"><h2>'
-            .StudioText::label('policy_diagnostics').'</h2><ul data-atf-visual-diagnostics aria-live="polite"></ul></section>';
+            .StudioText::label('policy_diagnostics').'</h2><ul data-atf-visual-diagnostics aria-live="polite"></ul>';
+        require_once dirname(__DIR__).'/Components/ComponentCoverage.php';
+        self::componentCoverage();
+        echo '</section>';
         PolicyEditor::render($view,$matrix,$form,$hidden);
         if (empty($queue['issues'])) {
             echo $form.'>'.$hidden.'<p>'.$text('build_hint').'</p>
@@ -544,5 +547,28 @@ final class Workspace
             }
         }
         echo '</details>';
+    }
+
+    private static function componentCoverage(): void
+    {
+        $coverage = \ATF\Components\ComponentCoverage::records();
+        echo '<h3>'.StudioText::label('coverage_title').'</h3><p>'.StudioText::label('coverage_intro').'</p>'
+            .'<p>'.StudioText::label('coverage_denominator').': '.$coverage['denominator'].'</p>';
+        echo '<div style="overflow-x:auto"><table><thead><tr>';
+        foreach (['surface','owner','version','route','source','mode','status','reason','acceptance'] as $column) {
+            echo '<th>'.StudioText::label('coverage_'.$column).'</th>';
+        }
+        echo '</tr></thead><tbody>';
+        foreach ([$coverage['adapters'], $coverage['exclusions']] as $group) {
+            foreach ($group as $row) {
+                $status = StudioText::label('coverage_status_'.strtolower($row['status']));
+                if (!$row['active']) $status .= ' · '.StudioText::label('coverage_inactive');
+                echo '<tr><td>'.UI::e($row['surface']).'</td><td>'.UI::e($row['owner']).'</td>'
+                    .'<td>'.(int)$row['version'].'</td><td>'.UI::e($row['route']).'</td>'
+                    .'<td>'.UI::e($row['source'] ?? '—').'</td><td>'.UI::e($row['mode']).'</td><td>'.$status.'</td>'
+                    .'<td>'.StudioText::label($row['reason']).'</td><td>'.StudioText::label('coverage_acceptance_pending').'</td></tr>';
+            }
+        }
+        echo '</tbody></table></div><p>'.StudioText::label('coverage_visual_api_note').'</p>';
     }
 }

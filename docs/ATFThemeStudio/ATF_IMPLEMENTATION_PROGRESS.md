@@ -50,7 +50,7 @@
 | [10.1](reports/10.1.md) | IN_PROGRESS | 1df4e974, 2e719ff2 |
 | [10.2](reports/10.2.md) | IN_PROGRESS | 45a96083 |
 | [10.3](reports/10.3.md) | IN_PROGRESS | 0bef826f, bd5de742, f133fe2d |
-| [11.1](reports/11.1.md) | IN_PROGRESS | 75ad2abe |
+| [11.1](reports/11.1.md) | IN_PROGRESS | 41eccfbc, 06c39c0a, 77275f9d, 153d8896, 5d24530c, b0e982af, 1bf0a7ae |
 | [11.2](reports/11.2.md) | BLOCKED | Требуется отдельное разрешение на удаление Legacy |
 | [12.1](reports/12.1.md) | BLOCKED | Требуются результаты владельца по обеим матрицам |
 
@@ -164,7 +164,7 @@
 
 10.3 · IN_PROGRESS A119/122–123. src/Infrastructure/{StudioSchema,FamilyStore}.php и Application/StudioV1.php. af_atf_palette_imports фиксирует манифест и базовые значения в той же транзакции. Проверить односторонние изменения и конфликт 409. Полный Backup и обновление других пакетов открыты. Проверка git diff --cached --check. [Отчёт](reports/10.3.md).
 
-11.1 · IN_PROGRESS A141–146. adaptivethemeframework.php, src/Components/{VisualContract,Layout}.php и Application/Workspace.php. Статус Adapter для member.php profile.fields, private.php pm.navigation, userlist.php userlist.card и modal host. Источник af_atf_surface_attributes, контракт v1. Проверить доступность, действия и AJAX отдельно. Разметка защищена, выдача выключена. Другие поверхности не приняты. Проверка git diff --cached --check. [Отчёт](reports/11.1.md).
+11.1 · IN_PROGRESS A–G. src/Components/{VisualContract,ComponentCoverage}.php, Application/Workspace.php, manifest.php и нативные точки рендера MyBB/menu/fastnews/kb/shop/inventory/charactersheets/ACS. Контракт v2: 15 поверхностей Adapter, 5 исключений Legacy, знаменатель 20. Источник af_atf_surface_attributes, выдача выключена по умолчанию. Диагностика покрытия и локализация RU/EN в Workspace. Матрица обратных ссылок 11.1-G: читатель v1 fastnews подключён с 10.3, новые регистрации не потребовались, физическая очистка закрыта. Игровые функции, права и контролы защищены; Legacy не удалялся. PHP CLI недоступен; проверка git diff --check. Приёмка владельцем по каждой поверхности ожидается, Verified не присвоен. [Отчёт](reports/11.1.md).
 
 07.2 · A81–83, src/Application/{AssetManager,Workspace,StudioV1}.php. В выбранном семействе доступны создание ресурса, добавление ревизий палитры, фона и шапки, техническая проверка и отдельное решение по ревизии. Проверить права и конкурентную запись. Показаны последние 100 ресурсов и ревизий. Проверка git diff --cached --check. [Отчёт](reports/07.2.md).
 

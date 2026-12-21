@@ -1606,7 +1606,8 @@ function af_advancedmenu_render_frontend_nav(?array $preparedPreview = null): st
         : '';
     // The flow wrapper measures zero top occlusion for the existing ATF sticky
     // contract. Its fixed child owns the whole rail, including every category.
-    return '<div class="af-am-shell af-am-navigation" data-af-am-navigation="1">'
+    $surface = function_exists('af_atf_surface_attributes') ? af_atf_surface_attributes('atf.menu.navigation') : '';
+    return '<div class="af-am-shell af-am-navigation" data-af-am-navigation="1"'.$surface.'>'
         .'<div class="af-am-rail">'.($mobile ? '<span class="af-am-mobile-frame">'.af_adaptivethemeframework_frame('compact').'</span>' : '')
         .'<div class="af-am-rail-scroll">'.$mobileHead
         .($preview ? '' : af_advancedmenu_render_user_avatar().af_advancedmenu_render_guest_account_bar())

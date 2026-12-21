@@ -1666,6 +1666,12 @@ function af_adaptivethemeframework_compose_postbit(array &$post): void
     }
     // Preserve the historical template field for third-party templates.
     $post['af_atf_gothic_frame'] = $post['af_atf_frame_post'];
+    // The composed post frame is the ATF-owned postbit root; mark the protected surface there.
+    $surface = af_atf_surface_attributes('atf.postbit.composition');
+    if ($surface !== '' && $post['af_atf_frame_post'] !== ''
+        && strpos($post['af_atf_frame_post'], 'data-atf-component=') === false) {
+        $post['af_atf_frame_post'] = (string)preg_replace('~<span\b~', '<span'.$surface, $post['af_atf_frame_post'], 1);
+    }
     $post['af_atf_signature_html'] = af_adaptivethemeframework_signature_markup(
         (string)($post['signature'] ?? ''), (string)($post['pid'] ?? 'preview')
     );
