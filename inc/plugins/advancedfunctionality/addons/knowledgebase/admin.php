@@ -26,7 +26,7 @@ class AF_Admin_KnowledgeBase
     {
         $do = isset($_GET['do']) ? (string)$_GET['do'] : 'types';
         $allowed = [
-            'types','kinds','competencies',
+            'types','kinds','competencies','specializations',
             'type_new','type_edit','type_delete',
             'kind_new','kind_edit','kind_delete',
         ];
@@ -73,7 +73,9 @@ class AF_Admin_KnowledgeBase
         echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('types')).'">KB → Типы</a> ';
         echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('kinds')).'">KB → Подтипы предметов</a> ';
         echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('competencies')).'">'
-            .htmlspecialchars_uni(af_kb_competency_label('catalog')).'</a>';
+            .htmlspecialchars_uni(af_kb_competency_label('catalog')).'</a> ';
+        echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('specializations')).'">'
+            .htmlspecialchars_uni(af_kb_specialization_label('catalog')).'</a>';
         echo '</p>';
 
         // render by do
@@ -81,6 +83,8 @@ class AF_Admin_KnowledgeBase
             self::renderKinds($do);
         } elseif ($do === 'competencies') {
             self::renderCompetencies();
+        } elseif ($do === 'specializations') {
+            self::renderSpecializations();
         } else {
             self::renderTypes($do);
         }
@@ -165,6 +169,87 @@ class AF_Admin_KnowledgeBase
         $table->output($label('catalog'));
         if ($total > AF_KB_PERPAGE) {
             echo draw_admin_pagination($page, AF_KB_PERPAGE, $total, self::baseUrl('competencies', ['q'=>$search,'cat'=>$category]));
+        }
+    }
+
+    private static function renderSpecializations(): void
+    {
+        global $db, $mybb;
+        if (!af_kb_can_edit()) return;
+        $label = static fn(string $key): string => htmlspecialchars_uni(af_kb_specialization_label($key));
+        if (!af_kb_find_type_row(AF_KB_SPECIALIZATION_TYPE)) {
+            echo '<p>'.$label('install_type').'</p>';
+            return;
+        }
+        $edit = static fn(string $type, array $params = []): string => htmlspecialchars_uni(
+            rtrim($mybb->settings['bburl'], '/').'/misc.php?'.http_build_query(
+                ['action'=>'kb_edit', 'type'=>$type] + $params, '', '&', PHP_QUERY_RFC3986));
+        echo '<p><a class="button" href="'.$edit(AF_KB_SPECIALIZATION_TYPE).'">'.$label('create').'</a></p>';
+
+        $classes = [];
+        $query = $db->simple_select('af_kb_entries', '`key`,title_ru,title_en', "type='arpg_archetype'",
+            ['order_by'=>'sortorder, `key`']);
+        while ($row = $db->fetch_array($query)) $classes[$row['key']] = af_kb_pick_text($row, 'title') ?: $row['key'];
+        $class = $mybb->get_input('class');
+        if (!isset($classes[$class])) $class = '';
+        $status = $mybb->get_input('status');
+        if (!in_array($status, ['active','disabled'], true)) $status = '';
+        $search = trim($mybb->get_input('q'));
+        $form = new Form('index.php', 'get');
+        foreach (['module'=>'advancedfunctionality','af_view'=>'knowledgebase','do'=>'specializations'] as $name=>$value) {
+            echo $form->generate_hidden_field($name, $value);
+        }
+        echo '<label>'.$label('search').' '.$form->generate_text_box('q', $search).'</label> ';
+        echo '<label>'.$label('classes').' '.$form->generate_select_box('class',
+            [''=>af_kb_specialization_label('all_classes')] + $classes, $class).'</label> ';
+        echo '<label>'.$label('status').' '.$form->generate_select_box('status', [
+            ''=>af_kb_specialization_label('all_statuses'),'active'=>af_kb_specialization_label('active'),
+            'disabled'=>af_kb_specialization_label('disabled'),
+        ], $status).'</label> ';
+        echo $form->generate_submit_button(af_kb_specialization_label('search'));
+        $form->end();
+        if ($class !== '') {
+            echo '<p><a href="'.$edit('arpg_archetype', ['key'=>$class]).'">'.$label('class_limit').'</a></p>';
+        }
+
+        $where = "type='".AF_KB_SPECIALIZATION_TYPE."'";
+        if ($status !== '') $where .= $status === 'active' ? ' AND active=1' : ' AND active=0';
+        if ($class !== '') $where .= ' AND '.af_kb_specialization_class_predicate($class);
+        if ($search !== '') {
+            $like = $db->escape_string_like($search);
+            $where .= " AND (`key` LIKE '%{$like}%' OR title_ru LIKE '%{$like}%' OR title_en LIKE '%{$like}%')";
+        }
+        $total = (int)$db->fetch_field($db->simple_select('af_kb_entries', 'COUNT(*) AS total', $where), 'total');
+        $page = min(max(1, $mybb->get_input('page', MyBB::INPUT_INT)), max(1, (int)ceil($total / AF_KB_PERPAGE)));
+        $query = $db->simple_select('af_kb_entries', '*', $where, ['order_by'=>'sortorder, `key`',
+            'limit_start'=>($page - 1) * AF_KB_PERPAGE, 'limit'=>AF_KB_PERPAGE]);
+        $table = new Table;
+        foreach (['key','title','classes','status','order','edit'] as $column) $table->construct_header($label($column));
+        while ($row = $db->fetch_array($query)) {
+            $issues = [];
+            $rules = af_kb_arpg_acs_source($row, $issues)['rules'];
+            $classLinks = [];
+            foreach (is_array($rules['classes'] ?? null) ? $rules['classes'] : [] as $key) {
+                if (!af_kb_specialization_key($key)) continue;
+                $title = htmlspecialchars_uni($classes[$key] ?? $key);
+                $classLinks[] = isset($classes[$key]) ? '<a href="'.$edit('arpg_archetype', ['key'=>$key]).'">'.$title.'</a>' : $title;
+            }
+            $table->construct_cell(htmlspecialchars_uni($row['key']));
+            $table->construct_cell(htmlspecialchars_uni(af_kb_pick_text($row, 'title')));
+            $table->construct_cell(implode(', ', $classLinks));
+            $table->construct_cell($label($row['active'] ? 'active' : 'disabled'));
+            $table->construct_cell((string)(int)$row['sortorder']);
+            $table->construct_cell('<a href="'.$edit(AF_KB_SPECIALIZATION_TYPE, ['key'=>$row['key']]).'">'.$label('edit').'</a>');
+            $table->construct_row();
+        }
+        if (!$total) {
+            $table->construct_cell($label('empty'), ['colspan'=>6]);
+            $table->construct_row();
+        }
+        $table->output($label('catalog'));
+        if ($total > AF_KB_PERPAGE) {
+            echo draw_admin_pagination($page, AF_KB_PERPAGE, $total,
+                self::baseUrl('specializations', ['q'=>$search,'class'=>$class,'status'=>$status]));
         }
     }
 
@@ -365,6 +450,12 @@ class AF_Admin_KnowledgeBase
             ? $db->fetch_array($db->simple_select('af_kb_types', 'type,type_key,mechanic_key', 'id='.$id, ['limit'=>1]))
             : [];
         $existingKey = $existing['type_key'] ?? $existing['type'] ?? '';
+        if (($key === AF_KB_SPECIALIZATION_TYPE || $existingKey === AF_KB_SPECIALIZATION_TYPE)
+            && ($key !== $existingKey || ($existing['mechanic_key'] ?? null) !== 'arpg')) {
+            flash_message(af_kb_specialization_label('install_type'), 'error');
+            admin_redirect(self::baseUrl('types'));
+            return;
+        }
         if (($key === AF_KB_COMPETENCY_TYPE || $existingKey === AF_KB_COMPETENCY_TYPE)
             && ($key !== $existingKey || ($existing['mechanic_key'] ?? null) !== 'arpg')) {
             flash_message(af_kb_competency_label('install_type'), 'error');
@@ -449,6 +540,11 @@ class AF_Admin_KnowledgeBase
         }
 
         $type = (string)($row['type_key'] ?: $row['type']);
+        if ($type === AF_KB_SPECIALIZATION_TYPE || $row['type'] === AF_KB_SPECIALIZATION_TYPE) {
+            flash_message(af_kb_specialization_label('disable_instead'), 'error');
+            admin_redirect(self::baseUrl('types'));
+            return;
+        }
         if ($type === AF_KB_COMPETENCY_TYPE || $row['type'] === AF_KB_COMPETENCY_TYPE) {
             flash_message(af_kb_competency_label('disable_instead'), 'error');
             admin_redirect(self::baseUrl('types'));
