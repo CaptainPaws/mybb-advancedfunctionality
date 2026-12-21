@@ -781,6 +781,13 @@ document.addEventListener('focusin', async event => {
   };
   inspectorSearch?.addEventListener('input',filterTokens);
   tokenFilter?.addEventListener('change',filterTokens);
+})();
+
+// Workspace shell (modes, navigation, command mirrors) must initialize even when
+// no editable draft form is present, otherwise mode buttons and nav stay inert.
+(() => {
+  const workspace = document.querySelector('[data-atf-workspace]');
+  if (!workspace) return;
   for (const button of workspace.querySelectorAll('[data-atf-workspace-command]')) {
     const control = workspace.querySelector('[data-' + button.dataset.atfWorkspaceCommand + ']');
     if (!control) continue;
@@ -792,6 +799,7 @@ document.addEventListener('focusin', async event => {
   const modes = [...workspace.querySelectorAll('[data-atf-mode]')];
   const sections = [...workspace.querySelectorAll('[data-atf-workspace-mode]')];
   function mode(value) {
+    if (value !== 'easy' && !modes.some(button => button.dataset.atfMode === value && !button.disabled)) value = 'easy';
     for (const section of sections) section.hidden = value === 'easy'
       || (section.dataset.atfWorkspaceMode === 'expert' && value !== 'expert');
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.atfMode === value));

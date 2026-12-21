@@ -38,6 +38,17 @@ final class StudioV1
     /** Called exclusively from the AF index controller after its native ACP check. */
     public static function allowed(string $permission): bool
     {
+        if (!self::granted($permission)) return false;
+        foreach (self::RULES[$permission] as $key) {
+            if (!self::enabled($key)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static function granted(string $permission): bool
+    {
         global $mybb;
         if (!self::enabled('studio_enabled') || empty($mybb->usergroup['cancp'])
             || !isset(self::RULES[$permission]) || !function_exists('check_admin_permissions')
@@ -50,11 +61,6 @@ final class StudioV1
             // MyBB permits unknown actions, so require registration before checking access.
             if (empty($registered[$action])
                 || !check_admin_permissions(['module' => 'advancedfunctionality', 'action' => $action], false)) {
-                return false;
-            }
-        }
-        foreach (self::RULES[$permission] as $key) {
-            if (!self::enabled($key)) {
                 return false;
             }
         }

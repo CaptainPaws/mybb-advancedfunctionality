@@ -66,6 +66,50 @@ final class Workspace
         }
     }
 
+    private static function creation(array $catalogRows, string $form, string $hidden, int $requested): void
+    {
+        if (!StudioV1::allowed('create')) return;
+        $text = static fn(string $key): string => self::label($key);
+        echo $form.' data-atf-create-family>'.$hidden.'<fieldset><legend>'.$text('family').'</legend>
+            <label>'.$text('name').' <input name="name" maxlength="191" required></label>
+            <label>'.$text('slug').' <input name="slug" required></label>
+            <label>'.$text('workspace_description').' <textarea name="description" maxlength="4096"></textarea></label>
+            <select name="studio_action" aria-label="'.$text('source').'"><option value="families.create">ATF Base</option>';
+        if ($catalogRows) {
+            echo '<option value="families.clone">'.$text('clone').'</option>';
+            echo '<option value="families.inherit">'.$text('inherit').'</option>';
+        }
+        echo '</select><label>'.$text('source').' <select name="creationSource">';
+        foreach ($catalogRows as $entry) {
+            echo '<option value="'.(int)$entry['id'].':'.(int)$entry['edit_version'].'"'
+                .((int)$entry['id'] === $requested ? ' selected' : '').'>'
+                .UI::e($entry['name'].' · #'.$entry['revision_no'].' · '.$entry['state']).'</option>';
+        }
+        echo '</select></label>';
+        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+            echo '<fieldset data-atf-creation-defaults="'.UI::e(Admin::url('studio_v1',
+                ['studio_action'=>'families.creation_defaults'])).'"><legend>'.$text('defaults').'</legend>'
+                .'<label>'.$text('source').' <select name="referenceFamily"><option value="">'.$text('resource').'</option>';
+            $shown = [];
+            foreach ($catalogRows as $entry) {
+                $family = (int)$entry['family_id'];
+                if (isset($shown[$family])) continue;
+                $shown[$family] = true;
+                echo '<option value="'.$family.'">'.UI::e($entry['name']).'</option>';
+            }
+            echo '</select></label>';
+            foreach (['palette','background','header'] as $role) {
+                echo '<label>'.$text($role).' <select name="'.$role.'Revision" data-atf-default-role="'.$role.'"
+                    disabled><option value="">'.$text('resource').'</option></select></label>';
+            }
+            echo '<label><input type="checkbox" name="confirmDefaults" value="1" disabled> '
+                .$text('confirm_creation_defaults').'</label><output data-atf-default-status aria-live="polite"
+                data-error="'.$text('save_failed').'"></output></fieldset>';
+        }
+        echo '<button>'.$text('draft_create').'</button><output data-atf-create-status aria-live="polite" data-error="'
+            .$text('save_failed').'"></output></fieldset></form>';
+    }
+
     private static function workspace(object $db, object $mybb): void
     {
         global $lang;
@@ -85,7 +129,16 @@ final class Workspace
         $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
             FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
             ORDER BY (r.id={$requested}) DESC,(r.state='draft') DESC,r.updated_at DESC,r.id DESC LIMIT 200", true);
-        if (!$rows) throw new \RuntimeException();
+        if (!$rows) {
+            echo '<p role="alert">'.$text('empty_query_error').$diagnostics.'</p>';
+            if (StudioV1::allowed('create')) {
+                self::creation([], '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1')).'"',
+                    '<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">', 0);
+            } else {
+                echo '<p role="note">'.$text(StudioV1::granted('create') ? 'workspace_mode_families' : 'workspace_mode_permission').'</p>';
+            }
+            return;
+        }
         $selected = null;
         $catalogRows = [];
         echo '<nav class="af-acp-panel atf-studio-catalog" aria-label="'.$text('revisions').'">'
@@ -103,10 +156,13 @@ final class Workspace
         }
         echo '</ul></nav><div class="atf-studio-toolbar">';
         if ($selected) echo '<strong>'.UI::e($selected['name'].' · '.$selected['state'].' · v'.$selected['edit_version']).'</strong>';
-        echo '<nav aria-label="'.$text('workspace_mode').'"><button type="button" data-atf-mode="easy" aria-pressed="true">Easy</button>';
-        if (StudioV1::allowed('edit')) echo '<button type="button" data-atf-mode="advanced" aria-pressed="false">Advanced</button>';
-        if (StudioV1::allowed('templates') || StudioV1::allowed('css')) echo '<button type="button" data-atf-mode="expert" aria-pressed="false">Expert</button>';
-        echo '</nav>';
+        $advanced = StudioV1::allowed('edit');
+        $expert = StudioV1::allowed('templates') || StudioV1::allowed('css');
+        echo '<nav aria-label="'.$text('workspace_mode').'"><button type="button" data-atf-mode="easy" aria-pressed="true">Easy</button>'
+            .'<button type="button" data-atf-mode="advanced" aria-pressed="false"'.($advanced ? '' : ' disabled').'>Advanced</button>'
+            .'<button type="button" data-atf-mode="expert" aria-pressed="false"'.($expert ? '' : ' disabled').'>Expert</button></nav>';
+        if (!$advanced) echo '<p class="atf-studio-gate-reason" role="note">Advanced · '.$text(StudioV1::granted('edit') ? 'workspace_mode_families' : 'workspace_mode_permission').'</p>';
+        if (!$expert) echo '<p class="atf-studio-gate-reason" role="note">Expert · '.$text(StudioV1::granted('templates') || StudioV1::granted('css') ? 'workspace_mode_expert' : 'workspace_mode_permission').'</p>';
         if ($selected && $selected['state'] === 'draft' && StudioV1::allowed('edit')) {
             echo '<button type="button" data-atf-workspace-command="back">'.$text('undo').'</button>'
                 .'<button type="button" data-atf-workspace-command="forward">'.$text('redo').'</button>'
@@ -186,46 +242,7 @@ final class Workspace
             }
             echo '</details>';
         }
-        if (StudioV1::allowed('create')) {
-            echo $form.' data-atf-create-family>'.$hidden.'<fieldset><legend>'.$text('family').'</legend>
-                <label>'.$text('name').' <input name="name" maxlength="191" required></label>
-                <label>'.$text('slug').' <input name="slug" required></label>
-                <label>'.$text('workspace_description').' <textarea name="description" maxlength="4096"></textarea></label>
-                <select name="studio_action" aria-label="'.$text('source').'"><option value="families.create">ATF Base</option>';
-            if ($catalogRows) {
-                echo '<option value="families.clone">'.$text('clone').'</option>';
-                echo '<option value="families.inherit">'.$text('inherit').'</option>';
-            }
-            echo '</select><label>'.$text('source').' <select name="creationSource">';
-            foreach ($catalogRows as $entry) {
-                echo '<option value="'.(int)$entry['id'].':'.(int)$entry['edit_version'].'"'
-                    .((int)$entry['id'] === $requested ? ' selected' : '').'>'
-                    .UI::e($entry['name'].' · #'.$entry['revision_no'].' · '.$entry['state']).'</option>';
-            }
-            echo '</select></label>';
-            if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
-                echo '<fieldset data-atf-creation-defaults="'.UI::e(Admin::url('studio_v1',
-                    ['studio_action'=>'families.creation_defaults'])).'"><legend>'.$text('defaults').'</legend>'
-                    .'<label>'.$text('source').' <select name="referenceFamily"><option value="">'.$text('resource').'</option>';
-                $shown = [];
-                foreach ($catalogRows as $entry) {
-                    $family = (int)$entry['family_id'];
-                    if (isset($shown[$family])) continue;
-                    $shown[$family] = true;
-                    echo '<option value="'.$family.'">'.UI::e($entry['name']).'</option>';
-                }
-                echo '</select></label>';
-                foreach (['palette','background','header'] as $role) {
-                    echo '<label>'.$text($role).' <select name="'.$role.'Revision" data-atf-default-role="'.$role.'"
-                        disabled><option value="">'.$text('resource').'</option></select></label>';
-                }
-                echo '<label><input type="checkbox" name="confirmDefaults" value="1" disabled> '
-                    .$text('confirm_creation_defaults').'</label><output data-atf-default-status aria-live="polite"
-                    data-error="'.$text('save_failed').'"></output></fieldset>';
-            }
-            echo '<button>'.$text('draft_create').'</button><output data-atf-create-status aria-live="polite" data-error="'
-                .$text('save_failed').'"></output></fieldset></form>';
-        }
+        self::creation($catalogRows, $form, $hidden, $requested);
         $view = null;
         if ($selected && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
             require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
@@ -284,7 +301,7 @@ final class Workspace
                 <label>'.$text('version').' <input name="version" value="1.0.0" required></label>
                 <button name="studio_action" value="package.palette">'.$text('package_create').'</button></fieldset></form>';
         }
-        if ($selected && StudioV1::enabled('expert_mode_enabled')) {
+        if ($selected && (StudioV1::allowed('templates') || StudioV1::allowed('css'))) {
             require_once __DIR__.'/Expert.php';
             echo '<section data-atf-workspace-mode="expert">';
             Expert::render($db, $selected, $form, $hidden, $view);
