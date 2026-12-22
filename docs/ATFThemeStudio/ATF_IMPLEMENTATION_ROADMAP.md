@@ -1,6 +1,6 @@
 # ATF Theme Studio — Implementation Roadmap
 
-Статус: **план реализации, не выданные задания**. Design Baseline 1.0 Rev. 6 APPROVED; implementation NOT_STARTED / installed NOT_VERIFIED для Theme Studio. Existing ATF-VF source work продолжается независимо. Этот документ не заменяет и не меняет общий docs/ROADMAP.md. Идентификаторы ATF-TS ниже проектные; уточнять scope каждого отдельного задания у владельца. [Master Specification](ATF_THEME_STUDIO_MASTER_SPEC.md), [audit](audits/MAIN_BASELINE_AUDIT.md).
+Статус: **план реализации, не выданные задания**. Design Baseline 1.0 Rev. 6 APPROVED; исходный статус на момент проектирования NOT_STARTED / NOT_VERIFIED. Existing ATF-VF source work продолжается независимо. Этот документ не заменяет и не меняет общий docs/ROADMAP.md. Идентификаторы ATF-TS ниже проектные; уточнять scope каждого отдельного задания у владельца. [Master Specification](ATF_THEME_STUDIO_MASTER_SPEC.md), [audit](audits/MAIN_BASELINE_AUDIT.md).
 
 ## 1. Правила исполнения
 
@@ -12,7 +12,7 @@
 
 **Решение владельца.** Промежуточная ручная приёмка перенесена на комплексную проверку ATF-TS-12.1. SOURCE_COMPLETE фиксирует состояние исходников. Работоспособность на WARP отмечается отдельно после проверки владельцем на 12.1. Промежуточное развёртывание на сервере не требуется для продолжения разработки.
 
-Зависимости по исходникам и условия безопасности сохраняются. D-05 и D-08 обязательны перед включением соответствующих подсистем на сервере. Независимые исходники можно разрабатывать до подтверждения этих условий. Production Runtime и Trusted JS остаются выключенными, Legacy сохраняется до отдельного разрешения владельца. При блокировке части задачи продолжается независимая работа.
+RECOVERY-05 на WARP завершился статусом OWNER_ACCEPTANCE_FAILED. Решение владельца ATF-TS-D10 действует с RECOVERY-06. Базовый конструктор, библиотека и управляемый Preview входят в штатную установку. D-05 по умолчанию использует закрытое хранилище БД, D-08 использует штатную задачу MyBB, D-09 относится к Trusted Code Preview. Ручная настройка сервера остаётся частью только отдельно согласованных расширенных конфигураций. [Архитектурное решение D10](ATF_THEME_STUDIO_TECHNICAL_ARCHITECTURE.md#atf-ts-d10--штатная-установка) · [Прогресс](ATF_IMPLEMENTATION_PROGRESS.md).
 
 ### Этап 00. Audit & Contracts
 
