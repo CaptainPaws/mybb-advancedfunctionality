@@ -840,9 +840,10 @@ final class Workspace
                     echo '</select></label>';
                 }
                 echo '<p class="atf-token-override" data-atf-token-override hidden></p>'
+                    .'</div><details data-atf-workspace-mode="advanced"><summary>'.$text('tech').'</summary>'
                     .'<dl class="atf-token-inherit"><dt>'.$text('token_effective').'</dt><dd data-effective>'
-                    .UI::e(Resolver::display($effective['values'][$key])).'</dd><dt data-atf-workspace-mode="advanced">'.$text('source').'</dt><dd data-atf-workspace-mode="advanced" data-origin>'
-                    .UI::e(Resolver::source($effective['provenance'][$key])).'</dd></dl></div><dl data-atf-workspace-mode="advanced">';
+                    .UI::e(Resolver::display($effective['values'][$key])).'</dd><dt>'.$text('source').'</dt><dd data-origin>'
+                    .UI::e(Resolver::source($effective['provenance'][$key])).'</dd>';
                 foreach ([
                     'token_base'=>Resolver::display($rule['default']),
                     'token_parent'=>Resolver::display($parent['values'][$key]).' · '.Resolver::source($parent['provenance'][$key]),
@@ -853,7 +854,7 @@ final class Workspace
                     $output = ['dependent_tokens'=>'dependents','token_family'=>'family'][$label] ?? '';
                     echo '<dt>'.$text($label).'</dt><dd'.($output !== '' ? ' data-'.$output : '').'>'.UI::e($detail).'</dd>';
                 }
-                echo '</dl></div>';
+                echo '</dl></details></div>';
             }
             echo '</details>';
         }

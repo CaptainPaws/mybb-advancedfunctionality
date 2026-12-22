@@ -310,3 +310,19 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "topbar" "main" "nav" "inspector" "extra" "statusbar";
 }
+
+.atf-studio-workspace { align-items: start; }
+.atf-studio-inspector :is(fieldset, details) { min-inline-size: 0; }
+.atf-studio-inspector fieldset { display: grid; gap: .35rem; margin-block: .5rem; }
+.atf-studio-inspector fieldset:has(.atf-studio-color-property) { display: grid; }
+.atf-token-row > div { display: flex; flex-wrap: wrap; gap: .35rem .55rem; align-items: center; }
+.atf-token-row > details { margin-block-start: .4rem; }
+.atf-token-row dd { overflow-wrap: anywhere; }
+@container (min-width: 38rem) {
+    .atf-studio-inspector {
+        max-block-size: min(75vh, 48rem);
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
+    }
+}
