@@ -53,7 +53,7 @@ function af_atf_index_mark_forum_card(string $html, bool $preview = false): stri
     return (string)preg_replace_callback('~^(\s*<article class="atf-card atf-forum-card")(.*?>)~s',
         static function (array $match) use ($preview): string {
             if (str_contains($match[2], 'data-atf-component=')) return $match[0];
-            $attributes = \ATF\Components\VisualContract::forumCardAttributes($preview);
+            $attributes = \ATF\Components\VisualContract::nativeAttributes(\ATF\Components\VisualContract::FORUM_CARD,$preview);
             return substr($match[0], 0, -1).$attributes.'>';
         }, $html, 1);
 }
@@ -106,6 +106,14 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     }
     $page = strtr($page, [$marker => ''] + $header);
     if (!$decorateForum) return;
+
+    if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+        require_once __DIR__.'/src/Components/VisualContract.php';
+        $page = \ATF\Components\VisualContract::markNative($page,
+            '~<section class="atf-forum-category" data-forum-id="[1-9][0-9]*"[^>]*>~',
+            \ATF\Components\VisualContract::CATEGORY);
+    }
+
 
     // Forumbits already reflect MyBB's permissions, sort order and visibility.
     $page = (string)preg_replace_callback(

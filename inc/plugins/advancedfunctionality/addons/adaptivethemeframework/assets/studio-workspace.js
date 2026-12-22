@@ -805,9 +805,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         data.set('state2','');
       } else if (candidate.select && editor.matches('[data-atf-component-rule]')) {
         const id = draft.get('visualComponent');
-        if (id === 'atf.index.forum-card') {
-          if (!scenario.startsWith('index-')) data.set('scenario','index-grid');
-        } else {
+        if (!editor.hasAttribute('data-atf-native-rule')) {
           data.set('scenario','component');
           data.set('component',id);
         }
@@ -1696,8 +1694,50 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   const workspace = frame.closest('[data-atf-workspace]');
   const tree = workspace.querySelector('[data-atf-component-tree]');
   const empty = workspace.querySelector('[data-atf-inspector-empty]');
-  const name = id => entries.get(id)?.querySelector('h3')?.textContent || '';
+  const addressable = node => node && typeof node.id === 'string' && /^[a-z][a-z0-9_.-]{0,95}$/.test(node.id)
+    && Number.isInteger(node.index) && node.index >= 0 && node.index <= 9999 && typeof node.label === 'string'
+    && typeof node.editable === 'boolean';
+  const keyFor = node => node.id + ':' + node.index;
+  const labelFor = node => node.label.slice(0,120) + ' · ' + (node.index + 1);
+  const expanded = new Map();
   let selection;
+  function drawTree(nodes) {
+    if (!tree) return;
+    const list = document.createElement('ul');
+    const parents = [];
+    const groups = new Map();
+    nodes.forEach((node,position) => {
+      if (!addressable(node)) return;
+      const item = document.createElement('li');
+      const pick = document.createElement('button');
+      const key = keyFor(node);
+      pick.type = 'button';
+      pick.textContent = labelFor(node);
+      if (!node.editable) pick.textContent += ' · ' + empty.dataset.protected;
+      pick.dataset.atfTreeId = key;
+      pick.setAttribute('aria-pressed',String(selection?.key === key));
+      pick.addEventListener('click',() => afAtfSendPreview(frame,'inspect-select',key + ':pick'));
+      const parentNode = Number.isInteger(node.parent) && node.parent >= 0 && node.parent < position ? parents[node.parent] : null;
+      if (parentNode) {
+        let group = groups.get(parentNode);
+        if (!group) {
+          group = document.createElement('details');
+          group.open = expanded.get(parentNode.key) ?? true;
+          group.addEventListener('toggle',() => expanded.set(parentNode.key,group.open));
+          const summary = document.createElement('summary');
+          summary.append(parentNode.pick);
+          group.append(summary,document.createElement('ul'));
+          parentNode.item.append(group);
+          groups.set(parentNode,group);
+        }
+        group.lastElementChild.append(item);
+      } else list.append(item);
+      item.append(pick);
+      parents[position] = {key,item,pick};
+    });
+    tree.querySelector('div').replaceChildren(list);
+    tree.hidden = !list.children.length;
+  }
   function clearSelection() {
     output.value = '';
     parent.replaceChildren(new Option('—',''));
@@ -1732,45 +1772,41 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         || !frame.dataset.atfPreviewChannel || data.channel !== frame.dataset.atfPreviewChannel
         || button.getAttribute('aria-pressed') !== 'true') return;
     if (data.type === 'inspect-available' && Array.isArray(data.value)) {
-      const ids = [...new Set(data.value.slice(0,128))].filter(id => entries.has(id));
-      if (empty) empty.textContent = ids.length ? empty.dataset.empty : empty.dataset.unavailable;
-      if (tree) {
-        const list = tree.querySelector('div');
-        list.replaceChildren();
-        for (const id of ids) {
-          const pick = document.createElement('button');
-          pick.type = 'button';
-          pick.textContent = name(id);
-          pick.dataset.atfTreeId = id;
-          pick.setAttribute('aria-pressed',String(selection?.id === id));
-          pick.addEventListener('click',() => afAtfSendPreview(frame,'inspect-select',id + ':0:pick'));
-          list.append(pick);
-        }
-        tree.hidden = !ids.length;
-      }
-      if (ids.includes(selection?.id)) {
-        afAtfSendPreview(frame,'inspect-select',selection.id + ':' + selection.index + ':restore');
-      } else clearComponent();
+      const nodes = data.value.slice(0,256);
+      const available = nodes.filter(addressable);
+      if (empty) empty.textContent = available.length ? empty.dataset.empty : empty.dataset.unavailable;
+      if (!available.some(node => keyFor(node) === selection?.key)) clearComponent();
+      drawTree(nodes);
+      if (selection) afAtfSendPreview(frame,'inspect-select',selection.key + ':restore');
       return;
     }
-    if (data.type !== 'inspect-component') return;
-    const {id,index,restore,parent:owner,children:nested,colors} = data.value || {};
-    if (!entries.has(id) || !Number.isInteger(index) || index < 0 || index > 9999 || !Array.isArray(nested)) return;
-    selection = {id,index};
-    output.value = name(id);
-    if (empty) empty.hidden = true;
-    for (const [key,node] of entries) node.hidden = key !== id;
-    for (const pick of tree?.querySelectorAll('[data-atf-tree-id]') || []) {
-      pick.setAttribute('aria-pressed',String(pick.dataset.atfTreeId === id));
+    if (data.type !== 'inspect-component' || !addressable(data.value)) return;
+    const node = data.value;
+    if (!Array.isArray(node.children)) return;
+    const key = keyFor(node);
+    selection = {key};
+    output.value = labelFor(node);
+    if (empty) {
+      empty.textContent = node.editable && entries.has(node.id) ? empty.dataset.empty : empty.dataset.protected;
+      empty.hidden = node.editable && entries.has(node.id);
     }
-    if (Array.isArray(colors) && (!restore || workspace.querySelector('[data-atf-current-mode="expert"]'))) showColors(colors);
+    for (const [id,section] of entries) section.hidden = !node.editable || id !== node.id;
+    for (const pick of tree?.querySelectorAll('[data-atf-tree-id]') || []) {
+      pick.setAttribute('aria-pressed',String(pick.dataset.atfTreeId === key));
+      if (pick.dataset.atfTreeId === key) {
+        for (let group = pick.closest('details'); group && group !== tree; group = group.parentElement.closest('details')) group.open = true;
+      }
+    }
+    if (Array.isArray(node.colors) && (!node.restore || workspace.querySelector('[data-atf-current-mode="expert"]'))) showColors(node.colors);
     parent.replaceChildren(new Option('—',''));
-    if (entries.has(owner)) parent.add(new Option(name(owner),'parent'));
-    parent.disabled = !entries.has(owner);
+    if (addressable(node.parent)) parent.add(new Option(labelFor(node.parent),'parent'));
+    parent.disabled = parent.options.length < 2;
     children.replaceChildren(new Option('—',''));
-    nested.slice(0,128).forEach((id,i) => { if (entries.has(id)) children.add(new Option(name(id),i)); });
+    node.children.slice(0,128).forEach((child,i) => {
+      if (addressable(child)) children.add(new Option(labelFor(child),i));
+    });
     children.disabled = children.options.length < 2;
-    if (!restore) workspace.querySelector('[data-atf-area-link][href="#atf-studio-playground"]')?.click();
+    if (!node.restore) workspace.querySelector('[data-atf-area-link][href="#atf-studio-playground"]')?.click();
   });
   function clearComponent() {
     selection = null;

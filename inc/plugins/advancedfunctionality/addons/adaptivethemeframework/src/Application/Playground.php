@@ -287,8 +287,9 @@ final class Playground
         require_once __DIR__.'/ComponentEditor.php';
         $editableComponents = [];
         foreach ($contracts as $key=>$entry) {
-            if ($entry['active'] && $entry['contract']['criticality'] === 'presentation') {
-                $editableComponents[$key] = ComponentEditor::name($key, $entry['contract']);
+            if ($entry['active']) {
+                $editableComponents[$key] = ['label'=>ComponentEditor::name($key,$entry['contract']),
+                    'editable'=>$entry['contract']['criticality'] === 'presentation'];
             }
         }
         $document = '<!doctype html><html data-atf-build-family="'.UI::e($slug).'" data-atf-visual-family="'.UI::e($family).'"'

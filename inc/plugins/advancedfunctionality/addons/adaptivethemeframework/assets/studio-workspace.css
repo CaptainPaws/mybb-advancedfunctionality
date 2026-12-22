@@ -235,3 +235,7 @@
 
 .atf-studio-workspace[data-atf-current-mode="easy"] [data-atf-workspace-mode="advanced"],
 .atf-studio-workspace:not([data-atf-current-mode="expert"]) [data-atf-workspace-mode="expert"] { display: none; }
+
+[data-atf-component-tree] ul { list-style: none; margin: .25rem 0; padding-inline-start: .85rem; }
+[data-atf-component-tree] > div > ul { padding-inline-start: 0; }
+[data-atf-component-tree] summary { cursor: pointer; }

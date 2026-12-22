@@ -316,6 +316,7 @@ final class ForumPreview
             'forum'=>['fid'=>100,'name'=>self::text('discussion'),'description'=>self::text('sample_message')],
             'forum_url'=>'#','sub_forums'=>$cards,
         ]);
+        $category = VisualContract::markNative($category,'~<section class="atf-forum-category"[^>]*>~',VisualContract::CATEGORY,true);
         $category = $this->decorate($category,'<!--atf-index-category-frame-->','category');
         $stats = af_atf_render_index_statistics(self::text('statistics'),self::text('events'),self::text('archive'),
             self::text('sample_person'),'',[ [self::text('replies'),12] ],self::text('new_posts'),
@@ -343,6 +344,8 @@ final class ForumPreview
                 'lastposterlink'=>self::text('sample_person'),'inline_edit_tid'=>$i+1,
             ]);
         }
+        $cards = VisualContract::markNative($cards,'~<article class="atf-topic-card atf-card [^"]*" data-thread-id="[1-9][0-9]*"[^>]*>~',
+            VisualContract::TOPIC_CARD,true);
         $list = self::template('adaptivethemeframework','forumdisplay_threadlist',['threads'=>$cards]);
         return self::template('adaptivethemeframework','forumdisplay',[
             'foruminfo'=>['name'=>self::text('discussion')],'threadslist'=>$this->frame('category',$list),
@@ -360,6 +363,7 @@ final class ForumPreview
                     'message'=>'<p>'.self::text('sample_message').'</p>','af_atf_meta_line'=>'<time>12:30</time>',
                     'af_atf_frame_post'=>isset($this->view['resolved']->frames->post) ? '' : af_atf_component_frame('post',$this->family)],
             ]);
+            $body = VisualContract::markNative($body,'~<article class="post classic atf-post [^"]*"[^>]*>~','atf.postbit.composition',true);
             $post .= $this->applySurface('postbit',isset($this->view['resolved']->frames->post) ? $this->frame('post',$body) : $body);
         }
         $reply = self::template('adaptivethemeframework','showthread_quickreply',['tid'=>1,'reply_subject'=>self::text('discussion')]);
@@ -376,10 +380,16 @@ final class ForumPreview
         }
         $reply = $this->decorate($reply,'<!--atf-thread-editor-frame-->','thread-editor');
         $this->layoutClasses[] = 'af-apui-thread-page';
+        $breadcrumbs = self::template('adaptivethemeframework','nav',[
+            'nav'=>self::template('adaptivethemeframework','nav_bit',['navbit'=>['url'=>'#','name'=>self::text('index_grid')]]),
+            'activebit'=>self::template('adaptivethemeframework','nav_bit_active',['navbit'=>['name'=>self::text('discussion')]]),
+        ]);
+        $breadcrumbs = VisualContract::markNative($breadcrumbs,'~<nav class="navigation atf-breadcrumbs"[^>]*>~',
+            VisualContract::BREADCRUMBS,true);
         return self::template('adaptivethemeframework','showthread',[
             'thread'=>['subject'=>self::text('discussion'),'uid'=>1,'replies'=>2],'posts'=>$post,'quickreply'=>$reply,
             'atf_thread_banner_frame'=>af_atf_component_frame('thread-banner',$this->family),
-            'atf_thread_meta'=>self::text('sample_person').' · 12:00',
+            'atf_thread_meta'=>self::text('sample_person').' · 12:00','atf_thread_breadcrumbs'=>$breadcrumbs,
         ]);
     }
 
@@ -404,7 +414,7 @@ final class ForumPreview
             $profile = preg_replace_callback('~(data-panel="combat"[^>]*>)(</section>)~',
                 fn(array $m): string => $m[1].$this->combat().$m[2],$profile,1);
         }
-        return $profile;
+        return VisualContract::markNative($profile,'~<section class="atf-profile-native"[^>]*>~','mybb.profile.fields',true);
     }
 
     private static function picture(): string
@@ -502,7 +512,8 @@ final class ForumPreview
             $sheet = preg_replace_callback('~(data-afcs-tab-content="'.$tab.'"[^>]*>)\s*(</div>)~',
                 static fn(array $m): string => $m[1].$html.$m[2],$sheet,1);
         }
-        return $this->frame('card',$sheet);
+        return $this->frame('card',VisualContract::markNative($sheet,'~<div class="af-cs-page(?: [^"]*)?"[^>]*>~',
+            'atf.charactersheet.page',true));
     }
 
     private function inventory(): string
@@ -514,11 +525,13 @@ final class ForumPreview
         ];
         $items[1] += ['entity'=>'equipment','equip_slot'=>'head'];
         $content = af_advinv_render_tab_cards($items,false,false,['head'=>2]);
-        return $this->frame('card',self::template('advancedinventory','advancedinventory_inventory_inner',[
+        $markup = self::template('advancedinventory','advancedinventory_inventory_inner',[
             'user'=>['username'=>self::text('sample_person')],'ownerUid'=>0,'defaultTab'=>'items','walletCreditsLabel'=>self::text('credits'),
             'walletCreditsMajor'=>'120','walletCreditsSymbol'=>'✦','walletAbilityLabel'=>self::text('abilities'),
             'walletAbilityMajor'=>'8','walletAbilitySymbol'=>'◆','firstPanelHtml'=>$content,
-        ]));
+        ]);
+        return $this->frame('card',VisualContract::markNative($markup,'~<div class="af-inv-page [^"]*"[^>]*>~',
+            'atf.inventory.page',true));
     }
 
     private function shop(): string
@@ -534,10 +547,11 @@ final class ForumPreview
         $category = self::template('advancedshop','advancedshop_shop_category',[
             'cat_title'=>self::text('workshop'),'cat_url'=>'#','cat_name'=>self::text('workshop'),
         ]);
-        return $this->frame('card',self::template('advancedshop','advancedshop_shop',[
+        $markup = self::template('advancedshop','advancedshop_shop',[
             'shop_code'=>'preview','shop_title'=>self::text('shop'),'balance_badge'=>'120 ✦','cart_url'=>'#',
             'cats'=>$category,'slotsHtml'=>$cards,
-        ]));
+        ]);
+        return $this->frame('card',VisualContract::markNative($markup,'~<div class="af-shop-wrap"[^>]*>~','atf.shop.page',true));
     }
 
     private function combat(): string
@@ -577,8 +591,10 @@ final class ForumPreview
                 'af_am_icon'=>af_adaptivethemeframework_frame_icon('chat',$this->family),
             ]);
         }
-        return af_advancedmenu_render_frontend_nav(['main'=>implode('',array_slice($items,0,3)),
+        $markup = af_advancedmenu_render_frontend_nav(['main'=>implode('',array_slice($items,0,3)),
             'secondary'=>$items[3],'drawer'=>'<ul class="af-am-drawer-list">'.implode('',$items).'</ul>']);
+        $markup = VisualContract::markNative($markup,'~<div class="af-am-shell af-am-navigation"[^>]*>~','atf.menu.navigation',true);
+        return VisualContract::markNative($markup,'~<div class="af-am-rail">~',VisualContract::MENU_RAIL,true);
     }
 
     private static function managedBanner(string $url): string
