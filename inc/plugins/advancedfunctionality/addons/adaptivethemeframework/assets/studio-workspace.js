@@ -1181,7 +1181,7 @@ document.addEventListener('focusin', async event => {
   const editor = workspace?.querySelector('[data-atf-start-area]');
   if (!editor) return;
   const modes = [...workspace.querySelectorAll('[data-atf-mode]')];
-  const sections = [...workspace.querySelectorAll('[data-atf-workspace-mode], [data-atf-area]')];
+  const sections = [...editor.querySelectorAll('[data-atf-area]')];
   const areaLinks = [...workspace.querySelectorAll('[data-atf-area-link]')];
   let currentMode = 'easy';
   let activeArea = '';
@@ -1207,12 +1207,17 @@ document.addEventListener('focusin', async event => {
       else link.removeAttribute('aria-current');
     }
   }
-  function mode(value) {
+  function mode(value, showTools = false) {
     if (value !== 'easy' && !modes.some(button => button.dataset.atfMode === value && !button.disabled)) value = 'easy';
     currentMode = value;
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.atfMode === value));
     const areaVisible = area => sections.some(section => section.dataset.atfArea === area && modeAllows(section.dataset.atfWorkspaceMode));
-    if (activeArea && !areaVisible(activeArea)) {
+    if (showTools && value === 'expert' && areaVisible('expert')) {
+      activeArea = 'expert';
+    } else if (showTools && value === 'advanced' && ['playground','expert'].includes(activeArea)
+        && !workspace.querySelector('[data-atf-inspector-component]:not([hidden])') && areaVisible('policies')) {
+      activeArea = 'policies';
+    } else if (activeArea && !areaVisible(activeArea)) {
       activeArea = areaIds.find(areaVisible) || '';
     }
     refresh();
@@ -1232,7 +1237,7 @@ document.addEventListener('focusin', async event => {
     }
   }
   for (const button of modes) button.addEventListener('click', () => {
-    mode(button.dataset.atfMode);
+    mode(button.dataset.atfMode, true);
     try { sessionStorage.setItem('af-atf-studio-mode',button.dataset.atfMode); } catch { /* Optional preference. */ }
   });
   for (const link of areaLinks) {
