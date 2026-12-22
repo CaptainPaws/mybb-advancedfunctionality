@@ -232,15 +232,15 @@ final class Catalog
             VALUES ('snapshot',{$snapshot},{$revision},'{$type}') ON DUPLICATE KEY UPDATE source_id=source_id");
     }
 
-    public function seedLegacy(string $type, string $key, array $passport, ?array $media): int
+    public function seedLegacy(string $type, string $key, array $passport, ?array $media, bool $inTransaction = false): int
     {
-        if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('security')
+        if (!defined('IN_ADMINCP') || (!\ATF\Application\StudioV1::allowed('security') && !($type === 'palette' && $inTransaction))
             || !\ATF\Application\StudioV1::allowed('assets') || !in_array($type, ['palette','background','header'], true)
             || ($media !== null && $type !== 'background')
             || ($type === 'background' && $media === null && ($passport['migrationStatus'] ?? null) !== 'legacy-only')) throw new DomainException('atf.seed_denied');
         if (($passport['legacyKey'] ?? null) !== $key) throw new DomainException('atf.seed_key');
         $slug = $this->key('legacy.'.$type.'.'.$key);
-        return $this->appendRevision(0, 0, $passport, $media, [$type, $slug]);
+        return $this->appendRevision(0, 0, $passport, $media, [$type, $slug], null, $inTransaction);
     }
 
     private function bindSource(string $kind, array $passport, int $resource): void
@@ -252,8 +252,11 @@ final class Catalog
         $where = "owner='adaptivethemeframework' AND kind='{$kind}' AND source_key='{$key}'";
         $row = $this->db->fetch_array($this->query("SELECT resource_id,source_digest FROM {$table} WHERE {$where} FOR UPDATE"));
         if ($row) {
-            if ((int)$row['resource_id'] !== $resource || $row['source_digest'] !== $digest) {
+            if ((int)$row['resource_id'] !== $resource || ($kind !== 'palette' && $row['source_digest'] !== $digest)) {
                 throw new DomainException('atf.seed_conflict');
+            }
+            if ($row['source_digest'] !== $digest) {
+                $this->query("UPDATE {$table} SET source_digest='{$digest}' WHERE {$where}");
             }
             return;
         }
@@ -286,25 +289,32 @@ final class Catalog
             $revisions = $prefix.'af_atf_resource_revisions';
             if ($seed !== null) {
                 [$type,$slug] = $seed;
-                $previous = $this->db->fetch_array($this->query("SELECT r.id AS resource_id,r.origin,r.type,v.id,v.passport_json
-                    FROM {$prefix}af_atf_resources r LEFT JOIN {$revisions} v ON v.resource_id=r.id AND v.revision_no=1
-                    WHERE r.slug='{$slug}' FOR UPDATE"));
+                $previous = $this->db->fetch_array($this->query("SELECT r.id AS resource_id,r.origin,r.type,v.id,v.passport_json,v.revision_no
+                    FROM {$prefix}af_atf_resources r LEFT JOIN {$revisions} v ON v.resource_id=r.id
+                    WHERE r.slug='{$slug}' ORDER BY v.revision_no DESC LIMIT 1 FOR UPDATE"));
                 if ($previous) {
                     $old = json_decode($previous['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
-                    if ($previous['origin'] !== 'system' || $previous['type'] !== $type || ($old['sourceDigest'] ?? null) !== $passport['sourceDigest']) {
+                    $unchanged = ($old['sourceDigest'] ?? null) === $passport['sourceDigest'];
+                    if ($previous['origin'] !== 'system' || $previous['type'] !== $type
+                        || (!$unchanged && $type !== 'palette') || empty($previous['id'])) {
                         throw new DomainException('atf.seed_conflict');
                     }
-                    $this->bindSource($type, $passport, (int)$previous['resource_id']);
-                    return (int)$previous['id'];
+                    $resource = (int)$previous['resource_id'];
+                    if ($unchanged) {
+                        $this->bindSource($type, $passport, $resource);
+                        return (int)$previous['id'];
+                    }
+                    $expected = (int)$previous['revision_no'];
+                } else {
+                    $bytes = random_bytes(16);
+                    $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
+                    $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
+                    $uuid = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+                    $this->query("INSERT INTO {$prefix}af_atf_resources
+                        (portable_id,slug,type,origin,owner,state,created_at,updated_at)
+                        VALUES ('{$uuid}','{$slug}','{$type}','system','adaptivethemeframework','draft',UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+                    $resource = (int)$this->db->insert_id();
                 }
-                $bytes = random_bytes(16);
-                $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
-                $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
-                $uuid = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
-                $this->query("INSERT INTO {$prefix}af_atf_resources
-                    (portable_id,slug,type,origin,owner,state,created_at,updated_at)
-                    VALUES ('{$uuid}','{$slug}','{$type}','system','adaptivethemeframework','draft',UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
-                $resource = (int)$this->db->insert_id();
             }
             if ($seed !== null) $this->bindSource($type, $passport, $resource);
             $identity = $this->row("SELECT * FROM {$prefix}af_atf_resources WHERE id={$resource} FOR UPDATE");

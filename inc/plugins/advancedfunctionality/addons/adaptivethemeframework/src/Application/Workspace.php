@@ -138,7 +138,12 @@ final class Workspace
             return;
         }
         $libraryView = $mybb->get_input('library_view');
+        if ($area === 'library' && $libraryView === '' && $mybb->get_input('resource_group') === 'palettes') {
+            $libraryView = 'presets';
+        }
         if ($area === 'library' && StudioV1::allowed('assets')) {
+            if ($selected) echo '<p>'.UI::link(Admin::url('studio', $context), $lang->atf_studio_catalog_back_to_family).' '
+                .UI::e($selected['name']).'</p>';
             echo '<nav class="af-acp-actions atf-library-categories" aria-label="'.UI::e($lang->atf_studio_catalog_library).'">';
             foreach ([''=>'asset_all','presets'=>'library_presets','backgrounds'=>'library_backgrounds','fonts'=>'library_fonts'] as $id=>$label) {
                 $link = $id === '' ? Admin::url('studio', ['studio_area'=>'library'] + $context)
@@ -172,7 +177,7 @@ final class Workspace
         $destination = ['studio_area'=>$area] + $context;
         if ($manageView !== '') $destination['manage_view'] = $manageView;
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', $destination)).'"';
-        if ($area !== 'families' && $selected) {
+        if ($area === 'manage' && $selected) {
             echo '<p>'.UI::link(Admin::url('studio', $context), $lang->atf_studio_catalog_back_to_family).' '
                 .UI::e($selected['name']).'</p>';
         }

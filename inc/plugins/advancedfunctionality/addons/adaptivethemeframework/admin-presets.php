@@ -5,7 +5,7 @@ class AF_ATF_Admin_Presets
 {
     public static function dispatch(): void
     {
-        global $mybb;
+        global $db, $mybb;
         $settings = [];
         $new = $mybb->get_input('atf_new') === '1';
         $trace = new AF_ATF_Admin_Save_Trace('Цветовые пресеты', $new);
@@ -43,7 +43,22 @@ class AF_ATF_Admin_Presets
                 [$error, $edit] = self::change($library, $settings, $id, $record, $new, $action);
                 $trace->add('Валидация', $error === '' ? 'OK' : $error);
                 if ($error === '') {
-                    $error = AF_ATF_Admin_Library_Storage::write('presets', $state, $library, $trace);
+                    $project = null;
+                    if (\ATF\Application\StudioV1::allowed('assets')
+                        && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true
+                        && $db->table_exists('af_atf_source_map') && $db->table_exists('af_atf_resources')
+                        && $db->table_exists('af_atf_resource_revisions')) {
+                        $key = $edit !== '' ? $edit : $id;
+                        $updated = $library['records'][$key] ?? null;
+                        if ($updated !== null && $updated !== ($state['library']['records'][$key] ?? null)) {
+                            $project = static function () use ($db, $key, $updated): void {
+                                require_once __DIR__.'/src/Migration/Library.php';
+                                $passport = \ATF\Migration\Library::palettePassport($key, $updated);
+                                (new \ATF\Assets\Catalog($db))->seedLegacy('palette', $key, $passport, null, true);
+                            };
+                        }
+                    }
+                    $error = AF_ATF_Admin_Library_Storage::write('presets', $state, $library, $trace, $project);
                     if ($error === '') {
                         $notice = 'Библиотека пресетов обновлена.';
                         $destination = AF_Admin_Adaptivethemeframework::libraryProviderUrl('presets', $edit === '' ? [] : ['atf_preset'=>$edit]);

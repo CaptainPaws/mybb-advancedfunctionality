@@ -267,7 +267,8 @@ final class AssetManager
         $newType = $request->get_input('resource_new');
         $catalog = new Catalog($db);
         $canUpload = StudioV1::mediaEnabled();
-        $creatable = array_diff(Catalog::TYPES, StudioV1::allowed('templates') ? ['css','javascript'] : ['css','javascript','template']);
+        $creatable = array_diff(Catalog::TYPES, StudioV1::allowed('templates')
+            ? ['palette','css','javascript'] : ['palette','css','javascript','template']);
         $collectionFilter = max(0, $request->get_input('collectionId', \MyBB::INPUT_INT));
         $params += ['resource_group'=>$group, 'collectionId'=>$collectionFilter];
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1',
@@ -424,7 +425,9 @@ final class AssetManager
             foreach ([''=>'asset_all','palettes'=>'library_group_palettes','backgrounds'=>'library_backgrounds',
                 'images'=>'library_group_images','frames'=>'library_group_frames','materials'=>'catalog_type_material',
                 'effects'=>'library_group_effects','other'=>'library_group_other'] as $key=>$label) {
-                echo UI::tab(Admin::url('studio', ['resource_group'=>$key]+$params), StudioText::raw($label), 'platform', $key === $group);
+                $url = $key === 'palettes' ? Admin::libraryProviderUrl('presets')
+                    : Admin::url('studio', ['resource_group'=>$key]+$params);
+                echo UI::tab($url, StudioText::raw($label), 'platform', $key === $group);
             }
             echo '</nav><div class="atf-library-results">';
             echo '<form method="get" class="atf-catalog-toolbar">';
