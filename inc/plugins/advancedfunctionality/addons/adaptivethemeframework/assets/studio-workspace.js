@@ -1175,9 +1175,36 @@ document.addEventListener('focusin', async event => {
 
 })();
 
+function afAtfSuggestSlug(name, slug, maxLength) {
+  const cyrillic = Object.fromEntries([...'абвгдеёжзийклмнопрстуфхцчшщъыьэюя']
+    .map((letter,index) => [letter,['a','b','v','g','d','e','yo','zh','z','i','y','k','l','m','n','o','p','r','s',
+      't','u','f','kh','ts','ch','sh','shch','','y','','e','yu','ya'][index]]));
+  let previous = slug.value;
+  let manual = Boolean(previous);
+  slug.addEventListener('input', () => { manual = slug.value !== ''; previous = slug.value; });
+  name.addEventListener('input', () => {
+    if (manual || slug.value !== previous) return;
+    const value = name.value.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'')
+      .replace(/[а-яё]/g, letter => cyrillic[letter])
+      .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+    const prefixed = /^\d/.test(value) ? 'atf-' + value : value;
+    slug.value = previous = prefixed.slice(0,maxLength).replace(/-+$/,'');
+  });
+}
+
 for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {
   const submit = wizard.querySelector('[type=submit]');
   const status = wizard.querySelector('[data-atf-create-status]');
+  afAtfSuggestSlug(wizard.elements.name, wizard.elements.slug, 96);
+  const source = wizard.elements.creationSource;
+  if (source) {
+    const figures = wizard.querySelectorAll('[data-atf-source]');
+    const preview = () => {
+      for (const figure of figures) figure.hidden = figure.dataset.atfSource !== source.value;
+    };
+    source.addEventListener('change',preview);
+    preview();
+  }
   wizard.addEventListener('submit',async event => {
     if (event.defaultPrevented) return;
     event.preventDefault();

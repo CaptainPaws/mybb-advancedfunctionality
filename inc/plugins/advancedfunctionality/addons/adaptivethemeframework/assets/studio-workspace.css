@@ -137,12 +137,16 @@
     border-radius: .35rem;
 }
 .atf-studio-family-palette span { flex: 1; }
-.atf-studio-landing .atf-studio-create-card {
-    display: grid;
-    gap: .4rem;
+.atf-studio-create-bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: flex-end;
     margin-block: .75rem;
-    text-align: center;
 }
+.atf-studio-creation figure { margin: 0; inline-size: min(100%, 22rem); }
+.atf-studio-creation figure img { inline-size: 100%; }
 .atf-studio-creation form {
     display: grid;
     justify-items: start;

@@ -31,8 +31,7 @@ final class FamilyCatalog
 
     private static function label(string $key): string
     {
-        global $lang;
-        return UI::e((string)$lang->{'atf_studio_catalog_'.$key});
+        return UI::e(self::raw($key));
     }
 
     public static function render(object $db, object $request, bool $schemaReady): void
@@ -46,18 +45,38 @@ final class FamilyCatalog
         $order = array_flip(['gothic','grimdark','fantasy','cyberpunk','astral','minimal']);
         $registry = array_replace(array_intersect_key($order, $registry), $registry);
         $previewable = af_atf_previewable_visual_families() + af_atf_ready_visual_families();
-        $canPreviewLegacy = af_atf_can_preview_families();
+        $canPreviewLegacy = StudioV1::allowed('preview') && af_atf_can_preview_families();
         $canCreate = $rows !== null && StudioV1::allowed('create');
         $canEdit = StudioV1::allowed('edit');
         $copy = max(0, $request->get_input('copy', \MyBB::INPUT_INT));
         $mode = $request->get_input('create');
-        if ($copy) $mode = 'copy';
+        $legacy = $request->get_input('copyFamily');
+        $legacyPreview = $request->get_input('atf_preview_family');
+        if ($copy || $legacy !== '') $mode = 'copy';
         echo '<section class="atf-studio-landing"><h2>'.self::label('families').'</h2>';
         if ($rows === null) {
             echo '<p role="status">'.($schemaReady ? self::label('query_unavailable') : UI::e($lang->atf_studio_schema_blocked)).'</p>';
         }
         if ($canCreate && in_array($mode, ['base','copy'], true)) {
-            self::creation($rows, $registry, $mode, $copy, $request);
+            self::creation($rows, $registry, $mode, $copy, $canPreviewLegacy ? $legacy : '', $request);
+            echo '</section>';
+            return;
+        }
+        if ($canPreviewLegacy && isset($previewable[$legacyPreview])) {
+            Admin::previewAssets();
+            require_once dirname(__DIR__,2).'/admin-visual-families.php';
+            echo '<div class="af-acp-actions">'.UI::link(Admin::url('studio'), $lang->atf_studio_catalog_families);
+            if ($canCreate && isset(af_atf_previewable_visual_families()[$legacyPreview])) {
+                echo UI::link(Admin::url('studio', ['copyFamily'=>$legacyPreview]), $lang->atf_studio_catalog_copy, true);
+            }
+            echo '</div>';
+            af_atf_admin_visual_family_preview($legacyPreview);
+            echo '</section>';
+            return;
+        }
+        if ($canCreate) {
+            echo '<div class="af-acp-panel atf-studio-create-bar">'
+                .UI::link(Admin::url('studio', ['create'=>'base']), $lang->atf_studio_catalog_create, true).'</div>';
         }
         echo '<div class="af-atf-family-grid">';
         foreach ($registry as $slug=>$profile) {
@@ -70,10 +89,7 @@ final class FamilyCatalog
             self::card($revisions[0]['name'], $revisions, '', $canCreate, $canEdit, false, true);
         }
         echo '</div>';
-        if ($canCreate) {
-            echo '<a class="af-acp-panel atf-studio-create-card" href="'.UI::e(Admin::url('studio', ['create'=>'base'])).'#atf-studio-create">'
-                .'<strong>'.self::label('create').'</strong><span>'.self::label('create_hint').'</span></a>';
-        } elseif ($rows !== null) {
+        if (!$canCreate && $rows !== null) {
             echo '<p role="note">'.UI::e(StudioV1::granted('create') ? $lang->atf_studio_workspace_mode_families
                 : $lang->atf_studio_workspace_mode_permission).'</p>';
         }
@@ -109,13 +125,15 @@ final class FamilyCatalog
                 echo '</ul></details>';
             }
         } else {
-            if ($legacyPreview) {
-                echo '<div class="af-acp-actions">'.UI::link(Admin::url('families', ['atf_preview_family'=>$system]).'#atf-family-preview',
-                    $lang->atf_studio_catalog_legacy_preview).'</div>';
-            } else {
-                echo '<p>'.self::label('legacy_preview_blocked').'</p>';
+            if (!$legacyPreview) echo '<p>'.self::label('legacy_preview_blocked').'</p>';
+        }
+        if ($legacyPreview) {
+            echo '<div class="af-acp-actions">'.UI::link(Admin::url('studio', ['atf_preview_family'=>$system]),
+                $lang->atf_studio_catalog_legacy_preview);
+            if ($canCreate && !$first && isset(af_atf_previewable_visual_families()[$system])) {
+                echo UI::link(Admin::url('studio', ['copyFamily'=>$system]), $lang->atf_studio_catalog_copy);
             }
-            echo '<p>'.self::label($readable ? 'legacy_hint' : 'studio_unavailable_hint').'</p>';
+            echo '</div>';
         }
         echo '</article>';
     }
@@ -145,23 +163,36 @@ final class FamilyCatalog
         echo '<div class="af-acp-actions">'.UI::link(Admin::url('studio', ['snapshot'=>$id]),
             $edit ? $lang->atf_studio_catalog_edit : $lang->atf_studio_catalog_open, true);
         if ($canCreate) {
-            echo UI::link(Admin::url('studio', ['copy'=>$id]).'#atf-studio-create', $lang->atf_studio_catalog_copy);
+            echo UI::link(Admin::url('studio', ['copy'=>$id]), $lang->atf_studio_catalog_copy);
         }
         echo '</div>';
     }
 
-    private static function creation(array $rows, array $registry, string $mode, int $copy, object $request): void
+    private static function creation(array $rows, array $registry, string $mode, int $copy, string $legacy, object $request): void
     {
         global $lang;
         $cloning = $mode === 'copy';
-        echo '<section class="af-acp-panel atf-studio-creation" id="atf-studio-create"><h3>'.self::label('create').'</h3>'
-            .'<div class="af-acp-actions">'.UI::link(Admin::url('studio', ['create'=>'base']).'#atf-studio-create',
-                $lang->atf_studio_catalog_base, !$cloning);
-        if ($rows) {
-            echo UI::link(Admin::url('studio', ['create'=>'copy']).'#atf-studio-create', $lang->atf_studio_catalog_copy, $cloning);
+        $options = [];
+        if (StudioV1::allowed('preview') && af_atf_can_preview_families()) {
+            foreach (array_intersect_key($registry, af_atf_previewable_visual_families()) as $slug=>$profile) {
+                $options['legacy:'.$slug] = [$profile['label'].' · '.self::raw('legacy'), $slug, null];
+            }
         }
+        foreach ($rows as $id=>$row) {
+            $name = $registry[$row['slug']]['label'] ?? $row['name'];
+            $options[$id.':'.(int)$row['edit_version']] = [
+                $name.' · #'.(int)$row['revision_no'].' · '.self::raw($row['state']),
+                isset($registry[$row['slug']]) ? $row['slug'] : '', $row,
+            ];
+        }
+        $selected = $copy && isset($rows[$copy]) ? $copy.':'.(int)$rows[$copy]['edit_version']
+            : ($legacy !== '' ? 'legacy:'.$legacy : '');
+        echo '<section class="af-acp-panel atf-studio-creation" id="atf-studio-create"><h3>'.self::label('create').'</h3>'
+            .'<div class="af-acp-actions">'.UI::link(Admin::url('studio'), $lang->atf_studio_catalog_families)
+            .UI::link(Admin::url('studio', ['create'=>'base']), $lang->atf_studio_catalog_base, !$cloning);
+        if ($options) echo UI::link(Admin::url('studio', ['create'=>'copy']), $lang->atf_studio_catalog_copy, $cloning);
         echo '</div>';
-        if ($cloning && (!$rows || ($copy && !isset($rows[$copy])))) {
+        if ($cloning && (!$options || ($selected !== '' && !isset($options[$selected])) || ($copy && $selected === ''))) {
             echo '<p role="status">'.self::label('copy_unavailable').'</p></section>';
             return;
         }
@@ -171,16 +202,20 @@ final class FamilyCatalog
         if ($cloning) {
             echo '<label>'.self::label('source').' <select name="creationSource" required>'
                 .'<option value="">'.self::label('choose_revision').'</option>';
-            foreach ($rows as $id=>$row) {
-                $name = $registry[$row['slug']]['label'] ?? $row['name'];
-                echo '<option value="'.$id.':'.(int)$row['edit_version'].'"'.($id === $copy ? ' selected' : '').'>'
-                    .UI::e($name).' · #'.(int)$row['revision_no'].' · '.self::label($row['state']).'</option>';
+            foreach ($options as $value=>[$name]) {
+                echo '<option value="'.UI::e($value).'"'.($value === $selected ? ' selected' : '').'>'.UI::e($name).'</option>';
             }
-            echo '</select></label>';
-        } elseif (!$rows) {
-            echo '<p>'.self::label('copy_empty').'</p>';
+            echo '</select></label><div data-atf-source-preview>';
+            foreach ($options as $value=>[$name,$system,$row]) {
+                echo '<figure data-atf-source="'.UI::e($value).'"'.($value === $selected ? '' : ' hidden').'>';
+                if ($system !== '') echo af_atf_family_thumbnail($system);
+                else self::palette($row);
+                echo '<figcaption>'.UI::e($name).'</figcaption></figure>';
+            }
+            echo '</div>';
         }
-        echo '<label>'.UI::e($lang->atf_studio_workspace_name).' <input name="name" maxlength="191" required></label>'
+        echo '<p>'.self::label('required_fields').'</p>'
+            .'<label>'.UI::e($lang->atf_studio_workspace_name).' <input name="name" maxlength="191" required></label>'
             .'<label>'.UI::e($lang->atf_studio_workspace_slug)
             .' <input name="slug" maxlength="96" pattern="[a-z][a-z0-9]*(?:\x2d[a-z0-9]+)*" aria-describedby="atf-create-slug" required></label>'
             .'<small id="atf-create-slug">'.self::label('slug_hint').'</small>'
@@ -190,5 +225,11 @@ final class FamilyCatalog
             .'<output data-atf-create-status data-error="'.self::label('create_failed').'" data-saving="'
             .UI::e($lang->atf_studio_workspace_saving).'" aria-live="polite"></output>'
             .'</form></section>';
+    }
+
+    private static function raw(string $key): string
+    {
+        global $lang;
+        return (string)$lang->{'atf_studio_catalog_'.$key};
     }
 }

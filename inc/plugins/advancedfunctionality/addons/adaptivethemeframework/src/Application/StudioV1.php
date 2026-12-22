@@ -623,18 +623,30 @@ final class StudioV1
                             } elseif (in_array($action, ['families.clone','families.inherit'], true)
                                 && $mybb->get_input('creationSource') !== '') {
                                 $raw = $mybb->get_input('creationSource');
-                                if (!preg_match('/^([1-9][0-9]{0,17}):([1-9][0-9]{0,9})$/D', $raw, $match)) {
-                                    throw new \DomainException('atf.unavailable_parent');
+                                $store = new \ATF\Infrastructure\FamilyStore($db);
+                                $slug = $mybb->get_input('slug');
+                                $name = $mybb->get_input('name');
+                                $input = self::creationInput($mybb);
+                                $actor = (int)$mybb->user['uid'];
+                                if ($action === 'families.clone' && preg_match('/^legacy:([a-z]+)$/D', $raw, $match)) {
+                                    if (!self::allowed('preview') || !af_atf_can_preview_families()) {
+                                        throw new \DomainException('atf.preview_permission');
+                                    }
+                                    $input['legacyVisualFamily'] = $match[1];
+                                    $data = $store->save('families.create', $slug, $name, '', 0, 0, $actor, $diagnostic, '', '', $input);
+                                } else {
+                                    if (!preg_match('/^([1-9][0-9]{0,17}):([1-9][0-9]{0,9})$/D', $raw, $match)) {
+                                        throw new \DomainException('atf.unavailable_parent');
+                                    }
+                                    $id = (int)$match[1];
+                                    $p = TABLE_PREFIX.'af_atf_';
+                                    $query = $db->write_query("SELECT f.slug,r.revision_no FROM {$p}family_revisions r
+                                        JOIN {$p}families f ON f.id=r.family_id WHERE r.id={$id}", true);
+                                    $parent = $query ? $db->fetch_array($query) : null;
+                                    if (!$parent) throw new \DomainException('atf.unavailable_parent');
+                                    $data = $store->save($action, $slug, $name, $parent['slug'],
+                                        (int)$parent['revision_no'], (int)$match[2], $actor, $diagnostic, '', '', $input);
                                 }
-                                $id = (int)$match[1];
-                                $p = TABLE_PREFIX.'af_atf_';
-                                $query = $db->write_query("SELECT f.slug,r.revision_no FROM {$p}family_revisions r
-                                    JOIN {$p}families f ON f.id=r.family_id WHERE r.id={$id}", true);
-                                $parent = $query ? $db->fetch_array($query) : null;
-                                if (!$parent) throw new \DomainException('atf.unavailable_parent');
-                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, $mybb->get_input('slug'),
-                                    $mybb->get_input('name'), $parent['slug'], (int)$parent['revision_no'], (int)$match[2],
-                                    (int)$mybb->user['uid'], $diagnostic, '', '', self::creationInput($mybb));
                             } elseif ($action === 'families.restore') {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),

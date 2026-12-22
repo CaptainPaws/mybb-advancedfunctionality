@@ -45,8 +45,9 @@ final class Playground
         $family = $values['frameFamily'];
         if (in_array($family,['auto','none'],true)) {
             $family = 'minimal';
-            foreach (array_reverse($view['lineage'] ?? []) as $entry) {
-                $candidate = $entry->config()->id;
+            foreach ($values['frameFamily'] === 'none' ? [] : array_reverse($view['lineage'] ?? []) as $entry) {
+                $config = $entry->config();
+                $candidate = $config->compatibility->legacyVisualFamily ?? $config->id;
                 if (isset(af_atf_previewable_visual_families()[$candidate])) {
                     $family = $candidate;
                     break;
