@@ -178,15 +178,16 @@ final class Workspace
         }
         $advanced = StudioV1::allowed('edit');
         $expert = StudioV1::allowed('templates') || StudioV1::allowed('css');
-        echo '<header class="atf-studio-topbar af-acp-panel"><strong>'.$text('workspace_title').'</strong>';
-        echo '<span>'.UI::e($selected['name'].' · '.$selected['state'].' · v'.$selected['edit_version']).'</span>';
+        echo '<header class="atf-studio-topbar af-acp-panel">'.UI::link(Admin::url('studio'), $lang->atf_studio_catalog_families);
+        echo '<span>'.UI::e($selected['name'].' · '.$selected['state'].' · #'.$selected['revision_no']).'</span>';
         echo '<nav aria-label="'.$text('workspace_mode').'"><button type="button" data-atf-mode="easy" aria-pressed="true">Easy</button>'
-            .'<button type="button" data-atf-mode="advanced" aria-pressed="false"'.($advanced ? '' : ' disabled').'>Advanced</button>'
-            .'<button type="button" data-atf-mode="expert" aria-pressed="false"'.($expert ? '' : ' disabled').'>Expert</button></nav>';
+            .'<button type="button" data-atf-mode="advanced" aria-pressed="false"'.($advanced ? '' : ' disabled aria-describedby="atf-advanced-reason"').'>Advanced</button>'
+            .'<button type="button" data-atf-mode="expert" aria-pressed="false"'.($expert ? '' : ' disabled aria-describedby="atf-expert-reason"').'>Expert</button></nav>';
         if ($editable) {
-            echo '<button type="button" data-atf-workspace-command="back">'.$text('undo').'</button>'
-                .'<button type="button" data-atf-workspace-command="forward">'.$text('redo').'</button>'
-                .'<button type="submit" form="atf-studio-global">'.$text('save').'</button>';
+            echo '<button type="button" data-back disabled>'.$text('undo').'</button>'
+                .'<button type="button" data-forward disabled>'.$text('redo').'</button>'
+                .'<button type="submit" form="atf-studio-global" data-atf-save>'.$text('save').'</button>'
+                .'<output form="atf-studio-global" data-atf-save-status aria-live="polite">'.$text('saved').'</output>';
         }
         $management = Admin::url('studio', ['studio_area'=>'manage', 'snapshot'=>(int)$selected['id']]);
         echo UI::link($management.'#atf-studio-builds', $text('build'))
@@ -204,6 +205,7 @@ final class Workspace
         }
         foreach ($areas as $id=>$label) echo '<a href="#'.$id.'" data-atf-area-link>'.$text($label).'</a>';
         if ($expert) echo '<a href="#atf-studio-expert" data-atf-area-link>'.$text('workspace_expert_tools').'</a>';
+        echo UI::link(Admin::url('studio', ['studio_area'=>'library','snapshot'=>(int)$selected['id']]), $lang->atf_studio_catalog_library);
         echo '</div></nav>';
         echo '<main class="atf-studio-main">';
         if (StudioV1::allowed('preview')) {
@@ -212,12 +214,12 @@ final class Workspace
             if (StudioV1::allowed('edit')) {
                 require_once __DIR__.'/RecipeEditor.php';
                 $labels = RecipeEditor::labels();
-                echo '<div data-atf-workspace-mode="advanced">'
-                    .'<button type="button" data-atf-inspect aria-pressed="false">'.UI::e($labels['inspector']).'</button>'
+                echo '<div class="atf-studio-selection">'
+                    .'<button type="button" data-atf-inspect aria-pressed="true">'.UI::e($labels['inspector']).'</button>'
                     .'<output data-atf-inspect-selection aria-live="polite"></output>'
                     .'<label>'.UI::e($labels['parent']).' <select data-atf-inspect-parent></select></label>'
                     .'<label>'.UI::e($labels['children']).' <select data-atf-inspect-children></select></label>'
-                    .'<details data-atf-style-conflicts data-saved="'.$text('expert_conflict_saved').'"
+                    .'<details data-atf-workspace-mode="advanced" data-atf-style-conflicts data-saved="'.$text('expert_conflict_saved').'"
                         data-effective="'.$text('expert_conflict_effective').'" data-computed="'.$text('expert_conflict_computed').'"
                         data-base="'.$text('expert_conflict_base').'" data-confirmed="'.$text('expert_conflict_confirmed').'"
                         data-candidate="'.$text('expert_conflict_candidate').'"
@@ -229,6 +231,9 @@ final class Workspace
             $provider = PackagePanel::providerPreview($db,$mybb,$selected,$form,$hidden);
             Playground::render($mybb, (int)$selected['id'], $provider ?? $view);
             echo '</section>';
+        } else {
+            echo '<p role="note">'.$text(StudioV1::granted('preview')
+                ? 'workspace_preview_disabled' : 'workspace_mode_permission').'</p>';
         }
         if ($expert) {
             echo '<section id="atf-studio-expert" data-atf-area="expert" data-atf-workspace-mode="expert" tabindex="-1">'
@@ -243,6 +248,7 @@ final class Workspace
                 : (!StudioV1::allowed('edit') ? (StudioV1::granted('edit') ? 'workspace_mode_families' : 'workspace_mode_permission')
                     : 'workspace_readonly_revision')).'</p>';
         } else {
+        echo '<p data-atf-inspector-empty>'.$text('workspace_inspector_empty').'</p><div data-atf-area="global" hidden>';
         $data = $view['config'];
         $tokens = $view['tokens'];
         $labels = [];
@@ -252,8 +258,7 @@ final class Workspace
         }
         echo $form.' id="atf-studio-global" data-atf-draft="'.UI::e(json_encode($labels, JSON_THROW_ON_ERROR)).'" data-atf-draft-key="'.(int)$mybb->user['uid'].':'.(int)$selected['id'].'" data-atf-version-label="'.$text('confirmed_version').'">'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
             <label>'.$text('name').' <input name="name" required maxlength="191" value="'.UI::e($data->name).'"></label>
-            <button type="button" data-back>'.$text('undo').'</button> <button type="button" data-forward>'.$text('redo').'</button>
-            <button>'.$text('save').'</button> <output aria-live="polite">'.$text('saved').'</output><output data-atf-version></output>
+            <output data-atf-version></output>
             ';
         $parent = (new Resolver(Resolver::core()))->resolve(array_slice($view['lineage'],0,-1));
         require_once __DIR__.'/ForumPreview.php';
@@ -319,6 +324,7 @@ final class Workspace
             && StudioV1::allowed('edit') && StudioV1::allowed('security')) {
             self::defaults($db, $selected, $view['config'], $form, $hidden);
         }
+        if ($editable) echo '</div>';
         echo '</aside><div class="atf-studio-main-extra">';
         require_once __DIR__.'/RecipeEditor.php';
         if ($editable) {
@@ -395,12 +401,11 @@ final class Workspace
         echo '<footer class="atf-studio-statusbar af-acp-panel">';
         echo '<span>'.($selected ? UI::e($selected['name'].' · '.$selected['state'].' · v'.$selected['revision_no'])
             : $text('workspace_no_selection')).'</span>';
-        if ($editable) echo '<output data-atf-status-unsaved aria-live="polite">'.$text('saved').'</output>';
         echo '<span>'.(empty($queue['issues']) ? $text('workspace_build_ready')
             : UI::e($lang->atf_studio_queue_blocked).$diagnostics).'</span>';
-        if (!$advanced) echo '<span>'.(StudioV1::granted('edit') ? $text('workspace_mode_families')
+        if (!$advanced) echo '<span id="atf-advanced-reason">'.(StudioV1::granted('edit') ? $text('workspace_mode_families')
             : $text('workspace_mode_permission')).'</span>';
-        if (!$expert) echo '<span>'.(StudioV1::granted('templates') || StudioV1::granted('css')
+        if (!$expert) echo '<span id="atf-expert-reason">'.(StudioV1::granted('templates') || StudioV1::granted('css')
             ? $text('workspace_mode_expert') : $text('workspace_mode_permission')).'</span>';
         echo '</footer>';
     }
