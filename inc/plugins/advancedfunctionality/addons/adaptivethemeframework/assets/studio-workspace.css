@@ -316,3 +316,15 @@
         scrollbar-gutter: stable;
     }
 }
+
+.atf-reviewed-media { margin-inline: 0; }
+.atf-reviewed-media-viewport { overflow: auto; border: 1px solid var(--af-border, #737373); }
+.atf-reviewed-media-viewport img { display: block; max-inline-size: 100%; max-block-size: 32rem; margin: auto; }
+.atf-reviewed-media:has([value="light"]:checked) .atf-reviewed-media-viewport { background: #fff; }
+.atf-reviewed-media:has([value="dark"]:checked) .atf-reviewed-media-viewport { background: #171717; }
+.atf-reviewed-media:has([value="transparent"]:checked) .atf-reviewed-media-viewport {
+    background: conic-gradient(#ddd 25%, #fff 0 50%, #ddd 0 75%, #fff 0) 0 0 / 16px 16px;
+}
+
+.atf-reviewed-media:has([name="preview_scale"][value="50"]:checked) img { zoom: .5; }
+.atf-reviewed-media:has([name="preview_scale"][value="200"]:checked) img { zoom: 2; }

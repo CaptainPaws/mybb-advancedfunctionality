@@ -294,35 +294,8 @@ final class AssetManager
             echo '</ul></section>';
             return;
         }
-        if ($view === 'upload') {
-            $queue = \ATF\Infrastructure\QueueReadiness::inspect($db);
-            if ($canUpload && !$queue['issues']) {
-                $formats = \ATF\Infrastructure\Environment::mediaTypes();
-                if (is_array($queue['environment']['mediaTypes'] ?? null)) {
-                    $formats = array_intersect($formats, $queue['environment']['mediaTypes']);
-                }
-                if (!$formats) {
-                    echo '<p role="status">'.$t('diag_media_codecs').'</p></section>';
-                    return;
-                }
-                echo '<details open><summary>'.$t('asset_quarantine').'</summary>'.$form.' enctype="multipart/form-data">'.$token.'
-                <label>'.$t('asset_upload_file').' <input type="file" name="media" required accept="'.UI::e(implode(',', $formats)).'"></label>
-                <details><summary>'.$t('asset_cropping').'</summary>
-                <p>'.$t('asset_crop_help').'</p>
-                <label>'.$t('asset_width').' <input name="cropWidth" type="number" min="0" max="4096" value="0" required></label>
-                <label>'.$t('asset_height').' <input name="cropHeight" type="number" min="0" max="4096" value="0" required></label>
-                <label>X <input name="focusX" type="number" min="0" max="100" value="50" required></label>
-                <label>Y <input name="focusY" type="number" min="0" max="100" value="50" required></label>
-                <label>'.$t('asset_quality').' <input name="quality" type="number" min="30" max="100" value="88" required></label></details>
-                <button name="studio_action" value="media.submit">'.$t('asset_quarantine').'</button></form></details>';
-            } else {
-                echo '<p role="status">'.$t('asset_upload_blocked').' '.$t('asset_upload_available').'</p>';
-                if (StudioV1::allowed('security')) {
-                    echo UI::link(Admin::url('studio', ['studio_area'=>'manage','manage_view'=>'readiness']),
-                        StudioText::raw('diag_recheck'));
-                }
-            }
-        }
+        if ($view === 'upload') self::uploadForm($db, $form, $token, $canUpload);
+        $preferred = max(0, $request->get_input('mediaId', \MyBB::INPUT_INT));
         $jobs = $db->write_query("SELECT id,target,state,diagnostic_id FROM {$p}af_atf_operations
             WHERE actor={$actor} AND kind IN ('raster','svg_inspect') ORDER BY id DESC LIMIT 20", true);
         while ($view === 'upload' && $jobs && ($job = $db->fetch_array($jobs))) {
@@ -332,7 +305,7 @@ final class AssetManager
         require_once dirname(__DIR__).'/Assets/Media.php';
         $svgOptions = [];
         $svg = $db->write_query("SELECT id,state,JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.policy')) AS policy FROM {$p}af_atf_media WHERE actor={$actor}
-            AND mime='image/svg+xml' ORDER BY id DESC LIMIT 30", true);
+            AND mime='image/svg+xml' ORDER BY (id={$preferred}) DESC, id DESC LIMIT 30", true);
         while ($svg && ($row = $db->fetch_array($svg))) {
             $mediaId = (int)$row['id'];
             if ($row['state'] === 'review') {
@@ -342,7 +315,7 @@ final class AssetManager
                     if ($snapshot > 0) echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',
                         ['snapshot'=>$snapshot,'editSvg'=>$mediaId]), $t('expert_source'));
                 }
-                $svgOptions[] = '<option value="'.$mediaId.'">SVG #'.$mediaId.'</option>';
+                $svgOptions[] = '<option value="'.$mediaId.'"'.($mediaId === $preferred ? ' selected' : '').'>SVG #'.$mediaId.'</option>';
             }
             if ($view === 'upload' && $canUpload && (in_array($row['state'], ['isolated','quarantined'], true)
                 || ($row['state'] === 'review' && $row['policy'] !== \ATF\Assets\Media::SVG_POLICY))) {
@@ -351,12 +324,12 @@ final class AssetManager
             }
         }
         $media = $db->write_query("SELECT id FROM {$p}af_atf_media WHERE actor={$actor} AND state='review'
-            AND mime<>'image/svg+xml' ORDER BY id DESC LIMIT 50", true);
+            AND mime<>'image/svg+xml' ORDER BY (id={$preferred}) DESC, id DESC LIMIT 50", true);
         $rasterOptions = '';
         while ($media && ($row = $db->fetch_array($media))) {
             $mediaId = (int)$row['id'];
             if ($view === 'upload') echo UI::link(Admin::url('studio_media', ['mediaId'=>$mediaId]), StudioText::raw('asset_image').$mediaId);
-            $rasterOptions .= '<option value="'.$mediaId.'">#'.$mediaId.'</option>';
+            $rasterOptions .= '<option value="'.$mediaId.'"'.($mediaId === $preferred ? ' selected' : '').'>#'.$mediaId.'</option>';
         }
 
         if ($view === 'upload') {
@@ -602,6 +575,62 @@ final class AssetManager
         }
     }
 
+    private static function uploadForm(object $db, string $form, string $token, bool $enabled, string $type = ''): void
+    {
+        $t = [StudioText::class, 'label'];
+        $queue = $enabled ? \ATF\Infrastructure\QueueReadiness::inspect($db) : null;
+        if (!$enabled || $queue['issues']) {
+            echo '<p role="status">'.$t('asset_upload_blocked').' '.$t('asset_upload_available').'</p>';
+            if (StudioV1::allowed('security')) {
+                echo UI::link(Admin::url('studio', ['studio_area'=>'manage','manage_view'=>'readiness']), StudioText::raw('diag_recheck'));
+            }
+            return;
+        }
+        $formats = \ATF\Infrastructure\Environment::mediaTypes();
+        if (is_array($queue['environment']['mediaTypes'] ?? null)) {
+            $formats = array_intersect($formats, $queue['environment']['mediaTypes']);
+        }
+        $formats = match ($type) {
+            'svg' => array_intersect($formats, ['image/svg+xml']),
+            'background','image','texture' => array_diff($formats, ['image/svg+xml']),
+            default => $formats,
+        };
+        if (!$formats) {
+            echo '<p role="status">'.$t('diag_media_codecs').'</p>';
+            return;
+        }
+            echo '<details><summary>'.$t('asset_quarantine').'</summary>'.$form.' enctype="multipart/form-data">'.$token.'
+            <label>'.$t('asset_upload_file').' <input type="file" name="media" required accept="'.UI::e(implode(',', $formats)).'"></label>
+            <details><summary>'.$t('asset_cropping').'</summary>
+            <p>'.$t('asset_crop_help').'</p>
+            <label>'.$t('asset_width').' <input name="cropWidth" type="number" min="0" max="4096" value="0" required></label>
+            <label>'.$t('asset_height').' <input name="cropHeight" type="number" min="0" max="4096" value="0" required></label>
+            <label>X <input name="focusX" type="number" min="0" max="100" value="50" required></label>
+            <label>Y <input name="focusY" type="number" min="0" max="100" value="50" required></label>
+            <label>'.$t('asset_quality').' <input name="quality" type="number" min="30" max="100" value="88" required></label></details>
+            <button name="studio_action" value="media.submit">'.$t('asset_quarantine').'</button></form></details>';
+    }
+
+    public static function mediaPreview(array $facts, string $bytes): void
+    {
+        $t = [StudioText::class, 'label'];
+        echo '<figure class="atf-reviewed-media"><fieldset aria-label="'.$t('recipe_preview').'">';
+        foreach (['light','dark','transparent'] as $mode) {
+            echo '<label><input type="radio" name="preview_background" value="'.$mode.'"'
+                .($mode === 'transparent' ? ' checked' : '').'> '.$t('media_preview_'.$mode).'</label> ';
+        }
+        echo '</fieldset><fieldset aria-label="'.$t('zoom_scale').'">';
+        foreach ([50,100,200] as $size) {
+            echo '<label><input type="radio" name="preview_scale" value="'.$size.'"'
+                .($size === 100 ? ' checked' : '').'> '.$size.'%</label> ';
+        }
+        echo '</fieldset><div class="atf-reviewed-media-viewport"><img alt="" src="'.UI::e(
+            'data:'.$facts['mime'].';base64,'.base64_encode($bytes)).'"></div><figcaption>'
+            .UI::e($facts['mime']).' · '.(int)($facts['width'] ?? 0).' × '.(int)($facts['height'] ?? 0)
+            .'<details><summary>'.$t('catalog_properties').'</summary><pre>'.UI::e(json_encode(
+                $facts, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre></details></figcaption></figure>';
+    }
+
     private static function resourceEditor(object $db, object $request, Catalog $catalog, array $row, string $options,
         string $choices, int $filter, array $params, string $form, string $token): void
     {
@@ -622,6 +651,35 @@ final class AssetManager
             && ($type !== 'template' || StudioV1::allowed('templates'));
         $draftId = $request->get_input('snapshot', \MyBB::INPUT_INT);
         $compositions = $type === 'recipe' ? self::draftCompositions($db,$draftId) : [];
+        if ($canEdit && in_array($type, Catalog::MEDIA_TYPES, true)) {
+            $upload = '<form method="post" class="af-acp-panel" action="'.UI::e(Admin::url('studio_v1',
+                $params + ['media_context'=>'resource'])).'"';
+            self::uploadForm($db, $upload, $token, StudioV1::mediaEnabled(), $type);
+            $preferred = max(0, $request->get_input('mediaId', \MyBB::INPUT_INT));
+            if ($preferred) {
+                $p = TABLE_PREFIX;
+                $actor = (int)$request->user['uid'];
+                $result = $db->write_query("SELECT o.state,o.diagnostic_id,m.state AS media_state
+                    FROM {$p}af_atf_operations o JOIN {$p}af_atf_media m ON m.id=o.target AND m.actor=o.actor
+                    WHERE o.actor={$actor} AND o.target={$preferred} AND o.kind IN ('raster','svg_inspect')
+                    ORDER BY o.id DESC LIMIT 1", true);
+                $job = $result ? $db->fetch_array($result) : null;
+                if ($job) {
+                    echo '<p role="status">#'.$preferred.' · '.UI::e(StudioText::state($job['state']))
+                        .' · '.UI::e($job['diagnostic_id']).' '
+                        .UI::link(Admin::url('studio', $params + ['mediaId'=>$preferred]), StudioText::raw('media_preview_refresh')).'</p>';
+                    if ($job['media_state'] === 'review' && str_contains($options, 'value="'.$preferred.'" selected')) {
+                        try {
+                            [$facts,$bytes] = \ATF\Assets\Media::configured($db)->inspect($preferred,$actor);
+                            self::mediaPreview($facts,$bytes);
+                        } catch (\Throwable) {
+                            echo '<p role="status">'.$t('catalog_media_choose').'</p>';
+                        }
+                    }
+                }
+            }
+            if (!empty($row['revision_id']) && !empty($passport['media'])) self::thumbnailCard($row,$passport);
+        }
         if ($canEdit && in_array($type, Catalog::MEDIA_TYPES, true)
             && (!StudioV1::mediaEnabled() || ($options === '' && empty($passport['media'])))) {
             echo '<p role="status">'.$t(StudioV1::mediaEnabled() ? 'catalog_media_choose' : 'asset_upload_blocked').'</p>';
