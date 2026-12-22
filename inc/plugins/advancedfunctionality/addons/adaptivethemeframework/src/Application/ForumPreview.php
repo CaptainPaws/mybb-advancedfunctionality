@@ -728,7 +728,8 @@ final class ForumPreview
             }
         }
         $markup = af_atf_render_header_zones($header,$panel,$modules,$family,false);
-        return isset($appearance->frame) ? $this->frame($appearance->frame,$markup) : $markup;
+        $role = $appearance->frame ?? (isset($this->view['resolved']->frames->header) ? 'header' : null);
+        return $role ? $this->frame($role,$markup) : $markup;
     }
 
     private function headerModule(string $type,array $block,array $header,array $family): string
