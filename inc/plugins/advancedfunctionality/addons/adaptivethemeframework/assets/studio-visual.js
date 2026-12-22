@@ -910,6 +910,9 @@
             for (const type of ['component:mounted','component:updated','component:unmounted']) on(type,report);
             document.fonts?.ready.then(report);
         }
+        if (document.body.hasAttribute('data-atf-forum-preview')) {
+            window.addEventListener('load',() => notifyParent('document-ready',true),{once:true});
+        }
         const counter = document.querySelector('[data-atf-preview-count]');
         if (counter) {
             for (const type of ['component:mounted','component:unmounted']) on(type, () => {

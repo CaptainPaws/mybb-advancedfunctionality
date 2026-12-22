@@ -251,6 +251,46 @@ final class FamilyStore
             'tokens'=>$resolver->resolve($lineage), 'tokenDefinitions'=>$resolver->definitions()];
     }
 
+    public function previewComposition(string $slug, int $revision, int $expected, array $commands): array
+    {
+        require_once dirname(__DIR__).'/Tokens/Resolver.php';
+        $families = [];
+        $lookup = function (string $key, int $number) use (&$families): Family {
+            return $families[$key][$number] ??= $this->load($key,$number);
+        };
+        $candidate = $lookup($slug,$revision);
+        if (!$candidate->draft || $candidate->editVersion !== $expected) {
+            throw new DomainException('atf.immutable_or_stale');
+        }
+        foreach ($commands as $command) {
+            $input = $command['input'];
+            $version = $candidate->editVersion;
+            $candidate = $command['action'] === 'families.edit'
+                ? $candidate->editTokens($candidate->config()->name,$input,$version,$lookup)
+                : $this->applyVisualDraft($candidate,$command['action'],$input,$version,$lookup);
+        }
+        $lineage = $candidate->lineage($lookup);
+        $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
+        return ['familyId'=>$candidate->internalId,'lineage'=>$lineage,'config'=>$candidate->config(),
+            'resolved'=>\ATF\Families\Inheritance::flatten($lineage),'tokens'=>$resolver->resolve($lineage),
+            'tokenDefinitions'=>$resolver->definitions()];
+    }
+
+    private function applyVisualDraft(Family $base, string $action, array $input, int $expected, callable $lookup): Family
+    {
+        return match ($action) {
+            'families.defaults' => $this->resourceDefaults($base,$input,$expected),
+            'families.template' => $base->template($input,$expected),
+            'families.css' => $this->cssDraft($base,$input,$expected),
+            'families.schema' => $this->schemaDraft($base,$input['config'],$expected,$lookup),
+            'families.recipe' => $base->recipe(\ATF\Components\Recipe::resolveResources(
+                $this->db,(int)$base->internalId,$input),$expected),
+            'families.layout' => $base->layout($input,$expected),
+            'families.visual' => $base->visual($input,$expected,$lookup),
+            'families.policy' => $base->policy($input,$expected,$lookup),
+        };
+    }
+
     public function previewTokens(string $slug, int $revision, int $expected, array $patch): array
     {
         $lookup = fn(string $family,int $version): Family => $this->load($family,$version);
@@ -518,20 +558,13 @@ final class FamilyStore
                 $draft = match ($action) {
                     'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
                     'fonts.reset' => $base->withFont($role, null, $expected),
-                    'families.defaults' => $this->resourceDefaults($base, $defaults, $expected),
                     'families.restore' => $this->restoreRevision($base, $lookup($source, $defaults['revision']), $lookup),
                     'backup.restore' => $this->restoreBackup($base, $defaults, $lookup),
                     'draft.history' => $this->restoreCheckpoint($base, $defaults, $actor, $lookup),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
-                    'families.template' => $base->template($defaults, $expected),
-                    'families.css' => $this->cssDraft($base, $defaults, $expected),
+                    'families.defaults','families.template','families.css','families.schema','families.recipe',
+                    'families.layout','families.visual','families.policy' => $this->applyVisualDraft($base,$action,$defaults,$expected,$lookup),
                     'families.javascript' => $this->scriptDraft($base, $defaults, $expected),
-                    'families.schema' => $this->schemaDraft($base,$defaults['config'],$expected,$lookup),
-                    'families.recipe' => $base->recipe(\ATF\Components\Recipe::resolveResources(
-                        $this->db, (int)$base->internalId, $defaults), $expected),
-                    'families.layout' => $base->layout($defaults, $expected),
-                    'families.visual' => $base->visual($defaults,$expected,$lookup),
-                    'families.policy' => $base->policy($defaults,$expected,$lookup),
                     'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup, $editedTokens),
                     'families.rename' => $base->rename($name, $expected),
                     'families.inherit' => $base->inherit($slug, $name, $lookup),
