@@ -56,9 +56,17 @@ final class Workspace
 
     public static function render(object $db, object $mybb): void
     {
+        global $lang;
         Admin::asset('studio-workspace.css');
         Admin::asset('studio-workspace.js');
-        echo '<div class="atf-studio-workspace" data-atf-workspace data-atf-tech-label="'.UI::e(self::label('tech')).'">';
+        echo '<div class="atf-studio-workspace" data-atf-workspace data-atf-tech-label="'.UI::e(self::label('tech')).'"';
+        foreach (['network', 'http', 'missing', 'json', 'structure', 'iframe', 'unexpected'] as $kind) {
+            echo ' data-atf-error-'.$kind.'="'.UI::e((string)$lang->{'atf_studio_transport_'.$kind}).'"';
+        }
+        foreach ([403=>'denied', 409=>'conflict', 422=>'input', 503=>'unavailable', 404=>'revision'] as $code=>$key) {
+            echo ' data-atf-result-'.$code.'="'.UI::e((string)$lang->{'atf_studio_result_'.$key}).'"';
+        }
+        echo '>';
         try {
             self::workspace($db, $mybb);
         } finally {

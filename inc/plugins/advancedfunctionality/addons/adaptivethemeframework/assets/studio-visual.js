@@ -739,6 +739,7 @@
                     if ([...node.attributes].some(attribute => /^on/i.test(attribute.name))) return;
                 }
                 target.replaceChildren(fragment.content);
+                if (Number.isSafeInteger(data.requestId)) notifyParent('fragment-applied',data.requestId);
             }
         });
         if (document.body.hasAttribute('data-atf-forum-preview')) {

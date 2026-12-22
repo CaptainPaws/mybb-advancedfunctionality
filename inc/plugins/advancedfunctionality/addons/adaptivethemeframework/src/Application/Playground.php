@@ -123,7 +123,8 @@ final class Playground
             echo '<div class="atf-preview-viewport"><iframe data-atf-token-preview data-atf-preview-channel="'
                 .UI::e($result['channel']).'" data-atf-preview-scenario="'.UI::e($selection['values']['scenario'])
                 .'" data-atf-framed-component="'.UI::e($result['framedComponent']).'" sandbox="'.($result['channel'] ? 'allow-scripts' : '')
-                .'" width="'.$result['width'].'" title="'.UI::e($lang->atf_visual_playground).'" srcdoc="'.UI::e($result['document'])
+                .'" width="'.$result['width'].'" title="'.UI::e($lang->atf_visual_playground).'" srcdoc="'
+                .htmlspecialchars($result['document'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
                 .'"></iframe></div><output data-atf-scenario-status aria-live="polite">'.implode(' · ',array_map([UI::class,'e'],$result['issues'])).'</output>';
         } catch (\Throwable $error) {
             echo '<p role="alert">'.StudioText::label('forum_preview_unavailable').'</p>';

@@ -60,6 +60,14 @@ class AF_Admin_Adaptivethemeframework
                     .AF_Admin_UI::e($result['data']['package']).'">'.AF_Admin_UI::e($lang->atf_studio_result_download).'</a>';
                 unset($result['data']['package']);
             }
+            try {
+                $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+            } catch (JsonException $error) {
+                error_log('[ATF] '.$result['diagnosticId'].' studio_response '.$error::class);
+                $result = ['ok'=>false, 'code'=>503, 'data'=>['reason'=>'atf.response_serialization'],
+                    'diagnosticId'=>$result['diagnosticId']];
+                $json = json_encode($result, JSON_THROW_ON_ERROR);
+            }
             if (isset($result['data']['mediaId'])) {
                 echo AF_Admin_UI::link(self::url('studio_media', ['mediaId' => (int)$result['data']['mediaId']]),
                     $lang->atf_media_inspect);
@@ -99,7 +107,12 @@ class AF_Admin_Adaptivethemeframework
             }
             echo AF_Admin_UI::link(self::url('studio', $params), $build ? $lang->atf_studio_result_build :
                 (isset($result['data']['draftId']) ? $lang->atf_studio_result_draft : $lang->atf_studio_result_back), true);
-            echo '<pre data-atf-response>'.htmlspecialchars_uni(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)).'</pre>';
+            if ($mybb->get_input('atf_response') === 'base64') {
+                // Keep AJAX payloads opaque to HTML entity decoding and page formatting.
+                echo '<pre data-atf-response="base64" hidden>'.base64_encode($json).'</pre>';
+            } else {
+                echo '<pre data-atf-response>'.htmlspecialchars($json, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</pre>';
+            }
             return;
         }
         $sections = [
