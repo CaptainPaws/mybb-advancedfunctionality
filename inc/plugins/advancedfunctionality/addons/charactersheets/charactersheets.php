@@ -255,7 +255,7 @@ function af_charactersheets_read_competencies(int $sheetId, int $actorUid, array
 
 
 /** Read-only preview. The selection may be submitted by a player; owner inputs and policies are server supplied. */
-function af_charactersheets_preview_specializations(int $sheetId, int $actorUid, array $selection, array $ownerInputs = [],
+function af_charactersheets_preview_specializations(int $sheetId, int $actorUid, ?array $selection = null, array $ownerInputs = [],
     array $policies = [], array $conditionFacts = [], array $scopes = []): AF_CS_SpecializationPreview
 {
     af_charactersheets_require_modules(['specializations']);

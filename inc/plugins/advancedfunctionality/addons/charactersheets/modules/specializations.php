@@ -26,7 +26,7 @@ final class AF_CS_SpecializationPreview implements JsonSerializable
     }
 }
 
-function af_cs_preview_specializations(int $sheetId, int $actorUid, array $selection, array $ownerInputs,
+function af_cs_preview_specializations(int $sheetId, int $actorUid, ?array $selection, array $ownerInputs,
     array $policies, array $facts, array $scopes): AF_CS_SpecializationPreview
 {
     $blocked = static fn(array $issues): AF_CS_SpecializationPreview =>
@@ -48,6 +48,20 @@ function af_cs_preview_specializations(int $sheetId, int $actorUid, array $selec
     }
     if ($class === null) return $blocked([['code'=>'specialization_class_unavailable','path'=>'class']]);
 
+    if ($selection === null) {
+        $selection = [];
+        $tid = (int)$snapshot['identity']['tid'];
+        require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
+        $stored = af_atf_spec_stored($tid);
+        if ($stored !== '' && !empty(af_charactersheets_get_accept_row($tid)['accepted'])) {
+            $record = af_atf_spec_decode($stored);
+            if (!$record || $record['class'] !== $class['key']) {
+                return $blocked([['code'=>'specialization_stored_selection_invalid','path'=>'selection']]);
+            }
+            if (!af_atf_spec_boot()) return $blocked([['code'=>'dependency_unavailable','path'=>'selection']]);
+            $selection = $record['items'];
+        }
+    }
     $mechanics = new AF_ACS_MechanicalPropertiesService();
     $baseline = $mechanics->readSnapshot($snapshot, $ownerInputs, $policies, $facts, $scopes);
     if (!$baseline->jsonSerialize()['ready']) return $blocked($baseline->serverData()['diagnostics']);
