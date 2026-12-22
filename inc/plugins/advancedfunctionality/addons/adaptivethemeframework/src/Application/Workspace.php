@@ -67,6 +67,12 @@ final class Workspace
             echo ' data-atf-result-'.$code.'="'.UI::e((string)$lang->{'atf_studio_result_'.$key}).'"';
         }
         echo '>';
+        $feedback = Admin::feedback();
+        if (!empty($feedback['retry'])) {
+            echo '<div hidden data-atf-retry="'.UI::e(json_encode(
+                ['action'=>$feedback['action'],'fields'=>$feedback['retry']],
+                JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)).'"></div>';
+        }
         try {
             self::workspace($db, $mybb);
         } finally {

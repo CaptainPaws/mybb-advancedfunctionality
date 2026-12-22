@@ -120,27 +120,21 @@ final class VisualAssets
     public static function preview(string $family, bool $header = false,array $animations = []): array
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('preview')) return [];
-        $script = file_get_contents(dirname(__DIR__, 2).'/'.self::FILES['js']);
+        $script = @file_get_contents(dirname(__DIR__, 2).'/'.self::FILES['js']);
         if (!$script || stripos($script,'</script') !== false) return [];
-        global $mybb;
-        $url = parse_url((string)($mybb->settings['bburl'] ?? ''));
         $channel = bin2hex(random_bytes(16));
-        $preview = [];
-        if (isset($url['host'], $url['scheme']) && in_array($url['scheme'], ['https','http'], true)) {
-            $preview = ['channel'=>$channel, 'origin'=>$url['scheme'].'://'.$url['host']
-                .(isset($url['port']) ? ':'.$url['port'] : '')];
-        }
         $scripts = [$script];
         if ($header) {
             $zones = file_get_contents(dirname(__DIR__,2).'/assets/header-zones.js');
             if ($zones && stripos($zones,'</script') === false) $scripts[] = $zones;
         }
-        $source = self::config($family,$preview + ['managedAnimation'=>$animations]);
+        $source = '<meta data-atf-managed-origin>'.self::config($family,
+            ['channel'=>$channel,'managedAnimation'=>$animations]);
         $csp = [];
         foreach ($scripts as $bytes) {
             $csp[] = "'sha256-".base64_encode(hash('sha256',$bytes,true))."'";
             $source .= '<script>'.$bytes.'</script>';
         }
-        return ['source'=>$source,'channel'=>$preview['channel'] ?? '', 'csp'=>implode(' ',$csp)];
+        return ['source'=>$source,'channel'=>$channel, 'csp'=>implode(' ',$csp)];
     }
 }

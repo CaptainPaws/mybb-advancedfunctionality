@@ -160,8 +160,8 @@ final class Playground
             echo '<div class="atf-preview-viewport" tabindex="0" role="region" aria-label="'.StudioText::label('playground_group_size')
                 .'"><iframe data-atf-token-preview data-atf-preview-channel="'
                 .UI::e($result['channel']).'" data-atf-preview-scenario="'.UI::e($selection['values']['scenario'])
-                .'" data-atf-framed-component="'.UI::e($result['framedComponent']).'" sandbox="'.($result['channel'] ? 'allow-scripts' : '')
-                .'" width="'.$result['width'].'" title="'.StudioText::label($component ? 'forum_preview_playground' : 'forum_preview_forum_tool').'" srcdoc="'
+                .'" data-atf-framed-component="'.UI::e($result['framedComponent']).'" sandbox=""'
+                .' width="'.$result['width'].'" title="'.StudioText::label($component ? 'forum_preview_playground' : 'forum_preview_forum_tool').'" srcdoc="'
                 .htmlspecialchars($result['document'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
                 .'"></iframe></div><output data-atf-scenario-status aria-live="polite">'.implode(' · ',array_map([UI::class,'e'],$result['issues'])).'</output>';
         } catch (\Throwable $error) {

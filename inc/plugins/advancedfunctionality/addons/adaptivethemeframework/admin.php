@@ -11,11 +11,113 @@ class AF_Admin_Adaptivethemeframework
         return 'index.php?'.http_build_query(['module'=>'advancedfunctionality', 'af_view'=>'adaptivethemeframework', 'atf_tab'=>$tab] + $params);
     }
 
+    private static function languages(): void
+    {
+        global $lang;
+        af_sync_addon_languages(require __DIR__.'/manifest.php');
+        af_load_addon_lang('adaptivethemeframework', true, explode('/', (string)($lang->language ?? ''), 2)[0]);
+    }
+
+    /** Called before the ACP prints its layout, through the existing controller. */
+    public static function studioResponse(): never
+    {
+        global $mybb, $lang;
+        self::languages();
+        require_once __DIR__.'/src/Application/StudioV1.php';
+        $result = \ATF\Application\StudioV1::dispatch();
+        $ajax = $mybb->get_input('atf_response') === 'base64';
+        if ($ajax) {
+            try {
+                $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+            } catch (JsonException $error) {
+                error_log('[ATF] '.$result['diagnosticId'].' studio_response '.$error::class);
+                $json = json_encode(['ok'=>false, 'code'=>503, 'data'=>['reason'=>'atf.response_serialization'],
+                    'diagnosticId'=>$result['diagnosticId']], JSON_THROW_ON_ERROR);
+            }
+            $typed = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/vnd.atf.studio+base64';
+            header('Content-Type: '.($typed ? 'application/vnd.atf.studio+base64' : 'text/html; charset=UTF-8'));
+            header('Cache-Control: no-store');
+            header('X-Content-Type-Options: nosniff');
+            $encoded = base64_encode($json);
+            echo $typed ? $encoded : '<pre data-atf-response="base64" hidden>'.$encoded.'</pre>';
+            exit;
+        }
+
+        $data = $result['data'] ?? [];
+        $area = $mybb->get_input('studio_area');
+        $params = in_array($area, ['families','library','manage'], true) ? ['studio_area'=>$area] : [];
+        foreach (['resource','collectionId','resourceType','library_view','manage_view'] as $key) {
+            $value = $mybb->get_input($key);
+            if ($value !== '') $params[$key] = $value;
+        }
+        $snapshot = (int)($data['draftId'] ?? $data['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
+        if ($snapshot > 0) $params['snapshot'] = $snapshot;
+        foreach (['resourceId'=>'resource','collectionId'=>'collectionId','revisionId'=>'inspectRevision',
+            'packageJob'=>'packageJob','backupIndexAfter'=>'backupIndexAfter','mediaId'=>'mediaId'] as $key=>$param) {
+            if (!empty($data[$key])) $params[$param] = (int)$data[$key];
+        }
+        $job = (int)($data['operationId'] ?? 0);
+        if ($job && isset($data['snapshotId'])) $params['result'] = $job;
+        $message = $result['ok'] ? $lang->atf_studio_result_done : ($data['message'] ?? match ($result['code']) {
+            403=>$lang->atf_studio_result_denied,
+            409=>$lang->atf_studio_result_conflict,
+            422=>$lang->atf_studio_result_input,
+            503=>$lang->atf_studio_result_unavailable,
+            default=>$lang->atf_studio_result_revision,
+        });
+        if ($result['ok'] && ($job || !empty($data['packageJob']) || isset($data['backupIndexedJobs']))) {
+            $message = $lang->atf_studio_queued;
+        }
+        // Preserve the downloadable response for existing synchronous package exports.
+        if (isset($data['package'])) {
+            global $page;
+            $page->output_header($lang->atf_studio_title);
+            echo '<a class="af-acp-button" download="theme.atftheme" href="data:application/zip;base64,'
+                .AF_Admin_UI::e($data['package']).'">'.AF_Admin_UI::e($lang->atf_studio_result_download).'</a>';
+            echo AF_Admin_UI::link(self::url('studio', $params), $lang->atf_studio_result_back);
+            $page->output_footer();
+            exit;
+        }
+
+        $action = $mybb->get_input('studio_action');
+        $retry = [];
+        if (!$result['ok'] && $result['code'] !== 403 && $mybb->request_method === 'post') {
+            if (in_array($action, ['families.create','families.clone','families.inherit'], true)) {
+                $params['create'] = $action === 'families.create' ? 'base' : 'copy';
+            }
+            // Keep bounded form data in the current ACP session, never in redirect URLs.
+            $fields = $_POST;
+            unset($fields['my_post_key'], $fields['studio_action'], $fields['atf_response']);
+            if (strlen(serialize($fields)) <= 131072) $retry = $fields;
+        }
+        update_admin_session('atf_studio_feedback', ['message'=>$message, 'result'=>$result['code'],
+            'reason'=>$data['reason'] ?? '', 'diagnosticId'=>$result['diagnosticId'], 'retry'=>$retry, 'action'=>$action]);
+        $url = !empty($data['mediaId']) && $result['ok']
+            ? self::url('studio_media', ['mediaId'=>(int)$data['mediaId']])
+            : self::url('studio', $params).(isset($params['result']) ? '#atf-studio-builds' : '');
+        header('Location: '.$url, true, 303);
+        exit;
+    }
+
+    public static function feedback(): array
+    {
+        global $admin_session, $lang;
+        $feedback = $admin_session['data']['atf_studio_feedback'] ?? null;
+        if (!is_array($feedback)) return [];
+        update_admin_session('atf_studio_feedback', null);
+        $ok = $feedback['result'] === 200;
+        echo '<p role="'.($ok ? 'status' : 'alert').'">'.AF_Admin_UI::e($feedback['message']).'</p>';
+        if (!$ok) {
+            echo '<details><summary>'.AF_Admin_UI::e($lang->atf_studio_workspace_tech).'</summary><p>'
+                .AF_Admin_UI::e(implode(' · ', [$feedback['result'], $feedback['reason'], $feedback['diagnosticId']])).'</p></details>';
+        }
+        return $feedback;
+    }
+
     public static function dispatch(string $action = ''): void
     {
         global $mybb, $lang, $db;
-        af_sync_addon_languages(require __DIR__.'/manifest.php');
-        af_load_addon_lang('adaptivethemeframework', true, explode('/', (string)($lang->language ?? ''), 2)[0]);
+        self::languages();
         if ($mybb->get_input('atf_tab') === 'studio_package_download') {
             require_once __DIR__.'/src/Application/StudioV1.php';
             require_once __DIR__.'/src/Application/PackagePanel.php';
@@ -27,6 +129,7 @@ class AF_Admin_Adaptivethemeframework
             return;
         }
         if ($mybb->get_input('atf_tab') === 'studio_media') {
+            self::feedback();
             require_once __DIR__.'/src/Application/StudioV1.php';
             if (!\ATF\Application\StudioV1::allowed('assets')) {
                 echo AF_Admin_UI::e($lang->access_denied);
@@ -49,71 +152,6 @@ class AF_Admin_Adaptivethemeframework
                         $metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre></figcaption></figure>';
             } catch (Throwable $error) {
                 echo AF_Admin_UI::e($lang->atf_media_unavailable);
-            }
-            return;
-        }
-        if ($mybb->get_input('atf_tab') === 'studio_v1') {
-            require_once __DIR__.'/src/Application/StudioV1.php';
-            $result = \ATF\Application\StudioV1::dispatch();
-            if (isset($result['data']['package'])) {
-                echo '<a class="af-acp-button" download="theme.atftheme" href="data:application/zip;base64,'
-                    .AF_Admin_UI::e($result['data']['package']).'">'.AF_Admin_UI::e($lang->atf_studio_result_download).'</a>';
-                unset($result['data']['package']);
-            }
-            try {
-                $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
-            } catch (JsonException $error) {
-                error_log('[ATF] '.$result['diagnosticId'].' studio_response '.$error::class);
-                $result = ['ok'=>false, 'code'=>503, 'data'=>['reason'=>'atf.response_serialization'],
-                    'diagnosticId'=>$result['diagnosticId']];
-                $json = json_encode($result, JSON_THROW_ON_ERROR);
-            }
-            if (isset($result['data']['mediaId'])) {
-                echo AF_Admin_UI::link(self::url('studio_media', ['mediaId' => (int)$result['data']['mediaId']]),
-                    $lang->atf_media_inspect);
-            }
-            $params = [];
-            $studioArea = $mybb->get_input('studio_area');
-            if (in_array($studioArea, ['library','manage'], true)) $params['studio_area'] = $studioArea;
-            $target = (int)($result['data']['draftId'] ?? $result['data']['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
-            if ($target > 0) $params['snapshot'] = $target;
-            if (!empty($result['data']['resourceId'])) $params['resource'] = (int)$result['data']['resourceId'];
-            if (isset($params['resource'], $result['data']['revisionId'])) {
-                $params['inspectRevision'] = (int)$result['data']['revisionId'];
-            }
-            if (isset($result['data']['packageJob'])) {
-                $params['packageJob'] = (int)$result['data']['packageJob'];
-                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' #'.$params['packageJob'].'</p>';
-            }
-            if (isset($result['data']['backupIndexedJobs'])) {
-                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' · '.(int)$result['data']['backupIndexedJobs'].'</p>';
-                if (!empty($result['data']['backupIndexAfter'])) $params['backupIndexAfter'] = (int)$result['data']['backupIndexAfter'];
-            }
-            $job = (int)($result['data']['operationId'] ?? 0);
-            $build = $job && isset($result['data']['snapshotId']);
-            if ($build) {
-                $params['result'] = $job;
-                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' #'.$job.'</p>';
-            } elseif (!$result['ok']) {
-                $message = match ($result['code']) {
-                    403=>$lang->atf_studio_result_denied,
-                    409=>$lang->atf_studio_result_conflict,
-                    422=>$lang->atf_studio_result_input,
-                    503=>$lang->atf_studio_result_unavailable,
-                    default=>$lang->atf_studio_result_revision,
-                };
-                echo '<p role="alert">'.AF_Admin_UI::e($result['data']['message'] ?? $message).'</p>';
-                if ($result['code'] === 503 && \ATF\Application\StudioV1::allowed('security')) {
-                    echo AF_Admin_UI::link(self::url('studio_diagnostics'), $lang->atf_studio_diagnostics);
-                }
-            }
-            echo AF_Admin_UI::link(self::url('studio', $params).($build ? '#atf-studio-builds' : ''), $build ? $lang->atf_studio_result_build :
-                (isset($result['data']['draftId']) ? $lang->atf_studio_result_draft : $lang->atf_studio_result_back), true);
-            if ($mybb->get_input('atf_response') === 'base64') {
-                // Keep AJAX payloads opaque to HTML entity decoding and page formatting.
-                echo '<pre data-atf-response="base64" hidden>'.base64_encode($json).'</pre>';
-            } else {
-                echo '<pre data-atf-response>'.htmlspecialchars($json, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</pre>';
             }
             return;
         }
@@ -265,6 +303,9 @@ class AF_Admin_Adaptivethemeframework
         $url = af_atf_header_escape(in_array($file, ['admin.css', 'studio-workspace.css', 'studio-workspace.js'], true)
             ? af_asset_build_url('/'.$base.$file)
             : af_atf_style_url($base.$file).'?v='.AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
+        if (in_array($file, ['studio-workspace.css','studio-workspace.js'], true)) {
+            $url .= '&amp;atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
+        }
         echo str_ends_with($file, '.js') ? '<script src="'.$url.'" defer></script>' : '<link rel="stylesheet" href="'.$url.'">';
     }
 

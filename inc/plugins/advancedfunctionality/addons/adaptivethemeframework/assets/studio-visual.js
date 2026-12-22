@@ -5,6 +5,8 @@
 
     const root = document.documentElement;
     const config = JSON.parse(document.querySelector('[data-atf-visual-config]')?.dataset.atfVisualConfig || '{}');
+    const previewOrigin = document.querySelector('meta[data-atf-managed-origin]')?.dataset.atfManagedOrigin || config.origin;
+    const origin = previewOrigin ? new URL(previewOrigin).origin : '';
     const selector = '[data-atf-component]';
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const mounted = new Map();
@@ -31,8 +33,8 @@
         diagnostics.push(value);
         const output = document.querySelector('[data-atf-preview-diagnostics]');
         if (output) output.textContent = value.message;
-        if (config.channel && config.origin) window.parent.postMessage(
-            {version:1,channel:config.channel,type:'visual-diagnostic',value},config.origin);
+        if (config.channel && origin) window.parent.postMessage(
+            {version:1,channel:config.channel,type:'visual-diagnostic',value},origin);
     }
 
     function emit(type, id, facts = {}) {
@@ -604,8 +606,7 @@
             (config.messages?.[key] || key) + ' ' + value).join(' · ');
     });
 
-    if (config.channel && config.origin) {
-        const origin = new URL(config.origin).origin;
+    if (config.channel && origin) {
         let inspecting = document.body.hasAttribute('data-atf-preview-inspect');
         let selected;
         const notifyParent = (type,value) => window.parent.postMessage(
@@ -911,7 +912,7 @@
             document.fonts?.ready.then(report);
         }
         if (document.body.hasAttribute('data-atf-forum-preview')) {
-            window.addEventListener('load',() => notifyParent('document-ready',true),{once:true});
+            notifyParent('document-ready',true);
         }
         const counter = document.querySelector('[data-atf-preview-count]');
         if (counter) {

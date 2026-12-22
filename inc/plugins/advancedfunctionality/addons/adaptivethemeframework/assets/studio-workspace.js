@@ -21,15 +21,30 @@ async function afAtfPage(url, options) {
 }
 
 async function afAtfRequest(url, options) {
-  const endpoint = new URL(url, document.baseURI);
+  const endpoint = new URL(url, location.href);
+  if (endpoint.origin !== location.origin) throw new AfAtfResponseError('network');
   endpoint.searchParams.set('atf_response', 'base64');
-  const page = await afAtfPage(endpoint, options);
-  const node = page.querySelector('pre[data-atf-response]');
-  if (!node) throw new AfAtfResponseError('missing');
+  let response, payload;
+  try {
+    response = await fetch(endpoint, {...options, cache:'no-store', redirect:'error',
+      headers:{Accept:'application/vnd.atf.studio+base64'}});
+    if (response.ok) payload = await response.text();
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new AfAtfResponseError('network');
+  }
+  if (!response.ok) throw new AfAtfResponseError('http', null, response.status);
+  let base64 = response.headers.get('Content-Type')?.split(';')[0] === 'application/vnd.atf.studio+base64';
+  if (!base64) {
+    const page = new DOMParser().parseFromString(payload, 'text/html');
+    const node = page.querySelector('pre[data-atf-response]');
+    if (!node) throw new AfAtfResponseError('missing');
+    base64 = node.dataset.atfResponse === 'base64';
+    payload = node.textContent;
+  }
   let result;
   try {
-    const payload = node.textContent;
-    const json = node.dataset.atfResponse === 'base64'
+    const json = base64
       ? new TextDecoder('utf-8', {fatal:true}).decode(Uint8Array.from(atob(payload), byte => byte.charCodeAt(0)))
       : payload;
     result = JSON.parse(json);
@@ -73,6 +88,38 @@ function afAtfShowError(target, error, fallback) {
 
 function afAtfDiagnosticId(result) {
   return typeof result?.diagnosticId === 'string' && /^[a-f0-9]{24}$/.test(result.diagnosticId) ? result.diagnosticId : '';
+}
+
+// Bind packaged srcdoc to the browser's actual ACP origin. The marker is
+// server-owned markup; the hashed scripts and sandbox remain unchanged.
+function afAtfPreviewSource(source) {
+  const marker = '<meta data-atf-managed-origin>';
+  if (!source.includes(marker)) return source;
+  if (!['https:', 'http:'].includes(location.protocol)) throw new AfAtfResponseError('iframe');
+  const meta = document.createElement('meta');
+  meta.dataset.atfManagedOrigin = location.origin;
+  return source.replace(marker, meta.outerHTML);
+}
+
+const retry = document.querySelector('[data-atf-retry]');
+if (retry) {
+  const {action, fields} = JSON.parse(retry.dataset.atfRetry);
+  const workspace = retry.closest('[data-atf-workspace]');
+  const matching = [...workspace.querySelectorAll('[name=studio_action]')]
+    .filter(control => control.value === action && control.form);
+  const control = matching.find(({form}) => ['resourceId','resourceVersion','revisionId','collectionId']
+    .every(name => !fields[name] || form.querySelector('[name=' + name + ']')?.value === fields[name]));
+  if (control) {
+    for (const field of control.form.elements) {
+      const name = field.name.replace(/\[\]$/, '');
+      if (!(name in fields) || field.disabled || ['hidden','button','submit','file'].includes(field.type)) continue;
+      const values = [fields[name]].flat().map(String);
+      if (['checkbox','radio'].includes(field.type)) field.checked = values.includes(field.value);
+      else if (field.multiple) for (const option of field.options) option.selected = values.includes(option.value);
+      else field.value = values[0];
+    }
+    for (let panel = control.closest('details'); panel; panel = panel.parentElement.closest('details')) panel.open = true;
+  }
 }
 
 const afAtfSendPreview = (frame, type, value, requestId) => {
@@ -728,6 +775,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     if (!form.reportValidity()) return;
     const signal = begin();
     const data = new FormData(form);
+    for (const field of ['module','af_view','atf_tab']) data.delete(field);
     data.set('my_post_key',form.dataset.atfPreviewKey);
     data.set('studio_action','preview.document');
     const composition = afAtfComposition?.();
@@ -862,7 +910,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       try {
         if (view.channel) window.addEventListener('message',acknowledge);
         else next.addEventListener('load',loaded,{once:true});
-        next.srcdoc = view.document;
+        next.srcdoc = afAtfPreviewSource(view.document);
         preview.after(next);
       } catch {
         failed();
@@ -982,6 +1030,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     }
   });
   setModes();
+  requestDocument();
 })();
 
 document.addEventListener('focusin', async event => {
@@ -1574,7 +1623,7 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         frame.hidden = false;
         frame.dataset.atfPreviewChannel = result.data.channel;
         try {
-          frame.srcdoc = result.data.sample;
+          frame.srcdoc = afAtfPreviewSource(result.data.sample);
         } catch {
           throw new AfAtfResponseError('iframe', result);
         }

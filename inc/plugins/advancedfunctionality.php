@@ -529,6 +529,15 @@ class AF_Admin
             }
         }
 
+        if ($view === 'adaptivethemeframework' && $mybb->get_input('atf_tab') === 'studio_v1') {
+            $ctrl = self::findAdminController($view);
+            if ($ctrl && is_file($ctrl['path'])) {
+                if (!empty($ctrl['bootstrap']) && is_file($ctrl['bootstrap'])) require_once $ctrl['bootstrap'];
+                require_once $ctrl['path'];
+                AF_Admin_Adaptivethemeframework::studioResponse();
+            }
+        }
+
         $page->output_header($lang->af_admin_title);
 
         if ($view === 'theme_stylesheets') {
