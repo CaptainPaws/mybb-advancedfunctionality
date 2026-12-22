@@ -218,7 +218,12 @@ final class VisualContract
             if ($owner === 'mybb' || $owner === AF_ADAPTIVETHEMEFRAMEWORK_ID
                 || !af_adaptivethemeframework_owner_is_enabled($owner)) continue;
             $bootstrap = af_get_addon_bootstrap_path($owner);
-            if ($bootstrap && is_file($bootstrap)) require_once $bootstrap;
+            if (!$bootstrap || !is_file($bootstrap)) continue;
+            try {
+                require_once $bootstrap;
+            } catch (\Throwable $error) {
+                error_log('[ATF] preview owner '.$owner.' '.$error::class.' '.basename($error->getFile()).':'.$error->getLine());
+            }
         }
         self::registerNativeSurfaces();
     }

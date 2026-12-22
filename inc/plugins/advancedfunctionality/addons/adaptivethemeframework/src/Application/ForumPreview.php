@@ -331,8 +331,20 @@ final class ForumPreview
             self::text('sample_person'),'',[ [self::text('replies'),12] ],self::text('new_posts'),
             self::text('sample_person'),[[self::text('views'),84]],'');
         $main = self::template('adaptivethemeframework','index',['forums'=>$category,'boardstats'=>$stats]);
-        $main = str_replace('<!--atf-index-hero-->', self::active('header') ? $this->header() : '',$main);
-        return (self::active('navigation') ? $this->navigation() : '').$this->decorate($main,'<!--atf-index-pun-frame-->','page');
+        $main = str_replace('<!--atf-index-hero-->', $this->indexSection('header'), $main);
+        return $this->indexSection('navigation').$this->decorate($main,'<!--atf-index-pun-frame-->','page');
+    }
+
+    private function indexSection(string $section): string
+    {
+        if (!self::active($section)) return '';
+        try {
+            return $section === 'header' ? $this->header() : $this->navigation();
+        } catch (\Throwable $error) {
+            $this->issues[] = StudioText::raw('forum_preview_'.$section).' · '.StudioText::raw('forum_preview_unavailable');
+            error_log('[ATF] preview index '.$section.' '.$error::class.' '.basename($error->getFile()).':'.$error->getLine());
+            return '';
+        }
     }
 
     /** Packaged frames use the template slot. Custom compositions wrap the actual component. */

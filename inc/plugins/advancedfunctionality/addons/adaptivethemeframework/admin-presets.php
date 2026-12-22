@@ -158,8 +158,15 @@ class AF_ATF_Admin_Presets
         }
         if (!$db->table_exists('af_atf_source_map')) return false;
         $key = $db->escape_string($id);
-        return (bool)$db->fetch_array($db->simple_select('af_atf_source_map', 'resource_id',
-            "owner='adaptivethemeframework' AND kind='palette' AND source_key='{$key}'", ['limit'=>1]));
+        $p = TABLE_PREFIX;
+        $use = $db->write_query("SELECT m.resource_id FROM {$p}af_atf_source_map m
+            JOIN {$p}af_atf_resource_revisions v ON v.resource_id=m.resource_id
+            WHERE m.owner='adaptivethemeframework' AND m.kind='palette' AND m.source_key='{$key}'
+                AND (EXISTS (SELECT 1 FROM {$p}af_atf_resource_refs x WHERE x.resource_revision_id=v.id)
+                    OR EXISTS (SELECT 1 FROM {$p}af_atf_resource_dependencies d WHERE d.target_revision_id=v.id)
+                    OR EXISTS (SELECT 1 FROM {$p}af_atf_compatibility c WHERE c.resource_revision_id=v.id))
+            LIMIT 1", true);
+        return !$use || (bool)$db->fetch_array($use);
     }
 
     private static function library(array $library, string $revision): void
