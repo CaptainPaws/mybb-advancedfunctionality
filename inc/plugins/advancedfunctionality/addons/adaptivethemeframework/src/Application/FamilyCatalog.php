@@ -19,7 +19,7 @@ final class FamilyCatalog
             JSON_EXTRACT(r.config_json, '$.tokens.semantic') AS semantic_tokens,
             JSON_EXTRACT(r.config_json, '$.tokens.family') AS family_tokens" : '';
         $filter = $snapshot === null ? '' : ' AND r.id='.$snapshot;
-        $result = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin{$details}
+        $result = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin,f.status AS family_status,f.active_revision_id{$details}
             FROM {$prefix}family_revisions r JOIN {$prefix}families f ON f.id=r.family_id
             WHERE r.state IN ('draft','snapshot','active','historical'){$filter}
             ORDER BY f.name,(r.state='draft') DESC,(r.id=f.active_revision_id) DESC,r.revision_no DESC", true);

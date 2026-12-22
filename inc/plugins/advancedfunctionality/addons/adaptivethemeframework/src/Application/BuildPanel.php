@@ -195,7 +195,11 @@ final class BuildPanel
                     }
                 } elseif (StudioV1::allowed('preview')) {
                     echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', [
-                        'snapshot'=>$mybb->get_input('snapshot', \MyBB::INPUT_INT), 'result'=>$id]), StudioText::raw('build_verify'));
+                        'snapshot'=>$snapshot,'result'=>$id,'studio_area'=>'manage',
+                        'manage_view'=>$publication ? 'publication' : 'builds']), StudioText::raw('build_verify'));
+                }
+                if ($publication && !$row['reviewer']) {
+                    echo '<p>'.$t($accept ? 'build_awaiting_acceptance' : 'build_awaiting_reviewer').'</p>';
                 }
                 if (!$preview && !$row['reviewer'] && $accept) {
                     echo '<label><input type="checkbox" required name="confirmed" value="1"> '.$t('build_check').'</label>

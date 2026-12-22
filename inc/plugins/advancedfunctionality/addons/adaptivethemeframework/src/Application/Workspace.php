@@ -251,6 +251,7 @@ final class Workspace
         }
         $management = ['studio_area'=>'manage', 'snapshot'=>(int)$selected['id']];
         echo UI::link(Admin::url('studio', $management+['manage_view'=>'builds']), $text('build'))
+            .UI::link(Admin::url('studio', $management+['manage_view'=>'publication']), $text('manage_publication'))
             .UI::link(Admin::url('studio', $management+['manage_view'=>'history']), $text('revisions'));
         echo '</header>';
         echo '<nav class="atf-studio-nav" aria-label="'.$text('workspace_sections').'"><div class="atf-studio-tree">';
@@ -694,19 +695,22 @@ final class Workspace
             if ($editable && $section === 'builds') {
                 echo $form.'>'.$hidden.'<button name="studio_action" value="build.checkpoint">'.$text('portable_checkpoint').'</button></form>';
             }
-            if ($section === 'publication' && !StudioV1::allowed('publish')) {
-                $missing = [];
-                if (!StudioV1::granted('publish')) $missing[] = $text('publication_capability');
-                if (!defined('ATF_STUDIO_PUBLICATION_ENABLED') || ATF_STUDIO_PUBLICATION_ENABLED !== true) {
-                    $missing[] = $text('publication_flag_publication');
+            if ($section === 'publication') {
+                require_once dirname(__DIR__).'/Runtime/Panel.php';
+                echo '<dl><dt>'.$text('publication_family_state').'</dt><dd>'
+                    .UI::e(StudioText::state($selected['family_status'])).'</dd><dt>'.$text('publication_active_revision').'</dt><dd>'
+                    .((int)$selected['active_revision_id'] ?: '—').'</dd><dt>'.$text('publication_runtime').'</dt><dd>'
+                    .$text(\ATF\Runtime\Panel::configured() ? 'publication_runtime_configured' : 'publication_runtime_disabled').'</dd></dl>';
+                $missing = StudioV1::publicationBlockers();
+                if (!StudioV1::granted('publish')) array_unshift($missing, 'publication_capability');
+                if ($missing) {
+                    echo '<div class="af-acp-panel" role="note"><p>'.$text('publication_blocked').'</p><ul>';
+                    foreach ($missing as $item) echo '<li>'.$text($item).'</li>';
+                    echo '</ul><p>'.$text('publication_available').'</p><p>'.$text('publication_action').'</p></div>';
                 }
-                if (!defined('ATF_STORAGE_ROOTS') || !\ATF\Infrastructure\Storage::inspect()['verified']) {
-                    $missing[] = $text('publication_flag_storage');
-                }
-                if (!$queue['allowed']) $missing[] = $text('publication_flag_worker');
-                echo '<div class="af-acp-panel" role="note"><p>'.$text('publication_blocked').'</p><ul>';
-                foreach ($missing as $item) echo '<li>'.UI::e($item).'</li>';
-                echo '</ul><p>'.$text('publication_available').'</p><p>'.$text('publication_action').'</p></div>';
+                echo '<div class="af-acp-actions">'
+                    .UI::link(Admin::url('studio', $params+['manage_view'=>'builds']), $text('build'))
+                    .UI::link(Admin::url('studio', $params+['manage_view'=>'readiness']), $text('manage_readiness')).'</div>';
             }
             if ($editable && $section === 'builds') {
                 if (empty($queue['issues'])) {
