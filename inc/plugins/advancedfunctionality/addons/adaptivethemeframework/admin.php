@@ -73,6 +73,8 @@ class AF_Admin_Adaptivethemeframework
                     $lang->atf_media_inspect);
             }
             $params = [];
+            $studioArea = $mybb->get_input('studio_area');
+            if (in_array($studioArea, ['library','manage'], true)) $params['studio_area'] = $studioArea;
             $target = (int)($result['data']['draftId'] ?? $result['data']['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
             if ($target > 0) $params['snapshot'] = $target;
             if (!empty($result['data']['resourceId'])) $params['resource'] = (int)$result['data']['resourceId'];
@@ -105,7 +107,7 @@ class AF_Admin_Adaptivethemeframework
                     echo AF_Admin_UI::link(self::url('studio_diagnostics'), $lang->atf_studio_diagnostics);
                 }
             }
-            echo AF_Admin_UI::link(self::url('studio', $params), $build ? $lang->atf_studio_result_build :
+            echo AF_Admin_UI::link(self::url('studio', $params).($build ? '#atf-studio-builds' : ''), $build ? $lang->atf_studio_result_build :
                 (isset($result['data']['draftId']) ? $lang->atf_studio_result_draft : $lang->atf_studio_result_back), true);
             if ($mybb->get_input('atf_response') === 'base64') {
                 // Keep AJAX payloads opaque to HTML entity decoding and page formatting.
@@ -259,7 +261,7 @@ class AF_Admin_Adaptivethemeframework
     public static function asset(string $file): void
     {
         $base = 'inc/plugins/advancedfunctionality/addons/adaptivethemeframework/assets/';
-        $url = af_atf_header_escape(in_array($file, ['admin.css', 'studio-workspace.js'], true)
+        $url = af_atf_header_escape(in_array($file, ['admin.css', 'studio-workspace.css', 'studio-workspace.js'], true)
             ? af_asset_build_url('/'.$base.$file)
             : af_atf_style_url($base.$file).'?v='.AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
         echo str_ends_with($file, '.js') ? '<script src="'.$url.'" defer></script>' : '<link rel="stylesheet" href="'.$url.'">';
