@@ -11,11 +11,119 @@ class AF_Admin_Adaptivethemeframework
         return 'index.php?'.http_build_query(['module'=>'advancedfunctionality', 'af_view'=>'adaptivethemeframework', 'atf_tab'=>$tab] + $params);
     }
 
+    private static function languages(): void
+    {
+        global $lang;
+        af_sync_addon_languages(require __DIR__.'/manifest.php');
+        af_load_addon_lang('adaptivethemeframework', true, explode('/', (string)($lang->language ?? ''), 2)[0]);
+    }
+
+    /** Called before the ACP prints its layout, through the existing controller. */
+    public static function studioResponse(): never
+    {
+        global $mybb, $lang;
+        self::languages();
+        require_once __DIR__.'/src/Application/StudioV1.php';
+        $result = \ATF\Application\StudioV1::dispatch();
+        $ajax = $mybb->get_input('atf_response') === 'base64';
+        if ($ajax) {
+            try {
+                $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+            } catch (JsonException $error) {
+                error_log('[ATF] '.$result['diagnosticId'].' studio_response '.$error::class);
+                $json = json_encode(['ok'=>false, 'code'=>503, 'data'=>['reason'=>'atf.response_serialization'],
+                    'diagnosticId'=>$result['diagnosticId']], JSON_THROW_ON_ERROR);
+            }
+            $typed = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/vnd.atf.studio+base64';
+            header('Content-Type: '.($typed ? 'application/vnd.atf.studio+base64' : 'text/html; charset=UTF-8'));
+            header('Cache-Control: no-store');
+            header('X-Content-Type-Options: nosniff');
+            $encoded = base64_encode($json);
+            echo $typed ? $encoded : '<pre data-atf-response="base64" hidden>'.$encoded.'</pre>';
+            exit;
+        }
+
+        $data = $result['data'] ?? [];
+        $action = $mybb->get_input('studio_action');
+        $area = $mybb->get_input('studio_area');
+        $params = in_array($area, ['families','library','manage'], true) ? ['studio_area'=>$area] : [];
+        foreach (['resource','collectionId','resourceType','resource_group','library_view','manage_view','reviewFamily'] as $key) {
+            $value = $mybb->get_input($key);
+            if ($value !== '') $params[$key] = $value;
+        }
+        $snapshot = (int)($data['draftId'] ?? $data['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
+        if ($snapshot > 0) $params['snapshot'] = $snapshot;
+        foreach (['resourceId'=>'resource','collectionId'=>'collectionId','revisionId'=>'inspectRevision',
+            'packageJob'=>'packageJob','backupIndexAfter'=>'backupIndexAfter','mediaId'=>'mediaId'] as $key=>$param) {
+            if (!empty($data[$key])) $params[$param] = (int)$data[$key];
+        }
+        $job = (int)($data['operationId'] ?? 0);
+        if ($job && isset($data['snapshotId'])) $params['result'] = $job;
+        $message = $result['ok'] ? $lang->atf_studio_result_done : ($data['message'] ?? match ($result['code']) {
+            403=>$lang->atf_studio_result_denied,
+            409=>$lang->atf_studio_result_conflict,
+            422=>$lang->atf_studio_result_input,
+            503=>$lang->atf_studio_result_unavailable,
+            default=>$lang->atf_studio_result_revision,
+        });
+        if ($result['ok'] && ($job || !empty($data['packageJob']) || isset($data['backupIndexedJobs']))) {
+            $message = $lang->atf_studio_queued;
+        }
+        // Preserve the downloadable response for existing synchronous package exports.
+        if (isset($data['package'])) {
+            global $page;
+            $page->output_header($lang->atf_studio_title);
+            echo '<a class="af-acp-button" download="theme.atftheme" href="data:application/zip;base64,'
+                .AF_Admin_UI::e($data['package']).'">'.AF_Admin_UI::e($lang->atf_studio_result_download).'</a>';
+            echo AF_Admin_UI::link(self::url('studio', $params), $lang->atf_studio_result_back);
+            $page->output_footer();
+            exit;
+        }
+
+        $retry = [];
+        if (!$result['ok'] && $result['code'] !== 403 && $mybb->request_method === 'post') {
+            if (in_array($action, ['families.create','families.clone','families.inherit'], true)) {
+                $params['create'] = $action === 'families.create' ? 'base' : 'copy';
+            }
+            if ($action === 'asset.create' && $mybb->get_input('resource_new') !== '') {
+                $params['resource_new'] = $mybb->get_input('resource_new');
+            }
+            // Keep bounded form data in the current ACP session, never in redirect URLs.
+            $fields = $_POST;
+            unset($fields['my_post_key'], $fields['studio_action'], $fields['atf_response']);
+            if (strlen(serialize($fields)) <= 24576) $retry = $fields;
+        }
+        update_admin_session('atf_studio_feedback', ['message'=>$message, 'result'=>$result['code'],
+            'reason'=>$data['reason'] ?? '', 'diagnosticId'=>$result['diagnosticId'], 'retry'=>$retry, 'action'=>$action]);
+        if (str_starts_with($action, 'collection.') && !empty($params['collectionId']) && empty($params['resource'])) {
+            $params['library_view'] = 'collections';
+        }
+        $url = !empty($data['mediaId']) && $result['ok'] && ($params['library_view'] ?? '') !== 'upload'
+            ? self::url('studio_media', ['mediaId'=>(int)$data['mediaId']])
+            : self::url('studio', $params).(isset($params['result']) ? '#atf-studio-builds' : '');
+        header('Location: '.$url, true, 303);
+        exit;
+    }
+
+    public static function feedback(): array
+    {
+        global $admin_session, $lang;
+        $feedback = $admin_session['data']['atf_studio_feedback'] ?? null;
+        if (!is_array($feedback)) return [];
+        update_admin_session('atf_studio_feedback', null);
+        $ok = $feedback['result'] === 200;
+        echo '<p role="'.($ok ? 'status' : 'alert').'">'.AF_Admin_UI::e($feedback['message']).'</p>';
+        if (!$ok) {
+            echo '<details><summary>'.AF_Admin_UI::e($lang->atf_studio_workspace_tech).'</summary><p>'
+                .AF_Admin_UI::e(implode(' · ', [$feedback['result'], $feedback['reason'], $feedback['diagnosticId']])).'</p></details>';
+        }
+        return $feedback;
+    }
+
     public static function dispatch(string $action = ''): void
     {
         global $mybb, $lang, $db;
-        af_sync_addon_languages(require __DIR__.'/manifest.php');
-        af_load_addon_lang('adaptivethemeframework', true, explode('/', (string)($lang->language ?? ''), 2)[0]);
+        self::languages();
         if ($mybb->get_input('atf_tab') === 'studio_package_download') {
             require_once __DIR__.'/src/Application/StudioV1.php';
             require_once __DIR__.'/src/Application/PackagePanel.php';
@@ -27,6 +135,7 @@ class AF_Admin_Adaptivethemeframework
             return;
         }
         if ($mybb->get_input('atf_tab') === 'studio_media') {
+            self::feedback();
             require_once __DIR__.'/src/Application/StudioV1.php';
             if (!\ATF\Application\StudioV1::allowed('assets')) {
                 echo AF_Admin_UI::e($lang->access_denied);
@@ -49,71 +158,6 @@ class AF_Admin_Adaptivethemeframework
                         $metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre></figcaption></figure>';
             } catch (Throwable $error) {
                 echo AF_Admin_UI::e($lang->atf_media_unavailable);
-            }
-            return;
-        }
-        if ($mybb->get_input('atf_tab') === 'studio_v1') {
-            require_once __DIR__.'/src/Application/StudioV1.php';
-            $result = \ATF\Application\StudioV1::dispatch();
-            if (isset($result['data']['package'])) {
-                echo '<a class="af-acp-button" download="theme.atftheme" href="data:application/zip;base64,'
-                    .AF_Admin_UI::e($result['data']['package']).'">'.AF_Admin_UI::e($lang->atf_studio_result_download).'</a>';
-                unset($result['data']['package']);
-            }
-            try {
-                $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
-            } catch (JsonException $error) {
-                error_log('[ATF] '.$result['diagnosticId'].' studio_response '.$error::class);
-                $result = ['ok'=>false, 'code'=>503, 'data'=>['reason'=>'atf.response_serialization'],
-                    'diagnosticId'=>$result['diagnosticId']];
-                $json = json_encode($result, JSON_THROW_ON_ERROR);
-            }
-            if (isset($result['data']['mediaId'])) {
-                echo AF_Admin_UI::link(self::url('studio_media', ['mediaId' => (int)$result['data']['mediaId']]),
-                    $lang->atf_media_inspect);
-            }
-            $params = [];
-            $studioArea = $mybb->get_input('studio_area');
-            if (in_array($studioArea, ['library','manage'], true)) $params['studio_area'] = $studioArea;
-            $target = (int)($result['data']['draftId'] ?? $result['data']['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
-            if ($target > 0) $params['snapshot'] = $target;
-            if (!empty($result['data']['resourceId'])) $params['resource'] = (int)$result['data']['resourceId'];
-            if (isset($params['resource'], $result['data']['revisionId'])) {
-                $params['inspectRevision'] = (int)$result['data']['revisionId'];
-            }
-            if (isset($result['data']['packageJob'])) {
-                $params['packageJob'] = (int)$result['data']['packageJob'];
-                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' #'.$params['packageJob'].'</p>';
-            }
-            if (isset($result['data']['backupIndexedJobs'])) {
-                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' · '.(int)$result['data']['backupIndexedJobs'].'</p>';
-                if (!empty($result['data']['backupIndexAfter'])) $params['backupIndexAfter'] = (int)$result['data']['backupIndexAfter'];
-            }
-            $job = (int)($result['data']['operationId'] ?? 0);
-            $build = $job && isset($result['data']['snapshotId']);
-            if ($build) {
-                $params['result'] = $job;
-                echo '<p>'.AF_Admin_UI::e($lang->atf_studio_queued).' #'.$job.'</p>';
-            } elseif (!$result['ok']) {
-                $message = match ($result['code']) {
-                    403=>$lang->atf_studio_result_denied,
-                    409=>$lang->atf_studio_result_conflict,
-                    422=>$lang->atf_studio_result_input,
-                    503=>$lang->atf_studio_result_unavailable,
-                    default=>$lang->atf_studio_result_revision,
-                };
-                echo '<p role="alert">'.AF_Admin_UI::e($result['data']['message'] ?? $message).'</p>';
-                if ($result['code'] === 503 && \ATF\Application\StudioV1::allowed('security')) {
-                    echo AF_Admin_UI::link(self::url('studio_diagnostics'), $lang->atf_studio_diagnostics);
-                }
-            }
-            echo AF_Admin_UI::link(self::url('studio', $params).($build ? '#atf-studio-builds' : ''), $build ? $lang->atf_studio_result_build :
-                (isset($result['data']['draftId']) ? $lang->atf_studio_result_draft : $lang->atf_studio_result_back), true);
-            if ($mybb->get_input('atf_response') === 'base64') {
-                // Keep AJAX payloads opaque to HTML entity decoding and page formatting.
-                echo '<pre data-atf-response="base64" hidden>'.base64_encode($json).'</pre>';
-            } else {
-                echo '<pre data-atf-response>'.htmlspecialchars($json, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</pre>';
             }
             return;
         }
@@ -148,7 +192,7 @@ class AF_Admin_Adaptivethemeframework
             return;
         }
         if (!isset($sections[$tab])) $tab = 'general';
-        if (in_array($tab, ['presets', 'backgrounds', 'diagnostics'], true)) {
+        if ($tab === 'diagnostics') {
             require_once __DIR__.'/admin-library-storage.php';
             self::asset('registry-admin.js');
         }
@@ -176,65 +220,16 @@ class AF_Admin_Adaptivethemeframework
                 \ATF\Application\Diagnostics::render($db, $mybb);
                 break;
             case 'studio_fonts':
-                require_once __DIR__.'/src/Assets/EditorFonts.php';
-                $page = max(1, $mybb->get_input('page', MyBB::INPUT_INT));
-                try {
-                    $fonts = \ATF\Assets\EditorFonts::listing($page, $mybb->get_input('fontId'));
-                } catch (Throwable $error) {
-                    echo AF_Admin_UI::e($lang->atf_fonts_error);
-                    break;
-                }
-                if (!$fonts['items']) {
-                    echo AF_Admin_UI::e($lang->atf_fonts_empty);
-                    break;
-                }
-                require_once MYBB_ADMIN_DIR.'inc/class_table.php';
-                $table = new Table();
-                foreach ([$lang->atf_fonts_family, $lang->atf_fonts_file, $lang->atf_fonts_face,
-                    $lang->atf_fonts_header, $lang->atf_fonts_coverage, 'ID'] as $heading) {
-                    $table->construct_header(AF_Admin_UI::e($heading));
-                }
-                foreach ($fonts['items'] as $item) {
-                    $table->construct_cell(AF_Admin_UI::e($item['family']));
-                    $table->construct_cell(AF_Admin_UI::e($item['file']));
-                    $table->construct_cell(AF_Admin_UI::e($item['weight'].' '.$item['style']));
-                    $table->construct_cell(AF_Admin_UI::badge($item['header']
-                        ? $lang->atf_fonts_match : $lang->atf_fonts_invalid));
-                    $inspect = self::url($tab, ['page' => $page, 'fontId' => $item['id']]);
-                    $coverage = AF_Admin_UI::link($inspect, $lang->atf_fonts_inspect);
-                    if ($mybb->get_input('fontId') === $item['id']) {
-                        require_once __DIR__.'/src/Assets/FontCoverage.php';
-                        try {
-                            $result = \ATF\Assets\FontCoverage::inspect($item['id']);
-                            $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
-                            if ($result['status'] === 'inspected') {
-                                $coverage = AF_Admin_UI::e($lang->atf_fonts_missing);
-                                foreach ($result['missing'] as $locale => $letters) {
-                                    $codes = array_map(static fn($n) => sprintf('U+%04X', $n), $letters);
-                                    $coverage .= '<br>'.strtoupper($locale).' ('.count($codes).') '.implode(' ', $codes);
-                                }
-                            }
-                        } catch (Throwable $error) {
-                            $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
-                        }
-                    }
-                    $table->construct_cell($coverage);
-                    $table->construct_cell('<code>'.wordwrap($item['id'], 16, '<wbr>', true).'</code>');
-                    $table->construct_row();
-                }
-                $table->output(AF_Admin_UI::e($lang->atf_fonts_title));
-                if ($page > 1) echo AF_Admin_UI::link(self::url($tab, ['page' => $page - 1]), $lang->atf_fonts_previous);
-                if ($page * 50 < $fonts['total']) echo AF_Admin_UI::link(self::url($tab, ['page' => $page + 1]), $lang->atf_fonts_next);
+                self::studioLink('fonts');
+                self::renderFonts();
                 break;
             case 'diagnostics':
                 require_once __DIR__.'/admin-library-diagnostics.php';
                 af_atf_admin_library_diagnostics();
                 break;
             case 'presets':
-                require_once __DIR__.'/admin-presets.php';
-                self::previewAssets();
-                self::asset('surfaces/header.css');
-                AF_ATF_Admin_Presets::dispatch();
+                self::studioLink('presets');
+                self::renderLibraryProvider('presets');
                 break;
             case 'forums':
                 require_once __DIR__.'/admin-forum-images.php';
@@ -242,21 +237,120 @@ class AF_Admin_Adaptivethemeframework
                 af_atf_forum_image_admin_dispatch();
                 break;
             case 'families':
+                if (\ATF\Application\StudioV1::allowed('view')) {
+                    echo AF_Admin_UI::link(self::url('studio'), $lang->atf_studio_catalog_families);
+                }
                 self::asset('family-cards.css');
                 require_once __DIR__.'/admin-visual-families.php';
                 af_atf_admin_visual_families_dispatch();
                 break;
             case 'backgrounds':
-                require_once __DIR__.'/admin-backgrounds.php';
-                self::previewAssets();
-                self::asset('background-layer.css');
-                self::asset('surfaces/header.css');
-                AF_ATF_Admin_Backgrounds::dispatch();
+                self::studioLink('backgrounds');
+                self::renderLibraryProvider('backgrounds');
                 break;
             default:
                 self::generalTab();
         }
         echo '</div>';
+    }
+
+    public static function libraryProviderUrl(string $provider, array $params = []): string
+    {
+        global $mybb;
+        if ($mybb->get_input('atf_tab') === 'studio') {
+            $context = ['studio_area'=>'library', 'library_view'=>$provider];
+            $snapshot = $mybb->get_input('snapshot', MyBB::INPUT_INT);
+            if ($snapshot > 0) $context['snapshot'] = $snapshot;
+            return self::url('studio', $context + $params);
+        }
+        return self::url($provider === 'fonts' ? 'studio_fonts' : $provider, $params);
+    }
+
+    private static function studioLink(string $provider): void
+    {
+        global $lang;
+        if (\ATF\Application\StudioV1::allowed('assets')) {
+            echo AF_Admin_UI::link(self::url('studio', ['studio_area'=>'library', 'library_view'=>$provider]),
+                $lang->atf_studio_catalog_library);
+        }
+    }
+
+    public static function renderLibraryProvider(string $provider): void
+    {
+        if ($provider === 'fonts') {
+            self::renderFonts();
+            return;
+        }
+        require_once __DIR__.'/admin-library-storage.php';
+        self::asset('registry-admin.js');
+        self::previewAssets();
+        self::asset('surfaces/header.css');
+        if ($provider === 'presets') {
+            require_once __DIR__.'/admin-presets.php';
+            AF_ATF_Admin_Presets::dispatch();
+        } elseif ($provider === 'backgrounds') {
+            require_once __DIR__.'/admin-backgrounds.php';
+            self::asset('background-layer.css');
+            AF_ATF_Admin_Backgrounds::dispatch();
+        }
+    }
+
+    private static function renderFonts(): void
+    {
+        global $mybb, $lang;
+        if (af_is_addon_enabled('advancededitor')) {
+            echo AF_Admin_UI::link('index.php?module=advancedfunctionality&af_view=advancededitor&do=fonts',
+                $lang->atf_studio_catalog_manage_fonts);
+        }
+        require_once __DIR__.'/src/Assets/EditorFonts.php';
+        $page = max(1, $mybb->get_input('page', MyBB::INPUT_INT));
+        try {
+            $fonts = \ATF\Assets\EditorFonts::listing($page, $mybb->get_input('fontId'));
+        } catch (Throwable $error) {
+            echo AF_Admin_UI::e($lang->atf_fonts_error);
+            return;
+        }
+        if (!$fonts['items']) {
+            echo AF_Admin_UI::e($lang->atf_fonts_empty);
+            return;
+        }
+        require_once MYBB_ADMIN_DIR.'inc/class_table.php';
+        $table = new Table();
+        foreach ([$lang->atf_fonts_family, $lang->atf_fonts_file, $lang->atf_fonts_face,
+            $lang->atf_fonts_header, $lang->atf_fonts_coverage, 'ID'] as $heading) {
+            $table->construct_header(AF_Admin_UI::e($heading));
+        }
+        foreach ($fonts['items'] as $item) {
+            $table->construct_cell(AF_Admin_UI::e($item['family']));
+            $table->construct_cell(AF_Admin_UI::e($item['file']));
+            $table->construct_cell(AF_Admin_UI::e($item['weight'].' '.$item['style']));
+            $table->construct_cell(AF_Admin_UI::badge($item['header']
+                ? $lang->atf_fonts_match : $lang->atf_fonts_invalid));
+            $inspect = self::libraryProviderUrl('fonts', ['page' => $page, 'fontId' => $item['id']]);
+            $coverage = AF_Admin_UI::link($inspect, $lang->atf_fonts_inspect);
+            if ($mybb->get_input('fontId') === $item['id']) {
+                require_once __DIR__.'/src/Assets/FontCoverage.php';
+                try {
+                    $result = \ATF\Assets\FontCoverage::inspect($item['id']);
+                    $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
+                    if ($result['status'] === 'inspected') {
+                        $coverage = AF_Admin_UI::e($lang->atf_fonts_missing);
+                        foreach ($result['missing'] as $locale => $letters) {
+                            $codes = array_map(static fn($n) => sprintf('U+%04X', $n), $letters);
+                            $coverage .= '<br>'.strtoupper($locale).' ('.count($codes).') '.implode(' ', $codes);
+                        }
+                    }
+                } catch (Throwable $error) {
+                    $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
+                }
+            }
+            $table->construct_cell($coverage);
+            $table->construct_cell('<code>'.wordwrap($item['id'], 16, '<wbr>', true).'</code>');
+            $table->construct_row();
+        }
+        $table->output(AF_Admin_UI::e($lang->atf_fonts_title));
+        if ($page > 1) echo AF_Admin_UI::link(self::libraryProviderUrl('fonts', ['page' => $page - 1]), $lang->atf_fonts_previous);
+        if ($page * 50 < $fonts['total']) echo AF_Admin_UI::link(self::libraryProviderUrl('fonts', ['page' => $page + 1]), $lang->atf_fonts_next);
     }
 
     public static function asset(string $file): void
@@ -265,6 +359,9 @@ class AF_Admin_Adaptivethemeframework
         $url = af_atf_header_escape(in_array($file, ['admin.css', 'studio-workspace.css', 'studio-workspace.js'], true)
             ? af_asset_build_url('/'.$base.$file)
             : af_atf_style_url($base.$file).'?v='.AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
+        if (in_array($file, ['studio-workspace.css','studio-workspace.js'], true)) {
+            $url .= '&amp;atf='.rawurlencode(AF_ADAPTIVETHEMEFRAMEWORK_VERSION);
+        }
         echo str_ends_with($file, '.js') ? '<script src="'.$url.'" defer></script>' : '<link rel="stylesheet" href="'.$url.'">';
     }
 

@@ -167,7 +167,7 @@ final class ArchiveV2
     private static function temporary(Storage $storage, string $bytes = 'ATF'): string
     {
         if (!class_exists(ZipArchive::class)) throw new DomainException('atf.zip_unavailable');
-        return ATF_STORAGE_ROOTS['temporary'].'/'.$storage->stage($bytes,16777216);
+        return $storage->temporaryDirectory().'/'.$storage->stage($bytes,16777216);
     }
 
     private static function content(ZipArchive $zip, string $name, int $size, float $deadline): string

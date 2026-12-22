@@ -10,7 +10,7 @@ final class StudioV1
     private const RULES = [
         'view' => [], 'preview' => ['preview_enabled'], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
         'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
-        'javascript' => ['expert_mode_enabled'],
+        'javascript' => ['expert_mode_enabled', 'trusted_authoring_enabled'],
         'accept' => [], 'publish' => ['publication_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
         'rollback' => ['publication_enabled'], 'import' => ['package_import_enabled'],
         'export' => [], 'delete' => [], 'security' => [],
@@ -19,15 +19,21 @@ final class StudioV1
     public static function enabled(string $key): bool
     {
         if ($key === 'publication_enabled') {
+            require_once dirname(__DIR__).'/Infrastructure/Environment.php';
             return defined('ATF_STUDIO_PUBLICATION_ENABLED') && ATF_STUDIO_PUBLICATION_ENABLED === true
-                && defined('ATF_STORAGE_VERIFIED') && ATF_STORAGE_VERIFIED === true
-                && defined('ATF_STUDIO_WORKER_ENABLED') && ATF_STUDIO_WORKER_ENABLED === true;
+                && defined('ATF_STORAGE_ROOTS') && \ATF\Infrastructure\Storage::inspect()['verified']
+                && defined('ATF_STUDIO_WORKER_ENABLED') && ATF_STUDIO_WORKER_ENABLED === true
+                && \ATF\Infrastructure\Environment::workerAllowed();
+        }
+        if ($key === 'trusted_authoring_enabled') {
+            return defined('ATF_STUDIO_FLAGS') && is_array(ATF_STUDIO_FLAGS)
+                && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
         }
         // Deployment gates cannot be bypassed by a profile or a request flag.
         if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled', 'package_import_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';
         }
-        $defaults = ['studio_enabled', 'custom_families_enabled', 'preview_enabled'];
+        $defaults = ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled'];
         if (defined('ATF_STUDIO_FLAGS')) {
             if (!is_array(ATF_STUDIO_FLAGS)) return false;
             if (array_key_exists($key, ATF_STUDIO_FLAGS)) return ATF_STUDIO_FLAGS[$key] === true;
@@ -67,9 +73,12 @@ final class StudioV1
         return true;
     }
 
-    private static function mediaEnabled(): bool
+    public static function mediaEnabled(): bool
     {
-        return defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true;
+        require_once dirname(__DIR__).'/Infrastructure/Environment.php';
+        return \ATF\Infrastructure\Environment::mediaAllowed()
+            && (bool)\ATF\Infrastructure\Environment::mediaTypes()
+            && \ATF\Infrastructure\Storage::inspect()['verified'];
     }
 
     private static function creationInput(object $request): array
@@ -235,6 +244,30 @@ final class StudioV1
                 $status = 200;
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
                     'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($action === 'studio.initialize' && $mybb->request_method === 'post' && self::allowed('security')
+                && $mybb->get_input('my_post_key') !== '' && verify_post_check($mybb->get_input('my_post_key'), true)) {
+                require_once dirname(__DIR__).'/Infrastructure/Environment.php';
+                try {
+                    if (!af_atf_studio_upgrade()) throw new \DomainException('atf.queue_schema');
+                    $status = 200;
+                    $data = ['storage'=>\ATF\Infrastructure\Storage::inspect()];
+                    if ($data['storage']['backend'] === 'database' && !$data['storage']['verified']) {
+                        $status = 503;
+                        $data['reason'] = $data['storage']['reason'];
+                        $label = 'atf_studio_reason_'.substr($data['reason'],4);
+                        $data['message'] = $lang->{$label} ?? $lang->atf_studio_result_unavailable;
+                    }
+                } catch (\AF_Task_Sync_Failure $error) {
+                    $status = 503;
+                    $data = ['reason'=>'atf.queue_file','message'=>$lang->atf_studio_reason_queue_file];
+                } catch (\Throwable $error) {
+                    $status = 503;
+                    $data = ['reason'=>'atf.queue_schema','message'=>$lang->atf_studio_reason_queue_schema];
+                    error_log('[ATF] '.$diagnostic.' studio.initialize '.$error::class);
+                }
+                require_once dirname(__DIR__).'/Infrastructure/Audit.php';
+                \ATF\Infrastructure\Audit::record($db, (int)$mybb->user['uid'], $action, 0, 0,
+                    $status === 200 ? 'saved' : 'failed', $diagnostic);
             } elseif ($action === 'component.fragment' && $mybb->request_method === 'get' && self::allowed('preview')) {
                 try {
                     require_once dirname(__DIR__).'/Components/VisualContract.php';
@@ -623,18 +656,30 @@ final class StudioV1
                             } elseif (in_array($action, ['families.clone','families.inherit'], true)
                                 && $mybb->get_input('creationSource') !== '') {
                                 $raw = $mybb->get_input('creationSource');
-                                if (!preg_match('/^([1-9][0-9]{0,17}):([1-9][0-9]{0,9})$/D', $raw, $match)) {
-                                    throw new \DomainException('atf.unavailable_parent');
+                                $store = new \ATF\Infrastructure\FamilyStore($db);
+                                $slug = $mybb->get_input('slug');
+                                $name = $mybb->get_input('name');
+                                $input = self::creationInput($mybb);
+                                $actor = (int)$mybb->user['uid'];
+                                if ($action === 'families.clone' && preg_match('/^legacy:([a-z]+)$/D', $raw, $match)) {
+                                    if (!self::allowed('preview') || !af_atf_can_preview_families()) {
+                                        throw new \DomainException('atf.preview_permission');
+                                    }
+                                    $input['legacyVisualFamily'] = $match[1];
+                                    $data = $store->save('families.create', $slug, $name, '', 0, 0, $actor, $diagnostic, '', '', $input);
+                                } else {
+                                    if (!preg_match('/^([1-9][0-9]{0,17}):([1-9][0-9]{0,9})$/D', $raw, $match)) {
+                                        throw new \DomainException('atf.unavailable_parent');
+                                    }
+                                    $id = (int)$match[1];
+                                    $p = TABLE_PREFIX.'af_atf_';
+                                    $query = $db->write_query("SELECT f.slug,r.revision_no FROM {$p}family_revisions r
+                                        JOIN {$p}families f ON f.id=r.family_id WHERE r.id={$id}", true);
+                                    $parent = $query ? $db->fetch_array($query) : null;
+                                    if (!$parent) throw new \DomainException('atf.unavailable_parent');
+                                    $data = $store->save($action, $slug, $name, $parent['slug'],
+                                        (int)$parent['revision_no'], (int)$match[2], $actor, $diagnostic, '', '', $input);
                                 }
-                                $id = (int)$match[1];
-                                $p = TABLE_PREFIX.'af_atf_';
-                                $query = $db->write_query("SELECT f.slug,r.revision_no FROM {$p}family_revisions r
-                                    JOIN {$p}families f ON f.id=r.family_id WHERE r.id={$id}", true);
-                                $parent = $query ? $db->fetch_array($query) : null;
-                                if (!$parent) throw new \DomainException('atf.unavailable_parent');
-                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, $mybb->get_input('slug'),
-                                    $mybb->get_input('name'), $parent['slug'], (int)$parent['revision_no'], (int)$match[2],
-                                    (int)$mybb->user['uid'], $diagnostic, '', '', self::creationInput($mybb));
                             } elseif ($action === 'families.restore') {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
@@ -673,6 +718,10 @@ final class StudioV1
                                 ['atf.preview_permission','atf.preview_duplicate_scope','atf.config_limit'],true)) {
                                 require_once __DIR__.'/StudioText.php';
                                 $data['message'] = StudioText::raw('composition_'.substr($error->getMessage(),4));
+                            }
+                            if ($error->getMessage() === 'atf.resource_key') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw('catalog_slug_hint');
                             }
                             if ($error->getMessage() === 'atf.preview_channel') {
                                 require_once __DIR__.'/StudioText.php';

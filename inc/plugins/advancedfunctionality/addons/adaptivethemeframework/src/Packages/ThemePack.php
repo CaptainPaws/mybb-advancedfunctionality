@@ -54,8 +54,7 @@ final class ThemePack
         $storage = Storage::configured();
         $bytes = file_get_contents($path);
         if (!$bytes || !str_starts_with($bytes, "PK\x03\x04")) throw new DomainException('atf.package_header');
-        $key = $storage->stage($bytes, 524288);
-        $path = ATF_STORAGE_ROOTS['temporary'].'/'.$key;
+        $path = $storage->temporaryDirectory().'/'.$storage->stage($bytes, 524288);
         $zip = new ZipArchive();
         try {
             if ($zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true || $zip->numFiles !== 3) {
@@ -130,8 +129,7 @@ final class ThemePack
             if (strlen($payload) > 262144) throw new DomainException('atf.package_size');
         }
         $manifest = self::manifest($meta, $payload);
-        Storage::configured();
-        $path = ATF_STORAGE_ROOTS['temporary'].'/'.bin2hex(random_bytes(16));
+        $path = Storage::configured()->temporaryDirectory().'/'.bin2hex(random_bytes(16));
         $zip = new ZipArchive();
         if ($zip->open($path, ZipArchive::CREATE | ZipArchive::EXCL) !== true) throw new DomainException('atf.zip_create');
         try {

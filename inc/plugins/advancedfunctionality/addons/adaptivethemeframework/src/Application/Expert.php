@@ -83,7 +83,7 @@ final class Expert
             if (!StudioV1::allowed('javascript') || !StudioV1::allowed('edit') || !$view) $blocked[] = $t('expert_block_scripts');
             if (!StudioV1::allowed('templates') || !StudioV1::allowed('edit')) $blocked[] = $t('expert_block_templates');
             if (!StudioV1::allowed('templates') || !StudioV1::allowed('assets')
-                || !defined('ATF_MEDIA_ENABLED') || ATF_MEDIA_ENABLED !== true) $blocked[] = $t('expert_block_media');
+                || !StudioV1::mediaEnabled()) $blocked[] = $t('expert_block_media');
             if ($blocked) {
                 echo '<details open><summary>'.$t('expert_blocked').'</summary><ul><li>'
                     .implode('</li><li>', $blocked).'</li></ul></details>';
@@ -121,13 +121,13 @@ final class Expert
             self::scripts($view['config']->extensions->javascript, $form, $hidden);
         }
         if (StudioV1::allowed('templates') && StudioV1::allowed('assets')
-            && defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true) {
+            && StudioV1::mediaEnabled()) {
             echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$t('expert_quarantine').'</legend>
                 <input type="file" name="media" required accept="image/svg+xml">
                 <button name="studio_action" value="media.submit">'.$t('expert_inspect').'</button></fieldset></form>';
         }
         if (StudioV1::allowed('templates') && StudioV1::allowed('assets')
-            && defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true) {
+            && StudioV1::mediaEnabled()) {
             global $mybb;
             $mediaId = $mybb->get_input('editSvg', \MyBB::INPUT_INT);
             $source = '';

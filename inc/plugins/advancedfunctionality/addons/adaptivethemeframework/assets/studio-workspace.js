@@ -21,15 +21,30 @@ async function afAtfPage(url, options) {
 }
 
 async function afAtfRequest(url, options) {
-  const endpoint = new URL(url, document.baseURI);
+  const endpoint = new URL(url, location.href);
+  if (endpoint.origin !== location.origin) throw new AfAtfResponseError('network');
   endpoint.searchParams.set('atf_response', 'base64');
-  const page = await afAtfPage(endpoint, options);
-  const node = page.querySelector('pre[data-atf-response]');
-  if (!node) throw new AfAtfResponseError('missing');
+  let response, payload;
+  try {
+    response = await fetch(endpoint, {...options, cache:'no-store', redirect:'error',
+      headers:{Accept:'application/vnd.atf.studio+base64'}});
+    if (response.ok) payload = await response.text();
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new AfAtfResponseError('network');
+  }
+  if (!response.ok) throw new AfAtfResponseError('http', null, response.status);
+  let base64 = response.headers.get('Content-Type')?.split(';')[0] === 'application/vnd.atf.studio+base64';
+  if (!base64) {
+    const page = new DOMParser().parseFromString(payload, 'text/html');
+    const node = page.querySelector('pre[data-atf-response]');
+    if (!node) throw new AfAtfResponseError('missing');
+    base64 = node.dataset.atfResponse === 'base64';
+    payload = node.textContent;
+  }
   let result;
   try {
-    const payload = node.textContent;
-    const json = node.dataset.atfResponse === 'base64'
+    const json = base64
       ? new TextDecoder('utf-8', {fatal:true}).decode(Uint8Array.from(atob(payload), byte => byte.charCodeAt(0)))
       : payload;
     result = JSON.parse(json);
@@ -73,6 +88,80 @@ function afAtfShowError(target, error, fallback) {
 
 function afAtfDiagnosticId(result) {
   return typeof result?.diagnosticId === 'string' && /^[a-f0-9]{24}$/.test(result.diagnosticId) ? result.diagnosticId : '';
+}
+
+// Bind packaged srcdoc to the browser's actual ACP origin. The marker is
+// server-owned markup; the hashed scripts and sandbox remain unchanged.
+function afAtfPreviewSource(source) {
+  const marker = '<meta data-atf-managed-origin>';
+  if (!source.includes(marker)) return source;
+  if (!['https:', 'http:'].includes(location.protocol)) throw new AfAtfResponseError('iframe');
+  const meta = document.createElement('meta');
+  meta.dataset.atfManagedOrigin = location.origin;
+  return source.replace(marker, meta.outerHTML);
+}
+
+const setup = document.querySelector('[data-atf-setup]');
+if (setup) {
+  const button = setup.querySelector('button');
+  const status = setup.querySelector('output');
+  const key = 'atf-studio-setup:' + setup.dataset.atfSetup;
+  const initialize = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    status.value = status.dataset.working;
+    const body = new FormData(setup,button);
+    try {
+      const result = await afAtfRequest(setup.action,{method:'POST',body,credentials:'same-origin'});
+      afAtfRequire(result, typeof result.data?.storage?.verified === 'boolean');
+      location.reload();
+    } catch (error) {
+      afAtfShowError(status,error,status.dataset.error);
+      button.disabled = false;
+    }
+  };
+  setup.addEventListener('submit', event => { event.preventDefault(); initialize(); });
+  try {
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key,'1');
+      initialize();
+    }
+  } catch { /* The same form can be submitted directly without browser storage. */ }
+}
+
+const management = document.querySelector('[data-atf-management]');
+if (management) {
+  const url = new URL(location.href);
+  const old = url.hash.replace(/^#atf-studio-/,'');
+  if (!url.searchParams.has('manage_view') && ['backups','migration','builds','history','packages','imports'].includes(old)
+      && old !== management.dataset.atfManagement) {
+    url.searchParams.set('manage_view',old);
+    location.replace(url);
+  }
+}
+
+const retry = document.querySelector('[data-atf-retry]');
+if (retry) {
+  const {action, fields, reason} = JSON.parse(retry.dataset.atfRetry);
+  const workspace = retry.closest('[data-atf-workspace]');
+  const matching = [...workspace.querySelectorAll('[name=studio_action]')]
+    .filter(control => control.value === action && control.form);
+  const control = matching.find(({form}) => ['resourceId','resourceVersion','revisionId','collectionId']
+    .every(name => !fields[name] || form.querySelector('[name=' + name + ']')?.value === fields[name]));
+  if (control) {
+    for (const field of control.form.elements) {
+      const name = field.name.replace(/\[\]$/, '');
+      if (!(name in fields) || field.disabled || ['hidden','button','submit','file'].includes(field.type)) continue;
+      const values = [fields[name]].flat().map(String);
+      if (['checkbox','radio'].includes(field.type)) field.checked = values.includes(field.value);
+      else if (field.multiple) for (const option of field.options) option.selected = values.includes(option.value);
+      else field.value = values[0];
+    }
+    if (reason === 'atf.resource_key' && control.form.elements.slug) {
+      control.form.elements.slug.setAttribute('aria-invalid','true');
+    }
+    for (let panel = control.closest('details'); panel; panel = panel.parentElement.closest('details')) panel.open = true;
+  }
 }
 
 const afAtfSendPreview = (frame, type, value, requestId) => {
@@ -458,12 +547,32 @@ let afAtfComposition;
   }
   async function save() {
     if (busy || blocked) return;
-    for (const editor of visualForms) {
-      if (!controls(editor).some(field => valueOf(field) !== baseline.get(field))) continue;
-      await run(editor,editor.querySelector('button[name=studio_action]'));
-      if (blocked || controls(editor).some(field => valueOf(field) !== baseline.get(field))) return;
+    const editors = visualForms.filter(editor => controls(editor).some(field => valueOf(field) !== baseline.get(field)));
+    if (dirty()) editors.push(form);
+    for (const editor of editors) {
+      if (!editor.checkValidity()) {
+        const invalid = editor.querySelector(':invalid');
+        const mode = editor.closest('[data-atf-workspace-mode]')?.dataset.atfWorkspaceMode;
+        if (mode) workspace.querySelector('[data-atf-mode="' + mode + '"]')?.click();
+        const area = editor.closest('[data-atf-area]');
+        if (area?.id) workspace.querySelector('[data-atf-area-link][href="#' + area.id + '"]')?.click();
+        for (let panel = invalid?.closest('details'); panel; panel = panel.parentElement.closest('details')) panel.open = true;
+        output.value = labels.invalid_draft;
+        editor.reportValidity();
+        return;
+      }
     }
-    if (dirty()) await run(form);
+    let savedSteps = 0;
+    for (const editor of editors) {
+      const outcome = await run(editor, editor === form ? null : editor.querySelector('button[name=studio_action]'));
+      if (outcome === 'saved' || outcome === 'refresh') savedSteps++;
+      if (outcome !== 'saved' || controls(editor).some(field => valueOf(field) !== baseline.get(field))) {
+        if (savedSteps && (dirty() || localEditor())) {
+          output.value = labels.partial.replace('{count}', String(savedSteps)) + ' ' + output.value;
+        }
+        return;
+      }
+    }
   }
   async function run(editor, submitter, checkpoint) {
     if (busy || blocked || (editor === form && !checkpoint && !dirty())
@@ -484,7 +593,7 @@ let afAtfComposition;
     schedule();
     output.value = labels.saving;
     afAtfTechDetails(output, null);
-    let retry = false;
+    let retry = false, committed = false;
     try {
       if (stale.has(editor) && !checkpoint) {
         await compare(editor,submitter,{},null);
@@ -501,6 +610,7 @@ let afAtfComposition;
         return;
       }
       afAtfRequire(result, result.data.editVersion === Number(data.get('expectedVersion')) + 1);
+      committed = true;
       setVersion(result.data.editVersion);
       if (checkpoint) {
         cursor += checkpoint.undo ? -1 : 1;
@@ -519,6 +629,7 @@ let afAtfComposition;
         else refreshPreview(result);
       } else {
         submitted.forEach(([field,value]) => baseline.set(field,value));
+        resetPending();
         const fresh = await readWorkspace();
         const next = fresh.querySelector('[data-atf-draft] [name=expectedVersion]');
         if (next?.value !== version.value) throw Error();
@@ -534,8 +645,13 @@ let afAtfComposition;
         }
       }
       retry = true;
+      return 'saved';
     } catch (error) {
       afAtfShowError(output, error, labels.save_failed);
+      if (committed) {
+        output.value = labels.refresh_failed;
+        return 'refresh';
+      }
     } finally {
       busy = false;
       const message = output.value;
@@ -728,6 +844,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     if (!form.reportValidity()) return;
     const signal = begin();
     const data = new FormData(form);
+    for (const field of ['module','af_view','atf_tab']) data.delete(field);
     data.set('my_post_key',form.dataset.atfPreviewKey);
     data.set('studio_action','preview.document');
     const composition = afAtfComposition?.();
@@ -862,7 +979,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       try {
         if (view.channel) window.addEventListener('message',acknowledge);
         else next.addEventListener('load',loaded,{once:true});
-        next.srcdoc = view.document;
+        next.srcdoc = afAtfPreviewSource(view.document);
         preview.after(next);
       } catch {
         failed();
@@ -935,7 +1052,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     setModes();
   });
   fragment.addEventListener('click',async () => {
-    if (afAtfComposition?.().commands.length || preview.dataset.atfPreviewScenario !== 'component'
+    if (!preview.dataset.atfPreviewChannel || afAtfComposition?.().commands.length || preview.dataset.atfPreviewScenario !== 'component'
         || (preview.dataset.atfFramedComponent && preview.dataset.atfFramedComponent !== form.elements.component.value)) {
       await requestDocument();
       return;
@@ -982,6 +1099,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     }
   });
   setModes();
+  requestDocument();
 })();
 
 document.addEventListener('focusin', async event => {
@@ -1126,9 +1244,42 @@ document.addEventListener('focusin', async event => {
 
 })();
 
+function afAtfSuggestSlug(name, slug, maxLength) {
+  const cyrillic = Object.fromEntries([...'абвгдеёжзийклмнопрстуфхцчшщъыьэюя']
+    .map((letter,index) => [letter,['a','b','v','g','d','e','yo','zh','z','i','y','k','l','m','n','o','p','r','s',
+      't','u','f','kh','ts','ch','sh','shch','','y','','e','yu','ya'][index]]));
+  let previous = slug.value;
+  let manual = Boolean(previous);
+  slug.addEventListener('input', () => { manual = slug.value !== ''; previous = slug.value; });
+  name.addEventListener('input', () => {
+    if (manual || slug.value !== previous) return;
+    const value = name.value.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'')
+      .replace(/[а-яё]/g, letter => cyrillic[letter])
+      .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+    const fallback = name.value.trim() ? 'atf-' + [...name.value.trim()].slice(0,12)
+      .map(letter => letter.codePointAt(0).toString(36)).join('-') : '';
+    const prefixed = value ? (/^\d/.test(value) ? 'atf-' + value : value) : fallback;
+    slug.value = previous = prefixed.slice(0,maxLength).replace(/-+$/,'');
+  });
+}
+
+for (const form of document.querySelectorAll('form.atf-resource-editor')) {
+  if (form.elements.asset_name && form.elements.slug) afAtfSuggestSlug(form.elements.asset_name, form.elements.slug, 96);
+}
+
 for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {
   const submit = wizard.querySelector('[type=submit]');
   const status = wizard.querySelector('[data-atf-create-status]');
+  afAtfSuggestSlug(wizard.elements.name, wizard.elements.slug, 96);
+  const source = wizard.elements.creationSource;
+  if (source) {
+    const figures = wizard.querySelectorAll('[data-atf-source]');
+    const preview = () => {
+      for (const figure of figures) figure.hidden = figure.dataset.atfSource !== source.value;
+    };
+    source.addEventListener('change',preview);
+    preview();
+  }
   wizard.addEventListener('submit',async event => {
     if (event.defaultPrevented) return;
     event.preventDefault();
@@ -1574,7 +1725,7 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         frame.hidden = false;
         frame.dataset.atfPreviewChannel = result.data.channel;
         try {
-          frame.srcdoc = result.data.sample;
+          frame.srcdoc = afAtfPreviewSource(result.data.sample);
         } catch {
           throw new AfAtfResponseError('iframe', result);
         }
@@ -1860,10 +2011,13 @@ if ('IntersectionObserver' in window) {
       thumbnails.unobserve(target);
       afAtfThumbnail(target.dataset.atfThumbnail)
         .then(image => {
-          if (!image) return;
+          if (!image) { target.hidden = true; return; }
           target.src = image;
           target.classList.remove('atf-thumbnail-pending');
-        }).catch(error => afAtfThumbnailError(target, error));
+        }).catch(error => {
+          target.hidden = true;
+          afAtfThumbnailError(target, error);
+        });
     }
   });
   for (const thumbnail of document.querySelectorAll('[data-atf-thumbnail]')) {

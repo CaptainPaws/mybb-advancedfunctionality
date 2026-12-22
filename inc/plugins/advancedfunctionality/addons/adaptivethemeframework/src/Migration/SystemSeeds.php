@@ -5,12 +5,14 @@ namespace ATF\Migration;
 
 use ATF\Build\Compiler;
 use ATF\Families\Family;
+use ATF\Families\SystemProfile;
 use ATF\Infrastructure\Storage;
 use DomainException;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 require_once __DIR__.'/Inventory.php';
 require_once dirname(__DIR__).'/Families/Family.php';
+require_once dirname(__DIR__).'/Families/SystemProfile.php';
 
 final class SystemSeeds
 {
@@ -21,20 +23,11 @@ final class SystemSeeds
         foreach (Family::SYSTEM as $slug) {
             $profile = $registry[$slug] ?? throw new DomainException('atf.seed_missing');
             unset($profile['label']);
-            foreach ([$profile, $profile['baseline'] ?? null] as $variant) {
-                if (!$variant) continue;
-                $design = $variant['design'];
-                $paths = $design['css'] ?? [];
-                if (empty($design['css_only'])) $paths[] = 'assets/frames/'.$design['sprite']['file'];
-                foreach ($paths as $path) {
-                    $file = dirname(__DIR__, 2).'/'.$path;
-                    if (!is_file($file) || !is_readable($file) || !filesize($file)
-                        || !($hash = hash_file('sha256', $file))) {
-                        $issues[] = $slug.'.missing_asset';
-                        continue;
-                    }
-                    $profile['files'][$path] = $hash;
-                }
+            try {
+                $files = SystemProfile::packagedFiles($profile, true);
+                if ($files) $profile['files'] = $files;
+            } catch (DomainException $error) {
+                $issues[] = $slug.'.missing_asset';
             }
             $profiles[$slug] = $profile;
         }

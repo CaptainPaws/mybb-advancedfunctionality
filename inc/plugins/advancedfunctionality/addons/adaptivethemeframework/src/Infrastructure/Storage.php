@@ -7,13 +7,100 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 final class Storage
 {
-    private array $roots = [];
+    private readonly array $roots;
+    private readonly ?object $db;
+    private readonly int $limit;
 
-    /** Precreated, operator-controlled directories. No path comes from an upload. */
-    public function __construct(string $webroot, string $private, string $temporary, string $public)
+    public function __construct(string|object $webroot, string $private = '', string $temporary = '', string $public = '')
     {
+        if (is_object($webroot)) {
+            if (!self::usesDatabase()) throw new \DomainException('atf.storage_disabled');
+            $this->db = $webroot;
+            $this->roots = [];
+            $this->limit = self::databaseLimit($webroot);
+            return;
+        }
         self::requireVerified();
-        $this->roots = self::validate($webroot, $private, $temporary, $public);
+        $this->db = null;
+        $this->roots = self::validate($webroot,$private,$temporary,$public);
+        $this->limit = 67108864;
+    }
+
+    private const TABLE = 'af_atf_storage_objects';
+
+    public static function usesDatabase(): bool
+    {
+        // Preserve established roots and explicit administrative shutdowns.
+        return !defined('ATF_STORAGE_ROOTS') && (!defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED === true);
+    }
+
+    public static function install(object $db): bool
+    {
+        if (!self::usesDatabase()) return true;
+        if (!$db->table_exists(self::TABLE)) {
+            $db->write_query('CREATE TABLE IF NOT EXISTS '.TABLE_PREFIX.self::TABLE.'
+                (object_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+                 payload LONGBLOB NOT NULL) ENGINE=InnoDB', true);
+        }
+        if (!$db->table_exists(self::TABLE)) return false;
+        self::probe();
+        return true;
+    }
+
+    private static function databaseLimit(object $db): int
+    {
+        if (!$db->table_exists(self::TABLE)) throw new \DomainException('atf.storage_database_schema');
+        $table = $db->escape_string(TABLE_PREFIX.self::TABLE);
+        $result = $db->write_query("SELECT @@max_allowed_packet AS packet, t.ENGINE AS engine, c.DATA_TYPE AS payload_type
+            FROM information_schema.TABLES t JOIN information_schema.COLUMNS c
+            ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME
+            WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='{$table}' AND c.COLUMN_NAME='payload'", true);
+        $row = $result ? $db->fetch_array($result) : null;
+        if (strtolower($row['engine'] ?? '') !== 'innodb' || ($row['payload_type'] ?? '') !== 'longblob') {
+            throw new \DomainException('atf.storage_database_schema');
+        }
+        $limit = min(67108864, intdiv(max(0,(int)$row['packet'] - 4096), 2));
+        if ($limit < 524288) throw new \DomainException('atf.storage_database_packet');
+        return $limit;
+    }
+
+    private function query(string $sql, string $reason = 'atf.storage_database_io'): mixed
+    {
+        $result = $this->db->write_query(str_replace('{objects}', TABLE_PREFIX.self::TABLE, $sql), true);
+        if ($result === false) throw new \DomainException($reason);
+        return $result;
+    }
+
+    /** The probe uses temporary keys and verifies both read and write in this process. */
+    public static function probe(): void
+    {
+        $storage = self::configured();
+        $bytes = random_bytes(32);
+        $key = $storage->stage($bytes, 32);
+        if ($storage->db) {
+            try {
+                $row = $storage->db->fetch_array($storage->query("SELECT payload FROM {objects} WHERE object_key='{$key}'"));
+                if (!hash_equals($bytes, (string)($row['payload'] ?? ''))) throw new \DomainException('atf.storage_database_io');
+                $storage->query("INSERT INTO {objects} (object_key,payload) VALUES ('probe','ATF-D10')
+                    ON DUPLICATE KEY UPDATE payload='ATF-D10'");
+            } finally {
+                $storage->query("DELETE FROM {objects} WHERE object_key='{$key}'");
+            }
+            return;
+        }
+        $staged = $storage->roots['temporary'].'/'.$key;
+        $targets = [$storage->roots['private'].'/probe-'.$key, $storage->roots['public'].'/probe-'.$key];
+        $linked = [];
+        try {
+            foreach ($targets as $target) {
+                if (!@link($staged,$target)) throw new \DomainException('atf.storage_functions');
+                $linked[] = $target;
+                if (@file_get_contents($target) !== $bytes) throw new \DomainException('atf.storage_permissions');
+            }
+        } finally {
+            foreach ($linked as $target) @unlink($target);
+            @unlink($staged);
+        }
     }
 
     private static function requireVerified(): void
@@ -75,25 +162,45 @@ final class Storage
 
     public static function configured(): self
     {
+        static $storage;
+        if ($storage instanceof self) return $storage;
+        if (self::usesDatabase()) {
+            global $db;
+            return $storage = new self($db);
+        }
         self::requireVerified();
-        return new self(...self::configuration());
+        return $storage = new self(...self::configuration());
     }
 
-    /** Read-only checks. A matching device number does not prove hard-link or web ACL behavior. */
+    public function maximumBytes(): int
+    {
+        return $this->limit;
+    }
+
+    /** Existing deployment roots remain necessary for public publication and pathname-only tools. */
+    public function temporaryDirectory(): string
+    {
+        return $this->roots['temporary'] ?? throw new \DomainException('atf.storage_file_feature');
+    }
+
     public static function inspect(): array
     {
-        $verified = defined('ATF_STORAGE_VERIFIED') && ATF_STORAGE_VERIFIED === true;
+        $mode = self::usesDatabase() ? 'database' : 'filesystem';
         try {
-            $roots = self::validate(...self::configuration());
+            $storage = self::configured();
+            if ($storage->db) {
+                $proof = $storage->db->fetch_array($storage->query("SELECT payload FROM {objects} WHERE object_key='probe'"));
+                if (($proof['payload'] ?? '') !== 'ATF-D10') throw new \DomainException('atf.storage_database_probe');
+            }
             $areas = [];
-            foreach (['private','temporary','public'] as $area) {
-                $total = @disk_total_space($roots[$area]);
-                $free = @disk_free_space($roots[$area]);
+            foreach (array_diff_key($storage->roots, ['webroot'=>true]) as $area=>$path) {
+                $total = @disk_total_space($path);
+                $free = @disk_free_space($path);
                 $areas[$area] = ['totalBytes'=>$total ?: null, 'freeBytes'=>$free === false ? null : $free];
             }
-            return ['verified'=>$verified, 'reason'=>'', 'areas'=>$areas];
-        } catch (\DomainException $error) {
-            return ['verified'=>$verified, 'reason'=>$error->getMessage(), 'areas'=>[]];
+            return ['backend'=>$mode, 'verified'=>true, 'limit'=>$storage->limit, 'reason'=>'', 'areas'=>$areas];
+        } catch (\DomainException | \RuntimeException $error) {
+            return ['backend'=>$mode, 'verified'=>false, 'limit'=>0, 'reason'=>$error->getMessage(), 'areas'=>[]];
         }
     }
 
@@ -101,6 +208,13 @@ final class Storage
     {
         if (!preg_match('/^[a-f0-9]{64}$/D', $digest) || $limit < 1 || $limit > 67108864) {
             throw new \DomainException('atf.storage_key');
+        }
+        if ($this->db) {
+            $row = $this->db->fetch_array($this->query("SELECT payload FROM {objects} WHERE object_key='{$digest}'
+                AND OCTET_LENGTH(payload)<={$limit}"));
+            if (!$row) throw new \DomainException('atf.storage_file');
+            if (!hash_equals($digest,hash('sha256',$row['payload']))) throw new \DomainException('atf.storage_digest');
+            return $row['payload'];
         }
         $path = $this->roots['private'].'/'.$digest;
         if (!is_file($path) || is_link($path) || filesize($path) > $limit) {
@@ -119,6 +233,12 @@ final class Storage
             throw new \DomainException('atf.size');
         }
         $key = bin2hex(random_bytes(16));
+        if ($this->db) {
+            if (strlen($bytes) > $this->limit) throw new \DomainException('atf.storage_database_packet');
+            $hex = bin2hex($bytes);
+            $this->query("INSERT INTO {objects} (object_key,payload) VALUES ('{$key}',UNHEX('{$hex}'))");
+            return $key;
+        }
         $path = $this->roots['temporary'].'/'.$key;
         $stream = fopen($path, 'xb');
         if (!$stream) {
@@ -165,6 +285,7 @@ final class Storage
     private function promote(string $bytes, string $digest, string $extension, int $limit): void
     {
         if (!hash_equals(hash('sha256', $bytes), $digest)) throw new \DomainException('atf.artifact_digest');
+        if ($this->db) throw new \DomainException('atf.storage_file_feature');
         $target = $this->roots['public'].'/'.$digest.'.'.$extension;
         if (!file_exists($target)) {
             $file = $this->roots['temporary'].'/'.$this->stage($bytes, $limit);
@@ -186,6 +307,16 @@ final class Storage
     {
         if (!preg_match('/^[a-f0-9]{32}$/D', $key) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) {
             throw new \DomainException('atf.storage_key');
+        }
+        if ($this->db) {
+            $this->query("INSERT INTO {objects} (object_key,payload)
+                SELECT '{$digest}',payload FROM {objects} WHERE object_key='{$key}' AND SHA2(payload,256)='{$digest}'
+                ON DUPLICATE KEY UPDATE object_key='{$digest}'");
+            $proof = $this->db->fetch_array($this->query("SELECT 1 AS stored FROM {objects}
+                WHERE object_key='{$digest}' AND SHA2(payload,256)='{$digest}'"));
+            if (!$proof) throw new \DomainException('atf.storage_digest');
+            $this->query("DELETE FROM {objects} WHERE object_key='{$key}' AND SHA2(payload,256)='{$digest}'");
+            return;
         }
         $from = $this->roots['temporary'].'/'.$key;
         $to = $this->roots['private'].'/'.$digest;

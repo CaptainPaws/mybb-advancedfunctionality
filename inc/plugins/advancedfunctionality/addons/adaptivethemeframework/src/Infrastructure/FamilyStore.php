@@ -548,7 +548,8 @@ final class FamilyStore
             if ($action === 'package.family') {
                 $draft = Family::importPack($slug, $name, $defaults['family']);
             } elseif ($action === 'families.create') {
-                $draft = Family::create($slug, $name);
+                $draft = empty($defaults['legacyVisualFamily']) ? Family::create($slug, $name)
+                    : Family::copySystemProfile($defaults['legacyVisualFamily'], $slug, $name);
             } else {
                 $base = $this->load($source, $revision);
                 if ($base->editVersion !== $expected) {

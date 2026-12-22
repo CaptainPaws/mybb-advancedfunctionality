@@ -6,13 +6,30 @@ class AF_ATF_Admin_Backgrounds
 {
     private static function url(array $params = []): string
     {
-        return AF_Admin_Adaptivethemeframework::url('backgrounds', $params);
+        return AF_Admin_Adaptivethemeframework::libraryProviderUrl('backgrounds', $params);
+    }
+
+    private static function inStudio(): bool
+    {
+        global $mybb;
+        return $mybb->get_input('atf_tab') === 'studio';
+    }
+
+    private static function studioUpload(): string
+    {
+        global $lang;
+        return AF_Admin_UI::link(AF_Admin_Adaptivethemeframework::url('studio',
+            ['studio_area'=>'library','library_view'=>'upload']), $lang->atf_studio_legacy_background_upload, true);
     }
 
     public static function dispatch(): void
     {
         global $mybb;
         $new = $mybb->get_input('atf_new') === '1';
+        if (self::inStudio() && $new) {
+            echo self::studioUpload();
+            return;
+        }
         $trace = new AF_ATF_Admin_Save_Trace('Фоновые изображения', $new);
         $trace->add('Обработчик', 'Достигнут');
         $state = af_atf_config_library('backgrounds');
@@ -140,6 +157,10 @@ class AF_ATF_Admin_Backgrounds
                     if (!$stock) $entry = array_replace($entry, ['label'=>$label,'order'=>(int)$order,'enabled'=>$enabled]);
                     $upload = $_FILES['atf_background_file'] ?? [];
                     if ($new || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                        if (self::inStudio()) {
+                            global $lang;
+                            return $lang->atf_studio_legacy_background_scope;
+                        }
                         $files = af_atf_background_upload($upload);
                         register_shutdown_function(static function () use (&$discard, &$files): void {
                             if ($discard) af_atf_background_discard_upload($files);
@@ -217,13 +238,19 @@ class AF_ATF_Admin_Backgrounds
 
     private static function library(array $library, string $revision): void
     {
+        global $lang;
         $e = 'af_atf_header_escape';
+        if (self::inStudio()) {
+            echo '<p>'.AF_Admin_UI::e($lang->atf_studio_legacy_background_scope).'</p><div class="af-acp-actions">'
+                .self::studioUpload().AF_Admin_UI::link(AF_Admin_Adaptivethemeframework::url('backgrounds'),
+                    $lang->atf_studio_legacy_background_tab).'</div>';
+        }
         echo '<form class="af-acp-panel atf-acp-card atf-acp-bg-policy" method="post" action="'.$e(self::url()).'">'
             .self::hidden($revision).'<input type="hidden" name="atf_background_action" value="policy">'
             .'<label><input type="checkbox" name="atf_background_enabled" value="1"'.($library['enabled'] ? ' checked' : '').'> Выбор фона в AdvancedMenu</label>'
             .'<label><input type="checkbox" name="atf_background_allow_none" value="1"'.($library['allow_none'] ? ' checked' : '').'> Разрешить «Без изображения»</label>'
             .'<button type="submit">Сохранить доступность</button></form>'
-            .'<div class="atf-acp-bg-add">'.AF_Admin_UI::link(self::url(['atf_new'=>'1']), 'Добавить фон', true).'</div>';
+            .(self::inStudio() ? '' : '<div class="atf-acp-bg-add">'.AF_Admin_UI::link(self::url(['atf_new'=>'1']), 'Добавить фон', true).'</div>');
         $policy = af_atf_style_policy();
         $effectiveDefault = $policy['defaults']['background'];
         echo '<div class="atf-acp-preset-grid">';
@@ -304,8 +331,15 @@ class AF_ATF_Admin_Backgrounds
         if ($stock && $image === '') {
             echo self::stockSource();
         }
-        echo '<div class="atf-acp-bg-controls"><fieldset id="atf-bg-upload" class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>'
-            .af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new);
+        global $lang;
+        echo '<div class="atf-acp-bg-controls"><fieldset id="atf-bg-upload" class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый фон' : 'Настройки фона').'</legend>';
+        if (self::inStudio()) {
+            echo '<p>'.AF_Admin_UI::e($lang->atf_studio_legacy_background_scope).'</p>'.self::studioUpload()
+                .AF_Admin_UI::link(AF_Admin_Adaptivethemeframework::url('backgrounds', ['atf_background'=>$id]),
+                    $lang->atf_studio_legacy_background_tab);
+        } else {
+            echo af_atf_background_upload_control($new ? 'Перетащите изображение или выберите файл' : 'Перетащите или выберите замену', $new);
+        }
         if ($stock) {
             echo '<p>Штатный фон используется, когда фон по умолчанию не выбран из коллекции. Здесь можно настроить исходное изображение темы или загрузить замену.</p></fieldset>';
         } else {

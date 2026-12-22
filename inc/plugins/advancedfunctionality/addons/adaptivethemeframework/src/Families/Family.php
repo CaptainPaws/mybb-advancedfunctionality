@@ -61,6 +61,17 @@ final class Family
         return self::snapshot($data, null, 1, 1, true);
     }
 
+    public static function copySystemProfile(string $source, string $slug, string $name): self
+    {
+        if (!in_array($source, self::SYSTEM, true) || !isset(af_atf_previewable_visual_families()[$source])) {
+            throw new DomainException('atf.unavailable_parent');
+        }
+        $draft = self::create($slug, $name);
+        $data = $draft->config();
+        $data->compatibility->legacyVisualFamily = $source;
+        return self::snapshot($data, null, 1, 1, true);
+    }
+
     public static function systemSeed(string $slug, string $digest): self
     {
         if (!in_array($slug, self::SYSTEM, true) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) {
@@ -131,6 +142,10 @@ final class Family
             || !is_string($data->name) || trim($data->name) === ''
             || !preg_match('/^[^\p{Cc}]{1,191}$/uD', $data->name)) {
             throw new DomainException('atf.invalid_identity');
+        }
+        if (isset($data->compatibility->legacyVisualFamily)
+            && !in_array($data->compatibility->legacyVisualFamily, self::SYSTEM, true)) {
+            throw new DomainException('atf.invalid_seed');
         }
         if ($data->extends !== null) {
             $pin = $data->extends;
@@ -405,6 +420,10 @@ final class Family
             if (!$data instanceof stdClass || ($data->extends ?? null) !== null) {
                 throw new DomainException('atf.unresolved_clone');
             }
+        }
+        if ($data->type === 'system') {
+            $data->compatibility->legacyVisualFamily = $data->id;
+            unset($data->compatibility->legacyProfileDigest);
         }
         // Private script references and trust never transfer to another identity.
         $data->extensions->javascript = [];

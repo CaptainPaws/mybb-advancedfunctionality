@@ -130,6 +130,17 @@ function advancedfunctionality_activate()
     // Шлюз: обновляем runtime в корне форума из stub
     af_ensure_gateway_runtime(true);
 
+    if (af_is_addon_enabled('adaptivethemeframework')) {
+        $atf = AF_Admin::addonBootstrap('adaptivethemeframework');
+        if ($atf && is_readable($atf)) {
+            require_once $atf;
+            if (!af_atf_studio_install_schema()) {
+                af_store_addon_lifecycle_diagnostic('adaptivethemeframework', 'activate', 'studio_schema',
+                    new RuntimeException('ATF_SCHEMA_INVALID'));
+            }
+        }
+    }
+
     af_finish_core_task_operation('activate');
 
     // Кэш
@@ -526,6 +537,15 @@ class AF_Admin
                 }
                 require_once $ctrl['path'];
                 $fastnewsLayout = AF_Admin_Fastnews::prepareLayout();
+            }
+        }
+
+        if ($view === 'adaptivethemeframework' && $mybb->get_input('atf_tab') === 'studio_v1') {
+            $ctrl = self::findAdminController($view);
+            if ($ctrl && is_file($ctrl['path'])) {
+                if (!empty($ctrl['bootstrap']) && is_file($ctrl['bootstrap'])) require_once $ctrl['bootstrap'];
+                require_once $ctrl['path'];
+                AF_Admin_Adaptivethemeframework::studioResponse();
             }
         }
 

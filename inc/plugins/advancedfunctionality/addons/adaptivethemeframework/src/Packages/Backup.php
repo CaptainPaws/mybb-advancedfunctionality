@@ -10,6 +10,7 @@ use DomainException;
 use RuntimeException;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Infrastructure/Environment.php';
 require_once dirname(__DIR__).'/Infrastructure/Operations.php';
 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
 require_once dirname(__DIR__).'/Build/Compiler.php';
@@ -124,7 +125,7 @@ final class Backup
 
     public static function enqueue(object $db, int $actor): int
     {
-        if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true) {
+        if (!\ATF\Infrastructure\Environment::workerAllowed()) {
             throw new DomainException('atf.worker_disabled');
         }
         $digest = hash('sha256', random_bytes(32));

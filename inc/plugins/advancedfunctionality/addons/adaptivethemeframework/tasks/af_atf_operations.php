@@ -22,7 +22,7 @@ function task_af_atf_operations(array $task): void
             throw new RuntimeException('atf.worker_health');
         }
     };
-    if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true) {
+    if (!\ATF\Infrastructure\Environment::workerAllowed()) {
         // A disabled deployment can still have an enabled MyBB schedule.
         // Invalidate proof without filling the task log on every minute tick.
         try {
@@ -46,7 +46,12 @@ function task_af_atf_operations(array $task): void
         if (\ATF\Infrastructure\StudioSchema::missing($db)) {
             throw new RuntimeException('atf.worker_schema');
         }
-        \ATF\Infrastructure\Storage::configured();
+        $storage = \ATF\Infrastructure\Storage::inspect();
+        if (!$storage['verified']) throw new RuntimeException($storage['reason']);
+        // The ACP probe establishes storage; the task also proves access with its own PHP user.
+        if (\ATF\Infrastructure\Storage::usesDatabase()) {
+            \ATF\Infrastructure\Storage::probe();
+        }
         $queue = new \ATF\Infrastructure\Operations($db);
         $media = static function (array $job, float $deadline) use ($db): int {
             require_once AF_ADDONS.'adaptivethemeframework/src/Assets/Media.php';

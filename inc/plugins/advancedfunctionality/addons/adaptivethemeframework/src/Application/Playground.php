@@ -45,8 +45,9 @@ final class Playground
         $family = $values['frameFamily'];
         if (in_array($family,['auto','none'],true)) {
             $family = 'minimal';
-            foreach (array_reverse($view['lineage'] ?? []) as $entry) {
-                $candidate = $entry->config()->id;
+            foreach ($values['frameFamily'] === 'none' ? [] : array_reverse($view['lineage'] ?? []) as $entry) {
+                $config = $entry->config();
+                $candidate = $config->compatibility->legacyVisualFamily ?? $config->id;
                 if (isset(af_atf_previewable_visual_families()[$candidate])) {
                     $family = $candidate;
                     break;
@@ -127,7 +128,7 @@ final class Playground
             return $html.'</select></label>';
         };
         echo '<div class="atf-studio-toolbar" aria-label="'.StudioText::label('playground_group_size').'">';
-        foreach ([1440=>'desktop',834=>'tablet',390=>'mobile'] as $width=>$device) {
+        foreach ([1440=>'desktop',834=>'tablet',390=>'mobile',320=>'mobile'] as $width=>$device) {
             echo '<button type="button" data-atf-preview-width="'.$width.'" aria-pressed="'
                 .($selection['viewport'] === $width ? 'true' : 'false').'">'.StudioText::label('forum_preview_'.$device)
                 .' · '.$width.'</button>';
@@ -158,10 +159,9 @@ final class Playground
         try {
             $result = self::document($selection,$catalog,$view);
             echo '<div class="atf-preview-viewport" tabindex="0" role="region" aria-label="'.StudioText::label('playground_group_size')
-                .'"><iframe data-atf-token-preview data-atf-preview-channel="'
-                .UI::e($result['channel']).'" data-atf-preview-scenario="'.UI::e($selection['values']['scenario'])
-                .'" data-atf-framed-component="'.UI::e($result['framedComponent']).'" sandbox="'.($result['channel'] ? 'allow-scripts' : '')
-                .'" width="'.$result['width'].'" title="'.StudioText::label($component ? 'forum_preview_playground' : 'forum_preview_forum_tool').'" srcdoc="'
+                .'"><iframe data-atf-token-preview data-atf-preview-scenario="'.UI::e($selection['values']['scenario'])
+                .'" data-atf-framed-component="'.UI::e($result['framedComponent']).'" sandbox=""'
+                .' width="'.$result['width'].'" title="'.StudioText::label($component ? 'forum_preview_playground' : 'forum_preview_forum_tool').'" srcdoc="'
                 .htmlspecialchars($result['document'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
                 .'"></iframe></div><output data-atf-scenario-status aria-live="polite">'.implode(' · ',array_map([UI::class,'e'],$result['issues'])).'</output>';
         } catch (\Throwable $error) {

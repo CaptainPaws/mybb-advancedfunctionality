@@ -13,6 +13,7 @@ use DomainException;
 use RuntimeException;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once dirname(__DIR__).'/Infrastructure/Environment.php';
 require_once __DIR__.'/Compiler.php';
 require_once __DIR__.'/ArtifactVerifier.php';
 require_once dirname(__DIR__).'/Assets/Catalog.php';
@@ -265,6 +266,15 @@ final class BuildJob
             require_once dirname(__DIR__).'/Families/SystemProfile.php';
             $definitions['systemFiles'] = \ATF\Families\SystemProfile::files($config->compatibility->legacyProfileDigest);
         }
+        if (isset($config->compatibility->legacyVisualFamily)) {
+            $base = $config->compatibility->legacyVisualFamily;
+            $profile = af_atf_previewable_visual_families()[$base] ?? throw new DomainException('atf.seed_missing');
+            require_once dirname(__DIR__).'/Families/SystemProfile.php';
+            $definitions['legacyVisualFamily'] = $base;
+            $definitions['systemFiles'] = \ATF\Families\SystemProfile::packagedFiles($profile);
+            $definitions['previewOnly'] = true;
+            if (!$preview) $definitions['previewWithDefaults'] = true;
+        }
         if (isset($config->defaults->fonts)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             if (!$config->defaults->fonts instanceof \stdClass) throw new DomainException('atf.font_map');
@@ -459,7 +469,7 @@ final class BuildJob
 
     public function enqueue(int $snapshot, int $actor): int
     {
-        if ($actor < 1 || !defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true
+        if ($actor < 1 || !\ATF\Infrastructure\Environment::workerAllowed()
             || !$this->db->table_exists('af_atf_build_artifacts')) {
             throw new DomainException('atf.build_unavailable');
         }

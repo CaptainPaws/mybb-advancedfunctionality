@@ -11,7 +11,7 @@ require_once __DIR__.'/StudioText.php';
 
 final class BuildPanel
 {
-    public static function render(object $db, object $mybb, int $family, string $form): void
+    public static function render(object $db, object $mybb, int $family, string $form, bool $publication = true): void
     {
         $t = [StudioText::class, 'label'];
         $p = TABLE_PREFIX.'af_atf_';
@@ -35,16 +35,19 @@ final class BuildPanel
             JOIN {$p}families f ON f.id=r.family_id
             LEFT JOIN {$p}build_artifacts a ON a.operation_id=o.id AND a.snapshot_id=r.id AND a.input_digest=o.input_digest
             LEFT JOIN {$p}build_acceptances c ON c.operation_id=o.id AND c.build_hash=a.build_hash
-            WHERE o.kind IN ('compile_snapshot','compile_preview') AND r.family_id={$family} ORDER BY (o.id={$requested}) DESC,o.id DESC LIMIT 50", true);
+            WHERE o.kind IN ('compile_snapshot','compile_preview') AND r.family_id={$family}
+            ".($publication ? "AND o.kind='compile_snapshot' AND o.state='done'" : '')."  ORDER BY (o.id={$requested}) DESC,o.id DESC LIMIT 50", true);
         if (!$rows) {
             echo '<p role="note">'.$t('build_load').'</p>';
             return;
         }
-        $accept = StudioV1::allowed('accept');
-        $publish = StudioV1::allowed('publish');
-        $rollback = StudioV1::allowed('rollback');
+        $accept = $publication && StudioV1::allowed('accept');
+        $publish = $publication && StudioV1::allowed('publish');
+        $rollback = $publication && StudioV1::allowed('rollback');
         echo '<details open><summary>'.$t('build_generation').' '.$generation.'</summary>';
+        $count = 0;
         while ($row = $db->fetch_array($rows)) {
+            $count++;
             $id = (int)$row['id'];
             $preview = $row['kind'] === 'compile_preview';
             $hash = UI::e((string)$row['build_hash']);
@@ -113,8 +116,8 @@ final class BuildPanel
                             $component = \ATF\Components\VisualContract::preview('atf.studio.card','default','default','default');
                             $familyCss = '';
                             if (!empty($entry['base'])) {
-                                $family = $entry['base']['family'];
-                                $sprite = \ATF\Frames\Geometry::sprite($family)['markup'];
+                                $visualFamily = $entry['base']['family'];
+                                $sprite = \ATF\Frames\Geometry::sprite($visualFamily)['markup'];
                                 if (!hash_equals($entry['spriteDigest'], hash('sha256', $sprite))) {
                                     throw new \DomainException('atf.frame_sprite_changed');
                                 }
@@ -127,11 +130,12 @@ final class BuildPanel
                                 if ($library) $library = \ATF\Frames\Renderer::artwork($library,$media,$storage);
                                 $body = \ATF\Frames\Renderer::compose($entry['base'],$component,$material,false,$texture,$library);
                             } else {
-                                $family = isset(af_atf_previewable_visual_families()[$row['slug']])
-                                    ? $row['slug'] : af_atf_default_visual_family();
-                                $sprite = \ATF\Frames\Geometry::sprite($family)['markup'];
-                                $familyCss = \ATF\Frames\Renderer::presetCss($family);
-                                $body = \ATF\Frames\Renderer::preset('card', $family, $component);
+                                $candidate = $definitions['legacyVisualFamily'] ?? $row['slug'];
+                                $visualFamily = isset(af_atf_previewable_visual_families()[$candidate])
+                                    ? $candidate : af_atf_default_visual_family();
+                                $sprite = \ATF\Frames\Geometry::sprite($visualFamily)['markup'];
+                                $familyCss = \ATF\Frames\Renderer::presetCss($visualFamily);
+                                $body = \ATF\Frames\Renderer::preset('card', $visualFamily, $component);
                             }
                             $commonCss = file_get_contents(dirname(__DIR__, 2).'/assets/studio-visual.css');
                             $css = $verified['css'];
@@ -166,7 +170,7 @@ final class BuildPanel
                                 throw new \DomainException('atf.preview_css');
                             }
                             $document = '<!doctype html><html data-atf-build-family="'.UI::e($row['slug']).'"'.$attrs
-                                .' data-atf-visual-family="'.UI::e($family).'"><head>'
+                                .' data-atf-visual-family="'.UI::e($visualFamily).'"><head>'
                                 .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; font-src data:; style-src &apos;unsafe-inline&apos;">'
                                 .'<style>'.$commonCss.$familyCss.$css
                                 .'body{margin:0;color:var(--atf-color-text);background-color:var(--atf-color-surface);'
@@ -206,6 +210,7 @@ final class BuildPanel
             }
             echo '</form>';
         }
+        if (!$count) echo '<p>'.$t('build_none').'</p>';
         echo '</details>';
     }
 

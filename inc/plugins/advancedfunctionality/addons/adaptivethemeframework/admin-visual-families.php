@@ -86,6 +86,19 @@ function af_atf_admin_visual_families_dispatch(): void
     }
     echo '</div>';
 
+    af_atf_admin_visual_family_preview();
+}
+
+/** Shared sandboxed Legacy composition, including the Studio catalog route. */
+function af_atf_admin_visual_family_preview(string $studioFamily = ''): void
+{
+    global $mybb;
+    $e = 'af_atf_header_escape';
+    $t = 'af_atf_header_lang';
+    $registry = af_atf_visual_family_registry();
+    $previewFamilies = af_atf_previewable_visual_families();
+    $public = af_atf_ready_visual_families();
+    if (!af_atf_can_preview_families() || (!$previewFamilies && !$public)) return;
     $choices = [
         'atf_preview_family'=>array_keys($previewFamilies + $public),
         'atf_preview_design'=>['public', 'integrated'],
@@ -95,7 +108,7 @@ function af_atf_admin_visual_families_dispatch(): void
     ];
     $context = [];
     foreach ($choices as $key => $values) {
-        $value = (string)$mybb->get_input($key);
+        $value = $key === 'atf_preview_family' && $studioFamily !== '' ? $studioFamily : $mybb->get_input($key);
         $fallback = $key === 'atf_preview_family' && in_array(af_atf_active_visual_family(), $values, true)
             ? af_atf_active_visual_family() : $values[0];
         $context[$key] = in_array($value, $values, true) ? $value : $fallback;
@@ -112,7 +125,7 @@ function af_atf_admin_visual_families_dispatch(): void
     echo '<form class="af-acp-actions" method="get" action="index.php#atf-family-preview">'
         .'<input type="hidden" name="module" value="advancedfunctionality">'
         .'<input type="hidden" name="af_view" value="adaptivethemeframework">'
-        .'<input type="hidden" name="atf_tab" value="families">';
+        .'<input type="hidden" name="atf_tab" value="'.($studioFamily !== '' ? 'studio' : 'families').'">';
     echo af_atf_admin_family_select('atf_preview_family', $t('visual_family_preview_tab'), array_map(static fn(array $p): string => $p['label'], $previewFamilies + $public), $family)
         .af_atf_admin_family_select('atf_preview_design', $t('vf_design'), [
             'public'=>$t('vf_public_design'), 'integrated'=>$t('vf_integrated_design'),
@@ -125,7 +138,7 @@ function af_atf_admin_visual_families_dispatch(): void
         .af_atf_admin_family_select('accent', $t('vf_accent'), array_map(static fn(array $item): string => $item['label'], $policy['presets']), $accent)
         .'<button type="submit">'.$e($t('vf_preview')).'</button></form>';
 
-    if (isset($previewFamilies[$family])) {
+    if ($studioFamily === '' && isset($previewFamilies[$family])) {
         $expiry = (string)(TIME_NOW + 900);
         echo '<form method="post" target="_blank" rel="noopener" action="'.$e(af_atf_family_preview_endpoint()).'">'
             .'<input type="hidden" name="ticket_expiry" value="'.$e($expiry).'">'

@@ -58,7 +58,7 @@ final class Inventory
         $status = $db->write_query("SELECT step,state,position_id,updated_at FROM {$p}af_atf_migrations
             WHERE source_digest='".$plan['sourceDigest']."' AND version=1 ORDER BY step", true);
         while ($status && ($row = $db->fetch_array($status))) $plan['progress'][] = $row;
-        $plan['mediaEnabled'] = defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true;
+        $plan['mediaEnabled'] = \ATF\Application\StudioV1::mediaEnabled();
         return $plan;
     }
 
