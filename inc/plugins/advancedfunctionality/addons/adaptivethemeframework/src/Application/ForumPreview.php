@@ -59,7 +59,8 @@ final class ForumPreview
     private array $issues = [];
 
     public function __construct(private readonly ?array $view, private readonly string $family,
-        private readonly int $viewport, private readonly int $container, private readonly string $personal = 'configured')
+        private readonly int $viewport, private readonly int $container, private readonly string $personal = 'configured',
+        private readonly int $paletteRevision = 0)
     {
         $this->sprites[$family] = Geometry::sprite($family)['markup'];
     }
@@ -125,7 +126,8 @@ final class ForumPreview
         $styles .= $this->container > 0 ? '.atf-forum-preview-container{inline-size:'.$this->container.'px}' : '';
         return ['html'=>($this->source['backgroundPainted'] ?? '') . implode('',$this->sprites).'<div class="atf-forum-preview-container">'.$body.'</div>',
             'css'=>$styles,'classes'=>implode(' ',$this->layoutClasses),'tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
-            'issues'=>$this->issues,'header'=>str_contains($body,'data-atf-header-composition='),'background'=>isset($this->source['backgroundPainted'])];
+            'issues'=>$this->issues,'header'=>str_contains($body,'data-atf-header-composition='),
+            'background'=>isset($this->source['backgroundPainted']),'palette'=>isset($this->source['tokens'])];
     }
 
     public function component(string $html,string $role,array $visual = []): array
@@ -140,7 +142,8 @@ final class ForumPreview
         return ['html'=>($this->source['backgroundPainted'] ?? '').implode('',$this->sprites)
                 .'<div class="atf-forum-preview-container">'.$html.'</div>',
             'css'=>$css,'classes'=>'','tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
-            'issues'=>$this->issues,'header'=>false,'background'=>isset($this->source['backgroundPainted'])];
+            'issues'=>$this->issues,'header'=>false,'background'=>isset($this->source['backgroundPainted']),
+            'palette'=>isset($this->source['tokens'])];
     }
 
     private static function styles(string $scenario,string $family): string
@@ -206,8 +209,9 @@ final class ForumPreview
         $config = $this->view['resolved'];
         $catalog = new Catalog($db);
         $ids = [];
+        $palette = $this->paletteRevision ?: ($config->defaults->palette ?? 0);
         foreach (['palette','background','header'] as $role) {
-            $id = $config->defaults->$role ?? 0;
+            $id = $role === 'palette' ? $palette : ($config->defaults->$role ?? 0);
             if ($id) $ids[$id] = $role;
         }
         foreach ($config->frames as $frame) {
@@ -233,7 +237,7 @@ final class ForumPreview
             if (in_array($role,['palette','background','header'],true)) $this->source[$role] = $passport;
         }
         if (isset($this->source['palette'])) {
-            $this->source['tokens'] = self::applyPalette($this->view,$this->source['palette'],$matrix[$config->defaults->palette]);
+            $this->source['tokens'] = self::applyPalette($this->view,$this->source['palette'],$matrix[$palette]);
         }
     }
 

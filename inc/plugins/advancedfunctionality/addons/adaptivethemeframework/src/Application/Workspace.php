@@ -253,6 +253,7 @@ final class Workspace
         }
         if ($editable) {
             $areas['atf-studio-global'] = 'workspace_global';
+            if ($assetCatalog) $areas['atf-studio-presets'] = 'workspace_presets';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
             $areas['atf-studio-policies'] = 'workspace_policies';
             $areas['atf-studio-visual-diagnostics'] = 'workspace_visual_diagnostics';
@@ -442,6 +443,28 @@ final class Workspace
         echo '</aside><div class="atf-studio-main-extra">';
         require_once __DIR__.'/RecipeEditor.php';
         if ($editable) {
+        if ($assetCatalog) {
+            require_once __DIR__.'/Playground.php';
+            echo '<section id="atf-studio-presets" data-atf-area="presets" tabindex="-1"><h2>'
+                .StudioText::label('library_presets').'</h2>';
+            echo UI::link(Admin::url('studio', ['studio_area'=>'library','library_view'=>'compatibility',
+                'snapshot'=>(int)$selected['id'],'reviewFamily'=>(int)$selected['family_id'],'resourceType'=>'palette']),
+                StudioText::raw('catalog_compatibility'));
+            try { $palettes = Playground::palettes($view); }
+            catch (\Throwable $error) { $palettes = []; }
+            if ($palettes) {
+                $current = $view['resolved']->defaults->palette ?? null;
+                echo $form.'>'.$hidden.'<input type="hidden" name="defaultsRole" value="palette"><label>'
+                    .StudioText::label('preview_palette_default').' <select name="paletteRevision" required><option value=""></option>';
+                foreach ($palettes as $id=>$palette) {
+                    $color = $palette['accent'] !== '' ? ' · '.$palette['accent'] : '';
+                    echo '<option value="'.$id.'"'.($id === $current ? ' selected' : '').'>'
+                        .UI::e($palette['name'].$color).' · #'.$id.'</option>';
+                }
+                echo '</select></label><button name="studio_action" value="families.defaults">'.$text('save_set').'</button></form>';
+            }
+            echo '</section>';
+        }
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
             RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
         RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT));

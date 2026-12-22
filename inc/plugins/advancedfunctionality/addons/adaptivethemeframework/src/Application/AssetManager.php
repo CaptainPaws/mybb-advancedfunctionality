@@ -272,7 +272,8 @@ final class AssetManager
         $collectionFilter = max(0, $request->get_input('collectionId', \MyBB::INPUT_INT));
         $params += ['resource_group'=>$group, 'collectionId'=>$collectionFilter];
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1',
-            $params+['library_view'=>$view,'reviewFamily'=>$request->get_input('reviewFamily', \MyBB::INPUT_INT)])).'"';
+            $params+['library_view'=>$view,'reviewFamily'=>$request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family,
+                'resourceType'=>$request->get_input('resourceType')])).'"';
         echo '<section class="atf-studio-resource-library"><div class="atf-library-toolbar af-acp-actions">'
             .UI::link(Admin::url('studio', $params+['library_view'=>'create']), StudioText::raw('asset_create'), true)
             .UI::link(Admin::url('studio', $params+['library_view'=>'upload']), StudioText::raw('asset_upload'))
@@ -505,6 +506,7 @@ final class AssetManager
             return;
         }
         $reviewFamily = $request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family;
+        $paletteReview = $filters['resourceType'] === 'palette';
         $families = $db->write_query("SELECT id,slug,name FROM {$p}af_atf_families
             ORDER BY (origin='system') DESC,slug LIMIT 100", true);
         echo '<details open><summary>'.$t('catalog_compatibility').'</summary>';
@@ -519,13 +521,25 @@ final class AssetManager
             echo '<p>'.$t('catalog_compatible_family').'</p></details></section>';
             return;
         }
+        if ($paletteReview && !$request->get_input('inspectRevision', \MyBB::INPUT_INT)) {
+            $mapped = $catalog->legacyPaletteRevisions();
+            foreach (af_atf_config_library('presets')['library']['records'] as $key=>$record) {
+                if (isset($mapped[$key])) continue;
+                $facts = af_atf_preset_theme($record,false);
+                echo $form.'>'.$token.'<span class="atf-asset-swatch" aria-hidden="true" style="background:'.UI::e($facts['main']).'"></span>'
+                    .UI::e($facts['label']).'<input type="hidden" name="familyId" value="'.$reviewFamily.'">'
+                    .'<input type="hidden" name="legacyPreset" value="'.UI::e($key).'">'
+                    .'<button name="studio_action" value="compatibility.prepare">'.$t('asset_test').'</button></form>';
+            }
+        }
         $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix($reviewFamily, true);
         $revisionFilter = max(0, $request->get_input('inspectRevision', \MyBB::INPUT_INT));
-        $rows = $db->write_query("SELECT v.id,r.slug,r.type,c.technical,c.reason,c.overrides,c.artistic,c.edit_version
+        $rows = $db->write_query("SELECT v.id,v.passport_json,r.slug,r.type,c.technical,c.reason,c.overrides,c.artistic,c.edit_version
             FROM {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_compatibility c ON c.resource_revision_id=v.id AND c.family_id={$reviewFamily}
             WHERE v.status IN ('draft','validated','available') AND r.state NOT IN ('archived','quarantined')
             ".($revisionFilter ? "AND v.id={$revisionFilter}" : '')."
+            ".($paletteReview ? "AND r.type='palette'" : '')."
             {$scope} ORDER BY v.id DESC LIMIT 100", true);
         while ($rows && ($row = $db->fetch_array($rows))) {
             $revision = (int)$row['id'];
@@ -538,7 +552,11 @@ final class AssetManager
                 echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params+['library_view'=>'compatibility','impact'=>$revision,'reviewFamily'=>$reviewFamily]),
                     $t('asset_links').$revision);
             }
-            echo $form.'>'.$token.UI::e($row['slug']).' · #'.(int)$row['id'].'
+            $passport = $row['type'] === 'palette' ? json_decode($row['passport_json'],true,64,JSON_THROW_ON_ERROR) : [];
+            $accent = $passport['colors']['color.accent'] ?? '';
+            echo $form.'>'.$token.(af_atf_preset_hex($accent)
+                ? '<span class="atf-asset-swatch" aria-hidden="true" style="background:'.UI::e($accent).'"></span>' : '')
+                .UI::e($passport['name'] ?? $row['slug']).' · #'.(int)$row['id'].'
                 <input type="hidden" name="familyId" value="'.$reviewFamily.'">
                 <input type="hidden" name="revisionId" value="'.(int)$row['id'].'">';
             $recommendation = \ATF\Assets\Compatibility::recommendation($matrix, $revision);

@@ -728,6 +728,20 @@ final class Catalog
         if ($row['type'] !== 'palette' || !$this->eligible($revision, true)) throw new DomainException('atf.invalid_palette');
     }
 
+    public function legacyPaletteRevisions(): array
+    {
+        $p = TABLE_PREFIX;
+        $rows = $this->query("SELECT m.source_key,MAX(v.id) AS revision_id FROM {$p}af_atf_source_map m
+            JOIN {$p}af_atf_resource_revisions v ON v.resource_id=m.resource_id
+            WHERE m.kind='palette' AND m.owner='adaptivethemeframework'
+            GROUP BY m.source_key");
+        $revisions = [];
+        while ($row = $this->db->fetch_array($rows)) {
+            $revisions[$row['source_key']] = (int)$row['revision_id'];
+        }
+        return $revisions;
+    }
+
     public function reviews(int $family, ?array $revisions = null): array
     {
         if ($revisions === []) return [];

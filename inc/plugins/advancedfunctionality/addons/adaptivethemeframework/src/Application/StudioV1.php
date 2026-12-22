@@ -221,6 +221,9 @@ final class StudioV1
     private static function layoutOrDefaults(object $request, string $action): array
     {
         if ($action === 'families.defaults') {
+            if ($request->get_input('defaultsRole') === 'palette') {
+                return ['palette'=>$request->get_input('paletteRevision', \MyBB::INPUT_INT)];
+            }
             return ['palette'=>$request->get_input('paletteRevision', \MyBB::INPUT_INT),
                 'background'=>$request->get_input('backgroundRevision', \MyBB::INPUT_INT),
                 'header'=>$request->get_input('headerRevision', \MyBB::INPUT_INT)];
@@ -560,9 +563,24 @@ final class StudioV1
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
                             } elseif ($action === 'compatibility.prepare') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
-                                $data = (new \ATF\Assets\Catalog($db))->prepareCompatibility(
+                                $catalog = new \ATF\Assets\Catalog($db);
+                                $revision = $mybb->get_input('revisionId', \MyBB::INPUT_INT);
+                                $preset = $mybb->get_input('legacyPreset');
+                                if ($preset !== '') {
+                                    require_once dirname(__DIR__).'/Migration/Library.php';
+                                    $revision = af_atf_config_store('config')->transaction(static function () use ($catalog, $preset): int {
+                                        $state = af_atf_config_library('presets', true);
+                                        $record = $state['library']['records'][$preset] ?? null;
+                                        if ($state['migration'] !== 'ready' || $state['issues'] || !$record) {
+                                            throw new \DomainException('atf.invalid_palette');
+                                        }
+                                        return $catalog->seedLegacy('palette', $preset,
+                                            \ATF\Migration\Library::palettePassport($preset, $record), null, true);
+                                    });
+                                }
+                                $data = $catalog->prepareCompatibility(
                                     $mybb->get_input('familyId', \MyBB::INPUT_INT),
-                                    $mybb->get_input('revisionId', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
+                                    $revision, (int)$mybb->user['uid']);
                             } elseif ($action === 'compatibility.review') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                                 $patch = $mybb->get_input('palettePatch') ?: null;

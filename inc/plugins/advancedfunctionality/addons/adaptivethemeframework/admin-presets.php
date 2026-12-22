@@ -164,9 +164,15 @@ class AF_ATF_Admin_Presets
 
     private static function library(array $library, string $revision): void
     {
-        global $mybb;
+        global $db, $mybb;
         $e = 'af_atf_header_escape';
         $url = [AF_Admin_Adaptivethemeframework::class, 'libraryProviderUrl'];
+        $mapped = [];
+        if ($mybb->get_input('atf_tab') === 'studio' && $db->table_exists('af_atf_source_map')) {
+            require_once __DIR__.'/src/Assets/Catalog.php';
+            try { $mapped = (new \ATF\Assets\Catalog($db))->legacyPaletteRevisions(); }
+            catch (\Throwable) { /* The shared editor remains available without the catalog. */ }
+        }
         echo '<div class="af-acp-actions">'.AF_Admin_UI::link($url('presets', ['atf_new'=>'1']), 'Создать пресет', true)
             .'</div><div class="atf-acp-preset-grid">';
         foreach ($library['records'] as $id => $record) {
@@ -180,6 +186,10 @@ class AF_ATF_Admin_Presets
                 .($preset['enabled'] ? AF_Admin_UI::badge('Доступен', 'success') : AF_Admin_UI::badge('Отключён'))
                 .($default ? AF_Admin_UI::badge('По умолчанию', 'pending') : '').'</div><p>Порядок '.$record['order'].'</p>'
                 .'<a class="button" href="'.$e($edit).'">Редактировать и упорядочить</a>'
+                .(isset($mapped[$id]) ? ' '.AF_Admin_UI::link(AF_Admin_Adaptivethemeframework::url('studio', [
+                    'studio_area'=>'library','library_view'=>'compatibility','resourceType'=>'palette',
+                    'inspectRevision'=>$mapped[$id],'snapshot'=>$mybb->get_input('snapshot', MyBB::INPUT_INT),
+                ]), \ATF\Application\StudioText::raw('catalog_compatibility')) : '')
                 .'<details><summary>Действия</summary><form class="atf-acp-actions" method="post" action="'.$e($edit).'">'
                 .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
                 .'<input type="hidden" name="atf_revision" value="'.$revision.'">';
