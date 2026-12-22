@@ -109,7 +109,7 @@ const afAtfTechDetails = (target, value) => {
   details.lastElementChild.textContent = parts.join(' · ');
   details.hidden = !parts.length;
 };
-const afAtfVisualDrafts = new Set();
+let afAtfComposition;
 
 (() => {
   const form = document.querySelector('[data-atf-draft]');
@@ -125,7 +125,7 @@ const afAtfVisualDrafts = new Set();
     'families.layout','families.visual','families.policy','families.template','families.css','families.javascript','families.schema','fonts.assign','fonts.reset','families.restore','backup.restore']);
   const storageKey = 'af-atf-history:' + form.dataset.atfDraftKey;
   let saved = read(), history = [], cursor = 0, pending = [saved], pendingIndex = 0, lastField, lastEdit = 0,
-    timer, busy = false, blocked = false, dragging;
+    busy = false, blocked = false, dragging;
   try {
     const stored = JSON.parse(sessionStorage.getItem(storageKey));
     if (stored?.version === version.value) ({history, cursor} = stored);
@@ -144,7 +144,14 @@ const afAtfVisualDrafts = new Set();
       field.dispatchEvent(new Event('af:atf:editor-refresh'));
     }
   };
-  const visualForms = [...workspace.querySelectorAll('[data-atf-base-rule]')];
+  const compositionActions = ['families.schema','families.defaults','families.recipe','families.layout',
+    'families.visual','families.policy','families.template','families.css'];
+  const actionFor = editor => editor.querySelector('button[name=studio_action]')?.value;
+  const visualForms = [...workspace.querySelectorAll('form')].filter(editor =>
+    editor.action === form.action && editor.elements.source?.value === form.elements.source.value
+    && editor.elements.revision?.value === form.elements.revision.value
+    && compositionActions.includes(actionFor(editor)));
+  visualForms.sort((left,right) => compositionActions.indexOf(actionFor(left)) - compositionActions.indexOf(actionFor(right)));
   const visualFields = visualForms.flatMap(controls);
   const tracked = [...fields, ...visualFields];
   const localEditor = () => visualForms.find(editor => !editor.closest('[hidden]')
@@ -166,7 +173,7 @@ const afAtfVisualDrafts = new Set();
     lastField = null;
   }
   resetPending();
-  const candidate = editor => workspace.dispatchEvent(new CustomEvent('af:atf:visual-candidate',{detail:{editor}}));
+  const candidate = () => workspace.dispatchEvent(new Event('af:atf:visual-candidate'));
   function remember() {
     try { sessionStorage.setItem(storageKey, JSON.stringify({version:version.value, history, cursor})); }
     catch { /* Large checkpoints remain usable in this workspace. */ }
@@ -175,7 +182,7 @@ const afAtfVisualDrafts = new Set();
   function showVersion() {
     versionLabel.value = form.dataset.atfVersionLabel + ' #' + version.value;
   }
-  const preview = document.querySelector('[data-atf-token-preview]');
+  const previewEnabled = Boolean(workspace.querySelector('[data-atf-playground] [data-atf-load-fragment]'));
   function tokenText(value) {
     if (value === null || value === undefined) return '';
     if (typeof value !== 'object') return String(value);
@@ -197,88 +204,54 @@ const afAtfVisualDrafts = new Set();
   }
   function refreshPreview(response) {
     const result = response.data;
-    try {
-      if (preview && typeof result.tokenCss === 'string' && !afAtfSendPreview(preview,'tokens',result.tokenCss)) {
-        preview.srcdoc = preview.srcdoc.replace(/(<style id="atf-preview-tokens">)[\s\S]*?(<\/style>)/,
-          (_, open, close) => open + result.tokenCss + close);
-      }
-    } catch {
-      throw new AfAtfResponseError('iframe', response);
-    }
     if (!result.tokens) return;
     form.querySelectorAll('[data-token-row]').forEach(row => {
       const id = row.dataset.tokenRow;
-      const origin = result.tokens.provenance[id];
+      const origin = result.tokens.provenance[id] || {};
       if (result.familyTokens) row.querySelector('[data-family]').textContent = tokenText(result.familyTokens[id]);
       row.querySelector('[data-effective]').textContent = tokenText(result.tokens.values[id]);
       row.querySelector('[data-origin]').textContent = origin.reference
-        ? [origin.source, origin.reference, origin.valueSource].join(' → ') : origin.source;
-      row.querySelector('[data-dependents]').textContent = (result.tokens.dependents[id] || []).join(', ');
+        ? [origin.source, origin.reference, origin.valueSource].join(' → ') : (origin.source || '');
+      row.querySelector('[data-dependents]').textContent = (result.tokens.dependents?.[id] || []).join(', ');
     });
   }
-  function previewTokens() {
-    clearTimeout(liveTimer);
-    livePreview?.abort();
-    if (!form.checkValidity() || blocked) return;
-    liveTimer = setTimeout(async () => {
-      livePreview = new AbortController();
-      const {signal} = livePreview;
-      const data = new FormData(form);
-      const patch = {};
-      fields.forEach((field,i) => {
-        if (field.dataset.token && field.value !== saved[i]) patch[field.dataset.token] = typedValue(field);
-      });
-      data.set('studio_action','preview.tokens');
-      data.set('patch',JSON.stringify(patch));
-      try {
-        const result = await afAtfRequest(form.action,{method:'POST',body:data,credentials:'same-origin',signal});
-        if (signal.aborted || String(data.get('expectedVersion')) !== version.value) return;
-        const diagnostic = form.querySelector('[data-atf-token-errors]');
-        diagnostic.hidden = result.ok;
-        diagnostic.replaceChildren();
-        afAtfTechDetails(diagnostic, null);
-        for (const field of fields) field.removeAttribute('aria-invalid');
-        if (result.ok) {
-          afAtfRequire(result, typeof result.data.tokenCss === 'string' && result.data.tokens?.values && result.data.tokens?.provenance);
-          refreshPreview(result);
-          return;
-        }
-        diagnostic.append(afAtfResultMessage(diagnostic, result, labels.invalid_draft));
-        afAtfTechDetails(diagnostic, result);
-        for (const token of result.data?.tokens || []) {
-          const field = fields.find(input => input.dataset.token === token);
-          if (!field) continue;
-          field.setAttribute('aria-invalid','true');
-          const link = document.createElement('a');
-          link.href = '#' + field.closest('[data-token-row]').id;
-          link.textContent = token;
-          link.addEventListener('click',() => { field.closest('details').open = true; field.focus(); });
-          diagnostic.append(' ',link);
-        }
-      } catch (error) {
-        if (signal.aborted || String(data.get('expectedVersion')) !== version.value) return;
-        const diagnostic = form.querySelector('[data-atf-token-errors]');
-        diagnostic.hidden = false;
-        afAtfShowError(diagnostic, error, labels.invalid_draft);
-      }
-    },320);
+  function tokenPatch() {
+    const patch = {};
+    fields.forEach((field,i) => {
+      if (field.dataset.token && field.value !== saved[i]) patch[field.dataset.token] = typedValue(field);
+    });
+    return patch;
   }
-  preview?.addEventListener('load',() => { if (dirty()) previewTokens(); });
+  afAtfComposition = () => {
+    const commands = [];
+    for (const editor of visualForms) {
+      if (!controls(editor).some(field => valueOf(field) !== baseline.get(field))) continue;
+      const input = Object.create(null);
+      for (const [name,value] of new FormData(editor)) {
+        if (['my_post_key','source','revision','expectedVersion','studio_action'].includes(name)) continue;
+        if (name.endsWith('[]')) (input[name.slice(0,-2)] ??= []).push(value);
+        else input[name] = value;
+      }
+      commands.push({action:actionFor(editor),fields:input});
+    }
+    const patch = tokenPatch();
+    if (Object.keys(patch).length) commands.push({action:'families.edit',fields:{patch:JSON.stringify(patch)}});
+    return {version:version.value,commands};
+  };
+  workspace.addEventListener('af:atf:preview-tokens',event => {
+    refreshPreview({data:event.detail});
+  });
   function schedule() {
-    clearTimeout(timer);
     workspace.querySelector('[data-back]').disabled = busy || blocked || (!pendingIndex && cursor === 0);
     workspace.querySelector('[data-forward]').disabled = busy || blocked || (pendingIndex === pending.length - 1 && (dirty() || cursor === history.length));
-    for (const editor of visualForms) {
-      if (controls(editor).some(field => valueOf(field) !== baseline.get(field))) afAtfVisualDrafts.add(editor);
-      else afAtfVisualDrafts.delete(editor);
-    }
     workspace.querySelector('[data-atf-save]').disabled = busy || blocked || (!dirty() && !localEditor());
     if (blocked || busy) return;
     output.value = dirty() || localEditor() ? labels.dirty : labels.saved;
     afAtfTechDetails(output, null);
-    if (dirty() && !dragging) timer = setTimeout(() => run(form), 1800);
   }
   function change(field) {
+    const changed = readPending();
+    if (changed.every((value,i) => value === pending[pendingIndex][i])) return;
     const now = Date.now();
     pending.splice(pendingIndex + 1);
     if (pendingIndex && lastField === field && (dragging || now - lastEdit < 900)) pending[pendingIndex] = readPending();
@@ -290,8 +263,7 @@ const afAtfVisualDrafts = new Set();
     lastField = field;
     lastEdit = now;
     blocked = !conflict.hidden;
-    if (visualFields.includes(field)) candidate(field.form);
-    else previewTokens();
+    if (previewEnabled && !blocked && !busy) candidate();
     schedule();
   }
   function syncHelpers(row) {
@@ -325,7 +297,6 @@ const afAtfVisualDrafts = new Set();
   form.addEventListener('pointerdown', event => {
     if (event.target.matches('input[type=range][data-token],input[type=range][data-token-literal]')) {
       dragging = event.target;
-      clearTimeout(timer);
     }
   });
   for (const event of ['pointerup','pointercancel']) window.addEventListener(event, () => {
@@ -342,13 +313,10 @@ const afAtfVisualDrafts = new Set();
       const undo = event.target.matches('[data-back]');
       if (undo ? pendingIndex > 0 : pendingIndex < pending.length - 1) {
         pendingIndex += undo ? -1 : 1;
-        const previous = readPending();
         const next = pending[pendingIndex];
         tracked.forEach((field,i) => setValue(field,next[i]));
-        const visual = visualFields.find((field,i) => previous[fields.length + i] !== next[fields.length + i]);
         lastField = null;
-        if (visual) candidate(visual.form);
-        else previewTokens();
+        if (previewEnabled) candidate();
       } else {
         replay(undo);
         return;
@@ -403,7 +371,7 @@ const afAtfVisualDrafts = new Set();
     }
     if (except !== form && wasClean) saved = read();
     resetPending();
-    if (preview) workspace.dispatchEvent(new Event('af:atf:preview-refresh'));
+    if (previewEnabled) workspace.dispatchEvent(new Event('af:atf:preview-refresh'));
   }
   function describe(result) {
     output.value = afAtfResultMessage(output, result, labels.save_failed);
@@ -416,7 +384,7 @@ const afAtfVisualDrafts = new Set();
     element.addEventListener('click',run);
     return element;
   }
-  let comparison, livePreview, liveTimer;
+  let comparison;
   async function compare(editor, submitter, result, checkpoint) {
     comparison?.abort();
     comparison = new AbortController();
@@ -480,25 +448,24 @@ const afAtfVisualDrafts = new Set();
       stale.delete(editor);
       blocked = false;
       if (merge) run(editor,submitter);
-      else schedule();
+      else {
+        schedule();
+        if (previewEnabled) candidate();
+      }
     }
     conflict.append(button(labels.reload,() => resolve(false)));
     if (!checkpoint && (submitter || editor === form)) conflict.append(button(labels.merge,() => resolve(true)));
   }
   async function save() {
     if (busy || blocked) return;
-    if (dirty()) {
-      await run(form);
-      if (dirty() || blocked) return;
-    }
     for (const editor of visualForms) {
       if (!controls(editor).some(field => valueOf(field) !== baseline.get(field))) continue;
       await run(editor,editor.querySelector('button[name=studio_action]'));
       if (blocked || controls(editor).some(field => valueOf(field) !== baseline.get(field))) return;
     }
+    if (dirty()) await run(form);
   }
   async function run(editor, submitter, checkpoint) {
-    clearTimeout(timer);
     if (busy || blocked || (editor === form && !checkpoint && !dirty())
         || (!checkpoint && !submitter?.formNoValidate && !editor.reportValidity())) return;
     const current = read(), data = submitter ? new FormData(editor, submitter) : new FormData(editor);
@@ -510,11 +477,7 @@ const afAtfVisualDrafts = new Set();
       data.set('direction',checkpoint.undo ? 'undo' : 'redo');
       data.set('checkpoint',checkpoint.undo ? item.before : item.after);
     } else if (editor === form) {
-      const patch = {};
-      fields.forEach((field,i) => {
-        if (field.dataset.token && current[i] !== saved[i]) patch[field.dataset.token] = typedValue(field);
-      });
-      data.set('patch',JSON.stringify(patch));
+      data.set('patch',JSON.stringify(tokenPatch()));
     }
     const submitted = controls(editor).map(field => [field,valueOf(field)]);
     busy = true;
@@ -552,14 +515,15 @@ const afAtfVisualDrafts = new Set();
         saved = current;
         submitted.forEach(([field,value]) => baseline.set(field,value));
         resetPending();
-        previewTokens();
+        if (previewEnabled) candidate();
+        else refreshPreview(result);
       } else {
         submitted.forEach(([field,value]) => baseline.set(field,value));
         const fresh = await readWorkspace();
         const next = fresh.querySelector('[data-atf-draft] [name=expectedVersion]');
         if (next?.value !== version.value) throw Error();
         updateForms(fresh);
-        refreshPreview(result);
+        if (!previewEnabled) refreshPreview(result);
         const incoming = currentEditors(fresh);
         const displayed = currentEditors(workspace);
         if (!dirty() && [...displayed.values()].every(node => controls(node).every(field => valueOf(field) === baseline.get(field)))
@@ -579,7 +543,6 @@ const afAtfVisualDrafts = new Set();
       const techShown = tech?.hasAttribute('data-atf-tech') && !tech.hidden;
       schedule();
       if (!retry) {
-        clearTimeout(timer);
         output.value = message;
         if (techShown) tech.hidden = false;
       }
@@ -596,17 +559,18 @@ const afAtfVisualDrafts = new Set();
     const action = event.submitter?.value || editor.querySelector('[name=studio_action]')?.value;
     if (historyActions.has(action) && editor.elements.expectedVersion) {
       event.preventDefault();
-      if (busy || dirty() || blocked) output.value = labels.save_first;
+      if (visualForms.includes(editor)) save();
+      else if (busy || dirty() || localEditor() || blocked) output.value = labels.save_first;
       else run(editor,event.submitter);
-    } else if (busy || dirty() || blocked) {
+    } else if (busy || dirty() || localEditor() || blocked) {
       event.preventDefault();
       output.value = labels.save_first;
     }
   });
-  workspace.addEventListener('input', event => {
+  function editVisual(event) {
     const field = event.target;
-    const editor = field.closest('[data-atf-base-rule]');
-    if (!editor) return;
+    const editor = field.form;
+    if (!visualForms.includes(editor)) return;
     if (field.matches('[data-atf-component-color]')) {
       const raw = editor.elements[field.dataset.atfComponentColor];
       raw.value = field.value;
@@ -616,20 +580,9 @@ const afAtfVisualDrafts = new Set();
       if (color && /^#[0-9a-f]{6}$/i.test(field.value || field.placeholder)) color.value = field.value || field.placeholder;
       change(field);
     }
-  });
-  const formTimers = new WeakMap();
-  workspace.addEventListener('change', event => {
-    const editor = event.target.closest('[data-atf-component-rule],[data-atf-advanced-policy]');
-    if (!editor || editor.hasAttribute('data-atf-base-rule') || event.target.type === 'hidden') return;
-    workspace.dispatchEvent(new CustomEvent('af:atf:visual-candidate',{detail:{editor}}));
-    clearTimeout(formTimers.get(editor));
-    if (['context','variant','size','state','secondary','resetRule','resetPolicy','effectComponent'].includes(event.target.name)) return;
-    formTimers.set(editor,setTimeout(() => {
-      if (!editor.isConnected || blocked || busy || dirty() || !editor.checkValidity()) return;
-      const submit = editor.querySelector('button[name=studio_action]');
-      if (submit) editor.requestSubmit(submit);
-    },1800));
-  });
+  }
+  workspace.addEventListener('input',editVisual);
+  workspace.addEventListener('change',editVisual);
   workspace.addEventListener('click',event => {
     const control = event.target.closest('[data-atf-visual-preview]');
     if (!control) return;
@@ -725,7 +678,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
 (() => {
   const form = document.querySelector('[data-atf-playground]');
   const fragment = form?.querySelector('[data-atf-load-fragment]');
-  const preview = document.querySelector('[data-atf-token-preview]');
+  let preview = document.querySelector('[data-atf-token-preview]');
   if (!fragment || !preview) return;
   const status = form.querySelector('[data-atf-fragment-status]');
   const diagnostics = document.querySelector('[data-atf-layout-diagnostics]');
@@ -773,41 +726,28 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   };
   async function requestDocument(candidate) {
     if (!form.reportValidity()) return;
-    const scenario = form.elements.scenario.value;
-    if (!candidate?.editor) {
-      const pendingEditor = [...afAtfVisualDrafts].find(editor => {
-        const id = editor.elements.visualComponent.value;
-        return scenario.startsWith('index-') ? id === 'atf.index.forum-card'
-          : scenario === 'component' && id === form.elements.component.value
-            && form.elements.variants.value === 'default' && form.elements.sizes.value === 'default';
-      });
-      if (pendingEditor?.checkValidity()) candidate = {editor:pendingEditor};
-    }
-    if (candidate?.editor && !candidate.editor.reportValidity()) return;
     const signal = begin();
     const data = new FormData(form);
     data.set('my_post_key',form.dataset.atfPreviewKey);
     data.set('studio_action','preview.document');
-    if (candidate?.editor) {
+    const composition = afAtfComposition?.();
+    if (composition?.commands.length) {
+      data.set('expectedVersion',composition.version);
+      data.set('composition',JSON.stringify(composition.commands));
+    }
+    if (candidate?.select && candidate.editor) {
       const editor = candidate.editor;
       const draft = new FormData(editor);
-      for (const [name,value] of draft) if (name !== 'studio_action') data.delete(name);
-      for (const [name,value] of draft) if (name !== 'studio_action') data.append(name,value);
-      data.set('studio_action',editor.matches('[data-atf-css-editor]') ? 'preview.css'
-        : editor.matches('[data-atf-schema-editor]') ? 'preview.schema'
-        : editor.matches('[data-atf-template-editor]') ? 'preview.template'
-        : editor.matches('[data-atf-advanced-policy]') ? 'preview.policy' : 'preview.visual');
       if (editor.matches('[data-atf-template-editor]')) {
         data.set('scenario','component');
+        data.set('component',draft.get('component'));
         data.set('variants','default');
         data.set('sizes','default');
         data.set('states','default');
         data.set('state2','');
-      } else if (candidate.select && editor.matches('[data-atf-component-rule]')) {
+      } else if (editor.matches('[data-atf-component-rule]')) {
         const id = draft.get('visualComponent');
-        if (id === 'atf.index.forum-card') {
-          if (!scenario.startsWith('index-')) data.set('scenario','index-grid');
-        } else {
+        if (!editor.hasAttribute('data-atf-native-rule')) {
           data.set('scenario','component');
           data.set('component',id);
         }
@@ -818,7 +758,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         const [kind,width] = draft.get('context').split('-');
         if (kind === 'viewport') data.set('viewportWidth',width);
         if (kind === 'container') data.set('containerWidth',width);
-      } else if (candidate.select && editor.matches('[data-atf-advanced-policy]')) {
+      } else if (editor.matches('[data-atf-advanced-policy]')) {
         const kind = draft.get('policyKind'), target = draft.get('policyTarget');
         if (kind === 'animation') {
           data.set('scenario','component');
@@ -838,27 +778,35 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       if (signal.aborted) return;
       const view = result.data;
       afAtfRequire(result, typeof view?.document === 'string' && view.document.length > 0
-        && typeof view.channel === 'string' && Number.isInteger(view.width)
+        && typeof view.channel === 'string' && /^(?:[a-f0-9]{32})?$/.test(view.channel)
+        && Number.isInteger(view.width) && view.width > 0
         && typeof view.framedComponent === 'string' && typeof view.values?.scenario === 'string'
+        && typeof view.values.component === 'string'
         && Array.isArray(view.issues) && ['variants','sizes','states','state2']
           .every(name => Array.isArray(view.options?.[name]) && typeof view.values[name] === 'string'));
-      preview.width = view.width;
-      preview.dataset.atfPreviewChannel = view.channel;
-      preview.dataset.atfPreviewScenario = view.values.scenario;
-      preview.dataset.atfFramedComponent = view.framedComponent;
-      preview.setAttribute('sandbox',view.channel ? 'allow-scripts' : '');
-      preview.hidden = false;
-      try {
-        preview.srcdoc = view.document;
-      } catch {
+      if (composition?.commands.length && !view.channel) {
         throw new AfAtfResponseError('iframe', result);
+      }
+      const next = await stageDocument(result, signal);
+      if (signal.aborted) {
+        next.remove();
+        return;
+      }
+      preview.remove();
+      preview = next;
+      preview.hidden = false;
+      preview.setAttribute('data-atf-token-preview','');
+      workspace.dispatchEvent(new CustomEvent('af:atf:preview-mounted',{detail:preview}));
+      if (view.tokenView?.tokens?.values && view.tokenView.tokens.provenance) {
+        workspace.dispatchEvent(new CustomEvent('af:atf:preview-tokens',{detail:view.tokenView}));
       }
       diagnostics.value = '';
       afAtfTechDetails(status, null);
       notices?.replaceChildren();
       issues.value = view.issues.join(' · ');
-      for (const [name,options] of Object.entries(view.options)) {
-        form.elements[name].replaceChildren(...options.map(option => new Option(option,option,false,option === view.values[name])));
+      for (const name of componentFields.slice(1)) {
+        form.elements[name].replaceChildren(...view.options[name]
+          .map(option => new Option(option,option,false,option === view.values[name])));
       }
       form.elements.scenario.value = view.values.scenario;
       form.elements.component.value = view.values.component;
@@ -879,6 +827,47 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     } finally {
       if (!signal.aborted) form.removeAttribute('aria-busy');
     }
+  }
+  function stageDocument(result, signal) {
+    const view = result.data;
+    return new Promise((resolve,reject) => {
+      const next = preview.cloneNode(false);
+      next.removeAttribute('srcdoc');
+      next.removeAttribute('data-atf-token-preview');
+      next.width = view.width;
+      next.dataset.atfPreviewChannel = view.channel;
+      next.dataset.atfPreviewScenario = view.values.scenario;
+      next.dataset.atfFramedComponent = view.framedComponent;
+      next.setAttribute('sandbox',view.channel ? 'allow-scripts' : '');
+      next.hidden = true;
+      const finish = error => {
+        clearTimeout(timeout);
+        signal.removeEventListener('abort',abort);
+        window.removeEventListener('message',acknowledge);
+        next.removeEventListener('load',loaded);
+        if (error) {
+          next.remove();
+          reject(error);
+        } else resolve(next);
+      };
+      const abort = () => finish(signal.reason);
+      const loaded = () => finish();
+      const acknowledge = ({source,origin,data}) => {
+        if (source === next.contentWindow && origin === 'null' && data?.version === 1
+            && data.channel === view.channel && data.type === 'document-ready' && data.value === true) finish();
+      };
+      const failed = () => finish(new AfAtfResponseError('iframe',result));
+      const timeout = setTimeout(failed,5000);
+      signal.addEventListener('abort',abort,{once:true});
+      try {
+        if (view.channel) window.addEventListener('message',acknowledge);
+        else next.addEventListener('load',loaded,{once:true});
+        next.srcdoc = view.document;
+        preview.after(next);
+      } catch {
+        failed();
+      }
+    });
   }
   function sendFragment(result, signal) {
     const requestId = ++fragmentRequest;
@@ -908,12 +897,6 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       }
     });
   }
-  form.closest('[data-atf-workspace]').addEventListener('input',event => {
-    const editor = event.target.closest('[data-atf-css-editor]');
-    if (!editor) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => requestDocument({editor}),400);
-  });
   workspace.addEventListener('af:atf:preview-invalidated',() => {
     pending?.abort();
     clearTimeout(timer);
@@ -952,7 +935,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     setModes();
   });
   fragment.addEventListener('click',async () => {
-    if (preview.dataset.atfPreviewScenario !== 'component'
+    if (afAtfComposition?.().commands.length || preview.dataset.atfPreviewScenario !== 'component'
         || (preview.dataset.atfFramedComponent && preview.dataset.atfFramedComponent !== form.elements.component.value)) {
       await requestDocument();
       return;
@@ -1436,7 +1419,7 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   }
   function write() {
     raw.value = JSON.stringify(pieces);
-    if (active) schedule();
+    raw.dispatchEvent(new Event('input',{bubbles:true}));
   }
   function draw() {
     builder.replaceChildren(make('h3',labels.builder));
@@ -1622,7 +1605,7 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
 }
 
 (() => {
-  const frame = document.querySelector('[data-atf-token-preview]');
+  let frame = document.querySelector('[data-atf-token-preview]');
   const button = document.querySelector('[data-atf-inspect]');
   if (!frame || !button) return;
   const output = document.querySelector('[data-atf-inspect-selection]');
@@ -1696,8 +1679,50 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   const workspace = frame.closest('[data-atf-workspace]');
   const tree = workspace.querySelector('[data-atf-component-tree]');
   const empty = workspace.querySelector('[data-atf-inspector-empty]');
-  const name = id => entries.get(id)?.querySelector('h3')?.textContent || '';
+  const addressable = node => node && typeof node.id === 'string' && /^[a-z][a-z0-9_.-]{0,95}$/.test(node.id)
+    && Number.isInteger(node.index) && node.index >= 0 && node.index <= 9999 && typeof node.label === 'string'
+    && typeof node.editable === 'boolean';
+  const keyFor = node => node.id + ':' + node.index;
+  const labelFor = node => node.label.slice(0,120) + ' · ' + (node.index + 1);
+  const expanded = new Map();
   let selection;
+  function drawTree(nodes) {
+    if (!tree) return;
+    const list = document.createElement('ul');
+    const parents = [];
+    const groups = new Map();
+    nodes.forEach((node,position) => {
+      if (!addressable(node)) return;
+      const item = document.createElement('li');
+      const pick = document.createElement('button');
+      const key = keyFor(node);
+      pick.type = 'button';
+      pick.textContent = labelFor(node);
+      if (!node.editable) pick.textContent += ' · ' + empty.dataset.protected;
+      pick.dataset.atfTreeId = key;
+      pick.setAttribute('aria-pressed',String(selection?.key === key));
+      pick.addEventListener('click',() => afAtfSendPreview(frame,'inspect-select',key + ':pick'));
+      const parentNode = Number.isInteger(node.parent) && node.parent >= 0 && node.parent < position ? parents[node.parent] : null;
+      if (parentNode) {
+        let group = groups.get(parentNode);
+        if (!group) {
+          group = document.createElement('details');
+          group.open = expanded.get(parentNode.key) ?? true;
+          group.addEventListener('toggle',() => expanded.set(parentNode.key,group.open));
+          const summary = document.createElement('summary');
+          summary.append(parentNode.pick);
+          group.append(summary,document.createElement('ul'));
+          parentNode.item.append(group);
+          groups.set(parentNode,group);
+        }
+        group.lastElementChild.append(item);
+      } else list.append(item);
+      item.append(pick);
+      parents[position] = {key,item,pick};
+    });
+    tree.querySelector('div').replaceChildren(list);
+    tree.hidden = !list.children.length;
+  }
   function clearSelection() {
     output.value = '';
     parent.replaceChildren(new Option('—',''));
@@ -1720,6 +1745,11 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
     send();
   });
   frame.addEventListener('load',() => { clearSelection(); send(); });
+  workspace.addEventListener('af:atf:preview-mounted',event => {
+    frame = event.detail;
+    clearSelection();
+    send();
+  });
   parent.addEventListener('change',() => {
     if (parent.value) afAtfSendPreview(frame,'inspect-related','parent');
   });
@@ -1732,45 +1762,41 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         || !frame.dataset.atfPreviewChannel || data.channel !== frame.dataset.atfPreviewChannel
         || button.getAttribute('aria-pressed') !== 'true') return;
     if (data.type === 'inspect-available' && Array.isArray(data.value)) {
-      const ids = [...new Set(data.value.slice(0,128))].filter(id => entries.has(id));
-      if (empty) empty.textContent = ids.length ? empty.dataset.empty : empty.dataset.unavailable;
-      if (tree) {
-        const list = tree.querySelector('div');
-        list.replaceChildren();
-        for (const id of ids) {
-          const pick = document.createElement('button');
-          pick.type = 'button';
-          pick.textContent = name(id);
-          pick.dataset.atfTreeId = id;
-          pick.setAttribute('aria-pressed',String(selection?.id === id));
-          pick.addEventListener('click',() => afAtfSendPreview(frame,'inspect-select',id + ':0:pick'));
-          list.append(pick);
-        }
-        tree.hidden = !ids.length;
-      }
-      if (ids.includes(selection?.id)) {
-        afAtfSendPreview(frame,'inspect-select',selection.id + ':' + selection.index + ':restore');
-      } else clearComponent();
+      const nodes = data.value.slice(0,256);
+      const available = nodes.filter(addressable);
+      if (empty) empty.textContent = available.length ? empty.dataset.empty : empty.dataset.unavailable;
+      if (!available.some(node => keyFor(node) === selection?.key)) clearComponent();
+      drawTree(nodes);
+      if (selection) afAtfSendPreview(frame,'inspect-select',selection.key + ':restore');
       return;
     }
-    if (data.type !== 'inspect-component') return;
-    const {id,index,restore,parent:owner,children:nested,colors} = data.value || {};
-    if (!entries.has(id) || !Number.isInteger(index) || index < 0 || index > 9999 || !Array.isArray(nested)) return;
-    selection = {id,index};
-    output.value = name(id);
-    if (empty) empty.hidden = true;
-    for (const [key,node] of entries) node.hidden = key !== id;
-    for (const pick of tree?.querySelectorAll('[data-atf-tree-id]') || []) {
-      pick.setAttribute('aria-pressed',String(pick.dataset.atfTreeId === id));
+    if (data.type !== 'inspect-component' || !addressable(data.value)) return;
+    const node = data.value;
+    if (!Array.isArray(node.children)) return;
+    const key = keyFor(node);
+    selection = {key};
+    output.value = labelFor(node);
+    if (empty) {
+      empty.textContent = node.editable && entries.has(node.id) ? empty.dataset.empty : empty.dataset.protected;
+      empty.hidden = node.editable && entries.has(node.id);
     }
-    if (Array.isArray(colors) && (!restore || workspace.querySelector('[data-atf-current-mode="expert"]'))) showColors(colors);
+    for (const [id,section] of entries) section.hidden = !node.editable || id !== node.id;
+    for (const pick of tree?.querySelectorAll('[data-atf-tree-id]') || []) {
+      pick.setAttribute('aria-pressed',String(pick.dataset.atfTreeId === key));
+      if (pick.dataset.atfTreeId === key) {
+        for (let group = pick.closest('details'); group && group !== tree; group = group.parentElement.closest('details')) group.open = true;
+      }
+    }
+    if (Array.isArray(node.colors) && (!node.restore || workspace.querySelector('[data-atf-current-mode="expert"]'))) showColors(node.colors);
     parent.replaceChildren(new Option('—',''));
-    if (entries.has(owner)) parent.add(new Option(name(owner),'parent'));
-    parent.disabled = !entries.has(owner);
+    if (addressable(node.parent)) parent.add(new Option(labelFor(node.parent),'parent'));
+    parent.disabled = parent.options.length < 2;
     children.replaceChildren(new Option('—',''));
-    nested.slice(0,128).forEach((id,i) => { if (entries.has(id)) children.add(new Option(name(id),i)); });
+    node.children.slice(0,128).forEach((child,i) => {
+      if (addressable(child)) children.add(new Option(labelFor(child),i));
+    });
     children.disabled = children.options.length < 2;
-    if (!restore) workspace.querySelector('[data-atf-area-link][href="#atf-studio-playground"]')?.click();
+    if (!node.restore) workspace.querySelector('[data-atf-area-link][href="#atf-studio-playground"]')?.click();
   });
   function clearComponent() {
     selection = null;

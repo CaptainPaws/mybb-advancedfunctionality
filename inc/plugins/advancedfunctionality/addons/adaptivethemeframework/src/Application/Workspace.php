@@ -258,7 +258,7 @@ final class Workspace
         } else {
         echo '<p data-atf-inspector-empty data-empty="'.$text('workspace_inspector_empty')
             .'" data-unavailable="'.$text('workspace_inspector_unsupported')
-            .'" data-channel="'.$text('workspace_inspector_channel').'">'.$text('workspace_inspector_empty')
+            .'" data-protected="'.StudioText::label('native_readonly').'" data-channel="'.$text('workspace_inspector_channel').'">'.$text('workspace_inspector_empty')
             .'</p><div data-atf-area="global" hidden>';
         $data = $view['config'];
         $tokens = $view['tokens'];

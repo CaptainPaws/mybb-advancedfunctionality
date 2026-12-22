@@ -2209,11 +2209,27 @@ function af_adaptivethemeframework_mark_page(string &$page): void
     af_adaptivethemeframework_pre_output($page);
     $script = defined('THIS_SCRIPT') ? (string)THIS_SCRIPT : '';
     if ($script === 'index.php') af_adaptivethemeframework_decorate_index($page);
+    if ($script === 'showthread.php' && defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+        require_once __DIR__.'/src/Components/VisualContract.php';
+        $page = \ATF\Components\VisualContract::markNative($page,'~<nav class="navigation atf-breadcrumbs"[^>]*>~',
+            \ATF\Components\VisualContract::BREADCRUMBS);
+    }
+    if ($script === 'forumdisplay.php' && defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+        require_once __DIR__.'/src/Components/VisualContract.php';
+        $page = \ATF\Components\VisualContract::markNative($page,
+            '~<article class="atf-topic-card atf-card [^"]*" data-thread-id="[1-9][0-9]*"[^>]*>~',
+            \ATF\Components\VisualContract::TOPIC_CARD);
+    }
     if (!preg_match('~<body\b[^>]*\bdata-af-layout=(["\'])content-only\1~i', $page)) {
         af_adaptivethemeframework_promote_native_shell($page, $script);
         if ($script !== 'index.php') af_atf_place_public_header($page);
         af_adaptivethemeframework_decorate_pun($page);
         af_adaptivethemeframework_decorate_navigation($page);
+        if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true && af_is_addon_enabled('advancedmenu')) {
+            require_once __DIR__.'/src/Components/VisualContract.php';
+            $page = \ATF\Components\VisualContract::markNative($page, '~<div class="af-am-rail">~',
+                \ATF\Components\VisualContract::MENU_RAIL);
+        }
     } elseif ($script !== 'index.php') {
         af_atf_place_public_header($page);
     }
@@ -2826,9 +2842,8 @@ function af_adaptivethemeframework_register_component(array $component): bool
     // Metadata for a native owner surface has no slot output.
     $native = $slot === 'studio.preview' && ($component['visibility'] ?? null) === false
         && (($component['atf_visual_v1']['criticality'] ?? null) === 'protected'
-            || ($owner === AF_ADAPTIVETHEMEFRAMEWORK_ID && $key === \ATF\Components\VisualContract::FORUM_CARD
-                && ($component['atf_visual_v1']['id'] ?? null) === $key
-                && ($component['native_source'] ?? null) === 'af_adaptivethemeframework_prepare_index_forumbits'))
+            || (($component['atf_visual_v1']['id'] ?? null) === $key && class_exists(\ATF\Components\VisualContract::class, false)
+                && \ATF\Components\VisualContract::permitsNativePresentation($key,$owner,$component['native_source'] ?? null)))
         && is_callable($component['native_source'] ?? null);
     if (!$native && !is_callable($component['renderer'] ?? null) && !array_key_exists('html', $component)) {
         return false;

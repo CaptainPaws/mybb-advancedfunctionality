@@ -58,7 +58,16 @@ final class ComponentEditor
 
     public static function name(string $id, array $contract): string
     {
-        if ($id === \ATF\Components\VisualContract::FORUM_CARD) return StudioText::raw('visual_forum_card');
+        $label = match ($id) {
+            'atf.index.forum-card'=>'visual_forum_card', 'atf.index.category'=>'native_category',
+            'atf.menu.rail'=>'native_menu_rail', 'atf.menu.navigation'=>'native_menu_shell',
+            'atf.forum.topic-card'=>'native_topic_card', 'atf.header.panel'=>'native_header','atf.thread.breadcrumbs'=>'native_breadcrumbs',
+            'atf.postbit.composition'=>'native_postbit','atf.fastnews.block'=>'native_fastnews',
+            'atf.charactersheet.page'=>'native_sheet','atf.inventory.page'=>'native_inventory',
+            'atf.shop.page'=>'native_shop','atf.acs.thread'=>'native_combat','atf.modal.host'=>'native_modal',
+            default=>null,
+        };
+        if ($label !== null) return StudioText::raw($label);
         return StudioText::raw('visual_role_'.$contract['role']);
     }
 
@@ -71,7 +80,7 @@ final class ComponentEditor
         $rules = (array)($resolved->components->$id->visual ?? []);
         $t = [StudioText::class,'label'];
         $base = 'base:default:default:default:';
-        $examples = str_starts_with($id, 'atf.studio.') ? [''=>new \stdClass()] : [];
+        $examples = [''=>new \stdClass()];
         foreach ([$base=>$rules[$base] ?? new \stdClass()] + $examples + $rules as $key=>$properties) {
             [$context,$variant,$size,$state,$secondary] = $key === '' ? ['base','default','default','default',''] : explode(':',$key);
             $own = $draft->components->$id->visual->$key ?? null;
@@ -81,7 +90,8 @@ final class ComponentEditor
                 .' · '.$t($own ? 'visual_local' : 'visual_inherited');
             echo '<details'.($key === $base ? ' open' : ' data-atf-workspace-mode="advanced"')
                 .'><summary>'.($key === $base ? $t('visual_base_properties') : $legend).'</summary>'.$form
-                .' data-atf-component-rule'.($key === $base ? ' data-atf-base-rule' : '').'>'.$hidden
+                .' data-atf-component-rule'.($key === $base ? ' data-atf-base-rule' : '')
+                .(\ATF\Components\VisualContract::nativePresentation($id) !== null ? ' data-atf-native-rule' : '').'>'.$hidden
                 .'<input type="hidden" name="visualComponent" value="'.UI::e($id).'">'
                 .'<input type="hidden" name="visualEditorKey" value="'.UI::e($key).'">';
             $axes = ['context'=>[Layout::CONTEXTS,$context], 'variant'=>[$contract['variants'],$variant],
@@ -91,7 +101,8 @@ final class ComponentEditor
                 if ($key !== '') echo '<input type="hidden" name="'.$axis.'" value="'.UI::e($value).'">';
                 else echo '<label>'.$t('visual_'.$axis).' '.self::select($axis,$options,$value,$axis === 'secondary').'</label> ';
             }
-            echo '<fieldset><legend>'.$t('visual_geometry').'</legend>';
+            $geometry = \ATF\Components\VisualContract::nativeNumbers($id) !== [];
+            if ($geometry) echo '<fieldset><legend>'.$t('visual_geometry').'</legend>';
             foreach (Layout::CHOICES as $name=>$choices) {
                 if ($contract['type'] === 'primitive') continue;
                 if ($name === 'mode' && count($contract['slots']) !== 1) $choices = array_values(array_diff($choices,['overlay']));
@@ -99,16 +110,15 @@ final class ComponentEditor
                     .self::select($name,$choices,(string)($local->$name ?? '')).'</label> ';
             }
             $simple = ['radius','padding','width','minHeight','height','fontSize'];
-            $numbers = $id === \ATF\Components\VisualContract::FORUM_CARD
-                ? array_intersect_key(Layout::NUMERIC, array_flip(\ATF\Components\VisualContract::FORUM_CARD_NUMERIC))
-                : Layout::NUMERIC;
+            $native = \ATF\Components\VisualContract::nativeNumbers($id);
+            $numbers = $native === null ? Layout::NUMERIC : array_intersect_key(Layout::NUMERIC,array_flip($native));
             foreach ($numbers as $name=>[$min,$max]) {
                 if ($contract['type'] === 'primitive' && in_array($name,['gap','columns'],true)) continue;
                 echo '<label'.(in_array($name,$simple,true) ? '' : ' data-atf-workspace-mode="advanced"')
                     .'>'.$t('visual_'.$name).' <input type="number" name="visual_'.$name.'" min="'.$min.'" max="'.$max
                     .'" value="'.UI::e((string)($local->$name ?? '')).'" placeholder="'.UI::e((string)($properties->$name ?? '')).'"></label> ';
             }
-            echo '</fieldset><fieldset><legend>'.$t('visual_surface').'</legend>';
+            echo ($geometry ? '</fieldset>' : '').'<fieldset><legend>'.$t('visual_surface').'</legend>';
             foreach (['surface','text','border'] as $property) {
                 if (!isset($contract['tokens'][$property])) continue;
                 $fallback = $properties->$property ?? $view['tokens']['values'][$contract['tokens'][$property]] ?? '#808080';
@@ -120,7 +130,8 @@ final class ComponentEditor
                     .'" value="'.UI::e((string)($local->$property ?? $fallback)).'"></div>';
             }
             $names = array_values(array_intersect(array_keys((array)$resolved->materials),array_keys((array)$resolved->animations)));
-            if (isset($contract['tokens']['surface']) && $names) {
+            if (isset($contract['tokens']['surface']) && $names
+                && ($native === null || in_array(\ATF\Components\VisualContract::nativePresentation($id),['forum','card','category'],true))) {
                 foreach (['material','recipe'] as $name) echo '<label>'.$t('visual_'.$name).' '
                     .self::select($name,$names,(string)($local->$name ?? '')).'</label> ';
             }

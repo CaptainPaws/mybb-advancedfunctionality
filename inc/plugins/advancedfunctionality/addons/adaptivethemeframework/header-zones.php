@@ -168,7 +168,12 @@ function af_atf_render_header_zones(array $header, array $panel, array $modules,
         if (isset($design['material'])) $styleVars .= '--atf-header-material:'.$design['material'].';';
         if (isset($design['typography'])) $styleVars .= '--atf-header-type:'.\ATF\Assets\HeaderAppearance::FONTS[$design['typography']].';';
     }
-    return '<div class="atf-header-zones"'.($ownsNews ? ' data-afn-news-owner="1"' : '')
+    $surface = '';
+    if (defined('IN_ADMINCP') || (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true)) {
+        require_once __DIR__.'/src/Components/VisualContract.php';
+        $surface = \ATF\Components\VisualContract::nativeAttributes(\ATF\Components\VisualContract::HEADER_PANEL, defined('IN_ADMINCP'));
+    }
+    return '<div class="atf-header-zones"'.$surface.($ownsNews ? ' data-afn-news-owner="1"' : '')
         .($styleVars === '' ? '' : ' style="'.$e($styleVars).'"')
         .' data-afn-mode="'.$e($initialMode).'"'
         .($previewMode === $initialMode ? ' data-afn-preview-mode="'.$e($initialMode).'"' : '')

@@ -287,8 +287,9 @@ final class Playground
         require_once __DIR__.'/ComponentEditor.php';
         $editableComponents = [];
         foreach ($contracts as $key=>$entry) {
-            if ($entry['active'] && $entry['contract']['criticality'] === 'presentation') {
-                $editableComponents[$key] = ComponentEditor::name($key, $entry['contract']);
+            if ($entry['active']) {
+                $editableComponents[$key] = ['label'=>ComponentEditor::name($key,$entry['contract']),
+                    'editable'=>$entry['contract']['criticality'] === 'presentation'];
             }
         }
         $document = '<!doctype html><html data-atf-build-family="'.UI::e($slug).'" data-atf-visual-family="'.UI::e($family).'"'
@@ -302,6 +303,7 @@ final class Playground
             .'" data-atf-color-bindings="'
             .UI::e(json_encode($bindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';
         return ['document'=>$document,'channel'=>$managed['channel'] ?? '','width'=>$selection['viewport'],
-            'framedComponent'=>$component && $role !== 'none' ? $id : '', 'issues'=>array_values(array_unique($result['issues']))];
+            'framedComponent'=>$component && $role !== 'none' ? $id : '', 'issues'=>array_values(array_unique($result['issues'])),
+            'tokenView'=>$view ? ['tokens'=>$result['tokens'],'familyTokens'=>$view['tokens']['values']] : null];
     }
 }

@@ -684,10 +684,31 @@
         }
 
         const labels = JSON.parse(document.body.dataset.atfPreviewComponents || '{}');
-        const editable = element => Boolean(element && Object.hasOwn(labels, element.dataset.atfComponent));
-        const elements = () => [...document.querySelectorAll(selector)].filter(editable);
+        const known = element => Boolean(element && Object.hasOwn(labels, element.dataset.atfComponent));
+        const elements = () => [...document.querySelectorAll(selector)].filter(known);
         const instances = id => elements().filter(element => element.dataset.atfComponent === id);
-        const announce = () => notifyParent('inspect-available', [...new Set(elements().map(node => node.dataset.atfComponent))]);
+        function address(element) {
+            const id = element.dataset.atfComponent;
+            return {id,index:instances(id).indexOf(element),...labels[id]};
+        }
+        function parentOf(element) {
+            let parent = element.parentElement.closest(selector);
+            while (parent && !known(parent)) parent = parent.parentElement.closest(selector);
+            return parent;
+        }
+        function announce() {
+            const shape = [];
+            const positions = new Map();
+            const ordinals = new Map();
+            for (const node of elements().slice(0,256)) {
+                const id = node.dataset.atfComponent;
+                const index = ordinals.get(id) || 0;
+                ordinals.set(id,index + 1);
+                positions.set(node,shape.length);
+                shape.push({id,index,...labels[id],parent:positions.get(parentOf(node)) ?? -1});
+            }
+            notifyParent('inspect-available',shape);
+        }
         const hint = document.createElement('span');
         hint.className = 'atf-preview-inspect-label';
         hint.hidden = true;
@@ -696,11 +717,11 @@
         let hovered;
         function hover(element) {
             hovered?.removeAttribute('data-atf-hovered');
-            hovered = editable(element) && inspecting ? element : null;
+            hovered = known(element) && inspecting ? element : null;
             hint.hidden = !hovered;
             if (!hovered) return;
             hovered.setAttribute('data-atf-hovered','');
-            hint.textContent = labels[hovered.dataset.atfComponent];
+            hint.textContent = labels[hovered.dataset.atfComponent].label;
             const box = hovered.getBoundingClientRect();
             hint.style.insetInlineStart = Math.max(0, Math.min(box.left, innerWidth - hint.offsetWidth)) + 'px';
             hint.style.top = Math.max(0, Math.min(box.top, innerHeight - hint.offsetHeight)) + 'px';
@@ -711,21 +732,20 @@
         });
         window.addEventListener('scroll',() => hover(null),true);
         const relatives = element => [...element.querySelectorAll(selector)].filter(child =>
-            editable(child) && child.parentElement.closest(selector) === element);
+            known(child) && parentOf(child) === element);
 
         function select(element, restore = false) {
-            if (!editable(element)) return;
+            if (!known(element)) return;
             selected?.removeAttribute('data-atf-inspected');
             element.setAttribute('data-atf-inspected','');
             selected = element;
-            const parent = element.parentElement.closest(selector);
-            const id = element.dataset.atfComponent;
-            notifyParent('inspect-component', {id,index:instances(id).indexOf(element),restore,
-                parent:editable(parent) ? parent.dataset.atfComponent : '',
-                children:relatives(element).map(child => child.dataset.atfComponent),colors:inspectColors(element)});
+            const parent = parentOf(element);
+            notifyParent('inspect-component', {...address(element),restore,
+                parent:parent ? address(parent) : null, children:relatives(element).slice(0,128).map(address),
+                colors:labels[element.dataset.atfComponent].editable ? inspectColors(element) : []});
         }
         document.addEventListener('keydown', event => {
-            if (!inspecting || !['Enter',' '].includes(event.key) || !editable(event.target)) return;
+            if (!inspecting || !['Enter',' '].includes(event.key) || !known(event.target)) return;
             event.preventDefault();
             select(event.target);
         });
@@ -737,7 +757,7 @@
                     && event.clientY >= rect.top && event.clientY <= rect.bottom;
             });
             const component = event.target.closest(selector);
-            if (!piece && !editable(component)) return;
+            if (!piece && !known(component)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
             if (piece) {
@@ -766,7 +786,7 @@
                 const match = /^([a-z][a-z0-9_.-]{0,95}):([0-9]{1,4}):(restore|pick)$/.exec(data.value);
                 if (match && Object.hasOwn(labels,match[1])) select(instances(match[1])[Number(match[2])], match[3] === 'restore');
             } else if (data.type === 'inspect-related' && inspecting && selected?.matches(selector)) {
-                if (data.value === 'parent') select(selected.parentElement.closest(selector));
+                if (data.value === 'parent') select(parentOf(selected));
                 else if (/^[0-9]{1,3}$/.test(data.value)) select(relatives(selected)[Number(data.value)]);
             } else if (data.type === 'tokens') {
                 const stylesheet = document.getElementById('atf-preview-tokens');
@@ -889,6 +909,9 @@
             window.addEventListener('resize',report);
             for (const type of ['component:mounted','component:updated','component:unmounted']) on(type,report);
             document.fonts?.ready.then(report);
+        }
+        if (document.body.hasAttribute('data-atf-forum-preview')) {
+            window.addEventListener('load',() => notifyParent('document-ready',true),{once:true});
         }
         const counter = document.querySelector('[data-atf-preview-count]');
         if (counter) {

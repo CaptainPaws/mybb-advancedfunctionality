@@ -109,6 +109,119 @@ final class StudioV1
             };
     }
 
+    private const COMPOSITION = ['families.schema','families.defaults','families.recipe','families.layout',
+        'families.visual','families.policy','families.template','families.css','families.edit'];
+
+    private static function templateInput(object $request): array
+    {
+        $slots = $request->get_input('slotOrder', \MyBB::INPUT_ARRAY);
+        if (count($slots) > 32) throw new \DomainException('atf.template_size');
+        $input = ['component'=>$request->get_input('component'),'slots'=>$slots];
+        $decoration = trim($request->get_input('decoration'));
+        if ($decoration !== '') {
+            if (strlen($decoration) > 8192) throw new \DomainException('atf.decor_size');
+            $tree = json_decode($decoration, false, 16);
+            if (json_last_error() !== JSON_ERROR_NONE || !$tree instanceof \stdClass) {
+                throw new \DomainException('atf.decor_schema');
+            }
+            $input['decoration'] = $tree;
+        }
+        return $input;
+    }
+
+    private static function compositionInput(object $request, string $raw): array
+    {
+        if (!self::allowed('edit')) throw new \DomainException('atf.preview_permission');
+        if (strlen($raw) > 1048576) throw new \DomainException('atf.config_limit');
+        $entries = json_decode($raw, false, 12, JSON_THROW_ON_ERROR);
+        if (!is_array($entries) || !$entries || count($entries) > 64) throw new \DomainException('atf.config_limit');
+        $commands = $scopes = [];
+        foreach ($entries as $entry) {
+            $action = $entry->action ?? null;
+            $fields = $entry->fields ?? null;
+            if (!in_array($action,self::COMPOSITION,true) || !$fields instanceof \stdClass || count((array)$fields) > 128) {
+                throw new \DomainException('atf.invalid_payload');
+            }
+            if (!self::canReplay($action)) throw new \DomainException('atf.preview_permission');
+            foreach ($fields as $key=>$value) {
+                if (!preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/D',$key)
+                    || (!is_string($value) && (!is_array($value) || count($value) > 128
+                        || count(array_filter($value,'is_string')) !== count($value)))) {
+                    throw new \DomainException('atf.invalid_payload');
+                }
+            }
+            $input = clone $request;
+            $input->input = (array)$fields;
+            switch ($action) {
+                case 'families.schema':
+                    $config = $input->get_input('familyConfig');
+                    if (strlen($config) > 524288) throw new \DomainException('atf.config_limit');
+                    $config = json_decode($config,false,64,JSON_THROW_ON_ERROR);
+                    if (!$config instanceof \stdClass) throw new \DomainException('atf.invalid_config');
+                    $parsed = ['config'=>$config];
+                    break;
+                case 'families.defaults':
+                case 'families.layout':
+                    $parsed = self::layoutOrDefaults($input,$action);
+                    break;
+                case 'families.recipe':
+                    require_once __DIR__.'/RecipeEditor.php';
+                    $parsed = RecipeEditor::input($input);
+                    if (!self::allowed('assets') && array_filter(array_intersect_key($parsed,array_flip(
+                        ['materialRevision','recipeRevision','textureRevision','accentRevision'])))) {
+                        throw new \DomainException('atf.preview_permission');
+                    }
+                    break;
+                case 'families.visual':
+                    require_once __DIR__.'/ComponentEditor.php';
+                    $parsed = ComponentEditor::input($input);
+                    break;
+                case 'families.policy':
+                    require_once __DIR__.'/PolicyEditor.php';
+                    $parsed = PolicyEditor::input($input);
+                    break;
+                case 'families.template':
+                    $parsed = self::templateInput($input);
+                    break;
+                case 'families.css':
+                    require_once __DIR__.'/Expert.php';
+                    $parsed = ['modules'=>Expert::cssInput($input)];
+                    break;
+                case 'families.edit':
+                    $patch = $input->get_input('patch');
+                    if (strlen($patch) > 65536) throw new \DomainException('atf.config_limit');
+                    $parsed = json_decode($patch,true,8,JSON_THROW_ON_ERROR);
+                    if (!is_array($parsed)) throw new \DomainException('atf.invalid_payload');
+                    break;
+            }
+            $scope = json_encode(match ($action) {
+                'families.visual' => [$action,$parsed['component'],$parsed['scope']],
+                'families.policy' => [$action,$parsed['kind'],$parsed['target']],
+                'families.recipe' => [$action,$parsed['frameRole'],$parsed['recipe']],
+                'families.layout' => [$action,$parsed['component'],$parsed['width']],
+                'families.template' => [$action,$parsed['component']],
+                default => [$action],
+            }, JSON_THROW_ON_ERROR);
+            if (isset($scopes[$scope])) throw new \DomainException('atf.preview_duplicate_scope');
+            $scopes[$scope] = true;
+            $commands[] = ['action'=>$action,'input'=>$parsed];
+        }
+        return $commands;
+    }
+
+    private static function layoutOrDefaults(object $request, string $action): array
+    {
+        if ($action === 'families.defaults') {
+            return ['palette'=>$request->get_input('paletteRevision', \MyBB::INPUT_INT),
+                'background'=>$request->get_input('backgroundRevision', \MyBB::INPUT_INT),
+                'header'=>$request->get_input('headerRevision', \MyBB::INPUT_INT)];
+        }
+        return ['component'=>$request->get_input('component'), 'width'=>$request->get_input('width'),
+            'variant'=>$request->get_input('variant'), 'state'=>$request->get_input('state'),
+            'mode'=>$request->get_input('mode'), 'gap'=>$request->get_input('gap', \MyBB::INPUT_INT),
+            'columns'=>$request->get_input('columns', \MyBB::INPUT_INT)];
+    }
+
     public static function dispatch(): array
     {
         global $mybb, $lang, $db;
@@ -281,15 +394,23 @@ final class StudioV1
                                     $data = ['tokens'=>$tokens,'familyTokens'=>$view['tokens']['values'],'tokenCss'=>\ATF\Tokens\Styles::rules('body.atf-active',$tokens)];
                                 } else {
                                     $id = $mybb->get_input('snapshot',\MyBB::INPUT_INT);
+                                    $composition = $mybb->get_input('composition');
+                                    if ($composition !== '' && $id < 1) throw new \DomainException('atf.unavailable_parent');
                                     if ($id > 0) {
                                         $p = TABLE_PREFIX.'af_atf_';
                                         $selection = $db->fetch_array($db->write_query("SELECT f.slug,r.revision_no,r.edit_version
                                             FROM {$p}family_revisions r JOIN {$p}families f ON f.id=r.family_id WHERE r.id={$id}"));
                                         if (!$selection) throw new \DomainException('atf.unavailable_parent');
-                                        $view = $store->inspect($selection['slug'],(int)$selection['revision_no'],(int)$selection['edit_version']);
+                                        $view = $composition === ''
+                                            ? $store->inspect($selection['slug'],(int)$selection['revision_no'],(int)$selection['edit_version'])
+                                            : $store->previewComposition($selection['slug'],(int)$selection['revision_no'],
+                                                $mybb->get_input('expectedVersion',\MyBB::INPUT_INT),self::compositionInput($mybb,$composition));
                                     }
                                     require_once __DIR__.'/Playground.php';
                                     $data = Playground::request($mybb,$view);
+                                    if ($composition !== '' && $data['channel'] === '') {
+                                        throw new \DomainException('atf.preview_channel');
+                                    }
                                 }
                             } elseif ($action === 'recipes.preview') {
                                 require_once __DIR__.'/RecipeEditor.php';
@@ -487,19 +608,8 @@ final class StudioV1
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
                                     $diagnostic, '', '', ['modules'=>Expert::cssInput($mybb)]);
                             } elseif ($action === 'families.template' || $action === 'preview.template') {
-                                $slots = $mybb->get_input('slotOrder', \MyBB::INPUT_ARRAY);
-                                if (count($slots) > 32) throw new \DomainException('atf.template_size');
                                 $store = new \ATF\Infrastructure\FamilyStore($db);
-                                $input = ['component'=>$mybb->get_input('component'),'slots'=>$slots];
-                                $decoration = trim($mybb->get_input('decoration'));
-                                if ($decoration !== '') {
-                                    if (strlen($decoration) > 8192) throw new \DomainException('atf.decor_size');
-                                    $tree = json_decode($decoration, false, 16);
-                                    if (json_last_error() !== JSON_ERROR_NONE || !$tree instanceof \stdClass) {
-                                        throw new \DomainException('atf.decor_schema');
-                                    }
-                                    $input['decoration'] = $tree;
-                                }
+                                $input = self::templateInput($mybb);
                                 $source = $mybb->get_input('source');
                                 $revision = $mybb->get_input('revision', \MyBB::INPUT_INT);
                                 $expected = $mybb->get_input('expectedVersion', \MyBB::INPUT_INT);
@@ -542,18 +652,11 @@ final class StudioV1
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'], $diagnostic,
                                     $mybb->get_input('role'), $mybb->get_input('fontId'),
-                                    $action === 'families.layout' ? [
-                                        'component'=>$mybb->get_input('component'), 'width'=>$mybb->get_input('width'),
-                                        'variant'=>$mybb->get_input('variant'), 'state'=>$mybb->get_input('state'),
-                                        'mode'=>$mybb->get_input('mode'), 'gap'=>$mybb->get_input('gap', \MyBB::INPUT_INT),
-                                        'columns'=>$mybb->get_input('columns', \MyBB::INPUT_INT),
-                                    ] : ($action === 'families.defaults' ? [
-                                        'palette' => $mybb->get_input('paletteRevision', \MyBB::INPUT_INT),
-                                        'background' => $mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
-                                        'header' => $mybb->get_input('headerRevision', \MyBB::INPUT_INT),
-                                    ] : ($action === 'families.edit'
+                                    in_array($action,['families.layout','families.defaults'],true)
+                                        ? self::layoutOrDefaults($mybb,$action)
+                                        : ($action === 'families.edit'
                                         ? json_decode($mybb->get_input('patch'), true, 8, JSON_THROW_ON_ERROR)
-                                        : ($action === 'families.create' ? self::creationInput($mybb) : []))));
+                                        : ($action === 'families.create' ? self::creationInput($mybb) : [])));
 
                             }
                             if (!self::allowed('preview')) unset($data['tokenCss']);
@@ -565,6 +668,15 @@ final class StudioV1
                                 $data['tokens'] = $error->tokens;
                                 $key = 'atf_studio_workspace_'.substr($error->getMessage(),4);
                                 $data['message'] = $lang->$key ?? $error->getMessage();
+                            }
+                            if ($action === 'preview.document' && in_array($error->getMessage(),
+                                ['atf.preview_permission','atf.preview_duplicate_scope','atf.config_limit'],true)) {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw('composition_'.substr($error->getMessage(),4));
+                            }
+                            if ($error->getMessage() === 'atf.preview_channel') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw('forum_preview_channel_unavailable');
                             }
                             if (str_starts_with($error->getMessage(), 'atf.css_') || str_starts_with($error->getMessage(), 'atf.script_')
                                 || $error->getMessage() === 'atf.schema_scope') {
@@ -585,7 +697,8 @@ final class StudioV1
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
                                 'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
-                                'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled' => 503,
+                                'atf.preview_permission' => 403,
+                                'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled', 'atf.preview_channel' => 503,
                                 default => 422,
                             };
                         } catch (\JsonException | \TypeError $error) {

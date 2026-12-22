@@ -117,8 +117,11 @@ final class Layout
     {
         $contract = $catalog[$id]['contract'] ?? throw new DomainException('atf.layout_target');
         $result = [];
-        if ($id === VisualContract::FORUM_CARD
-            && array_diff(array_keys($values), [...VisualContract::FORUM_CARD_NUMERIC, 'surface','text','border','material','recipe'])) {
+        $native = VisualContract::nativeNumbers($id);
+        if ($native !== null && array_diff(array_keys($values), [
+            ...$native, ...array_intersect(['surface','text','border'],array_keys($contract['tokens'])),
+            ...(in_array(VisualContract::nativePresentation($id),['forum','card','category'],true) ? ['material','recipe'] : []),
+        ])) {
             throw new DomainException('atf.layout_rule');
         }
         foreach ($values as $field=>$value) {
@@ -203,14 +206,31 @@ final class Layout
                 [$context,$variant,$size,$state,$secondary] = $scope;
                 $values = self::properties($id,(array)$rule,$catalog,$config);
                 $selector = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active [data-atf-component="'.$id.'"]'
-                    .($id === VisualContract::FORUM_CARD ? '' : '[class~="atf-'.$contract['role'].'--'.$variant.'"]')
+                    .(VisualContract::nativePresentation($id) !== null ? '' : '[class~="atf-'.$contract['role'].'--'.$variant.'"]')
                     .'[data-atf-size="'.$size.'"]'.self::stateSelector($state)
                     .($secondary === '' ? '' : self::stateSelector($secondary));
                 if ($id === VisualContract::FORUM_CARD) {
                     $byContext[$context][$key] = self::forumCardStyles($selector,$values,$config);
                     continue;
                 }
+                $target = match (VisualContract::nativePresentation($id)) {
+                    'category'=>$selector.' > .atf-forum-category__header',
+                    'header'=>$selector.' > .atf-header-zones__frame',
+                    'breadcrumbs'=>$selector.' > .atf-breadcrumbs__list',
+                    default=>$selector,
+                };
                 $block = self::declarations($values,$config);
+                if (VisualContract::nativePresentation($id) !== null && isset($values['border'])) {
+                    $block .= 'box-shadow:inset 0 0 0 2px '.$values['border'].';';
+                }
+                if ($id === VisualContract::CATEGORY) {
+                    $material = $values['material'] ?? $values['recipe'] ?? null;
+                    $background = $material !== null ? Recipe::paint($config->materials->$material) : ($values['surface'] ?? null);
+                    if ($background !== null) {
+                        $byContext[$context][$key] = $target.'{'.$block.'}'.$target.'::after{background:'.$background.';}';
+                        continue;
+                    }
+                }
                 $order = isset($values['order']) ? self::slots($id,$values['order'],$catalog,$selector) : '';
                 if (isset($values['slotStyle'])) {
                     $slot = $values['slotStyle'];
@@ -219,7 +239,7 @@ final class Layout
                         .(isset($slot->width) ? 'inline-size:'.$slot->width.'px;max-inline-size:100%;' : '').'}';
                 }
                 if (($values['mode'] ?? '') === 'overlay') $order .= $selector.' > [data-atf-slot]{grid-area:1/1}';
-                $byContext[$context][$key] = ($block !== '' ? $selector.'{'.$block.'}' : '').$order;
+                $byContext[$context][$key] = ($block !== '' ? $target.'{'.$block.'}' : '').$order;
             }
             foreach (self::CONTEXTS as $context) {
                 if (empty($byContext[$context])) continue;

@@ -14,7 +14,11 @@ final class VisualContract
 {
     public const VERSION = 2;
     public const FORUM_CARD = 'atf.index.forum-card';
-    public const FORUM_CARD_NUMERIC = ['padding','radius','fontSize','width','minHeight'];
+    public const CATEGORY = 'atf.index.category';
+    public const MENU_RAIL = 'atf.menu.rail';
+    public const TOPIC_CARD = 'atf.forum.topic-card';
+    public const HEADER_PANEL = 'atf.header.panel';
+    public const BREADCRUMBS = 'atf.thread.breadcrumbs';
     private const TAGS = ['button'=>'button', 'badge'=>'span', 'card'=>'article', 'panel'=>'section',
         'link'=>'a', 'icon'=>'span', 'avatar'=>'span', 'text'=>'span', 'input'=>'label',
         'separator'=>'div', 'progress'=>'label', 'tooltip'=>'span'];
@@ -166,7 +170,12 @@ final class VisualContract
 
     /** Native surfaces keep their real rendering entry points. Metadata lives in owner::key. */
     private const ADAPTERS = [
-        self::FORUM_CARD=>['adaptivethemeframework','card','index.php',[], 'af_adaptivethemeframework_prepare_index_forumbits'],
+        self::FORUM_CARD=>['adaptivethemeframework','card','index.php',[], 'af_adaptivethemeframework_prepare_index_forumbits','forum'],
+        self::CATEGORY=>['adaptivethemeframework','panel','index.php',[], 'af_adaptivethemeframework_decorate_index','category'],
+        self::MENU_RAIL=>['advancedmenu','panel','index.php',[], 'af_advancedmenu_render_frontend_nav','rail'],
+        self::TOPIC_CARD=>['adaptivethemeframework','card','forumdisplay.php',[], 'af_adaptivethemeframework_mark_page','card'],
+        self::HEADER_PANEL=>['fastnews','panel','index.php',[], 'af_atf_render_header_zones','header'],
+        self::BREADCRUMBS=>['adaptivethemeframework','panel','showthread.php',[], 'af_adaptivethemeframework_mark_page','breadcrumbs'],
         'mybb.profile.fields'=>['mybb','panel','member.php',['fields'], 'af_adaptivethemeframework_render_profile_main'],
         'mybb.pm.navigation'=>['mybb','panel','private.php',['folders','management'], 'af_adaptivethemeframework_render_pm_navigation'],
         'mybb.userlist.card'=>['advancedaccountswitcher','card','userlist.php',['avatar','identity','metadata'],
@@ -189,18 +198,27 @@ final class VisualContract
     /** Shared declarations available in ACP and to the closed compiler. */
     public static function registerStudio(): void
     {
-        foreach (self::ADAPTERS as $id=>[$owner,$role,$route,$names,$source]) {
+        foreach (self::ADAPTERS as $id=>$adapter) {
+            [$owner,$role,$route,$names,$source] = $adapter;
+            $presentation = $adapter[5] ?? null;
             $contract = ['id'=>$id, 'owner'=>$owner, 'version'=>self::VERSION, 'role'=>$role,
                 'type'=>self::TYPES[$role], 'criticality'=>'protected', 'frameRole'=>'none',
                 'variants'=>['default'], 'sizes'=>['default'], 'states'=>['default'], 'tokens'=>[],
                 'slots'=>array_fill_keys($names, ['required'=>true,'max'=>1,'protected'=>true,'kind'=>'native'])];
-            if ($id === self::FORUM_CARD) {
+            if ($presentation !== null) {
                 // Only the outer presentation is editable. MyBB owns the entire inner structure.
                 $contract['type'] = 'primitive';
                 $contract['criticality'] = 'presentation';
                 $contract['states'] = ['default','hover','focus-visible'];
-                $contract['tokens'] = ['surface'=>'color.surface-raised','border'=>'color.border','text'=>'color.text',
-                    'radius'=>'card.radius','padding'=>'space.3','font-size'=>'font-size.md'];
+                $contract['tokens'] = ['surface'=>'color.surface-raised','border'=>'color.border'];
+                if (in_array($presentation,['forum','card'],true)) $contract['tokens']['text'] = 'color.text';
+                foreach (self::nativeNumbers($id) ?? [] as $property) {
+                    [$role,$token] = match ($property) {
+                        'radius'=>['radius','card.radius'], 'padding'=>['padding','space.3'],
+                        'fontSize'=>['font-size','font-size.md'], default=>[null,null],
+                    };
+                    if ($role !== null) $contract['tokens'][$role] = $token;
+                }
             }
             af_adaptivethemeframework_register_component(['owner'=>$owner,'key'=>$id,'slot'=>'studio.preview',
                 'native_source'=>$source,'visibility'=>false,'atf_visual_v1'=>$contract,'route'=>$route]);
@@ -268,10 +286,44 @@ final class VisualContract
             }];
     }
 
-    public static function forumCardAttributes(bool $preview = false): string
+    public static function nativePresentation(string $id): ?string
     {
-        return $preview ? ' data-atf-component="'.self::FORUM_CARD.'" data-atf-state="default" data-atf-size="default"'
-            : self::attributes(self::FORUM_CARD);
+        return self::ADAPTERS[$id][5] ?? null;
+    }
+
+    public static function nativeNumbers(string $id): ?array
+    {
+        return match (self::nativePresentation($id)) {
+            'forum'=>['padding','radius','fontSize','width','minHeight'],
+            'card'=>['padding','radius','fontSize','minHeight'],
+            'category'=>['padding','fontSize'],
+            'rail'=>[],
+            'header','breadcrumbs'=>['radius'],
+            default=>null,
+        };
+    }
+
+    public static function permitsNativePresentation(string $id,string $owner,mixed $source): bool
+    {
+        return self::nativePresentation($id) !== null
+            && self::ADAPTERS[$id][0] === $owner && self::ADAPTERS[$id][4] === $source;
+    }
+
+    public static function nativeAttributes(string $id,bool $preview): string
+    {
+        if (!$preview) return self::attributes($id);
+        if (!defined('IN_ADMINCP') || !isset(self::ADAPTERS[$id])
+            || !af_adaptivethemeframework_owner_is_enabled(self::ADAPTERS[$id][0])) return '';
+        return ' data-atf-component="'.$id.'" data-atf-state="default" data-atf-size="default"';
+    }
+
+    /** Mark trusted owner-rendered opening tags. The caller supplies a fixed markup boundary. */
+    public static function markNative(string $html,string $pattern,string $id,bool $preview = false): string
+    {
+        return (string)preg_replace_callback($pattern, static function (array $match) use ($id,$preview): string {
+            if (str_contains($match[0], 'data-atf-component=')) return $match[0];
+            return substr($match[0], 0, -1).self::nativeAttributes($id,$preview).'>';
+        }, $html);
     }
 
     public static function attributes(string $id): string
