@@ -158,7 +158,7 @@ final class Renderer
         $markup = Geometry::closed(static fn(): string => Geometry::render($role,$family));
         // Keep the same first-level frame child required by the packaged CSS.
         $markup = preg_replace('/^<span /', '<span style="z-index:0;pointer-events:none" ', $markup, 1);
-        return '<div class="atf-ornate atf-forum-card" style="position:relative;isolation:isolate;padding:'
+        return '<div class="atf-ornate atf-preview-frame" style="position:relative;isolation:isolate;padding:'
             .'max(var(--atf-frame-ornament-inset,10px),var(--atf-space-3,12px))">'
             .$markup.'<div style="position:relative;z-index:1;min-inline-size:0">'.$html.'</div></div>';
     }

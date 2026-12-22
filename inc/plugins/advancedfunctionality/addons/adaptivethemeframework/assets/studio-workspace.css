@@ -299,3 +299,14 @@
     .atf-library-browser { grid-template-columns: minmax(0, 1fr); }
     .atf-library-browser .atf-library-types { display: flex; flex-wrap: wrap; }
 }
+
+.atf-studio-preview:fullscreen {
+    padding: 1rem;
+    overflow: auto;
+    color: var(--af-text, #edf3fc);
+    background: var(--af-panel-bg, #141c29);
+}
+.atf-studio-workspace[data-atf-preview-expanded] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "topbar" "main" "nav" "inspector" "extra" "statusbar";
+}

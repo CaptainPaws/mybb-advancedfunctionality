@@ -39,7 +39,7 @@ final class ForumPreview
         'combat'=>['advancedcombatsystem',[]],
         'modal'=>['adaptivethemeframework',['modals']],
         'navigation'=>['advancedmenu',['navigation']],
-        'header'=>['fastnews',['header']],
+        'header'=>['fastnews',['index','header']],
     ];
 
     private const ADDON_STYLES = [
@@ -101,6 +101,10 @@ final class ForumPreview
     public function render(string $scenario): array
     {
         if (!self::active($scenario)) throw new \DomainException('atf.preview_scenario_disabled');
+        global $mybb;
+        $owner = self::SCENARIOS[$scenario][0];
+        $this->loadTranslations($owner);
+        $this->layoutClasses = ['af-rwd-enabled'];
         $this->loadVerifiedResources();
         $body = Geometry::closed(fn(): string => match ($scenario) {
             'index-grid','index-full'=>$this->index($scenario === 'index-full'),
@@ -117,7 +121,9 @@ final class ForumPreview
             'header'=>$this->header(),
         });
         $body = self::inert($body);
-        $styles = self::styles($scenario,$this->family);
+        $styles = self::styles($scenario,$this->family)
+            .af_atf_page_settings_css((array)($mybb->settings ?? []),
+                str_starts_with($scenario,'index-') || $scenario === 'header');
         $styles .= $this->background();
         $config = $this->view['resolved'] ?? null;
         if ($config) {
@@ -149,6 +155,15 @@ final class ForumPreview
             'css'=>$css,'classes'=>'','tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
             'issues'=>$this->issues,'header'=>false,'background'=>isset($this->source['backgroundPainted']),
             'palette'=>isset($this->source['tokens'])];
+    }
+
+    private function loadTranslations(string $owner): void
+    {
+        global $lang;
+        if ($owner === 'adaptivethemeframework' || !function_exists('af_load_addon_lang')) return;
+        $locale = explode('/', (string)($lang->language ?? ''), 2)[0] ?: null;
+        if ($owner === 'fastnews') af_load_addon_lang($owner, true, $locale);
+        af_load_addon_lang($owner, false, $locale);
     }
 
     private static function styles(string $scenario,string $family): string
@@ -605,6 +620,7 @@ final class ForumPreview
     private function navigation(): string
     {
         if (!function_exists('af_advancedmenu_render_frontend_nav')) throw new \DomainException('atf.preview_scenario_disabled');
+        $this->layoutClasses[] = 'af-advancedmenu-layout';
         $items = [];
         foreach (['discussion','archive','workshop','events'] as $id) {
             $items[] = self::template('advancedmenu','advancedmenu',[
@@ -615,7 +631,9 @@ final class ForumPreview
         $markup = af_advancedmenu_render_frontend_nav(['main'=>implode('',array_slice($items,0,3)),
             'secondary'=>$items[3],'drawer'=>'<ul class="af-am-drawer-list">'.implode('',$items).'</ul>']);
         $markup = VisualContract::markNative($markup,'~<div class="af-am-shell af-am-navigation"[^>]*>~','atf.menu.navigation',true);
-        return VisualContract::markNative($markup,'~<div class="af-am-rail">~',VisualContract::MENU_RAIL,true);
+        $markup = VisualContract::markNative($markup,'~<div class="af-am-rail">~',VisualContract::MENU_RAIL,true);
+        return preg_replace_callback('~<div class="af-am-rail"[^>]*>~', fn(array $tag): string =>
+            $tag[0].af_atf_component_frame('navigation', $this->family), $markup, 1) ?? $markup;
     }
 
     private static function managedBanner(string $url): string
@@ -640,6 +658,7 @@ final class ForumPreview
 
     private function header(): string
     {
+        $this->loadTranslations('fastnews');
         require_once AF_ADDONS.'fastnews/header-panel-render.php';
         require_once dirname(__DIR__,2).'/header-zones.php';
         $family = af_atf_resolve_visual_family($this->family);

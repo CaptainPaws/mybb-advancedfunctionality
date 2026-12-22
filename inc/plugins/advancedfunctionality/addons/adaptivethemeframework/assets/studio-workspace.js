@@ -809,19 +809,57 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const widthLabel = form.querySelector('[data-atf-preview-current-width]');
   const viewport = preview.parentElement;
   const zoomButtons = [...form.querySelectorAll('[data-atf-preview-zoom]')];
-  let zoom = 'fit';
+  const zoomRange = form.querySelector('[data-atf-zoom-range]');
+  const zoomPercent = form.querySelector('[data-atf-zoom-percent]');
+  const expand = form.querySelector('[data-atf-preview-expand]');
+  const previewPanel = form.closest('.atf-studio-preview');
+  const layout = form.closest('.atf-studio-workspace');
+  let zoom = 'fit', manualScale = 100, scrollPosition = '';
   const fitPreview = () => {
     const width = Number(preview.getAttribute('width'));
     if (!width || !viewport.clientWidth) return;
-    const scale = zoom === 'fit' ? Math.min(1, viewport.clientWidth / width) : 1;
+    const scale = zoom === 'fit' ? Math.min(1, viewport.clientWidth / width) : manualScale / 100;
     viewport.style.setProperty('--atf-preview-scale', String(scale));
+    if (zoomRange) zoomRange.value = String(Math.round(scale * 20) * 5);
+    if (zoomPercent) zoomPercent.value = Math.round(scale * 100) + '%';
+    for (const choice of zoomButtons) choice.setAttribute('aria-pressed', String(choice.dataset.atfPreviewZoom === zoom));
+  };
+  const setZoom = value => {
+    zoom = 'manual';
+    manualScale = Math.max(25, Math.min(200, value));
+    fitPreview();
   };
   if ('ResizeObserver' in window) new ResizeObserver(fitPreview).observe(viewport);
   for (const button of zoomButtons) button.addEventListener('click', () => {
     zoom = button.dataset.atfPreviewZoom;
-    for (const choice of zoomButtons) choice.setAttribute('aria-pressed', String(choice === button));
     if (zoom === 'fit') viewport.scrollLeft = 0;
+    else manualScale = 100;
     fitPreview();
+  });
+  zoomRange?.addEventListener('input', () => setZoom(Number(zoomRange.value)));
+  for (const button of form.querySelectorAll('[data-atf-zoom-step]')) {
+    button.addEventListener('click', () => setZoom(Number(zoomRange.value) + Number(button.dataset.atfZoomStep)));
+  }
+  const syncExpanded = () => {
+    expand?.setAttribute('aria-pressed', String(document.fullscreenElement === previewPanel
+      || layout?.hasAttribute('data-atf-preview-expanded')));
+    fitPreview();
+  };
+  document.addEventListener('fullscreenchange', syncExpanded);
+  expand?.addEventListener('click', async () => {
+    if (document.fullscreenElement === previewPanel) {
+      await document.exitFullscreen();
+    } else if (layout?.hasAttribute('data-atf-preview-expanded')) {
+      layout.removeAttribute('data-atf-preview-expanded');
+    } else {
+      try {
+        if (!previewPanel.requestFullscreen) throw new Error();
+        await previewPanel.requestFullscreen();
+      } catch {
+        layout?.setAttribute('data-atf-preview-expanded', '');
+      }
+    }
+    syncExpanded();
   });
   let pending, timer, fragmentRequest = 0;
   const componentGroup = form.querySelector('[data-atf-component-fields]');
@@ -926,11 +964,15 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         next.remove();
         return;
       }
+      const keepPosition = preview.dataset.atfPreviewScenario === next.dataset.atfPreviewScenario;
+      const outerScroll = viewport.scrollLeft;
       preview.remove();
       preview = next;
       preview.hidden = false;
       preview.setAttribute('data-atf-token-preview','');
       workspace.dispatchEvent(new CustomEvent('af:atf:preview-mounted',{detail:preview}));
+      if (!keepPosition) scrollPosition = '';
+      else if (scrollPosition) afAtfSendPreview(preview,'restore-scroll',scrollPosition);
       if (view.tokenView?.tokens?.values && view.tokenView.tokens.provenance) {
         workspace.dispatchEvent(new CustomEvent('af:atf:preview-tokens',{detail:view.tokenView}));
       }
@@ -957,6 +999,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       history.replaceState(history.state,'',url);
       status.value = '';
       setModes();
+      viewport.scrollLeft = keepPosition ? outerScroll : 0;
     } catch (error) {
       if (!signal.aborted) {
         afAtfShowError(status, error, status.dataset.error);
@@ -1078,6 +1121,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     requestDocument();
   });
   form.addEventListener('change',event => {
+    if (event.target === zoomRange) return;
     pending?.abort();
     if (event.target === form.elements.width) form.elements.viewportWidth.value = '';
     clearTimeout(timer);
@@ -1109,7 +1153,9 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     const data = event.data;
     if (event.source !== preview.contentWindow || event.origin !== 'null' || data?.version !== 1
         || !preview.dataset.atfPreviewChannel || data.channel !== preview.dataset.atfPreviewChannel) return;
-    if (data.type === 'layout-diagnostics' && typeof data.value === 'string') {
+    if (data.type === 'scroll-position' && typeof data.value === 'string' && /^\d{1,7}:\d{1,7}$/.test(data.value)) {
+      scrollPosition = data.value;
+    } else if (data.type === 'layout-diagnostics' && typeof data.value === 'string') {
       diagnostics.value = data.value.slice(0,512);
     } else if (data.type === 'visual-diagnostic' && notices && notices.children.length < 30) {
       const issue = data.value;

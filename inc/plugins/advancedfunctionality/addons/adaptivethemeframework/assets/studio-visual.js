@@ -789,6 +789,9 @@
             } else if (data.type === 'inspect-related' && inspecting && selected?.matches(selector)) {
                 if (data.value === 'parent') select(parentOf(selected));
                 else if (/^[0-9]{1,3}$/.test(data.value)) select(relatives(selected)[Number(data.value)]);
+            } else if (data.type === 'restore-scroll' && /^\d{1,7}:\d{1,7}$/.test(data.value)) {
+                const [left,top] = data.value.split(':').map(Number);
+                window.scrollTo(left,top);
             } else if (data.type === 'tokens') {
                 const stylesheet = document.getElementById('atf-preview-tokens');
                 if (stylesheet) stylesheet.textContent = data.value;
@@ -912,6 +915,12 @@
             document.fonts?.ready.then(report);
         }
         if (document.body.hasAttribute('data-atf-forum-preview')) {
+            let scrollTimer;
+            window.addEventListener('scroll', () => {
+                clearTimeout(scrollTimer);
+                scrollTimer = setTimeout(() => notifyParent('scroll-position',
+                    Math.max(0,Math.round(window.scrollX)) + ':' + Math.max(0,Math.round(window.scrollY))), 50);
+            }, {passive:true});
             notifyParent('document-ready',true);
         }
         const counter = document.querySelector('[data-atf-preview-count]');

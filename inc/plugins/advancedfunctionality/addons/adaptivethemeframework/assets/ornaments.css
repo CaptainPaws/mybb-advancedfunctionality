@@ -362,11 +362,11 @@ body.atf-active .atf-pun-frame::before,
   border-radius: var(--atf-family-frame-radius, var(--atf-radius-sm));
 }
 /* Reuse the nominal card and compact corner sizes for their backing surfaces. */
-:where(.atf-forum-card, .atf-modal-framed) {
+:where(.atf-forum-card, .atf-modal-framed, .atf-preview-frame) {
   --atf-surface-frame-clip: none;
   --atf-surface-frame-radius: 0;
 }
-:where(.atf-forum-card, .atf-modal-framed):has(> :is(.atf-frame--card, .atf-frame--standard, .atf-frame--modal, .atf-frame--compact):not(.atf-frame--plain)) {
+:where(.atf-forum-card, .atf-modal-framed, .atf-preview-frame):has(> :is(.atf-frame--card, .atf-frame--standard, .atf-frame--modal, .atf-frame--compact):not(.atf-frame--plain)) {
   --atf-surface-frame-cut: calc(var(--atf-card-corner-size) / 2);
   --atf-surface-frame-clip: polygon(
     var(--atf-surface-frame-cut) 0, calc(100% - var(--atf-surface-frame-cut)) 0,
@@ -374,9 +374,9 @@ body.atf-active .atf-pun-frame::before,
     calc(100% - var(--atf-surface-frame-cut)) 100%, var(--atf-surface-frame-cut) 100%,
     0 calc(100% - var(--atf-surface-frame-cut)), 0 var(--atf-surface-frame-cut));
 }
-:where(.atf-forum-card, .atf-modal-framed):has(> .atf-frame--compact:not(.atf-frame--plain)) {
+:where(.atf-forum-card, .atf-modal-framed, .atf-preview-frame):has(> .atf-frame--compact:not(.atf-frame--plain)) {
   --atf-surface-frame-cut: calc(var(--atf-compact-corner-size) / 2);
 }
-:where(.atf-forum-card, .atf-modal-framed):has(> .atf-frame--plain) {
+:where(.atf-forum-card, .atf-modal-framed, .atf-preview-frame):has(> .atf-frame--plain) {
   --atf-surface-frame-radius: var(--atf-family-frame-radius, var(--atf-radius-sm));
 }

@@ -155,7 +155,20 @@ function af_adaptivethemeframework_inject_page_settings(string &$page, ?string $
     }, $page, 1);
     af_atf_mount_visual_family($page, $visualFamily);
     af_adaptivethemeframework_inject_preview_banner($page);
-    $values = af_adaptivethemeframework_validate_page_settings((array)($GLOBALS['mybb']->settings ?? []));
+    $script = $surface ?? (defined('THIS_SCRIPT') ? THIS_SCRIPT : '');
+    $css = af_atf_page_settings_css((array)($GLOBALS['mybb']->settings ?? []), $script === 'index.php'
+        || (function_exists('af_fastnews_show_header_on_page') && af_fastnews_show_header_on_page($page)));
+    if (stripos($page, 'name="viewport"') === false && stripos($page, "name='viewport'") === false) {
+        $page = (string)preg_replace_callback('~</head>~i', static fn() => '<meta name="viewport" content="width=device-width, initial-scale=1"></head>', $page, 1);
+    }
+    $page = (string)preg_replace('~<body\b~i', '<body data-atf-page-settings="1"', $page, 1);
+    $page = (string)preg_replace_callback('~</head>~i', static fn() => '<style data-atf-page-settings-css>' . $css . '</style></head>', $page, 1);
+}
+
+/** Shared geometry rules for the public shell and the isolated Studio document. */
+function af_atf_page_settings_css(array $settings, bool $headerLayout): string
+{
+    $values = af_adaptivethemeframework_validate_page_settings($settings);
     $variables = '';
     foreach ($values as $key => $value) {
         $variables .= '--atf-' . str_replace('_', '-', substr($key, 7)) . ':' . $value . 'px;';
@@ -292,7 +305,7 @@ body.atf-active.af-rwd-enabled .atf-page-shell.atf-index {
   }
 }
 CSS;
-    if (($surface ?? (defined('THIS_SCRIPT') ? THIS_SCRIPT : '')) === 'index.php' || (function_exists('af_fastnews_show_header_on_page') && af_fastnews_show_header_on_page($page))) {
+    if ($headerLayout) {
         $stackedForumCard = <<<CSS
     --atf-index-card-columns: auto minmax(0, 1fr);
     --atf-index-card-areas: "art art" "status identity" ". stats" ". subforums" "lastpost lastpost";
@@ -445,14 +458,7 @@ CSS;
 }
 CSS;
     }
-    // Stock MyBB headerinclude has no viewport meta. Inject it server-side when
-    // absent so the CSS-only responsive contract works on every ATF page; this
-    // is a static tag, not JS viewport/UA detection.
-    if (stripos($page, 'name="viewport"') === false && stripos($page, "name='viewport'") === false) {
-        $page = (string)preg_replace_callback('~</head>~i', static fn() => '<meta name="viewport" content="width=device-width, initial-scale=1"></head>', $page, 1);
-    }
-    $page = (string)preg_replace('~<body\b~i', '<body data-atf-page-settings="1"', $page, 1);
-    $page = (string)preg_replace_callback('~</head>~i', static fn() => '<style data-atf-page-settings-css>' . $css . '</style></head>', $page, 1);
+    return $css;
 }
 
 /** Admin-only notice for the temporary live preview; guests never receive it. */
