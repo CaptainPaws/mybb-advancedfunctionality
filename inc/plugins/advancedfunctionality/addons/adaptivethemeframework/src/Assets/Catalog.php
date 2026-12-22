@@ -87,6 +87,20 @@ final class Catalog
         return (int)$this->db->insert_id();
     }
 
+    public function createWithRevision(string $uuid, string $slug, string $type, array $passport, ?array $media): array
+    {
+        $saved = $this->transaction(function () use ($uuid,$slug,$type,$passport,$media): array {
+            $id = $this->create($uuid, $slug, $type, 'adaptivethemeframework');
+            $revision = $this->appendRevision($id, 0, $passport, $media, null, null, true);
+            return ['resourceId'=>$id,'revisionId'=>$revision];
+        });
+        if ($media !== null) {
+            require_once dirname(__DIR__).'/Runtime/Events.php';
+            \ATF\Runtime\Events::notify('resource.validated', ['revisionId'=>$saved['revisionId']]);
+        }
+        return $saved;
+    }
+
     /** Storage::archive must have verified the private bytes before metadata registration. */
     private function blob(array $blob): string
     {
@@ -157,6 +171,25 @@ final class Catalog
     public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport): int
     {
         return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
+    }
+
+    public function appendWithExistingMedia(int $resource, int $expected, array $passport, int $previous): int
+    {
+        $revision = $this->revision($previous);
+        if ((int)$revision['resource_id'] !== $resource || (int)$revision['revision_no'] !== $expected
+            || !$this->eligible($previous,true)) throw new DomainException('atf.unverified_derivative');
+        $record = json_decode($revision['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+        $media = $record['media'] ?? [];
+        require_once dirname(__DIR__).'/Infrastructure/Storage.php';
+        require_once __DIR__.'/Media.php';
+        [,$bytes] = Media::verifiedDerivative(\ATF\Infrastructure\Storage::configured(), [
+            'mime'=>$media['mime'] ?? '', 'original_hash'=>$media['source'] ?? '',
+            'derivative'=>json_encode($media, JSON_THROW_ON_ERROR),
+        ]);
+        if (!hash_equals((string)$revision['blob_hash'], hash('sha256',$bytes))) {
+            throw new DomainException('atf.unverified_derivative');
+        }
+        return $this->appendRevision($resource,$expected,$passport,null,null,$media);
     }
 
     /** Register a reference to a verified file already shipped by ATF, without a duplicate blob. */
@@ -398,7 +431,7 @@ final class Catalog
                     || in_array($source['state'], ['archived','quarantined'], true)
                     || ($slug === null && $source['origin'] === 'system')) throw new DomainException('atf.protected_resource');
                 $passport = json_decode($source['passport_json'], true, 64, JSON_THROW_ON_ERROR);
-                if (isset($passport['packagedPath'])) throw new DomainException('atf.protected_resource');
+                if (isset($passport['packagedPath']) || isset($passport['legacyKey'])) throw new DomainException('atf.protected_resource');
                 $derivative = $passport['media'] ?? null;
                 if ($source['blob_hash'] !== null && (!is_array($derivative)
                     || !hash_equals($source['blob_hash'], $derivative['sha256'] ?? '') || !$this->eligible($revision,true))) {
@@ -425,11 +458,13 @@ final class Catalog
         return $assigned;
     }
 
-    public function listing(string $type, string $state, string $search, string $tag, int $collection, int $before, string $sort = 'newest', ?array $compatible = null): array
+    public function listing(string $type, string $state, string $search, string $tag, int $collection, int $before, string $sort = 'newest', ?array $compatible = null, array $types = []): array
     {
         $p = TABLE_PREFIX;
         $conditions = ['1=1'];
         if (in_array($type, self::TYPES, true)) $conditions[] = "r.type='{$type}'";
+        $types = array_intersect(self::TYPES, $types);
+        if ($types) $conditions[] = "r.type IN ('".implode("','", $types)."')";
         if (in_array($state, ['draft','validated','available','deprecated','archived','quarantined'], true)) {
             $conditions[] = "COALESCE(v.status,r.state)='{$state}'";
         }
@@ -438,9 +473,11 @@ final class Catalog
         };
         if ($before > 0) {
             if ($sort === 'name') {
-                $cursor = $this->row("SELECT slug FROM {$p}af_atf_resources WHERE id={$before}");
-                $name = $this->db->escape_string($cursor['slug']);
-                $conditions[] = "(r.slug>'{$name}' OR (r.slug='{$name}' AND r.id>{$before}))";
+                $cursor = $this->db->fetch_array($this->query("SELECT slug FROM {$p}af_atf_resources WHERE id={$before}"));
+                if ($cursor) {
+                    $name = $this->db->escape_string($cursor['slug']);
+                    $conditions[] = "(r.slug>'{$name}' OR (r.slug='{$name}' AND r.id>{$before}))";
+                }
             } else {
                 $conditions[] = $sort === 'oldest' ? "r.id>{$before}" : "r.id<{$before}";
             }
@@ -466,6 +503,15 @@ final class Catalog
             AND v.revision_no=(SELECT MAX(x.revision_no) FROM {$p}af_atf_resource_revisions x WHERE x.resource_id=r.id)
             WHERE {$where} ORDER BY {$order} LIMIT 51");
         return $this->rows($result);
+    }
+
+    public function resource(int $id): ?array
+    {
+        $p = TABLE_PREFIX;
+        return $this->db->fetch_array($this->query("SELECT r.*,v.id AS revision_id,v.revision_no,v.passport_json,v.status
+            FROM {$p}af_atf_resources r LEFT JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
+            AND v.revision_no=(SELECT MAX(x.revision_no) FROM {$p}af_atf_resource_revisions x WHERE x.resource_id=r.id)
+            WHERE r.id={$id}")) ?: null;
     }
 
     private function rows(mixed $query): array

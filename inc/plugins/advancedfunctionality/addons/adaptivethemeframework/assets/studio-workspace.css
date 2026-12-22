@@ -243,3 +243,28 @@
 [data-atf-component-tree] ul { list-style: none; margin: .25rem 0; padding-inline-start: .85rem; }
 [data-atf-component-tree] > div > ul { padding-inline-start: 0; }
 [data-atf-component-tree] summary { cursor: pointer; }
+
+.atf-library-toolbar, .atf-library-types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-block: .6rem;
+}
+.atf-studio-resource-card { min-inline-size: 0; overflow-wrap: anywhere; }
+.atf-studio-resource-card .atf-asset-thumbnail { inline-size: 100%; block-size: 6rem; }
+.atf-resource-swatches {
+    display: flex;
+    block-size: 4rem;
+    border-radius: .35rem;
+    overflow: hidden;
+}
+.atf-resource-swatches span { flex: 1; }
+.atf-resource-editor {
+    display: grid;
+    gap: .75rem;
+    justify-items: start;
+    margin-block: .75rem;
+}
+.atf-resource-editor fieldset { display: flex; flex-wrap: wrap; gap: .75rem; min-inline-size: 0; }
+.atf-resource-editor label { display: inline-grid; gap: .25rem; max-inline-size: 100%; }
+.atf-resource-editor input, .atf-resource-editor select, .atf-resource-editor textarea { max-inline-size: 100%; }

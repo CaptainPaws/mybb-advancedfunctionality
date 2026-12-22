@@ -103,7 +103,7 @@ function afAtfPreviewSource(source) {
 
 const retry = document.querySelector('[data-atf-retry]');
 if (retry) {
-  const {action, fields} = JSON.parse(retry.dataset.atfRetry);
+  const {action, fields, reason} = JSON.parse(retry.dataset.atfRetry);
   const workspace = retry.closest('[data-atf-workspace]');
   const matching = [...workspace.querySelectorAll('[name=studio_action]')]
     .filter(control => control.value === action && control.form);
@@ -117,6 +117,9 @@ if (retry) {
       if (['checkbox','radio'].includes(field.type)) field.checked = values.includes(field.value);
       else if (field.multiple) for (const option of field.options) option.selected = values.includes(option.value);
       else field.value = values[0];
+    }
+    if (reason === 'atf.resource_key' && control.form.elements.slug) {
+      control.form.elements.slug.setAttribute('aria-invalid','true');
     }
     for (let panel = control.closest('details'); panel; panel = panel.parentElement.closest('details')) panel.open = true;
   }
@@ -1187,9 +1190,15 @@ function afAtfSuggestSlug(name, slug, maxLength) {
     const value = name.value.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'')
       .replace(/[а-яё]/g, letter => cyrillic[letter])
       .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
-    const prefixed = /^\d/.test(value) ? 'atf-' + value : value;
+    const fallback = name.value.trim() ? 'atf-' + [...name.value.trim()].slice(0,12)
+      .map(letter => letter.codePointAt(0).toString(36)).join('-') : '';
+    const prefixed = value ? (/^\d/.test(value) ? 'atf-' + value : value) : fallback;
     slug.value = previous = prefixed.slice(0,maxLength).replace(/-+$/,'');
   });
+}
+
+for (const form of document.querySelectorAll('form.atf-resource-editor')) {
+  if (form.elements.asset_name && form.elements.slug) afAtfSuggestSlug(form.elements.asset_name, form.elements.slug, 96);
 }
 
 for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {

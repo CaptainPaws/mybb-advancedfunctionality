@@ -70,7 +70,7 @@ final class Workspace
         $feedback = Admin::feedback();
         if (!empty($feedback['retry'])) {
             echo '<div hidden data-atf-retry="'.UI::e(json_encode(
-                ['action'=>$feedback['action'],'fields'=>$feedback['retry']],
+                ['action'=>$feedback['action'],'fields'=>$feedback['retry'],'reason'=>$feedback['reason']],
                 JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)).'"></div>';
         }
         try {
@@ -154,7 +154,7 @@ final class Workspace
             echo '<section id="atf-studio-resources"><h2>'.UI::e($lang->atf_studio_catalog_library).'</h2>';
             if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
                 require_once __DIR__.'/AssetManager.php';
-                AssetManager::render($db, $mybb, (int)($selected['family_id'] ?? 0), $form);
+                AssetManager::render($db, $mybb, (int)($selected['family_id'] ?? 0));
             } else {
                 echo '<p role="note">'.UI::e(StudioV1::allowed('assets')
                     ? $lang->atf_studio_catalog_library_unavailable : $lang->atf_studio_workspace_mode_permission).'</p>';

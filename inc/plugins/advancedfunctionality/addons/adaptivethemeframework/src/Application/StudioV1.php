@@ -67,7 +67,7 @@ final class StudioV1
         return true;
     }
 
-    private static function mediaEnabled(): bool
+    public static function mediaEnabled(): bool
     {
         return defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true;
     }
@@ -685,6 +685,10 @@ final class StudioV1
                                 ['atf.preview_permission','atf.preview_duplicate_scope','atf.config_limit'],true)) {
                                 require_once __DIR__.'/StudioText.php';
                                 $data['message'] = StudioText::raw('composition_'.substr($error->getMessage(),4));
+                            }
+                            if ($error->getMessage() === 'atf.resource_key') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw('catalog_slug_hint');
                             }
                             if ($error->getMessage() === 'atf.preview_channel') {
                                 require_once __DIR__.'/StudioText.php';

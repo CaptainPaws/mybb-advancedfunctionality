@@ -44,9 +44,10 @@ class AF_Admin_Adaptivethemeframework
         }
 
         $data = $result['data'] ?? [];
+        $action = $mybb->get_input('studio_action');
         $area = $mybb->get_input('studio_area');
         $params = in_array($area, ['families','library','manage'], true) ? ['studio_area'=>$area] : [];
-        foreach (['resource','collectionId','resourceType','library_view','manage_view'] as $key) {
+        foreach (['resource','collectionId','resourceType','resource_group','library_view','manage_view','reviewFamily'] as $key) {
             $value = $mybb->get_input($key);
             if ($value !== '') $params[$key] = $value;
         }
@@ -79,20 +80,25 @@ class AF_Admin_Adaptivethemeframework
             exit;
         }
 
-        $action = $mybb->get_input('studio_action');
         $retry = [];
         if (!$result['ok'] && $result['code'] !== 403 && $mybb->request_method === 'post') {
             if (in_array($action, ['families.create','families.clone','families.inherit'], true)) {
                 $params['create'] = $action === 'families.create' ? 'base' : 'copy';
             }
+            if ($action === 'asset.create' && $mybb->get_input('resource_new') !== '') {
+                $params['resource_new'] = $mybb->get_input('resource_new');
+            }
             // Keep bounded form data in the current ACP session, never in redirect URLs.
             $fields = $_POST;
             unset($fields['my_post_key'], $fields['studio_action'], $fields['atf_response']);
-            if (strlen(serialize($fields)) <= 131072) $retry = $fields;
+            if (strlen(serialize($fields)) <= 24576) $retry = $fields;
         }
         update_admin_session('atf_studio_feedback', ['message'=>$message, 'result'=>$result['code'],
             'reason'=>$data['reason'] ?? '', 'diagnosticId'=>$result['diagnosticId'], 'retry'=>$retry, 'action'=>$action]);
-        $url = !empty($data['mediaId']) && $result['ok']
+        if (str_starts_with($action, 'collection.') && !empty($params['collectionId']) && empty($params['resource'])) {
+            $params['library_view'] = 'collections';
+        }
+        $url = !empty($data['mediaId']) && $result['ok'] && ($params['library_view'] ?? '') !== 'upload'
             ? self::url('studio_media', ['mediaId'=>(int)$data['mediaId']])
             : self::url('studio', $params).(isset($params['result']) ? '#atf-studio-builds' : '');
         header('Location: '.$url, true, 303);
