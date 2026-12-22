@@ -203,7 +203,10 @@ class AF_Admin_Adaptivethemeframework
         self::asset('admin.css');
         echo '<div class="af-acp-root atf-acp"><nav class="af-acp-tabs" aria-label="Настройки Adaptive Theme Framework">';
         foreach ($sections as $id => [$label, , $icon]) {
-            if ($id === 'presets' && $tab !== 'presets' && \ATF\Application\StudioV1::allowed('assets')) continue;
+            if ($id !== $tab && isset($sections['studio'])) {
+                if (in_array($id, ['families','studio_diagnostics'], true)) continue;
+                if (in_array($id, ['presets','studio_fonts'], true) && \ATF\Application\StudioV1::allowed('assets')) continue;
+            }
             echo AF_Admin_UI::tab(self::url($id), $label, $icon, $id === $tab);
         }
         echo '</nav>';

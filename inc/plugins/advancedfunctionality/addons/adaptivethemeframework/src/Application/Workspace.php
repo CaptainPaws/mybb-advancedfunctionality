@@ -145,10 +145,19 @@ final class Workspace
             if ($selected) echo '<p>'.UI::link(Admin::url('studio', $context), $lang->atf_studio_catalog_back_to_family).' '
                 .UI::e($selected['name']).'</p>';
             echo '<nav class="af-acp-actions atf-library-categories" aria-label="'.UI::e($lang->atf_studio_catalog_library).'">';
-            foreach ([''=>'asset_all','presets'=>'library_presets','backgrounds'=>'library_backgrounds','fonts'=>'library_fonts'] as $id=>$label) {
-                $link = $id === '' ? Admin::url('studio', ['studio_area'=>'library'] + $context)
-                    : Admin::libraryProviderUrl($id);
-                echo UI::tab($link, StudioText::raw($label), 'platform', $libraryView === $id);
+            $providers = ['presets'=>'library_presets','backgrounds'=>'library_backgrounds','fonts'=>'library_fonts'];
+            $groups = ['images'=>'library_group_images','frames'=>'library_group_frames','materials'=>'catalog_type_material',
+                'effects'=>'library_group_effects','other'=>'library_group_other'];
+            $activeGroup = $mybb->get_input('resource_group');
+            $base = ['studio_area'=>'library'] + $context;
+            echo UI::tab(Admin::url('studio', $base), StudioText::raw('asset_all'), 'platform',
+                !isset($providers[$libraryView]) && !isset($groups[$activeGroup]));
+            foreach ($providers as $id=>$label) {
+                echo UI::tab(Admin::libraryProviderUrl($id), StudioText::raw($label), 'platform', $libraryView === $id);
+            }
+            foreach ($groups as $id=>$label) {
+                echo UI::tab(Admin::url('studio', $base + ['resource_group'=>$id]), StudioText::raw($label), 'platform',
+                    !isset($providers[$libraryView]) && $activeGroup === $id);
             }
             echo '</nav>';
             if (in_array($libraryView, ['presets','backgrounds','fonts'], true)) {
@@ -349,7 +358,7 @@ final class Workspace
             catch (\DomainException $error) { $fontListing = ['items'=>[],'total'=>0]; }
             $fontItems = $fontListing['items'];
             echo '<details><summary>'.$text('fonts').'</summary>'
-                .UI::link(Admin::url('studio_fonts'), $text('fonts_coverage'));
+                .UI::link(Admin::libraryProviderUrl('fonts'), $text('fonts_coverage'));
             if (!$fontItems) echo '<p>'.$text('fonts_empty').'</p>';
             foreach (['body','heading','decorative','mono','game'] as $role) {
                 $font = $view['resolved']->defaults->fonts->$role ?? null;
