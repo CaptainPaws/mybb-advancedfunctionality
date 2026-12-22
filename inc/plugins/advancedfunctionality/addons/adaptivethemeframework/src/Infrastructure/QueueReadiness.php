@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace ATF\Infrastructure;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
-require_once __DIR__.'/Storage.php';
+require_once __DIR__.'/Environment.php';
 require_once __DIR__.'/StudioSchema.php';
 require_once __DIR__.'/Operations.php';
 
@@ -17,7 +17,8 @@ final class QueueReadiness
         if (!function_exists('af_task_runtime_available') || !af_task_runtime_available('adaptivethemeframework')) {
             $issues['runtime'] = 'atf.queue_runtime';
         }
-        if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true) {
+        $workerAllowed = Environment::workerAllowed();
+        if (!$workerAllowed) {
             $issues['worker'] = 'atf.queue_worker';
         }
         if (($limitIssue = Operations::deploymentIssue()) !== '') $issues['limits'] = $limitIssue;
@@ -26,8 +27,8 @@ final class QueueReadiness
             $issues['schema'] = 'atf.queue_schema';
         }
         try {
-            Storage::configured();
             $storage = Storage::inspect();
+            if (!$storage['verified']) throw new \DomainException($storage['reason']);
             $budget = (new Operations($db))->limit('bytes');
             foreach ($storage['areas'] as $area) {
                 if ($area['freeBytes'] === null || $area['freeBytes'] < $budget) {
@@ -61,7 +62,7 @@ final class QueueReadiness
             $issues['overdue'] = 'atf.queue_overdue';
         }
         $enabled = $row && (int)$row['enabled'] === 1 && !isset($issues['duplicate']);
-        $flag = !defined('ATF_STUDIO_WORKER_ENABLED') ? 'unset' :
+        $flag = !defined('ATF_STUDIO_WORKER_ENABLED') ? 'automatic' :
             (ATF_STUDIO_WORKER_ENABLED === true ? 'true' : (ATF_STUDIO_WORKER_ENABLED === false ? 'false' : 'invalid'));
         $read = 0;
         $environment = null;
@@ -83,7 +84,8 @@ final class QueueReadiness
         } elseif (!$db->table_exists('af_atf_worker_health')) {
             $issues['health'] = 'atf.queue_health';
         }
-        return ['enabled'=>$enabled, 'flag'=>$flag, 'read'=>$read, 'environment'=>$environment, 'issues'=>$issues, 'last'=>(int)($row['lastrun'] ?? 0), 'next'=>(int)($row['nextrun'] ?? 0)];
+        $heartbeat = $read > 0 && $read <= time() && time() - $read <= 300;
+        return ['registered'=>(bool)$row, 'enabled'=>$enabled, 'allowed'=>$workerAllowed, 'heartbeat'=>$heartbeat, 'flag'=>$flag, 'read'=>$read, 'environment'=>$environment, 'issues'=>$issues, 'last'=>(int)($row['lastrun'] ?? 0), 'next'=>(int)($row['nextrun'] ?? 0)];
     }
 
     public static function ensure(object $db): void

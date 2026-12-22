@@ -293,9 +293,18 @@ final class AssetManager
             return;
         }
         if ($view === 'upload') {
-            if ($canUpload) {
-            echo '<details><summary>'.$t('asset_quarantine').'</summary>'.$form.' enctype="multipart/form-data">'.$token.'
-                <label>'.$t('asset_upload_file').' <input type="file" name="media" required accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"></label>
+            $queue = \ATF\Infrastructure\QueueReadiness::inspect($db);
+            if ($canUpload && !$queue['issues']) {
+                $formats = \ATF\Infrastructure\Environment::mediaTypes();
+                if (is_array($queue['environment']['mediaTypes'] ?? null)) {
+                    $formats = array_intersect($formats, $queue['environment']['mediaTypes']);
+                }
+                if (!$formats) {
+                    echo '<p role="status">'.$t('diag_media_codecs').'</p></section>';
+                    return;
+                }
+                echo '<details open><summary>'.$t('asset_quarantine').'</summary>'.$form.' enctype="multipart/form-data">'.$token.'
+                <label>'.$t('asset_upload_file').' <input type="file" name="media" required accept="'.UI::e(implode(',', $formats)).'"></label>
                 <details><summary>'.$t('asset_cropping').'</summary>
                 <p>'.$t('asset_crop_help').'</p>
                 <label>'.$t('asset_width').' <input name="cropWidth" type="number" min="0" max="4096" value="0" required></label>
@@ -306,6 +315,10 @@ final class AssetManager
                 <button name="studio_action" value="media.submit">'.$t('asset_quarantine').'</button></form></details>';
             } else {
                 echo '<p role="status">'.$t('asset_upload_blocked').' '.$t('asset_upload_available').'</p>';
+                if (StudioV1::allowed('security')) {
+                    echo UI::link(Admin::url('studio', ['studio_area'=>'manage','manage_view'=>'readiness']),
+                        StudioText::raw('diag_recheck'));
+                }
             }
         }
         $jobs = $db->write_query("SELECT id,target,state,diagnostic_id FROM {$p}af_atf_operations

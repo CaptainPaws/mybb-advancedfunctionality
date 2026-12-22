@@ -42,8 +42,7 @@ final class PortableFonts
             || !PortableGraph::redistributable($metadata->license ?? null)
             || strlen($bytes) !== ($metadata->bytes ?? null) || strlen($bytes) > 2097152
             || hash('sha256',$bytes) !== ($font->sha256 ?? null)) throw new DomainException('atf.package_font_name');
-        $key = $storage->stage($bytes,2097152);
-        $path = ATF_STORAGE_ROOTS['temporary'].'/'.$key;
+        $path = $storage->temporaryDirectory().'/'.$storage->stage($bytes,2097152);
         try {
             if (!\AF_LocalFonts::matchesHeader($path,pathinfo($metadata->name,PATHINFO_EXTENSION))) {
                 throw new DomainException('atf.font_header');

@@ -29,6 +29,10 @@ final class Operations
             af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_limit_'.$key, $labels['atf_studio_limit_'.$key],
                 $hint.' (1–'.$cap.')', 'numeric', (string)$cap, ++$order, true);
         }
+        foreach (['worker','media'] as $key) {
+            $label = $labels['atf_studio_setting_'.$key];
+            af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_'.$key, $label, $label, 'yesno', '1', ++$order, true);
+        }
         if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
     }
 

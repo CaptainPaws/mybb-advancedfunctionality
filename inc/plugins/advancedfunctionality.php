@@ -130,6 +130,17 @@ function advancedfunctionality_activate()
     // Шлюз: обновляем runtime в корне форума из stub
     af_ensure_gateway_runtime(true);
 
+    if (af_is_addon_enabled('adaptivethemeframework')) {
+        $atf = AF_Admin::addonBootstrap('adaptivethemeframework');
+        if ($atf && is_readable($atf)) {
+            require_once $atf;
+            if (!af_atf_studio_install_schema()) {
+                af_store_addon_lifecycle_diagnostic('adaptivethemeframework', 'activate', 'studio_schema',
+                    new RuntimeException('ATF_SCHEMA_INVALID'));
+            }
+        }
+    }
+
     af_finish_core_task_operation('activate');
 
     // Кэш

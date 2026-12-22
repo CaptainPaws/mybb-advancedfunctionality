@@ -23,7 +23,8 @@ final class Media
 
     public static function configured(object $db): self
     {
-        if (!defined('ATF_MEDIA_ENABLED') || ATF_MEDIA_ENABLED !== true
+        require_once dirname(__DIR__).'/Infrastructure/Environment.php';
+        if (!\ATF\Infrastructure\Environment::mediaAllowed()
             || !defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true
             || !$db->table_exists('af_atf_media')) {
             throw new DomainException('atf.media_disabled');
@@ -239,7 +240,10 @@ final class Media
     private function isolate(string $tmp, string $ext): array
     {
         $mime = self::TYPES[$ext] ?? throw new DomainException('atf.upload_type');
-        $limit = min($this->queue->limit('upload'), match ($ext) {
+        if (!in_array($mime, \ATF\Infrastructure\Environment::mediaTypes(), true)) {
+            throw new DomainException('atf.codec_unavailable');
+        }
+        $limit = min($this->storage->maximumBytes(), $this->queue->limit('upload'), match ($ext) {
             'svg' => 524288, default => 4194304,
         });
         $size = filesize($tmp);
@@ -259,7 +263,7 @@ final class Media
     /** Worker only. This output still needs publication review and a public storage gate. */
     public function raster(string $digest, float $deadline, array $plan = []): array
     {
-        if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true
+        if (!\ATF\Infrastructure\Environment::workerAllowed()
             || !function_exists('imagecreatefromstring') || !function_exists('imagepng')
             || !class_exists(\finfo::class) || microtime(true) >= $deadline) {
             throw new DomainException('atf.codec_unavailable');

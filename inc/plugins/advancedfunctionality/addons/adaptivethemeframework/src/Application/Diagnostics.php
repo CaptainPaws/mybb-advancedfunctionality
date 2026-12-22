@@ -20,7 +20,7 @@ require_once __DIR__.'/StudioText.php';
 
 final class Diagnostics
 {
-    private static function message(string $code): string
+    private static function message(string $code, bool $technical = true): string
     {
         global $lang;
         $key = str_replace('atf.', 'atf_studio_reason_', $code);
@@ -35,6 +35,7 @@ final class Diagnostics
             'atf.immutable_or_stale','atf.pointer_conflict' => 'ATF_REVISION_CONFLICT',
             default => '',
         };
+        if (!$technical) return UI::e($label !== '' ? $label : StudioText::raw('diag_check_details'));
         return UI::e(($label !== '' ? $label.' ('.$code.')' : $code).($canonical !== '' ? ' · '.$canonical : ''));
     }
 
@@ -83,29 +84,47 @@ final class Diagnostics
     {
         $t = [StudioText::class, 'label'];
         $checks = $snapshot['checks'];
-        $preview = $checks['preview'];
-        $schema = $checks['schema']['enabled'] && !$checks['schema']['missing'];
+        $queue = $snapshot['queue'];
         $storage = $snapshot['acp']['storage'];
-        $queueIssues = $snapshot['queue']['issues'];
+        $state = static fn(bool $ready, string $fallback): string => $ready ? 'diag_available' : $fallback;
         $items = [
-            ['editor',$schema && $preview['allowed'],$schema
-                ? $t($preview['allowed'] ? 'diag_editor_acl' : 'diag_editor_preview_gate')
-                : self::message('atf.queue_schema')],
-            ['storage',$storage['verified'] && $storage['reason'] === '',
-                $storage['verified'] && $storage['reason'] === '' ? $t('diag_storage_help')
-                    : self::message($storage['reason'] ?: 'atf.storage_disabled')],
-            ['worker',!$queueIssues,$queueIssues ? self::message(reset($queueIssues)) : $t('diag_worker_help')],
-            ['trusted_preview',$preview['trustedCode']['available'],$t('diag_trusted_preview_help')],
-            ['trusted_js',$preview['trustedJs'],$t('diag_trusted_js_help')],
-            ['production',$checks['runtime']['production'],$t('diag_production_help')],
-            ['legacy',StudioV1::enabled('legacy_adapters_enabled'),$t('diag_legacy_help')],
+            ['editor',$state($checks['schema']['enabled'] && !$checks['schema']['missing'] && $checks['preview']['allowed'], 'diag_setup'),
+                (!$checks['schema']['enabled'] || $checks['schema']['missing']) ? self::message('atf.queue_schema', false)
+                    : $t($checks['preview']['allowed'] ? 'diag_editor_independent' : 'diag_editor_preview_gate')],
+            ['storage',$state($storage['verified'],'diag_setup'),
+                $storage['verified'] ? $t($storage['backend'] === 'database' ? 'diag_database_storage' : 'diag_storage_help')
+                    : self::message($storage['reason'], false)],
+            ['media',$state(StudioV1::mediaEnabled() && !$queue['issues'],'diag_blocked'),
+                $t(!$snapshot['acp']['mediaTypes'] ? 'diag_media_codecs'
+                    : (!Environment::mediaAllowed() ? 'diag_media_off' : (!$storage['verified']
+                        ? 'diag_media_storage' : ($queue['issues'] ? 'diag_media_worker' : 'diag_media_help'))))],
+            ['worker',$state(!$queue['issues'], $queue['allowed'] && $queue['enabled'] ? 'diag_setup' : 'diag_blocked'),
+                $queue['issues'] ? self::message(reset($queue['issues']), false) : $t('diag_worker_help')],
+            ['trusted_preview',$state($checks['preview']['trustedCode']['available'],'diag_blocked'),$t('diag_optional_origin')],
+            ['production',$state($checks['runtime']['production'],'diag_blocked'),$t('diag_production_help')],
         ];
         echo '<div class="atf-studio-diagnostics-grid">';
-        foreach ($items as [$id,$available,$hint]) {
+        foreach ($items as [$id,$status,$hint]) {
             echo '<section class="af-acp-panel"><h3>'.$t('diag_overview_'.$id).'</h3>'
-                .'<p><strong>'.$t($available ? 'diag_available' : 'diag_unavailable').'</strong></p><p>'.$hint.'</p></section>';
+                .'<p><strong>'.$t($status).'</strong></p><p>'.$hint.'</p></section>';
         }
-        echo '</div>';
+        echo '</div><dl class="atf-studio-job-counts">';
+        foreach (['registered'=>$queue['registered'],'schedule'=>$queue['enabled'],'worker_allowed'=>$queue['allowed'],
+            'task_run'=>$queue['last'] > 0,'heartbeat'=>$queue['heartbeat'],
+            'jobs_done'=>!empty($snapshot['operations']['done'])] as $fact=>$yes) {
+            echo '<dt>'.$t('diag_fact_'.$fact).'</dt><dd>'.$t($yes ? 'diag_available' : 'diag_missing').'</dd>';
+        }
+        echo '</dl>';
+    }
+
+    private static function url(string $section = 'readiness'): string
+    {
+        global $mybb;
+        if ($mybb->get_input('atf_tab') === 'studio') {
+            return Admin::url('studio', ['studio_area'=>'manage','manage_view'=>$section,
+                'snapshot'=>$mybb->get_input('snapshot', \MyBB::INPUT_INT)]);
+        }
+        return Admin::url('studio_diagnostics');
     }
 
     private static function scriptTrust(object $db, object $mybb): void
@@ -162,7 +181,7 @@ final class Diagnostics
             ['memory_limit','max_execution_time','upload_max_filesize','post_max_size'], $environment['limits']))).'</p>';
     }
 
-    public static function render(object $db, object $mybb): void
+    public static function render(object $db, object $mybb, string $section = 'all'): void
     {
         global $lang;
         if (!StudioV1::allowed('security')) return;
@@ -173,7 +192,7 @@ final class Diagnostics
         if ($schemaEnabled && $mybb->request_method === 'post') {
             $action = $mybb->get_input('studio_action');
             $target = $mybb->get_input('operationId', \MyBB::INPUT_INT);
-            if (in_array($action, ['studio.upgrade','studio.inspect','studio.verify_build','studio.retry','studio.cancel','studio.safety'], true)) {
+            if (in_array($action, ['studio.upgrade','studio.storage','studio.task','studio.inspect','studio.verify_build','studio.retry','studio.cancel','studio.safety'], true)) {
                 $id = bin2hex(random_bytes(12));
                 $outcome = 'failed';
                 try {
@@ -185,6 +204,18 @@ final class Diagnostics
                         \ATF\Runtime\Safety::change($mybb->get_input('mode'), $mybb->get_input('expectedMode'), $actor);
                         $outcome = 'saved';
                         echo '<p role="status">'.$t('diag_safety_saved').'</p>';
+                    } elseif ($action === 'studio.storage') {
+                        \ATF\Infrastructure\Storage::install($db);
+                        if (!\ATF\Infrastructure\Storage::inspect()['verified']) {
+                            throw new \DomainException(\ATF\Infrastructure\Storage::inspect()['reason']);
+                        }
+                        if (!\ATF\Infrastructure\Storage::usesDatabase()) \ATF\Infrastructure\Storage::probe();
+                        $outcome = 'saved';
+                        echo '<p role="status">'.$t('diag_storage_checked').'</p>';
+                    } elseif ($action === 'studio.task') {
+                        \AF_Task_Manager::requireSync('upgrade', 'adaptivethemeframework', true);
+                        $outcome = 'saved';
+                        echo '<p role="status">'.$t('diag_task_repaired').'</p>';
                     } elseif ($action === 'studio.upgrade') {
                         if (!af_atf_studio_upgrade()) throw new \DomainException('atf.queue_schema');
                         $outcome = 'saved';
@@ -217,8 +248,12 @@ final class Diagnostics
                             echo '<p role="status">'.$t($changed ? 'diag_operation_updated' : 'diag_operation_conflict').'</p>';
                         }
                     }
+                } catch (\AF_Task_Sync_Failure $error) {
+                    echo '<p role="alert">'.self::message('atf.queue_file', false).'</p><details><summary>'.$t('catalog_technical')
+                        .'</summary><p>'.UI::e($error->getMessage()).'</p></details>';
                 } catch (\DomainException $error) {
-                    echo '<p role="alert">'.self::message($error->getMessage()).' '.$id.'</p>';
+                    echo '<p role="alert">'.self::message($error->getMessage(), false).'</p><details><summary>'.$t('catalog_technical')
+                        .'</summary><p>'.self::message($error->getMessage()).' '.$id.'</p></details>';
                 } catch (\Throwable $error) {
                     error_log('[ATF] '.$id.' '.$error::class);
                     echo '<p role="alert">'.UI::e($lang->atf_studio_load_error).' '.$id.'</p>';
@@ -237,56 +272,63 @@ final class Diagnostics
         }
         $missing = $snapshot['checks']['schema']['missing'];
         $queue = $snapshot['queue'];
-        self::overview($snapshot);
-        echo '<details><summary>'.$t('diag_acp').'</summary>';
-        self::describe($snapshot['acp']);
-        echo '</details><details><summary>'.$t('diag_task').'</summary>';
-        if (is_array($queue['environment'])) self::describe($queue['environment']);
-        else echo '<p>'.$t('diag_no_task_probe').'</p>';
-        echo '</details><details><summary>'.$t('diag_system').'</summary><dl>';
-        foreach ($snapshot['checks'] as $key=>$value) {
-            echo '<dt>'.$t('diag_'.$key).'</dt><dd>'.UI::e(json_encode($value, JSON_THROW_ON_ERROR)).'</dd>';
-        }
-        echo '</dl><p>'.$t('diag_budgets').' · '.UI::e(json_encode($snapshot['budgets'], JSON_THROW_ON_ERROR)).'</p></details>';
-        if ($schemaEnabled && !defined('ATF_SAFE_MODE')) {
-            $mode = $snapshot['checks']['runtime']['safeMode'];
-            echo '<form method="post" action="'.UI::e(Admin::url('studio_diagnostics')).'">'
-                .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
-                .'<input type="hidden" name="expectedMode" value="'.UI::e($mode).'">'
-                .'<label>'.$t('diag_safety').' <select name="mode">';
-            foreach (\ATF\Runtime\Safety::MODES as $choice) {
-                echo '<option value="'.$choice.'"'.($choice === $mode ? ' selected' : '').'>'
-                    .$t('diag_safety_'.$choice).'</option>';
+        if ($section !== 'audit') {
+            self::overview($snapshot);
+            echo '<details><summary>'.$t('diag_acp').'</summary>';
+            self::describe($snapshot['acp']);
+            echo '</details><details><summary>'.$t('diag_task').'</summary>';
+            if (is_array($queue['environment'])) self::describe($queue['environment']);
+            else echo '<p>'.$t('diag_no_task_probe').'</p>';
+            echo '</details><details><summary>'.$t('diag_system').'</summary><dl>';
+            foreach ($snapshot['checks'] as $key=>$value) {
+                echo '<dt>'.$t('diag_'.$key).'</dt><dd>'.UI::e(json_encode($value, JSON_THROW_ON_ERROR)).'</dd>';
             }
-            echo '</select></label> <button name="studio_action" value="studio.safety">'.$t('diag_safety_save').'</button></form>';
+            echo '</dl><p>'.$t('diag_budgets').' · '.UI::e(json_encode($snapshot['budgets'], JSON_THROW_ON_ERROR)).'</p>';
+            $date = static fn(int $time): string => $time ? gmdate('Y-m-d H:i:s', $time).' UTC' : '—';
+            echo '<p>'.UI::e($queue['issues'] ? $lang->atf_studio_queue_blocked : $lang->atf_studio_queue_ready).'</p>';
+            foreach ($queue['issues'] as $issue) echo '<p role="alert">'.self::message($issue).'</p>';
+            if ($missing) echo '<p>'.UI::e(implode(', ', $missing)).'</p>';
+            echo '<dl><dt>'.UI::e($lang->atf_studio_worker_flag).'</dt><dd>'.UI::e($queue['flag']).'</dd>'
+                .'<dt>'.UI::e($lang->atf_studio_worker_read).'</dt><dd>'.$date($queue['read']).'</dd>'
+                .'<dt>'.UI::e($lang->atf_studio_worker_last).'</dt><dd>'.$date($queue['last']).'</dd>'
+                .'<dt>'.UI::e($lang->atf_studio_worker_next).'</dt><dd>'.$date($queue['next']).'</dd></dl>';
+            echo '</details>';
+            if ($schemaEnabled && !defined('ATF_SAFE_MODE')) {
+                $mode = $snapshot['checks']['runtime']['safeMode'];
+                echo '<form method="post" action="'.UI::e(self::url()).'">'
+                    .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
+                    .'<input type="hidden" name="expectedMode" value="'.UI::e($mode).'">'
+                    .'<label>'.$t('diag_safety').' <select name="mode">';
+                foreach (\ATF\Runtime\Safety::MODES as $choice) {
+                    echo '<option value="'.$choice.'"'.($choice === $mode ? ' selected' : '').'>'
+                        .$t('diag_safety_'.$choice).'</option>';
+                }
+                echo '</select></label> <button name="studio_action" value="studio.safety">'.$t('diag_safety_save').'</button></form>';
+            }
+            echo '<p>'.$t('diag_modules_help').'</p>';
+            self::scriptTrust($db,$mybb);
+            echo UI::link(self::url(), StudioText::raw('diag_recheck'));
+            if (check_admin_permissions(['module'=>'tools', 'action'=>'tasks'], false)) {
+                echo UI::link('index.php?module=tools-tasks', $lang->atf_studio_tasks).' ';
+            }
+            $groupId = af_find_gid(Operations::SETTINGS_GROUP);
+            if ($groupId > 0 && check_admin_permissions(['module'=>'config', 'action'=>'settings'], false)) {
+                echo UI::link('index.php?module=config-settings&action=change&gid='.$groupId, $lang->atf_studio_limits_link);
+            }
+            if (!$schemaEnabled) return;
+            echo '<form method="post" action="'.UI::e(self::url()).'">
+                <input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
+                <input type="hidden" name="request" value="'.bin2hex(random_bytes(16)).'">
+                <button name="studio_action" value="studio.upgrade">'.UI::e($lang->atf_studio_upgrade).'</button>
+                <button name="studio_action" value="studio.storage">'.$t('diag_storage_recheck').'</button>
+                <button name="studio_action" value="studio.task">'.$t('diag_task_repair').'</button> ';
+            if (!$queue['issues']) {
+                echo '<button name="studio_action" value="studio.inspect">'.UI::e($lang->atf_studio_inspect).'</button>';
+            }
+            echo '</form>';
+            if ($queue['enabled'] && $queue['allowed'] && isset($queue['issues']['heartbeat'])) echo '<p>'.$t('diag_wait_task').'</p>';
         }
-        echo '<p>'.$t('diag_modules_help').'</p>';
-        self::scriptTrust($db,$mybb);
-        $date = static fn(int $time): string => $time ? gmdate('Y-m-d H:i:s', $time).' UTC' : '—';
-        echo '<p>'.UI::e($queue['issues'] ? $lang->atf_studio_queue_blocked : $lang->atf_studio_queue_ready).'</p>';
-        foreach ($queue['issues'] as $issue) echo '<p role="alert">'.self::message($issue).'</p>';
-        if ($missing) echo '<p>'.UI::e(implode(', ', $missing)).'</p>';
-        echo '<dl><dt>'.UI::e($lang->atf_studio_worker_flag).'</dt><dd>'.UI::e($queue['flag']).'</dd>'
-            .'<dt>'.UI::e($lang->atf_studio_worker_read).'</dt><dd>'.$date($queue['read']).'</dd>'
-            .'<dt>'.UI::e($lang->atf_studio_worker_last).'</dt><dd>'.$date($queue['last']).'</dd>'
-            .'<dt>'.UI::e($lang->atf_studio_worker_next).'</dt><dd>'.$date($queue['next']).'</dd></dl>';
-        if (check_admin_permissions(['module'=>'tools', 'action'=>'tasks'], false)) {
-            echo UI::link('index.php?module=tools-tasks', $lang->atf_studio_tasks).' ';
-        }
-        $groupId = af_find_gid(Operations::SETTINGS_GROUP);
-        if ($groupId > 0 && check_admin_permissions(['module'=>'config', 'action'=>'settings'], false)) {
-            echo UI::link('index.php?module=config-settings&action=change&gid='.$groupId, $lang->atf_studio_limits_link);
-        }
-        if (!$schemaEnabled) return;
-        echo '<form method="post" action="'.UI::e(Admin::url('studio_diagnostics')).'">
-            <input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
-            <input type="hidden" name="request" value="'.bin2hex(random_bytes(16)).'">
-            <button name="studio_action" value="studio.upgrade">'.UI::e($lang->atf_studio_upgrade).'</button> ';
-        if (!$queue['issues']) {
-            echo '<button name="studio_action" value="studio.inspect">'.UI::e($lang->atf_studio_inspect).'</button>';
-        }
-        echo '</form>';
-        if ($missing) return;
+        if ($missing || !$schemaEnabled || $section === 'readiness') return;
         require_once MYBB_ADMIN_DIR.'inc/class_table.php';
         try {
             $counts = $snapshot['operations'];
@@ -318,7 +360,7 @@ final class Diagnostics
                         default => '',
                     };
                     if ($command !== '') {
-                        $control = '<form method="post" action="'.UI::e(Admin::url('studio_diagnostics')).'">'
+                        $control = '<form method="post" action="'.UI::e(self::url('audit')).'">'
                             .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
                             .'<input type="hidden" name="operationId" value="'.(int)$row['id'].'">'
                             .'<button name="studio_action" value="studio.'.$command.'">'.$t('diag_'.$command).'</button></form>';
@@ -326,7 +368,7 @@ final class Diagnostics
                 }
                 if (!$queue['issues'] && StudioV1::allowed('preview') && $row['state'] === 'done'
                     && in_array($row['kind'], ['compile_preview','compile_snapshot'], true)) {
-                    $control .= '<form method="post" action="'.UI::e(Admin::url('studio_diagnostics')).'">'
+                    $control .= '<form method="post" action="'.UI::e(self::url('audit')).'">'
                         .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
                         .'<input type="hidden" name="request" value="'.bin2hex(random_bytes(16)).'">'
                         .'<input type="hidden" name="operationId" value="'.(int)$row['id'].'">'
@@ -359,7 +401,7 @@ final class Diagnostics
             'inspect_cleanup' => StudioV1::allowed('assets') && StudioV1::allowed('delete'),
             'studio_backup' => StudioV1::allowed('export'),
             'compile_snapshot', 'compile_preview' => StudioV1::allowed('edit') && StudioV1::allowed('preview'),
-            'raster','svg_inspect' => StudioV1::allowed('assets') && defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true,
+            'raster','svg_inspect' => StudioV1::allowed('assets') && StudioV1::mediaEnabled(),
             default => false,
         };
     }

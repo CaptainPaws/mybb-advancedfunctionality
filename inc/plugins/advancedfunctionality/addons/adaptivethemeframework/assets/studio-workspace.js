@@ -101,6 +101,45 @@ function afAtfPreviewSource(source) {
   return source.replace(marker, meta.outerHTML);
 }
 
+const setup = document.querySelector('[data-atf-setup]');
+if (setup) {
+  const button = setup.querySelector('button');
+  const status = setup.querySelector('output');
+  const key = 'atf-studio-setup:' + setup.dataset.atfSetup;
+  const initialize = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    status.value = status.dataset.working;
+    const body = new FormData(setup,button);
+    try {
+      const result = await afAtfRequest(setup.action,{method:'POST',body,credentials:'same-origin'});
+      afAtfRequire(result, typeof result.data?.storage?.verified === 'boolean');
+      location.reload();
+    } catch (error) {
+      afAtfShowError(status,error,status.dataset.error);
+      button.disabled = false;
+    }
+  };
+  setup.addEventListener('submit', event => { event.preventDefault(); initialize(); });
+  try {
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key,'1');
+      initialize();
+    }
+  } catch { /* The same form can be submitted directly without browser storage. */ }
+}
+
+const management = document.querySelector('[data-atf-management]');
+if (management) {
+  const url = new URL(location.href);
+  const old = url.hash.replace(/^#atf-studio-/,'');
+  if (!url.searchParams.has('manage_view') && ['backups','migration','builds','history','packages','imports'].includes(old)
+      && old !== management.dataset.atfManagement) {
+    url.searchParams.set('manage_view',old);
+    location.replace(url);
+  }
+}
+
 const retry = document.querySelector('[data-atf-retry]');
 if (retry) {
   const {action, fields, reason} = JSON.parse(retry.dataset.atfRetry);

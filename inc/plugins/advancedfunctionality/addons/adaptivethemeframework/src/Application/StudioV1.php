@@ -19,9 +19,11 @@ final class StudioV1
     public static function enabled(string $key): bool
     {
         if ($key === 'publication_enabled') {
+            require_once dirname(__DIR__).'/Infrastructure/Environment.php';
             return defined('ATF_STUDIO_PUBLICATION_ENABLED') && ATF_STUDIO_PUBLICATION_ENABLED === true
-                && defined('ATF_STORAGE_VERIFIED') && ATF_STORAGE_VERIFIED === true
-                && defined('ATF_STUDIO_WORKER_ENABLED') && ATF_STUDIO_WORKER_ENABLED === true;
+                && defined('ATF_STORAGE_ROOTS') && \ATF\Infrastructure\Storage::inspect()['verified']
+                && defined('ATF_STUDIO_WORKER_ENABLED') && ATF_STUDIO_WORKER_ENABLED === true
+                && \ATF\Infrastructure\Environment::workerAllowed();
         }
         if ($key === 'trusted_authoring_enabled') {
             return defined('ATF_STUDIO_FLAGS') && is_array(ATF_STUDIO_FLAGS)
@@ -73,7 +75,10 @@ final class StudioV1
 
     public static function mediaEnabled(): bool
     {
-        return defined('ATF_MEDIA_ENABLED') && ATF_MEDIA_ENABLED === true;
+        require_once dirname(__DIR__).'/Infrastructure/Environment.php';
+        return \ATF\Infrastructure\Environment::mediaAllowed()
+            && (bool)\ATF\Infrastructure\Environment::mediaTypes()
+            && \ATF\Infrastructure\Storage::inspect()['verified'];
     }
 
     private static function creationInput(object $request): array
@@ -239,6 +244,30 @@ final class StudioV1
                 $status = 200;
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
                     'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
+            } elseif ($action === 'studio.initialize' && $mybb->request_method === 'post' && self::allowed('security')
+                && $mybb->get_input('my_post_key') !== '' && verify_post_check($mybb->get_input('my_post_key'), true)) {
+                require_once dirname(__DIR__).'/Infrastructure/Environment.php';
+                try {
+                    if (!af_atf_studio_upgrade()) throw new \DomainException('atf.queue_schema');
+                    $status = 200;
+                    $data = ['storage'=>\ATF\Infrastructure\Storage::inspect()];
+                    if ($data['storage']['backend'] === 'database' && !$data['storage']['verified']) {
+                        $status = 503;
+                        $data['reason'] = $data['storage']['reason'];
+                        $label = 'atf_studio_reason_'.substr($data['reason'],4);
+                        $data['message'] = $lang->{$label} ?? $lang->atf_studio_result_unavailable;
+                    }
+                } catch (\AF_Task_Sync_Failure $error) {
+                    $status = 503;
+                    $data = ['reason'=>'atf.queue_file','message'=>$lang->atf_studio_reason_queue_file];
+                } catch (\Throwable $error) {
+                    $status = 503;
+                    $data = ['reason'=>'atf.queue_schema','message'=>$lang->atf_studio_reason_queue_schema];
+                    error_log('[ATF] '.$diagnostic.' studio.initialize '.$error::class);
+                }
+                require_once dirname(__DIR__).'/Infrastructure/Audit.php';
+                \ATF\Infrastructure\Audit::record($db, (int)$mybb->user['uid'], $action, 0, 0,
+                    $status === 200 ? 'saved' : 'failed', $diagnostic);
             } elseif ($action === 'component.fragment' && $mybb->request_method === 'get' && self::allowed('preview')) {
                 try {
                     require_once dirname(__DIR__).'/Components/VisualContract.php';

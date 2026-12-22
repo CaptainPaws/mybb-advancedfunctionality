@@ -11,7 +11,7 @@ require_once __DIR__.'/StudioText.php';
 
 final class BuildPanel
 {
-    public static function render(object $db, object $mybb, int $family, string $form): void
+    public static function render(object $db, object $mybb, int $family, string $form, bool $publication = true): void
     {
         $t = [StudioText::class, 'label'];
         $p = TABLE_PREFIX.'af_atf_';
@@ -35,16 +35,19 @@ final class BuildPanel
             JOIN {$p}families f ON f.id=r.family_id
             LEFT JOIN {$p}build_artifacts a ON a.operation_id=o.id AND a.snapshot_id=r.id AND a.input_digest=o.input_digest
             LEFT JOIN {$p}build_acceptances c ON c.operation_id=o.id AND c.build_hash=a.build_hash
-            WHERE o.kind IN ('compile_snapshot','compile_preview') AND r.family_id={$family} ORDER BY (o.id={$requested}) DESC,o.id DESC LIMIT 50", true);
+            WHERE o.kind IN ('compile_snapshot','compile_preview') AND r.family_id={$family}
+            ".($publication ? "AND o.kind='compile_snapshot' AND o.state='done'" : '')."  ORDER BY (o.id={$requested}) DESC,o.id DESC LIMIT 50", true);
         if (!$rows) {
             echo '<p role="note">'.$t('build_load').'</p>';
             return;
         }
-        $accept = StudioV1::allowed('accept');
-        $publish = StudioV1::allowed('publish');
-        $rollback = StudioV1::allowed('rollback');
+        $accept = $publication && StudioV1::allowed('accept');
+        $publish = $publication && StudioV1::allowed('publish');
+        $rollback = $publication && StudioV1::allowed('rollback');
         echo '<details open><summary>'.$t('build_generation').' '.$generation.'</summary>';
+        $count = 0;
         while ($row = $db->fetch_array($rows)) {
+            $count++;
             $id = (int)$row['id'];
             $preview = $row['kind'] === 'compile_preview';
             $hash = UI::e((string)$row['build_hash']);
@@ -206,6 +209,7 @@ final class BuildPanel
             }
             echo '</form>';
         }
+        if (!$count) echo '<p>'.$t('build_none').'</p>';
         echo '</details>';
     }
 
