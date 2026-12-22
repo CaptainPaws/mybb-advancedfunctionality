@@ -11,6 +11,27 @@ require_once dirname(__DIR__).'/Infrastructure/Storage.php';
 
 final class SystemProfile
 {
+    /** Hash the packaged surfaces of an existing profile. */
+    public static function packagedFiles(array $profile, bool $includeBaseline = false): array
+    {
+        $files = [];
+        foreach ([$profile, $includeBaseline ? ($profile['baseline'] ?? null) : null] as $variant) {
+            if (!$variant) continue;
+            $design = $variant['design'];
+            $paths = $design['css'] ?? [];
+            if (empty($design['css_only'])) $paths[] = 'assets/frames/'.$design['sprite']['file'];
+            foreach ($paths as $path) {
+                $file = dirname(__DIR__, 2).'/'.$path;
+                if (realpath($file) !== $file || !is_file($file) || !is_readable($file)
+                    || !filesize($file) || !($digest = hash_file('sha256',$file))) {
+                    throw new DomainException('atf.seed_asset_changed');
+                }
+                $files[$path] = $digest;
+            }
+        }
+        return $files;
+    }
+
     public static function files(string $digest): array
     {
         $data = json_decode(Storage::configured()->readPrivate($digest, 1048576), true, 64, JSON_THROW_ON_ERROR);

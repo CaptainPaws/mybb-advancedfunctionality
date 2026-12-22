@@ -116,8 +116,8 @@ final class BuildPanel
                             $component = \ATF\Components\VisualContract::preview('atf.studio.card','default','default','default');
                             $familyCss = '';
                             if (!empty($entry['base'])) {
-                                $family = $entry['base']['family'];
-                                $sprite = \ATF\Frames\Geometry::sprite($family)['markup'];
+                                $visualFamily = $entry['base']['family'];
+                                $sprite = \ATF\Frames\Geometry::sprite($visualFamily)['markup'];
                                 if (!hash_equals($entry['spriteDigest'], hash('sha256', $sprite))) {
                                     throw new \DomainException('atf.frame_sprite_changed');
                                 }
@@ -130,11 +130,12 @@ final class BuildPanel
                                 if ($library) $library = \ATF\Frames\Renderer::artwork($library,$media,$storage);
                                 $body = \ATF\Frames\Renderer::compose($entry['base'],$component,$material,false,$texture,$library);
                             } else {
-                                $family = isset(af_atf_previewable_visual_families()[$row['slug']])
-                                    ? $row['slug'] : af_atf_default_visual_family();
-                                $sprite = \ATF\Frames\Geometry::sprite($family)['markup'];
-                                $familyCss = \ATF\Frames\Renderer::presetCss($family);
-                                $body = \ATF\Frames\Renderer::preset('card', $family, $component);
+                                $candidate = $definitions['legacyVisualFamily'] ?? $row['slug'];
+                                $visualFamily = isset(af_atf_previewable_visual_families()[$candidate])
+                                    ? $candidate : af_atf_default_visual_family();
+                                $sprite = \ATF\Frames\Geometry::sprite($visualFamily)['markup'];
+                                $familyCss = \ATF\Frames\Renderer::presetCss($visualFamily);
+                                $body = \ATF\Frames\Renderer::preset('card', $visualFamily, $component);
                             }
                             $commonCss = file_get_contents(dirname(__DIR__, 2).'/assets/studio-visual.css');
                             $css = $verified['css'];
@@ -169,7 +170,7 @@ final class BuildPanel
                                 throw new \DomainException('atf.preview_css');
                             }
                             $document = '<!doctype html><html data-atf-build-family="'.UI::e($row['slug']).'"'.$attrs
-                                .' data-atf-visual-family="'.UI::e($family).'"><head>'
+                                .' data-atf-visual-family="'.UI::e($visualFamily).'"><head>'
                                 .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; font-src data:; style-src &apos;unsafe-inline&apos;">'
                                 .'<style>'.$commonCss.$familyCss.$css
                                 .'body{margin:0;color:var(--atf-color-text);background-color:var(--atf-color-surface);'

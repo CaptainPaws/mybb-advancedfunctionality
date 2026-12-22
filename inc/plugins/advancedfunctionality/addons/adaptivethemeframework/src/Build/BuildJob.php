@@ -266,6 +266,15 @@ final class BuildJob
             require_once dirname(__DIR__).'/Families/SystemProfile.php';
             $definitions['systemFiles'] = \ATF\Families\SystemProfile::files($config->compatibility->legacyProfileDigest);
         }
+        if (isset($config->compatibility->legacyVisualFamily)) {
+            $base = $config->compatibility->legacyVisualFamily;
+            $profile = af_atf_previewable_visual_families()[$base] ?? throw new DomainException('atf.seed_missing');
+            require_once dirname(__DIR__).'/Families/SystemProfile.php';
+            $definitions['legacyVisualFamily'] = $base;
+            $definitions['systemFiles'] = \ATF\Families\SystemProfile::packagedFiles($profile);
+            $definitions['previewOnly'] = true;
+            if (!$preview) $definitions['previewWithDefaults'] = true;
+        }
         if (isset($config->defaults->fonts)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             if (!$config->defaults->fonts instanceof \stdClass) throw new DomainException('atf.font_map');
