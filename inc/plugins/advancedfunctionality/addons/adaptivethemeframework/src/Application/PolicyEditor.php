@@ -134,17 +134,25 @@ final class PolicyEditor
         echo '<section id="atf-studio-policies" data-atf-area="policies" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'.$t('policy_title').'</h2>'
             .'<details><summary>'.$t('policy_animation').'</summary>';
         $catalog = VisualContract::catalog();
+        require_once __DIR__.'/ComponentEditor.php';
+        $targets = [];
+        foreach ($catalog as $id=>$entry) {
+            if ($entry['active'] && $entry['contract']['criticality'] === 'presentation') {
+                $targets[$id] = ComponentEditor::name($id,$entry['contract']);
+            }
+        }
+        $effects = [];
+        foreach (VisualPolicy::EFFECTS as $type) $effects[$type] = StudioText::raw('effect_'.$type);
+        echo '<p>'.$t('effect_limits').'</p>';
         $existing = (array)($config->animations->{'atf.managed'} ?? []);
         foreach ([''=>null] + $existing as $id=>$effect) {
             self::start('animation',$id,$form,$hidden);
             if ($id === '') {
-                $keys = array_keys(array_filter($catalog,static fn(array $entry): bool => $entry['active']
-                    && $entry['contract']['criticality'] === 'presentation'));
-                echo self::select('effectComponent',self::choices($keys),'atf.studio.card',false);
-            } else echo '<strong>'.UI::e($id).'</strong> ';
+                echo self::select('effectComponent',$targets,'atf.studio.card',false);
+            } else echo '<strong>'.UI::e($targets[$id] ?? $id).'</strong> ';
             foreach (['type'=>[VisualPolicy::EFFECTS,'lift'],'trigger'=>[VisualPolicy::TRIGGERS,'hover'],
                 'direction'=>[['normal','reverse','alternate'],'normal'],'easing'=>[Recipe::EASING,'ease-out']] as $key=>[$options,$fallback]) {
-                echo self::select($key,self::choices($options),$effect->$key ?? $fallback,false);
+                echo self::select($key,$key === 'type' ? $effects : self::choices($options),$effect->$key ?? $fallback,false);
             }
             $states = $catalog[$id]['contract']['states'] ?? ['default','hover','focus','selected','invalid','loading'];
             echo self::select('state',self::choices($states),$effect->state ?? 'default',false);

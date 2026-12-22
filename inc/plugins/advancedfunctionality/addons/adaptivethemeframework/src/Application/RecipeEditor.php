@@ -159,6 +159,7 @@ final class RecipeEditor
         }
         $parts = [];
         foreach ($families as $family) $parts[$family] = Geometry::resources($family) + $library;
+        echo '<datalist id="atf-frame-widths"><option value="320"><option value="390"><option value="834"><option value="1440"></datalist>';
         echo '<div data-atf-builder-resources="'.UI::e(json_encode($parts,JSON_THROW_ON_ERROR)).'"></div>';
         foreach (array_merge([''], array_keys((array)$config->frames)) as $role) {
             $frame = $config->frames->$role ?? null;
@@ -167,14 +168,22 @@ final class RecipeEditor
             $effect = $config->animations->$name ?? null;
             echo $form.' data-atf-recipe-editor>'.$hidden.'<input type="hidden" name="editorRole" value="'.UI::e($role).'"><details><summary>'.$t('recipe_frame').' · '.UI::e($role ?: $t('recipe_new_role')).'</summary>
                 <label>'.$t('recipe_name').' <input name="recipe" required pattern="[a-z][a-z0-9-]{0,47}" value="'.UI::e($name).'"></label>';
+            echo '<fieldset><legend>'.$t('recipe_frame_geometry').'</legend>';
             foreach (['frameRole'=>[$role ? [$role] : Geometry::ROLES,$role],
-                'family'=>[$families,$frame->family ?? ''], 'mode'=>[Recipe::MODES,$material->mode ?? ''],
-                'trigger'=>[Recipe::TRIGGERS,$effect->trigger ?? ''], 'easing'=>[Recipe::EASING,$effect->easing ?? ''],
-                'direction'=>[['normal','reverse','alternate'],$effect->direction ?? '']] as $key=>[$values,$active]) {
+                'family'=>[$families,$frame->family ?? '']] as $key=>[$values,$active]) {
                 echo '<label>'.$t('recipe_'.$key).' <select name="'.$key.'">';
                 foreach ($values as $value) echo '<option'.($active === $value ? ' selected' : '').'>'.UI::e($value).'</option>';
                 echo '</select></label> ';
             }
+            foreach (['width'=>[$frame->width ?? 320,1,32768],'height'=>[$frame->height ?? 160,1,32768]] as $key=>[$value,$min,$max]) {
+                echo '<label>'.$t('recipe_'.$key).' <input type="number" required name="'.$key.'" min="'.$min.'" max="'.$max.'" value="'.(int)$value.'"></label>';
+            }
+            echo '</fieldset><fieldset><legend>'.$t('catalog_type_material').'</legend>';
+            echo '<label>'.$t('recipe_mode').' <select name="mode">';
+            foreach (Recipe::MODES as $mode) {
+                echo '<option'.(($material->mode ?? '') === $mode ? ' selected' : '').'>'.UI::e($mode).'</option>';
+            }
+            echo '</select></label> ';
             foreach (['base'=>'#293545','highlight'=>'#8fb7ff','shadow'=>'#101d2d'] as $key=>$color) {
                 echo '<label>'.$t('recipe_'.$key).' <input type="color" name="'.$key.'" value="'.UI::e($material->$key ?? $color).'"></label>';
             }
@@ -200,8 +209,14 @@ final class RecipeEditor
                 echo '</select></label>';
             }
             self::surfaceFields($material);
-            foreach (['width'=>[$frame->width ?? 320,1,32768],'height'=>[$frame->height ?? 160,1,32768],
-                'duration'=>[$effect->duration ?? 1800,200,10000],'delay'=>[$effect->delay ?? 0,0,5000],
+            echo '</fieldset><details><summary>'.$t('recipe_glow').'</summary>';
+            foreach (['trigger'=>[Recipe::TRIGGERS,$effect->trigger ?? ''], 'easing'=>[Recipe::EASING,$effect->easing ?? ''],
+                'direction'=>[['normal','reverse','alternate'],$effect->direction ?? '']] as $key=>[$values,$active]) {
+                echo '<label>'.$t('recipe_'.$key).' <select name="'.$key.'">';
+                foreach ($values as $value) echo '<option'.($active === $value ? ' selected' : '').'>'.UI::e($value).'</option>';
+                echo '</select></label> ';
+            }
+            foreach (['duration'=>[$effect->duration ?? 1800,200,10000],'delay'=>[$effect->delay ?? 0,0,5000],
                 'iterations'=>[$effect->iterations ?? 1,1,10],'intensity'=>[$effect->intensity ?? 0,0,100]] as $key=>[$value,$min,$max]) {
                 echo '<label>'.$t('recipe_'.$key).' <input type="number" required name="'.$key.'" min="'.$min.'" max="'.$max.'" value="'.(int)$value.'"></label>';
             }
@@ -209,7 +224,7 @@ final class RecipeEditor
                 <button type="button" data-play>'.$t('recipe_preview').'</button>
                 <button type="button" data-stop>'.$t('recipe_stop').'</button>
                 <button type="button" data-sample aria-label="'.$t('recipe_sample').'"><span aria-hidden="true">◆ ◆ ◆</span></button>
-                <output aria-live="polite"></output></fieldset>';
+                <output aria-live="polite"></output></fieldset></details>';
             foreach (['insets'=>'safeInsets','overflow'=>'overflow'] as $field=>$key) {
                 echo '<fieldset><legend>'.$t('recipe_'.$key).' · px</legend>';
                 foreach (['top','right','bottom','left'] as $i=>$side) {
@@ -218,7 +233,8 @@ final class RecipeEditor
                 }
                 echo '</fieldset>';
             }
-            if ($frame && StudioV1::allowed('preview')) {
+            if ($frame && !Geometry::libraryIds(json_decode(json_encode($frame->passport, JSON_THROW_ON_ERROR), true, 32,
+                JSON_THROW_ON_ERROR)) && StudioV1::allowed('preview')) {
                 try {
                     self::inspect($role,$frame,$material,$effect,$width);
                 } catch (\DomainException $error) {
@@ -234,7 +250,7 @@ final class RecipeEditor
             echo '<div data-atf-workspace-mode="advanced"><label>'.$t('recipe_json').' <textarea rows="5" cols="65" name="pieces">'
                 .UI::e(json_encode($pieces, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</textarea></label></div>';
             if (StudioV1::allowed('preview')) {
-                echo '<label>'.$t('builder_preview_width').' <input type="number" min="1" max="1920" data-atf-frame-width></label>'
+                echo '<label>'.$t('builder_preview_width').' <input type="number" min="1" max="1920" data-atf-frame-width list="atf-frame-widths"></label>'
                     .'<button type="button" data-atf-recipe-preview>'.$t('recipe_preview').'</button>'
                     .'<output data-atf-recipe-status aria-live="polite"></output><iframe hidden sandbox="allow-scripts"
                         data-atf-recipe-sample title="'.$t('recipe_frame_geometry').'" width="100%" height="350"></iframe>';

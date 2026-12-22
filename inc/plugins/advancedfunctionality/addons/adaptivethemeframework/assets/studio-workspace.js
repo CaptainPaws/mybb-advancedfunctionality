@@ -262,7 +262,7 @@ let afAtfComposition;
     lastField = null;
   }
   resetPending();
-  const candidate = () => workspace.dispatchEvent(new Event('af:atf:visual-candidate'));
+  const candidate = (color = false) => workspace.dispatchEvent(new CustomEvent('af:atf:visual-candidate',{detail:{color}}));
   function remember() {
     try { sessionStorage.setItem(storageKey, JSON.stringify({version:version.value, history, cursor})); }
     catch { /* Large checkpoints remain usable in this workspace. */ }
@@ -338,7 +338,7 @@ let afAtfComposition;
     output.value = dirty() || localEditor() ? labels.dirty : labels.saved;
     afAtfTechDetails(output, null);
   }
-  function change(field) {
+  function change(field, color = false) {
     const changed = readPending();
     if (changed.every((value,i) => value === pending[pendingIndex][i])) return;
     const now = Date.now();
@@ -352,7 +352,7 @@ let afAtfComposition;
     lastField = field;
     lastEdit = now;
     blocked = !conflict.hidden;
-    if (previewEnabled && !blocked && !busy) candidate();
+    if (previewEnabled && !blocked && !busy) candidate(color);
     schedule();
   }
   function syncHelpers(row) {
@@ -365,12 +365,13 @@ let afAtfComposition;
   }
   form.addEventListener('input', event => {
     if (fields.includes(event.target)) change(event.target);
-    else if (event.target.matches('input[type=range][data-token-literal]')) {
+    else if (event.target.matches('input:is([type=range],[type=color])[data-token-literal]')) {
       const row = event.target.closest('[data-token-row]');
       const field = row.querySelector('[data-token]');
       field.value = event.target.value + (event.target.dataset.unit || '');
-      syncHelpers(row);
-      change(field);
+      const color = event.target.type === 'color';
+      if (!color) syncHelpers(row);
+      change(field,color);
     }
   });
   form.addEventListener('change', event => {
@@ -380,8 +381,8 @@ let afAtfComposition;
     if (!event.target.checkValidity()) return;
     field.value = event.target.value + (event.target.dataset.unit || '');
     if (event.target.matches('[data-token-reference]')) event.target.value = '';
-    syncHelpers(row);
-    change(field);
+    if (event.target.type !== 'color') syncHelpers(row);
+    change(field,event.target.type === 'color');
   });
   form.addEventListener('pointerdown', event => {
     if (event.target.matches('input[type=range][data-token],input[type=range][data-token-literal]')) {
@@ -690,7 +691,7 @@ let afAtfComposition;
     if (field.matches('[data-atf-component-color]')) {
       const raw = editor.elements[field.dataset.atfComponentColor];
       raw.value = field.value;
-      change(raw);
+      change(raw,true);
     } else if (visualFields.includes(field)) {
       const color = field.closest('.atf-studio-color-property')?.querySelector('[data-atf-component-color]');
       if (color && /^#[0-9a-f]{6}$/i.test(field.value || field.placeholder)) color.value = field.value || field.placeholder;
@@ -809,19 +810,57 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const widthLabel = form.querySelector('[data-atf-preview-current-width]');
   const viewport = preview.parentElement;
   const zoomButtons = [...form.querySelectorAll('[data-atf-preview-zoom]')];
-  let zoom = 'fit';
+  const zoomRange = form.querySelector('[data-atf-zoom-range]');
+  const zoomPercent = form.querySelector('[data-atf-zoom-percent]');
+  const expand = form.querySelector('[data-atf-preview-expand]');
+  const previewPanel = form.closest('.atf-studio-preview');
+  const layout = form.closest('.atf-studio-workspace');
+  let zoom = 'fit', manualScale = 100, scrollPosition = '';
   const fitPreview = () => {
     const width = Number(preview.getAttribute('width'));
     if (!width || !viewport.clientWidth) return;
-    const scale = zoom === 'fit' ? Math.min(1, viewport.clientWidth / width) : 1;
+    const scale = zoom === 'fit' ? Math.min(1, viewport.clientWidth / width) : manualScale / 100;
     viewport.style.setProperty('--atf-preview-scale', String(scale));
+    if (zoomRange) zoomRange.value = String(Math.round(scale * 20) * 5);
+    if (zoomPercent) zoomPercent.value = Math.round(scale * 100) + '%';
+    for (const choice of zoomButtons) choice.setAttribute('aria-pressed', String(choice.dataset.atfPreviewZoom === zoom));
+  };
+  const setZoom = value => {
+    zoom = 'manual';
+    manualScale = Math.max(25, Math.min(200, value));
+    fitPreview();
   };
   if ('ResizeObserver' in window) new ResizeObserver(fitPreview).observe(viewport);
   for (const button of zoomButtons) button.addEventListener('click', () => {
     zoom = button.dataset.atfPreviewZoom;
-    for (const choice of zoomButtons) choice.setAttribute('aria-pressed', String(choice === button));
     if (zoom === 'fit') viewport.scrollLeft = 0;
+    else manualScale = 100;
     fitPreview();
+  });
+  zoomRange?.addEventListener('input', () => setZoom(Number(zoomRange.value)));
+  for (const button of form.querySelectorAll('[data-atf-zoom-step]')) {
+    button.addEventListener('click', () => setZoom(Number(zoomRange.value) + Number(button.dataset.atfZoomStep)));
+  }
+  const syncExpanded = () => {
+    expand?.setAttribute('aria-pressed', String(document.fullscreenElement === previewPanel
+      || layout?.hasAttribute('data-atf-preview-expanded')));
+    fitPreview();
+  };
+  document.addEventListener('fullscreenchange', syncExpanded);
+  expand?.addEventListener('click', async () => {
+    if (document.fullscreenElement === previewPanel) {
+      await document.exitFullscreen();
+    } else if (layout?.hasAttribute('data-atf-preview-expanded')) {
+      layout.removeAttribute('data-atf-preview-expanded');
+    } else {
+      try {
+        if (!previewPanel.requestFullscreen) throw new Error();
+        await previewPanel.requestFullscreen();
+      } catch {
+        layout?.setAttribute('data-atf-preview-expanded', '');
+      }
+    }
+    syncExpanded();
   });
   let pending, timer, fragmentRequest = 0;
   const componentGroup = form.querySelector('[data-atf-component-fields]');
@@ -895,8 +934,18 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       } else if (editor.matches('[data-atf-advanced-policy]')) {
         const kind = draft.get('policyKind'), target = draft.get('policyTarget');
         if (kind === 'animation') {
-          data.set('scenario','component');
-          data.set('component',target || draft.get('effectComponent'));
+          const id = target || draft.get('effectComponent');
+          const native = ({
+            'atf.index.forum-card':'index-grid','atf.index.category':'index-grid','atf.forum.topic-card':'forum-display',
+            'atf.postbit.composition':'thread','atf.thread.breadcrumbs':'thread','atf.menu.rail':'navigation','atf.header.panel':'header'
+          })[id];
+          if (native) {
+            const actual = preview.dataset.atfPreviewScenario;
+            data.set('scenario',native === 'index-grid' && actual === 'index-full' ? actual : native);
+          } else {
+            data.set('scenario','component');
+            data.set('component',id);
+          }
         } else if (kind === 'header') {
           data.set('scenario','header');
           const mode = target.split(':')[0];
@@ -926,11 +975,15 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         next.remove();
         return;
       }
+      const keepPosition = preview.dataset.atfPreviewScenario === next.dataset.atfPreviewScenario;
+      const outerScroll = viewport.scrollLeft;
       preview.remove();
       preview = next;
       preview.hidden = false;
       preview.setAttribute('data-atf-token-preview','');
       workspace.dispatchEvent(new CustomEvent('af:atf:preview-mounted',{detail:preview}));
+      if (!keepPosition) scrollPosition = '';
+      else if (scrollPosition) afAtfSendPreview(preview,'restore-scroll',scrollPosition);
       if (view.tokenView?.tokens?.values && view.tokenView.tokens.provenance) {
         workspace.dispatchEvent(new CustomEvent('af:atf:preview-tokens',{detail:view.tokenView}));
       }
@@ -957,6 +1010,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       history.replaceState(history.state,'',url);
       status.value = '';
       setModes();
+      viewport.scrollLeft = keepPosition ? outerScroll : 0;
     } catch (error) {
       if (!signal.aborted) {
         afAtfShowError(status, error, status.dataset.error);
@@ -1054,10 +1108,15 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     status.value = '';
   });
   workspace.addEventListener('af:atf:preview-refresh',() => requestDocument());
+  workspace.addEventListener('af:atf:preview-index', () => {
+    form.elements.scenario.value = 'index-grid';
+    clearTimeout(timer);
+    requestDocument();
+  });
   form.closest('[data-atf-workspace]').addEventListener('af:atf:visual-candidate',event => {
     pending?.abort();
     clearTimeout(timer);
-    timer = setTimeout(() => requestDocument(event.detail),240);
+    timer = setTimeout(() => requestDocument(event.detail),event.detail?.color ? 600 : 240);
   });
   for (const link of pages) link.addEventListener('click',event => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -1078,6 +1137,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     requestDocument();
   });
   form.addEventListener('change',event => {
+    if (event.target === zoomRange) return;
     pending?.abort();
     if (event.target === form.elements.width) form.elements.viewportWidth.value = '';
     clearTimeout(timer);
@@ -1109,7 +1169,9 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     const data = event.data;
     if (event.source !== preview.contentWindow || event.origin !== 'null' || data?.version !== 1
         || !preview.dataset.atfPreviewChannel || data.channel !== preview.dataset.atfPreviewChannel) return;
-    if (data.type === 'layout-diagnostics' && typeof data.value === 'string') {
+    if (data.type === 'scroll-position' && typeof data.value === 'string' && /^\d{1,7}:\d{1,7}$/.test(data.value)) {
+      scrollPosition = data.value;
+    } else if (data.type === 'layout-diagnostics' && typeof data.value === 'string') {
       diagnostics.value = data.value.slice(0,512);
     } else if (data.type === 'visual-diagnostic' && notices && notices.children.length < 30) {
       const issue = data.value;
@@ -1874,7 +1936,15 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   const keyFor = node => node.id + ':' + node.index;
   const labelFor = node => node.label.slice(0,120) + ' · ' + (node.index + 1);
   const expanded = new Map();
-  let selection;
+  let selection, requestedForum;
+  for (const control of workspace.querySelectorAll('[data-atf-select-forum]')) {
+    control.addEventListener('click', () => {
+      requestedForum = control.dataset.atfSelectForum;
+      button.setAttribute('aria-pressed','true');
+      if (['index-grid','index-full'].includes(frame.dataset.atfPreviewScenario) && frame.dataset.atfPreviewChannel) send();
+      else workspace.dispatchEvent(new Event('af:atf:preview-index'));
+    });
+  }
   function drawTree(nodes) {
     if (!tree) return;
     const list = document.createElement('ul');
@@ -1924,7 +1994,7 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   }
   function send() {
     button.disabled = !frame.dataset.atfPreviewChannel;
-    if (empty) empty.textContent = button.disabled ? empty.dataset.channel : empty.dataset.empty;
+    if (empty && (button.disabled || !selection)) empty.textContent = button.disabled ? empty.dataset.channel : empty.dataset.empty;
     const enabled = !button.disabled && button.getAttribute('aria-pressed') === 'true';
     afAtfSendPreview(frame,'inspect',enabled ? 'on' : 'off');
     if (!enabled) clearSelection();
@@ -1935,8 +2005,11 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   });
   frame.addEventListener('load',() => { clearSelection(); send(); });
   workspace.addEventListener('af:atf:preview-mounted',event => {
+    if (frame.dataset.atfPreviewScenario !== event.detail.dataset.atfPreviewScenario) {
+      selection = null;
+      clearSelection();
+    }
     frame = event.detail;
-    clearSelection();
     send();
   });
   parent.addEventListener('change',() => {
@@ -1956,6 +2029,14 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
       if (empty) empty.textContent = available.length ? empty.dataset.empty : empty.dataset.unavailable;
       if (!available.some(node => keyFor(node) === selection?.key)) clearComponent();
       drawTree(nodes);
+      if (requestedForum) {
+        const current = available.find(node => node.id === requestedForum);
+        requestedForum = null;
+        if (current) {
+          afAtfSendPreview(frame,'inspect-select',keyFor(current) + ':restore');
+          return;
+        }
+      }
       if (selection) afAtfSendPreview(frame,'inspect-select',selection.key + ':restore');
       return;
     }
@@ -1969,7 +2050,10 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
       empty.textContent = node.editable && entries.has(node.id) ? empty.dataset.empty : empty.dataset.protected;
       empty.hidden = node.editable && entries.has(node.id);
     }
-    for (const [id,section] of entries) section.hidden = !node.editable || id !== node.id;
+    for (const [id,section] of entries) {
+      const hidden = !node.editable || id !== node.id;
+      if (section.hidden !== hidden) section.hidden = hidden;
+    }
     for (const pick of tree?.querySelectorAll('[data-atf-tree-id]') || []) {
       pick.setAttribute('aria-pressed',String(pick.dataset.atfTreeId === key));
       if (pick.dataset.atfTreeId === key) {

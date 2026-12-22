@@ -41,6 +41,7 @@ final class Diagnostics
 
     public static function snapshot(object $db): array
     {
+        require_once dirname(__DIR__).'/Runtime/Panel.php';
         require_once dirname(__DIR__).'/Runtime/Safety.php';
         require_once dirname(__DIR__).'/Build/Compiler.php';
         require_once __DIR__.'/ScriptTrust.php';
@@ -57,7 +58,7 @@ final class Diagnostics
         $cacheReads += isset($GLOBALS['af_atf_active_family']) ? 1 : 0;
         af_atf_active_visual_family();
         $checks = ['schema'=>['enabled'=>$schema,'missing'=>$missing],
-            'runtime'=>['safeMode'=>\ATF\Runtime\Safety::mode(), 'production'=>StudioV1::enabled('runtime_v2_enabled'),
+            'runtime'=>['safeMode'=>\ATF\Runtime\Safety::mode(), 'production'=>\ATF\Runtime\Panel::configured(),
                 'resolveMicros'=>$resolveMicros, 'memoHits'=>$cacheReads, 'memoReads'=>2],
             'registry'=>['contracts'=>count(\ATF\Components\VisualContract::catalog())],
             'compiler'=>['version'=>\ATF\Build\Compiler::VERSION],

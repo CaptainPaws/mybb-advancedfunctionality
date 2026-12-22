@@ -145,10 +145,19 @@ final class Workspace
             if ($selected) echo '<p>'.UI::link(Admin::url('studio', $context), $lang->atf_studio_catalog_back_to_family).' '
                 .UI::e($selected['name']).'</p>';
             echo '<nav class="af-acp-actions atf-library-categories" aria-label="'.UI::e($lang->atf_studio_catalog_library).'">';
-            foreach ([''=>'asset_all','presets'=>'library_presets','backgrounds'=>'library_backgrounds','fonts'=>'library_fonts'] as $id=>$label) {
-                $link = $id === '' ? Admin::url('studio', ['studio_area'=>'library'] + $context)
-                    : Admin::libraryProviderUrl($id);
-                echo UI::tab($link, StudioText::raw($label), 'platform', $libraryView === $id);
+            $providers = ['presets'=>'library_presets','backgrounds'=>'library_backgrounds','fonts'=>'library_fonts'];
+            $groups = ['images'=>'library_group_images','frames'=>'library_group_frames','materials'=>'catalog_type_material',
+                'effects'=>'library_group_effects','other'=>'library_group_other'];
+            $activeGroup = $mybb->get_input('resource_group');
+            $base = ['studio_area'=>'library'] + $context;
+            echo UI::tab(Admin::url('studio', $base), StudioText::raw('asset_all'), 'platform',
+                !isset($providers[$libraryView]) && !isset($groups[$activeGroup]));
+            foreach ($providers as $id=>$label) {
+                echo UI::tab(Admin::libraryProviderUrl($id), StudioText::raw($label), 'platform', $libraryView === $id);
+            }
+            foreach ($groups as $id=>$label) {
+                echo UI::tab(Admin::url('studio', $base + ['resource_group'=>$id]), StudioText::raw($label), 'platform',
+                    !isset($providers[$libraryView]) && $activeGroup === $id);
             }
             echo '</nav>';
             if (in_array($libraryView, ['presets','backgrounds','fonts'], true)) {
@@ -242,6 +251,7 @@ final class Workspace
         }
         $management = ['studio_area'=>'manage', 'snapshot'=>(int)$selected['id']];
         echo UI::link(Admin::url('studio', $management+['manage_view'=>'builds']), $text('build'))
+            .UI::link(Admin::url('studio', $management+['manage_view'=>'publication']), $text('manage_publication'))
             .UI::link(Admin::url('studio', $management+['manage_view'=>'history']), $text('revisions'));
         echo '</header>';
         echo '<nav class="atf-studio-nav" aria-label="'.$text('workspace_sections').'"><div class="atf-studio-tree">';
@@ -254,6 +264,7 @@ final class Workspace
         if ($editable) {
             $areas['atf-studio-global'] = 'workspace_global';
             if ($assetCatalog) $areas['atf-studio-presets'] = 'workspace_presets';
+            if (StudioV1::allowed('preview')) $areas['atf-studio-forums'] = 'workspace_forums';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
             $areas['atf-studio-policies'] = 'workspace_policies';
             $areas['atf-studio-visual-diagnostics'] = 'workspace_visual_diagnostics';
@@ -349,7 +360,7 @@ final class Workspace
             catch (\DomainException $error) { $fontListing = ['items'=>[],'total'=>0]; }
             $fontItems = $fontListing['items'];
             echo '<details><summary>'.$text('fonts').'</summary>'
-                .UI::link(Admin::url('studio_fonts'), $text('fonts_coverage'));
+                .UI::link(Admin::libraryProviderUrl('fonts'), $text('fonts_coverage'));
             if (!$fontItems) echo '<p>'.$text('fonts_empty').'</p>';
             foreach (['body','heading','decorative','mono','game'] as $role) {
                 $font = $view['resolved']->defaults->fonts->$role ?? null;
@@ -464,6 +475,24 @@ final class Workspace
                 echo '</select></label><button name="studio_action" value="families.defaults">'.$text('save_set').'</button></form>';
             }
             echo '</section>';
+        }
+        if (StudioV1::allowed('preview')) {
+            echo '<section id="atf-studio-forums" data-atf-area="forums" tabindex="-1"><h2>'.$text('workspace_forums').'</h2>'
+                .'<div class="atf-studio-toolbar">';
+            foreach (['index-grid','index-full'] as $scenario) {
+                echo '<a href="'.UI::e(Admin::url('studio',['snapshot'=>(int)$selected['id'],'scenario'=>$scenario])
+                    .'#atf-studio-forums').'" data-atf-preview-page="'.$scenario.'">'
+                    .StudioText::label('forum_preview_'.str_replace('-','_',$scenario)).'</a>';
+            }
+            echo '</div><div class="af-acp-actions">';
+            foreach ([\ATF\Components\VisualContract::FORUM_CARD,\ATF\Components\VisualContract::CATEGORY] as $id) {
+                $entry = $catalog[$id] ?? null;
+                if (!$entry || !$entry['active']) continue;
+                echo '<button type="button" data-atf-select-forum="'.UI::e($id).'">'
+                    .UI::e(ComponentEditor::name($id,$entry['contract'])).'</button>';
+            }
+            echo '</div><p>'.StudioText::label('forum_general_source').' '
+                .UI::link(Admin::url('forums'), StudioText::raw('forum_shared_settings')).'</p></section>';
         }
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
             RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
@@ -666,19 +695,22 @@ final class Workspace
             if ($editable && $section === 'builds') {
                 echo $form.'>'.$hidden.'<button name="studio_action" value="build.checkpoint">'.$text('portable_checkpoint').'</button></form>';
             }
-            if ($section === 'publication' && !StudioV1::allowed('publish')) {
-                $missing = [];
-                if (!StudioV1::granted('publish')) $missing[] = $text('publication_capability');
-                if (!defined('ATF_STUDIO_PUBLICATION_ENABLED') || ATF_STUDIO_PUBLICATION_ENABLED !== true) {
-                    $missing[] = $text('publication_flag_publication');
+            if ($section === 'publication') {
+                require_once dirname(__DIR__).'/Runtime/Panel.php';
+                echo '<dl><dt>'.$text('publication_family_state').'</dt><dd>'
+                    .UI::e(StudioText::state($selected['family_status'])).'</dd><dt>'.$text('publication_active_revision').'</dt><dd>'
+                    .((int)$selected['active_revision_id'] ?: '—').'</dd><dt>'.$text('publication_runtime').'</dt><dd>'
+                    .$text(\ATF\Runtime\Panel::configured() ? 'publication_runtime_configured' : 'publication_runtime_disabled').'</dd></dl>';
+                $missing = StudioV1::publicationBlockers();
+                if (!StudioV1::granted('publish')) array_unshift($missing, 'publication_capability');
+                if ($missing) {
+                    echo '<div class="af-acp-panel" role="note"><p>'.$text('publication_blocked').'</p><ul>';
+                    foreach ($missing as $item) echo '<li>'.$text($item).'</li>';
+                    echo '</ul><p>'.$text('publication_available').'</p><p>'.$text('publication_action').'</p></div>';
                 }
-                if (!defined('ATF_STORAGE_ROOTS') || !\ATF\Infrastructure\Storage::inspect()['verified']) {
-                    $missing[] = $text('publication_flag_storage');
-                }
-                if (!$queue['allowed']) $missing[] = $text('publication_flag_worker');
-                echo '<div class="af-acp-panel" role="note"><p>'.$text('publication_blocked').'</p><ul>';
-                foreach ($missing as $item) echo '<li>'.UI::e($item).'</li>';
-                echo '</ul><p>'.$text('publication_available').'</p><p>'.$text('publication_action').'</p></div>';
+                echo '<div class="af-acp-actions">'
+                    .UI::link(Admin::url('studio', $params+['manage_view'=>'builds']), $text('build'))
+                    .UI::link(Admin::url('studio', $params+['manage_view'=>'readiness']), $text('manage_readiness')).'</div>';
             }
             if ($editable && $section === 'builds') {
                 if (empty($queue['issues'])) {
@@ -840,9 +872,10 @@ final class Workspace
                     echo '</select></label>';
                 }
                 echo '<p class="atf-token-override" data-atf-token-override hidden></p>'
+                    .'</div><details data-atf-workspace-mode="advanced"><summary>'.$text('tech').'</summary>'
                     .'<dl class="atf-token-inherit"><dt>'.$text('token_effective').'</dt><dd data-effective>'
-                    .UI::e(Resolver::display($effective['values'][$key])).'</dd><dt data-atf-workspace-mode="advanced">'.$text('source').'</dt><dd data-atf-workspace-mode="advanced" data-origin>'
-                    .UI::e(Resolver::source($effective['provenance'][$key])).'</dd></dl></div><dl data-atf-workspace-mode="advanced">';
+                    .UI::e(Resolver::display($effective['values'][$key])).'</dd><dt>'.$text('source').'</dt><dd data-origin>'
+                    .UI::e(Resolver::source($effective['provenance'][$key])).'</dd>';
                 foreach ([
                     'token_base'=>Resolver::display($rule['default']),
                     'token_parent'=>Resolver::display($parent['values'][$key]).' · '.Resolver::source($parent['provenance'][$key]),
@@ -853,7 +886,7 @@ final class Workspace
                     $output = ['dependent_tokens'=>'dependents','token_family'=>'family'][$label] ?? '';
                     echo '<dt>'.$text($label).'</dt><dd'.($output !== '' ? ' data-'.$output : '').'>'.UI::e($detail).'</dd>';
                 }
-                echo '</dl></div>';
+                echo '</dl></details></div>';
             }
             echo '</details>';
         }

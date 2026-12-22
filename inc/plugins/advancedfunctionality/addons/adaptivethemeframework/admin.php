@@ -60,6 +60,11 @@ class AF_Admin_Adaptivethemeframework
             'packageJob'=>'packageJob','backupIndexAfter'=>'backupIndexAfter','mediaId'=>'mediaId'] as $key=>$param) {
             if (!empty($data[$key])) $params[$param] = (int)$data[$key];
         }
+        $mediaEditor = $mybb->get_input('media_context') === 'resource' && $action === 'media.submit';
+        if ($mediaEditor) {
+            $newType = $mybb->get_input('resource_new');
+            if ($newType !== '') $params['resource_new'] = $newType;
+        }
         $job = (int)($data['operationId'] ?? 0);
         if ($job && isset($data['snapshotId'])) $params['result'] = $job;
         $message = $result['ok'] ? $lang->atf_studio_result_done : ($data['message'] ?? match ($result['code']) {
@@ -101,7 +106,7 @@ class AF_Admin_Adaptivethemeframework
         if (str_starts_with($action, 'collection.') && !empty($params['collectionId']) && empty($params['resource'])) {
             $params['library_view'] = 'collections';
         }
-        $url = !empty($data['mediaId']) && $result['ok'] && ($params['library_view'] ?? '') !== 'upload'
+        $url = !empty($data['mediaId']) && $result['ok'] && !$mediaEditor && ($params['library_view'] ?? '') !== 'upload'
             ? self::url('studio_media', ['mediaId'=>(int)$data['mediaId']])
             : self::url('studio', $params).(isset($params['result']) ? '#atf-studio-builds' : '');
         header('Location: '.$url, true, 303);
@@ -148,17 +153,9 @@ class AF_Admin_Adaptivethemeframework
             try {
                 [$metadata, $bytes] = \ATF\Assets\Media::configured($db)->inspect(
                     $mybb->get_input('mediaId', MyBB::INPUT_INT), (int)$mybb->user['uid']);
-                // SVG is displayed in image mode. Never insert its markup into ACP.
-                $image = 'data:'.$metadata['mime'].';base64,'.base64_encode($bytes);
-                echo '<figure>';
-                if ($metadata['mime'] === 'image/svg+xml') {
-                    echo '<label><input type="checkbox" id="atf-svg-dark"> '.AF_Admin_UI::e($lang->atf_studio_panel_expert_dark).'</label>'
-                        .'<style>figure:has(#atf-svg-dark) img{background:#fff}'
-                        .'figure:has(#atf-svg-dark:checked) img{background:#222}</style>';
-                }
-                echo '<img alt="" style="display:block;max-width:100%;max-height:480px" src="'
-                    .AF_Admin_UI::e($image).'"><figcaption><pre>'.AF_Admin_UI::e(json_encode(
-                        $metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre></figcaption></figure>';
+                self::asset('studio-workspace.css');
+                require_once __DIR__.'/src/Application/AssetManager.php';
+                \ATF\Application\AssetManager::mediaPreview($metadata, $bytes);
             } catch (Throwable $error) {
                 echo AF_Admin_UI::e($lang->atf_media_unavailable);
             }
@@ -203,7 +200,10 @@ class AF_Admin_Adaptivethemeframework
         self::asset('admin.css');
         echo '<div class="af-acp-root atf-acp"><nav class="af-acp-tabs" aria-label="Настройки Adaptive Theme Framework">';
         foreach ($sections as $id => [$label, , $icon]) {
-            if ($id === 'presets' && $tab !== 'presets' && \ATF\Application\StudioV1::allowed('assets')) continue;
+            if ($id !== $tab && isset($sections['studio'])) {
+                if (in_array($id, ['families','studio_diagnostics'], true)) continue;
+                if (in_array($id, ['presets','studio_fonts'], true) && \ATF\Application\StudioV1::allowed('assets')) continue;
+            }
             echo AF_Admin_UI::tab(self::url($id), $label, $icon, $id === $tab);
         }
         echo '</nav>';

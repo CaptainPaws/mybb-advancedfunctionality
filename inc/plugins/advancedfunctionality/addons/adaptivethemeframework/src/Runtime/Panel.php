@@ -11,9 +11,15 @@ require_once __DIR__.'/Appearance.php';
 
 final class Panel
 {
+    public static function configured(): bool
+    {
+        return defined('ATF_STUDIO_FLAGS') && is_array(ATF_STUDIO_FLAGS)
+            && (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) === true;
+    }
+
     private static function enabled(bool $document = false): bool
     {
-        return defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) === true
+        return self::configured()
             && defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
             && ($document ? Safety::mode() !== 'base' : Safety::mode() === 'normal') && !defined('IN_ADMINCP');
     }

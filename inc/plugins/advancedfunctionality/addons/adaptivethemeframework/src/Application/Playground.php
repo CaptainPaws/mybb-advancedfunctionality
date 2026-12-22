@@ -157,7 +157,12 @@ final class Playground
         }
         echo '<output data-atf-preview-current-width>'.$selection['viewport'].' px</output>'
             .'<button type="button" data-atf-preview-zoom="fit" aria-pressed="true">'.StudioText::label('forum_preview_zoom_fit').'</button>'
-            .'<button type="button" data-atf-preview-zoom="actual" aria-pressed="false">100%</button></div>';
+            .'<button type="button" data-atf-preview-zoom="actual" aria-pressed="false">100%</button>'
+            .'<button type="button" data-atf-zoom-step="-5" aria-label="'.StudioText::label('zoom_out').'">−</button>'
+            .'<input type="range" min="25" max="200" step="5" value="100" data-atf-zoom-range aria-label="'.StudioText::label('zoom_scale').'">'
+            .'<button type="button" data-atf-zoom-step="5" aria-label="'.StudioText::label('zoom_in').'">+</button>'
+            .'<output data-atf-zoom-percent>100%</output><button type="button" data-atf-preview-expand aria-pressed="false">'
+            .StudioText::label('zoom_expand').'</button></div>';
         try { $palettes = self::palettes($view); }
         catch (\Throwable $error) { $palettes = []; }
         if ($palettes) {
@@ -295,7 +300,9 @@ final class Playground
         $dialog = '';
         if ($animations) {
             $dialog .= '<button type="button" data-atf-preview-play-effects>'.StudioText::label('policy_play').'</button>'
-                .'<button type="button" data-atf-preview-stop-effects>'.StudioText::label('policy_stop').'</button>';
+                .'<button type="button" data-atf-preview-stop-effects>'.StudioText::label('policy_stop').'</button>'
+                .'<output data-atf-preview-effect-status aria-live="polite" data-playing="'.StudioText::label('effect_playing')
+                .'" data-idle="'.StudioText::label('effect_idle').'" data-reduced="'.StudioText::label('effect_reduced').'"></output>';
         }
         if ($component) {
             $state = in_array('loading',$selection['contract']['states'],true) ? 'loading' : 'default';
@@ -339,7 +346,7 @@ final class Playground
             .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; base-uri &apos;none&apos;; '
             .'form-action &apos;none&apos;; img-src data:; font-src data:; style-src &apos;unsafe-inline&apos;'.UI::e($policy).'">'
             .'<style>'.$css.'</style><style id="atf-preview-tokens">'.$tokenCss.'</style>'.$customStyles.'</head><body class="atf-active '
-            .UI::e($result['classes']).'" data-atf-forum-preview data-atf-preview-components="'
+            .UI::e($result['classes']).'" data-atf-page-settings="1" data-atf-forum-preview data-atf-preview-components="'
             .htmlspecialchars(json_encode($editableComponents, JSON_THROW_ON_ERROR), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
             .'" data-atf-color-bindings="'
             .UI::e(json_encode($bindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';

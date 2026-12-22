@@ -19,11 +19,7 @@ final class StudioV1
     public static function enabled(string $key): bool
     {
         if ($key === 'publication_enabled') {
-            require_once dirname(__DIR__).'/Infrastructure/Environment.php';
-            return defined('ATF_STUDIO_PUBLICATION_ENABLED') && ATF_STUDIO_PUBLICATION_ENABLED === true
-                && defined('ATF_STORAGE_ROOTS') && \ATF\Infrastructure\Storage::inspect()['verified']
-                && defined('ATF_STUDIO_WORKER_ENABLED') && ATF_STUDIO_WORKER_ENABLED === true
-                && \ATF\Infrastructure\Environment::workerAllowed();
+            return self::publicationBlockers() === [];
         }
         if ($key === 'trusted_authoring_enabled') {
             return defined('ATF_STUDIO_FLAGS') && is_array(ATF_STUDIO_FLAGS)
@@ -39,6 +35,24 @@ final class StudioV1
             if (array_key_exists($key, ATF_STUDIO_FLAGS)) return ATF_STUDIO_FLAGS[$key] === true;
         }
         return in_array($key, $defaults, true);
+    }
+
+    public static function publicationBlockers(): array
+    {
+        require_once dirname(__DIR__).'/Infrastructure/Environment.php';
+        $blockers = [];
+        if (!defined('ATF_STUDIO_PUBLICATION_ENABLED') || ATF_STUDIO_PUBLICATION_ENABLED !== true) {
+            $blockers[] = 'publication_flag_publication';
+        }
+        if (!defined('ATF_STORAGE_ROOTS') || !\ATF\Infrastructure\Storage::inspect()['verified']) {
+            $blockers[] = 'publication_flag_storage';
+        }
+        if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true) {
+            $blockers[] = 'publication_flag_worker_explicit';
+        } elseif (!\ATF\Infrastructure\Environment::workerAllowed()) {
+            $blockers[] = 'publication_flag_worker';
+        }
+        return $blockers;
     }
 
     /** Called exclusively from the AF index controller after its native ACP check. */
