@@ -27,18 +27,18 @@ final class Playground
     private static function selection(object $request, array $catalog, ?array $view): array
     {
         $id = $request->get_input('component');
-        if (!isset($catalog[$id])) $id = isset($catalog['atf.studio.card']) ? 'atf.studio.card' : array_key_first($catalog);
-        $contract = $catalog[$id]['contract'];
-        $choices = ['scenario'=>[self::DEFAULT_SCENARIO,...array_diff(ForumPreview::scenarios(),[self::DEFAULT_SCENARIO]),'component'],'component'=>array_keys($catalog),
-            'variants'=>$contract['variants'],'sizes'=>$contract['sizes'],'states'=>$contract['states'],
-            'state2'=>['',...array_values(array_intersect($contract['states'],['hover','active','focus','focus-visible']))],
+        if (!isset($catalog[$id])) $id = isset($catalog['atf.studio.card']) ? 'atf.studio.card' : (array_key_first($catalog) ?? '');
+        $contract = $catalog[$id]['contract'] ?? [];
+        $choices = ['scenario'=>[...ForumPreview::scenarios(),'component'],'component'=>array_keys($catalog),
+            'variants'=>$contract['variants'] ?? [],'sizes'=>$contract['sizes'] ?? [],'states'=>$contract['states'] ?? [],
+            'state2'=>['',...array_values(array_intersect($contract['states'] ?? [],['hover','active','focus','focus-visible']))],
             'width'=>self::WIDTHS,'personal'=>['configured','adaptive','personal','opt-out'],
             'motion'=>['full','moderate','minimal'],'frameFamily'=>['auto','none',...array_keys(af_atf_previewable_visual_families())]];
         $values = [];
         foreach ($choices as $name=>$options) {
             $value = $request->get_input($name);
             $values[$name] = in_array($value,$options,true) ? $value : ($name === 'component' ? $id
-                : ($name === 'width' ? '1440' : $options[0]));
+                : ($name === 'width' ? '1440' : ($options[0] ?? '')));
         }
         $width = $request->get_input('viewportWidth',\MyBB::INPUT_INT);
         $container = $request->get_input('containerWidth',\MyBB::INPUT_INT);
@@ -72,18 +72,17 @@ final class Playground
                 echo '<span>'.$label.' · '.StudioText::label('forum_preview_owner_disabled').'</span>';
             }
         }
-        echo '</div></details><a data-atf-preview-page="component" href="'.$url('component').'">'
-            .StudioText::label('forum_preview_playground').'</a>';
+        echo '</div></details>';
+        if (self::catalog()) {
+            echo '<a data-atf-preview-page="component" href="'.$url('component').'">'
+                .StudioText::label('forum_preview_playground').'</a>';
+        }
     }
 
     public static function render(object $request,int $snapshot,?array $view): void
     {
         global $lang, $mybb;
         $catalog = self::catalog();
-        if (!$catalog) {
-            echo '<p>'.UI::e($lang->atf_visual_no_components).'</p>';
-            return;
-        }
         $selection = self::selection($request,$catalog,$view);
         $scenario = $selection['values']['scenario'];
         $component = $scenario === 'component';
@@ -154,7 +153,8 @@ final class Playground
             .'<button type="button" data-atf-load-fragment'.($component ? '' : ' hidden').'>'
             .UI::e($lang->atf_studio_component_fragment).'</button>'
             .'<output aria-live="polite" data-atf-fragment-status data-loading="'.StudioText::label('forum_preview_loading')
-            .'" data-error="'.UI::e($lang->atf_studio_load_error).'"></output></div>'
+            .'" data-error="'.StudioText::label('forum_preview_unavailable').'" data-stale="'
+            .StudioText::label('forum_preview_stale').'"></output></div>'
             .'</form><output data-atf-layout-diagnostics aria-live="polite"></output>';
         try {
             $result = self::document($selection,$catalog,$view);
@@ -165,16 +165,15 @@ final class Playground
                 .htmlspecialchars($result['document'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
                 .'"></iframe></div><output data-atf-scenario-status aria-live="polite">'.implode(' · ',array_map([UI::class,'e'],$result['issues'])).'</output>';
         } catch (\Throwable $error) {
-            echo '<p role="alert">'.StudioText::label('forum_preview_unavailable').'</p>';
             echo '<div class="atf-preview-viewport"><iframe data-atf-token-preview sandbox="" hidden title="'
-                .UI::e($lang->atf_visual_playground).'"></iframe></div><output data-atf-scenario-status aria-live="polite"></output>';
+                .UI::e($lang->atf_visual_playground).'"></iframe></div><output data-atf-scenario-status aria-live="polite">'
+                .StudioText::label('forum_preview_unavailable').'</output>';
         }
     }
 
     public static function request(object $request, ?array $view): array
     {
         $catalog = self::catalog();
-        if (!$catalog) throw new \DomainException('atf.preview_scenario_disabled');
         $selection = self::selection($request,$catalog,$view);
         return self::document($selection,$catalog,$view) + [
             'options'=>array_intersect_key($selection['choices'],array_flip(['variants','sizes','states','state2'])),
@@ -197,6 +196,7 @@ final class Playground
         $preview = new ForumPreview($view,$family,$selection['viewport'],$selection['container'],$values['personal']);
         $config = $view['resolved'] ?? null;
         if ($component) {
+            if (!isset($catalog[$id])) throw new \DomainException('atf.preview_scenario_disabled');
             $states = array_values(array_unique(array_filter([$values['states'],$values['state2']])));
             $rules = $config ? \ATF\Components\Layout::effective($config,$id,$values['variants'],$values['sizes'],$states,
                 $selection['viewport'],$selection['container'] ?: $selection['viewport']) : [];
@@ -230,7 +230,7 @@ final class Playground
             }
         }
         $tokenCss = $result['tokens'] ? Styles::rules('body.atf-active',$result['tokens']) : '';
-        $css .= VisualContract::tokenCss($catalog,'body.atf-active');
+        $css .= VisualContract::tokenCss($contracts,'body.atf-active');
         $css .= 'body.atf-active{margin:0;background-color:var(--atf-color-surface);color:var(--atf-color-text);'
             .'font-family:var(--atf-font-body,system-ui,sans-serif);'
             .'font-size:var(--atf-font-size-md,1rem);line-height:var(--atf-line-height,1.5)}'

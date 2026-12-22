@@ -940,7 +940,10 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       status.value = '';
       setModes();
     } catch (error) {
-      if (!signal.aborted) afAtfShowError(status, error, status.dataset.error);
+      if (!signal.aborted) {
+        afAtfShowError(status, error, status.dataset.error);
+        issues.value = preview.hidden ? '' : status.dataset.stale;
+      }
     } finally {
       if (!signal.aborted) form.removeAttribute('aria-busy');
     }

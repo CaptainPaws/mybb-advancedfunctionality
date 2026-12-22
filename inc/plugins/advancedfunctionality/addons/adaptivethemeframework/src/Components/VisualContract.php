@@ -198,6 +198,33 @@ final class VisualContract
     /** Shared declarations available in ACP and to the closed compiler. */
     public static function registerStudio(): void
     {
+        self::registerNativeSurfaces();
+        foreach (array_keys(self::TAGS) as $role) {
+            $id = 'atf.studio.'.$role;
+            $provider = ['owner'=>AF_ADAPTIVETHEMEFRAMEWORK_ID, 'key'=>$id, 'slot'=>'studio.preview',
+                'context'=>['component'=>$id, 'response'=>['document','fragment']],
+                'visibility'=>static fn(): bool => defined('IN_ADMINCP') && \ATF\Application\StudioV1::allowed('preview')];
+            $contract = self::studioContract($id, $role, $provider['owner']);
+            self::register($provider, $contract, static fn(array $context): array => self::studioModel($role, $context));
+        }
+    }
+
+    /** ACP entry points can run before the normal addon bootstrap. */
+    public static function loadStudioOwners(): void
+    {
+        if (!defined('IN_ADMINCP')) return;
+        $owners = array_unique(array_column(self::ADAPTERS, 0));
+        foreach ($owners as $owner) {
+            if ($owner === 'mybb' || $owner === AF_ADAPTIVETHEMEFRAMEWORK_ID
+                || !af_adaptivethemeframework_owner_is_enabled($owner)) continue;
+            $bootstrap = af_get_addon_bootstrap_path($owner);
+            if ($bootstrap && is_file($bootstrap)) require_once $bootstrap;
+        }
+        self::registerNativeSurfaces();
+    }
+
+    private static function registerNativeSurfaces(): void
+    {
         foreach (self::ADAPTERS as $id=>$adapter) {
             [$owner,$role,$route,$names,$source] = $adapter;
             $presentation = $adapter[5] ?? null;
@@ -222,15 +249,6 @@ final class VisualContract
             }
             af_adaptivethemeframework_register_component(['owner'=>$owner,'key'=>$id,'slot'=>'studio.preview',
                 'native_source'=>$source,'visibility'=>false,'atf_visual_v1'=>$contract,'route'=>$route]);
-        }
-
-        foreach (array_keys(self::TAGS) as $role) {
-            $id = 'atf.studio.'.$role;
-            $provider = ['owner'=>AF_ADAPTIVETHEMEFRAMEWORK_ID, 'key'=>$id, 'slot'=>'studio.preview',
-                'context'=>['component'=>$id, 'response'=>['document','fragment']],
-                'visibility'=>static fn(): bool => defined('IN_ADMINCP') && \ATF\Application\StudioV1::allowed('preview')];
-            $contract = self::studioContract($id, $role, $provider['owner']);
-            self::register($provider, $contract, static fn(array $context): array => self::studioModel($role, $context));
         }
     }
 
