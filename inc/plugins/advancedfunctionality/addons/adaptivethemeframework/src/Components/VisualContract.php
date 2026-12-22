@@ -181,7 +181,7 @@ final class VisualContract
         'mybb.userlist.card'=>['advancedaccountswitcher','card','userlist.php',['avatar','identity','metadata'],
             'af_adaptivethemeframework_render_userlist'],
         'atf.postbit.composition'=>['adaptivethemeframework','card','showthread.php',['frame','portrait','signature','actions','meta'],
-            'af_adaptivethemeframework_compose_postbit'],
+            'af_adaptivethemeframework_compose_postbit','postbit'],
         'atf.menu.navigation'=>['advancedmenu','panel','index.php',['rail','drawer'], 'af_advancedmenu_render_frontend_nav'],
         'atf.fastnews.block'=>['fastnews','panel','index.php',['content'], 'af_fastnews_build_block'],
         'atf.kb.page'=>['knowledgebase','panel','kb.php',['content'], 'af_kb_render_fullpage'],
@@ -238,7 +238,7 @@ final class VisualContract
                 $contract['criticality'] = 'presentation';
                 $contract['states'] = ['default','hover','focus-visible'];
                 $contract['tokens'] = ['surface'=>'color.surface-raised','border'=>'color.border'];
-                if (in_array($presentation,['forum','card'],true)) $contract['tokens']['text'] = 'color.text';
+                if (in_array($presentation,['forum','card','postbit'],true)) $contract['tokens']['text'] = 'color.text';
                 foreach (self::nativeNumbers($id) ?? [] as $property) {
                     [$role,$token] = match ($property) {
                         'radius'=>['radius','card.radius'], 'padding'=>['padding','space.3'],
@@ -314,11 +314,17 @@ final class VisualContract
         return match (self::nativePresentation($id)) {
             'forum'=>['padding','radius','fontSize','width','minHeight'],
             'card'=>['padding','radius','fontSize','minHeight'],
+            'postbit'=>['padding','radius','fontSize','width','minHeight'],
             'category'=>['padding','fontSize'],
             'rail'=>[],
             'header','breadcrumbs'=>['radius'],
             default=>null,
         };
+    }
+
+    public static function allowsNativeMaterial(string $id): bool
+    {
+        return in_array(self::nativePresentation($id), ['forum','card','category','postbit'], true);
     }
 
     public static function permitsNativePresentation(string $id,string $owner,mixed $source): bool

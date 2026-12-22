@@ -154,7 +154,8 @@ final class Playground
             .UI::e($lang->atf_studio_component_fragment).'</button>'
             .'<output aria-live="polite" data-atf-fragment-status data-loading="'.StudioText::label('forum_preview_loading')
             .'" data-error="'.StudioText::label('forum_preview_unavailable').'" data-stale="'
-            .StudioText::label('forum_preview_stale').'"></output></div>'
+            .StudioText::label('forum_preview_stale').'" data-channel-error="'
+            .StudioText::label('forum_preview_channel_unavailable').'"></output></div>'
             .'</form><output data-atf-layout-diagnostics aria-live="polite"></output>';
         try {
             $result = self::document($selection,$catalog,$view);

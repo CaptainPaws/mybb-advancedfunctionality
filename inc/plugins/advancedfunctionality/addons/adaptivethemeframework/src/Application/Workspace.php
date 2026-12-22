@@ -284,7 +284,7 @@ final class Workspace
                 require_once __DIR__.'/RecipeEditor.php';
                 $labels = RecipeEditor::labels();
                 echo '<div class="atf-studio-selection">'
-                    .'<button type="button" data-atf-inspect aria-pressed="true">'.UI::e($labels['inspector']).'</button>'
+                    .'<button type="button" data-atf-inspect aria-pressed="true" disabled>'.UI::e($labels['inspector']).'</button>'
                     .'<output data-atf-inspect-selection aria-live="polite"></output>'
                     .'<label>'.UI::e($labels['parent']).' <select data-atf-inspect-parent></select></label>'
                     .'<label>'.UI::e($labels['children']).' <select data-atf-inspect-children></select></label>'

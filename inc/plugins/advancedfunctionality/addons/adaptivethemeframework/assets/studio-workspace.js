@@ -920,7 +920,8 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       diagnostics.value = '';
       afAtfTechDetails(status, null);
       notices?.replaceChildren();
-      issues.value = view.issues.join(' · ');
+      issues.value = [...view.issues, ...(view.channel && !next.dataset.atfPreviewChannel
+        ? [status.dataset.channelError] : [])].join(' · ');
       for (const name of componentFields.slice(1)) {
         form.elements[name].replaceChildren(...view.options[name]
           .map(option => new Option(option,option,false,option === view.values[name])));
@@ -960,6 +961,8 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       next.dataset.atfFramedComponent = view.framedComponent;
       next.setAttribute('sandbox',view.channel ? 'allow-scripts' : '');
       next.hidden = true;
+      let documentLoaded = false;
+      let channelReady = false;
       const finish = error => {
         clearTimeout(timeout);
         signal.removeEventListener('abort',abort);
@@ -971,17 +974,27 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         } else resolve(next);
       };
       const abort = () => finish(signal.reason);
-      const loaded = () => finish();
+      const loaded = () => {
+        documentLoaded = true;
+        if (!view.channel || channelReady) finish();
+      };
       const acknowledge = ({source,origin,data}) => {
         if (source === next.contentWindow && origin === 'null' && data?.version === 1
-            && data.channel === view.channel && data.type === 'document-ready' && data.value === true) finish();
+            && data.channel === view.channel && data.type === 'document-ready' && data.value === true) {
+          channelReady = true;
+          if (documentLoaded) finish();
+        }
       };
       const failed = () => finish(new AfAtfResponseError('iframe',result));
-      const timeout = setTimeout(failed,5000);
+      const timeout = setTimeout(() => {
+        if (!documentLoaded) return failed();
+        delete next.dataset.atfPreviewChannel;
+        finish();
+      },5000);
       signal.addEventListener('abort',abort,{once:true});
       try {
         if (view.channel) window.addEventListener('message',acknowledge);
-        else next.addEventListener('load',loaded,{once:true});
+        next.addEventListener('load',loaded,{once:true});
         next.srcdoc = afAtfPreviewSource(view.document);
         preview.after(next);
       } catch {
