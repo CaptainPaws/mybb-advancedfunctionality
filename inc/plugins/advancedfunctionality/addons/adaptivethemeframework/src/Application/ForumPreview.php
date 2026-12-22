@@ -73,7 +73,12 @@ final class ForumPreview
     public static function active(string $id): bool
     {
         $owner = self::SCENARIOS[$id][0] ?? null;
-        return $owner !== null && ($owner === 'adaptivethemeframework' || af_is_addon_enabled($owner));
+        if ($owner === null || ($owner !== 'adaptivethemeframework' && !af_is_addon_enabled($owner))) return false;
+        return match ($id) {
+            'navigation' => function_exists('af_advancedmenu_render_frontend_nav'),
+            'inventory' => function_exists('af_advinv_render_tab_cards'),
+            default => true,
+        };
     }
 
     private static function text(string $id): string
@@ -745,6 +750,7 @@ final class ForumPreview
     /** Remove navigation, credentials and active elements before crossing into the opaque-origin frame. */
     public static function inert(string $html): string
     {
+        if (!class_exists(\DOMDocument::class)) throw new DomainException('atf.preview_dom_unavailable');
         $doc = new \DOMDocument('1.0','UTF-8');
         if (!@$doc->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>'.$html.'</body></html>',
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) throw new \DomainException('atf.preview_markup');

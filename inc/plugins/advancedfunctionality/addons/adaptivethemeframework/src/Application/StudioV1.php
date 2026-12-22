@@ -745,6 +745,10 @@ final class StudioV1
                                 require_once __DIR__.'/StudioText.php';
                                 $data['message'] = StudioText::raw('forum_preview_channel_unavailable');
                             }
+                            if ($error->getMessage() === 'atf.preview_dom_unavailable') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw('preview_dom_unavailable');
+                            }
                             if (str_starts_with($error->getMessage(), 'atf.css_') || str_starts_with($error->getMessage(), 'atf.script_')
                                 || $error->getMessage() === 'atf.schema_scope') {
                                 require_once __DIR__.'/StudioText.php';
@@ -765,7 +769,8 @@ final class StudioV1
                                 'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.preview_permission' => 403,
-                                'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled', 'atf.preview_channel' => 503,
+                                'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled',
+                                'atf.preview_dom_unavailable', 'atf.preview_channel' => 503,
                                 default => 422,
                             };
                         } catch (\JsonException | \TypeError $error) {

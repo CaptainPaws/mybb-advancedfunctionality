@@ -105,7 +105,7 @@ final class Workspace
                 .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
                 .'<button name="studio_action" value="studio.initialize">'.UI::e($lang->atf_studio_upgrade).'</button> '
                 .'<output data-atf-setup-status data-working="'.UI::e($lang->atf_studio_setup_working)
-                .'" data-error="'.UI::e($lang->atf_studio_load_error).'" aria-live="polite"></output></form>';
+                .'" data-error="'.StudioText::label('setup_unavailable').'" aria-live="polite"></output></form>';
         }
         $requested = max(0, $mybb->get_input('snapshot', \MyBB::INPUT_INT));
         $area = $mybb->get_input('studio_area');
