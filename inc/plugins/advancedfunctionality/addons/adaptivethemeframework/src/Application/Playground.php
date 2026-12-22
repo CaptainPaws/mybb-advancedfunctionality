@@ -90,8 +90,10 @@ final class Playground
             .'" data-playground="'.StudioText::label('forum_preview_playground').'">'
             .StudioText::label($component ? 'forum_preview_playground' : 'forum_preview_forum_tool').'</h2>';
         echo '<p data-atf-preview-coverage data-forum="'.StudioText::label('forum_preview_safe_models')
-            .'" data-playground="'.StudioText::label('forum_preview_isolated_model').'">'
-            .StudioText::label($component ? 'forum_preview_isolated_model' : 'forum_preview_safe_models').'</p>';
+            .'" data-playground="'.StudioText::label('forum_preview_isolated_model')
+            .'" data-modal="'.StudioText::label('forum_preview_modal_model').'">'
+            .StudioText::label($component ? 'forum_preview_isolated_model'
+                : ($scenario === 'modal' ? 'forum_preview_modal_model' : 'forum_preview_safe_models')).'</p>';
         echo '<form method="get" class="af-acp-panel" data-atf-playground="'
             .UI::e(Admin::url('studio_v1',['studio_action'=>'component.fragment'])).'" data-atf-preview-url="'
             .UI::e(Admin::url('studio_v1')).'" data-atf-preview-key="'.UI::e($mybb->post_code).'">'
@@ -100,7 +102,8 @@ final class Playground
             <input type="hidden" name="af_view" value="adaptivethemeframework">
             <input type="hidden" name="atf_tab" value="studio">
             <input type="hidden" name="snapshot" value="'.$snapshot.'">';
-        $renderSelect = static function (string $name) use ($selection, $lang): string {
+        require_once __DIR__.'/ComponentEditor.php';
+        $renderSelect = static function (string $name) use ($catalog, $selection, $lang): string {
             $key = 'atf_visual_field_'.$name;
             $html = '<label>'.UI::e(match ($name) {
                 'state2'=>StudioText::raw('visual_secondary'),'personal'=>StudioText::raw('policy_personal'),
@@ -109,7 +112,9 @@ final class Playground
             foreach ($selection['choices'][$name] as $option) {
                 $disabled = false;
                 $label = $option !== '' ? $option : '—';
-                if ($name === 'frameFamily') {
+                if ($name === 'component') {
+                    $label = ComponentEditor::name($option,$catalog[$option]['contract']);
+                } elseif ($name === 'frameFamily') {
                     $label = match ($option) {
                         'auto'=>StudioText::raw('forum_preview_family_auto'),
                         'none'=>$lang->atf_visual_scenario_none,

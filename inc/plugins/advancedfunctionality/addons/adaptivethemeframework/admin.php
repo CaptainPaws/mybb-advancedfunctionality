@@ -171,6 +171,7 @@ class AF_Admin_Adaptivethemeframework
                 }
                 break;
             case 'studio_diagnostics':
+                self::asset('studio-workspace.css');
                 require_once __DIR__.'/src/Application/Diagnostics.php';
                 \ATF\Application\Diagnostics::render($db, $mybb);
                 break;

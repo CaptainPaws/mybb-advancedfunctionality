@@ -79,6 +79,35 @@ final class Diagnostics
                 array_map([$operations, 'limit'], $keys))];
     }
 
+    private static function overview(array $snapshot): void
+    {
+        $t = [StudioText::class, 'label'];
+        $checks = $snapshot['checks'];
+        $preview = $checks['preview'];
+        $schema = $checks['schema']['enabled'] && !$checks['schema']['missing'];
+        $storage = $snapshot['acp']['storage'];
+        $queueIssues = $snapshot['queue']['issues'];
+        $items = [
+            ['editor',$schema && $preview['allowed'],$schema
+                ? $t($preview['allowed'] ? 'diag_editor_acl' : 'diag_editor_preview_gate')
+                : self::message('atf.queue_schema')],
+            ['storage',$storage['verified'] && $storage['reason'] === '',
+                $storage['verified'] && $storage['reason'] === '' ? $t('diag_storage_help')
+                    : self::message($storage['reason'] ?: 'atf.storage_disabled')],
+            ['worker',!$queueIssues,$queueIssues ? self::message(reset($queueIssues)) : $t('diag_worker_help')],
+            ['trusted_preview',$preview['trustedCode']['available'],$t('diag_trusted_preview_help')],
+            ['trusted_js',$preview['trustedJs'],$t('diag_trusted_js_help')],
+            ['production',$checks['runtime']['production'],$t('diag_production_help')],
+            ['legacy',StudioV1::enabled('legacy_adapters_enabled'),$t('diag_legacy_help')],
+        ];
+        echo '<div class="atf-studio-diagnostics-grid">';
+        foreach ($items as [$id,$available,$hint]) {
+            echo '<section class="af-acp-panel"><h3>'.$t('diag_overview_'.$id).'</h3>'
+                .'<p><strong>'.$t($available ? 'diag_available' : 'diag_unavailable').'</strong></p><p>'.$hint.'</p></section>';
+        }
+        echo '</div>';
+    }
+
     private static function scriptTrust(object $db, object $mybb): void
     {
         if (!StudioV1::enabled('expert_mode_enabled') || !$db->table_exists('af_atf_script_trust')) return;
@@ -208,9 +237,10 @@ final class Diagnostics
         }
         $missing = $snapshot['checks']['schema']['missing'];
         $queue = $snapshot['queue'];
-        echo '<details open><summary>'.$t('diag_acp').'</summary>';
+        self::overview($snapshot);
+        echo '<details><summary>'.$t('diag_acp').'</summary>';
         self::describe($snapshot['acp']);
-        echo '</details><details open><summary>'.$t('diag_task').'</summary>';
+        echo '</details><details><summary>'.$t('diag_task').'</summary>';
         if (is_array($queue['environment'])) self::describe($queue['environment']);
         else echo '<p>'.$t('diag_no_task_probe').'</p>';
         echo '</details><details><summary>'.$t('diag_system').'</summary><dl>';
@@ -261,7 +291,13 @@ final class Diagnostics
         try {
             $counts = $snapshot['operations'];
             $rows = $snapshot['recent'];
-            echo '<p>'.UI::e(json_encode($counts, JSON_THROW_ON_ERROR)).'</p>';
+            if ($counts) {
+                echo '<dl class="atf-studio-job-counts">';
+                foreach ($counts as $state=>$count) {
+                    echo '<dt>'.UI::e(StudioText::state((string)$state)).'</dt><dd>'.(int)$count.'</dd>';
+                }
+                echo '</dl>';
+            }
             $table = new \Table;
             foreach (['job', 'state', 'attempts', 'duration', 'elapsed_ms', 'diagnostic_id', 'reason', 'control'] as $column) {
                 $label = 'atf_studio_column_'.$column;

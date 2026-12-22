@@ -200,3 +200,38 @@
 .atf-studio-preview [data-atf-fragment-status] { min-block-size: 1.3em; }
 .atf-studio-preview .atf-preview-viewport { overscroll-behavior-inline: contain; }
 .atf-studio-preview [data-atf-preview-width][aria-pressed=true] { font-weight: 700; border-color: var(--af-accent, #6ea8fe); }
+
+.atf-studio-topbar {
+    padding-block: .65rem;
+    border-radius: .65rem;
+    background: var(--af-panel-bg, var(--atf-color-surface, #252b36));
+}
+.atf-studio-topbar button:disabled { opacity: .65; }
+.atf-studio-topbar [data-atf-save-status] { margin-inline-start: auto; }
+.atf-studio-nav [aria-current=page],
+.atf-studio-workspace button[aria-pressed=true] { color: var(--af-accent, #6ea8fe); }
+.atf-studio-inspector, .atf-studio-main {
+    padding: .65rem;
+    border: 1px solid var(--af-border, var(--atf-color-border, #414650));
+    border-radius: .65rem;
+}
+.atf-studio-inspector > *, .atf-studio-management > * { max-inline-size: 100%; }
+.atf-studio-inspector h3 { margin-block: .4rem .7rem; }
+.atf-studio-inspector input[type=number] { inline-size: 7rem; }
+.atf-studio-inspector label { gap: .25rem; }
+.atf-studio-inspector [data-atf-base-rule] fieldset { border: 0; padding: 0; }
+.atf-studio-resource-library { display: grid; gap: .75rem; }
+.atf-studio-resource-card h3 { margin-block: 0 .3rem; }
+.atf-studio-resource-card p { margin-block: .3rem; }
+.atf-studio-table-scroll { overflow: auto; max-inline-size: 100%; }
+.atf-studio-diagnostics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: .65rem;
+}
+.atf-studio-diagnostics-grid h3 { margin-block: 0 .4rem; }
+.atf-studio-job-counts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .75rem; }
+.atf-studio-job-counts dd { margin: 0; }
+
+.atf-studio-workspace[data-atf-current-mode="easy"] [data-atf-workspace-mode="advanced"],
+.atf-studio-workspace:not([data-atf-current-mode="expert"]) [data-atf-workspace-mode="expert"] { display: none; }

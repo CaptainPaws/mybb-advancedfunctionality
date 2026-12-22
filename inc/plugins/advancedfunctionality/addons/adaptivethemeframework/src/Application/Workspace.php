@@ -190,7 +190,8 @@ final class Workspace
                 .'<output form="atf-studio-global" data-atf-save-status aria-live="polite">'.$text('saved').'</output>';
         }
         $management = Admin::url('studio', ['studio_area'=>'manage', 'snapshot'=>(int)$selected['id']]);
-        echo UI::link($management.'#atf-studio-builds', $text('build'))
+        echo UI::link($management.'#atf-studio-builds',
+            $text(StudioV1::allowed('publish') ? 'workspace_build_publish' : 'build'))
             .UI::link($management.'#atf-studio-history', $text('revisions'));
         echo '</header>';
         echo '<nav class="atf-studio-nav" aria-label="'.$text('workspace_sections').'"><div class="atf-studio-tree">';
@@ -255,7 +256,10 @@ final class Workspace
                 : (!StudioV1::allowed('edit') ? (StudioV1::granted('edit') ? 'workspace_mode_families' : 'workspace_mode_permission')
                     : 'workspace_readonly_revision')).'</p>';
         } else {
-        echo '<p data-atf-inspector-empty>'.$text('workspace_inspector_empty').'</p><div data-atf-area="global" hidden>';
+        echo '<p data-atf-inspector-empty data-empty="'.$text('workspace_inspector_empty')
+            .'" data-unavailable="'.$text('workspace_inspector_unsupported')
+            .'" data-channel="'.$text('workspace_inspector_channel').'">'.$text('workspace_inspector_empty')
+            .'</p><div data-atf-area="global" hidden>';
         $data = $view['config'];
         $tokens = $view['tokens'];
         $labels = [];
@@ -274,7 +278,7 @@ final class Workspace
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $catalog = \ATF\Components\VisualContract::catalog();
         self::tokenManager($data,$view['tokenDefinitions'],$parent,$tokens,$effective,$catalog);
-        echo '</form><section class="af-acp-panel" data-atf-draft-conflict hidden aria-live="polite"></section>';
+        echo '</form>';
         echo '<details><summary>'.$text('contrast').'</summary>';
         foreach ([['text','surface'], ['text-muted','surface'], ['accent-contrast','accent']] as [$fg,$bg]) {
             $a = self::luminance($tokens['values']['color.'.$fg]);
@@ -332,7 +336,7 @@ final class Workspace
             self::defaults($db, $selected, $view['config'], $form, $hidden);
         }
         if ($editable) {
-            echo '</div>';
+            echo '</div><section class="af-acp-panel" data-atf-draft-conflict hidden aria-live="polite"></section>';
         echo '<section id="atf-studio-components" data-atf-component-panel tabindex="-1">'
             .'<p data-atf-preview-scope-hint hidden>'.StudioText::label('forum_preview_base_scope').'</p>';
         require_once dirname(__DIR__).'/Components/Layout.php';
@@ -409,7 +413,7 @@ final class Workspace
         if (!$advanced) echo '<span id="atf-advanced-reason">'.(StudioV1::granted('edit') ? $text('workspace_mode_families')
             : $text('workspace_mode_permission')).'</span>';
         if (!$expert) echo '<span id="atf-expert-reason">'.(StudioV1::granted('templates') || StudioV1::granted('css')
-            ? $text('workspace_mode_expert') : $text('workspace_mode_permission')).'</span>';
+            ? $text('workspace_mode_expert') : $text('workspace_expert_permissions')).'</span>';
         echo '</footer>';
     }
 
@@ -478,7 +482,8 @@ final class Workspace
                     'perFamily'=>$text('migration_count_per_family'), 'unreviewed'=>$text('migration_count_unreviewed'),
                     'systemFamilies'=>$text('migration_count_system'), 'activePointers'=>$text('migration_count_pointers'),
                 ], JSON_UNESCAPED_UNICODE)).'">';
-            echo '<p>'.$text('migration_wizard_help').'</p><ol class="atf-migration-steps">';
+            echo '<p>'.$text('migration_wizard_help').'</p><p>'.$text('migration_scope').'</p>'
+                .'<p>'.$text('migration_preconditions').'</p><ol class="atf-migration-steps">';
             echo '<li><fieldset><legend>'.$text('migration_step_plan').'</legend>
                 <button type="button" data-atf-migration-run>'.$text('migration_plan').'</button>
                 <output data-atf-migration-status aria-live="polite" data-error="'.$text('migration_plan_failed').'"></output>
@@ -664,8 +669,11 @@ final class Workspace
             .'<option value="">'.$text('workspace_all').'</option><option value="local">'.$text('local_value').'</option>'
             .'<option value="referenced">'.$text('dependent_tokens').'</option></select></label>'
             .'<p role="alert" data-atf-token-errors hidden></p>';
+        $easy = ['color.page','color.surface','color.surface-raised','color.accent','color.text',
+            'space.3','font-size.md','typography.line-height','button.radius','card.radius'];
         foreach (['foundation','semantic','components','context'] as $level) {
-            echo '<details open data-atf-token-group><summary>'.$text('token_'.$level).'</summary>';
+            echo '<details open data-atf-token-group'.($level === 'context' ? ' data-atf-workspace-mode="advanced"' : '')
+                .'><summary>'.$text('token_'.$level).'</summary>';
             foreach ($schema as $key=>$rule) {
                 if ($rule['level'] !== $level) continue;
                 $value = in_array($level, ['foundation','semantic'], true)
@@ -678,7 +686,8 @@ final class Workspace
                 $options = array_merge($options,$rule['references'],isset($rule['target']) ? ['disable'] : []);
                 $attrs = ' name="tokenValues['.UI::e($key).']" data-token="'.UI::e($key).'" data-token-type="'.UI::e($rule['type']).'"';
                 $name = $text('label_'.str_replace(['.','-'],'_',$key)) ?: $key;
-                echo '<div class="atf-token-row" id="atf-token-'.UI::e($key).'" data-token-row="'.UI::e($key)
+                echo '<div class="atf-token-row"'.(in_array($key,$easy,true) ? '' : ' data-atf-workspace-mode="advanced"')
+                    .' id="atf-token-'.UI::e($key).'" data-token-row="'.UI::e($key)
                     .'" data-atf-token-field="'.UI::e($key).'" data-atf-token-type="'.UI::e($rule['type']).'"><div>'
                     .'<label><span class="atf-token-name">'.$name.'</span> <small data-atf-workspace-mode="advanced">'
                     .UI::e($key).' · '.UI::e($rule['type']).'</small> ';
@@ -691,14 +700,15 @@ final class Workspace
                     echo '<input'.$attrs.$raw.' value="'.UI::e($display).'" placeholder="'.$text('inherit_value').'">';
                 }
                 echo '</label>';
+                $effectiveDisplay = Resolver::display($effective['values'][$key]);
                 if ($rule['type'] === 'color') {
-                    $swatch = preg_match('/^#[a-f0-9]{6}/i',$display,$match) ? $match[0] : '#000000';
+                    $swatch = preg_match('/^#[a-f0-9]{6}/i',$effectiveDisplay,$match) ? $match[0] : '#000000';
                     echo ' <input type="color" class="atf-token-swatch" data-token-literal aria-label="'.UI::e($name)
                         .'" value="'.$swatch.'">';
                 } elseif (in_array($rule['type'],['dimension','number'],true)) {
                     $unit = $rule['units'][0] ?? '';
                     $step = $unit === 'px' ? '1' : '0.05';
-                    $numeric = preg_match('/^([0-9]+(?:\.[0-9]+)?)/',$display,$match) ? $match[1] : '';
+                    $numeric = preg_match('/^([0-9]+(?:\.[0-9]+)?)/',$effectiveDisplay,$match) ? $match[1] : '';
                     echo ' <input type="range" class="atf-token-slider" data-token-literal data-unit="'.UI::e($unit)
                         .'" aria-label="'.UI::e($name).'" step="'.$step.'" min="'.$rule['min'].'" max="'.$rule['max']
                         .'" value="'.UI::e($numeric !== '' ? $numeric : (string)$rule['min']).'">'
@@ -715,7 +725,7 @@ final class Workspace
                 }
                 echo '<p class="atf-token-override" data-atf-token-override hidden></p>'
                     .'<dl class="atf-token-inherit"><dt>'.$text('token_effective').'</dt><dd data-effective>'
-                    .UI::e(Resolver::display($effective['values'][$key])).'</dd><dt>'.$text('source').'</dt><dd data-origin>'
+                    .UI::e(Resolver::display($effective['values'][$key])).'</dd><dt data-atf-workspace-mode="advanced">'.$text('source').'</dt><dd data-atf-workspace-mode="advanced" data-origin>'
                     .UI::e(Resolver::source($effective['provenance'][$key])).'</dd></dl></div><dl data-atf-workspace-mode="advanced">';
                 foreach ([
                     'token_base'=>Resolver::display($rule['default']),
