@@ -173,4 +173,25 @@ foreach ([10=>'palette',20=>'background',30=>'header'] as $id=>$role) {
 $preference = ['palette'=>11];
 $fallback = Compatibility::resolve(1,$matrix,['palette'=>10,'background'=>20,'header'=>30],$preference);
 verify($fallback['saved'] === $preference && $fallback['effective']['palette'] === 10, 'Fallback lost the saved preference');
-echo "ATF RECOVERY-07 regression checks passed\n";
+$mybb->input['my_post_key'] = 'fixture-post-key';
+$mybb->input['scenario'] = 'forum-display';
+$mybb->input['viewportWidth'] = 834;
+$mybb->settings['af_atf_page_max_width'] = '1111';
+$forum = StudioV1::dispatch();
+verify($forum['ok'] && $forum['data']['width'] === 834, 'Forum viewport selection was lost');
+$html = $forum['data']['document'];
+verify(str_contains($html, '--atf-page-max-width:1111px') && str_contains($html, 'data-atf-page-settings="1"'),
+    'Preview diverged from the site page geometry');
+verify(str_contains($html, 'class="atf-ornate atf-preview-frame"') && !str_contains($html, 'class="atf-ornate atf-forum-card"'),
+    'Decorative frame inherited the forum card grid');
+$mybb->input['scenario'] = 'index-full';
+verify(str_contains(StudioV1::dispatch()['data']['document'], 'af-advancedmenu-layout'), 'Preview navigation lost its layout scope');
+verify(StudioV1::publicationBlockers() === ['publication_flag_publication','publication_flag_storage','publication_flag_worker_explicit'],
+    'D10 fixture reported public publication readiness');
+foreach (['russian','english'] as $locale) {
+    $labels = (require $atf.'manifest.php')['lang'][$locale]['admin'];
+    foreach (['zoom_out','zoom_in','zoom_scale','zoom_expand','effect_playing','media_preview_transparent'] as $key) {
+        verify(!empty($labels['atf_studio_panel_'.$key]), 'Missing locale label '.$locale.' '.$key);
+    }
+}
+echo "ATF RECOVERY-07/08 regression checks passed\n";

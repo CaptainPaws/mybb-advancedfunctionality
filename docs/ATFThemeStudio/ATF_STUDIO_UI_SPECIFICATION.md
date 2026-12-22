@@ -96,3 +96,13 @@ Diagnostics: overall capability not synonymous with installed readiness; registr
 ## 8. Preview scenarios and owner acceptance
 
 Use real ATF component/template contracts and safe view models: Index Grid, Index Full-width, Forum Display, Thread (postbits/editor), Profile, Character Sheet, Inventory, Shop, Combat, Modal, Navigation, Header; dynamic Ajax and content-only responses, disabled owner components inactive. Select registered component, variants/states, widths and container context. Readonly simulated actions, keyboard navigation, focus visibility, contrast, loading/error feedback, meaningful names, RU/EN, reduced-motion. Preview trusted code only separately isolated as [Security](ATF_SECURITY_ARCHITECTURE.md). Manual acceptance with actual pages, no independent mock demos/automated tests. Record decision IDs and open statuses per [Roadmap](ATF_IMPLEMENTATION_ROADMAP.md).
+
+## RECOVERY-08 · Рабочая область и редакторы
+
+Вверху Workspace находятся действия с черновиком и входы в сборки, публикацию и историю. Слева находятся сценарии и компоненты текущей страницы. Справа сохраняется инспектор выбранного компонента при обновлении того же документа. Технические сведения о токенах доступны в раскрываемых разделах Advanced. На узких экранах панели переходят в обычный поток.
+
+В Forum Preview доступны «Вписать», 100%, ручной масштаб 25–200% с шагом 5%, процент и расширение Preview. В режиме вписывания допускается меньший визуальный масштаб. Внутренняя ширина остаётся заданной шириной viewport. При обновлении того же сценария используются последние координаты прокрутки подтверждённого канала и адрес выбранного компонента.
+
+Библиотека использует горизонтальный ряд категорий. Загрузка из редактора медиа сохраняет идентичность ресурса или тип новой записи. После проверки производная доступна для просмотра и привязки при сохранении новой ревизии. Исходник SVG редактируется через существующий Expert с отдельными правами. Предпросмотр проверенных изображений и SVG имеет светлый, тёмный и прозрачный фон и масштаб.
+
+Публикация показывает состояние семейства, активный снимок, конфигурацию Runtime и фактические блокеры действия. Общая геометрия и доступность пользовательского выбора зависят от действующего контракта Runtime. Решение D10 для закрытого хранения действует независимо от опубликованных производных.
