@@ -298,6 +298,11 @@
     const activeStudioEffects = new Set();
     let pausedStudioEffects = false;
     let auditionStudioEffect = false;
+    const showEffectStatus = () => {
+        const output = config.channel && document.querySelector('[data-atf-preview-effect-status]');
+        if (output) output.value = limitedMotion() ? output.dataset.reduced
+            : activeStudioEffects.size ? output.dataset.playing : output.dataset.idle;
+    };
     function studioAnimation(element,managed,rule) {
         let active;
         let observer;
@@ -306,6 +311,7 @@
             activeStudioEffects.delete(active);
             active.cancel();
             active = null;
+            showEffectStatus();
         };
         const play = () => {
             if (active || limitedMotion() || pausedStudioEffects || managed.signal.aborted || !visible(element)) return;
@@ -327,15 +333,17 @@
             if (!animation) return;
             active = animation;
             activeStudioEffects.add(animation);
+            showEffectStatus();
             const release = () => {
                 activeStudioEffects.delete(animation);
                 if (active === animation) active = null;
+                showEffectStatus();
             };
             animation.addEventListener('finish',release,{once:true});
             animation.addEventListener('cancel',release,{once:true});
         };
         managed.manage(stop);
-        if (auditionStudioEffect) play();
+        if (auditionStudioEffect === true || auditionStudioEffect === element) play();
         switch (rule.trigger) {
             case 'hover':
                 managed.listen(element,'pointerenter',play);
@@ -529,14 +537,15 @@
             const play = event.target.closest?.('[data-atf-preview-play-effects]');
             if (!play && !event.target.closest?.('[data-atf-preview-stop-effects]')) return;
             pausedStudioEffects = !play;
-            auditionStudioEffect = Boolean(play);
+            auditionStudioEffect = Boolean(play) && (document.querySelector('[data-atf-component][data-atf-inspected]') || true);
             try {
                 for (const [element,record] of mounted) {
                     stopEffects(record);
-                    syncEffect(element,record);
+                    if (!play || auditionStudioEffect === true || auditionStudioEffect === element) syncEffect(element,record);
                 }
             } finally {
                 auditionStudioEffect = false;
+                showEffectStatus();
             }
         });
     }

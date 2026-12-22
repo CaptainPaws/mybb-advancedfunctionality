@@ -934,8 +934,18 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       } else if (editor.matches('[data-atf-advanced-policy]')) {
         const kind = draft.get('policyKind'), target = draft.get('policyTarget');
         if (kind === 'animation') {
-          data.set('scenario','component');
-          data.set('component',target || draft.get('effectComponent'));
+          const id = target || draft.get('effectComponent');
+          const native = ({
+            'atf.index.forum-card':'index-grid','atf.index.category':'index-grid','atf.forum.topic-card':'forum-display',
+            'atf.postbit.composition':'thread','atf.thread.breadcrumbs':'thread','atf.menu.rail':'navigation','atf.header.panel':'header'
+          })[id];
+          if (native) {
+            const actual = preview.dataset.atfPreviewScenario;
+            data.set('scenario',native === 'index-grid' && actual === 'index-full' ? actual : native);
+          } else {
+            data.set('scenario','component');
+            data.set('component',id);
+          }
         } else if (kind === 'header') {
           data.set('scenario','header');
           const mode = target.split(':')[0];
