@@ -807,6 +807,22 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const title = workspace.querySelector('[data-atf-preview-title]');
   const coverage = workspace.querySelector('[data-atf-preview-coverage]');
   const widthLabel = form.querySelector('[data-atf-preview-current-width]');
+  const viewport = preview.parentElement;
+  const zoomButtons = [...form.querySelectorAll('[data-atf-preview-zoom]')];
+  let zoom = 'fit';
+  const fitPreview = () => {
+    const width = Number(preview.getAttribute('width'));
+    if (!width || !viewport.clientWidth) return;
+    const scale = zoom === 'fit' ? Math.min(1, viewport.clientWidth / width) : 1;
+    viewport.style.setProperty('--atf-preview-scale', String(scale));
+  };
+  if ('ResizeObserver' in window) new ResizeObserver(fitPreview).observe(viewport);
+  for (const button of zoomButtons) button.addEventListener('click', () => {
+    zoom = button.dataset.atfPreviewZoom;
+    for (const choice of zoomButtons) choice.setAttribute('aria-pressed', String(choice === button));
+    if (zoom === 'fit') viewport.scrollLeft = 0;
+    fitPreview();
+  });
   let pending, timer, fragmentRequest = 0;
   const componentGroup = form.querySelector('[data-atf-component-fields]');
   const setModes = () => {
@@ -831,6 +847,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     const width = preview.getAttribute('width');
     for (const button of deviceButtons) button.setAttribute('aria-pressed',String(button.dataset.atfPreviewWidth === width));
     if (width) widthLabel.value = width + ' px';
+    fitPreview();
   };
   const begin = () => {
     pending?.abort();

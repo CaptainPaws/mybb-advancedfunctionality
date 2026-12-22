@@ -132,7 +132,9 @@ final class Playground
                 .($selection['viewport'] === $width ? 'true' : 'false').'">'.StudioText::label('forum_preview_'.$device)
                 .' · '.$width.'</button>';
         }
-        echo '<output data-atf-preview-current-width>'.$selection['viewport'].' px</output></div>';
+        echo '<output data-atf-preview-current-width>'.$selection['viewport'].' px</output>'
+            .'<button type="button" data-atf-preview-zoom="fit" aria-pressed="true">'.StudioText::label('forum_preview_zoom_fit').'</button>'
+            .'<button type="button" data-atf-preview-zoom="actual" aria-pressed="false">100%</button></div>';
         $groups = ['component'=>['component','variants','sizes','states','state2'],
             'size'=>['width'],'context'=>['motion','personal','frameFamily']];
         foreach ($groups as $group=>$names) {
