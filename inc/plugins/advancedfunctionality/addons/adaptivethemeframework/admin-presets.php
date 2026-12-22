@@ -5,7 +5,7 @@ class AF_ATF_Admin_Presets
 {
     public static function dispatch(): void
     {
-        global $mybb;
+        global $db, $mybb;
         $settings = [];
         $new = $mybb->get_input('atf_new') === '1';
         $trace = new AF_ATF_Admin_Save_Trace('Цветовые пресеты', $new);
@@ -43,7 +43,22 @@ class AF_ATF_Admin_Presets
                 [$error, $edit] = self::change($library, $settings, $id, $record, $new, $action);
                 $trace->add('Валидация', $error === '' ? 'OK' : $error);
                 if ($error === '') {
-                    $error = AF_ATF_Admin_Library_Storage::write('presets', $state, $library, $trace);
+                    $project = null;
+                    if (\ATF\Application\StudioV1::allowed('assets')
+                        && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true
+                        && $db->table_exists('af_atf_source_map') && $db->table_exists('af_atf_resources')
+                        && $db->table_exists('af_atf_resource_revisions')) {
+                        $key = $edit !== '' ? $edit : $id;
+                        $updated = $library['records'][$key] ?? null;
+                        if ($updated !== null && $updated !== ($state['library']['records'][$key] ?? null)) {
+                            $project = static function () use ($db, $key, $updated): void {
+                                require_once __DIR__.'/src/Migration/Library.php';
+                                $passport = \ATF\Migration\Library::palettePassport($key, $updated);
+                                (new \ATF\Assets\Catalog($db))->seedLegacy('palette', $key, $passport, null, true);
+                            };
+                        }
+                    }
+                    $error = AF_ATF_Admin_Library_Storage::write('presets', $state, $library, $trace, $project);
                     if ($error === '') {
                         $notice = 'Библиотека пресетов обновлена.';
                         $destination = AF_Admin_Adaptivethemeframework::libraryProviderUrl('presets', $edit === '' ? [] : ['atf_preset'=>$edit]);
@@ -143,15 +158,28 @@ class AF_ATF_Admin_Presets
         }
         if (!$db->table_exists('af_atf_source_map')) return false;
         $key = $db->escape_string($id);
-        return (bool)$db->fetch_array($db->simple_select('af_atf_source_map', 'resource_id',
-            "owner='adaptivethemeframework' AND kind='palette' AND source_key='{$key}'", ['limit'=>1]));
+        $p = TABLE_PREFIX;
+        $use = $db->write_query("SELECT m.resource_id FROM {$p}af_atf_source_map m
+            JOIN {$p}af_atf_resource_revisions v ON v.resource_id=m.resource_id
+            WHERE m.owner='adaptivethemeframework' AND m.kind='palette' AND m.source_key='{$key}'
+                AND (EXISTS (SELECT 1 FROM {$p}af_atf_resource_refs x WHERE x.resource_revision_id=v.id)
+                    OR EXISTS (SELECT 1 FROM {$p}af_atf_resource_dependencies d WHERE d.target_revision_id=v.id)
+                    OR EXISTS (SELECT 1 FROM {$p}af_atf_compatibility c WHERE c.resource_revision_id=v.id))
+            LIMIT 1", true);
+        return !$use || (bool)$db->fetch_array($use);
     }
 
     private static function library(array $library, string $revision): void
     {
-        global $mybb;
+        global $db, $mybb;
         $e = 'af_atf_header_escape';
         $url = [AF_Admin_Adaptivethemeframework::class, 'libraryProviderUrl'];
+        $mapped = [];
+        if ($mybb->get_input('atf_tab') === 'studio' && $db->table_exists('af_atf_source_map')) {
+            require_once __DIR__.'/src/Assets/Catalog.php';
+            try { $mapped = (new \ATF\Assets\Catalog($db))->legacyPaletteRevisions(); }
+            catch (\Throwable) { /* The shared editor remains available without the catalog. */ }
+        }
         echo '<div class="af-acp-actions">'.AF_Admin_UI::link($url('presets', ['atf_new'=>'1']), 'Создать пресет', true)
             .'</div><div class="atf-acp-preset-grid">';
         foreach ($library['records'] as $id => $record) {
@@ -165,6 +193,10 @@ class AF_ATF_Admin_Presets
                 .($preset['enabled'] ? AF_Admin_UI::badge('Доступен', 'success') : AF_Admin_UI::badge('Отключён'))
                 .($default ? AF_Admin_UI::badge('По умолчанию', 'pending') : '').'</div><p>Порядок '.$record['order'].'</p>'
                 .'<a class="button" href="'.$e($edit).'">Редактировать и упорядочить</a>'
+                .(isset($mapped[$id]) ? ' '.AF_Admin_UI::link(AF_Admin_Adaptivethemeframework::url('studio', [
+                    'studio_area'=>'library','library_view'=>'compatibility','resourceType'=>'palette',
+                    'inspectRevision'=>$mapped[$id],'snapshot'=>$mybb->get_input('snapshot', MyBB::INPUT_INT),
+                ]), \ATF\Application\StudioText::raw('catalog_compatibility')) : '')
                 .'<details><summary>Действия</summary><form class="atf-acp-actions" method="post" action="'.$e($edit).'">'
                 .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
                 .'<input type="hidden" name="atf_revision" value="'.$revision.'">';

@@ -52,7 +52,13 @@
 }
 
 .atf-preview-viewport { overflow:auto; max-inline-size:100%; }
-.atf-preview-viewport > iframe { display:block; max-inline-size:none; }
+.atf-preview-viewport > iframe {
+    max-inline-size:none;
+    block-size:calc(32rem / var(--atf-preview-scale, 1));
+    border:0;
+    zoom:var(--atf-preview-scale, 1);
+}
+.atf-preview-viewport > iframe[hidden] { display:none; }
 
 .atf-token-row { padding:.45rem 0; border-block-end:1px solid var(--af-border, #737373); }
 .atf-token-row dl { display:grid; grid-template-columns:minmax(6rem, 1fr) minmax(0, 2fr); gap:.25rem .6rem; }

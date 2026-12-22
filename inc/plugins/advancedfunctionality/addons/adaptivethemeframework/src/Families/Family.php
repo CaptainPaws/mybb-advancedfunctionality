@@ -187,9 +187,11 @@ final class Family
             throw new DomainException('atf.immutable_or_stale');
         }
         $data = $this->config();
-        foreach (['palette', 'background', 'header'] as $role) {
-            if (!array_key_exists($role, $defaults)) throw new DomainException('atf.invalid_default');
-            $data->defaults->$role = $defaults[$role];
+        if (array_keys($defaults) !== ['palette'] && array_diff(['palette','background','header'], array_keys($defaults))) {
+            throw new DomainException('atf.invalid_default');
+        }
+        foreach (array_intersect_key($defaults, array_flip(['palette','background','header'])) as $role=>$revision) {
+            $data->defaults->$role = $revision;
         }
         return self::snapshot($data, $this->internalId, $this->revision, $this->internalId === null ? 1 : $expectedVersion + 1, true);
     }

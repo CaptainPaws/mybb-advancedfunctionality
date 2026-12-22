@@ -12,10 +12,16 @@ final class AF_ATF_Admin_Library_Storage
         return '';
     }
 
-    public static function write(string $kind, array $state, array $library, AF_ATF_Admin_Save_Trace $trace): string
+    public static function write(string $kind, array $state, array $library, AF_ATF_Admin_Save_Trace $trace,
+        ?callable $afterSave = null): string
     {
         try {
-            $revision = af_atf_config_save($kind, $state, $library);
+            $revision = $afterSave === null ? af_atf_config_save($kind, $state, $library)
+                : af_atf_config_store('config')->transaction(static function () use ($kind, $state, $library, $afterSave): string {
+                    $revision = af_atf_config_save($kind, $state, $library, true);
+                    $afterSave();
+                    return $revision;
+                });
             $trace->add('Хранилище', ['запись и контрольное чтение'=>'OK', 'ревизия'=>$revision, 'кеш'=>'в пределах запроса']);
             return '';
         } catch (RuntimeException $error) {

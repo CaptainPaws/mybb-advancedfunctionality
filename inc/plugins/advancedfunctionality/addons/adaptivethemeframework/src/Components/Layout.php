@@ -120,7 +120,7 @@ final class Layout
         $native = VisualContract::nativeNumbers($id);
         if ($native !== null && array_diff(array_keys($values), [
             ...$native, ...array_intersect(['surface','text','border'],array_keys($contract['tokens'])),
-            ...(in_array(VisualContract::nativePresentation($id),['forum','card','category'],true) ? ['material','recipe'] : []),
+            ...(VisualContract::allowsNativeMaterial($id) ? ['material','recipe'] : []),
         ])) {
             throw new DomainException('atf.layout_rule');
         }

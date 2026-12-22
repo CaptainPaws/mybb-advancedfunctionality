@@ -807,6 +807,22 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const title = workspace.querySelector('[data-atf-preview-title]');
   const coverage = workspace.querySelector('[data-atf-preview-coverage]');
   const widthLabel = form.querySelector('[data-atf-preview-current-width]');
+  const viewport = preview.parentElement;
+  const zoomButtons = [...form.querySelectorAll('[data-atf-preview-zoom]')];
+  let zoom = 'fit';
+  const fitPreview = () => {
+    const width = Number(preview.getAttribute('width'));
+    if (!width || !viewport.clientWidth) return;
+    const scale = zoom === 'fit' ? Math.min(1, viewport.clientWidth / width) : 1;
+    viewport.style.setProperty('--atf-preview-scale', String(scale));
+  };
+  if ('ResizeObserver' in window) new ResizeObserver(fitPreview).observe(viewport);
+  for (const button of zoomButtons) button.addEventListener('click', () => {
+    zoom = button.dataset.atfPreviewZoom;
+    for (const choice of zoomButtons) choice.setAttribute('aria-pressed', String(choice === button));
+    if (zoom === 'fit') viewport.scrollLeft = 0;
+    fitPreview();
+  });
   let pending, timer, fragmentRequest = 0;
   const componentGroup = form.querySelector('[data-atf-component-fields]');
   const setModes = () => {
@@ -831,6 +847,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     const width = preview.getAttribute('width');
     for (const button of deviceButtons) button.setAttribute('aria-pressed',String(button.dataset.atfPreviewWidth === width));
     if (width) widthLabel.value = width + ' px';
+    fitPreview();
   };
   const begin = () => {
     pending?.abort();
@@ -920,7 +937,8 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       diagnostics.value = '';
       afAtfTechDetails(status, null);
       notices?.replaceChildren();
-      issues.value = view.issues.join(' · ');
+      issues.value = [...view.issues, ...(view.channel && !next.dataset.atfPreviewChannel
+        ? [status.dataset.channelError] : [])].join(' · ');
       for (const name of componentFields.slice(1)) {
         form.elements[name].replaceChildren(...view.options[name]
           .map(option => new Option(option,option,false,option === view.values[name])));
@@ -940,7 +958,10 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       status.value = '';
       setModes();
     } catch (error) {
-      if (!signal.aborted) afAtfShowError(status, error, status.dataset.error);
+      if (!signal.aborted) {
+        afAtfShowError(status, error, status.dataset.error);
+        issues.value = preview.hidden ? '' : status.dataset.stale;
+      }
     } finally {
       if (!signal.aborted) form.removeAttribute('aria-busy');
     }
@@ -957,6 +978,8 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       next.dataset.atfFramedComponent = view.framedComponent;
       next.setAttribute('sandbox',view.channel ? 'allow-scripts' : '');
       next.hidden = true;
+      let documentLoaded = false;
+      let channelReady = false;
       const finish = error => {
         clearTimeout(timeout);
         signal.removeEventListener('abort',abort);
@@ -968,17 +991,27 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         } else resolve(next);
       };
       const abort = () => finish(signal.reason);
-      const loaded = () => finish();
+      const loaded = () => {
+        documentLoaded = true;
+        if (!view.channel || channelReady) finish();
+      };
       const acknowledge = ({source,origin,data}) => {
         if (source === next.contentWindow && origin === 'null' && data?.version === 1
-            && data.channel === view.channel && data.type === 'document-ready' && data.value === true) finish();
+            && data.channel === view.channel && data.type === 'document-ready' && data.value === true) {
+          channelReady = true;
+          if (documentLoaded) finish();
+        }
       };
       const failed = () => finish(new AfAtfResponseError('iframe',result));
-      const timeout = setTimeout(failed,5000);
+      const timeout = setTimeout(() => {
+        if (!documentLoaded) return failed();
+        delete next.dataset.atfPreviewChannel;
+        finish();
+      },5000);
       signal.addEventListener('abort',abort,{once:true});
       try {
         if (view.channel) window.addEventListener('message',acknowledge);
-        else next.addEventListener('load',loaded,{once:true});
+        next.addEventListener('load',loaded,{once:true});
         next.srcdoc = afAtfPreviewSource(view.document);
         preview.after(next);
       } catch {
@@ -1148,7 +1181,7 @@ document.addEventListener('focusin', async event => {
   const editor = workspace?.querySelector('[data-atf-start-area]');
   if (!editor) return;
   const modes = [...workspace.querySelectorAll('[data-atf-mode]')];
-  const sections = [...workspace.querySelectorAll('[data-atf-workspace-mode], [data-atf-area]')];
+  const sections = [...editor.querySelectorAll('[data-atf-area]')];
   const areaLinks = [...workspace.querySelectorAll('[data-atf-area-link]')];
   let currentMode = 'easy';
   let activeArea = '';
@@ -1174,12 +1207,17 @@ document.addEventListener('focusin', async event => {
       else link.removeAttribute('aria-current');
     }
   }
-  function mode(value) {
+  function mode(value, showTools = false) {
     if (value !== 'easy' && !modes.some(button => button.dataset.atfMode === value && !button.disabled)) value = 'easy';
     currentMode = value;
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.atfMode === value));
     const areaVisible = area => sections.some(section => section.dataset.atfArea === area && modeAllows(section.dataset.atfWorkspaceMode));
-    if (activeArea && !areaVisible(activeArea)) {
+    if (showTools && value === 'expert' && areaVisible('expert')) {
+      activeArea = 'expert';
+    } else if (showTools && value === 'advanced' && ['playground','expert'].includes(activeArea)
+        && !workspace.querySelector('[data-atf-inspector-component]:not([hidden])') && areaVisible('policies')) {
+      activeArea = 'policies';
+    } else if (activeArea && !areaVisible(activeArea)) {
       activeArea = areaIds.find(areaVisible) || '';
     }
     refresh();
@@ -1199,7 +1237,7 @@ document.addEventListener('focusin', async event => {
     }
   }
   for (const button of modes) button.addEventListener('click', () => {
-    mode(button.dataset.atfMode);
+    mode(button.dataset.atfMode, true);
     try { sessionStorage.setItem('af-atf-studio-mode',button.dataset.atfMode); } catch { /* Optional preference. */ }
   });
   for (const link of areaLinks) {

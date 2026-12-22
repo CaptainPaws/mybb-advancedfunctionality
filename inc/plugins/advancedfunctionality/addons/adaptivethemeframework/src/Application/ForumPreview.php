@@ -59,7 +59,8 @@ final class ForumPreview
     private array $issues = [];
 
     public function __construct(private readonly ?array $view, private readonly string $family,
-        private readonly int $viewport, private readonly int $container, private readonly string $personal = 'configured')
+        private readonly int $viewport, private readonly int $container, private readonly string $personal = 'configured',
+        private readonly int $paletteRevision = 0)
     {
         $this->sprites[$family] = Geometry::sprite($family)['markup'];
     }
@@ -72,7 +73,12 @@ final class ForumPreview
     public static function active(string $id): bool
     {
         $owner = self::SCENARIOS[$id][0] ?? null;
-        return $owner !== null && ($owner === 'adaptivethemeframework' || af_is_addon_enabled($owner));
+        if ($owner === null || ($owner !== 'adaptivethemeframework' && !af_is_addon_enabled($owner))) return false;
+        return match ($id) {
+            'navigation' => function_exists('af_advancedmenu_render_frontend_nav'),
+            'inventory' => function_exists('af_advinv_render_tab_cards'),
+            default => true,
+        };
     }
 
     private static function text(string $id): string
@@ -125,7 +131,8 @@ final class ForumPreview
         $styles .= $this->container > 0 ? '.atf-forum-preview-container{inline-size:'.$this->container.'px}' : '';
         return ['html'=>($this->source['backgroundPainted'] ?? '') . implode('',$this->sprites).'<div class="atf-forum-preview-container">'.$body.'</div>',
             'css'=>$styles,'classes'=>implode(' ',$this->layoutClasses),'tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
-            'issues'=>$this->issues,'header'=>str_contains($body,'data-atf-header-composition='),'background'=>isset($this->source['backgroundPainted'])];
+            'issues'=>$this->issues,'header'=>str_contains($body,'data-atf-header-composition='),
+            'background'=>isset($this->source['backgroundPainted']),'palette'=>isset($this->source['tokens'])];
     }
 
     public function component(string $html,string $role,array $visual = []): array
@@ -140,7 +147,8 @@ final class ForumPreview
         return ['html'=>($this->source['backgroundPainted'] ?? '').implode('',$this->sprites)
                 .'<div class="atf-forum-preview-container">'.$html.'</div>',
             'css'=>$css,'classes'=>'','tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
-            'issues'=>$this->issues,'header'=>false,'background'=>isset($this->source['backgroundPainted'])];
+            'issues'=>$this->issues,'header'=>false,'background'=>isset($this->source['backgroundPainted']),
+            'palette'=>isset($this->source['tokens'])];
     }
 
     private static function styles(string $scenario,string $family): string
@@ -206,8 +214,9 @@ final class ForumPreview
         $config = $this->view['resolved'];
         $catalog = new Catalog($db);
         $ids = [];
+        $palette = $this->paletteRevision ?: ($config->defaults->palette ?? 0);
         foreach (['palette','background','header'] as $role) {
-            $id = $config->defaults->$role ?? 0;
+            $id = $role === 'palette' ? $palette : ($config->defaults->$role ?? 0);
             if ($id) $ids[$id] = $role;
         }
         foreach ($config->frames as $frame) {
@@ -233,7 +242,7 @@ final class ForumPreview
             if (in_array($role,['palette','background','header'],true)) $this->source[$role] = $passport;
         }
         if (isset($this->source['palette'])) {
-            $this->source['tokens'] = self::applyPalette($this->view,$this->source['palette'],$matrix[$config->defaults->palette]);
+            $this->source['tokens'] = self::applyPalette($this->view,$this->source['palette'],$matrix[$palette]);
         }
     }
 
@@ -322,8 +331,20 @@ final class ForumPreview
             self::text('sample_person'),'',[ [self::text('replies'),12] ],self::text('new_posts'),
             self::text('sample_person'),[[self::text('views'),84]],'');
         $main = self::template('adaptivethemeframework','index',['forums'=>$category,'boardstats'=>$stats]);
-        $main = str_replace('<!--atf-index-hero-->', self::active('header') ? $this->header() : '',$main);
-        return (self::active('navigation') ? $this->navigation() : '').$this->decorate($main,'<!--atf-index-pun-frame-->','page');
+        $main = str_replace('<!--atf-index-hero-->', $this->indexSection('header'), $main);
+        return $this->indexSection('navigation').$this->decorate($main,'<!--atf-index-pun-frame-->','page');
+    }
+
+    private function indexSection(string $section): string
+    {
+        if (!self::active($section)) return '';
+        try {
+            return $section === 'header' ? $this->header() : $this->navigation();
+        } catch (\Throwable $error) {
+            $this->issues[] = StudioText::raw('forum_preview_'.$section).' · '.StudioText::raw('forum_preview_unavailable');
+            error_log('[ATF] preview index '.$section.' '.$error::class.' '.basename($error->getFile()).':'.$error->getLine());
+            return '';
+        }
     }
 
     /** Packaged frames use the template slot. Custom compositions wrap the actual component. */
@@ -741,6 +762,7 @@ final class ForumPreview
     /** Remove navigation, credentials and active elements before crossing into the opaque-origin frame. */
     public static function inert(string $html): string
     {
+        if (!class_exists(\DOMDocument::class)) throw new DomainException('atf.preview_dom_unavailable');
         $doc = new \DOMDocument('1.0','UTF-8');
         if (!@$doc->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>'.$html.'</body></html>',
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) throw new \DomainException('atf.preview_markup');

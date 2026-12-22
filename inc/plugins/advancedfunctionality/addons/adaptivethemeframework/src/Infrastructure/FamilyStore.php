@@ -511,6 +511,14 @@ final class FamilyStore
         require_once dirname(__DIR__).'/Assets/Compatibility.php';
         $catalog = new \ATF\Assets\Catalog($this->db);
         $compatibility = new \ATF\Assets\Compatibility($catalog);
+        if (array_keys($defaults) === ['palette']) {
+            $revision = $defaults['palette'];
+            $entry = $revision > 0 ? ($compatibility->matrix((int)$family->internalId, true, [$revision])[$revision] ?? []) : [];
+            if (empty($entry['selectable']) || $entry['role'] !== 'palette') {
+                throw new DomainException('atf.invalid_default.palette');
+            }
+            return $family->withResourceDefaults($defaults, $expected);
+        }
         return $family->withResourceDefaults($compatibility->verifyDefaults((int)$family->internalId, $defaults), $expected);
     }
 

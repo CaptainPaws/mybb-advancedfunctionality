@@ -105,7 +105,7 @@ final class Workspace
                 .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
                 .'<button name="studio_action" value="studio.initialize">'.UI::e($lang->atf_studio_upgrade).'</button> '
                 .'<output data-atf-setup-status data-working="'.UI::e($lang->atf_studio_setup_working)
-                .'" data-error="'.UI::e($lang->atf_studio_load_error).'" aria-live="polite"></output></form>';
+                .'" data-error="'.StudioText::label('setup_unavailable').'" aria-live="polite"></output></form>';
         }
         $requested = max(0, $mybb->get_input('snapshot', \MyBB::INPUT_INT));
         $area = $mybb->get_input('studio_area');
@@ -138,7 +138,12 @@ final class Workspace
             return;
         }
         $libraryView = $mybb->get_input('library_view');
+        if ($area === 'library' && $libraryView === '' && $mybb->get_input('resource_group') === 'palettes') {
+            $libraryView = 'presets';
+        }
         if ($area === 'library' && StudioV1::allowed('assets')) {
+            if ($selected) echo '<p>'.UI::link(Admin::url('studio', $context), $lang->atf_studio_catalog_back_to_family).' '
+                .UI::e($selected['name']).'</p>';
             echo '<nav class="af-acp-actions atf-library-categories" aria-label="'.UI::e($lang->atf_studio_catalog_library).'">';
             foreach ([''=>'asset_all','presets'=>'library_presets','backgrounds'=>'library_backgrounds','fonts'=>'library_fonts'] as $id=>$label) {
                 $link = $id === '' ? Admin::url('studio', ['studio_area'=>'library'] + $context)
@@ -172,7 +177,7 @@ final class Workspace
         $destination = ['studio_area'=>$area] + $context;
         if ($manageView !== '') $destination['manage_view'] = $manageView;
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', $destination)).'"';
-        if ($area !== 'families' && $selected) {
+        if ($area === 'manage' && $selected) {
             echo '<p>'.UI::link(Admin::url('studio', $context), $lang->atf_studio_catalog_back_to_family).' '
                 .UI::e($selected['name']).'</p>';
         }
@@ -248,6 +253,7 @@ final class Workspace
         }
         if ($editable) {
             $areas['atf-studio-global'] = 'workspace_global';
+            if ($assetCatalog) $areas['atf-studio-presets'] = 'workspace_presets';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
             $areas['atf-studio-policies'] = 'workspace_policies';
             $areas['atf-studio-visual-diagnostics'] = 'workspace_visual_diagnostics';
@@ -284,7 +290,7 @@ final class Workspace
                 require_once __DIR__.'/RecipeEditor.php';
                 $labels = RecipeEditor::labels();
                 echo '<div class="atf-studio-selection">'
-                    .'<button type="button" data-atf-inspect aria-pressed="true">'.UI::e($labels['inspector']).'</button>'
+                    .'<button type="button" data-atf-inspect aria-pressed="true" disabled>'.UI::e($labels['inspector']).'</button>'
                     .'<output data-atf-inspect-selection aria-live="polite"></output>'
                     .'<label>'.UI::e($labels['parent']).' <select data-atf-inspect-parent></select></label>'
                     .'<label>'.UI::e($labels['children']).' <select data-atf-inspect-children></select></label>'
@@ -437,6 +443,28 @@ final class Workspace
         echo '</aside><div class="atf-studio-main-extra">';
         require_once __DIR__.'/RecipeEditor.php';
         if ($editable) {
+        if ($assetCatalog) {
+            require_once __DIR__.'/Playground.php';
+            echo '<section id="atf-studio-presets" data-atf-area="presets" tabindex="-1"><h2>'
+                .StudioText::label('library_presets').'</h2>';
+            echo UI::link(Admin::url('studio', ['studio_area'=>'library','library_view'=>'compatibility',
+                'snapshot'=>(int)$selected['id'],'reviewFamily'=>(int)$selected['family_id'],'resourceType'=>'palette']),
+                StudioText::raw('catalog_compatibility'));
+            try { $palettes = Playground::palettes($view); }
+            catch (\Throwable $error) { $palettes = []; }
+            if ($palettes) {
+                $current = $view['resolved']->defaults->palette ?? null;
+                echo $form.'>'.$hidden.'<input type="hidden" name="defaultsRole" value="palette"><label>'
+                    .StudioText::label('preview_palette_default').' <select name="paletteRevision" required><option value=""></option>';
+                foreach ($palettes as $id=>$palette) {
+                    $color = $palette['accent'] !== '' ? ' · '.$palette['accent'] : '';
+                    echo '<option value="'.$id.'"'.($id === $current ? ' selected' : '').'>'
+                        .UI::e($palette['name'].$color).' · #'.$id.'</option>';
+                }
+                echo '</select></label><button name="studio_action" value="families.defaults">'.$text('save_set').'</button></form>';
+            }
+            echo '</section>';
+        }
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
             RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
         RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT));

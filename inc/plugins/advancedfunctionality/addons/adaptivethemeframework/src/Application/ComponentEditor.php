@@ -131,7 +131,7 @@ final class ComponentEditor
             }
             $names = array_values(array_intersect(array_keys((array)$resolved->materials),array_keys((array)$resolved->animations)));
             if (isset($contract['tokens']['surface']) && $names
-                && ($native === null || in_array(\ATF\Components\VisualContract::nativePresentation($id),['forum','card','category'],true))) {
+                && ($native === null || \ATF\Components\VisualContract::allowsNativeMaterial($id))) {
                 foreach (['material','recipe'] as $name) echo '<label>'.$t('visual_'.$name).' '
                     .self::select($name,$names,(string)($local->$name ?? '')).'</label> ';
             }

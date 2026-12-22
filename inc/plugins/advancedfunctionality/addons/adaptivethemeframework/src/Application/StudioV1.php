@@ -221,6 +221,9 @@ final class StudioV1
     private static function layoutOrDefaults(object $request, string $action): array
     {
         if ($action === 'families.defaults') {
+            if ($request->get_input('defaultsRole') === 'palette') {
+                return ['palette'=>$request->get_input('paletteRevision', \MyBB::INPUT_INT)];
+            }
             return ['palette'=>$request->get_input('paletteRevision', \MyBB::INPUT_INT),
                 'background'=>$request->get_input('backgroundRevision', \MyBB::INPUT_INT),
                 'header'=>$request->get_input('headerRevision', \MyBB::INPUT_INT)];
@@ -560,9 +563,24 @@ final class StudioV1
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
                             } elseif ($action === 'compatibility.prepare') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
-                                $data = (new \ATF\Assets\Catalog($db))->prepareCompatibility(
+                                $catalog = new \ATF\Assets\Catalog($db);
+                                $revision = $mybb->get_input('revisionId', \MyBB::INPUT_INT);
+                                $preset = $mybb->get_input('legacyPreset');
+                                if ($preset !== '') {
+                                    require_once dirname(__DIR__).'/Migration/Library.php';
+                                    $revision = af_atf_config_store('config')->transaction(static function () use ($catalog, $preset): int {
+                                        $state = af_atf_config_library('presets', true);
+                                        $record = $state['library']['records'][$preset] ?? null;
+                                        if ($state['migration'] !== 'ready' || $state['issues'] || !$record) {
+                                            throw new \DomainException('atf.invalid_palette');
+                                        }
+                                        return $catalog->seedLegacy('palette', $preset,
+                                            \ATF\Migration\Library::palettePassport($preset, $record), null, true);
+                                    });
+                                }
+                                $data = $catalog->prepareCompatibility(
                                     $mybb->get_input('familyId', \MyBB::INPUT_INT),
-                                    $mybb->get_input('revisionId', \MyBB::INPUT_INT), (int)$mybb->user['uid']);
+                                    $revision, (int)$mybb->user['uid']);
                             } elseif ($action === 'compatibility.review') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                                 $patch = $mybb->get_input('palettePatch') ?: null;
@@ -727,6 +745,10 @@ final class StudioV1
                                 require_once __DIR__.'/StudioText.php';
                                 $data['message'] = StudioText::raw('forum_preview_channel_unavailable');
                             }
+                            if ($error->getMessage() === 'atf.preview_dom_unavailable') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw('preview_dom_unavailable');
+                            }
                             if (str_starts_with($error->getMessage(), 'atf.css_') || str_starts_with($error->getMessage(), 'atf.script_')
                                 || $error->getMessage() === 'atf.schema_scope') {
                                 require_once __DIR__.'/StudioText.php';
@@ -747,7 +769,8 @@ final class StudioV1
                                 'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.preview_permission' => 403,
-                                'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled', 'atf.preview_channel' => 503,
+                                'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled',
+                                'atf.preview_dom_unavailable', 'atf.preview_channel' => 503,
                                 default => 422,
                             };
                         } catch (\JsonException | \TypeError $error) {

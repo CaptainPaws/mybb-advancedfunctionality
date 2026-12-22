@@ -24,6 +24,9 @@ class AF_Admin_Adaptivethemeframework
         global $mybb, $lang;
         self::languages();
         require_once __DIR__.'/src/Application/StudioV1.php';
+        if (\ATF\Application\StudioV1::allowed('view')) {
+            \ATF\Components\VisualContract::loadStudioOwners();
+        }
         $result = \ATF\Application\StudioV1::dispatch();
         $ajax = $mybb->get_input('atf_response') === 'base64';
         if ($ajax) {
@@ -200,6 +203,7 @@ class AF_Admin_Adaptivethemeframework
         self::asset('admin.css');
         echo '<div class="af-acp-root atf-acp"><nav class="af-acp-tabs" aria-label="Настройки Adaptive Theme Framework">';
         foreach ($sections as $id => [$label, , $icon]) {
+            if ($id === 'presets' && $tab !== 'presets' && \ATF\Application\StudioV1::allowed('assets')) continue;
             echo AF_Admin_UI::tab(self::url($id), $label, $icon, $id === $tab);
         }
         echo '</nav>';
@@ -209,9 +213,13 @@ class AF_Admin_Adaptivethemeframework
             case 'studio':
                 require_once __DIR__.'/src/Application/Workspace.php';
                 try {
+                    \ATF\Components\VisualContract::loadStudioOwners();
                     \ATF\Application\Workspace::render($db, $mybb);
                 } catch (Throwable $error) {
-                    echo '<p role="alert">'.AF_Admin_UI::e($lang->atf_studio_load_error).'</p>';
+                    $diagnostic = bin2hex(random_bytes(12));
+                    error_log('[ATF] '.$diagnostic.' studio_workspace '.$error::class.' '
+                        .basename($error->getFile()).':'.$error->getLine());
+                    echo '<p role="alert">'.AF_Admin_UI::e($lang->atf_studio_load_error.' · '.$diagnostic).'</p>';
                 }
                 break;
             case 'studio_diagnostics':

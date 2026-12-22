@@ -15,6 +15,17 @@ require_once dirname(__DIR__).'/Assets/Media.php';
 
 final class Library
 {
+    public static function palettePassport(string $key, array $record): array
+    {
+        $accent = af_atf_preset_theme($record, false)['main'];
+        if (!af_atf_preset_hex($accent)) throw new DomainException('atf.invalid_palette');
+        return ['schemaVersion'=>1, 'name'=>$record['name'] ?: ($record['label'] ?? $key),
+            'license'=>'legacy-review-required', 'author'=>'legacy-unknown', 'source'=>'AF_Config_Store',
+            'description'=>'', 'tags'=>[], 'dependencies'=>[], 'legacyKey'=>$key, 'legacyRecord'=>$record,
+            'sourceDigest'=>hash('sha256', Compiler::canonicalJson([$record, []])),
+            'colors'=>['color.accent'=>$accent]];
+    }
+
     public static function step(object $db, string $digest, int $cursor, int $actor): array
     {
         if ($cursor < 0 || $actor < 1 || !\ATF\Application\StudioV1::allowed('assets')) {
@@ -42,16 +53,16 @@ final class Library
             return ['revisionId'=>$revision,'cursor'=>$cursor+1,'done'=>true];
         }
         $record = $records[$key];
+        if ($palette) {
+            $revision = (new Catalog($db))->seedLegacy('palette', $key, self::palettePassport($key, $record), null);
+            return ['revisionId'=>$revision, 'cursor'=>$cursor+1, 'done'=>$cursor+1 === $total && !$header];
+        }
         $passport = ['schemaVersion'=>1, 'name'=>($record['name'] ?? '') ?: ($record['label'] ?? $key),
             'license'=>'legacy-review-required', 'author'=>'legacy-unknown', 'source'=>'AF_Config_Store',
             'description'=>'', 'tags'=>[], 'dependencies'=>[], 'legacyKey'=>$key, 'legacyRecord'=>$record,
-            'sourceDigest'=>hash('sha256', Compiler::canonicalJson([$record, $palette ? [] : $snapshot['images'][$key]]))];
+            'sourceDigest'=>hash('sha256', Compiler::canonicalJson([$record, $snapshot['images'][$key]]))];
         $media = null;
-        if ($palette) {
-            $accent = $record['mode'] === 'advanced' ? ($record['colors']['crystal'] ?? $record['main']) : $record['main'];
-            if (!af_atf_preset_hex($accent)) throw new DomainException('atf.invalid_palette');
-            $passport['colors'] = ['color.accent'=>$accent];
-        } elseif (strtolower(pathinfo($record['image'], PATHINFO_EXTENSION)) === 'gif') {
+        if (strtolower(pathinfo($record['image'], PATHINFO_EXTENSION)) === 'gif') {
             // Preserve the existing animated original without silently flattening it.
             $passport['migrationStatus'] = 'legacy-only';
             $passport['migrationReason'] = 'atf.migration_animated_gif';
