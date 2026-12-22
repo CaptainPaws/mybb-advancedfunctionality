@@ -128,7 +128,7 @@ final class Playground
             return $html.'</select></label>';
         };
         echo '<div class="atf-studio-toolbar" aria-label="'.StudioText::label('playground_group_size').'">';
-        foreach ([1440=>'desktop',834=>'tablet',390=>'mobile'] as $width=>$device) {
+        foreach ([1440=>'desktop',834=>'tablet',390=>'mobile',320=>'mobile'] as $width=>$device) {
             echo '<button type="button" data-atf-preview-width="'.$width.'" aria-pressed="'
                 .($selection['viewport'] === $width ? 'true' : 'false').'">'.StudioText::label('forum_preview_'.$device)
                 .' · '.$width.'</button>';
@@ -159,8 +159,7 @@ final class Playground
         try {
             $result = self::document($selection,$catalog,$view);
             echo '<div class="atf-preview-viewport" tabindex="0" role="region" aria-label="'.StudioText::label('playground_group_size')
-                .'"><iframe data-atf-token-preview data-atf-preview-channel="'
-                .UI::e($result['channel']).'" data-atf-preview-scenario="'.UI::e($selection['values']['scenario'])
+                .'"><iframe data-atf-token-preview data-atf-preview-scenario="'.UI::e($selection['values']['scenario'])
                 .'" data-atf-framed-component="'.UI::e($result['framedComponent']).'" sandbox=""'
                 .' width="'.$result['width'].'" title="'.StudioText::label($component ? 'forum_preview_playground' : 'forum_preview_forum_tool').'" srcdoc="'
                 .htmlspecialchars($result['document'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')

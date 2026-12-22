@@ -10,7 +10,7 @@ final class StudioV1
     private const RULES = [
         'view' => [], 'preview' => ['preview_enabled'], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
         'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
-        'javascript' => ['expert_mode_enabled'],
+        'javascript' => ['expert_mode_enabled', 'trusted_authoring_enabled'],
         'accept' => [], 'publish' => ['publication_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
         'rollback' => ['publication_enabled'], 'import' => ['package_import_enabled'],
         'export' => [], 'delete' => [], 'security' => [],
@@ -23,11 +23,15 @@ final class StudioV1
                 && defined('ATF_STORAGE_VERIFIED') && ATF_STORAGE_VERIFIED === true
                 && defined('ATF_STUDIO_WORKER_ENABLED') && ATF_STUDIO_WORKER_ENABLED === true;
         }
+        if ($key === 'trusted_authoring_enabled') {
+            return defined('ATF_STUDIO_FLAGS') && is_array(ATF_STUDIO_FLAGS)
+                && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
+        }
         // Deployment gates cannot be bypassed by a profile or a request flag.
         if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled', 'package_import_enabled'], true)) {
             return $key === 'legacy_adapters_enabled';
         }
-        $defaults = ['studio_enabled', 'custom_families_enabled', 'preview_enabled'];
+        $defaults = ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled'];
         if (defined('ATF_STUDIO_FLAGS')) {
             if (!is_array(ATF_STUDIO_FLAGS)) return false;
             if (array_key_exists($key, ATF_STUDIO_FLAGS)) return ATF_STUDIO_FLAGS[$key] === true;

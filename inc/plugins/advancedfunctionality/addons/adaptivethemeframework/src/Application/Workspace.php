@@ -11,9 +11,9 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 
 final class Workspace
 {
-    private static function luminance(string $color): ?float
+    private static function luminance(mixed $color): ?float
     {
-        if (strlen($color) !== 7) return null;
+        if (!is_string($color) || !preg_match('/^#[a-f0-9]{6}$/iD', $color)) return null;
         $sum = 0;
         foreach ([0.2126, 0.7152, 0.0722] as $i=>$factor) {
             $x = hexdec(substr($color, 1 + 2 * $i, 2)) / 255;
@@ -197,7 +197,7 @@ final class Workspace
             $assetCatalog = new \ATF\Assets\Catalog($db);
             $matrix = (new \ATF\Assets\Compatibility($assetCatalog))->matrix((int)$selected['family_id'], true);
         }
-        $advanced = StudioV1::allowed('edit');
+        $advanced = (bool)$editable;
         $expert = StudioV1::allowed('templates') || StudioV1::allowed('css');
         echo '<header class="atf-studio-topbar af-acp-panel">'.UI::link(Admin::url('studio'), $lang->atf_studio_catalog_families);
         echo '<span>'.UI::e($selected['name'].' · '.$selected['state'].' · #'.$selected['revision_no']).'</span>';
@@ -285,7 +285,7 @@ final class Workspace
         $tokens = $view['tokens'];
         $labels = [];
         foreach (['dirty', 'conflict', 'invalid', 'json', 'saving', 'invalid_draft', 'save_failed',
-            'save_first', 'server_value', 'local_value', 'merge', 'reload', 'stopped', 'static_sample', 'playing', 'hover', 'focus', 'saved'] as $key) {
+            'save_first', 'partial', 'refresh_failed', 'server_value', 'local_value', 'merge', 'reload', 'stopped', 'static_sample', 'playing', 'hover', 'focus', 'saved'] as $key) {
             $labels[$key] = $text($key);
         }
         echo $form.' id="atf-studio-global" data-atf-draft="'.UI::e(json_encode($labels, JSON_THROW_ON_ERROR)).'" data-atf-draft-key="'.(int)$mybb->user['uid'].':'.(int)$selected['id'].'" data-atf-version-label="'.$text('confirmed_version').'">'.$hidden.'<input type="hidden" name="studio_action" value="families.edit">
@@ -302,8 +302,8 @@ final class Workspace
         echo '</form>';
         echo '<details><summary>'.$text('contrast').'</summary>';
         foreach ([['text','surface'], ['text-muted','surface'], ['accent-contrast','accent']] as [$fg,$bg]) {
-            $a = self::luminance($tokens['values']['color.'.$fg]);
-            $b = self::luminance($tokens['values']['color.'.$bg]);
+            $a = self::luminance($tokens['values']['color.'.$fg] ?? null);
+            $b = self::luminance($tokens['values']['color.'.$bg] ?? null);
             echo '<p>'.$fg.' / '.$bg.' · ';
             if ($a === null || $b === null) echo $text('transparent');
             else {
@@ -338,7 +338,7 @@ final class Workspace
                     <button name="studio_action" value="fonts.assign">'.$text('font_pin').'</button>
                     <button formnovalidate name="studio_action" value="fonts.reset">'.$text('font_reset').'</button>';
                 echo '<details data-atf-workspace-mode="advanced"><summary>'.$text('font_technical').'</summary>'
-                    .'<label>ID <input data-font-id-input size="66" required pattern="[a-f0-9]{64}" value="'.UI::e($font->id ?? '').'"></label>';
+                    .'<label>ID <input data-font-id-input size="66" pattern="[a-f0-9]{64}" value="'.UI::e($font->id ?? '').'"></label>';
                 if ($font) echo '<p>SHA-256 · '.UI::e($font->sha256).'</p>';
                 echo '</details></form>';
             }
@@ -429,10 +429,12 @@ final class Workspace
         echo '<footer class="atf-studio-statusbar af-acp-panel">';
         echo '<span>'.($selected ? UI::e($selected['name'].' · '.$selected['state'].' · v'.$selected['revision_no'])
             : $text('workspace_no_selection')).'</span>';
-        echo '<span>'.(empty($queue['issues']) ? $text('workspace_build_ready')
-            : UI::e($lang->atf_studio_queue_blocked).$diagnostics).'</span>';
-        if (!$advanced) echo '<span id="atf-advanced-reason">'.(StudioV1::granted('edit') ? $text('workspace_mode_families')
-            : $text('workspace_mode_permission')).'</span>';
+        if ($queue['issues']) {
+            echo '<span>'.UI::e($lang->atf_studio_queue_blocked).$diagnostics.'</span>';
+        }
+        if (!$advanced) echo '<span id="atf-advanced-reason">'.($selected['state'] !== 'draft'
+            ? $text('workspace_mode_readonly') : (StudioV1::granted('edit') ? $text('workspace_mode_families')
+                : $text('workspace_mode_permission'))).'</span>';
         if (!$expert) echo '<span id="atf-expert-reason">'.(StudioV1::granted('templates') || StudioV1::granted('css')
             ? $text('workspace_mode_expert') : $text('workspace_expert_permissions')).'</span>';
         echo '</footer>';

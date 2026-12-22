@@ -508,12 +508,32 @@ let afAtfComposition;
   }
   async function save() {
     if (busy || blocked) return;
-    for (const editor of visualForms) {
-      if (!controls(editor).some(field => valueOf(field) !== baseline.get(field))) continue;
-      await run(editor,editor.querySelector('button[name=studio_action]'));
-      if (blocked || controls(editor).some(field => valueOf(field) !== baseline.get(field))) return;
+    const editors = visualForms.filter(editor => controls(editor).some(field => valueOf(field) !== baseline.get(field)));
+    if (dirty()) editors.push(form);
+    for (const editor of editors) {
+      if (!editor.checkValidity()) {
+        const invalid = editor.querySelector(':invalid');
+        const mode = editor.closest('[data-atf-workspace-mode]')?.dataset.atfWorkspaceMode;
+        if (mode) workspace.querySelector('[data-atf-mode="' + mode + '"]')?.click();
+        const area = editor.closest('[data-atf-area]');
+        if (area?.id) workspace.querySelector('[data-atf-area-link][href="#' + area.id + '"]')?.click();
+        for (let panel = invalid?.closest('details'); panel; panel = panel.parentElement.closest('details')) panel.open = true;
+        output.value = labels.invalid_draft;
+        editor.reportValidity();
+        return;
+      }
     }
-    if (dirty()) await run(form);
+    let savedSteps = 0;
+    for (const editor of editors) {
+      const outcome = await run(editor, editor === form ? null : editor.querySelector('button[name=studio_action]'));
+      if (outcome === 'saved' || outcome === 'refresh') savedSteps++;
+      if (outcome !== 'saved' || controls(editor).some(field => valueOf(field) !== baseline.get(field))) {
+        if (savedSteps && (dirty() || localEditor())) {
+          output.value = labels.partial.replace('{count}', String(savedSteps)) + ' ' + output.value;
+        }
+        return;
+      }
+    }
   }
   async function run(editor, submitter, checkpoint) {
     if (busy || blocked || (editor === form && !checkpoint && !dirty())
@@ -534,7 +554,7 @@ let afAtfComposition;
     schedule();
     output.value = labels.saving;
     afAtfTechDetails(output, null);
-    let retry = false;
+    let retry = false, committed = false;
     try {
       if (stale.has(editor) && !checkpoint) {
         await compare(editor,submitter,{},null);
@@ -551,6 +571,7 @@ let afAtfComposition;
         return;
       }
       afAtfRequire(result, result.data.editVersion === Number(data.get('expectedVersion')) + 1);
+      committed = true;
       setVersion(result.data.editVersion);
       if (checkpoint) {
         cursor += checkpoint.undo ? -1 : 1;
@@ -569,6 +590,7 @@ let afAtfComposition;
         else refreshPreview(result);
       } else {
         submitted.forEach(([field,value]) => baseline.set(field,value));
+        resetPending();
         const fresh = await readWorkspace();
         const next = fresh.querySelector('[data-atf-draft] [name=expectedVersion]');
         if (next?.value !== version.value) throw Error();
@@ -584,8 +606,13 @@ let afAtfComposition;
         }
       }
       retry = true;
+      return 'saved';
     } catch (error) {
       afAtfShowError(output, error, labels.save_failed);
+      if (committed) {
+        output.value = labels.refresh_failed;
+        return 'refresh';
+      }
     } finally {
       busy = false;
       const message = output.value;
@@ -986,7 +1013,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     setModes();
   });
   fragment.addEventListener('click',async () => {
-    if (afAtfComposition?.().commands.length || preview.dataset.atfPreviewScenario !== 'component'
+    if (!preview.dataset.atfPreviewChannel || afAtfComposition?.().commands.length || preview.dataset.atfPreviewScenario !== 'component'
         || (preview.dataset.atfFramedComponent && preview.dataset.atfFramedComponent !== form.elements.component.value)) {
       await requestDocument();
       return;

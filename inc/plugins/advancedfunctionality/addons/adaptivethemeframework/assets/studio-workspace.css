@@ -268,3 +268,15 @@
 .atf-resource-editor fieldset { display: flex; flex-wrap: wrap; gap: .75rem; min-inline-size: 0; }
 .atf-resource-editor label { display: inline-grid; gap: .25rem; max-inline-size: 100%; }
 .atf-resource-editor input, .atf-resource-editor select, .atf-resource-editor textarea { max-inline-size: 100%; }
+
+.atf-studio-workspace :is(h2, h3, legend) {
+    color: var(--af-text, var(--atf-color-text, inherit));
+    line-height: 1.3;
+}
+.atf-studio-workspace :is(fieldset, details) { max-inline-size: 100%; }
+.atf-studio-inspector :is(input, select) { min-inline-size: 0; }
+.atf-studio-workspace :is([data-atf-inspect-selection], [data-atf-save-status]) {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+}
+.atf-studio-inspector [data-atf-inspect-selection] { flex: 1 1 9rem; }
