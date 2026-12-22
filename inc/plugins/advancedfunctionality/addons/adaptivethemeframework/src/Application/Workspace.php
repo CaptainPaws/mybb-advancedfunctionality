@@ -85,6 +85,7 @@ final class Workspace
         global $lang;
         if (!StudioV1::allowed('view')) return;
         require_once __DIR__.'/FamilyCatalog.php';
+        require_once __DIR__.'/StudioText.php';
         require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
 
         $text = static fn(string $key): string => self::label($key);
@@ -121,6 +122,20 @@ final class Workspace
             if ($requested && $schemaReady) echo '<p role="status">'.UI::e($lang->atf_studio_catalog_revision_unavailable).'</p>';
             FamilyCatalog::render($db, $mybb, $schemaReady);
             return;
+        }
+        $libraryView = $mybb->get_input('library_view');
+        if ($area === 'library' && StudioV1::allowed('assets')) {
+            echo '<nav class="af-acp-actions atf-library-categories" aria-label="'.UI::e($lang->atf_studio_catalog_library).'">';
+            foreach ([''=>'asset_all','presets'=>'library_presets','backgrounds'=>'library_backgrounds','fonts'=>'library_fonts'] as $id=>$label) {
+                $link = $id === '' ? Admin::url('studio', ['studio_area'=>'library'] + $context)
+                    : Admin::libraryProviderUrl($id);
+                echo UI::tab($link, StudioText::raw($label), 'platform', $libraryView === $id);
+            }
+            echo '</nav>';
+            if (in_array($libraryView, ['presets','backgrounds','fonts'], true)) {
+                Admin::renderLibraryProvider($libraryView);
+                return;
+            }
         }
         if (!$schemaReady) {
             echo '<p role="alert">'.UI::e($lang->atf_studio_schema_blocked).$diagnostics.'</p>';

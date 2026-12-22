@@ -6,7 +6,7 @@ class AF_ATF_Admin_Backgrounds
 {
     private static function url(array $params = []): string
     {
-        return AF_Admin_Adaptivethemeframework::url('backgrounds', $params);
+        return AF_Admin_Adaptivethemeframework::libraryProviderUrl('backgrounds', $params);
     }
 
     public static function dispatch(): void

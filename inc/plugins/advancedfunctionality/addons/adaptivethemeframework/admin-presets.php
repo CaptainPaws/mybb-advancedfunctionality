@@ -46,7 +46,7 @@ class AF_ATF_Admin_Presets
                     $error = AF_ATF_Admin_Library_Storage::write('presets', $state, $library, $trace);
                     if ($error === '') {
                         $notice = 'Библиотека пресетов обновлена.';
-                        $destination = AF_Admin_Adaptivethemeframework::url('presets', $edit === '' ? [] : ['atf_preset'=>$edit]);
+                        $destination = AF_Admin_Adaptivethemeframework::libraryProviderUrl('presets', $edit === '' ? [] : ['atf_preset'=>$edit]);
                         flash_message($notice, 'success');
                         if ($mybb->get_input('atf_registry_async') === '1') {
                             $trace->output($notice);
@@ -94,7 +94,7 @@ class AF_ATF_Admin_Presets
                     $id = 'custom-'.bin2hex(random_bytes(6));
                 }
                 $library['records'][$id] = $updated;
-                $edit = $new ? '' : $id;
+                $edit = $id;
                 break;
             case 'duplicate':
                 if ($new) return ['Сначала сохраните пресет.', ''];
@@ -124,6 +124,7 @@ class AF_ATF_Admin_Presets
                 if ($new || $record['builtin'] || $isDefault || $mybb->get_input('atf_confirm_delete') !== '1') {
                     return ['Удаление требует подтверждения. Пресет должен быть пользовательским и не выбранным по умолчанию.', ''];
                 }
+                if (self::inUse($id)) return ['Пресет используется в настройках пользователя или имеет ревизии Studio.', ''];
                 unset($library['records'][$id]);
                 break;
             default:
@@ -132,11 +133,25 @@ class AF_ATF_Admin_Presets
         return ['', $edit];
     }
 
+    private static function inUse(string $id): bool
+    {
+        global $db;
+        if (af_adaptivethemeframework_preferences_available()) {
+            $fragment = $db->escape_string('"accent":"'.$id.'"');
+            if ($db->fetch_array($db->simple_select(AF_PRESENTATION_PREFERENCES_TABLE_NAME, 'uid',
+                "preference_key='forum_style' AND preference_value LIKE '%".$fragment."%'", ['limit'=>1]))) return true;
+        }
+        if (!$db->table_exists('af_atf_source_map')) return false;
+        $key = $db->escape_string($id);
+        return (bool)$db->fetch_array($db->simple_select('af_atf_source_map', 'resource_id',
+            "owner='adaptivethemeframework' AND kind='palette' AND source_key='{$key}'", ['limit'=>1]));
+    }
+
     private static function library(array $library, string $revision): void
     {
         global $mybb;
         $e = 'af_atf_header_escape';
-        $url = [AF_Admin_Adaptivethemeframework::class, 'url'];
+        $url = [AF_Admin_Adaptivethemeframework::class, 'libraryProviderUrl'];
         echo '<div class="af-acp-actions">'.AF_Admin_UI::link($url('presets', ['atf_new'=>'1']), 'Создать пресет', true)
             .'</div><div class="atf-acp-preset-grid">';
         foreach ($library['records'] as $id => $record) {
@@ -185,8 +200,8 @@ class AF_ATF_Admin_Presets
     {
         global $mybb;
         $e = 'af_atf_header_escape';
-        $base = AF_Admin_Adaptivethemeframework::url('presets');
-        $action = AF_Admin_Adaptivethemeframework::url('presets', $new ? ['atf_new'=>'1'] : ['atf_preset'=>$id]);
+        $base = AF_Admin_Adaptivethemeframework::libraryProviderUrl('presets');
+        $action = AF_Admin_Adaptivethemeframework::libraryProviderUrl('presets', $new ? ['atf_new'=>'1'] : ['atf_preset'=>$id]);
         $preset = af_atf_preset_theme($record, false);
         $name = is_string($draft['name'] ?? null) ? $draft['name'] : ($new ? $record['name'] : $preset['label']);
         $meta = [

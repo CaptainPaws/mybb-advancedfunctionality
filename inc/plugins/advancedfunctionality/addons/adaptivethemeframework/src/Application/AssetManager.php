@@ -422,6 +422,12 @@ final class AssetManager
             if ($id === $request->get_input('resource', \MyBB::INPUT_INT)) {
                 self::history($catalog, $request, $params+$filters+['resource'=>$id], $form, $token, $id);
             }
+            if (isset($passport['legacyKey']) && in_array($type, ['palette','background'], true)) {
+                $isPalette = $type === 'palette';
+                echo '<p>'.$t('library_legacy_revision').'</p>'
+                    .UI::link(\AF_Admin_Adaptivethemeframework::libraryProviderUrl($isPalette ? 'presets' : 'backgrounds',
+                        [$isPalette ? 'atf_preset' : 'atf_background'=>$passport['legacyKey']]), StudioText::raw('library_legacy_source'));
+            }
             if ($choices !== '') {
                 echo $form.'>'.$token.'<input type="hidden" name="resourceId" value="'.$id.'">
                     <select name="collectionId">'.$choices.'</select>

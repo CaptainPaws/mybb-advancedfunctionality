@@ -186,7 +186,7 @@ class AF_Admin_Adaptivethemeframework
             return;
         }
         if (!isset($sections[$tab])) $tab = 'general';
-        if (in_array($tab, ['presets', 'backgrounds', 'diagnostics'], true)) {
+        if ($tab === 'diagnostics') {
             require_once __DIR__.'/admin-library-storage.php';
             self::asset('registry-admin.js');
         }
@@ -214,65 +214,16 @@ class AF_Admin_Adaptivethemeframework
                 \ATF\Application\Diagnostics::render($db, $mybb);
                 break;
             case 'studio_fonts':
-                require_once __DIR__.'/src/Assets/EditorFonts.php';
-                $page = max(1, $mybb->get_input('page', MyBB::INPUT_INT));
-                try {
-                    $fonts = \ATF\Assets\EditorFonts::listing($page, $mybb->get_input('fontId'));
-                } catch (Throwable $error) {
-                    echo AF_Admin_UI::e($lang->atf_fonts_error);
-                    break;
-                }
-                if (!$fonts['items']) {
-                    echo AF_Admin_UI::e($lang->atf_fonts_empty);
-                    break;
-                }
-                require_once MYBB_ADMIN_DIR.'inc/class_table.php';
-                $table = new Table();
-                foreach ([$lang->atf_fonts_family, $lang->atf_fonts_file, $lang->atf_fonts_face,
-                    $lang->atf_fonts_header, $lang->atf_fonts_coverage, 'ID'] as $heading) {
-                    $table->construct_header(AF_Admin_UI::e($heading));
-                }
-                foreach ($fonts['items'] as $item) {
-                    $table->construct_cell(AF_Admin_UI::e($item['family']));
-                    $table->construct_cell(AF_Admin_UI::e($item['file']));
-                    $table->construct_cell(AF_Admin_UI::e($item['weight'].' '.$item['style']));
-                    $table->construct_cell(AF_Admin_UI::badge($item['header']
-                        ? $lang->atf_fonts_match : $lang->atf_fonts_invalid));
-                    $inspect = self::url($tab, ['page' => $page, 'fontId' => $item['id']]);
-                    $coverage = AF_Admin_UI::link($inspect, $lang->atf_fonts_inspect);
-                    if ($mybb->get_input('fontId') === $item['id']) {
-                        require_once __DIR__.'/src/Assets/FontCoverage.php';
-                        try {
-                            $result = \ATF\Assets\FontCoverage::inspect($item['id']);
-                            $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
-                            if ($result['status'] === 'inspected') {
-                                $coverage = AF_Admin_UI::e($lang->atf_fonts_missing);
-                                foreach ($result['missing'] as $locale => $letters) {
-                                    $codes = array_map(static fn($n) => sprintf('U+%04X', $n), $letters);
-                                    $coverage .= '<br>'.strtoupper($locale).' ('.count($codes).') '.implode(' ', $codes);
-                                }
-                            }
-                        } catch (Throwable $error) {
-                            $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
-                        }
-                    }
-                    $table->construct_cell($coverage);
-                    $table->construct_cell('<code>'.wordwrap($item['id'], 16, '<wbr>', true).'</code>');
-                    $table->construct_row();
-                }
-                $table->output(AF_Admin_UI::e($lang->atf_fonts_title));
-                if ($page > 1) echo AF_Admin_UI::link(self::url($tab, ['page' => $page - 1]), $lang->atf_fonts_previous);
-                if ($page * 50 < $fonts['total']) echo AF_Admin_UI::link(self::url($tab, ['page' => $page + 1]), $lang->atf_fonts_next);
+                self::studioLink('fonts');
+                self::renderFonts();
                 break;
             case 'diagnostics':
                 require_once __DIR__.'/admin-library-diagnostics.php';
                 af_atf_admin_library_diagnostics();
                 break;
             case 'presets':
-                require_once __DIR__.'/admin-presets.php';
-                self::previewAssets();
-                self::asset('surfaces/header.css');
-                AF_ATF_Admin_Presets::dispatch();
+                self::studioLink('presets');
+                self::renderLibraryProvider('presets');
                 break;
             case 'forums':
                 require_once __DIR__.'/admin-forum-images.php';
@@ -280,21 +231,120 @@ class AF_Admin_Adaptivethemeframework
                 af_atf_forum_image_admin_dispatch();
                 break;
             case 'families':
+                if (\ATF\Application\StudioV1::allowed('view')) {
+                    echo AF_Admin_UI::link(self::url('studio'), $lang->atf_studio_catalog_families);
+                }
                 self::asset('family-cards.css');
                 require_once __DIR__.'/admin-visual-families.php';
                 af_atf_admin_visual_families_dispatch();
                 break;
             case 'backgrounds':
-                require_once __DIR__.'/admin-backgrounds.php';
-                self::previewAssets();
-                self::asset('background-layer.css');
-                self::asset('surfaces/header.css');
-                AF_ATF_Admin_Backgrounds::dispatch();
+                self::studioLink('backgrounds');
+                self::renderLibraryProvider('backgrounds');
                 break;
             default:
                 self::generalTab();
         }
         echo '</div>';
+    }
+
+    public static function libraryProviderUrl(string $provider, array $params = []): string
+    {
+        global $mybb;
+        if ($mybb->get_input('atf_tab') === 'studio') {
+            $context = ['studio_area'=>'library', 'library_view'=>$provider];
+            $snapshot = $mybb->get_input('snapshot', MyBB::INPUT_INT);
+            if ($snapshot > 0) $context['snapshot'] = $snapshot;
+            return self::url('studio', $context + $params);
+        }
+        return self::url($provider === 'fonts' ? 'studio_fonts' : $provider, $params);
+    }
+
+    private static function studioLink(string $provider): void
+    {
+        global $lang;
+        if (\ATF\Application\StudioV1::allowed('assets')) {
+            echo AF_Admin_UI::link(self::url('studio', ['studio_area'=>'library', 'library_view'=>$provider]),
+                $lang->atf_studio_catalog_library);
+        }
+    }
+
+    public static function renderLibraryProvider(string $provider): void
+    {
+        if ($provider === 'fonts') {
+            self::renderFonts();
+            return;
+        }
+        require_once __DIR__.'/admin-library-storage.php';
+        self::asset('registry-admin.js');
+        self::previewAssets();
+        self::asset('surfaces/header.css');
+        if ($provider === 'presets') {
+            require_once __DIR__.'/admin-presets.php';
+            AF_ATF_Admin_Presets::dispatch();
+        } elseif ($provider === 'backgrounds') {
+            require_once __DIR__.'/admin-backgrounds.php';
+            self::asset('background-layer.css');
+            AF_ATF_Admin_Backgrounds::dispatch();
+        }
+    }
+
+    private static function renderFonts(): void
+    {
+        global $mybb, $lang;
+        if (af_is_addon_enabled('advancededitor')) {
+            echo AF_Admin_UI::link('index.php?module=advancedfunctionality&af_view=advancededitor&do=fonts',
+                $lang->atf_studio_catalog_manage_fonts);
+        }
+        require_once __DIR__.'/src/Assets/EditorFonts.php';
+        $page = max(1, $mybb->get_input('page', MyBB::INPUT_INT));
+        try {
+            $fonts = \ATF\Assets\EditorFonts::listing($page, $mybb->get_input('fontId'));
+        } catch (Throwable $error) {
+            echo AF_Admin_UI::e($lang->atf_fonts_error);
+            return;
+        }
+        if (!$fonts['items']) {
+            echo AF_Admin_UI::e($lang->atf_fonts_empty);
+            return;
+        }
+        require_once MYBB_ADMIN_DIR.'inc/class_table.php';
+        $table = new Table();
+        foreach ([$lang->atf_fonts_family, $lang->atf_fonts_file, $lang->atf_fonts_face,
+            $lang->atf_fonts_header, $lang->atf_fonts_coverage, 'ID'] as $heading) {
+            $table->construct_header(AF_Admin_UI::e($heading));
+        }
+        foreach ($fonts['items'] as $item) {
+            $table->construct_cell(AF_Admin_UI::e($item['family']));
+            $table->construct_cell(AF_Admin_UI::e($item['file']));
+            $table->construct_cell(AF_Admin_UI::e($item['weight'].' '.$item['style']));
+            $table->construct_cell(AF_Admin_UI::badge($item['header']
+                ? $lang->atf_fonts_match : $lang->atf_fonts_invalid));
+            $inspect = self::libraryProviderUrl('fonts', ['page' => $page, 'fontId' => $item['id']]);
+            $coverage = AF_Admin_UI::link($inspect, $lang->atf_fonts_inspect);
+            if ($mybb->get_input('fontId') === $item['id']) {
+                require_once __DIR__.'/src/Assets/FontCoverage.php';
+                try {
+                    $result = \ATF\Assets\FontCoverage::inspect($item['id']);
+                    $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
+                    if ($result['status'] === 'inspected') {
+                        $coverage = AF_Admin_UI::e($lang->atf_fonts_missing);
+                        foreach ($result['missing'] as $locale => $letters) {
+                            $codes = array_map(static fn($n) => sprintf('U+%04X', $n), $letters);
+                            $coverage .= '<br>'.strtoupper($locale).' ('.count($codes).') '.implode(' ', $codes);
+                        }
+                    }
+                } catch (Throwable $error) {
+                    $coverage = AF_Admin_UI::e($lang->atf_fonts_unknown);
+                }
+            }
+            $table->construct_cell($coverage);
+            $table->construct_cell('<code>'.wordwrap($item['id'], 16, '<wbr>', true).'</code>');
+            $table->construct_row();
+        }
+        $table->output(AF_Admin_UI::e($lang->atf_fonts_title));
+        if ($page > 1) echo AF_Admin_UI::link(self::libraryProviderUrl('fonts', ['page' => $page - 1]), $lang->atf_fonts_previous);
+        if ($page * 50 < $fonts['total']) echo AF_Admin_UI::link(self::libraryProviderUrl('fonts', ['page' => $page + 1]), $lang->atf_fonts_next);
     }
 
     public static function asset(string $file): void
