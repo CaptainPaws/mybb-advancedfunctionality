@@ -123,14 +123,21 @@ final class StudioV1
                 $data = ['version' => 1, 'label' => $lang->atf_studio_title,
                     'permissions' => array_values(array_filter(array_keys(self::RULES), [self::class, 'allowed']))];
             } elseif ($action === 'component.fragment' && $mybb->request_method === 'get' && self::allowed('preview')) {
-                require_once dirname(__DIR__).'/Components/VisualContract.php';
-                $html = \ATF\Components\VisualContract::preview($mybb->get_input('component'),
-                    $mybb->get_input('variants'), $mybb->get_input('sizes'), $mybb->get_input('states'), 'fragment', $mybb->get_input('state2') !== $mybb->get_input('states')
-                        ? $mybb->get_input('state2') : '');
-                $status = $html === '' ? 422 : 200;
-                if ($html !== '') {
-                    require_once __DIR__.'/ForumPreview.php';
-                    $data = ['fragment'=>ForumPreview::inert($html)];
+                try {
+                    require_once dirname(__DIR__).'/Components/VisualContract.php';
+                    $html = \ATF\Components\VisualContract::preview($mybb->get_input('component'),
+                        $mybb->get_input('variants'), $mybb->get_input('sizes'), $mybb->get_input('states'), 'fragment', $mybb->get_input('state2') !== $mybb->get_input('states')
+                            ? $mybb->get_input('state2') : '');
+                    if ($html !== '') {
+                        require_once __DIR__.'/ForumPreview.php';
+                        $html = ForumPreview::inert($html);
+                    }
+                    $status = $html === '' ? 422 : 200;
+                    $data = $html === '' ? ['reason'=>'atf.preview_fragment', 'message'=>$lang->atf_studio_fragment_unavailable]
+                        : ['fragment'=>$html];
+                } catch (\Throwable $error) {
+                    $status = 503;
+                    error_log('[ATF] '.$diagnostic.' component.fragment '.$error::class);
                 }
             } elseif ($action === 'migration.plan' && $mybb->request_method === 'get' && self::allowed('security')) {
                 try {
