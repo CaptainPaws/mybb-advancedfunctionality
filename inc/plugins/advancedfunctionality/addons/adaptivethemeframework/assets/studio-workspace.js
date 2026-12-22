@@ -2011,10 +2011,13 @@ if ('IntersectionObserver' in window) {
       thumbnails.unobserve(target);
       afAtfThumbnail(target.dataset.atfThumbnail)
         .then(image => {
-          if (!image) return;
+          if (!image) { target.hidden = true; return; }
           target.src = image;
           target.classList.remove('atf-thumbnail-pending');
-        }).catch(error => afAtfThumbnailError(target, error));
+        }).catch(error => {
+          target.hidden = true;
+          afAtfThumbnailError(target, error);
+        });
     }
   });
   for (const thumbnail of document.querySelectorAll('[data-atf-thumbnail]')) {

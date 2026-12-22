@@ -420,13 +420,13 @@ final class AssetManager
         ];
         if ($view !== 'compatibility' && !$request->get_input('reviewFamily', \MyBB::INPUT_INT)
             && !$request->get_input('impact', \MyBB::INPUT_INT)) {
-            echo '<nav class="atf-library-types" aria-label="'.$t('asset_type').'">';
+            echo '<div class="atf-library-browser"><nav class="atf-library-types" aria-label="'.$t('asset_type').'">';
             foreach ([''=>'asset_all','palettes'=>'library_group_palettes','backgrounds'=>'library_backgrounds',
                 'images'=>'library_group_images','frames'=>'library_group_frames','materials'=>'catalog_type_material',
                 'effects'=>'library_group_effects','other'=>'library_group_other'] as $key=>$label) {
                 echo UI::tab(Admin::url('studio', ['resource_group'=>$key]+$params), StudioText::raw($label), 'platform', $key === $group);
             }
-            echo '</nav>';
+            echo '</nav><div class="atf-library-results">';
             echo '<form method="get" class="atf-catalog-toolbar">';
             foreach (['module'=>'advancedfunctionality','af_view'=>'adaptivethemeframework','atf_tab'=>'studio'] + $params as $key=>$value) {
                 echo '<input type="hidden" name="'.$key.'" value="'.UI::e((string)$value).'">';
@@ -498,7 +498,7 @@ final class AssetManager
                 echo UI::link(Admin::url('studio', $params+$filters+['resourceBefore'=>(int)$resources[49]['id']]),
                     StudioText::raw('catalog_more'));
             }
-            echo '</section>';
+            echo '</div></div></section>';
             return;
         }
         $reviewFamily = $request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family;

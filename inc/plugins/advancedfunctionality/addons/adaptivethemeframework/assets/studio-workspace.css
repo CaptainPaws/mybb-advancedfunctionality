@@ -280,3 +280,16 @@
     overflow-wrap: anywhere;
 }
 .atf-studio-inspector [data-atf-inspect-selection] { flex: 1 1 9rem; }
+
+.atf-library-browser {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1fr) minmax(0, 4fr);
+    gap: .8rem;
+    align-items: start;
+}
+.atf-library-browser .atf-library-types { display: grid; gap: .35rem; margin: 0; }
+.atf-library-results { min-inline-size: 0; }
+@container (max-width: 44rem) {
+    .atf-library-browser { grid-template-columns: minmax(0, 1fr); }
+    .atf-library-browser .atf-library-types { display: flex; flex-wrap: wrap; }
+}

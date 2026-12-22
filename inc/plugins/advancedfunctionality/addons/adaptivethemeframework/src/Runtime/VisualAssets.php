@@ -113,7 +113,7 @@ final class VisualAssets
             $messages[$code] = $lang->{'atf_studio_panel_policy_'.$code} ?? '';
         }
         $config = ['family'=>$family,'tokens'=>$tokens,'messages'=>$messages] + $preview;
-        return '<meta data-atf-visual-config="'.htmlspecialchars_uni(json_encode($config, JSON_THROW_ON_ERROR)).'">';
+        return '<meta data-atf-visual-config="'.htmlspecialchars(json_encode($config, JSON_THROW_ON_ERROR), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'">';
     }
 
     /** Packaged managed script inside an opaque-origin ACP sandbox, never Trusted JS. */
