@@ -59,7 +59,7 @@ final class Workspace
         global $lang;
         Admin::asset('studio-workspace.css');
         Admin::asset('studio-workspace.js');
-        echo '<div class="atf-studio-workspace" data-atf-workspace data-atf-tech-label="'.UI::e(self::label('tech')).'"';
+        echo '<div class="atf-studio-hub" data-atf-workspace data-atf-tech-label="'.UI::e(self::label('tech')).'"';
         foreach (['network', 'http', 'missing', 'json', 'structure', 'iframe', 'unexpected'] as $kind) {
             echo ' data-atf-error-'.$kind.'="'.UI::e((string)$lang->{'atf_studio_transport_'.$kind}).'"';
         }
@@ -74,102 +74,100 @@ final class Workspace
         }
     }
 
-    private static function creation(array $catalogRows, string $form, string $hidden, int $requested): void
-    {
-        if (!StudioV1::allowed('create')) return;
-        $text = static fn(string $key): string => self::label($key);
-        echo $form.' data-atf-create-family>'.$hidden.'<ol class="atf-create-steps">';
-        echo '<li><fieldset><legend>'.$text('create_step_identity').'</legend>
-            <label>'.$text('name').' <input name="name" maxlength="191" required></label>
-            <label>'.$text('slug').' <input name="slug" required></label>
-            <label>'.$text('workspace_description').' <textarea name="description" maxlength="4096"></textarea></label>
-            </fieldset></li>';
-        echo '<li><fieldset><legend>'.$text('create_step_source').'</legend>
-            <select name="studio_action" aria-label="'.$text('source').'"><option value="families.create">'.$text('atf_base').'</option>';
-        if ($catalogRows) {
-            echo '<option value="families.clone">'.$text('clone').'</option>';
-            echo '<option value="families.inherit">'.$text('inherit').'</option>';
-        }
-        echo '</select><label>'.$text('source').' <select name="creationSource">';
-        foreach ($catalogRows as $entry) {
-            echo '<option value="'.(int)$entry['id'].':'.(int)$entry['edit_version'].'"'
-                .((int)$entry['id'] === $requested ? ' selected' : '').'>'
-                .UI::e($entry['name'].' · #'.$entry['revision_no'].' · '.$entry['state']).'</option>';
-        }
-        echo '</select></label></fieldset></li>';
-        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
-            echo '<li><fieldset data-atf-creation-defaults="'.UI::e(Admin::url('studio_v1',
-                ['studio_action'=>'families.creation_defaults'])).'"><legend>'.$text('create_step_defaults').'</legend>'
-                .'<p>'.$text('create_defaults_help').'</p>'
-                .'<label>'.$text('source').' <select name="referenceFamily"><option value="">'.$text('resource').'</option>';
-            $shown = [];
-            foreach ($catalogRows as $entry) {
-                $family = (int)$entry['family_id'];
-                if (isset($shown[$family])) continue;
-                $shown[$family] = true;
-                echo '<option value="'.$family.'">'.UI::e($entry['name']).'</option>';
-            }
-            echo '</select></label>';
-            foreach (['palette','background','header'] as $role) {
-                echo '<label>'.$text($role).' <select name="'.$role.'Revision" data-atf-default-role="'.$role.'"
-                    disabled><option value="">'.$text('resource').'</option></select></label>';
-            }
-            echo '<label><input type="checkbox" name="confirmDefaults" value="1" disabled> '
-                .$text('confirm_creation_defaults').'</label><output data-atf-default-status aria-live="polite"
-                data-error="'.$text('save_failed').'"></output></fieldset></li>';
-        }
-        echo '<li><fieldset><legend>'.$text('create_step_confirm').'</legend>
-            <button>'.$text('draft_create').'</button><output data-atf-create-status aria-live="polite" data-error="'
-            .$text('save_failed').'"></output></fieldset></li></ol></form>';
-    }
-
     private static function workspace(object $db, object $mybb): void
     {
         global $lang;
-        $text = static fn(string $key): string => self::label($key);
         if (!StudioV1::allowed('view')) return;
+        require_once __DIR__.'/FamilyCatalog.php';
+        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+
+        $text = static fn(string $key): string => self::label($key);
         $diagnostics = StudioV1::allowed('security')
             ? ' '.UI::link(Admin::url('studio_diagnostics'), $lang->atf_studio_diagnostics) : '';
-        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
-        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true
-            || ($missing = \ATF\Infrastructure\StudioSchema::missing($db))) {
+        $schemaReady = defined('ATF_STUDIO_SCHEMA_ENABLED') && ATF_STUDIO_SCHEMA_ENABLED === true
+            && !\ATF\Infrastructure\StudioSchema::missing($db);
+        $requested = max(0, $mybb->get_input('snapshot', \MyBB::INPUT_INT));
+        $area = $mybb->get_input('studio_area');
+        // Old result, audit and resource URLs still open the relevant section.
+        if (!in_array($area, ['families','library','manage'], true)) {
+            $area = 'families';
+            foreach (['result','compare','packageJob','packageBefore','backupIndexAfter'] as $key) {
+                if ($mybb->get_input($key, \MyBB::INPUT_INT) > 0) $area = 'manage';
+            }
+            foreach (['resource','collectionId','inspectRevision','impact','resourceBefore','historyBefore'] as $key) {
+                if ($mybb->get_input($key, \MyBB::INPUT_INT) > 0) $area = 'library';
+            }
+            if ($mybb->get_input('editSvg', \MyBB::INPUT_INT) > 0) $area = 'families';
+        }
+        $selected = $schemaReady && $requested ? (FamilyCatalog::rows($db, $requested)[$requested] ?? null) : null;
+        $context = $selected ? ['snapshot'=>$requested] : [];
+        echo '<nav class="atf-studio-destinations af-acp-panel" aria-label="'.UI::e($lang->atf_studio_title).'">';
+        foreach (['families','library','manage'] as $destination) {
+            $url = $destination === 'families' ? Admin::url('studio')
+                : Admin::url('studio', ['studio_area'=>$destination] + $context);
+            echo '<a href="'.UI::e($url).'"'.($area === $destination ? ' aria-current="page"' : '').'>'
+                .'<strong>'.UI::e((string)$lang->{'atf_studio_catalog_'.$destination}).'</strong>'
+                .'<span>'.UI::e((string)$lang->{'atf_studio_catalog_'.$destination.'_hint'}).'</span></a>';
+        }
+        echo '</nav>';
+        if ($area === 'families' && !$selected) {
+            Admin::asset('family-cards.css');
+            if ($requested && $schemaReady) echo '<p role="status">'.UI::e($lang->atf_studio_catalog_revision_unavailable).'</p>';
+            FamilyCatalog::render($db, $mybb, $schemaReady);
+            return;
+        }
+        if (!$schemaReady) {
             echo '<p role="alert">'.UI::e($lang->atf_studio_schema_blocked).$diagnostics.'</p>';
             return;
-        }
-        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db, $missing);
-        $p = TABLE_PREFIX;
-        $requested = max(0, $mybb->get_input('snapshot', \MyBB::INPUT_INT));
-        $rows = $db->write_query("SELECT r.id,r.family_id,r.revision_no,r.edit_version,r.state,f.slug,f.name,f.origin
-            FROM {$p}af_atf_family_revisions r JOIN {$p}af_atf_families f ON f.id=r.family_id
-            ORDER BY (r.id={$requested}) DESC,(r.state='draft') DESC,r.updated_at DESC,r.id DESC LIMIT 200", true);
-        if (!$rows) {
-            echo '<p role="alert">'.$text('empty_query_error').$diagnostics.'</p>';
-            if (StudioV1::allowed('create')) {
-                self::creation([], '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1')).'"',
-                    '<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">', 0);
-            } else {
-                echo '<p role="note">'.$text(StudioV1::granted('create') ? 'workspace_mode_families' : 'workspace_mode_permission').'</p>';
-            }
-            return;
-        }
-        $catalogRows = [];
-        $selected = null;
-        while ($row = $db->fetch_array($rows)) {
-            $catalogRows[] = $row;
-            if ((int)$row['id'] === $requested) $selected = $row;
         }
         $hidden = '<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">';
         foreach (['source'=>'slug','revision'=>'revision_no','expectedVersion'=>'edit_version'] as $key=>$field) {
             $hidden .= '<input type="hidden" name="'.$key.'" value="'.UI::e((string)($selected[$field] ?? '')).'">';
         }
-        $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', ['snapshot'=>$requested])).'"';
+        $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', ['studio_area'=>$area] + $context)).'"';
+        if ($area !== 'families' && $selected) {
+            echo '<p>'.UI::link(Admin::url('studio', $context), $lang->atf_studio_catalog_back_to_family).' '
+                .UI::e($selected['name']).'</p>';
+        }
+        if ($area === 'library') {
+            echo '<section id="atf-studio-resources"><h2>'.UI::e($lang->atf_studio_catalog_library).'</h2>';
+            if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
+                require_once __DIR__.'/AssetManager.php';
+                AssetManager::render($db, $mybb, (int)($selected['family_id'] ?? 0), $form);
+            } else {
+                echo '<p role="note">'.UI::e(StudioV1::allowed('assets')
+                    ? $lang->atf_studio_catalog_library_unavailable : $lang->atf_studio_workspace_mode_permission).'</p>';
+            }
+            echo '</section>';
+            return;
+        }
+        $editor = $area === 'families';
+        $editable = $selected && $selected['state'] === 'draft' && StudioV1::allowed('edit');
         $view = null;
-        if ($selected && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
+        if ($selected && ($editor || $mybb->get_input('compare', \MyBB::INPUT_INT) > 0)
+            && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
             require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
             $view = (new \ATF\Infrastructure\FamilyStore($db))->inspect($selected['slug'],
                 (int)$selected['revision_no'], (int)$selected['edit_version']);
         }
-        $editable = $selected && $selected['state'] === 'draft' && StudioV1::allowed('edit');
+        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db, []);
+        if (!$editor) {
+            self::management($db, $mybb, $selected, $view, $editable, $form, $hidden, $queue, $diagnostics);
+            return;
+        }
+        echo '<div class="atf-studio-workspace" data-atf-start-area="playground">';
+        try {
+            self::editor($db, $mybb, $selected, $view, $editable, $form, $hidden, $queue, $diagnostics);
+        } finally {
+            echo '</div>';
+        }
+    }
+
+    private static function editor(object $db, object $mybb, array $selected, ?array $view, bool $editable,
+        string $form, string $hidden, array $queue, string $diagnostics): void
+    {
+        global $lang;
+        $text = static fn(string $key): string => self::label($key);
         $matrix = [];
         $assetCatalog = null;
         if ($editable && StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
@@ -181,7 +179,7 @@ final class Workspace
         $advanced = StudioV1::allowed('edit');
         $expert = StudioV1::allowed('templates') || StudioV1::allowed('css');
         echo '<header class="atf-studio-topbar af-acp-panel"><strong>'.$text('workspace_title').'</strong>';
-        if ($selected) echo '<span>'.UI::e($selected['name'].' · '.$selected['state'].' · v'.$selected['edit_version']).'</span>';
+        echo '<span>'.UI::e($selected['name'].' · '.$selected['state'].' · v'.$selected['edit_version']).'</span>';
         echo '<nav aria-label="'.$text('workspace_mode').'"><button type="button" data-atf-mode="easy" aria-pressed="true">Easy</button>'
             .'<button type="button" data-atf-mode="advanced" aria-pressed="false"'.($advanced ? '' : ' disabled').'>Advanced</button>'
             .'<button type="button" data-atf-mode="expert" aria-pressed="false"'.($expert ? '' : ' disabled').'>Expert</button></nav>';
@@ -190,10 +188,9 @@ final class Workspace
                 .'<button type="button" data-atf-workspace-command="forward">'.$text('redo').'</button>'
                 .'<button type="submit" form="atf-studio-global">'.$text('save').'</button>';
         }
-        if ($selected) {
-            echo '<a href="#atf-studio-builds" data-atf-area-link>'.$text('build').'</a>'
-                .'<a href="#atf-studio-history" data-atf-area-link>'.$text('revisions').'</a>';
-        }
+        $management = Admin::url('studio', ['studio_area'=>'manage', 'snapshot'=>(int)$selected['id']]);
+        echo UI::link($management.'#atf-studio-builds', $text('build'))
+            .UI::link($management.'#atf-studio-history', $text('revisions'));
         echo '</header>';
         echo '<nav class="atf-studio-nav" aria-label="'.$text('workspace_sections').'"><div class="atf-studio-tree">';
         $areas = [];
@@ -202,174 +199,17 @@ final class Workspace
             $areas['atf-studio-global'] = 'workspace_global';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
             $areas['atf-studio-components'] = 'workspace_components';
-        }
-        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
-            $areas['atf-studio-resources'] = 'workspace_resources';
-        }
-        if ($editable) {
             $areas['atf-studio-policies'] = 'workspace_policies';
             $areas['atf-studio-visual-diagnostics'] = 'workspace_visual_diagnostics';
         }
         foreach ($areas as $id=>$label) echo '<a href="#'.$id.'" data-atf-area-link>'.$text($label).'</a>';
-        echo '</div><div class="atf-studio-tree"><h3>'.$text('workspace_admin_group').'</h3>';
-        $admin = [];
-        if ($selected) $admin['atf-studio-builds'] = 'build';
-        $admin['atf-studio-packages'] = 'portable_title';
-        $admin['atf-studio-backups'] = 'backup';
-        $admin['atf-studio-imports'] = 'imports';
-        if (StudioV1::allowed('security')) $admin['atf-studio-migration'] = 'migration';
-        if ($expert) $admin['atf-studio-expert'] = 'workspace_expert_tools';
-        if (StudioV1::allowed('create')) $admin['atf-studio-create'] = 'workspace_new_family';
-        foreach ($admin as $id=>$label) echo '<a href="#'.$id.'" data-atf-area-link>'.$text($label).'</a>';
-        echo '</div>';
-        echo '<div class="af-acp-panel atf-studio-catalog">'
-            .'<label>'.$text('workspace_search').' <input type="search" data-atf-family-search></label>'
-            .'<label>'.$text('workspace_filter').' <select data-atf-family-filter><option value="">'.$text('workspace_all').'</option>'
-            .'<option value="system">'.$text('workspace_system').'</option><option value="custom">'.$text('workspace_custom').'</option>'
-            .'<option value="draft">'.$text('workspace_drafts').'</option></select></label><ul>';
-        foreach ($catalogRows as $row) {
-            echo '<li data-atf-family-row data-origin="'.UI::e($row['origin']).'" data-state="'.UI::e($row['state']).'">';
-            if ($row['origin'] === 'system') echo af_atf_family_thumbnail($row['slug']);
-            echo UI::link(Admin::url('studio', ['snapshot'=>$row['id']]),
-                $row['name'].' · '.$row['revision_no'].' · '.$row['state'], (int)$row['id'] === $requested).'</li>';
-        }
-        echo '</ul></div></nav>';
+        if ($expert) echo '<a href="#atf-studio-expert" data-atf-area-link>'.$text('workspace_expert_tools').'</a>';
+        echo '</div></nav>';
         echo '<main class="atf-studio-main">';
-        echo '<section id="atf-studio-backups" data-atf-area="backups" tabindex="-1"><h2>'.$text('backup').'</h2>';
-        if (!StudioV1::allowed('security')) {
-            echo '<p role="alert">'.$text('backups_blocked_security').'</p>';
-        } elseif (!$db->table_exists('af_atf_backups')) {
-            echo '<p role="alert">'.$text('backups_blocked_table').'</p>';
-        } else {
-            if (StudioV1::allowed('export')) {
-                echo $form.'>'.$hidden.'<button name="studio_action" value="backup.create">'.$text('make_backup').'</button></form>';
-            } else {
-                echo '<p role="note">'.$text('backups_create_blocked').'</p>';
-            }
-            $copies = $db->write_query("SELECT b.operation_id,b.digest,b.created_at FROM {$p}af_atf_backups b
-                JOIN {$p}af_atf_operations o ON o.id=b.operation_id AND o.state='done' ORDER BY b.operation_id DESC LIMIT 20");
-            $copyCount = 0;
-            while ($copy = $db->fetch_array($copies)) {
-                $copyCount++;
-                echo '<p>'.gmdate('Y-m-d H:i',(int)$copy['created_at']).' UTC · '.UI::e($copy['digest']).'</p>';
-                if (StudioV1::allowed('import') && StudioV1::allowed('assets')) {
-                    echo $form.'>'.$hidden.'<input type="hidden" name="legacyBackup" value="'.(int)$copy['operation_id'].'">
-                        <button name="studio_action" value="portable.library_plan">'.$text('portable_library_plan').'</button>
-                        <button name="studio_action" value="portable.backup_index">'.$text('portable_index_backup').'</button></form>';
-                }
-            }
-            if (!$copyCount) echo '<p role="note">'.$text('backups_empty').'</p>';
-            if (StudioV1::allowed('import') && StudioV1::allowed('assets')) {
-                $after = $mybb->get_input('backupIndexAfter', \MyBB::INPUT_INT);
-                echo $form.'>'.$hidden.'<input type="hidden" name="backupAfter" value="'.max(0,$after).'">
-                    <button name="studio_action" value="portable.backup_index_batch">'.$text('portable_index_batch').'</button></form>';
-                echo '<details><summary>'.$text('backups_manual').'</summary>'.$form.'>'.$hidden.'<label>'.$text('portable_backup_operation').'
-                    <input type="number" min="1" name="legacyBackup" required></label>
-                    <button name="studio_action" value="portable.library_plan">'.$text('portable_library_plan').'</button>
-                    <button name="studio_action" value="portable.backup_index">'.$text('portable_index_backup').'</button></form></details>';
-            } else {
-                echo '<p role="note">'.$text('backups_restore_blocked').'</p>';
-            }
-            if ($editable && StudioV1::allowed('assets')) {
-                echo $form.'>'.$hidden.'<label>'.$text('backup_hash').' <input name="digest" required pattern="[a-f0-9]{64}"></label>
-                    <button name="studio_action" value="backup.restore">'.$text('restore').'</button></form>';
-            } else {
-                echo '<p role="note">'.$text('backups_restore_draft').'</p>';
-            }
-        }
-        echo '</section>';
-        if (StudioV1::allowed('security')) {
-            echo '<section id="atf-studio-migration" data-atf-area="migration" tabindex="-1"><details open><summary>'.$text('migration').'</summary>';
-            echo '<div class="atf-migration-wizard" data-atf-migration="'.UI::e(Admin::url('studio_v1',
-                ['studio_action'=>'migration.plan'])).'" data-atf-migration-labels="'.UI::e(json_encode([
-                    'savedStyles'=>$text('migration_count_styles'), 'savedFamilies'=>$text('migration_count_families'),
-                    'perFamily'=>$text('migration_count_per_family'), 'unreviewed'=>$text('migration_count_unreviewed'),
-                    'systemFamilies'=>$text('migration_count_system'), 'activePointers'=>$text('migration_count_pointers'),
-                ], JSON_UNESCAPED_UNICODE)).'">';
-            echo '<p>'.$text('migration_wizard_help').'</p><ol class="atf-migration-steps">';
-            echo '<li><fieldset><legend>'.$text('migration_step_plan').'</legend>
-                <button type="button" data-atf-migration-run>'.$text('migration_plan').'</button>
-                <output data-atf-migration-status aria-live="polite" data-error="'.$text('migration_plan_failed').'"></output>
-                <dl data-atf-migration-overview hidden></dl></fieldset></li>';
-            echo '<li data-atf-migration-checks hidden><fieldset><legend>'.$text('migration_step_checks').'</legend>
-                <p data-atf-migration-ready role="status" data-blocked="'.$text('migration_blocked')
-                    .'" data-ready="'.$text('migration_ready').'"></p>
-                <ul data-atf-migration-issues></ul>
-                <p data-atf-migration-warnings-label hidden>'.$text('migration_warnings').'</p>
-                <ul data-atf-migration-warnings></ul></fieldset></li>';
-            echo '<li data-atf-migration-confirm hidden><fieldset><legend>'.$text('migration_step_confirm').'</legend>
-                <label><input type="checkbox" data-atf-migration-accept> '.$text('migration_confirm_plan').'</label>
-                <details><summary>'.$text('migration_technical').'</summary>
-                <p>'.$text('source_hash').' <code data-atf-migration-digest></code></p></details></fieldset></li>';
-            echo '<li data-atf-migration-stages hidden><fieldset><legend>'.$text('migration_step_stages').'</legend>
-                <p>'.$text('migration_resume_help').'</p>';
-            if (!StudioV1::allowed('create') || !StudioV1::allowed('assets')) {
-                echo '<p role="alert">'.$text('migration_stages_gated').'</p>';
-            }
-            foreach ([['migration.snapshot','M1','migration_snapshot','security'],
-                ['migration.seed','M2','migration_families','create'],
-                ['migration.library','M3','migration_resource','assets'],
-                ['migration.preferences','M4','migration_users','security']] as [$action,$step,$label,$gate]) {
-                if (!StudioV1::allowed($gate)) continue;
-                echo $form.' data-atf-migration-stage data-step="'.$step.'">'.$hidden
-                    .'<input type="hidden" name="sourceDigest" value="" data-atf-migration-digest-input>
-                    <button name="studio_action" value="'.$action.'" disabled>'.$text($label).'</button>
-                    <output data-atf-migration-stage-status aria-live="polite" data-done="'.$text('migration_stage_done')
-                    .'" data-partial="'.$text('migration_stage_partial').'" data-awaiting="'.$text('migration_stage_awaiting')
-                    .'" data-failed="'.$text('migration_stage_failed').'"></output></form>';
-            }
-            echo '</fieldset></li>';
-            echo '<li data-atf-migration-result hidden><p role="status">'.$text('migration_done_help').'</p></li>';
-            echo '</ol></div>';
-            echo $form.'>'.$hidden.'<details><summary>'.$text('migration_rollback').'</summary><fieldset>
-                <label>'.$text('source_hash').' <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
-                <label>'.$text('migration_current_hash').' <input name="expectedDigest" required pattern="[a-f0-9]{64}"
-                    data-atf-migration-expected></label>
-                <label><input type="checkbox" name="confirmRestore" value="1" required> '.$text('migration_confirm_restore').'</label>
-                <button name="studio_action" value="migration.rollback">'.$text('migration_rollback').'</button></fieldset></details></form>';
-            echo '<details><summary>'.$text('migration_technical').'</summary><p>'.$text('migration_manual_help').'</p>';
-            echo $form.'>'.$hidden.'<label>'.$text('source_hash').' <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
-                <button name="studio_action" value="migration.snapshot">'.$text('migration_snapshot').'</button>';
-            if (StudioV1::allowed('create')) echo '<button name="studio_action" value="migration.seed">'.$text('migration_families').'</button>';
-            if (StudioV1::allowed('assets')) echo '<button name="studio_action" value="migration.library">'.$text('migration_resource').'</button>';
-            echo '<button name="studio_action" value="migration.preferences">'.$text('migration_users').'</button></form>';
-            if ($db->table_exists('af_atf_migrations')) {
-                echo '<p><strong>'.$text('migration_runs').'</strong></p><table class="atf-migration-log"><thead><tr><th>'
-                    .$text('migration_col_digest').'</th><th>'.$text('migration_col_step').'</th><th>'
-                    .$text('migration_col_state').'</th><th>'.$text('migration_col_position').'</th></tr></thead><tbody>';
-                $runs = $db->write_query("SELECT source_digest,step,state,position_id FROM {$p}af_atf_migrations
-                    ORDER BY updated_at DESC LIMIT 20", true);
-                while ($runs && ($run = $db->fetch_array($runs))) {
-                    echo '<tr><td><code>'.UI::e($run['source_digest']).'</code></td><td>'.UI::e($run['step'])
-                        .'</td><td>'.UI::e($run['state']).'</td><td>'.UI::e((string)$run['position_id']).'</td></tr>';
-                }
-                echo '</tbody></table>';
-            }
-            if ($db->table_exists('af_atf_migration_events')) {
-                echo '<details><summary>'.$text('migration_recent').'</summary><table class="atf-migration-log"><thead><tr><th>'
-                    .$text('migration_col_attempt').'</th><th>'.$text('migration_col_step').'</th><th>'
-                    .$text('migration_col_state').'</th><th>'.$text('migration_col_diagnostic').'</th><th>'
-                    .$text('migration_col_position').'</th><th>'.$text('migration_col_digest').'</th></tr></thead><tbody>';
-                $events = $db->write_query("SELECT attempt,step,state,diagnostic,position_id,source_digest
-                    FROM {$p}af_atf_migration_events ORDER BY id DESC LIMIT 40", true);
-                while ($events && ($event = $db->fetch_array($events))) {
-                    echo '<tr><td><code>'.UI::e($event['attempt']).'</code></td><td>'.UI::e($event['step'])
-                        .'</td><td>'.UI::e($event['state']).'</td><td>'.UI::e((string)$event['diagnostic'])
-                        .'</td><td>'.UI::e((string)$event['position_id']).'</td><td><code>'.UI::e($event['source_digest']).'</code></td></tr>';
-                }
-                echo '</tbody></table></details>';
-            }
-            echo '</details></section>';
-        }
-        if (StudioV1::allowed('create')) {
-            echo '<section id="atf-studio-create" data-atf-area="create" tabindex="-1">';
-            self::creation($catalogRows, $form, $hidden, $requested);
-            echo '</section>';
-        }
         if (StudioV1::allowed('preview')) {
             require_once __DIR__.'/Playground.php';
             echo '<section id="atf-studio-playground" class="atf-studio-preview" data-atf-area="playground" tabindex="-1">';
-            if ($selected && StudioV1::allowed('edit')) {
+            if (StudioV1::allowed('edit')) {
                 require_once __DIR__.'/RecipeEditor.php';
                 $labels = RecipeEditor::labels();
                 echo '<div data-atf-workspace-mode="advanced">'
@@ -386,116 +226,17 @@ final class Workspace
                         <ul aria-live="polite"></ul></details></div>';
             }
             require_once __DIR__.'/PackagePanel.php';
-            $provider = $selected ? PackagePanel::providerPreview($db,$mybb,$selected,$form,$hidden) : null;
-            Playground::render($mybb, (int)($selected['id'] ?? 0), $provider ?? $view);
+            $provider = PackagePanel::providerPreview($db,$mybb,$selected,$form,$hidden);
+            Playground::render($mybb, (int)$selected['id'], $provider ?? $view);
             echo '</section>';
         }
-        if ($selected) {
-            require_once __DIR__.'/BuildPanel.php';
-            echo '<section id="atf-studio-builds" class="atf-studio-builds" data-atf-area="builds" tabindex="-1">'
-                .'<h2>'.$text('build').'</h2>';
-            if ($editable) {
-                echo $form.'>'.$hidden.'<button name="studio_action" value="build.checkpoint">'.$text('portable_checkpoint').'</button></form>';
-            }
-            if (!StudioV1::allowed('publish')) {
-                $missing = [];
-                if (!StudioV1::granted('publish')) $missing[] = $text('publication_capability');
-                foreach (['ATF_STUDIO_PUBLICATION_ENABLED'=>'publication_flag_publication',
-                    'ATF_STORAGE_VERIFIED'=>'publication_flag_storage',
-                    'ATF_STUDIO_WORKER_ENABLED'=>'publication_flag_worker'] as $constant=>$key) {
-                    if (!defined($constant) || constant($constant) !== true) $missing[] = $text($key);
-                }
-                echo '<div class="af-acp-panel" role="note"><p>'.$text('publication_blocked').'</p><ul>';
-                foreach ($missing as $item) echo '<li>'.UI::e($item).'</li>';
-                echo '</ul><p>'.$text('publication_available').'</p><p>'.$text('publication_action').'</p></div>';
-            }
-            BuildPanel::render($db, $mybb, (int)$selected['family_id'], $form);
-            echo '</section>';
-            echo '<section id="atf-studio-history" data-atf-area="revisions" tabindex="-1">';
-            self::history($db, $mybb, $selected, $form, $hidden, $view['config'] ?? null);
-            echo '</section>';
-        }
-        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
-            require_once __DIR__.'/AssetManager.php';
-            echo '<section id="atf-studio-resources" data-atf-area="resources" tabindex="-1">';
-            AssetManager::render($db, $mybb, (int)($selected['family_id'] ?? 0), $form);
-            echo '</section>';
-        }
-        echo '<section id="atf-studio-packages" data-atf-area="packages" tabindex="-1"><h2>'.$text('portable_title').'</h2>';
-        if (!$db->table_exists('af_atf_package_results') || !defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true) {
-            echo '<p role="alert">'.$text('packages_blocked_catalog').'</p>';
-        }
-        if ($selected && $selected['origin'] === 'system' && (int)$selected['revision_no'] === 1
-            && StudioV1::allowed('security') && StudioV1::allowed('preview')) {
-            echo $form.'>'.$hidden.'<button name="studio_action" value="build.system_preview">'
-                .$text('migration_system_preview').'</button></form>';
-        }
-        require_once __DIR__.'/PackagePanel.php';
-        PackagePanel::render($db,$mybb,$selected,$form,$hidden);
-        if ($selected && StudioV1::allowed('export')) {
-            echo $form.'>'.$hidden.'<fieldset><legend>'.$text('export').'</legend>
-                <select name="packageType" aria-label="'.$text('package').'"><option value="palette">'.$text('palette').'</option>
-                <option value="family">'.$text('family_snapshot').'</option></select>
-                <label>'.$text('author').' <input name="author" required></label>
-                <label>'.$text('license').' <input name="license" required></label>
-                <label>'.$text('version').' <input name="version" value="1.0.0" required></label>
-                <button name="studio_action" value="package.palette">'.$text('package_create').'</button></fieldset></form>';
-        } else {
-            echo '<p role="note">'.$text('packages_export_blocked').'</p>';
-        }
-        echo '</section>';
         if ($expert) {
             echo '<section id="atf-studio-expert" data-atf-area="expert" data-atf-workspace-mode="expert" tabindex="-1">'
                 .'<h2>'.$text('workspace_expert_tools').'</h2>';
-            if (!$selected) {
-                echo '<p role="status">'.$text('workspace_no_selection').'</p>';
-            } else {
-                require_once __DIR__.'/Expert.php';
-                Expert::render($db, $selected, $form, $hidden, $view);
-            }
+            require_once __DIR__.'/Expert.php';
+            Expert::render($db, $selected, $form, $hidden, $view);
             echo '</section>';
         }
-        echo '<section id="atf-studio-imports" data-atf-area="packages" tabindex="-1"><h2>'.$text('imports').'</h2>';
-        if (!StudioV1::allowed('import')) echo '<p role="alert">'.$text('imports_blocked_flag').'</p>';
-        if (!StudioV1::allowed('edit')) echo '<p role="alert">'.$text('imports_blocked_edit').'</p>';
-        if (StudioV1::allowed('import') && StudioV1::allowed('edit')) {
-            $paletteTarget = $selected && $selected['state'] === 'draft';
-            if ($db->table_exists('af_atf_family_imports') && $db->table_exists('af_atf_palette_imports')) {
-                $imports = $db->write_query("SELECT i.*,f.slug FROM (
-                    SELECT family_id,manifest,digest,created_at,1 AS revision_no,0 AS edit_version FROM {$p}af_atf_family_imports
-                    UNION ALL
-                    SELECT family_id,manifest,digest,created_at,revision_no,edit_version FROM {$p}af_atf_palette_imports
-                ) i JOIN {$p}af_atf_families f ON f.id=i.family_id
-                ORDER BY i.created_at DESC,i.family_id DESC,i.revision_no DESC,i.edit_version DESC LIMIT 100");
-                $importCount = 0;
-                $importRows = '';
-                while ($item = $db->fetch_array($imports)) {
-                    $importCount++;
-                    $meta = json_decode($item['manifest'], true, 16, JSON_THROW_ON_ERROR);
-                    $importRows .= '<tr><td>'.UI::e($meta['name'].' · '.$meta['version'].' · '.$meta['type'].' · '.$meta['mode']).'</td><td>'
-                        .UI::e($meta['author'].' · '.$meta['license']).'</td><td>'.count($meta['dependencies']).'</td><td>'
-                        .UI::e($item['slug'].' #'.$item['revision_no']).'</td><td>'.gmdate('Y-m-d H:i', (int)$item['created_at']).' UTC</td>'
-                        .'<td><code>'.UI::e($meta['id'].' / '.$item['digest']).'</code></td></tr>';
-                }
-                if ($importCount) {
-                    echo '<details><summary>'.$text('imports_history').'</summary><table class="atf-migration-log"><thead><tr><th>'
-                        .$text('imports_col_package').'</th><th>'.$text('imports_col_author').'</th><th>'.$text('imports_col_deps')
-                        .'</th><th>'.$text('imports_col_target').'</th><th>'.$text('imports_col_date').'</th><th>'.$text('imports_col_digest')
-                        .'</th></tr></thead><tbody>'.$importRows.'</tbody></table></details>';
-                } else {
-                    echo '<p role="note">'.$text('imports_empty').'</p>';
-                }
-            }
-            echo '<p>'.$text('imports_help').'</p>';
-            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$text('package_import').'</legend>
-                <label>'.$text('new_slug').' <input name="slug"></label>
-                <input name="package" type="file" accept=".atftheme" required>
-                <button name="studio_action" value="package.inspect">'.$text('package_inspect').'</button>
-                <label>'.$text('package_hash').' <input name="digest" maxlength="64"></label>
-                <button name="studio_action" value="package.apply">'.($paletteTarget
-                    ? $text('apply_palette_or_copy') : $text('copy_family')).'</button></fieldset></form>';
-        }
-        echo '</section>';
         echo '</main><aside class="atf-studio-inspector" aria-label="'.$text('workspace_inspector').'">';
         if (!$editable) {
             echo '<p role="note">'.$text(!$selected ? 'workspace_no_selection'
@@ -649,12 +390,6 @@ final class Workspace
         self::componentCoverage();
         echo '</section>';
         PolicyEditor::render($view,$matrix,$form,$hidden);
-        echo '<section data-atf-area="builds" tabindex="-1">';
-        if (empty($queue['issues'])) {
-            echo $form.'>'.$hidden.'<p>'.$text('build_hint').'</p>
-                <button name="studio_action" value="build.compile">'.$text('build').'</button></form>';
-        } else echo '<p>'.UI::e($lang->atf_studio_queue_blocked).$diagnostics.'</p>';
-        echo '</section>';
         }
         echo '</div>';
         echo '<footer class="atf-studio-statusbar af-acp-panel">';
@@ -668,6 +403,244 @@ final class Workspace
         if (!$expert) echo '<span>'.(StudioV1::granted('templates') || StudioV1::granted('css')
             ? $text('workspace_mode_expert') : $text('workspace_mode_permission')).'</span>';
         echo '</footer>';
+    }
+
+    private static function management(object $db, object $mybb, ?array $selected, ?array $view, bool $editable,
+        string $form, string $hidden, array $queue, string $diagnostics): void
+    {
+        global $lang;
+        $text = static fn(string $key): string => self::label($key);
+        $p = TABLE_PREFIX;
+        echo '<main class="atf-studio-management"><h2>'.UI::e($lang->atf_studio_catalog_manage).'</h2>'.$diagnostics;
+        $sections = ['backups'=>'backup', 'packages'=>'portable_title', 'imports'=>'imports'];
+        if (StudioV1::allowed('security')) $sections['migration'] = 'migration';
+        if ($selected) $sections += ['builds'=>'build','history'=>'revisions'];
+        echo '<nav class="af-acp-actions" aria-label="'.UI::e($lang->atf_studio_catalog_manage).'">';
+        foreach ($sections as $id=>$label) echo UI::link('#atf-studio-'.$id, $text($label));
+        echo '</nav>';
+        if (!$selected) echo '<p>'.UI::e($lang->atf_studio_catalog_manage_no_selection).'</p>';
+        echo '<section id="atf-studio-backups" tabindex="-1"><h2>'.$text('backup').'</h2>';
+        if (!StudioV1::allowed('security')) {
+            echo '<p role="alert">'.$text('backups_blocked_security').'</p>';
+        } elseif (!$db->table_exists('af_atf_backups')) {
+            echo '<p role="alert">'.$text('backups_blocked_table').'</p>';
+        } else {
+            if (StudioV1::allowed('export')) {
+                echo $form.'>'.$hidden.'<button name="studio_action" value="backup.create">'.$text('make_backup').'</button></form>';
+            } else {
+                echo '<p role="note">'.$text('backups_create_blocked').'</p>';
+            }
+            $copies = $db->write_query("SELECT b.operation_id,b.digest,b.created_at FROM {$p}af_atf_backups b
+                JOIN {$p}af_atf_operations o ON o.id=b.operation_id AND o.state='done' ORDER BY b.operation_id DESC LIMIT 20");
+            $copyCount = 0;
+            while ($copy = $db->fetch_array($copies)) {
+                $copyCount++;
+                echo '<p>'.gmdate('Y-m-d H:i',(int)$copy['created_at']).' UTC · '.UI::e($copy['digest']).'</p>';
+                if (StudioV1::allowed('import') && StudioV1::allowed('assets')) {
+                    echo $form.'>'.$hidden.'<input type="hidden" name="legacyBackup" value="'.(int)$copy['operation_id'].'">
+                        <button name="studio_action" value="portable.library_plan">'.$text('portable_library_plan').'</button>
+                        <button name="studio_action" value="portable.backup_index">'.$text('portable_index_backup').'</button></form>';
+                }
+            }
+            if (!$copyCount) echo '<p role="note">'.$text('backups_empty').'</p>';
+            if (StudioV1::allowed('import') && StudioV1::allowed('assets')) {
+                $after = $mybb->get_input('backupIndexAfter', \MyBB::INPUT_INT);
+                echo $form.'>'.$hidden.'<input type="hidden" name="backupAfter" value="'.max(0,$after).'">
+                    <button name="studio_action" value="portable.backup_index_batch">'.$text('portable_index_batch').'</button></form>';
+                echo '<details><summary>'.$text('backups_manual').'</summary>'.$form.'>'.$hidden.'<label>'.$text('portable_backup_operation').'
+                    <input type="number" min="1" name="legacyBackup" required></label>
+                    <button name="studio_action" value="portable.library_plan">'.$text('portable_library_plan').'</button>
+                    <button name="studio_action" value="portable.backup_index">'.$text('portable_index_backup').'</button></form></details>';
+            } else {
+                echo '<p role="note">'.$text('backups_restore_blocked').'</p>';
+            }
+            if ($editable && StudioV1::allowed('assets')) {
+                echo $form.'>'.$hidden.'<label>'.$text('backup_hash').' <input name="digest" required pattern="[a-f0-9]{64}"></label>
+                    <button name="studio_action" value="backup.restore">'.$text('restore').'</button></form>';
+            } else {
+                echo '<p role="note">'.$text('backups_restore_draft').'</p>';
+            }
+        }
+        echo '</section>';
+        if (StudioV1::allowed('security')) {
+            echo '<section id="atf-studio-migration" tabindex="-1"><details open><summary>'.$text('migration').'</summary>';
+            echo '<div class="atf-migration-wizard" data-atf-migration="'.UI::e(Admin::url('studio_v1',
+                ['studio_action'=>'migration.plan'])).'" data-atf-migration-labels="'.UI::e(json_encode([
+                    'savedStyles'=>$text('migration_count_styles'), 'savedFamilies'=>$text('migration_count_families'),
+                    'perFamily'=>$text('migration_count_per_family'), 'unreviewed'=>$text('migration_count_unreviewed'),
+                    'systemFamilies'=>$text('migration_count_system'), 'activePointers'=>$text('migration_count_pointers'),
+                ], JSON_UNESCAPED_UNICODE)).'">';
+            echo '<p>'.$text('migration_wizard_help').'</p><ol class="atf-migration-steps">';
+            echo '<li><fieldset><legend>'.$text('migration_step_plan').'</legend>
+                <button type="button" data-atf-migration-run>'.$text('migration_plan').'</button>
+                <output data-atf-migration-status aria-live="polite" data-error="'.$text('migration_plan_failed').'"></output>
+                <dl data-atf-migration-overview hidden></dl></fieldset></li>';
+            echo '<li data-atf-migration-checks hidden><fieldset><legend>'.$text('migration_step_checks').'</legend>
+                <p data-atf-migration-ready role="status" data-blocked="'.$text('migration_blocked')
+                    .'" data-ready="'.$text('migration_ready').'"></p>
+                <ul data-atf-migration-issues></ul>
+                <p data-atf-migration-warnings-label hidden>'.$text('migration_warnings').'</p>
+                <ul data-atf-migration-warnings></ul></fieldset></li>';
+            echo '<li data-atf-migration-confirm hidden><fieldset><legend>'.$text('migration_step_confirm').'</legend>
+                <label><input type="checkbox" data-atf-migration-accept> '.$text('migration_confirm_plan').'</label>
+                <details><summary>'.$text('migration_technical').'</summary>
+                <p>'.$text('source_hash').' <code data-atf-migration-digest></code></p></details></fieldset></li>';
+            echo '<li data-atf-migration-stages hidden><fieldset><legend>'.$text('migration_step_stages').'</legend>
+                <p>'.$text('migration_resume_help').'</p>';
+            if (!StudioV1::allowed('create') || !StudioV1::allowed('assets')) {
+                echo '<p role="alert">'.$text('migration_stages_gated').'</p>';
+            }
+            foreach ([['migration.snapshot','M1','migration_snapshot','security'],
+                ['migration.seed','M2','migration_families','create'],
+                ['migration.library','M3','migration_resource','assets'],
+                ['migration.preferences','M4','migration_users','security']] as [$action,$step,$label,$gate]) {
+                if (!StudioV1::allowed($gate)) continue;
+                echo $form.' data-atf-migration-stage data-step="'.$step.'">'.$hidden
+                    .'<input type="hidden" name="sourceDigest" value="" data-atf-migration-digest-input>
+                    <button name="studio_action" value="'.$action.'" disabled>'.$text($label).'</button>
+                    <output data-atf-migration-stage-status aria-live="polite" data-done="'.$text('migration_stage_done')
+                    .'" data-partial="'.$text('migration_stage_partial').'" data-awaiting="'.$text('migration_stage_awaiting')
+                    .'" data-failed="'.$text('migration_stage_failed').'"></output></form>';
+            }
+            echo '</fieldset></li>';
+            echo '<li data-atf-migration-result hidden><p role="status">'.$text('migration_done_help').'</p></li>';
+            echo '</ol></div>';
+            echo $form.'>'.$hidden.'<details><summary>'.$text('migration_rollback').'</summary><fieldset>
+                <label>'.$text('source_hash').' <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
+                <label>'.$text('migration_current_hash').' <input name="expectedDigest" required pattern="[a-f0-9]{64}"
+                    data-atf-migration-expected></label>
+                <label><input type="checkbox" name="confirmRestore" value="1" required> '.$text('migration_confirm_restore').'</label>
+                <button name="studio_action" value="migration.rollback">'.$text('migration_rollback').'</button></fieldset></details></form>';
+            echo '<details><summary>'.$text('migration_technical').'</summary><p>'.$text('migration_manual_help').'</p>';
+            echo $form.'>'.$hidden.'<label>'.$text('source_hash').' <input name="sourceDigest" required pattern="[a-f0-9]{64}"></label>
+                <button name="studio_action" value="migration.snapshot">'.$text('migration_snapshot').'</button>';
+            if (StudioV1::allowed('create')) echo '<button name="studio_action" value="migration.seed">'.$text('migration_families').'</button>';
+            if (StudioV1::allowed('assets')) echo '<button name="studio_action" value="migration.library">'.$text('migration_resource').'</button>';
+            echo '<button name="studio_action" value="migration.preferences">'.$text('migration_users').'</button></form>';
+            if ($db->table_exists('af_atf_migrations')) {
+                echo '<p><strong>'.$text('migration_runs').'</strong></p><table class="atf-migration-log"><thead><tr><th>'
+                    .$text('migration_col_digest').'</th><th>'.$text('migration_col_step').'</th><th>'
+                    .$text('migration_col_state').'</th><th>'.$text('migration_col_position').'</th></tr></thead><tbody>';
+                $runs = $db->write_query("SELECT source_digest,step,state,position_id FROM {$p}af_atf_migrations
+                    ORDER BY updated_at DESC LIMIT 20", true);
+                while ($runs && ($run = $db->fetch_array($runs))) {
+                    echo '<tr><td><code>'.UI::e($run['source_digest']).'</code></td><td>'.UI::e($run['step'])
+                        .'</td><td>'.UI::e($run['state']).'</td><td>'.UI::e((string)$run['position_id']).'</td></tr>';
+                }
+                echo '</tbody></table>';
+            }
+            if ($db->table_exists('af_atf_migration_events')) {
+                echo '<details><summary>'.$text('migration_recent').'</summary><table class="atf-migration-log"><thead><tr><th>'
+                    .$text('migration_col_attempt').'</th><th>'.$text('migration_col_step').'</th><th>'
+                    .$text('migration_col_state').'</th><th>'.$text('migration_col_diagnostic').'</th><th>'
+                    .$text('migration_col_position').'</th><th>'.$text('migration_col_digest').'</th></tr></thead><tbody>';
+                $events = $db->write_query("SELECT attempt,step,state,diagnostic,position_id,source_digest
+                    FROM {$p}af_atf_migration_events ORDER BY id DESC LIMIT 40", true);
+                while ($events && ($event = $db->fetch_array($events))) {
+                    echo '<tr><td><code>'.UI::e($event['attempt']).'</code></td><td>'.UI::e($event['step'])
+                        .'</td><td>'.UI::e($event['state']).'</td><td>'.UI::e((string)$event['diagnostic'])
+                        .'</td><td>'.UI::e((string)$event['position_id']).'</td><td><code>'.UI::e($event['source_digest']).'</code></td></tr>';
+                }
+                echo '</tbody></table></details>';
+            }
+            echo '</details></section>';
+        }
+        if ($selected) {
+            require_once __DIR__.'/BuildPanel.php';
+            echo '<section id="atf-studio-builds" class="atf-studio-builds" tabindex="-1">'
+                .'<h2>'.$text('build').'</h2>';
+            if ($editable) {
+                echo $form.'>'.$hidden.'<button name="studio_action" value="build.checkpoint">'.$text('portable_checkpoint').'</button></form>';
+            }
+            if (!StudioV1::allowed('publish')) {
+                $missing = [];
+                if (!StudioV1::granted('publish')) $missing[] = $text('publication_capability');
+                foreach (['ATF_STUDIO_PUBLICATION_ENABLED'=>'publication_flag_publication',
+                    'ATF_STORAGE_VERIFIED'=>'publication_flag_storage',
+                    'ATF_STUDIO_WORKER_ENABLED'=>'publication_flag_worker'] as $constant=>$key) {
+                    if (!defined($constant) || constant($constant) !== true) $missing[] = $text($key);
+                }
+                echo '<div class="af-acp-panel" role="note"><p>'.$text('publication_blocked').'</p><ul>';
+                foreach ($missing as $item) echo '<li>'.UI::e($item).'</li>';
+                echo '</ul><p>'.$text('publication_available').'</p><p>'.$text('publication_action').'</p></div>';
+            }
+            if ($editable) {
+                if (empty($queue['issues'])) {
+                    echo $form.'>'.$hidden.'<p>'.$text('build_hint').'</p>
+                        <button name="studio_action" value="build.compile">'.$text('build').'</button></form>';
+                } else echo '<p>'.UI::e($lang->atf_studio_queue_blocked).$diagnostics.'</p>';
+            }
+            BuildPanel::render($db, $mybb, (int)$selected['family_id'], $form);
+            echo '</section>';
+            echo '<section id="atf-studio-history" tabindex="-1">';
+            self::history($db, $mybb, $selected, $form, $hidden, $view['config'] ?? null);
+            echo '</section>';
+        }
+        echo '<section id="atf-studio-packages" tabindex="-1"><h2>'.$text('portable_title').'</h2>';
+        if (!$db->table_exists('af_atf_package_results') || !defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true) {
+            echo '<p role="alert">'.$text('packages_blocked_catalog').'</p>';
+        }
+        if ($selected && $selected['origin'] === 'system' && (int)$selected['revision_no'] === 1
+            && StudioV1::allowed('security') && StudioV1::allowed('preview')) {
+            echo $form.'>'.$hidden.'<button name="studio_action" value="build.system_preview">'
+                .$text('migration_system_preview').'</button></form>';
+        }
+        require_once __DIR__.'/PackagePanel.php';
+        PackagePanel::render($db,$mybb,$selected,$form,$hidden);
+        if ($selected && StudioV1::allowed('export')) {
+            echo $form.'>'.$hidden.'<fieldset><legend>'.$text('export').'</legend>
+                <select name="packageType" aria-label="'.$text('package').'"><option value="palette">'.$text('palette').'</option>
+                <option value="family">'.$text('family_snapshot').'</option></select>
+                <label>'.$text('author').' <input name="author" required></label>
+                <label>'.$text('license').' <input name="license" required></label>
+                <label>'.$text('version').' <input name="version" value="1.0.0" required></label>
+                <button name="studio_action" value="package.palette">'.$text('package_create').'</button></fieldset></form>';
+        } else {
+            echo '<p role="note">'.$text('packages_export_blocked').'</p>';
+        }
+        echo '</section>';
+        echo '<section id="atf-studio-imports" tabindex="-1"><h2>'.$text('imports').'</h2>';
+        if (!StudioV1::allowed('import')) echo '<p role="alert">'.$text('imports_blocked_flag').'</p>';
+        if (!StudioV1::allowed('edit')) echo '<p role="alert">'.$text('imports_blocked_edit').'</p>';
+        if (StudioV1::allowed('import') && StudioV1::allowed('edit')) {
+            $paletteTarget = $selected && $selected['state'] === 'draft';
+            if ($db->table_exists('af_atf_family_imports') && $db->table_exists('af_atf_palette_imports')) {
+                $imports = $db->write_query("SELECT i.*,f.slug FROM (
+                    SELECT family_id,manifest,digest,created_at,1 AS revision_no,0 AS edit_version FROM {$p}af_atf_family_imports
+                    UNION ALL
+                    SELECT family_id,manifest,digest,created_at,revision_no,edit_version FROM {$p}af_atf_palette_imports
+                ) i JOIN {$p}af_atf_families f ON f.id=i.family_id
+                ORDER BY i.created_at DESC,i.family_id DESC,i.revision_no DESC,i.edit_version DESC LIMIT 100");
+                $importCount = 0;
+                $importRows = '';
+                while ($item = $db->fetch_array($imports)) {
+                    $importCount++;
+                    $meta = json_decode($item['manifest'], true, 16, JSON_THROW_ON_ERROR);
+                    $importRows .= '<tr><td>'.UI::e($meta['name'].' · '.$meta['version'].' · '.$meta['type'].' · '.$meta['mode']).'</td><td>'
+                        .UI::e($meta['author'].' · '.$meta['license']).'</td><td>'.count($meta['dependencies']).'</td><td>'
+                        .UI::e($item['slug'].' #'.$item['revision_no']).'</td><td>'.gmdate('Y-m-d H:i', (int)$item['created_at']).' UTC</td>'
+                        .'<td><code>'.UI::e($meta['id'].' / '.$item['digest']).'</code></td></tr>';
+                }
+                if ($importCount) {
+                    echo '<details><summary>'.$text('imports_history').'</summary><table class="atf-migration-log"><thead><tr><th>'
+                        .$text('imports_col_package').'</th><th>'.$text('imports_col_author').'</th><th>'.$text('imports_col_deps')
+                        .'</th><th>'.$text('imports_col_target').'</th><th>'.$text('imports_col_date').'</th><th>'.$text('imports_col_digest')
+                        .'</th></tr></thead><tbody>'.$importRows.'</tbody></table></details>';
+                } else {
+                    echo '<p role="note">'.$text('imports_empty').'</p>';
+                }
+            }
+            echo '<p>'.$text('imports_help').'</p>';
+            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$text('package_import').'</legend>
+                <label>'.$text('new_slug').' <input name="slug"></label>
+                <input name="package" type="file" accept=".atftheme" required>
+                <button name="studio_action" value="package.inspect">'.$text('package_inspect').'</button>
+                <label>'.$text('package_hash').' <input name="digest" maxlength="64"></label>
+                <button name="studio_action" value="package.apply">'.($paletteTarget
+                    ? $text('apply_palette_or_copy') : $text('copy_family')).'</button></fieldset></form>';
+        }
+        echo '</section>';
+        echo '</main>';
     }
 
     private static function tokenManager(object $data,array $schema,array $parent,array $local,array $effective,array $catalog): void
@@ -770,7 +743,7 @@ final class Workspace
         echo '<details'.($compare ? ' open' : '').'><summary>'.$text('revisions').'</summary>';
         while ($row = $db->fetch_array($rows)) {
             $id = (int)$row['id'];
-            echo '<p>'.UI::link(Admin::url('studio', ['snapshot'=>$current,'compare'=>$id]),
+            echo '<p>'.UI::link(Admin::url('studio', ['snapshot'=>$current,'compare'=>$id]).'#atf-studio-history',
                 '#'.$row['revision_no'].' · '.$row['state']).'</p>';
             if ($id !== $compare || $config === null) continue;
             $before = json_decode($row['config_json'], false, 64, JSON_THROW_ON_ERROR);

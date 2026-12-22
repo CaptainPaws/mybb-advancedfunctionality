@@ -376,14 +376,6 @@ const afAtfTechDetails = (target, value) => {
       pendingIndex = 0;
       lastField = null;
     }
-    const creation = workspace.querySelector('[name=creationSource]');
-    const nextCreation = page.querySelector('[name=creationSource]');
-    if (creation && nextCreation) {
-      const snapshot = creation.value.split(':')[0];
-      creation.replaceChildren(...nextCreation.options);
-      const match = [...creation.options].find(option => option.value.startsWith(snapshot + ':'));
-      if (match) creation.value = match.value;
-    }
     const nextPreview = page.querySelector('[data-atf-token-preview]');
     if (nextPreview && preview) {
       preview.dataset.atfPreviewChannel = nextPreview.dataset.atfPreviewChannel || '';
@@ -920,17 +912,6 @@ document.addEventListener('focusin', async event => {
 (() => {
   const workspace = document.querySelector('[data-atf-workspace]');
   if (!workspace) return;
-  const search = workspace.querySelector('[data-atf-family-search]');
-  const filter = workspace.querySelector('[data-atf-family-filter]');
-  const filterFamilies = () => {
-    const needle = search.value.trim().toLocaleLowerCase();
-    for (const row of workspace.querySelectorAll('[data-atf-family-row]')) {
-      row.hidden = !row.textContent.toLocaleLowerCase().includes(needle)
-        || (filter.value && ![row.dataset.origin, row.dataset.state].includes(filter.value));
-    }
-  };
-  search?.addEventListener('input', filterFamilies);
-  filter?.addEventListener('change', filterFamilies);
   const inspectorSearch = workspace.querySelector('[data-atf-token-search]');
   const tokenFilter = workspace.querySelector('[data-atf-token-filter]');
   const filterTokens = () => {
@@ -956,7 +937,8 @@ document.addEventListener('focusin', async event => {
 // no editable draft form is present, otherwise mode buttons and nav stay inert.
 (() => {
   const workspace = document.querySelector('[data-atf-workspace]');
-  if (!workspace) return;
+  const editor = workspace?.querySelector('[data-atf-start-area]');
+  if (!editor) return;
   for (const button of workspace.querySelectorAll('[data-atf-workspace-command]')) {
     const control = workspace.querySelector('[data-' + button.dataset.atfWorkspaceCommand + ']');
     if (!control) continue;
@@ -971,7 +953,6 @@ document.addEventListener('focusin', async event => {
   let currentMode = 'easy';
   let activeArea = '';
   function areaOf(id) {
-    if (id === 'atf-studio-history') return 'builds';
     const element = document.getElementById(id);
     const owner = element?.closest('[data-atf-area]');
     return owner ? owner.dataset.atfArea : id.replace(/^atf-studio-/,'');
@@ -995,9 +976,7 @@ document.addEventListener('focusin', async event => {
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.atfMode === value));
     const areaVisible = area => sections.some(section => section.dataset.atfArea === area && modeAllows(section.dataset.atfWorkspaceMode));
     if (activeArea && !areaVisible(activeArea)) {
-      activeArea = ['playground','builds','create','migration','packages'].find(area => areaIds.includes(area) && areaVisible(area))
-        || areaIds.find(areaVisible) || '';
-      try { sessionStorage.setItem('af-atf-studio-area',activeArea); } catch { /* Optional preference. */ }
+      activeArea = areaIds.find(areaVisible) || '';
     }
     refresh();
   }
@@ -1009,7 +988,6 @@ document.addEventListener('focusin', async event => {
     if (required === 'advanced' && currentMode === 'easy') mode('advanced');
     else if (required === 'expert' && currentMode !== 'expert') mode('expert');
     refresh();
-    try { sessionStorage.setItem('af-atf-studio-area',area); } catch { /* Optional preference. */ }
     if (target && !target.hidden) {
       if (target.tagName === 'DETAILS') target.open = true;
       target.focus({preventScroll:true});
@@ -1046,12 +1024,9 @@ document.addEventListener('focusin', async event => {
     if (!target.hidden) target.querySelector('summary')?.focus();
   });
   const areaIds = sections.filter(section => section.dataset.atfArea).map(section => section.dataset.atfArea);
-  let storedArea;
-  try { storedArea = sessionStorage.getItem('af-atf-studio-area'); } catch { /* Optional preference. */ }
   const hashArea = location.hash ? areaOf(location.hash.slice(1)) : '';
-  const preferred = ['playground','builds','create','migration','packages'].find(area => areaIds.includes(area));
-  activeArea = areaIds.includes(hashArea) ? hashArea
-    : (areaIds.includes(storedArea) ? storedArea : (preferred || areaIds[0] || ''));
+  const preferred = editor.dataset.atfStartArea;
+  activeArea = areaIds.includes(hashArea) ? hashArea : (areaIds.includes(preferred) ? preferred : (areaIds[0] || ''));
   if (new URLSearchParams(location.search).has('editSvg')) { selectedMode = 'expert'; activeArea = 'expert'; }
   mode(modes.some(button => button.dataset.atfMode === selectedMode) ? selectedMode : 'easy');
   if (areaIds.includes(hashArea)) {
@@ -1070,59 +1045,15 @@ document.addEventListener('focusin', async event => {
   }
 })();
 
-for (const wizard of document.querySelectorAll('[data-atf-creation-defaults]')) {
-  const source = wizard.querySelector('[name=referenceFamily]');
-  const confirmation = wizard.querySelector('[name=confirmDefaults]');
-  const selectors = [...wizard.querySelectorAll('[data-atf-default-role]')];
-  const status = wizard.querySelector('[data-atf-default-status]');
-  let request;
-  source.addEventListener('change', async () => {
-    request?.abort();
-    request = new AbortController();
-    const {signal} = request;
-    confirmation.checked = false;
-    confirmation.disabled = true;
-    status.value = '';
-    afAtfTechDetails(status, null);
-    for (const selector of selectors) {
-      selector.options.length = 1;
-      selector.disabled = true;
-    }
-    requireCompleteSet();
-    if (!source.value) return;
-    const url = new URL(wizard.dataset.atfCreationDefaults, document.baseURI);
-    url.searchParams.set('referenceFamily',source.value);
-    try {
-      const result = await afAtfRequest(url,{credentials:'same-origin',cache:'no-store',signal});
-      if (signal.aborted) return;
-      afAtfRequire(result, result.data?.options !== null && typeof result.data?.options === 'object');
-      for (const [id,entry] of Object.entries(result.data.options)) {
-        const select = selectors.find(field => field.dataset.atfDefaultRole === entry.role);
-        if (select) select.add(new Option(entry.slug + ' · #' + id,id));
-      }
-      for (const selector of selectors) selector.disabled = selector.options.length === 1;
-      confirmation.disabled = selectors.some(selector => selector.disabled);
-    } catch (error) {
-      if (!signal.aborted) afAtfShowError(status, error, status.dataset.error);
-    }
-  });
-  const requireCompleteSet = () => {
-    const selected = selectors.some(selector => selector.value);
-    confirmation.required = selected;
-    for (const selector of selectors) selector.required = selected;
-  };
-  wizard.addEventListener('change',requireCompleteSet);
-}
-
 for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {
-  let saving = false;
+  const submit = wizard.querySelector('[type=submit]');
   const status = wizard.querySelector('[data-atf-create-status]');
   wizard.addEventListener('submit',async event => {
     if (event.defaultPrevented) return;
     event.preventDefault();
-    if (saving) return;
-    saving = true;
-    status.value = '';
+    if (submit.disabled) return;
+    submit.disabled = true;
+    status.value = status.dataset.saving;
     afAtfTechDetails(status, null);
     try {
       const result = await afAtfRequest(wizard.action,{method:'POST',body:new FormData(wizard),credentials:'same-origin'});
@@ -1134,8 +1065,7 @@ for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {
       location.assign(url);
     } catch (error) {
       afAtfShowError(status, error, status.dataset.error);
-    } finally {
-      saving = false;
+      submit.disabled = false;
     }
   });
 }

@@ -38,3 +38,7 @@ ATF владеет page shell, slots, modal, template lease/restore и визу�
 - [stage6-atf-surfaces-hot-path.md](../../design/atf/stage6-atf-surfaces-hot-path.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+## ACP Theme Studio
+
+Маршрут `atf_tab=studio` показывает каталог семейств. `snapshot` выбирает рабочую ревизию, `studio_area=library` открывает ресурсы, `studio_area=manage` — административные операции. Допустимые ссылки на прежние результаты и ресурсы открывают соответствующие разделы. Каталог использует реестр Legacy и существующие ревизии Studio. Создание и копирование остаются операциями `studio_v1`. Карта точек расширения Appearance и ATF находится в [отчёте RECOVERY-UI](../../ATFThemeStudio/reports/RECOVERY-UI.md#8-atf-ts-recovery-02--каталог-семейств-и-карта-advancedappearance).

@@ -313,7 +313,7 @@ final class AssetManager
             GROUP BY c.id,c.name ORDER BY c.id DESC LIMIT 100", true);
         $choices = '';
         $filter = max(0, $request->get_input('collectionId', \MyBB::INPUT_INT));
-        $params = ['snapshot'=>$request->get_input('snapshot', \MyBB::INPUT_INT)];
+        $params = ['studio_area'=>'library', 'snapshot'=>$request->get_input('snapshot', \MyBB::INPUT_INT)];
         echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params), $t('asset_all'));
         while ($collections && ($collection = $db->fetch_array($collections))) {
             $id = (int)$collection['id'];
