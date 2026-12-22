@@ -185,3 +185,17 @@
         animation: atf-preview-element-accent 1.8s ease-in-out 2;
     }
 }
+
+body[data-atf-forum-preview] [data-atf-hovered] { outline: 2px dashed var(--atf-color-accent, #8fb7ff); outline-offset: -2px; }
+body[data-atf-forum-preview] [data-atf-inspected] { outline: 3px solid var(--atf-color-accent, #8fb7ff); outline-offset: -3px; }
+.atf-preview-inspect-label {
+    position: fixed;
+    z-index: 100;
+    max-inline-size: 100%;
+    padding: .2rem .5rem;
+    background: var(--atf-color-accent, #8fb7ff);
+    color: var(--atf-color-accent-contrast, #101722);
+    pointer-events: none;
+    overflow-wrap: anywhere;
+}
+.atf-preview-inspect-label[hidden] { display: none; }

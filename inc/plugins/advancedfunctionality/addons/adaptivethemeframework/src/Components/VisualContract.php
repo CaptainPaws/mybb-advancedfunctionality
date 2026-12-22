@@ -13,6 +13,8 @@ require_once dirname(__DIR__).'/Tokens/Resolver.php';
 final class VisualContract
 {
     public const VERSION = 2;
+    public const FORUM_CARD = 'atf.index.forum-card';
+    public const FORUM_CARD_NUMERIC = ['padding','radius','fontSize','width','minHeight'];
     private const TAGS = ['button'=>'button', 'badge'=>'span', 'card'=>'article', 'panel'=>'section',
         'link'=>'a', 'icon'=>'span', 'avatar'=>'span', 'text'=>'span', 'input'=>'label',
         'separator'=>'div', 'progress'=>'label', 'tooltip'=>'span'];
@@ -164,6 +166,7 @@ final class VisualContract
 
     /** Native surfaces keep their real rendering entry points. Metadata lives in owner::key. */
     private const ADAPTERS = [
+        self::FORUM_CARD=>['adaptivethemeframework','card','index.php',[], 'af_adaptivethemeframework_prepare_index_forumbits'],
         'mybb.profile.fields'=>['mybb','panel','member.php',['fields'], 'af_adaptivethemeframework_render_profile_main'],
         'mybb.pm.navigation'=>['mybb','panel','private.php',['folders','management'], 'af_adaptivethemeframework_render_pm_navigation'],
         'mybb.userlist.card'=>['advancedaccountswitcher','card','userlist.php',['avatar','identity','metadata'],
@@ -191,6 +194,14 @@ final class VisualContract
                 'type'=>self::TYPES[$role], 'criticality'=>'protected', 'frameRole'=>'none',
                 'variants'=>['default'], 'sizes'=>['default'], 'states'=>['default'], 'tokens'=>[],
                 'slots'=>array_fill_keys($names, ['required'=>true,'max'=>1,'protected'=>true,'kind'=>'native'])];
+            if ($id === self::FORUM_CARD) {
+                // Only the outer presentation is editable. MyBB owns the entire inner structure.
+                $contract['type'] = 'primitive';
+                $contract['criticality'] = 'presentation';
+                $contract['states'] = ['default','hover','focus-visible'];
+                $contract['tokens'] = ['surface'=>'color.surface-raised','border'=>'color.border','text'=>'color.text',
+                    'radius'=>'card.radius','padding'=>'space.3','font-size'=>'font-size.md'];
+            }
             af_adaptivethemeframework_register_component(['owner'=>$owner,'key'=>$id,'slot'=>'studio.preview',
                 'native_source'=>$source,'visibility'=>false,'atf_visual_v1'=>$contract,'route'=>$route]);
         }
@@ -255,6 +266,12 @@ final class VisualContract
                 'input'=>['value'=>'ATF','error'=>$label('invalid')], 'tooltip'=>['description'=>$label('discussion')],
                 default=>[],
             }];
+    }
+
+    public static function forumCardAttributes(bool $preview = false): string
+    {
+        return $preview ? ' data-atf-component="'.self::FORUM_CARD.'" data-atf-state="default" data-atf-size="default"'
+            : self::attributes(self::FORUM_CARD);
     }
 
     public static function attributes(string $id): string

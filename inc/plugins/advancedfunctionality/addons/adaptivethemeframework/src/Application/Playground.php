@@ -245,13 +245,22 @@ final class Playground
                 }
             }
         }
+        require_once __DIR__.'/ComponentEditor.php';
+        $editableComponents = [];
+        foreach ($contracts as $key=>$entry) {
+            if ($entry['active'] && $entry['contract']['criticality'] === 'presentation') {
+                $editableComponents[$key] = ComponentEditor::name($key, $entry['contract']);
+            }
+        }
         $document = '<!doctype html><html data-atf-build-family="'.UI::e($slug).'" data-atf-visual-family="'.UI::e($family).'"'
             .($result['background'] ? ' data-atf-style-background="preview"' : '').' data-atf-motion="'.UI::e($values['motion']).'"><head><meta charset="utf-8">'
             .'<meta name="viewport" content="width=device-width, initial-scale=1">'
             .'<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; base-uri &apos;none&apos;; '
             .'form-action &apos;none&apos;; img-src data:; font-src data:; style-src &apos;unsafe-inline&apos;'.UI::e($policy).'">'
             .'<style>'.$css.'</style><style id="atf-preview-tokens">'.$tokenCss.'</style>'.$customStyles.'</head><body class="atf-active '
-            .UI::e($result['classes']).'" data-atf-forum-preview data-atf-color-bindings="'
+            .UI::e($result['classes']).'" data-atf-forum-preview data-atf-preview-components="'
+            .htmlspecialchars(json_encode($editableComponents, JSON_THROW_ON_ERROR), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+            .'" data-atf-color-bindings="'
             .UI::e(json_encode($bindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';
         return ['document'=>$document,'channel'=>$managed['channel'] ?? '','width'=>$selection['viewport'],
             'framedComponent'=>$component && $role !== 'none' ? $id : '', 'issues'=>array_values(array_unique($result['issues']))];

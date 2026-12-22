@@ -199,34 +199,21 @@ final class Workspace
         if ($editable) {
             $areas['atf-studio-global'] = 'workspace_global';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
-            $areas['atf-studio-components'] = 'workspace_components';
             $areas['atf-studio-policies'] = 'workspace_policies';
             $areas['atf-studio-visual-diagnostics'] = 'workspace_visual_diagnostics';
         }
         foreach ($areas as $id=>$label) echo '<a href="#'.$id.'" data-atf-area-link>'.$text($label).'</a>';
         if ($expert) echo '<a href="#atf-studio-expert" data-atf-area-link>'.$text('workspace_expert_tools').'</a>';
+        if ($editable) {
+            require_once __DIR__.'/ComponentEditor.php';
+            echo '<details data-atf-component-tree hidden><summary>'.$text('workspace_components').'</summary><div></div></details>';
+        }
         echo UI::link(Admin::url('studio', ['studio_area'=>'library','snapshot'=>(int)$selected['id']]), $lang->atf_studio_catalog_library);
         echo '</div></nav>';
         echo '<main class="atf-studio-main">';
         if (StudioV1::allowed('preview')) {
             require_once __DIR__.'/Playground.php';
             echo '<section id="atf-studio-playground" class="atf-studio-preview" data-atf-area="playground" tabindex="-1">';
-            if (StudioV1::allowed('edit')) {
-                require_once __DIR__.'/RecipeEditor.php';
-                $labels = RecipeEditor::labels();
-                echo '<div class="atf-studio-selection">'
-                    .'<button type="button" data-atf-inspect aria-pressed="true">'.UI::e($labels['inspector']).'</button>'
-                    .'<output data-atf-inspect-selection aria-live="polite"></output>'
-                    .'<label>'.UI::e($labels['parent']).' <select data-atf-inspect-parent></select></label>'
-                    .'<label>'.UI::e($labels['children']).' <select data-atf-inspect-children></select></label>'
-                    .'<details data-atf-workspace-mode="advanced" data-atf-style-conflicts data-saved="'.$text('expert_conflict_saved').'"
-                        data-effective="'.$text('expert_conflict_effective').'" data-computed="'.$text('expert_conflict_computed').'"
-                        data-base="'.$text('expert_conflict_base').'" data-confirmed="'.$text('expert_conflict_confirmed').'"
-                        data-candidate="'.$text('expert_conflict_candidate').'"
-                        data-override-confirmed="'.$text('expert_conflict_override_confirmed').'"
-                        data-override-potential="'.$text('expert_conflict_override_potential').'"><summary>'.$text('expert_conflict').'</summary>
-                        <ul aria-live="polite"></ul></details></div>';
-            }
             require_once __DIR__.'/PackagePanel.php';
             $provider = PackagePanel::providerPreview($db,$mybb,$selected,$form,$hidden);
             Playground::render($mybb, (int)$selected['id'], $provider ?? $view);
@@ -243,6 +230,22 @@ final class Workspace
             echo '</section>';
         }
         echo '</main><aside class="atf-studio-inspector" aria-label="'.$text('workspace_inspector').'">';
+            if ($editable && StudioV1::allowed('preview')) {
+                require_once __DIR__.'/RecipeEditor.php';
+                $labels = RecipeEditor::labels();
+                echo '<div class="atf-studio-selection">'
+                    .'<button type="button" data-atf-inspect aria-pressed="true">'.UI::e($labels['inspector']).'</button>'
+                    .'<output data-atf-inspect-selection aria-live="polite"></output>'
+                    .'<label>'.UI::e($labels['parent']).' <select data-atf-inspect-parent></select></label>'
+                    .'<label>'.UI::e($labels['children']).' <select data-atf-inspect-children></select></label>'
+                    .'<details data-atf-workspace-mode="advanced" data-atf-style-conflicts data-saved="'.$text('expert_conflict_saved').'"
+                        data-effective="'.$text('expert_conflict_effective').'" data-computed="'.$text('expert_conflict_computed').'"
+                        data-base="'.$text('expert_conflict_base').'" data-confirmed="'.$text('expert_conflict_confirmed').'"
+                        data-candidate="'.$text('expert_conflict_candidate').'"
+                        data-override-confirmed="'.$text('expert_conflict_override_confirmed').'"
+                        data-override-potential="'.$text('expert_conflict_override_potential').'"><summary>'.$text('expert_conflict').'</summary>
+                        <ul aria-live="polite"></ul></details></div>';
+            }
         if (!$editable) {
             echo '<p role="note">'.$text(!$selected ? 'workspace_no_selection'
                 : (!StudioV1::allowed('edit') ? (StudioV1::granted('edit') ? 'workspace_mode_families' : 'workspace_mode_permission')
@@ -324,28 +327,16 @@ final class Workspace
             && StudioV1::allowed('edit') && StudioV1::allowed('security')) {
             self::defaults($db, $selected, $view['config'], $form, $hidden);
         }
-        if ($editable) echo '</div>';
-        echo '</aside><div class="atf-studio-main-extra">';
-        require_once __DIR__.'/RecipeEditor.php';
         if ($editable) {
-        echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
-            RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
-        RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT));
-        echo '</section><section id="atf-studio-components" data-atf-area="components" data-atf-workspace-mode="advanced" tabindex="-1">';
+            echo '</div>';
+        echo '<section id="atf-studio-components" data-atf-component-panel tabindex="-1">';
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
             $contract = $entry['contract'];
-            if ($contract['criticality'] === 'protected') {
-                echo '<p>'.UI::e($component).' · '.UI::e((string)$entry['route']).' · '.$text('protected_markup')
-                    .($entry['active'] ? '' : ' · '.UI::e($lang->atf_studio_component_inactive)).'</p>';
-                continue;
-            }
-            echo '<details id="atf-component-'.UI::e($component).'" data-atf-inspector-component="'.UI::e($component).'"><summary>'.UI::e($component).' · v'.(int)$contract['version'].'</summary>';
-            if (!$entry['active']) {
-                echo '<p>'.UI::e($lang->atf_studio_component_inactive).'</p></details>';
-                continue;
-            }
-            echo '<dl class="atf-component-contract">';
+            if ($contract['criticality'] !== 'presentation' || !$entry['active']) continue;
+            echo '<section hidden id="atf-component-'.UI::e($component).'" data-atf-inspector-component="'.UI::e($component).'">'
+                .'<h3>'.UI::e(ComponentEditor::name($component,$contract)).'</h3>';
+            echo '<dl class="atf-component-contract" data-atf-workspace-mode="advanced">';
             foreach ([
                 'component_variants'=>$contract['variants'],
                 'component_sizes'=>$contract['sizes'],
@@ -360,7 +351,6 @@ final class Workspace
                     .(!empty($slot['protected']) ? ' · '.$text('protected_markup') : '').'</li>';
             }
             echo '</ul></dd></dl>';
-            require_once __DIR__.'/ComponentEditor.php';
             ComponentEditor::render($component,$contract,$view,$form,$hidden);
             if (!empty((array)($view['resolved']->components->$component->layout ?? []))) {
                 echo '<details><summary>'.StudioText::label('visual_legacy').'</summary>';
@@ -386,8 +376,16 @@ final class Workspace
             }
                 echo '</details>';
             }
-            echo '</details>';
+            echo '</section>';
         }
+        echo '</section>';
+        }
+        echo '</aside><div class="atf-studio-main-extra">';
+        require_once __DIR__.'/RecipeEditor.php';
+        if ($editable) {
+        echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
+            RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
+        RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT));
         echo '</section>';
         require_once __DIR__.'/PolicyEditor.php';
         echo '<section id="atf-studio-visual-diagnostics" data-atf-area="visual-diagnostics" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'

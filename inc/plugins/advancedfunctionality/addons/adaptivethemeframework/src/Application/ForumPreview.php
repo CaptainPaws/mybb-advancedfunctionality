@@ -309,7 +309,7 @@ final class ForumPreview
                     'lastpost_profilelink'=>self::text('sample_person'),
                 ]),
             ]);
-            $cards .= $this->decorate($markup,'<!--atf-index-card-frame-->','forum');
+            $cards .= $this->decorate(af_atf_index_mark_forum_card($markup, true),'<!--atf-index-card-frame-->','forum');
         }
         $category = self::template('adaptivethemeframework','forumbit_depth1_cat',[
             'forum'=>['fid'=>100,'name'=>self::text('discussion'),'description'=>self::text('sample_message')],

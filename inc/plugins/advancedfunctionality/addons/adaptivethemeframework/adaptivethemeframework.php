@@ -2825,7 +2825,10 @@ function af_adaptivethemeframework_register_component(array $component): bool
     }
     // Metadata for a native owner surface has no slot output.
     $native = $slot === 'studio.preview' && ($component['visibility'] ?? null) === false
-        && ($component['atf_visual_v1']['criticality'] ?? null) === 'protected'
+        && (($component['atf_visual_v1']['criticality'] ?? null) === 'protected'
+            || ($owner === AF_ADAPTIVETHEMEFRAMEWORK_ID && $key === \ATF\Components\VisualContract::FORUM_CARD
+                && ($component['atf_visual_v1']['id'] ?? null) === $key
+                && ($component['native_source'] ?? null) === 'af_adaptivethemeframework_prepare_index_forumbits'))
         && is_callable($component['native_source'] ?? null);
     if (!$native && !is_callable($component['renderer'] ?? null) && !array_key_exists('html', $component)) {
         return false;
