@@ -263,6 +263,7 @@ final class Workspace
         if ($editable) {
             $areas['atf-studio-global'] = 'workspace_global';
             if ($assetCatalog) $areas['atf-studio-presets'] = 'workspace_presets';
+            if (StudioV1::allowed('preview')) $areas['atf-studio-forums'] = 'workspace_forums';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
             $areas['atf-studio-policies'] = 'workspace_policies';
             $areas['atf-studio-visual-diagnostics'] = 'workspace_visual_diagnostics';
@@ -473,6 +474,24 @@ final class Workspace
                 echo '</select></label><button name="studio_action" value="families.defaults">'.$text('save_set').'</button></form>';
             }
             echo '</section>';
+        }
+        if (StudioV1::allowed('preview')) {
+            echo '<section id="atf-studio-forums" data-atf-area="forums" tabindex="-1"><h2>'.$text('workspace_forums').'</h2>'
+                .'<div class="atf-studio-toolbar">';
+            foreach (['index-grid','index-full'] as $scenario) {
+                echo '<a href="'.UI::e(Admin::url('studio',['snapshot'=>(int)$selected['id'],'scenario'=>$scenario])
+                    .'#atf-studio-forums').'" data-atf-preview-page="'.$scenario.'">'
+                    .StudioText::label('forum_preview_'.str_replace('-','_',$scenario)).'</a>';
+            }
+            echo '</div><div class="af-acp-actions">';
+            foreach ([\ATF\Components\VisualContract::FORUM_CARD,\ATF\Components\VisualContract::CATEGORY] as $id) {
+                $entry = $catalog[$id] ?? null;
+                if (!$entry || !$entry['active']) continue;
+                echo '<button type="button" data-atf-select-forum="'.UI::e($id).'">'
+                    .UI::e(ComponentEditor::name($id,$entry['contract'])).'</button>';
+            }
+            echo '</div><p>'.StudioText::label('forum_general_source').' '
+                .UI::link(Admin::url('forums'), StudioText::raw('forum_shared_settings')).'</p></section>';
         }
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
             RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';

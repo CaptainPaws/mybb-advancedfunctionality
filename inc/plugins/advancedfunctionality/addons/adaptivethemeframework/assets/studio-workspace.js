@@ -1108,6 +1108,11 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     status.value = '';
   });
   workspace.addEventListener('af:atf:preview-refresh',() => requestDocument());
+  workspace.addEventListener('af:atf:preview-index', () => {
+    form.elements.scenario.value = 'index-grid';
+    clearTimeout(timer);
+    requestDocument();
+  });
   form.closest('[data-atf-workspace]').addEventListener('af:atf:visual-candidate',event => {
     pending?.abort();
     clearTimeout(timer);
@@ -1931,7 +1936,15 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   const keyFor = node => node.id + ':' + node.index;
   const labelFor = node => node.label.slice(0,120) + ' · ' + (node.index + 1);
   const expanded = new Map();
-  let selection;
+  let selection, requestedForum;
+  for (const control of workspace.querySelectorAll('[data-atf-select-forum]')) {
+    control.addEventListener('click', () => {
+      requestedForum = control.dataset.atfSelectForum;
+      button.setAttribute('aria-pressed','true');
+      if (['index-grid','index-full'].includes(frame.dataset.atfPreviewScenario) && frame.dataset.atfPreviewChannel) send();
+      else workspace.dispatchEvent(new Event('af:atf:preview-index'));
+    });
+  }
   function drawTree(nodes) {
     if (!tree) return;
     const list = document.createElement('ul');
@@ -2016,6 +2029,14 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
       if (empty) empty.textContent = available.length ? empty.dataset.empty : empty.dataset.unavailable;
       if (!available.some(node => keyFor(node) === selection?.key)) clearComponent();
       drawTree(nodes);
+      if (requestedForum) {
+        const current = available.find(node => node.id === requestedForum);
+        requestedForum = null;
+        if (current) {
+          afAtfSendPreview(frame,'inspect-select',keyFor(current) + ':restore');
+          return;
+        }
+      }
       if (selection) afAtfSendPreview(frame,'inspect-select',selection.key + ':restore');
       return;
     }
