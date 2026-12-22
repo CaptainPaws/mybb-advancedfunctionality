@@ -117,6 +117,10 @@ final class Layout
     {
         $contract = $catalog[$id]['contract'] ?? throw new DomainException('atf.layout_target');
         $result = [];
+        if ($id === VisualContract::FORUM_CARD
+            && array_diff(array_keys($values), [...VisualContract::FORUM_CARD_NUMERIC, 'surface','text','border','material','recipe'])) {
+            throw new DomainException('atf.layout_rule');
+        }
         foreach ($values as $field=>$value) {
             if (isset(self::NUMERIC[$field])) {
                 [$min,$max] = self::NUMERIC[$field];
@@ -199,8 +203,13 @@ final class Layout
                 [$context,$variant,$size,$state,$secondary] = $scope;
                 $values = self::properties($id,(array)$rule,$catalog,$config);
                 $selector = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active [data-atf-component="'.$id.'"]'
-                    .'[class~="atf-'.$contract['role'].'--'.$variant.'"][data-atf-size="'.$size.'"]'
-                    .self::stateSelector($state).($secondary === '' ? '' : self::stateSelector($secondary));
+                    .($id === VisualContract::FORUM_CARD ? '' : '[class~="atf-'.$contract['role'].'--'.$variant.'"]')
+                    .'[data-atf-size="'.$size.'"]'.self::stateSelector($state)
+                    .($secondary === '' ? '' : self::stateSelector($secondary));
+                if ($id === VisualContract::FORUM_CARD) {
+                    $byContext[$context][$key] = self::forumCardStyles($selector,$values,$config);
+                    continue;
+                }
                 $block = self::declarations($values,$config);
                 $order = isset($values['order']) ? self::slots($id,$values['order'],$catalog,$selector) : '';
                 if (isset($values['slotStyle'])) {
@@ -223,6 +232,25 @@ final class Layout
                 }
                 $css .= $block."\n";
             }
+        }
+        return $css;
+    }
+
+    /** Paint the existing Index panel and art layer without touching slots, images or their actions. */
+    private static function forumCardStyles(string $selector,array $values,object $config): string
+    {
+        $base = array_diff_key($values,array_flip(['surface','border','radius','material','recipe']));
+        $paint = self::declarations($base,$config);
+        $material = $values['material'] ?? $values['recipe'] ?? null;
+        if ($material !== null) {
+            $paint .= '--atf-index-panel:'.Recipe::paint($config->materials->$material).';';
+        } elseif (isset($values['surface'])) {
+            $paint .= '--atf-index-panel:'.$values['surface'].';';
+        }
+        if (isset($values['radius'])) $paint .= '--atf-surface-frame-radius:'.$values['radius'].'px;';
+        $css = $paint === '' ? '' : $selector.'{'.$paint.'}';
+        if (isset($values['border'])) {
+            $css .= $selector.'::before,'.$selector.' > .atf-forum-card__art{box-shadow:inset 0 0 0 2px '.$values['border'].';}';
         }
         return $css;
     }

@@ -56,19 +56,32 @@ final class ComponentEditor
         return $html.'</select>';
     }
 
+    public static function name(string $id, array $contract): string
+    {
+        if ($id === \ATF\Components\VisualContract::FORUM_CARD) return StudioText::raw('visual_forum_card');
+        return StudioText::raw('visual_role_'.$contract['role']);
+    }
+
     public static function render(string $id,array $contract,array $view,string $form,string $hidden): void
     {
         $resolved = $view['resolved'];
         $draft = $view['config'];
+        $parent = count($view['lineage']) > 1
+            ? \ATF\Families\Inheritance::flatten(array_slice($view['lineage'],0,-1)) : null;
         $rules = (array)($resolved->components->$id->visual ?? []);
         $t = [StudioText::class,'label'];
-        foreach ([''=>new \stdClass()] + $rules as $key=>$properties) {
+        $base = 'base:default:default:default:';
+        $examples = str_starts_with($id, 'atf.studio.') ? [''=>new \stdClass()] : [];
+        foreach ([$base=>$rules[$base] ?? new \stdClass()] + $examples + $rules as $key=>$properties) {
             [$context,$variant,$size,$state,$secondary] = $key === '' ? ['base','default','default','default',''] : explode(':',$key);
             $own = $draft->components->$id->visual->$key ?? null;
             $local = $own ?? new \stdClass();
+            if ($own) $properties = $parent->components->$id->visual->$key ?? new \stdClass();
             $legend = $key === '' ? $t('visual_new_rule') : UI::e(str_replace(':',' · ',rtrim($key,':')))
                 .' · '.$t($own ? 'visual_local' : 'visual_inherited');
-            echo '<details><summary>'.$legend.'</summary>'.$form.' data-atf-component-rule>'.$hidden
+            echo '<details'.($key === $base ? ' open' : ' data-atf-workspace-mode="advanced"')
+                .'><summary>'.($key === $base ? $t('visual_base_properties') : $legend).'</summary>'.$form
+                .' data-atf-component-rule'.($key === $base ? ' data-atf-base-rule' : '').'>'.$hidden
                 .'<input type="hidden" name="visualComponent" value="'.UI::e($id).'">'
                 .'<input type="hidden" name="visualEditorKey" value="'.UI::e($key).'">';
             $axes = ['context'=>[Layout::CONTEXTS,$context], 'variant'=>[$contract['variants'],$variant],
@@ -82,18 +95,29 @@ final class ComponentEditor
             foreach (Layout::CHOICES as $name=>$choices) {
                 if ($contract['type'] === 'primitive') continue;
                 if ($name === 'mode' && count($contract['slots']) !== 1) $choices = array_values(array_diff($choices,['overlay']));
-                echo '<label>'.$t('visual_'.$name).' '.self::select($name,$choices,(string)($local->$name ?? '')).'</label> ';
+                echo '<label data-atf-workspace-mode="advanced">'.$t('visual_'.$name).' '
+                    .self::select($name,$choices,(string)($local->$name ?? '')).'</label> ';
             }
-            foreach (Layout::NUMERIC as $name=>[$min,$max]) {
+            $simple = ['radius','padding','width','minHeight','height','fontSize'];
+            $numbers = $id === \ATF\Components\VisualContract::FORUM_CARD
+                ? array_intersect_key(Layout::NUMERIC, array_flip(\ATF\Components\VisualContract::FORUM_CARD_NUMERIC))
+                : Layout::NUMERIC;
+            foreach ($numbers as $name=>[$min,$max]) {
                 if ($contract['type'] === 'primitive' && in_array($name,['gap','columns'],true)) continue;
-                echo '<label>'.$t('visual_'.$name).' <input type="number" name="visual_'.$name.'" min="'.$min.'" max="'.$max
+                echo '<label'.(in_array($name,$simple,true) ? '' : ' data-atf-workspace-mode="advanced"')
+                    .'>'.$t('visual_'.$name).' <input type="number" name="visual_'.$name.'" min="'.$min.'" max="'.$max
                     .'" value="'.UI::e((string)($local->$name ?? '')).'" placeholder="'.UI::e((string)($properties->$name ?? '')).'"></label> ';
             }
             echo '</fieldset><fieldset><legend>'.$t('visual_surface').'</legend>';
             foreach (['surface','text','border'] as $property) {
                 if (!isset($contract['tokens'][$property])) continue;
-                echo '<label>'.$t('visual_'.$property).' <input name="'.$property.'" pattern="#[a-fA-F0-9]{6}" maxlength="7" value="'
-                    .UI::e((string)($local->$property ?? '')).'" placeholder="#123456"></label> ';
+                $fallback = $properties->$property ?? $view['tokens']['values'][$contract['tokens'][$property]] ?? '#808080';
+                if (!is_string($fallback) || !preg_match('/^#[0-9a-f]{6}$/iD',$fallback)) $fallback = '#808080';
+                echo '<div class="atf-studio-color-property"><label>'.$t('visual_'.$property)
+                    .' <input name="'.$property.'" pattern="#[a-fA-F0-9]{6}" maxlength="7" value="'
+                    .UI::e((string)($local->$property ?? '')).'" placeholder="'.UI::e($fallback).'"></label>'
+                    .'<input type="color" data-atf-component-color="'.$property.'" aria-label="'.$t('visual_'.$property)
+                    .'" value="'.UI::e((string)($local->$property ?? $fallback)).'"></div>';
             }
             $names = array_values(array_intersect(array_keys((array)$resolved->materials),array_keys((array)$resolved->animations)));
             if (isset($contract['tokens']['surface']) && $names) {
@@ -108,7 +132,7 @@ final class ComponentEditor
                 $slots = $contract['slots'];
                 $order = $local->order ?? $resolved->templates->$id->slots ?? array_keys($slots);
                 if (count($order) !== count($slots)) $order = array_keys($slots);
-                echo '<fieldset><legend>'.$t('visual_order').'</legend><label><input type="checkbox" name="editOrder" value="1"'
+                echo '<fieldset data-atf-workspace-mode="advanced"><legend>'.$t('visual_order').'</legend><label><input type="checkbox" name="editOrder" value="1"'
                     .(isset($local->order) ? ' checked' : '').'>'.$t('visual_override_order').'</label><ol>';
                 $original = array_keys($slots);
                 $movable = array_keys(array_filter($slots,static fn(array $slot): bool => empty($slot['protected'])));
@@ -126,8 +150,9 @@ final class ComponentEditor
                 }
                 echo '</fieldset>';
             }
-            echo '<label><input type="checkbox" name="resetRule" value="1"> '.$t('visual_reset').'</label> '
-                .'<button name="studio_action" value="families.visual">'.$t('visual_save').'</button> ';
+            echo '<p>'.$t('visual_inherit_empty').'</p><label data-atf-workspace-mode="advanced"><input type="checkbox" name="resetRule" value="1"> '
+                .$t('visual_reset').'</label> '
+                .'<button name="studio_action" value="families.visual"'.($key === $base ? ' hidden' : '').'>'.$t('visual_save').'</button> ';
             if (StudioV1::allowed('preview')) echo '<button type="button" data-atf-visual-preview>'.$t('visual_preview').'</button>';
             echo '<output aria-live="polite"></output></form></details>';
         }

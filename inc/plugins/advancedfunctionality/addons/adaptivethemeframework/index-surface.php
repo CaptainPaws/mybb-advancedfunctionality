@@ -32,15 +32,30 @@ function af_adaptivethemeframework_prepare_index_forumbits(): void
             [$marker.'<!--/atf-subforums-->', '{$modlist}'.$marker.'<!--/atf-subforums-->'],
             $html
         );
-        // Keep the installed template and group the existing heading and
-        // description for grid placement on the index only.
-        $templates->cache[$card] = (string)preg_replace(
-            '~(<div class="atf-forum-card__identity atf-card__identity">\s*)(<h2 class="atf-forum-card__title atf-card__title">.*?)(\s*<div class="atf-forum-card__subforums">)~s',
-            '$1<div class="atf-forum-card__summary">$2</div>$3',
-            $html,
-            1
-        );
+        $templates->cache[$card] = af_atf_index_group_forum_card($html);
     }
+}
+
+/** Preserve the installed title and description while grouping them for the Index grid. */
+function af_atf_index_group_forum_card(string $markup): string
+{
+    return (string)preg_replace(
+        '~(<div class="atf-forum-card__identity atf-card__identity">\s*)(<h2 class="atf-forum-card__title atf-card__title">.*?)(\s*<div class="atf-forum-card__subforums">)~s',
+        '$1<div class="atf-forum-card__summary">$2</div>$3',
+        $markup,
+        1
+    );
+}
+
+/** Mark only the known ATF template root. Leave the owner markup and actions intact. */
+function af_atf_index_mark_forum_card(string $html, bool $preview = false): string
+{
+    return (string)preg_replace_callback('~^(\s*<article class="atf-card atf-forum-card")(.*?>)~s',
+        static function (array $match) use ($preview): string {
+            if (str_contains($match[2], 'data-atf-component=')) return $match[0];
+            $attributes = \ATF\Components\VisualContract::forumCardAttributes($preview);
+            return substr($match[0], 0, -1).$attributes.'>';
+        }, $html, 1);
 }
 
 /** Give AdvancedStatistic a precise replacement boundary even with template comments disabled. */

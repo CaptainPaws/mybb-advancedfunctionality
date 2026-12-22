@@ -683,17 +683,52 @@
             });
         }
 
-        function select(element) {
-            if (!element?.matches(selector)) return;
-            if (selected) selected.removeAttribute('data-atf-inspected');
+        const labels = JSON.parse(document.body.dataset.atfPreviewComponents || '{}');
+        const editable = element => Boolean(element && Object.hasOwn(labels, element.dataset.atfComponent));
+        const elements = () => [...document.querySelectorAll(selector)].filter(editable);
+        const instances = id => elements().filter(element => element.dataset.atfComponent === id);
+        const announce = () => notifyParent('inspect-available', [...new Set(elements().map(node => node.dataset.atfComponent))]);
+        const hint = document.createElement('span');
+        hint.className = 'atf-preview-inspect-label';
+        hint.hidden = true;
+        hint.setAttribute('aria-hidden','true');
+        document.body.append(hint);
+        let hovered;
+        function hover(element) {
+            hovered?.removeAttribute('data-atf-hovered');
+            hovered = editable(element) && inspecting ? element : null;
+            hint.hidden = !hovered;
+            if (!hovered) return;
+            hovered.setAttribute('data-atf-hovered','');
+            hint.textContent = labels[hovered.dataset.atfComponent];
+            const box = hovered.getBoundingClientRect();
+            hint.style.insetInlineStart = Math.max(0, Math.min(box.left, innerWidth - hint.offsetWidth)) + 'px';
+            hint.style.top = Math.max(0, Math.min(box.top, innerHeight - hint.offsetHeight)) + 'px';
+        }
+        document.addEventListener('pointerover',event => hover(event.target.closest(selector)));
+        document.addEventListener('pointerout',event => {
+            if (!hovered?.contains(event.relatedTarget)) hover(null);
+        });
+        window.addEventListener('scroll',() => hover(null),true);
+        const relatives = element => [...element.querySelectorAll(selector)].filter(child =>
+            editable(child) && child.parentElement.closest(selector) === element);
+
+        function select(element, restore = false) {
+            if (!editable(element)) return;
+            selected?.removeAttribute('data-atf-inspected');
             element.setAttribute('data-atf-inspected','');
             selected = element;
             const parent = element.parentElement.closest(selector);
-            const children = [...element.querySelectorAll(selector)].filter(child =>
-                child.parentElement.closest(selector) === element);
-            notifyParent('inspect-component', {id:element.dataset.atfComponent,parent:parent?.dataset.atfComponent || '',
-                children:children.map(child => child.dataset.atfComponent),colors:inspectColors(element)});
+            const id = element.dataset.atfComponent;
+            notifyParent('inspect-component', {id,index:instances(id).indexOf(element),restore,
+                parent:editable(parent) ? parent.dataset.atfComponent : '',
+                children:relatives(element).map(child => child.dataset.atfComponent),colors:inspectColors(element)});
         }
+        document.addEventListener('keydown', event => {
+            if (!inspecting || !['Enter',' '].includes(event.key) || !editable(event.target)) return;
+            event.preventDefault();
+            select(event.target);
+        });
         document.addEventListener('click',event => {
             if (!inspecting) return;
             const piece = [...document.querySelectorAll('[data-atf-frame-piece]')].reverse().find(node => {
@@ -702,7 +737,7 @@
                     && event.clientY >= rect.top && event.clientY <= rect.bottom;
             });
             const component = event.target.closest(selector);
-            if (!piece && !component) return;
+            if (!piece && !editable(component)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
             if (piece) {
@@ -718,11 +753,21 @@
                 || data.channel !== config.channel || typeof data.value !== 'string' || data.value.length > 262144) return;
             if (data.type === 'inspect') {
                 inspecting = data.value === 'on';
-                if (!inspecting) selected?.removeAttribute('data-atf-inspected');
+                for (const node of elements()) {
+                    if (inspecting) node.tabIndex = 0;
+                    else node.removeAttribute('tabindex');
+                }
+                if (inspecting) announce();
+                else {
+                    hover(null);
+                    selected?.removeAttribute('data-atf-inspected');
+                }
+            } else if (data.type === 'inspect-select' && inspecting) {
+                const match = /^([a-z][a-z0-9_.-]{0,95}):([0-9]{1,4}):(restore|pick)$/.exec(data.value);
+                if (match && Object.hasOwn(labels,match[1])) select(instances(match[1])[Number(match[2])], match[3] === 'restore');
             } else if (data.type === 'inspect-related' && inspecting && selected?.matches(selector)) {
                 if (data.value === 'parent') select(selected.parentElement.closest(selector));
-                else if (/^[0-9]{1,3}$/.test(data.value)) select([...selected.querySelectorAll(selector)].filter(child =>
-                    child.parentElement.closest(selector) === selected)[Number(data.value)]);
+                else if (/^[0-9]{1,3}$/.test(data.value)) select(relatives(selected)[Number(data.value)]);
             } else if (data.type === 'tokens') {
                 const stylesheet = document.getElementById('atf-preview-tokens');
                 if (stylesheet) stylesheet.textContent = data.value;
@@ -739,6 +784,10 @@
                     if ([...node.attributes].some(attribute => /^on/i.test(attribute.name))) return;
                 }
                 target.replaceChildren(fragment.content);
+                if (inspecting) {
+                    for (const node of elements()) node.tabIndex = 0;
+                    announce();
+                }
                 if (Number.isSafeInteger(data.requestId)) notifyParent('fragment-applied',data.requestId);
             }
         });
