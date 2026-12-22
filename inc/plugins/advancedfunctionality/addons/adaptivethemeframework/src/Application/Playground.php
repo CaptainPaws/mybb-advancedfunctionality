@@ -15,6 +15,8 @@ require_once __DIR__.'/ForumPreview.php';
 
 final class Playground
 {
+    public const DEFAULT_SCENARIO = 'index-grid';
+
     private const WIDTHS = ['1920','1440','1200','1024','834','768','480','390','375','320'];
 
     private static function catalog(): array
@@ -27,7 +29,7 @@ final class Playground
         $id = $request->get_input('component');
         if (!isset($catalog[$id])) $id = isset($catalog['atf.studio.card']) ? 'atf.studio.card' : array_key_first($catalog);
         $contract = $catalog[$id]['contract'];
-        $choices = ['scenario'=>['component',...ForumPreview::scenarios()],'component'=>array_keys($catalog),
+        $choices = ['scenario'=>[self::DEFAULT_SCENARIO,...array_diff(ForumPreview::scenarios(),[self::DEFAULT_SCENARIO]),'component'],'component'=>array_keys($catalog),
             'variants'=>$contract['variants'],'sizes'=>$contract['sizes'],'states'=>$contract['states'],
             'state2'=>['',...array_values(array_intersect($contract['states'],['hover','active','focus','focus-visible']))],
             'width'=>self::WIDTHS,'personal'=>['configured','adaptive','personal','opt-out'],
@@ -57,6 +59,22 @@ final class Playground
             'customViewport'=>$width ? max(240,min(2560,$width)) : 0];
     }
 
+    public static function navigation(int $snapshot): void
+    {
+        $url = static fn(string $scenario): string => UI::e(Admin::url('studio',['snapshot'=>$snapshot,'scenario'=>$scenario]));
+        echo '<details data-atf-preview-pages open><summary>'.StudioText::label('forum_preview_pages').'</summary><div>';
+        foreach (ForumPreview::scenarios() as $scenario) {
+            $label = StudioText::label('forum_preview_'.str_replace('-','_',$scenario));
+            if (ForumPreview::active($scenario)) {
+                echo '<a data-atf-preview-page="'.$scenario.'" href="'.$url($scenario).'">'.$label.'</a>';
+            } else {
+                echo '<span>'.$label.' · '.StudioText::label('forum_preview_owner_disabled').'</span>';
+            }
+        }
+        echo '</div></details><a data-atf-preview-page="component" href="'.$url('component').'">'
+            .StudioText::label('forum_preview_playground').'</a>';
+    }
+
     public static function render(object $request,int $snapshot,?array $view): void
     {
         global $lang, $mybb;
@@ -66,10 +84,18 @@ final class Playground
             return;
         }
         $selection = self::selection($request,$catalog,$view);
+        $scenario = $selection['values']['scenario'];
+        $component = $scenario === 'component';
+        echo '<h2 data-atf-preview-title data-forum="'.StudioText::label('forum_preview_forum_tool')
+            .'" data-playground="'.StudioText::label('forum_preview_playground').'">'
+            .StudioText::label($component ? 'forum_preview_playground' : 'forum_preview_forum_tool').'</h2>';
+        echo '<p data-atf-preview-coverage data-forum="'.StudioText::label('forum_preview_safe_models')
+            .'" data-playground="'.StudioText::label('forum_preview_isolated_model').'">'
+            .StudioText::label($component ? 'forum_preview_isolated_model' : 'forum_preview_safe_models').'</p>';
         echo '<form method="get" class="af-acp-panel" data-atf-playground="'
             .UI::e(Admin::url('studio_v1',['studio_action'=>'component.fragment'])).'" data-atf-preview-url="'
-            .UI::e(Admin::url('studio_v1')).'" data-atf-preview-key="'.UI::e($mybb->post_code).'"><fieldset><legend>'
-            .UI::e($lang->atf_visual_playground).'</legend>
+            .UI::e(Admin::url('studio_v1')).'" data-atf-preview-key="'.UI::e($mybb->post_code).'">'
+            .'<input type="hidden" name="scenario" value="'.UI::e($scenario).'">
             <input type="hidden" name="module" value="advancedfunctionality">
             <input type="hidden" name="af_view" value="adaptivethemeframework">
             <input type="hidden" name="atf_tab" value="studio">
@@ -83,12 +109,7 @@ final class Playground
             foreach ($selection['choices'][$name] as $option) {
                 $disabled = false;
                 $label = $option !== '' ? $option : '—';
-                if ($name === 'scenario') {
-                    $label = $option === 'component' ? (string)$lang->atf_visual_scenario_component
-                        : StudioText::raw('forum_preview_'.str_replace('-','_',$option));
-                    $disabled = $option !== 'component' && !ForumPreview::active($option);
-                    if ($disabled) $label .= ' · '.$lang->atf_studio_component_inactive;
-                } elseif ($name === 'frameFamily') {
+                if ($name === 'frameFamily') {
                     $label = match ($option) {
                         'auto'=>StudioText::raw('forum_preview_family_auto'),
                         'none'=>$lang->atf_visual_scenario_none,
@@ -100,10 +121,19 @@ final class Playground
             }
             return $html.'</select></label>';
         };
-        $groups = ['scenario'=>['scenario'],'component'=>['component','variants','sizes','states','state2'],
+        echo '<div class="atf-studio-toolbar" aria-label="'.StudioText::label('playground_group_size').'">';
+        foreach ([1440=>'desktop',834=>'tablet',390=>'mobile'] as $width=>$device) {
+            echo '<button type="button" data-atf-preview-width="'.$width.'" aria-pressed="'
+                .($selection['viewport'] === $width ? 'true' : 'false').'">'.StudioText::label('forum_preview_'.$device)
+                .' · '.$width.'</button>';
+        }
+        echo '<output data-atf-preview-current-width>'.$selection['viewport'].' px</output></div>';
+        $groups = ['component'=>['component','variants','sizes','states','state2'],
             'size'=>['width'],'context'=>['motion','personal','frameFamily']];
         foreach ($groups as $group=>$names) {
-            echo '<fieldset class="atf-playground-group"'.($group === 'component' ? ' data-atf-component-fields' : '')
+            echo '<details class="atf-playground-options"'.($group === 'component'
+                ? ' data-atf-component-fields'.($component ? ' open' : ' hidden') : '').'><summary>'
+                .StudioText::label('playground_group_'.$group).'</summary><fieldset class="atf-playground-group"'
                 .'><legend>'.StudioText::label('playground_group_'.$group).'</legend><div class="atf-studio-toolbar">';
             foreach ($names as $name) echo $renderSelect($name).' ';
             if ($group === 'size') {
@@ -112,18 +142,21 @@ final class Playground
                         .($name === 'viewportWidth' ? '240' : '120').'" max="2560" value="'.($selection[$key] ?: '').'"></label> ';
                 }
             }
-            echo '</div></fieldset>';
+            echo '</div></fieldset></details>';
         }
         echo '<div class="atf-studio-toolbar"><button>'.UI::e($lang->atf_visual_show).'</button> '
-            .'<button type="button" data-atf-load-fragment>'.UI::e($lang->atf_studio_component_fragment).'</button>'
-            .'<output aria-live="polite" data-atf-fragment-status data-error="'.UI::e($lang->atf_studio_load_error).'"></output></div>'
-            .'</fieldset></form><output data-atf-layout-diagnostics aria-live="polite"></output>';
+            .'<button type="button" data-atf-load-fragment'.($component ? '' : ' hidden').'>'
+            .UI::e($lang->atf_studio_component_fragment).'</button>'
+            .'<output aria-live="polite" data-atf-fragment-status data-loading="'.StudioText::label('forum_preview_loading')
+            .'" data-error="'.UI::e($lang->atf_studio_load_error).'"></output></div>'
+            .'</form><output data-atf-layout-diagnostics aria-live="polite"></output>';
         try {
             $result = self::document($selection,$catalog,$view);
-            echo '<div class="atf-preview-viewport"><iframe data-atf-token-preview data-atf-preview-channel="'
+            echo '<div class="atf-preview-viewport" tabindex="0" role="region" aria-label="'.StudioText::label('playground_group_size')
+                .'"><iframe data-atf-token-preview data-atf-preview-channel="'
                 .UI::e($result['channel']).'" data-atf-preview-scenario="'.UI::e($selection['values']['scenario'])
                 .'" data-atf-framed-component="'.UI::e($result['framedComponent']).'" sandbox="'.($result['channel'] ? 'allow-scripts' : '')
-                .'" width="'.$result['width'].'" title="'.UI::e($lang->atf_visual_playground).'" srcdoc="'
+                .'" width="'.$result['width'].'" title="'.StudioText::label($component ? 'forum_preview_playground' : 'forum_preview_forum_tool').'" srcdoc="'
                 .htmlspecialchars($result['document'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
                 .'"></iframe></div><output data-atf-scenario-status aria-live="polite">'.implode(' · ',array_map([UI::class,'e'],$result['issues'])).'</output>';
         } catch (\Throwable $error) {
@@ -194,6 +227,7 @@ final class Playground
         $tokenCss = $result['tokens'] ? Styles::rules('body.atf-active',$result['tokens']) : '';
         $css .= VisualContract::tokenCss($catalog,'body.atf-active');
         $css .= 'body.atf-active{margin:0;background-color:var(--atf-color-surface);color:var(--atf-color-text);'
+            .'font-family:var(--atf-font-body,system-ui,sans-serif);'
             .'font-size:var(--atf-font-size-md,1rem);line-height:var(--atf-line-height,1.5)}'
             .'.atf-forum-preview-container{max-inline-size:100%;container-type:inline-size;margin-inline:auto}';
         if (isset($config->defaults->fonts) && is_object($config->defaults->fonts)) {

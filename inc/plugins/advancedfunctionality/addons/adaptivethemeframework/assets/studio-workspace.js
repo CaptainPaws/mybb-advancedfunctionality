@@ -109,6 +109,8 @@ const afAtfTechDetails = (target, value) => {
   details.lastElementChild.textContent = parts.join(' · ');
   details.hidden = !parts.length;
 };
+const afAtfVisualDrafts = new Set();
+
 (() => {
   const form = document.querySelector('[data-atf-draft]');
   if (!form) return;
@@ -266,6 +268,10 @@ const afAtfTechDetails = (target, value) => {
     clearTimeout(timer);
     workspace.querySelector('[data-back]').disabled = busy || blocked || (!pendingIndex && cursor === 0);
     workspace.querySelector('[data-forward]').disabled = busy || blocked || (pendingIndex === pending.length - 1 && (dirty() || cursor === history.length));
+    for (const editor of visualForms) {
+      if (controls(editor).some(field => valueOf(field) !== baseline.get(field))) afAtfVisualDrafts.add(editor);
+      else afAtfVisualDrafts.delete(editor);
+    }
     workspace.querySelector('[data-atf-save]').disabled = busy || blocked;
     if (blocked || busy) return;
     output.value = dirty() || localEditor() ? labels.dirty : labels.saved;
@@ -726,30 +732,63 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const issues = document.querySelector('[data-atf-scenario-status]');
   const notices = document.querySelector('[data-atf-visual-diagnostics]');
   const componentFields = ['component','variants','sizes','states','state2'];
+  const workspace = form.closest('[data-atf-workspace]');
+  const pages = [...workspace.querySelectorAll('[data-atf-preview-page]')];
+  const deviceButtons = [...form.querySelectorAll('[data-atf-preview-width]')];
+  const title = workspace.querySelector('[data-atf-preview-title]');
+  const coverage = workspace.querySelector('[data-atf-preview-coverage]');
+  const widthLabel = form.querySelector('[data-atf-preview-current-width]');
   let pending, timer, fragmentRequest = 0;
   const componentGroup = form.querySelector('[data-atf-component-fields]');
   const setModes = () => {
-    const component = form.elements.scenario.value === 'component';
+    const actual = preview.dataset.atfPreviewScenario || form.elements.scenario.value;
+    const component = actual === 'component';
     fragment.hidden = !component;
     if (componentGroup) componentGroup.hidden = !component;
-    for (const name of componentFields) form.elements[name].closest('label').hidden = !component;
+    title.textContent = component ? title.dataset.playground : title.dataset.forum;
+    preview.title = title.textContent;
+    coverage.textContent = component ? coverage.dataset.playground : coverage.dataset.forum;
+    for (const link of pages) {
+      if (link.dataset.atfPreviewPage === actual) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+    const baseScope = !component || (form.elements.variants.value === 'default' && form.elements.sizes.value === 'default');
+    for (const editor of workspace.querySelectorAll('[data-atf-base-rule]')) {
+      editor.closest('details').hidden = !baseScope;
+    }
+    const scopeHint = workspace.querySelector('[data-atf-preview-scope-hint]');
+    if (scopeHint) scopeHint.hidden = baseScope;
+    const width = preview.getAttribute('width');
+    for (const button of deviceButtons) button.setAttribute('aria-pressed',String(button.dataset.atfPreviewWidth === width));
+    if (width) widthLabel.value = width + ' px';
   };
   const begin = () => {
     pending?.abort();
     pending = new AbortController();
-    status.value = '';
+    status.value = status.dataset.loading;
+    form.setAttribute('aria-busy','true');
     afAtfTechDetails(status, null);
     return pending.signal;
   };
   async function requestDocument(candidate) {
     if (!form.reportValidity()) return;
+    const scenario = form.elements.scenario.value;
+    if (!candidate?.editor) {
+      const pendingEditor = [...afAtfVisualDrafts].find(editor => {
+        const id = editor.elements.visualComponent.value;
+        return scenario.startsWith('index-') ? id === 'atf.index.forum-card'
+          : scenario === 'component' && id === form.elements.component.value
+            && form.elements.variants.value === 'default' && form.elements.sizes.value === 'default';
+      });
+      if (pendingEditor?.checkValidity()) candidate = {editor:pendingEditor};
+    }
+    if (candidate?.editor && !candidate.editor.reportValidity()) return;
     const signal = begin();
     const data = new FormData(form);
     data.set('my_post_key',form.dataset.atfPreviewKey);
     data.set('studio_action','preview.document');
     if (candidate?.editor) {
       const editor = candidate.editor;
-      if (!editor.reportValidity()) return;
       const draft = new FormData(editor);
       for (const [name,value] of draft) if (name !== 'studio_action') data.delete(name);
       for (const [name,value] of draft) if (name !== 'studio_action') data.append(name,value);
@@ -764,8 +803,13 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         data.set('states','default');
         data.set('state2','');
       } else if (candidate.select && editor.matches('[data-atf-component-rule]')) {
-        data.set('scenario','component');
-        data.set('component',draft.get('visualComponent'));
+        const id = draft.get('visualComponent');
+        if (id === 'atf.index.forum-card') {
+          if (!scenario.startsWith('index-')) data.set('scenario','index-grid');
+        } else {
+          data.set('scenario','component');
+          data.set('component',id);
+        }
         data.set('variants',draft.get('variant'));
         data.set('sizes',draft.get('size'));
         data.set('states',draft.get('state'));
@@ -815,9 +859,9 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       for (const [name,options] of Object.entries(view.options)) {
         form.elements[name].replaceChildren(...options.map(option => new Option(option,option,false,option === view.values[name])));
       }
+      form.elements.scenario.value = view.values.scenario;
+      form.elements.component.value = view.values.component;
       if (candidate?.select) {
-        form.elements.scenario.value = view.values.scenario;
-        form.elements.component.value = view.values.component;
         form.elements.viewportWidth.value = data.get('viewportWidth') || '';
         form.elements.containerWidth.value = data.get('containerWidth') || '';
       }
@@ -827,9 +871,12 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
         else url.searchParams.delete(name);
       }
       history.replaceState(history.state,'',url);
+      status.value = '';
       setModes();
     } catch (error) {
       if (!signal.aborted) afAtfShowError(status, error, status.dataset.error);
+    } finally {
+      if (!signal.aborted) form.removeAttribute('aria-busy');
     }
   }
   function sendFragment(result, signal) {
@@ -871,6 +918,19 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     clearTimeout(timer);
     timer = setTimeout(() => requestDocument(event.detail),240);
   });
+  for (const link of pages) link.addEventListener('click',event => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    form.elements.scenario.value = link.dataset.atfPreviewPage;
+    clearTimeout(timer);
+    requestDocument();
+  });
+  for (const button of deviceButtons) button.addEventListener('click',() => {
+    form.elements.viewportWidth.value = '';
+    form.elements.width.value = button.dataset.atfPreviewWidth;
+    clearTimeout(timer);
+    requestDocument();
+  });
   form.addEventListener('submit',event => {
     event.preventDefault();
     clearTimeout(timer);
@@ -897,8 +957,11 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
       if (signal.aborted) return;
       afAtfRequire(result, typeof result.data?.fragment === 'string' && result.data.fragment.length > 0);
       await sendFragment(result, signal);
+      status.value = '';
     } catch (error) {
       if (!signal.aborted) afAtfShowError(status, error, status.dataset.error);
+    } finally {
+      if (!signal.aborted) form.removeAttribute('aria-busy');
     }
   });
   window.addEventListener('message',event => {

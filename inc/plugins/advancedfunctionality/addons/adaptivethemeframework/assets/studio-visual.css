@@ -199,3 +199,13 @@ body[data-atf-forum-preview] [data-atf-inspected] { outline: 3px solid var(--atf
     overflow-wrap: anywhere;
 }
 .atf-preview-inspect-label[hidden] { display: none; }
+
+body[data-atf-forum-preview] :is([data-atf-preview-open-dialog], [data-atf-preview-close-dialog],
+    [data-atf-preview-play-effects], [data-atf-preview-stop-effects], [data-atf-preview-metrics]) {
+    font: inherit;
+    color: var(--atf-color-text, #dfe2ea);
+    background: var(--atf-color-surface-raised, #293545);
+    border: 1px solid var(--atf-color-border, #3a485b);
+    border-radius: var(--atf-radius-sm, .25rem);
+    padding: .45em .75em;
+}

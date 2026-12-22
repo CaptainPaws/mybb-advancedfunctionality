@@ -195,7 +195,11 @@ final class Workspace
         echo '</header>';
         echo '<nav class="atf-studio-nav" aria-label="'.$text('workspace_sections').'"><div class="atf-studio-tree">';
         $areas = [];
-        if (StudioV1::allowed('preview')) $areas['atf-studio-playground'] = 'workspace_overview';
+        if (StudioV1::allowed('preview')) {
+            require_once __DIR__.'/Playground.php';
+            $areas['atf-studio-playground'] = 'workspace_overview';
+            Playground::navigation((int)$selected['id']);
+        }
         if ($editable) {
             $areas['atf-studio-global'] = 'workspace_global';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
@@ -329,7 +333,8 @@ final class Workspace
         }
         if ($editable) {
             echo '</div>';
-        echo '<section id="atf-studio-components" data-atf-component-panel tabindex="-1">';
+        echo '<section id="atf-studio-components" data-atf-component-panel tabindex="-1">'
+            .'<p data-atf-preview-scope-hint hidden>'.StudioText::label('forum_preview_base_scope').'</p>';
         require_once dirname(__DIR__).'/Components/Layout.php';
         foreach (\ATF\Components\VisualContract::catalog() as $component=>$entry) {
             $contract = $entry['contract'];
