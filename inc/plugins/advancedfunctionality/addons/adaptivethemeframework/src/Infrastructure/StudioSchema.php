@@ -10,6 +10,14 @@ final class StudioSchema
     private static function tables(): array
     {
         $tables = [
+            'af_atf_files' => "
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                parent_id BIGINT UNSIGNED NOT NULL, kind VARCHAR(12) NOT NULL,
+                name VARCHAR(150) NOT NULL, file_key CHAR(32) NOT NULL,
+                actor INT UNSIGNED NOT NULL, media_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+                resource_id BIGINT UNSIGNED NOT NULL DEFAULT 0, revision_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+                expected_version INT UNSIGNED NOT NULL DEFAULT 0,
+                UNIQUE KEY by_name(parent_id,name), UNIQUE KEY by_file(file_key), KEY by_resource(resource_id)",
             'af_atf_package_publishers' => "
                 public_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
                 label VARCHAR(120) NOT NULL, trusted TINYINT UNSIGNED NOT NULL DEFAULT 0",

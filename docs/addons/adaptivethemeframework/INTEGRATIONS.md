@@ -42,3 +42,5 @@ ATF владеет page shell, slots, modal, template lease/restore и визу�
 ## ACP Theme Studio
 
 Маршрут `atf_tab=studio` показывает каталог семейств. `snapshot` выбирает рабочую ревизию, `studio_area=library` открывает ресурсы, `studio_area=manage` — административные операции. Допустимые ссылки на прежние результаты и ресурсы открывают соответствующие разделы. Каталог использует реестр Legacy и существующие ревизии Studio. Создание и копирование остаются операциями `studio_v1`. Карта точек расширения Appearance и ATF находится в [отчёте RECOVERY-UI](../../ATFThemeStudio/reports/RECOVERY-UI.md#8-atf-ts-recovery-02--каталог-семейств-и-карта-advancedappearance).
+
+Файловый менеджер Studio использует настроенный MyBB uploads и штатные Media, Storage и Catalog. Разрешение assets управляет редактированием, delete требуется для удаления и очистки. Оригиналы и карантин остаются закрыты. Gallery и AF_LocalFonts сохраняют собственные области и жизненный цикл. После штатного обновления схемы отдельной команды установки не требуется. [Контракт D11](../../ATFThemeStudio/ATF_THEME_STUDIO_TECHNICAL_ARCHITECTURE.md#atf-ts-d11--хранение-ресурсов-и-выдача).

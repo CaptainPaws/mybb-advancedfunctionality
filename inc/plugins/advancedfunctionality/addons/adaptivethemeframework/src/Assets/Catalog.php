@@ -87,11 +87,12 @@ final class Catalog
         return (int)$this->db->insert_id();
     }
 
-    public function createWithRevision(string $uuid, string $slug, string $type, array $passport, ?array $media): array
+    public function createWithRevision(string $uuid, string $slug, string $type, array $passport, ?array $media, ?callable $bind = null): array
     {
-        $saved = $this->transaction(function () use ($uuid,$slug,$type,$passport,$media): array {
+        $saved = $this->transaction(function () use ($uuid,$slug,$type,$passport,$media,$bind): array {
             $id = $this->create($uuid, $slug, $type, 'adaptivethemeframework');
             $revision = $this->appendRevision($id, 0, $passport, $media, null, null, true);
+            if ($bind !== null) $bind($id, $revision);
             return ['resourceId'=>$id,'revisionId'=>$revision];
         });
         if ($media !== null) {
@@ -168,9 +169,17 @@ final class Catalog
         return $this->appendRevision($resource, $expected, $passport, null);
     }
 
-    public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport): int
+    public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport, ?callable $bind = null): int
     {
-        return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
+        if ($bind === null) return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
+        $revision = $this->transaction(function () use ($resource,$expected,$mediaId,$actor,$passport,$bind): int {
+            $revision = $this->appendRevision($resource, $expected, $passport, [$mediaId,$actor], null, null, true);
+            $bind($resource, $revision);
+            return $revision;
+        });
+        require_once dirname(__DIR__).'/Runtime/Events.php';
+        \ATF\Runtime\Events::notify('resource.validated', ['revisionId'=>$revision]);
+        return $revision;
     }
 
     public function appendWithExistingMedia(int $resource, int $expected, array $passport, int $previous): int
@@ -424,12 +433,12 @@ final class Catalog
     }
 
     /** Copy the exact revision or append new tags. Both paths retain a shared, verified blob. */
-    public function adjustRevisions(array $selection, array $tags, ?string $slug, bool $templates): array
+    public function adjustRevisions(array $selection, array $tags, ?string $slug, bool $templates, ?callable $bind = null): array
     {
         if (!$selection || count($selection) > 50 || ($slug !== null && count($selection) !== 1)
             || ($slug === null && !$tags)) throw new DomainException('atf.passport_limit');
         sort($selection, SORT_NUMERIC);
-        $assigned = $this->transaction(function () use ($selection,$tags,$slug,$templates): array {
+        $assigned = $this->transaction(function () use ($selection,$tags,$slug,$templates,$bind): array {
             $p = TABLE_PREFIX;
             $result = [];
             foreach ($selection as $revision) {
@@ -462,6 +471,7 @@ final class Catalog
                 }
                 // The append path checks CAS and keeps every old revision immutable.
                 $result[$resource] = $this->appendRevision($resource,$expected,$passport,null,null,$derivative,true);
+                if ($bind !== null) $bind($resource, $result[$resource]);
             }
             return $result;
         });
