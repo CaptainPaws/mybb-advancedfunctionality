@@ -151,7 +151,7 @@ final class Workspace
             $activeGroup = $mybb->get_input('resource_group');
             $base = ['studio_area'=>'library'] + $context;
             echo UI::tab(Admin::url('studio', $base), StudioText::raw('asset_all'), 'platform',
-                !isset($providers[$libraryView]) && !isset($groups[$activeGroup]));
+                $libraryView !== 'files' && !isset($providers[$libraryView]) && !isset($groups[$activeGroup]));
             foreach ($providers as $id=>$label) {
                 echo UI::tab(Admin::libraryProviderUrl($id), StudioText::raw($label), 'platform', $libraryView === $id);
             }
@@ -159,6 +159,8 @@ final class Workspace
                 echo UI::tab(Admin::url('studio', $base + ['resource_group'=>$id]), StudioText::raw($label), 'platform',
                     !isset($providers[$libraryView]) && $activeGroup === $id);
             }
+            echo UI::tab(Admin::url('studio', $base+['library_view'=>'files']), StudioText::raw('files_title'),
+                'platform', $libraryView === 'files');
             echo '</nav>';
             if (in_array($libraryView, ['presets','backgrounds','fonts'], true)) {
                 Admin::renderLibraryProvider($libraryView);
@@ -194,7 +196,12 @@ final class Workspace
             echo '<section id="atf-studio-resources"><h2>'.UI::e($lang->atf_studio_catalog_library).'</h2>';
             if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
                 require_once __DIR__.'/AssetManager.php';
-                AssetManager::render($db, $mybb, (int)($selected['family_id'] ?? 0));
+                if ($libraryView === 'files') {
+                    require_once __DIR__.'/FileManager.php';
+                    FileManager::render($db,$mybb,$context);
+                } else {
+                    AssetManager::render($db, $mybb, (int)($selected['family_id'] ?? 0));
+                }
             } else {
                 echo '<p role="note">'.UI::e(StudioV1::allowed('assets')
                     ? $lang->atf_studio_catalog_library_unavailable : $lang->atf_studio_workspace_mode_permission).'</p>';

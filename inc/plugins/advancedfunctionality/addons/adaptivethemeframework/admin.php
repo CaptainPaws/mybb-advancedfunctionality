@@ -65,6 +65,11 @@ class AF_Admin_Adaptivethemeframework
             $newType = $mybb->get_input('resource_new');
             if ($newType !== '') $params['resource_new'] = $newType;
         }
+        if (str_starts_with($action, 'files.')) {
+            $params['fileFolder'] = (int)($data['fileFolder'] ?? $mybb->get_input('fileFolder', MyBB::INPUT_INT));
+            $entry = $mybb->get_input('fileEntry', MyBB::INPUT_INT);
+            if ($entry > 0 && $action !== 'files.cancel') $params['fileEntry'] = $entry;
+        }
         $job = (int)($data['operationId'] ?? 0);
         if ($job && isset($data['snapshotId'])) $params['result'] = $job;
         $message = $result['ok'] ? $lang->atf_studio_result_done : ($data['message'] ?? match ($result['code']) {
@@ -102,7 +107,7 @@ class AF_Admin_Adaptivethemeframework
             if (strlen(serialize($fields)) <= 24576) $retry = $fields;
         }
         update_admin_session('atf_studio_feedback', ['message'=>$message, 'result'=>$result['code'],
-            'reason'=>$data['reason'] ?? '', 'diagnosticId'=>$result['diagnosticId'], 'retry'=>$retry, 'action'=>$action]);
+            'reason'=>$data['reason'] ?? '', 'diagnosticId'=>$result['diagnosticId'], 'retry'=>$retry, 'action'=>$action, 'fileReports'=>$data['fileReports'] ?? []]);
         if (str_starts_with($action, 'collection.') && !empty($params['collectionId']) && empty($params['resource'])) {
             $params['library_view'] = 'collections';
         }
@@ -121,6 +126,14 @@ class AF_Admin_Adaptivethemeframework
         update_admin_session('atf_studio_feedback', null);
         $ok = $feedback['result'] === 200;
         echo '<p role="'.($ok ? 'status' : 'alert').'">'.AF_Admin_UI::e($feedback['message']).'</p>';
+        if (!empty($feedback['fileReports'])) {
+            require_once __DIR__.'/src/Application/StudioText.php';
+            echo '<ul>';
+            foreach ($feedback['fileReports'] as [$name,$label]) {
+                echo '<li>'.AF_Admin_UI::e($name).' · '.\ATF\Application\StudioText::label($label).'</li>';
+            }
+            echo '</ul>';
+        }
         if (!$ok) {
             echo '<details><summary>'.AF_Admin_UI::e($lang->atf_studio_workspace_tech).'</summary><p>'
                 .AF_Admin_UI::e(implode(' · ', [$feedback['result'], $feedback['reason'], $feedback['diagnosticId']])).'</p></details>';

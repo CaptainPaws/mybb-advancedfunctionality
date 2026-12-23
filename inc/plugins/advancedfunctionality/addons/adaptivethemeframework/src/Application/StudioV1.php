@@ -392,6 +392,9 @@ final class StudioV1
                     'families.schema' => self::canEditSchema() ? 'edit' : 'forbidden',
                     'preview.schema' => self::canEditSchema() && self::allowed('preview') ? 'edit' : 'forbidden',
                     'preview.css' => self::allowed('css') && self::allowed('preview') ? 'edit' : 'forbidden',
+                    'files.clean' => self::allowed('delete') ? 'assets' : 'forbidden',
+                    'files.upload','files.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
+                    'files.folder','files.rename','files.bulk','files.cancel','files.recover' => 'assets',
                     'asset.cleanup' => self::allowed('delete') ? 'assets' : 'forbidden',
                     'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'asset.copy', 'asset.tags', 'compatibility.prepare', 'compatibility.review' => 'assets',
                     default => null,
@@ -493,6 +496,9 @@ final class StudioV1
                                     $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '', $source,
                                         $revision, $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), $actor, $diagnostic, '', '', $row);
                                 }
+                            } elseif (str_starts_with($action, 'files.')) {
+                                require_once __DIR__.'/FileManager.php';
+                                $data = FileManager::handle($db,$mybb);
                             } elseif (in_array($action, ['asset.cleanup','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire','asset.copy','asset.tags'], true)) {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
@@ -741,6 +747,9 @@ final class StudioV1
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            if (str_starts_with($action, 'files.')) {
+                                $data['message'] = StudioText::raw(FileManager::errorLabel($error));
+                            }
                             if ($error instanceof \ATF\Tokens\TokenException) {
                                 $data['tokens'] = $error->tokens;
                                 $key = 'atf_studio_workspace_'.substr($error->getMessage(),4);

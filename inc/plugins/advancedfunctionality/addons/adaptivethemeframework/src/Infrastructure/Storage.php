@@ -302,6 +302,113 @@ final class Storage
         }
     }
 
+    /** The file manager keeps verified bytes on uploads without relying on web server rules. */
+    public function uploadsDirectory(string $folder = '', bool $create = false): string
+    {
+        global $mybb;
+        $setting = trim((string)($mybb->settings['uploadspath'] ?? '')) ?: 'uploads';
+        $uploads = realpath(str_starts_with($setting, '/') ? $setting : rtrim(MYBB_ROOT, '/').'/'.$setting);
+        if (!$uploads || $uploads === '/' || !is_dir($uploads)) {
+            throw new \DomainException('atf.files_storage');
+        }
+        $parts = $folder === '' ? [] : explode('/', $folder);
+        if (count($parts) > 12) throw new \DomainException('atf.files_folder');
+        foreach ($parts as $part) {
+            if (!preg_match('/^d-[a-f0-9]{32}$/D', $part)) throw new \DomainException('atf.files_folder');
+        }
+        $site = 'site-'.substr(hash('sha256', $this->fileKey($create)), 0, 32);
+        $siteRoot = $uploads.'/atf-studio/'.$site;
+        $initialized = $this->db->fetch_array($this->query("SELECT 1 AS registered FROM {objects}
+            WHERE object_key='uploads-root-v1'"));
+        if (!$initialized && !$create && !is_dir($siteRoot)) throw new \DomainException('atf.files_new');
+        if ($initialized && (!is_dir($siteRoot) || is_link($siteRoot))) {
+            // An unmounted disk can leave the mount point writable on the system volume.
+            throw new \DomainException('atf.files_storage');
+        }
+        $directory = $uploads;
+        foreach (array_merge(['atf-studio',$site], $parts) as $part) {
+            $directory .= '/'.$part;
+            if ($create && !file_exists($directory) && !is_link($directory)) @mkdir($directory, 0700);
+            clearstatcache(true, $directory);
+            if (is_link($directory) || realpath($directory) !== $directory || !is_dir($directory)) {
+                throw new \DomainException('atf.files_storage');
+            }
+        }
+        if (!$initialized && $create) {
+            $this->query("INSERT INTO {objects} (object_key,payload) VALUES ('uploads-root-v1','D11')
+                ON DUPLICATE KEY UPDATE object_key='uploads-root-v1'");
+        }
+        return $directory;
+    }
+
+    private function fileKey(bool $create = true): string
+    {
+        if (!$this->db || !function_exists('openssl_encrypt')) throw new \DomainException('atf.files_storage');
+        $name = 'uploads-key-v1';
+        $result = $this->query("SELECT HEX(payload) AS secret FROM {objects} WHERE object_key='{$name}'");
+        $row = $this->db->fetch_array($result);
+        if (!$row && !$create) throw new \DomainException('atf.files_new');
+        if (!$row) {
+            $newKey = bin2hex(random_bytes(32));
+            $this->query("INSERT INTO {objects} (object_key,payload) VALUES ('{$name}',UNHEX('{$newKey}'))
+                ON DUPLICATE KEY UPDATE object_key='{$name}'");
+            $row = $this->db->fetch_array($this->query("SELECT HEX(payload) AS secret FROM {objects} WHERE object_key='{$name}'"));
+        }
+        if (!preg_match('/^[a-f0-9]{64}$/iD', $row['secret'] ?? '')) throw new \DomainException('atf.files_storage');
+        return hex2bin($row['secret']);
+    }
+
+    public function managedPath(string $folder, string $key): string
+    {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $key)) throw new \DomainException('atf.files_storage');
+        return $this->uploadsDirectory($folder).'/f-'.$key.'.atf';
+    }
+
+    public function storeManaged(string $folder, string $key, string $digest, string $bytes): void
+    {
+        if (!hash_equals($digest, hash('sha256', $bytes)) || strlen($bytes) > 4194304) {
+            throw new \DomainException('atf.unverified_derivative');
+        }
+        $path = $this->managedPath($folder, $key);
+        $secret = $this->fileKey();
+        $nonce = random_bytes(12);
+        $sealed = openssl_encrypt($bytes, 'aes-256-gcm', $secret, OPENSSL_RAW_DATA, $nonce, $tag, $digest);
+        if ($sealed === false || strlen($tag) !== 16) throw new \DomainException('atf.files_storage');
+        $envelope = $nonce.$tag.$sealed;
+        $free = @disk_free_space(dirname($path));
+        if ($free !== false && $free < strlen($envelope)) throw new \DomainException('atf.files_storage');
+        // The registry cannot point here until the complete file has been flushed.
+        $file = @fopen($path, 'xb');
+        if (!$file) throw new \DomainException('atf.files_storage');
+        try {
+            if (!chmod($path, 0600) || @fwrite($file, $envelope) !== strlen($envelope) || !@fsync($file)) {
+                throw new \DomainException('atf.files_storage');
+            }
+        } catch (\Throwable $error) {
+            fclose($file);
+            @unlink($path);
+            throw $error;
+        }
+        fclose($file);
+    }
+
+    public function readManaged(string $folder, string $key, string $digest, int $size): string
+    {
+        $path = $this->managedPath($folder, $key);
+        if (is_link($path) || !is_file($path) || $size < 1 || $size > 4194304) {
+            throw new \DomainException('atf.files_missing');
+        }
+        $file = @file_get_contents($path, false, null, 0, $size + 29);
+        if (!is_string($file) || strlen($file) !== $size + 28) throw new \DomainException('atf.files_missing');
+        $secret = $this->fileKey();
+        $bytes = openssl_decrypt(substr($file, 28), 'aes-256-gcm', $secret, OPENSSL_RAW_DATA,
+            substr($file, 0, 12), substr($file, 12, 16), $digest);
+        if (!is_string($bytes) || !hash_equals($digest, hash('sha256', $bytes))) {
+            throw new \DomainException('atf.files_missing');
+        }
+        return $bytes;
+    }
+
     /** Private originals only. Public promotion requires the later build verifier. */
     public function archive(string $key, string $digest): void
     {
@@ -312,7 +419,7 @@ final class Storage
             $this->query("INSERT INTO {objects} (object_key,payload)
                 SELECT '{$digest}',payload FROM {objects} WHERE object_key='{$key}' AND SHA2(payload,256)='{$digest}'
                 ON DUPLICATE KEY UPDATE object_key='{$digest}'");
-            $proof = $this->db->fetch_array($this->query("SELECT 1 AS stored FROM {objects}
+            $proof = $this->db->fetch_array($this->query("SELECT 1 AS object_exists FROM {objects}
                 WHERE object_key='{$digest}' AND SHA2(payload,256)='{$digest}'"));
             if (!$proof) throw new \DomainException('atf.storage_digest');
             $this->query("DELETE FROM {objects} WHERE object_key='{$key}' AND SHA2(payload,256)='{$digest}'");
