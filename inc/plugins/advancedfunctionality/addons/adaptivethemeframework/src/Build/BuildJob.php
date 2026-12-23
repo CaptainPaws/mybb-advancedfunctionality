@@ -230,10 +230,10 @@ final class BuildJob
                 }
             }
             if (isset($material->resourceRevisionId)
-                && !in_array($resources[$material->resourceRevisionId]['role'] ?? null,['material','recipe'],true)) {
+                && !in_array($resources[$material->resourceRevisionId]['role'] ?? null,['material','recipe','frame'],true)) {
                 throw new DomainException('atf.build_missing_resource');
             }
-            if (isset($effect->resourceRevisionId) && ($resources[$effect->resourceRevisionId]['role'] ?? null) !== 'recipe') {
+            if (isset($effect->resourceRevisionId) && !in_array($resources[$effect->resourceRevisionId]['role'] ?? null,['recipe','frame'],true)) {
                 throw new DomainException('atf.build_missing_resource');
             }
         }
@@ -341,7 +341,9 @@ final class BuildJob
             }
             $definitions['frames'][$role] = \ATF\Frames\Geometry::plans(
                 $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height,$library)
-                + ($library ? ['library'=>$library] : []) + ['passport'=>$passport, 'spriteDigest'=>hash('sha256', \ATF\Frames\Geometry::sprite($frame->family)['markup'])];
+                + ($library ? ['library'=>$library] : []) + [
+                    'adaptive'=>\ATF\Frames\Geometry::adaptive($role,$frame->family,$passport,(float)$frame->width,(float)$frame->height,$library),
+                    'passport'=>$passport, 'spriteDigest'=>hash('sha256', \ATF\Frames\Geometry::sprite($frame->family)['markup'])];
         }
         $entries = array_map(static fn(Family $entry): array => [
             'id'=>$entry->internalId,'revision'=>$entry->revision,'editVersion'=>$entry->editVersion,

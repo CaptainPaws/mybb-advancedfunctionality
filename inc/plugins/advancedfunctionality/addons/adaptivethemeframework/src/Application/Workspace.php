@@ -288,13 +288,13 @@ final class Workspace
         echo UI::link(Admin::url('studio', $management+['manage_view'=>'builds']), $text('build'))
             .UI::link(Admin::url('studio', $management+['manage_view'=>'publication']), $text('manage_publication'))
             .UI::link(Admin::url('studio', $management+['manage_view'=>'history']), $text('revisions'));
-        echo '</header>';
         if ($editable && $view) {
             echo $form.'>'.$hidden.'<label>'.$text('name').' <input name="name" maxlength="191" value="'
                 .UI::e($view['config']->name).'" required></label> <label>'.$text('workspace_description')
                 .' <textarea name="description" maxlength="4096">'.UI::e($view['config']->compatibility->description ?? '')
                 .'</textarea></label> <button name="studio_action" value="families.rename">'.$text('save').'</button></form>';
         }
+        echo '</header>';
         echo '<nav class="atf-studio-nav" aria-label="'.$text('workspace_sections').'"><div class="atf-studio-tree">';
         $areas = [];
         if (StudioV1::allowed('preview')) {

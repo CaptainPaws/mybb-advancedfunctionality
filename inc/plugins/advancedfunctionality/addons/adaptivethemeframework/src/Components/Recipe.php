@@ -75,7 +75,7 @@ final class Recipe
     public static function resolveResources(object $db, int $family, array $input): array
     {
         if ($input['remove']) return $input;
-        $references = array_filter(array_intersect_key($input, ['materialRevision'=>true,'recipeRevision'=>true,'textureRevision'=>true,'accentRevision'=>true]));
+        $references = array_filter(array_intersect_key($input, ['materialRevision'=>true,'recipeRevision'=>true,'frameRevision'=>true,'textureRevision'=>true,'accentRevision'=>true]));
         $pieces = json_decode($input['pieces'],true,24,JSON_THROW_ON_ERROR);
         $geometry = $input['geometry'] === '' ? [] : json_decode($input['geometry'],true,32,JSON_THROW_ON_ERROR);
         if (!is_array($geometry) || !is_array($pieces)) throw new DomainException('atf.frame_fields');
@@ -87,7 +87,7 @@ final class Recipe
         $catalog = new \ATF\Assets\Catalog($db);
         $compatibility = new \ATF\Assets\Compatibility($catalog);
         $matrix = $compatibility->matrix($family,true,array_values(array_unique([...$references,...$ornaments])));
-        foreach (['recipeRevision'=>'recipe','materialRevision'=>'material'] as $key=>$role) {
+        foreach (['frameRevision'=>'frame','recipeRevision'=>'recipe','materialRevision'=>'material'] as $key=>$role) {
             if (!isset($references[$key])) continue;
             $id = $references[$key];
             if (empty($matrix[$id]['selectable']) || $matrix[$id]['role'] !== $role) {
@@ -95,8 +95,13 @@ final class Recipe
             }
             $resource = $catalog->revision($id);
             $passport = json_decode($resource['passport_json'], true, 64, JSON_THROW_ON_ERROR);
+            if ($role === 'frame') {
+                if (!isset($passport['composition'])) throw new DomainException('atf.frame_fields');
+                $input['frameSource'] = $id;
+                if (!empty($input['frameLoaded'])) continue;
+            }
             $input['materialReference'] = (array)($passport['material'] ?? []) + ['resourceRevisionId'=>$id];
-            if ($role === 'recipe') {
+            if ($role !== 'material') {
                 $input['effectReference'] = (array)($passport['effect'] ?? []) + ['resourceRevisionId'=>$id];
                 if (isset($passport['composition'])) {
                     $frame = $passport['composition'];
@@ -174,8 +179,9 @@ final class Recipe
         Geometry::plans($role, $input['family'], $passport, $input['width'], $input['height'], $input['library'] ?? []);
         $config->materials->$name = $material;
         $config->animations->$name = $effect;
-        $config->frames->$role = (object)['family'=>$input['family'],'width'=>$input['width'],'height'=>$input['height'],
-            'recipe'=>$name, 'passport'=>(object)$passport];
+        $config->frames->$role = (object)(['family'=>$input['family'],'width'=>$input['width'],'height'=>$input['height'],
+            'recipe'=>$name, 'passport'=>(object)$passport]
+            + (!empty($input['frameSource']) ? ['resourceRevisionId'=>$input['frameSource']] : []));
     }
 
     public static function paint(object $material): string

@@ -194,4 +194,30 @@ foreach (['russian','english'] as $locale) {
         verify(!empty($labels['atf_studio_panel_'.$key]), 'Missing locale label '.$locale.' '.$key);
     }
 }
+$frameGeometry = \ATF\Frames\Geometry::resources('gothic');
+$corner = $frameGeometry['card-corner']['viewBox'];
+$rail = $frameGeometry['card-edge']['viewBox'];
+$cornerPiece = ['part'=>'card-corner','viewBox'=>$corner,'bounds'=>[308,0,12,12],
+    'attach'=>['end','start'],'mode'=>'fixed','layer'=>'edge'];
+$railPiece = ['part'=>'card-edge','viewBox'=>$rail,'bounds'=>[12,0,296,8],
+    'attach'=>['fill','start'],'mode'=>'repeat-x','layer'=>'edge'];
+$passport = ['version'=>2,'role'=>'forum','minSize'=>[160,64],'maxSize'=>[1440,300],
+    'safeInsets'=>[12,12,12,12],'overflow'=>[0,0,0,0],'pieces'=>[$cornerPiece,$railPiece],
+    'responsive'=>[390=>['pieces'=>[$cornerPiece]]]];
+\ATF\Frames\Geometry::plans('forum','gothic',$passport,320,80);
+$tracks = \ATF\Frames\Geometry::adaptive('forum','gothic',$passport,320,80,[]);
+verify(count($tracks) === 2 && count($tracks[0]['plan']['pieces']) === 1, 'The compact frame interval lost its composition');
+verify($tracks[1]['wide'][0][0] === 1428.0 && $tracks[1]['wide'][0][2] === 12.0,
+    'The right corner scaled with the panel instead of keeping its size');
+verify($tracks[1]['wide'][1][2] === 1416.0 && $tracks[1]['tall'][1][3] === 8.0,
+    'The rail did not keep its cross-axis thickness');
+verify((bool)preg_match('/<pattern[^>]+patternUnits="userSpaceOnUse"/',
+    \ATF\Frames\Renderer::compose($tracks[1]['plan'],'<button>Open</button>')),
+    'The rail failed to tile at its native scale');
+foreach (['russian','english'] as $locale) {
+    $labels = (require $atf.'manifest.php')['lang'][$locale]['admin'];
+    foreach (['import','load','copy','custom_width','scene_mobile','rule_bounds'] as $label) {
+        verify(!empty($labels['atf_studio_panel_builder_'.$label]), 'Missing Frame Builder label '.$locale.' '.$label);
+    }
+}
 echo "ATF RECOVERY-07/08 regression checks passed\n";

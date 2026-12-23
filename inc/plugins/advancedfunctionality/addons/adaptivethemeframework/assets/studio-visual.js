@@ -484,8 +484,119 @@
         });
     }
 
+    const modularFrames = new Map();
+    const frameSelector = '[data-atf-modular-frame]';
+    const fitFrame = (frame, width, height) => {
+        const state = modularFrames.get(frame);
+        const fitting = state.tracks.find(({model}) => model.width[0] <= width && width <= model.width[1]
+            && model.height[0] <= height && height <= model.height[1]);
+        frame.parentElement.toggleAttribute('data-atf-modular-ready', !!fitting);
+        for (const track of state.tracks) {
+            track.node.hidden = track !== fitting;
+            track.rear.hidden = track !== fitting;
+        }
+        if (!fitting) return;
+        const {model, pieces, node} = fitting;
+        const progress = ([min,max], size) => min === max ? 0 : (size - min) / (max - min);
+        const x = progress(model.width,width), y = progress(model.height,height);
+        const format = value => Math.round(value * 10000) / 10000;
+        const origin = node.firstElementChild;
+        origin.style.width = width + 'px';
+        origin.style.height = height + 'px';
+        fitting.rearOrigin.style.width = origin.style.width;
+        fitting.rearOrigin.style.height = origin.style.height;
+        const size = (element, width, height) => {
+            if (!element) return;
+            element.setAttribute('width',format(width));
+            element.setAttribute('height',format(height));
+        };
+        model.start.forEach((start,index) => {
+            const values = start.map((value,i) => value + x * (model.wide[index][i] - value) + y * (model.tall[index][i] - value));
+            const [left,top,w,h,lw,lh,a,b,c,d,e,f,cx,cy,cw,ch] = values;
+            const piece = pieces[index];
+            piece.style.left = format(left) + 'px';
+            piece.style.top = format(top) + 'px';
+            size(piece,w,h);
+            piece.querySelector(':scope > g').setAttribute('transform','matrix(' + [a,b,c,d,e,f].map(format).join(' ') + ')');
+            const clip = piece.querySelector('clipPath rect');
+            clip.setAttribute('x',format(cx));
+            clip.setAttribute('y',format(cy));
+            size(clip,cw,ch);
+            size(piece.querySelector('mask'),lw,lh);
+            size(piece.querySelector('mask > :first-child'),lw,lh);
+            size(piece.querySelector(':scope > g > g > :first-child'),lw,lh);
+        });
+    };
+    const stopFrameMotion = () => {
+        if (limitedMotion()) for (const state of modularFrames.values()) state.animation?.cancel();
+    };
+    const frameResize = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+        for (const {target,contentRect} of entries) {
+            const frame = target.querySelector(':scope > ' + frameSelector);
+            if (frame && modularFrames.has(frame)) fitFrame(frame,contentRect.width,contentRect.height);
+        }
+    }) : null;
+
+    function mountFrames(node) {
+        if (!frameResize) return;
+        const list = node.matches(frameSelector) ? [node] : node.querySelectorAll(frameSelector);
+        for (const frame of list) {
+            if (modularFrames.has(frame)) continue;
+            const slot = frame.parentElement, host = slot.parentElement;
+            const background = document.createElement('span');
+            background.className = 'atf-modular-frame-background';
+            background.setAttribute('aria-hidden','true');
+            const tracks = [...frame.querySelectorAll(':scope > [data-atf-frame-track]')].map(track => {
+                const origin = track.firstElementChild;
+                const rear = document.createElement('span');
+                const rearOrigin = origin.cloneNode(false);
+                const pieces = [...track.querySelectorAll('[data-atf-modular-piece]')];
+                rear.className = 'atf-modular-frame-rear';
+                rear.style.inset = track.style.inset;
+                rear.hidden = true;
+                rearOrigin.append(origin.firstElementChild,...pieces.filter(piece => piece.dataset.atfFrameLayer === 'rear'));
+                rear.append(rearOrigin);
+                background.append(rear);
+                return {node:track, model:JSON.parse(track.dataset.atfFrameTrack), pieces, rear, rearOrigin};
+            });
+            modularFrames.set(frame,{tracks, host:slot, background});
+            if (getComputedStyle(host).position === 'static') host.classList.add('atf-modular-position');
+            host.classList.add('atf-modular-host');
+            host.append(background);
+            frameResize.observe(slot);
+            if (!frame.dataset.atfFrameGlow) continue;
+            const glow = JSON.parse(frame.dataset.atfFrameGlow);
+            const controller = new AbortController();
+            modularFrames.get(frame).controller = controller;
+            const play = () => {
+                if (!frame.parentElement.hasAttribute('data-atf-modular-ready') || config.suppressDecorative || limitedMotion()) return;
+                const state = modularFrames.get(frame);
+                state.animation?.cancel();
+                state.animation = frame.animate([
+                    {filter:'none'},
+                    {filter:'drop-shadow(0 0 ' + glow.intensity / 8 + 'px ' + glow.color + ')'},
+                    {filter:'none'},
+                ], {duration:glow.duration, delay:glow.delay, iterations:glow.iterations, easing:glow.easing, direction:glow.direction});
+            };
+            if (glow.trigger === 'visible') {
+                if (typeof IntersectionObserver !== 'function') continue;
+                const watcher = new IntersectionObserver(([entry]) => {
+                    if (entry.isIntersecting && frame.parentElement.hasAttribute('data-atf-modular-ready')) {
+                        play();
+                        watcher.disconnect();
+                    }
+                });
+                watcher.observe(host);
+                controller.signal.addEventListener('abort',() => watcher.disconnect());
+            } else {
+                host.addEventListener(glow.trigger === 'hover' ? 'pointerenter' : 'focusin',play,{signal:controller.signal});
+            }
+        }
+    }
+
     function refresh(node = root, reason = 'presentation') {
         if (node?.nodeType !== 1) return;
+        mountFrames(node);
         // Schedule a visibility pass for legacy modal providers even if they
         // contain no newly registered visual component.
         if (modal()?.contains(node)) schedule(modal(),'visibility',true);
@@ -942,6 +1053,18 @@
 
     const observer = new MutationObserver(records => {
         if (records.some(change => change.type === 'childList' && change.removedNodes.length)) {
+            for (const [frame,state] of modularFrames) {
+                if (frame.isConnected) continue;
+                frameResize.unobserve(state.host);
+                state.controller?.abort();
+                state.animation?.cancel();
+                const host = state.background.parentElement;
+                state.background.remove();
+                if (host && !host.querySelector(':scope > .atf-modular-frame-background')) {
+                    host.classList.remove('atf-modular-host','atf-modular-position');
+                }
+                modularFrames.delete(frame);
+            }
             for (const [element] of mounted) if (!element.isConnected) unmount(element);
         }
         for (const change of records) {
@@ -967,13 +1090,17 @@
         attributeFilter:['class','style','hidden','open','inert','aria-hidden','data-atf-visual-family','data-atf-build-family',
             'data-atf-component','data-atf-state','data-atf-size','data-atf-effect','data-atf-motion',
             'data-atf-managed-family','data-atf-managed-rule']});
-    motion.addEventListener('change',() => reset('motion:changed'));
+    motion.addEventListener('change',() => {
+        stopFrameMotion();
+        reset('motion:changed');
+    });
     for (const type of ['transitionend','animationend','close','toggle']) {
         document.addEventListener(type,event => refresh(event.target,'visibility'),true);
     }
     document.addEventListener('af-element-effects-refresh', () => refresh(root,'appearance'));
     document.addEventListener('atf:preferences-applied', () => {
         emit('preferences:changed', family());
+        stopFrameMotion();
         refresh(root,'preferences');
     });
     // Existing closed Playground dialog. Native open/close and focus semantics
@@ -1002,6 +1129,11 @@
             } catch { /* The selected family remains server-owned. */ }
         }
         refresh();
+        const target = document.body?.dataset.atfFramePreviewFocus;
+        if (target && /^[a-z-]+$/.test(target)) {
+            const frame = document.querySelector('.atf-composed-frame[data-atf-frame-role="' + target + '"]');
+            if (frame?.getClientRects().length) window.scrollTo(0,frame.getBoundingClientRect().top + window.scrollY - 12);
+        }
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',start,{once:true});
     else start();

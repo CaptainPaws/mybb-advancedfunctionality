@@ -176,6 +176,17 @@ final class Publication
             foreach ($manifest['definitions']['frames'] ?? [] as $role=>$frame) {
                 $plan = $frame['base'];
                 $artwork = [];
+                if (!empty($frame['adaptive'])) {
+                    foreach ($frame['library'] ?? [] as $revision=>$resource) {
+                        if (!isset($mediaFiles[$revision])) throw new DomainException('atf.build_missing_resource');
+                        $artwork[$revision] = $resource['decoration'] ?? [];
+                    }
+                    $texture = $manifest['definitions']['recipes'][$role]['texture']['resourceRevisionId'] ?? 0;
+                    if ($texture && isset($mediaFiles[$texture])) $artwork[$texture] = [];
+                    $recipe = $manifest['definitions']['recipes'][$role] ?? [];
+                    $decorations[$role] = ['adaptive'=>$frame['adaptive'],'artwork'=>$artwork,'recipe'=>$recipe];
+                    continue;
+                }
                 foreach ($plan['pieces'] as $piece) {
                     $revision = $piece['resourceRevisionId'] ?? 0;
                     $settings = $frame['library'][$revision]['decoration'] ?? null;

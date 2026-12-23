@@ -209,3 +209,25 @@ body[data-atf-forum-preview] :is([data-atf-preview-open-dialog], [data-atf-previ
     border-radius: var(--atf-radius-sm, .25rem);
     padding: .45em .75em;
 }
+
+/* Modular frame art is an inert sibling of the component content. Only the
+   selected, build-validated geometry covers the native frame artwork. */
+[data-atf-modular-frame], [data-atf-frame-track], .atf-modular-frame-origin,
+.atf-modular-frame-surface {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+[data-atf-frame-track] { overflow: hidden; }
+[data-atf-frame-track][hidden], [data-atf-modular-ready] > .atf-frame__piece { display: none; }
+[data-atf-modular-ready] { overflow: visible; }
+
+.atf-modular-host { isolation: isolate; }
+.atf-modular-position { position: relative; }
+.atf-modular-frame-background, .atf-modular-frame-rear {
+    position: absolute;
+    pointer-events: none;
+}
+.atf-modular-frame-background { inset: var(--atf-family-frame-inset, 0); z-index: -1; }
+.atf-modular-frame-rear { overflow: hidden; }
+.atf-modular-frame-rear[hidden] { display: none; }

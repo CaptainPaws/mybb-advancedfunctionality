@@ -450,7 +450,9 @@ final class ForumPreview
             $profile = preg_replace_callback('~(data-panel="combat"[^>]*>)(</section>)~',
                 fn(array $m): string => $m[1].$this->combat().$m[2],$profile,1);
         }
-        return VisualContract::markNative($profile,'~<section class="atf-profile-native"[^>]*>~','mybb.profile.fields',true);
+        $profile = VisualContract::markNative($profile,'~<section class="atf-profile-native"[^>]*>~','mybb.profile.fields',true);
+        if (isset($this->view['resolved']->frames->profile)) return $this->frame('profile',$profile);
+        return $profile;
     }
 
     private static function picture(): string
@@ -632,6 +634,7 @@ final class ForumPreview
             'secondary'=>$items[3],'drawer'=>'<ul class="af-am-drawer-list">'.implode('',$items).'</ul>']);
         $markup = VisualContract::markNative($markup,'~<div class="af-am-shell af-am-navigation"[^>]*>~','atf.menu.navigation',true);
         $markup = VisualContract::markNative($markup,'~<div class="af-am-rail">~',VisualContract::MENU_RAIL,true);
+        if (isset($this->view['resolved']->frames->navigation)) return $this->frame('navigation',$markup);
         return preg_replace_callback('~<div class="af-am-rail"[^>]*>~', fn(array $tag): string =>
             $tag[0].af_atf_component_frame('navigation', $this->family), $markup, 1) ?? $markup;
     }
