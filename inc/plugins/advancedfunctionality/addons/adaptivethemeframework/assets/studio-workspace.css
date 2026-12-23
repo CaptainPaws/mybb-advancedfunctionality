@@ -390,3 +390,6 @@
 .atf-frame-preview-scroll iframe { max-width: none; border: 0; }
 .atf-frame-stage button :is(svg,img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .atf-frame-stage button span { position: relative; z-index: 1; }
+
+.atf-frame-preview-controls { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-block: .5rem; }
+.atf-frame-preview-controls input[data-atf-frame-width] { inline-size: 7rem; }

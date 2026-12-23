@@ -118,7 +118,7 @@ final class RecipeEditor
                 .'" data-atf-frame-preview-focus="'.$target.'">'
                 .$preview['html'].($managed['source'] ?? '').'</body>';
             return ['sample'=>$sample,'channel'=>$managed['channel'] ?? '', 'issues'=>array_map(
-                static fn(string $issue): string => preg_replace('/ · atf\.[a-z_]+$/D','',$issue),$preview['issues'])];
+                static fn(string $issue): string => preg_replace('/(?: · | \()atf\.[a-z_]+\)?$/D','',$issue),$preview['issues'])];
         }
         $catalog = \ATF\Components\VisualContract::catalog();
         $body = '';
@@ -342,14 +342,14 @@ final class RecipeEditor
             echo '<div data-atf-workspace-mode="advanced"><label>'.$t('recipe_json').' <textarea rows="5" cols="65" name="pieces">'
                 .UI::e(json_encode($pieces, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</textarea></label></div>';
             if (StudioV1::allowed('preview')) {
-                echo '<label>'.$t('builder_scene').' <select data-atf-frame-scene><option value="">'.$t('builder_builder').'</option>';
+                echo '<div class="atf-frame-preview-controls"><label>'.$t('builder_scene').' <select data-atf-frame-scene><option value="">'.$t('builder_builder').'</option>';
                 foreach (self::SCENES as $scene=>[$scenario]) {
                     echo '<option value="'.$scene.'">'.$t('builder_scene_'.$scene).'</option>';
                 }
                 echo '</select></label><label>'.$t('builder_preview_width').' <input type="number" min="1" max="1920" data-atf-frame-width list="atf-frame-widths"></label>';
                 foreach ([1440,834,390,320] as $size) echo ' <button type="button" data-atf-frame-viewport="'.$size.'">'.$size.' px</button>';
                 echo '<button type="button" data-atf-recipe-preview>'.$t('recipe_preview').'</button>'
-                    .'<output data-atf-recipe-status aria-live="polite"></output><div class="atf-frame-preview-scroll"><iframe hidden sandbox="allow-scripts"
+                    .'<output data-atf-recipe-status aria-live="polite"></output></div><div class="atf-frame-preview-scroll"><iframe hidden sandbox="allow-scripts"
                         data-atf-recipe-sample title="'.$t('recipe_frame_geometry').'" width="100%" height="350"></iframe></div>';
             }
             if ($frame) echo '<label><input type="checkbox" name="remove" value="1"> '.$t('recipe_inherit').'</label>';

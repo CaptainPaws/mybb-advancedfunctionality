@@ -149,8 +149,7 @@ final class Renderer
     {
         global $lang;
         $key = str_replace('atf.', 'atf_studio_', $code);
-        $label = $lang->{$key} ?? '';
-        return $label !== '' ? $label.' ('.$code.')' : $code;
+        return $lang->{$key} ?? $lang->atf_studio_panel_builder_preview_invalid ?? '';
     }
 
     /** Preserve the packaged compositions and family CSS when a role has no custom recipe. */

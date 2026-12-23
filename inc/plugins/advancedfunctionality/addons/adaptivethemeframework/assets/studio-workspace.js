@@ -1860,8 +1860,23 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
     }
     if (location === 'inner' || location === 'outer') {
       piece.layer = 'rear';
-      if (location === 'outer') y = 0;
-      if (location === 'outer') piece.attach[1] = 'start';
+      if (resources()[piece.part]?.modes.includes('fit')) {
+        const gap = location === 'inner' ? size : -size;
+        x = y = gap;
+        piece.scale = 1;
+        piece.rotate = 0;
+        piece.mode = 'fit';
+        piece.attach = ['fill','fill'];
+        piece.anchors = {};
+        piece.bounds.splice(2,2,w-2*gap,h-2*gap);
+        if (gap < 0) for (const side of sides) {
+          const limit = form.elements['overflow_' + side];
+          limit.value = Math.max(Number(limit.value),size);
+        }
+      } else if (location === 'outer') {
+        y = 0;
+        piece.attach[1] = 'start';
+      }
     }
     movePiece(piece,x,y);
     if (piece.layer !== 'rear' && location !== 'middle_left' && location !== 'middle_right') {
