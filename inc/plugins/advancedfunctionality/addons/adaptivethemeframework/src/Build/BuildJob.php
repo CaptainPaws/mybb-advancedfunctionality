@@ -58,25 +58,26 @@ final class BuildJob
         }
     }
 
-    private function resources(\stdClass $config, int $familyId, bool $previewOnly = false): array
+    private function resources(\stdClass $config, int $familyId, bool $previewOnly = false, bool $packaged = false): array
     {
         $catalog = new Catalog($this->db);
         $compatibility = new Compatibility($catalog);
         $matrix = $compatibility->matrix($familyId, true);
-        $defaults = $previewOnly ? [] : Compatibility::resolve($familyId, $matrix, (array)$config->defaults, [])['effective'];
+        $defaults = $previewOnly ? [] : Compatibility::resolve($familyId, $matrix, (array)$config->defaults, [], false, $packaged)['effective'];
         // Prefer the exact default over a newer revision of that same logical resource.
         $choices = [];
         foreach ($matrix as $revision=>$entry) {
-            if (!$entry['selectable'] || !array_key_exists($entry['role'], $defaults)) continue;
+            if ($previewOnly || !$entry['selectable'] || !in_array($entry['role'], Compatibility::ROLES, true)) continue;
             $uuid = $entry['portableId'];
-            if (($choices[$uuid] ?? null) !== $defaults[$entry['role']]) $choices[$uuid] = $revision;
+            if (!isset($choices[$uuid]) || $choices[$uuid] !== ($defaults[$entry['role']] ?? null)) $choices[$uuid] = $revision;
         }
         if (count($choices) > 256) throw new DomainException('atf.build_resource_limit');
         $roots = [];
         $selection = [];
         foreach ($choices as $id) {
             $roots[$id] = $id;
-            $selection[$id] = array_diff_key($matrix[$id], ['reason'=>true,'recommendedPalette'=>true]);
+            $selection[$id] = array_diff_key($matrix[$id], array_flip(
+                ['reason','recommendedPalette','resourceId','accent','editVersion','enabled']));
         }
         $explicit = [];
         self::resourceRoots($config, $explicit);
@@ -84,6 +85,7 @@ final class BuildJob
             if (empty($matrix[$id]['selectable'])) throw new DomainException('atf.build_missing_resource');
             $roots[$id] = $id;
         }
+        $choiceOnly = array_diff_key($selection,$explicit);
         if (!$roots) return [$defaults,[],[],[]];
         $ids = implode(',', $roots);
         $p = TABLE_PREFIX;
@@ -134,7 +136,7 @@ final class BuildJob
                     $theme = af_atf_preset_theme($passport['legacyRecord'], true);
                     $resources[$revision]['legacyAppearance'] = $theme['tokens'];
                 }
-                if ($revision === $defaults['palette']) $palette = $colors;
+                if ($revision === ($defaults['palette'] ?? null)) $palette = $colors;
             }
             if (isset($selection[$revision]) && $row['type'] === 'header') {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
@@ -153,11 +155,13 @@ final class BuildJob
         $count = 0;
         while ($edge = $this->db->fetch_array($edges)) {
             if (++$count > 8192) throw new DomainException('atf.build_edge_budget');
+            unset($choiceOnly[(int)$edge['target_revision_id']]);
             $resources[(int)$edge['resource_revision_id']]['dependencies'][] = [
                 'target' => (int)$edge['target_revision_id'], 'role' => $edge['role'],
                 'required' => (bool)$edge['required'],
             ];
         }
+        foreach ($choiceOnly as $revision=>$_) $selection[$revision]['choiceOnly'] = true;
         return [$defaults, $resources, $palette, $selection];
     }
 
@@ -248,15 +252,15 @@ final class BuildJob
         $roles = array_intersect_key((array)$config->defaults, array_flip(['palette','background','header']));
         require_once dirname(__DIR__).'/Families/SystemProfile.php';
         $profile = \ATF\Families\SystemProfile::source($config,$lineage);
-        $stock = $profile !== null && !$roles;
+        $stock = $profile !== null;
         $preview = !$roles && !$stock;
         if ($family->revision === 1 && $family->config()->type === 'system') $preview = true;
         $explicit = [];
         if ($preview) self::resourceRoots($config,$explicit);
-        if (($preview || $stock) && !$explicit && !$roles) {
+        if ($preview && !$explicit && !$roles) {
             $defaults = $resources = $palette = $selection = [];
         } else {
-            [$defaults,$resources,$palette,$selection] = $this->resources($config,(int)$family->internalId,$preview || $stock);
+            [$defaults,$resources,$palette,$selection] = $this->resources($config,(int)$family->internalId,$preview && !$roles,$stock);
         }
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $contracts = \ATF\Components\VisualContract::catalog();

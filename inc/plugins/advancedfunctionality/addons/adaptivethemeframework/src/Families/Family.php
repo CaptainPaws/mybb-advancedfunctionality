@@ -190,14 +190,20 @@ final class Family
         return self::snapshot($data,$this->internalId,$revision,1,true);
     }
 
-    public function withResourceDefaults(array $defaults, int $expectedVersion): self
+    public function withResourceDefaults(array $defaults, int $expectedVersion, bool $replace = false): self
     {
         if (!$this->draft || $expectedVersion !== $this->editVersion) {
             throw new DomainException('atf.immutable_or_stale');
         }
         $data = $this->config();
-        if (array_keys($defaults) !== ['palette'] && array_diff(['palette','background','header'], array_keys($defaults))) {
+        if (!$replace && array_keys($defaults) !== ['palette'] && array_diff(['palette','background','header'], array_keys($defaults))) {
             throw new DomainException('atf.invalid_default');
+        }
+        if ($replace) {
+            foreach (['palette','background','header'] as $role) {
+                if ($data->extends === null) unset($data->defaults->$role);
+                else $data->defaults->$role = null;
+            }
         }
         foreach (array_intersect_key($defaults, array_flip(['palette','background','header'])) as $role=>$revision) {
             $data->defaults->$role = $revision;

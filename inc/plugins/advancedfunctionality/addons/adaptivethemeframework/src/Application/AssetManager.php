@@ -248,6 +248,13 @@ final class AssetManager
         return 'data:'.$facts['mime'].';base64,'.base64_encode($bytes);
     }
 
+    public static function choiceFields(bool $enabled, int $order): string
+    {
+        return '<input type="hidden" name="choicePolicy" value="1"><label><input type="checkbox" name="selectable" value="1"'
+            .($enabled ? ' checked' : '').'> '.StudioText::label('choice_allowed').'</label> <label>'
+            .StudioText::label('choice_order').' <input type="number" name="choiceOrder" min="0" max="9999" required value="'.$order.'"></label> ';
+    }
+
     public static function render(object $db, object $request, int $family): void
     {
         $t = [StudioText::class, 'label'];
@@ -272,13 +279,17 @@ final class AssetManager
         $collectionFilter = max(0, $request->get_input('collectionId', \MyBB::INPUT_INT));
         $params += ['resource_group'=>$group, 'collectionId'=>$collectionFilter];
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1',
-            $params+['library_view'=>$view,'reviewFamily'=>$request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family,
+            $params+['library_view'=>$view,'resource'=>$id,'reviewFamily'=>$request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family,
                 'resourceType'=>$request->get_input('resourceType')])).'"';
         echo '<section class="atf-studio-resource-library"><div class="atf-library-toolbar af-acp-actions">'
             .UI::link(Admin::url('studio', $params+['library_view'=>'create']), StudioText::raw('asset_create'), true)
             .UI::link(Admin::url('studio', $params+['library_view'=>'upload']), StudioText::raw('asset_upload'))
             .UI::link(Admin::url('studio', $params+['library_view'=>'collections']), StudioText::raw('asset_collections'))
             .UI::link(Admin::url('studio', $params+['library_view'=>'compatibility']), StudioText::raw('catalog_compatibility')).'</div>';
+        if ($snapshot && $view === 'compatibility') {
+            echo UI::link(Admin::url('studio',['studio_area'=>'families','snapshot'=>$snapshot]).'#atf-family-assignments',
+                StudioText::raw('choice_back'));
+        }
         if ($view !== '' || $id || $newType !== '') {
             echo UI::link(Admin::url('studio', $params), StudioText::raw('catalog_return'));
         }
@@ -429,7 +440,7 @@ final class AssetManager
                 require_once dirname(__DIR__).'/Assets/Compatibility.php';
                 $compatible = $family > 0 ? array_keys(array_filter(
                     (new \ATF\Assets\Compatibility($catalog))->matrix($family,true),
-                    static fn(array $entry): bool => $entry['selectable'])) : [];
+                    static fn(array $entry): bool => $entry['technical'] && $entry['artistic'] === 'compatible')) : [];
             }
             $resources = $catalog->listing($filters['resourceType'], $filters['resourceState'], $filters['search'],
                 $filters['tag'], $filter, $request->get_input('resourceBefore', \MyBB::INPUT_INT), $filters['resourceSort'],$compatible,$groups[$group] ?? []);
@@ -472,14 +483,17 @@ final class AssetManager
         }
         $reviewFamily = $request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family;
         $paletteReview = $filters['resourceType'] === 'palette';
-        $families = $db->write_query("SELECT id,slug,name FROM {$p}af_atf_families
-            ORDER BY (origin='system') DESC,slug LIMIT 100", true);
+        $revisionFilter = max(0, $request->get_input('inspectRevision', \MyBB::INPUT_INT));
+        $families = $db->write_query("SELECT f.id,f.name,c.artistic,c.enabled FROM {$p}af_atf_families f
+            LEFT JOIN {$p}af_atf_compatibility c ON c.family_id=f.id AND c.resource_revision_id={$revisionFilter}
+            WHERE f.status IN ('draft','active') ORDER BY (f.origin='system') DESC,f.name LIMIT 100", true);
         echo '<details open><summary>'.$t('catalog_compatibility').'</summary>';
         while ($families && ($item = $db->fetch_array($families))) {
             echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params+$filters+[
                 'library_view'=>'compatibility','reviewFamily'=>(int)$item['id'],'resource'=>$request->get_input('resource', \MyBB::INPUT_INT),
                 'inspectRevision'=>$request->get_input('inspectRevision', \MyBB::INPUT_INT),
-            ]), $item['name'].' · '.$item['slug'], (int)$item['id'] === $reviewFamily).' ';
+            ]), $item['name'].($revisionFilter ? ' · '.StudioText::state($item['artistic'] ?? 'unreviewed').' · '
+                .StudioText::raw(!empty($item['enabled']) ? 'choice_allowed' : 'choice_hidden') : ''), (int)$item['id'] === $reviewFamily).' ';
         }
         require_once dirname(__DIR__).'/Assets/Compatibility.php';
         if ($reviewFamily < 1) {
@@ -498,13 +512,23 @@ final class AssetManager
             }
         }
         $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix($reviewFamily, true);
-        $revisionFilter = max(0, $request->get_input('inspectRevision', \MyBB::INPUT_INT));
-        $rows = $db->write_query("SELECT v.id,v.passport_json,r.slug,r.type,c.technical,c.reason,c.overrides,c.artistic,c.edit_version
+        $typeFilter = in_array($filters['resourceType'],Catalog::TYPES,true) ? $filters['resourceType'] : '';
+        $term = $db->escape_string($filters['search']);
+        echo '<form method="get" action="index.php">';
+        foreach (['module'=>'advancedfunctionality','af_view'=>'adaptivethemeframework','atf_tab'=>'studio',
+                'studio_area'=>'library','library_view'=>'compatibility','reviewFamily'=>$reviewFamily,
+                'resource'=>$id,'inspectRevision'=>$revisionFilter,'snapshot'=>$snapshot,'resourceType'=>$typeFilter] as $key=>$value) {
+            echo '<input type="hidden" name="'.$key.'" value="'.UI::e((string)$value).'">';
+        }
+        echo '<label>'.$t('catalog_search').' <input name="search" value="'.UI::e($filters['search']).'"></label> '
+            .'<button type="submit">'.$t('catalog_search').'</button></form>';
+        $rows = $db->write_query("SELECT v.id,v.passport_json,r.slug,r.type,c.technical,c.reason,c.overrides,c.artistic,c.edit_version,c.enabled,c.choice_order
             FROM {$p}af_atf_resource_revisions v JOIN {$p}af_atf_resources r ON r.id=v.resource_id
             LEFT JOIN {$p}af_atf_compatibility c ON c.resource_revision_id=v.id AND c.family_id={$reviewFamily}
             WHERE v.status IN ('draft','validated','available') AND r.state NOT IN ('archived','quarantined')
             ".($revisionFilter ? "AND v.id={$revisionFilter}" : '')."
-            ".($paletteReview ? "AND r.type='palette'" : '')."
+            ".($id ? "AND r.id={$id}" : '')." ".($typeFilter !== '' ? "AND r.type='{$typeFilter}'" : '')."
+            ".($term !== '' ? "AND (r.slug LIKE '%{$term}%' OR JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.name')) LIKE '%{$term}%')" : '')."
             {$scope} ORDER BY v.id DESC LIMIT 100", true);
         while ($rows && ($row = $db->fetch_array($rows))) {
             $revision = (int)$row['id'];
@@ -517,7 +541,7 @@ final class AssetManager
                 echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params+['library_view'=>'compatibility','impact'=>$revision,'reviewFamily'=>$reviewFamily]),
                     $t('asset_links').$revision);
             }
-            $passport = $row['type'] === 'palette' ? json_decode($row['passport_json'],true,64,JSON_THROW_ON_ERROR) : [];
+            $passport = json_decode($row['passport_json'],true,64,JSON_THROW_ON_ERROR);
             $accent = $passport['colors']['color.accent'] ?? '';
             echo $form.'>'.$token.(af_atf_preset_hex($accent)
                 ? '<span class="atf-asset-swatch" aria-hidden="true" style="background:'.UI::e($accent).'"></span>' : '')
@@ -548,7 +572,8 @@ final class AssetManager
                     <option value="compatible"'.($row['artistic'] === 'compatible' ? ' selected' : '').'>'.UI::e(StudioText::state('compatible')).'</option>
                     <option value="incompatible"'.($row['artistic'] === 'incompatible' ? ' selected' : '').'>'.UI::e(StudioText::state('incompatible')).'</option>
                     <option value="unreviewed"'.($row['artistic'] === 'unreviewed' ? ' selected' : '').'>'.UI::e(StudioText::state('unreviewed')).'</option></select>
-                    <label>'.$t('asset_reason').' <input name="reason" required maxlength="191"></label>
+                    <label>'.$t('asset_reason').' <input name="reason" required maxlength="191" value="'.UI::e($row['reason']).'"></label>'
+                    .(in_array($row['type'],\ATF\Assets\Compatibility::ROLES,true) ? self::choiceFields((bool)$row['enabled'],(int)$row['choice_order']) : '').'
                     <button name="studio_action" value="compatibility.review">'.$t('asset_review').'</button>';
             }
             echo '</form>';
@@ -640,6 +665,10 @@ final class AssetManager
         $passport = json_decode($row['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
         echo '<h3>'.($id ? UI::e($passport['name'] ?? $row['slug']) : $t('asset_create')).' · '.self::typeLabel($type).'</h3>';
         if ($id && !$row['revision_no']) echo '<p role="status">'.$t('catalog_no_revision').'</p>';
+        if ($id && $row['revision_id'] && in_array($type,['palette','background','header'],true)) {
+            echo UI::link(Admin::url('studio',$params+['library_view'=>'compatibility','inspectRevision'=>(int)$row['revision_id']]),
+                StudioText::raw('choice_families'));
+        }
         if (isset($passport['legacyKey']) && in_array($type, ['palette','background'], true)) {
             $isPalette = $type === 'palette';
             echo '<p>'.$t('library_legacy_revision').'</p>'

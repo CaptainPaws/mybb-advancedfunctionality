@@ -20,7 +20,7 @@ final class CatalogSchema
                 PRIMARY KEY(owner,kind,source_key), UNIQUE KEY source_target(resource_id)",
             'af_atf_compatibility' => "family_id {$id},resource_revision_id {$id},
                 edit_version INT UNSIGNED NOT NULL DEFAULT 1, technical VARCHAR(16) NOT NULL, artistic VARCHAR(16) NOT NULL,
-                enabled TINYINT UNSIGNED NOT NULL DEFAULT 0, reason VARCHAR(191) NOT NULL,
+                enabled TINYINT UNSIGNED NOT NULL DEFAULT 0, choice_order INT UNSIGNED NOT NULL DEFAULT 1000, reason VARCHAR(191) NOT NULL,
                 overrides JSON NOT NULL, actor INT UNSIGNED NOT NULL, updated_at {$id},
                 PRIMARY KEY(family_id,resource_revision_id), KEY reverse_review(resource_revision_id)",
             'af_atf_media' => "id {$pk}, actor INT UNSIGNED NOT NULL,

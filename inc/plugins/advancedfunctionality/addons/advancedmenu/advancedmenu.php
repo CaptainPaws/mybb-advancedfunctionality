@@ -1300,7 +1300,7 @@ function af_advancedmenu_render_theme_widget(array $item = []): string
         }
     }
     $appearance = function_exists('af_atf_appearance_panel') ? af_atf_appearance_panel() : '';
-    if ($appearance !== '') return $content.$appearance;
+    if ($appearance !== '' || (function_exists('af_atf_appearance_runtime_configured') && af_atf_appearance_runtime_configured())) return $appearance.$content;
     return $content.af_advancedmenu_render_style_editor()
         .(function_exists('af_atf_family_controls') ? af_atf_family_controls() : '');
 }

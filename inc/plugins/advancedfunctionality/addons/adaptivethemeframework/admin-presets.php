@@ -241,7 +241,9 @@ class AF_ATF_Admin_Presets
             'zones' => array_merge(...array_values(af_atf_preset_zones())), 'levels' => af_atf_preset_levels(),
         ];
         AF_Admin_Adaptivethemeframework::asset('admin.js');
-        echo '<p><a href="'.$e($base).'">К библиотеке</a></p><form method="post" class="atf-acp-constructor" action="'.$e($action).'"'
+        echo '<p><a href="'.$e($base).'">К библиотеке</a> '
+            .($new ? '' : AF_Admin_Adaptivethemeframework::familyAssignmentsLink('palette',$id))
+            .'</p><form method="post" class="atf-acp-constructor" action="'.$e($action).'"'
             .' data-atf-constructor="'.$e(json_encode($meta, JSON_UNESCAPED_UNICODE)).'">'
             .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
             .'<input type="hidden" name="atf_revision" value="'.$e($revision).'"><input type="hidden" name="atf_preset_action" value="save">'

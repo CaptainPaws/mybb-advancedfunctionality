@@ -194,6 +194,7 @@ final class StudioSchema
         'af_atf_operations.lease_until' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_operations.progress' => 'INT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_compatibility.edit_version' => 'INT UNSIGNED NOT NULL DEFAULT 1',
+        'af_atf_compatibility.choice_order' => 'INT UNSIGNED NOT NULL DEFAULT 1000',
     ];
 
     public static function install(object $db): bool

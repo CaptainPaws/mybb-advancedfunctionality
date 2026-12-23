@@ -1,9 +1,11 @@
 /* The filtered image and overlays paint below the forum. */
 html[data-atf-style-background]:not([data-atf-style-background="default"]) body.atf-active:not([data-af-layout="content-only"]),
-html[data-atf-style-background="default"][data-atf-stock-background="image"] body.atf-active:not([data-af-layout="content-only"]) {
+html[data-atf-style-background="default"][data-atf-stock-background="image"] body.atf-active:not([data-af-layout="content-only"]),
+html[data-atf-build-family][data-atf-background] body.atf-active:not([data-af-layout="content-only"]) {
   background-image:none;
 }
-html:is([data-atf-style-background]:not([data-atf-style-background="default"]), [data-atf-style-background="default"][data-atf-stock-background]) body.atf-active:not([data-af-layout="content-only"]) {
+html:is([data-atf-style-background]:not([data-atf-style-background="default"]), [data-atf-style-background="default"][data-atf-stock-background],
+  [data-atf-build-family][data-atf-background]) body.atf-active:not([data-af-layout="content-only"]) {
   position:relative;
   isolation:isolate;
 }
@@ -17,7 +19,8 @@ html:is([data-atf-style-background]:not([data-atf-style-background="default"]), 
 }
 .atf-background-layer--page { display:none; }
 html[data-atf-style-background]:not([data-atf-style-background="default"],[data-atf-style-background="none"]) body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page,
-html[data-atf-style-background="default"][data-atf-stock-background] body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page {
+html[data-atf-style-background="default"][data-atf-stock-background] body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page,
+html[data-atf-build-family][data-atf-background] body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page {
   display:block;
   position:var(--atf-bg-placement, fixed);
   inset:0 0 auto;
@@ -42,16 +45,16 @@ html:is([data-atf-style-background="default"]:not([data-atf-stock-background="im
   filter:var(--atf-bg-filter, none);
 }
 /* Retain the theme's computed image for the dedicated layer without painting it twice. */
-html[data-atf-style-background="default"][data-atf-stock-background="theme"] body.atf-active:not([data-af-layout="content-only"]) {
+html[data-atf-style-background="default"][data-atf-stock-background="theme"]:not([data-atf-background]) body.atf-active:not([data-af-layout="content-only"]) {
   background-size:0 0;
   background-repeat:no-repeat;
 }
-html[data-atf-style-background="default"][data-atf-stock-background="theme"] .atf-background-layer--page {
+html[data-atf-style-background="default"][data-atf-stock-background="theme"]:not([data-atf-background]) .atf-background-layer--page {
   background-image:inherit;
   background-size:0 0;
   background-repeat:no-repeat;
 }
-html[data-atf-style-background="default"][data-atf-stock-background="theme"] .atf-background-layer--page::before {
+html[data-atf-style-background="default"][data-atf-stock-background="theme"]:not([data-atf-background]) .atf-background-layer--page::before {
   background-image:inherit;
 }
 /* Each overlay paints independently of the filtered image and the other overlays. */

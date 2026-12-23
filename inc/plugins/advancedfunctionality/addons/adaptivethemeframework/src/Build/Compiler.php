@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 12;
+    public const VERSION = 13;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -28,12 +28,13 @@ final class Compiler
         $config = Inheritance::flatten($lineage);
         $preview = ($definitions['previewOnly'] ?? false) === true;
         $stock = ($definitions['stockPresentation'] ?? false) === true;
-        $barePreview = ($preview && empty($definitions['previewWithDefaults'])) || $stock;
+        $barePreview = $preview && empty($definitions['previewWithDefaults']);
         if ($barePreview && (($config->type !== 'custom' && empty($definitions['systemFiles'])) || $defaults || $palette
             || array_intersect_key((array)$config->defaults, array_flip(['palette','background','header'])))) {
             throw new DomainException('atf.preview_resources');
         }
         foreach ($barePreview ? [] : ['palette', 'background', 'header'] as $role) {
+            if ($stock && !isset($config->defaults->$role)) continue;
             $id = $defaults[$role] ?? null;
             if (!is_int($id) || $id < 1 || ($config->defaults->$role ?? null) !== $id
                 || ($resources[$id]['role'] ?? null) !== $role) {
@@ -61,7 +62,7 @@ final class Compiler
 
         $resolver = new Resolver(Resolver::core());
         $base = $resolver->resolve($lineage);
-        $effective = $resolver->resolve($lineage, ['palette'=>$palette]);
+        $effective = !empty($definitions['selection']) ? $base : $resolver->resolve($lineage, ['palette'=>$palette]);
         $scope = 'html[data-atf-build-family="'.$config->id.'"]';
         $root = $scope.' > body.atf-active';
         $css = '@layer '.implode(', ', Resolver::LAYERS).";\n";
@@ -80,7 +81,9 @@ final class Compiler
             $selector = $scope.'[data-atf-'.$role.'="'.$revision.'"] > body.atf-active';
             if ($role === 'palette') {
                 $choice = $resolver->resolve($lineage, ['palette'=>$resource['colors']]);
-                $css .= Styles::rules($selector, $choice, $effective, 'palette', true);
+                $previous = $effective;
+                foreach ($resource['colors'] as $token=>$_) $previous['values'][$token] = null;
+                $css .= Styles::rules($selector, $choice, $previous, 'palette', true);
                 $legacy = '';
                 foreach ($resource['legacyAppearance'] ?? [] as $property=>$value) {
                     if (!preg_match('/^--atf-[a-z0-9-]+$/D', $property) || !is_string($value)
@@ -102,10 +105,12 @@ final class Compiler
                 require_once dirname(__DIR__).'/Runtime/PublicAssets.php';
                 $file = \ATF\Runtime\PublicAssets::reference($file);
             }
-            $declarations = af_atf_background_tokens($effects, $file);
+            $declarations = af_atf_background_tokens($effects, '');
+            $image = af_atf_background_css_url($file);
             // The selected preset takes precedence over the family fallback on this local surface.
             $css .= $selector.'{'.$declarations.'}'
-                .$selector.' .atf-background-layer{--atf-bg-tint:'.$effects['tint'].";}\n";
+                .$selector.' .atf-background-layer{--atf-bg-tint:'.$effects['tint'].';}'
+                .$selector.' > .atf-background-layer--page::before{background-image:'.$image.";}\n";
         }
         require_once dirname(__DIR__).'/Components/Layout.php';
         $bindings = \ATF\Components\VisualContract::tokenCss($definitions['components'] ?? [], $root);

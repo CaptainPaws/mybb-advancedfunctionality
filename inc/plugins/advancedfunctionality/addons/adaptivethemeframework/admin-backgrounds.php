@@ -321,7 +321,8 @@ class AF_ATF_Admin_Backgrounds
         AF_Admin_Adaptivethemeframework::asset('background-upload.js');
         AF_Admin_Adaptivethemeframework::asset('background-admin.js');
         $stock = $id === 'default';
-        echo '<p><a href="'.$base.'">К библиотеке</a></p>';
+        echo '<p><a href="'.$base.'">К библиотеке</a> '
+            .($new ? '' : AF_Admin_Adaptivethemeframework::familyAssignmentsLink('background',$id)).'</p>';
         echo '<form class="atf-acp-bg-editor" method="post" enctype="multipart/form-data" action="'.$action.'"'
             .' data-atf-bg-save data-atf-background-editor="'.$defaults.'" data-atf-image="'.$e($image).'"'
             .'>'.self::hidden($revision)
