@@ -41,13 +41,14 @@ final class StudioV1
     {
         require_once dirname(__DIR__).'/Infrastructure/Environment.php';
         $blockers = [];
-        if (!defined('ATF_STUDIO_PUBLICATION_ENABLED') || ATF_STUDIO_PUBLICATION_ENABLED !== true) {
+        $controlled = \ATF\Infrastructure\Storage::usesDatabase();
+        if (defined('ATF_STUDIO_PUBLICATION_ENABLED') ? ATF_STUDIO_PUBLICATION_ENABLED !== true : !$controlled) {
             $blockers[] = 'publication_flag_publication';
         }
-        if (!defined('ATF_STORAGE_ROOTS') || !\ATF\Infrastructure\Storage::inspect()['verified']) {
+        if (!\ATF\Infrastructure\Storage::inspect()['verified']) {
             $blockers[] = 'publication_flag_storage';
         }
-        if (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true) {
+        if (!$controlled && (!defined('ATF_STUDIO_WORKER_ENABLED') || ATF_STUDIO_WORKER_ENABLED !== true)) {
             $blockers[] = 'publication_flag_worker_explicit';
         } elseif (!\ATF\Infrastructure\Environment::workerAllowed()) {
             $blockers[] = 'publication_flag_worker';
@@ -369,6 +370,8 @@ final class StudioV1
                     'migration.library' => self::allowed('assets') ? 'security' : 'forbidden',
                     'migration.seed' => self::allowed('create') ? 'security' : 'forbidden',
                     'migration.preferences', 'migration.snapshot', 'migration.rollback' => 'security',
+                    'build.runtime','build.cleanup' => 'security',
+                    'build.visibility' => self::granted('publish') ? 'view' : 'forbidden',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.system_preview' => self::allowed('preview') ? 'security' : 'forbidden',
                     'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
@@ -380,7 +383,7 @@ final class StudioV1
                     'preview.tokens' => 'edit',
                     'recipes.preview' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
-                    'build.checkpoint' => 'edit',
+                    'build.checkpoint','build.validate','build.retry' => 'edit',
                     'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.source' => self::allowed('templates') && self::mediaEnabled() ? 'assets' : 'forbidden',
@@ -541,6 +544,25 @@ final class StudioV1
                                 require_once dirname(__DIR__).'/Migration/Journal.php';
                                 $data = \ATF\Migration\Journal::advance($db, $action, $mybb->get_input('sourceDigest'),
                                     (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.runtime' || $action === 'build.visibility') {
+                                require_once dirname(__DIR__).'/Runtime/Activation.php';
+                                require_once dirname(__DIR__).'/Runtime/Safety.php';
+                                $family = $mybb->get_input('familyId', \MyBB::INPUT_INT);
+                                $expected = $mybb->get_input('activationVersion');
+                                $enabled = $mybb->get_input('activationEnabled');
+                                if (!ctype_digit($expected) || !in_array($enabled,['0','1'],true)
+                                    || ($action === 'build.visibility' && $family < 1)
+                                    || ($action === 'build.runtime' && $mybb->get_input('confirmActivation') !== '1')) {
+                                    throw new \DomainException('atf.activation_denied');
+                                }
+                                $data = \ATF\Runtime\Activation::change($db,$action === 'build.runtime' ? 0 : $family,
+                                    (int)$expected,$enabled === '1');
+                            } elseif ($action === 'build.cleanup') {
+                                require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+                                \ATF\Infrastructure\QueueReadiness::ensure($db);
+                                $request = bin2hex(random_bytes(16));
+                                $data = ['operationId'=>(new \ATF\Infrastructure\Operations($db))->enqueue('cleanup_public',
+                                    (int)$mybb->user['uid'],max(1,$mybb->get_input('familyId', \MyBB::INPUT_INT)),hash('sha256',$request),$request)];
                             } elseif ($action === 'build.publish' || $action === 'build.rollback') {
                                 require_once dirname(__DIR__).'/Build/Publication.php';
                                 $version = $mybb->get_input('expectedGeneration');
@@ -571,6 +593,20 @@ final class StudioV1
                                         'background'=>$mybb->get_input('backgroundRevision', \MyBB::INPUT_INT),
                                         'header'=>$mybb->get_input('headerRevision', \MyBB::INPUT_INT),
                                     ], (int)$mybb->user['uid']);
+                            } elseif ($action === 'build.validate') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->checkDraft($mybb->get_input('source'),
+                                    $mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT));
+                                $data['validationMessage'] = StudioText::raw($data['publishable'] ? 'build_validation_ok' : 'build_validation_preview');
+                            } elseif ($action === 'build.retry') {
+                                require_once dirname(__DIR__).'/Infrastructure/Operations.php';
+                                $operation = $mybb->get_input('operationId', \MyBB::INPUT_INT);
+                                $kind = $mybb->get_input('operationKind') === 'compile_preview' ? 'compile_preview' : 'compile_snapshot';
+                                if (!(new \ATF\Infrastructure\Operations($db))->retry($operation,(int)$mybb->user['uid'],$kind)) {
+                                    throw new \DomainException('atf.build_retry_conflict');
+                                }
+                                $data = ['operationId'=>$operation];
                             } elseif ($action === 'build.checkpoint') {
                                 require_once dirname(__DIR__).'/Build/BuildJob.php';
                                 $data = (new \ATF\Build\BuildJob($db))->freezeDraft($mybb->get_input('source'),
@@ -750,6 +786,11 @@ final class StudioV1
                             if (str_starts_with($action, 'files.')) {
                                 $data['message'] = StudioText::raw(FileManager::errorLabel($error));
                             }
+                            if (str_starts_with($action, 'build.')) {
+                                require_once __DIR__.'/StudioText.php';
+                                $key = 'atf_studio_reason_'.substr($error->getMessage(),4);
+                                $data['message'] = $lang->{$key} ?? StudioText::raw('build_action_failed');
+                            }
                             if ($error instanceof \ATF\Tokens\TokenException) {
                                 $data['tokens'] = $error->tokens;
                                 $key = 'atf_studio_workspace_'.substr($error->getMessage(),4);
@@ -789,7 +830,7 @@ final class StudioV1
                                 || str_starts_with($error->getMessage(), 'atf.worker_')
                                 || str_starts_with($error->getMessage(), 'atf.storage_')) ? 503 : match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
-                                'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
+                                'atf.activation_conflict', 'atf.build_retry_conflict', 'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.preview_permission' => 403,
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled',

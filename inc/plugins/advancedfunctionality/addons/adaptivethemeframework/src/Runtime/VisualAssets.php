@@ -13,7 +13,7 @@ final class VisualAssets
 
     public static function enabled(): bool
     {
-        return !defined('IN_ADMINCP') && defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true;
+        return !defined('IN_ADMINCP') && af_atf_visual_api_enabled();
     }
 
     private static function components(array $rendered): array

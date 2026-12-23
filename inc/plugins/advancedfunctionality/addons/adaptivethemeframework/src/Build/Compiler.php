@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 10;
+    public const VERSION = 11;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -64,8 +64,8 @@ final class Compiler
         $scope = 'html[data-atf-build-family="'.$config->id.'"]';
         $root = $scope.' > body.atf-active';
         $css = '@layer '.implode(', ', Resolver::LAYERS).";\n";
-        $css .= Styles::rules($root, $base, null, 'family');
-        $css .= Styles::rules($root, $effective, $base, 'palette');
+        $css .= Styles::rules($root, $base, null, 'family', true);
+        $css .= Styles::rules($root, $effective, $base, 'palette', true);
 
         foreach ($definitions['selection'] ?? [] as $revision=>$entry) {
             $resource = $resources[$revision] ?? throw new DomainException('atf.build_missing_resource');
@@ -76,7 +76,7 @@ final class Compiler
             $selector = $scope.'[data-atf-'.$role.'="'.$revision.'"] > body.atf-active';
             if ($role === 'palette') {
                 $choice = $resolver->resolve($lineage, ['palette'=>$resource['colors']]);
-                $css .= Styles::rules($selector, $choice, $effective, 'palette');
+                $css .= Styles::rules($selector, $choice, $effective, 'palette', true);
                 $legacy = '';
                 foreach ($resource['legacyAppearance'] ?? [] as $property=>$value) {
                     if (!preg_match('/^--atf-[a-z0-9-]+$/D', $property) || !is_string($value)
@@ -85,7 +85,7 @@ final class Compiler
                     }
                     $legacy .= $property.':'.$value.';';
                 }
-                if ($legacy !== '') $css .= '@layer palette {'.$selector.'{'.$legacy."}}\n";
+                if ($legacy !== '') $css .= $selector.'{'.$legacy."}\n";
                 continue;
             }
             $extension = match ($resource['media']['mime'] ?? null) {
@@ -93,10 +93,15 @@ final class Compiler
             };
             if (!preg_match('/^[a-f0-9]{64}$/D', $resource['blob'])) throw new DomainException('atf.background_blob');
             $effects = af_atf_background_effects($resource['effects'], true) ?? throw new DomainException('atf.background_effects');
-            $declarations = af_atf_background_tokens($effects, $resource['blob'].'.'.$extension);
+            $file = $resource['blob'].'.'.$extension;
+            if (($definitions['delivery'] ?? null) === 'mybb') {
+                require_once dirname(__DIR__).'/Runtime/PublicAssets.php';
+                $file = \ATF\Runtime\PublicAssets::reference($file);
+            }
+            $declarations = af_atf_background_tokens($effects, $file);
             // The selected preset takes precedence over the family fallback on this local surface.
-            $css .= '@layer palette {'.$selector.'{'.$declarations.'}'
-                .$selector.' .atf-background-layer{--atf-bg-tint:'.$effects['tint'].";}}\n";
+            $css .= $selector.'{'.$declarations.'}'
+                .$selector.' .atf-background-layer{--atf-bg-tint:'.$effects['tint'].";}\n";
         }
         require_once dirname(__DIR__).'/Components/Layout.php';
         $bindings = \ATF\Components\VisualContract::tokenCss($definitions['components'] ?? [], $root);

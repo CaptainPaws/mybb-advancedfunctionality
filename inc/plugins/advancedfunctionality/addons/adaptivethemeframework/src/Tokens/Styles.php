@@ -15,7 +15,7 @@ final class Styles
      * Render only resolved, typed declarations. The caller supplies a trusted
      * family/document selector. Context selectors come from the token schema.
      */
-    public static function rules(string $root, array $resolved, ?array $previous = null, ?string $layer = null): string
+    public static function rules(string $root, array $resolved, ?array $previous = null, ?string $layer = null, bool $documentTokens = false): string
     {
         $values = $resolved['values'];
         $groups = $protected = [];
@@ -54,7 +54,9 @@ final class Styles
             $css .= "}\n";
         }
         if ($layer === null) return $css;
-        if ($css !== '') $css = '@layer '.$layer.' {'.$css."}\n";
+        // Published document tokens must override unlayered defaults from existing MyBB/AF stylesheets.
+        // Protected status declarations retain their explicit cascade layer.
+        if ($css !== '' && !$documentTokens) $css = '@layer '.$layer.' {'.$css."}\n";
         if ($protected) {
             ksort($protected, SORT_STRING);
             $css .= '@layer protected {'.$root."{\n";

@@ -64,9 +64,8 @@ final class RuntimeV1
         if (defined('IN_ADMINCP')) {
             if (!\ATF\Application\StudioV1::allowed('preview')) return '';
         } else {
-            require_once dirname(__DIR__).'/Runtime/Safety.php';
-            if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true
-                || !defined('ATF_STUDIO_FLAGS') || (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) !== true
+            require_once dirname(__DIR__).'/Runtime/Panel.php';
+            if (!af_atf_visual_api_enabled() || !\ATF\Runtime\Panel::configured()
                 || \ATF\Runtime\Safety::mode() !== 'normal') return $html;
         }
         require_once dirname(__DIR__).'/Frames/Renderer.php';

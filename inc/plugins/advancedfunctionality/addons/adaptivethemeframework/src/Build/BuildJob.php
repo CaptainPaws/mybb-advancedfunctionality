@@ -171,7 +171,7 @@ final class BuildJob
         return $this->inputsFor($family,$lookup);
     }
 
-    public function validateDraft(Family $family, callable $lookup): array
+    public function validateDraft(Family $family, callable $lookup, bool $includeReadiness = false): array
     {
         if (!$family->draft) throw new DomainException('atf.immutable_or_stale');
         $inputs = $this->inputsFor($family,$lookup);
@@ -237,6 +237,7 @@ final class BuildJob
         }
         $explicit = [];
         self::resourceRoots($config,$explicit);
+        if ($includeReadiness) return ['publishable'=>empty($inputs[5]['previewOnly'])];
         return $explicit;
     }
 
@@ -258,6 +259,7 @@ final class BuildJob
         $contracts = \ATF\Components\VisualContract::catalog();
         ksort($contracts, SORT_STRING);
         $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
+        if (Storage::usesDatabase()) $definitions['delivery'] = 'mybb';
         if ($preview || $config->extensions->css || $config->extensions->javascript) {
             $definitions['previewOnly'] = true;
         }

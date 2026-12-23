@@ -116,14 +116,15 @@ final class Operations
     }
 
     /** Reuse immutable job inputs and preserve the diagnostic ID and step history. */
-    public function retry(int $id, int $actor): bool
+    public function retry(int $id, int $actor, ?string $kind = null): bool
     {
         require_once __DIR__.'/QueueReadiness.php';
         QueueReadiness::ensure($this->db);
+        $filter = $kind === null ? '' : " AND kind='".$this->db->escape_string($kind)."'";
         $this->query("UPDATE {queue} SET state='queued',attempts=0,lease=NULL,lease_until=0,updated_at=UNIX_TIMESTAMP(),
             journal=JSON_ARRAY_APPEND(journal,'$',JSON_OBJECT('code','atf.retry_requested','step',progress,
                 'state','queued','time',UNIX_TIMESTAMP()))
-            WHERE id={$id} AND actor={$actor} AND state IN ('failed','cancelled') AND JSON_LENGTH(journal)<100");
+            WHERE id={$id} AND actor={$actor} AND state IN ('failed','cancelled') AND JSON_LENGTH(journal)<100{$filter}");
         return $this->db->affected_rows() === 1;
     }
 

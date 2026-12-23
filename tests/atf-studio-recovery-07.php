@@ -186,8 +186,8 @@ verify(str_contains($html, 'class="atf-ornate atf-preview-frame"') && !str_conta
     'Decorative frame inherited the forum card grid');
 $mybb->input['scenario'] = 'index-full';
 verify(str_contains(StudioV1::dispatch()['data']['document'], 'af-advancedmenu-layout'), 'Preview navigation lost its layout scope');
-verify(StudioV1::publicationBlockers() === ['publication_flag_publication','publication_flag_storage','publication_flag_worker_explicit'],
-    'D10 fixture reported public publication readiness');
+verify(StudioV1::publicationBlockers() === ['publication_flag_storage'],
+    'Database deployment reported publication readiness without a storage probe');
 foreach (['russian','english'] as $locale) {
     $labels = (require $atf.'manifest.php')['lang'][$locale]['admin'];
     foreach (['zoom_out','zoom_in','zoom_scale','zoom_expand','effect_playing','media_preview_transparent'] as $key) {

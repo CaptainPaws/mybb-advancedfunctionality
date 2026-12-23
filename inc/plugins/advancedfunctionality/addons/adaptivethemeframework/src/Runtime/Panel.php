@@ -8,13 +8,18 @@ use DomainException;
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once __DIR__.'/Safety.php';
 require_once __DIR__.'/Appearance.php';
+require_once __DIR__.'/Activation.php';
 
 final class Panel
 {
     public static function configured(): bool
     {
-        return defined('ATF_STUDIO_FLAGS') && is_array(ATF_STUDIO_FLAGS)
-            && (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) === true;
+        $override = Activation::override();
+        if ($override !== null) return $override;
+        if (!defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) return false;
+        global $db;
+        static $enabled = null;
+        return $enabled ??= isset($db) && Activation::state($db,0)['enabled'];
     }
 
     private static function enabled(bool $document = false): bool
@@ -52,13 +57,14 @@ final class Panel
             JOIN {$p}af_atf_build_acceptances pa ON pa.operation_id=pi.operation_id AND pa.build_hash=pi.build_hash
             WHERE jp.family_id=f.id AND jp.generation<j.generation AND jp.operation_id<>j.operation_id
             AND NOT ".$invalid('jp.operation_id')." ORDER BY jp.generation DESC LIMIT 1)" : 'j.operation_id';
-        $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,j.generation,b.css_digest
+        $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,i.operation_id,j.generation,b.css_digest,COALESCE(vs.version,0) AS visibility_version
             FROM {$p}af_atf_families f JOIN {$p}af_atf_publications j ON j.family_id=f.id
             AND j.generation=(SELECT MAX(generation) FROM {$p}af_atf_publications WHERE family_id=f.id)
             JOIN {$p}af_atf_appearance_index i ON i.operation_id={$operation}
             JOIN {$p}af_atf_build_acceptances a ON a.operation_id=i.operation_id AND a.build_hash=i.build_hash
             JOIN {$p}af_atf_build_artifacts b ON b.operation_id=i.operation_id AND b.build_hash=i.build_hash
-            WHERE f.status='active' AND f.active_revision_id=j.snapshot_id AND NOT ".$invalid('i.operation_id')."
+            LEFT JOIN {$p}af_atf_activation vs ON vs.family_id=f.id
+            WHERE COALESCE(vs.enabled,1)=1 AND f.status='active' AND f.active_revision_id=j.snapshot_id AND NOT ".$invalid('i.operation_id')."
             ORDER BY f.id LIMIT 65{$suffix}");
         $index = $names = $versions = $saved = $ids = [];
         while ($row = $db->fetch_array($rows)) {
@@ -66,12 +72,14 @@ final class Panel
             if (count($index) >= 64) throw new DomainException('atf.panel_limit');
             $index[$slug] = json_decode($row['choices'], true, 16, JSON_THROW_ON_ERROR);
             $index[$slug]['css'] = $row['css_digest'];
+            $index[$slug]['operation'] = (int)$row['operation_id'];
             $ids[$index[$slug]['id']] = $slug;
             $names[$slug] = $row['name'];
-            $versions[$slug] = [$row['generation'], $row['build_hash']];
+            $versions[$slug] = [$row['generation'], $row['build_hash'], $row['visibility_version']];
         }
         if (!$index) throw new DomainException('atf.empty_index');
         $default = af_atf_default_visual_family();
+        if (!isset($index[$default])) $default = array_key_first($index);
         if ($uid > 0) {
             $rows = self::query("SELECT family_id,schema_version,edit_version,preferences FROM {$p}af_atf_user_family_preferences
                 WHERE uid={$uid} ORDER BY family_id{$suffix}");
@@ -101,8 +109,7 @@ final class Panel
     public static function document(): ?array
     {
         global $mybb;
-        if (!self::enabled(true) || !defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true
-            || !defined('ATF_STORAGE_ROOTS') || af_atf_visual_family_live_preview() !== null) return null;
+        if (!self::enabled(true) || af_atf_visual_family_live_preview() !== null) return null;
         static $checked = false, $document = null;
         if ($checked) return $document;
         $checked = true;
@@ -135,22 +142,24 @@ final class Panel
         $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? '',
             'global'=>['motion'=>af_atf_viewer_policy()['motion'] ?? 'moderate']];
         $requested = ($uid ? ($model['saved']['selected'] ?? '') : $guest['selected']);
-        if (is_string($requested) && $requested !== '' && !isset($model['index'][$requested])) return null;
+        if (!$previous && is_string($requested) && $requested !== '' && !isset($model['index'][$requested])) {
+            // Prefer the previously approved build of a family whose active build became invalid.
+            try {
+                if (isset(self::model($uid,false,true)['index'][$requested])) return null;
+            } catch (\Throwable) {
+                // The effective default remains eligible.
+            }
+        }
         $resolved = Appearance::resolve($model['index'], $model['default'], $uid ? $model['saved'] : null, $guest, false);
         $slug = $resolved['family'];
         $family = $model['index'][$slug];
         $digest = $family['css'];
-        $root = realpath(MYBB_ROOT);
-        $dir = ATF_STORAGE_ROOTS['public'] ?? '';
-        if (!$root || !is_string($dir) || realpath($dir) !== $dir || !str_starts_with($dir, $root.'/')
-            || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !preg_match('/^[a-z0-9-]+$/D', $slug)) return null;
-        $file = $dir.'/'.$digest.'.css';
-        if (!is_file($file) || is_link($file)) return null;
+        if (!preg_match('/^[a-f0-9]{64}$/D', $digest) || !preg_match('/^[a-z0-9-]+$/D', $slug)) return null;
+        $url = self::assetUrl($family,$digest.'.css',true,$previous);
+        if ($url === '') return null;
         $media = $family['media'][$resolved['effective']['background'] ?? 0] ?? null;
-        if ($media !== null && (!is_string($media) || !preg_match('/^[a-f0-9]{64}\.(?:png|webp)$/D', $media)
-            || !is_file($dir.'/'.$media) || is_link($dir.'/'.$media))) return null;
-        if ($previous && !hash_equals($digest, hash_file('sha256', $file) ?: '')) return null;
-        $url = af_asset_build_url(substr($file, strlen($root)));
+        if ($media !== null && (!is_string($media) || !preg_match('/^[a-f0-9]{64}\.(?:png|webp)$/D',$media)
+            || self::assetUrl($family,$media,true) === '')) return null;
         $attrs = ' data-atf-build-family="'.$slug.'"';
         foreach ($resolved['effective'] as $role=>$revision) {
             $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
@@ -176,6 +185,23 @@ final class Panel
             .base64_encode(hex2bin($digest)).'">';
         $header = $family['headers'][$resolved['effective']['header'] ?? 0] ?? null;
         return compact('attrs','link','header','slug','animations','motion');
+    }
+
+    private static function assetUrl(array $family, string $file, bool $check = false, bool $previous = false): string
+    {
+        if (!preg_match('/^([a-f0-9]{64})\.(css|png|webp|svg)$/D',$file,$match)) return '';
+        if (($family['delivery'] ?? null) === 'mybb') {
+            require_once __DIR__.'/PublicAssets.php';
+            global $db;
+            return !$check || PublicAssets::available($db,$family['operation'],$file) ? PublicAssets::url($file) : '';
+        }
+        if (!defined('ATF_STORAGE_VERIFIED') || ATF_STORAGE_VERIFIED !== true || !defined('ATF_STORAGE_ROOTS')) return '';
+        $root = realpath(MYBB_ROOT);
+        $dir = ATF_STORAGE_ROOTS['public'] ?? '';
+        if (!$root || !is_string($dir) || realpath($dir) !== $dir || !str_starts_with($dir,$root.'/')
+            || !is_file($dir.'/'.$file) || is_link($dir.'/'.$file)) return '';
+        if ($previous && !hash_equals($match[1],hash_file('sha256',$dir.'/'.$file) ?: '')) return '';
+        return af_asset_build_url(substr($dir,strlen($root)).'/'.$file);
     }
 
     public static function headerAppearance(string $revision): ?array
@@ -239,15 +265,11 @@ final class Panel
             $uid = (int)$mybb->user['uid'];
             $model = self::model($uid, false);
             $model['choices'] = $model['preview'] = [];
-            $root = realpath(MYBB_ROOT);
-            $dir = ATF_STORAGE_ROOTS['public'] ?? '';
-            if (!$root || !is_string($dir) || !str_starts_with($dir, $root.'/') || realpath($dir) !== $dir) return [];
-            $base = substr($dir, strlen($root));
             foreach ($model['index'] as $slug=>$family) {
                 $digest = $family['css'];
-                if (!preg_match('/^[a-f0-9]{64}$/D', $digest) || !is_file($dir.'/'.$digest.'.css')
-                    || is_link($dir.'/'.$digest.'.css')) continue;
-                $model['preview'][$slug] = ['css'=>af_asset_build_url($base.'/'.$digest.'.css'),
+                $css = self::assetUrl($family,$digest.'.css',true);
+                if ($css === '') continue;
+                $model['preview'][$slug] = ['css'=>$css,
                     'integrity'=>'sha256-'.base64_encode(hex2bin($digest)), 'defaults'=>$family['defaults'],
                     'resources'=>[], 'thumbnail'=>''];
                 if (isset(af_atf_visual_family_registry()[$slug])) {
@@ -260,13 +282,15 @@ final class Panel
                     $uuid = $entry['portableId'];
                     $model['choices'][$slug][$role][$uuid] = $entry['slug'];
                     $media = $family['media'][$revision] ?? '';
-                    $image = is_string($media) && preg_match('/^[a-f0-9]{64}\.(?:png|webp)$/D', $media)
-                        && is_file($dir.'/'.$media) && !is_link($dir.'/'.$media) ? af_asset_build_url($base.'/'.$media) : '';
+                    $image = is_string($media) && preg_match('/^[a-f0-9]{64}\.(?:png|webp)$/D',$media)
+                        ? self::assetUrl($family,$media) : '';
                     $model['preview'][$slug]['resources'][$role][$uuid] = ['id'=>(int)$revision,'image'=>$image];
                 }
             }
             $model['names'] = array_intersect_key($model['names'], $model['preview']);
-            if (!isset($model['names'][$model['default']])) return [];
+            if (!$model['names']) return [];
+            if (!isset($model['names'][$model['default']])) $model['default'] = array_key_first($model['names']);
+            $model['index'] = array_intersect_key($model['index'],$model['names']);
             foreach ($model['saved']['families'] ?? [] as $slug=>$settings) {
                 $model['saved']['families'][$slug] = ['resources'=>$settings['resources'] ?? []];
             }
@@ -331,7 +355,7 @@ final class Panel
             $result = Appearance::resolve($model['index'], $model['default'], $choice, [], false);
             foreach ($result['fallbacks'] as $role=>$reason) {
                 $previous = $model['saved']['families'][$slug]['resources'][$role] ?? null;
-                if ($request->get_input('resetAll') === '1' || $previous !== $resources[$role]) {
+                if ($request->get_input('resetAll') === '1' || $previous !== ($resources[$role] ?? null)) {
                     throw new DomainException();
                 }
             }

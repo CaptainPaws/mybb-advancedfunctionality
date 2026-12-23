@@ -708,6 +708,7 @@ final class Workspace
                     .UI::e(StudioText::state($selected['family_status'])).'</dd><dt>'.$text('publication_active_revision').'</dt><dd>'
                     .((int)$selected['active_revision_id'] ?: '—').'</dd><dt>'.$text('publication_runtime').'</dt><dd>'
                     .$text(\ATF\Runtime\Panel::configured() ? 'publication_runtime_configured' : 'publication_runtime_disabled').'</dd></dl>';
+                BuildPanel::controls($db,$mybb,(int)$selected['family_id'],(int)$selected['active_revision_id'] > 0,$form);
                 $missing = StudioV1::publicationBlockers();
                 if (!StudioV1::granted('publish')) array_unshift($missing, 'publication_capability');
                 if ($missing) {
@@ -720,6 +721,7 @@ final class Workspace
                     .UI::link(Admin::url('studio', $params+['manage_view'=>'readiness']), $text('manage_readiness')).'</div>';
             }
             if ($editable && $section === 'builds') {
+                echo $form.'>'.$hidden.'<button name="studio_action" value="build.validate">'.$text('build_validate').'</button></form>';
                 if (empty($queue['issues'])) {
                     echo $form.'>'.$hidden.'<p>'.$text('build_hint').'</p>
                         <button name="studio_action" value="build.compile">'.$text('build').'</button></form>';

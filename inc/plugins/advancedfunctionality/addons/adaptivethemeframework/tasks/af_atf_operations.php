@@ -82,6 +82,10 @@ function task_af_atf_operations(array $task): void
             'compile_preview' => $compile,
             'raster' => $media,
             'svg_inspect' => $media,
+            'cleanup_public' => static function (array $job, float $deadline) use ($db): int {
+                require_once AF_ADDONS.'adaptivethemeframework/src/Runtime/PublicAssets.php';
+                return \ATF\Runtime\PublicAssets::cleanup($db,$deadline);
+            },
             'inspect_cleanup' => static function (array $job) use ($db): string {
                 require_once AF_ADDONS.'adaptivethemeframework/src/Assets/Catalog.php';
                 return (new \ATF\Assets\Catalog($db))->assessCleanup((int)$job['target'], $job['input_digest']);
