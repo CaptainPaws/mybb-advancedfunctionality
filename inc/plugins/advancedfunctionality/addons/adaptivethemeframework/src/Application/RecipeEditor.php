@@ -145,7 +145,7 @@ final class RecipeEditor
             .htmlspecialchars($html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe></details>';
     }
 
-    public static function render(object $config, string $form, string $hidden, array $matrix, ?\ATF\Assets\Catalog $catalog, int $width = 0, int $snapshot = 0): void
+    public static function render(object $config, string $form, string $hidden, array $matrix, ?\ATF\Assets\Catalog $catalog, int $width = 0, int $snapshot = 0, int $pickedDecoration = 0): void
     {
         $t = [StudioText::class, 'label'];
         $families = array_keys(af_atf_previewable_visual_families());
@@ -155,7 +155,7 @@ final class RecipeEditor
             $record = $catalog->revision($revision);
             $passport = json_decode($record['passport_json'],true,64,JSON_THROW_ON_ERROR);
             if (!isset($passport['media'])) continue;
-            $library['library-'.$revision] = Geometry::libraryResource($revision,$passport['media']) + ['name'=>$entry['slug']];
+            $library['library-'.$revision] = Geometry::libraryResource($revision,$passport['media'],$passport['decoration'] ?? []) + ['name'=>$entry['name'] ?? $entry['slug']];
         }
         $parts = [];
         foreach ($families as $family) $parts[$family] = Geometry::resources($family) + $library;
@@ -166,7 +166,8 @@ final class RecipeEditor
             $name = $frame->recipe ?? '';
             $material = $config->materials->$name ?? null;
             $effect = $config->animations->$name ?? null;
-            echo $form.' data-atf-recipe-editor>'.$hidden.'<input type="hidden" name="editorRole" value="'.UI::e($role).'"><details><summary>'.$t('recipe_frame').' · '.UI::e($role ?: $t('recipe_new_role')).'</summary>
+            echo $form.' data-atf-recipe-editor data-atf-picked-decoration="'.(isset($library['library-'.$pickedDecoration]) ? $pickedDecoration : 0)
+                .'" data-atf-add-decoration="'.$t('svg_add_piece').'">'.$hidden.'<input type="hidden" name="editorRole" value="'.UI::e($role).'"><details><summary>'.$t('recipe_frame').' · '.UI::e($role ?: $t('recipe_new_role')).'</summary>
                 <label>'.$t('recipe_name').' <input name="recipe" required pattern="[a-z][a-z0-9-]{0,47}" value="'.UI::e($name).'"></label>';
             echo '<fieldset><legend>'.$t('recipe_frame_geometry').'</legend>';
             foreach (['frameRole'=>[$role ? [$role] : Geometry::ROLES,$role],

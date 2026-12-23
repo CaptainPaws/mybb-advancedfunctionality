@@ -140,7 +140,7 @@ final class Recipe
             }
             $row = $catalog->revision($id);
             $passport = json_decode($row['passport_json'],true,64,JSON_THROW_ON_ERROR);
-            $input['library'][$id] = Geometry::libraryResource($id,$passport['media'] ?? []);
+            $input['library'][$id] = Geometry::libraryResource($id,$passport['media'] ?? [],$passport['decoration'] ?? []);
         }
         return $input;
     }

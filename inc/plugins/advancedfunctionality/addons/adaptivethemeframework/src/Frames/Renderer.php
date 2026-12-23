@@ -120,9 +120,10 @@ final class Renderer
         $sprite = Geometry::sprite($plan['family']);
         foreach ($plan['pieces'] as $index=>$piece) {
             // A verified plan can reference only a symbol of this packaged sprite.
-            $art = isset($piece['resourceRevisionId']) ? ($library[$piece['resourceRevisionId']]['data'] ?? '') : '';
+            $resource = $library[$piece['resourceRevisionId'] ?? 0] ?? [];
+            $art = $resource['data'] ?? '';
             if (!isset($sprite['symbols'][$piece['symbol']]) && $art === '') throw new \DomainException('atf.frame_symbol');
-            $decor .= self::piece($piece, $id.'-'.$index,$art);
+            $decor .= self::piece($piece, $id.'-'.$index,$art,$resource['decoration'] ?? []);
             if ($diagnostics) {
                 [$px,$py,$pw,$ph] = array_map([self::class,'number'], $piece['visualBounds']);
                 $decor .= '<span data-atf-frame-piece="'.($piece['editorIndex'] ?? $index).'" style="position:absolute;pointer-events:none;outline:1px dotted orange;left:'
@@ -173,7 +174,24 @@ final class Renderer
         return $css;
     }
 
-    private static function piece(array $piece, string $id, string $art = ''): string
+    /** Only published decorative pieces overlay the packaged Runtime frame. */
+    public static function publishedDecoration(array $plan,array $library): string
+    {
+        static $instance = 0;
+        $prefix = 'atf-svg-public-'.(++$instance);
+        $markup = '';
+        foreach ($plan['pieces'] as $index=>$piece) {
+            $asset = $library[$piece['resourceRevisionId'] ?? 0] ?? [];
+            if (!empty($asset['data']) && !empty($asset['decoration'])) {
+                $markup .= self::piece($piece,$prefix.'-'.$index,$asset['data'],$asset['decoration'],true);
+            }
+        }
+        if ($markup === '') return '';
+        return '<svg aria-hidden="true" focusable="false" data-atf-svg-overlay style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible"'
+            .' viewBox="0 0 '.self::vector($plan['size']).'">'.$markup.'</svg>';
+    }
+
+    private static function piece(array $piece, string $id, string $art = '', array $decor = [],bool $nested = false): string
     {
         [$x,$y,$w,$h] = $piece['bounds'];
         [$localW,$localH] = $piece['localSize'];
@@ -185,6 +203,17 @@ final class Renderer
         $clip = '<clipPath id="'.$id.'-clip"><rect x="'.self::number($cx).'" y="'.self::number($cy).'"'
             .$size($cw,$ch).'/></clipPath>';
         $defs = $clip;
+        $opacity = 1;
+        if ($decor && $art !== '') {
+            require_once dirname(__DIR__).'/Assets/Decoration.php';
+            $decor = \ATF\Assets\Decoration::validate($decor);
+            $opacity = $decor['opacity']/100;
+            if ($decor['material'] === 'solid') {
+                $defs .= '<mask id="'.$id.'-paint" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0"'
+                    .$size($localW,$localH).'>'.$tile.'</mask>';
+                $tile = '<rect'.$size($localW,$localH).' fill="'.self::escape($decor['color']).'" mask="url(#'.$id.'-paint)"/>';
+            }
+        }
         if (str_starts_with($piece['mode'], 'repeat-')) {
             $xAxis = $piece['mode'] === 'repeat-x';
             $period = $piece['period'];
@@ -196,8 +225,9 @@ final class Renderer
                 .af_atf_frame_use($symbol,self::number($tw),self::number($th)).'</pattern>';
             $tile = '<rect'.$size($localW,$localH).' fill="url(#'.$id.'-repeat)"/>';
         }
-        return '<svg aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none;'
-            .'left:'.self::number($x).'px;top:'.self::number($y).'px"'.$size($w,$h).'>'
+        $position = $nested ? ' x="'.self::number($x).'" y="'.self::number($y).'"'
+            : ' style="position:absolute;pointer-events:none;left:'.self::number($x).'px;top:'.self::number($y).'px"';
+        return '<svg aria-hidden="true" focusable="false" opacity="'.self::number($opacity).'"'.$position.$size($w,$h).'>'
             .'<defs>'.$defs.'</defs><g transform="matrix('.self::vector($piece['matrix']).')"><g clip-path="url(#'
             .$id.'-clip)">'.$tile.'</g></g></svg>';
     }

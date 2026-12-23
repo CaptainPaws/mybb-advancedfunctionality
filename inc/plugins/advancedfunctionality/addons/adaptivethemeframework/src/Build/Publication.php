@@ -172,9 +172,24 @@ final class Publication
                 $this->query("INSERT INTO {$p}activation(family_id,enabled,version) VALUES ({$family},0,1)
                     ON DUPLICATE KEY UPDATE family_id=family_id");
             }
+            $decorations = [];
+            foreach ($manifest['definitions']['frames'] ?? [] as $role=>$frame) {
+                $plan = $frame['base'];
+                $artwork = [];
+                foreach ($plan['pieces'] as $piece) {
+                    $revision = $piece['resourceRevisionId'] ?? 0;
+                    $settings = $frame['library'][$revision]['decoration'] ?? null;
+                    if ($settings && isset($mediaFiles[$revision])) $artwork[$revision] = $settings;
+                }
+                if ($artwork) {
+                    $plan['pieces'] = array_values(array_filter($plan['pieces'],static fn(array $piece): bool =>
+                        isset($artwork[$piece['resourceRevisionId'] ?? 0])));
+                    $decorations[$role] = ['plan'=>$plan,'artwork'=>$artwork];
+                }
+            }
             $projection = ['profile'=>$manifest['definitions']['legacyVisualFamily'] ?? null,
                 'stockPresentation'=>$manifest['definitions']['stockPresentation'] ?? false, 'delivery'=>$controlled ? 'mybb' : 'static', 'id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers,
-                'animations'=>$manifest['definitions']['visualPolicies']['animations'] ?? []];
+                'animations'=>$manifest['definitions']['visualPolicies']['animations'] ?? [],'decorations'=>$decorations];
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)
                 VALUES ({$operation},'{$hash}','{$json}') ON DUPLICATE KEY UPDATE choices='{$json}'");

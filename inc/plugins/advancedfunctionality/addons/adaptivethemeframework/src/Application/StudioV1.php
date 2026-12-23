@@ -700,7 +700,7 @@ final class StudioV1
                                 require_once dirname(__DIR__).'/Assets/Media.php';
                                 $media = \ATF\Assets\Media::configured($db);
                                 $data = $action === 'media.submit'
-                                    ? $media->submit($_FILES['media'] ?? [])
+                                    ? $media->submit($_FILES['media'] ?? [],$mybb->get_input('library_view') === 'svg_studio')
                                     : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
                             } elseif ($action === 'media.source') {
                                 require_once dirname(__DIR__).'/Assets/Media.php';
@@ -814,6 +814,9 @@ final class StudioV1
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            if ($error->getMessage() === 'atf.decoration_settings') {
+                                $data['message'] = StudioText::raw('svg_error_settings');
+                            }
                             if ($error->getMessage() === 'atf.library_referenced') {
                                 $data['message'] = StudioText::raw('library_referenced');
                             }
