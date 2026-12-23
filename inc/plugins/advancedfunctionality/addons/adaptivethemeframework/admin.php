@@ -28,6 +28,22 @@ class AF_Admin_Adaptivethemeframework
             \ATF\Components\VisualContract::loadStudioOwners();
         }
         $result = \ATF\Application\StudioV1::dispatch();
+        if ($mybb->request_method === 'get' && $mybb->get_input('studio_action') === 'asset.thumbnail'
+            && $mybb->get_input('image') === '1') {
+            $data = $result['data']['image'] ?? '';
+            if (!$result['ok'] || !preg_match('~^data:(image/(?:png|jpeg|webp|avif|svg\+xml));base64,~',$data,$mime)) {
+                http_response_code($result['ok'] ? 404 : $result['code']);
+                exit;
+            }
+            $GLOBALS['af_disable_pre_output'] = true;
+            header('Content-Type: '.$mime[1]);
+            header('Cache-Control: private, no-store');
+            header('Content-Security-Policy: sandbox; default-src \'none\'');
+            header('Cross-Origin-Resource-Policy: same-origin');
+            header('X-Content-Type-Options: nosniff');
+            echo base64_decode(substr($data, strlen($mime[0])),true);
+            exit;
+        }
         $ajax = $mybb->get_input('atf_response') === 'base64';
         if ($ajax) {
             try {
@@ -50,10 +66,11 @@ class AF_Admin_Adaptivethemeframework
         $action = $mybb->get_input('studio_action');
         $area = $mybb->get_input('studio_area');
         $params = in_array($area, ['families','library','manage'], true) ? ['studio_area'=>$area] : [];
-        foreach (['resource','collectionId','resourceType','resource_group','library_view','manage_view','reviewFamily'] as $key) {
+        foreach (['resource','collectionId','resourceType','resource_group','library_view','manage_view','reviewFamily','pickType','resourceView','resourceSort','resourceState','search','tag','compatibleOnly','resourceBefore'] as $key) {
             $value = $mybb->get_input($key);
             if ($value !== '') $params[$key] = $value;
         }
+        if (!empty($data['deleted']) && $action === 'asset.delete') unset($params['resource']);
         $snapshot = (int)($data['draftId'] ?? $data['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
         if ($snapshot > 0) $params['snapshot'] = $snapshot;
         foreach (['resourceId'=>'resource','collectionId'=>'collectionId','revisionId'=>'inspectRevision',
@@ -356,7 +373,7 @@ class AF_Admin_Adaptivethemeframework
         require_once MYBB_ADMIN_DIR.'inc/class_table.php';
         $table = new Table();
         foreach ([$lang->atf_fonts_family, $lang->atf_fonts_file, $lang->atf_fonts_face,
-            $lang->atf_fonts_header, $lang->atf_fonts_coverage, 'ID'] as $heading) {
+            $lang->atf_fonts_header, $lang->atf_fonts_coverage] as $heading) {
             $table->construct_header(AF_Admin_UI::e($heading));
         }
         foreach ($fonts['items'] as $item) {
@@ -384,7 +401,6 @@ class AF_Admin_Adaptivethemeframework
                 }
             }
             $table->construct_cell($coverage);
-            $table->construct_cell('<code>'.wordwrap($item['id'], 16, '<wbr>', true).'</code>');
             $table->construct_row();
         }
         $table->output(AF_Admin_UI::e($lang->atf_fonts_title));

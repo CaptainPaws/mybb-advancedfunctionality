@@ -2148,3 +2148,56 @@ if ('IntersectionObserver' in window) {
     thumbnails.observe(thumbnail);
   }
 }
+
+{
+  let activePicker;
+  document.addEventListener('click', event => {
+    const option = event.target.closest('[data-atf-pick-revision]');
+    if (option && window.parent !== window) {
+      window.parent.postMessage({type:'atf-library-selection', revision:option.dataset.atfPickRevision}, location.origin);
+      return;
+    }
+    const link = event.target.closest('a[data-atf-library-picker]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey) return;
+    const select = link.closest('form')?.elements.namedItem(link.dataset.atfLibraryPicker);
+    if (!(select instanceof HTMLSelectElement) || typeof HTMLDialogElement === 'undefined') return;
+    event.preventDefault();
+    const dialog = document.createElement('dialog');
+    dialog.className = 'atf-library-picker';
+    const frame = document.createElement('iframe');
+    frame.title = link.textContent;
+    frame.src = link.href;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = link.dataset.atfPickerClose;
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+      activePicker = undefined;
+      dialog.remove();
+      link.focus();
+    }, {once:true});
+    dialog.append(close, frame);
+    document.body.append(dialog);
+    activePicker = {dialog, frame, select};
+    dialog.showModal();
+  });
+  window.addEventListener('message', event => {
+    const picker = activePicker;
+    if (!picker || event.origin !== location.origin || event.source !== picker.frame.contentWindow
+        || event.data?.type !== 'atf-library-selection' || typeof event.data.revision !== 'string') return;
+    const {select, dialog} = picker;
+    if (!Array.from(select.options).some(option => option.value === event.data.revision && !option.disabled)) return;
+    select.value = event.data.revision;
+    select.dispatchEvent(new Event('change', {bubbles:true}));
+    dialog.close();
+  });
+}
+
+
+document.addEventListener('change', event => {
+  const select = event.target.closest('[data-atf-library-template]');
+  if (!select) return;
+  for (const fields of select.form.querySelectorAll('[data-atf-library-slots]')) {
+    fields.hidden = fields.disabled = fields.dataset.atfLibrarySlots !== select.value;
+  }
+});

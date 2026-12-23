@@ -330,3 +330,17 @@
 .atf-reviewed-media:has([name="preview_scale"][value="200"]:checked) img { zoom: 2; }
 
 .atf-studio-card-preview { display: block; width: 100%; height: 9rem; border: 0; }
+
+.atf-library-results .atf-asset-cards { align-items: start; grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr)); }
+.atf-library-results .atf-studio-resource-card { display:grid; gap:.35rem; padding:.65rem; }
+.atf-library-results .atf-asset-thumbnail { display:block; width:100%; height:6.5rem; object-fit:contain; background:var(--af-panel-bg, #181c25); }
+.atf-studio-table-scroll .atf-asset-thumbnail { width:4rem; height:2.5rem; object-fit:contain; }
+.atf-library-results .atf-asset-type-icon .af-acp-icon { width:1.5rem; height:1.5rem; }
+.atf-library-results .atf-catalog-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:.55rem; margin-block-end:.8rem; }
+.atf-library-results .atf-catalog-group { display:flex; flex-wrap:wrap; align-items:end; gap:.4rem; min-inline-size:0; }
+.atf-library-results .atf-catalog-group label { display:flex; flex-direction:column; gap:.2rem; }
+.atf-library-results .atf-catalog-group label:has(input[type=checkbox]) { flex-direction:row; }
+.atf-library-picker { width:min(74rem,95vw); max-height:92vh; padding:.5rem; background:var(--af-panel-bg, #181c25); color:var(--af-text, #eef1f5); }
+.atf-library-picker::backdrop { background:#0008; }
+.atf-library-picker iframe { display:block; width:100%; height:min(75vh,56rem); margin-block-start:.5rem; border:0; }
+.atf-library-material-sample { display:block; height:3rem; border-radius:.35rem; }

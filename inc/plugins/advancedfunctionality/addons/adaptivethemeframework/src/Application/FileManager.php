@@ -206,7 +206,7 @@ final class FileManager
         if ($selected) {
             $entry = $files->entry($selected);
             if ($entry && (int)$entry['parent_id'] === $folder) {
-                self::details($files,$entry,$form,$token,$buttons,$canUpload,$actor);
+                self::details($files,$entry,$form,$token,$buttons,$canUpload,$actor,$params);
             }
         }
         try {
@@ -223,7 +223,7 @@ final class FileManager
     }
 
     private static function details(ManagedFiles $files, array $entry, string $form, string $token,
-        callable $buttons, bool $canUpload, int $actor): void
+        callable $buttons, bool $canUpload, int $actor, array $params): void
     {
         $t = [StudioText::class,'label'];
         $id = (int)$entry['id'];
@@ -238,7 +238,7 @@ final class FileManager
                 $facts = $files->info($entry);
                 AssetManager::mediaPreview($facts,$files->preview($entry,$facts));
                 echo '<p>'.$t($files->used($resource) ? 'files_used' : 'files_unused').'</p>'
-                    .UI::link(Admin::url('studio',['studio_area'=>'library','resource'=>$resource]),StudioText::raw('files_catalog'));
+                    .UI::link(Admin::url('studio',['studio_area'=>'library','resource'=>$resource]+array_intersect_key($params,['snapshot'=>true])),StudioText::raw('files_catalog'));
                 echo $form.'>'.$token.$buttons('files.recover','files_recover').'</form>';
             } catch (DomainException $error) {
                 echo '<p role="alert">'.$t(self::errorLabel($error)).'</p>';

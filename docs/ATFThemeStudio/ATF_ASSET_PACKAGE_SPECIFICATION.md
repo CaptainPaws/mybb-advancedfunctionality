@@ -4,6 +4,8 @@
 
 ## 1. Library and ownership
 
+Типы, навигация и фильтры Asset Library опираются на общий реестр Catalog. Для пресетов и фонов запись источника отображается в выдаче, пока у неё нет связи с каталогом. После появления связи карточка ревизии даёт доступ к исходному редактору. AF_LocalFonts остаётся живым источником файлов, а версия типографического ресурса хранит проверенную ссылку. Удаление пользовательского ресурса после архива снимает его с выдачи и сохраняет журнал и данные для проверки исторических ссылок. При обнаружении использования удаление отклоняется.
+
 Одна логическая ATF Asset Library, не копия данных каждого семейства. Системные оригиналы read-only, пользовательские и импортированные independent identities/revisions. Владельцы функциональных медиа (AFN content, Appearance-owned cosmetics/entitlements, KB/игровые данные) сохраняют ownership; библиотека использует ссылки/адаптеры, а не забирает права. Existing AF_Config_Store palettes/backgrounds с именованными records остаются canonical до versioned migration (D-03). Форумный card image остаётся у forum. Разграничить атомарный ресурс (SVG piece, image, texture, font, icon, CSS/managed effect, JS) и составной (material, palette, background/header preset, frame composition, template, visual recipe, animation, collection/family references). Тип определяет schema.
 
 Паспорт (A80): internal and portable ID, slug, type, name/description, revision, origin, author/source/license, tags, compatibility, dependencies, SHA-256/size/MIME, lifecycle, dimensions, created/updated; type-specific orientation, anchors, viewBox, face/weight/language/texture origin. Логическая identity не file hash. Проектный model:

@@ -39,7 +39,7 @@ final class Workspace
         $links = ['studio_area'=>'library','snapshot'=>$snapshot,'reviewFamily'=>$family];
         $token = '<input type="hidden" name="my_post_key" value="'.UI::e($GLOBALS['mybb']->post_code).'">';
         uasort($matrix, [\ATF\Assets\Compatibility::class,'compareChoices']);
-        echo '<section id="atf-family-assignments"><h2>'.StudioText::label('choice_assignments').'</h2><p>'.StudioText::label('choice_publish_help').'</p>';
+        echo '<section id="atf-family-assignments" data-atf-area="assignments" tabindex="-1"><h2>'.StudioText::label('choice_assignments').'</h2><p>'.StudioText::label('choice_publish_help').'</p>';
         echo $form.'>'.$hidden.'<input type="hidden" name="replaceDefaults" value="1"><fieldset><legend>'.$text('defaults').'</legend>';
         foreach (\ATF\Assets\Compatibility::ROLES as $role) {
             $current = $data->defaults->$role ?? 0;
@@ -51,7 +51,7 @@ final class Workspace
                 if (!$entry['selectable'] || $entry['role'] !== $role) continue;
                 echo '<option value="'.$revision.'"'.($current === $revision ? ' selected' : '').'>'.UI::e($entry['name']).'</option>';
             }
-            echo '</select></label> ';
+            echo '</select></label> '.AssetManager::pickerLink($snapshot,$role,$role.'Revision').' ';
         }
         echo '<button name="studio_action" value="families.defaults">'.$text('save_set').'</button></fieldset></form>';
         foreach (\ATF\Assets\Compatibility::ROLES as $role) {
@@ -164,29 +164,25 @@ final class Workspace
             return;
         }
         $libraryView = $mybb->get_input('library_view');
-        if ($area === 'library' && $libraryView === '' && $mybb->get_input('resource_group') === 'palettes') {
-            $libraryView = 'presets';
-        }
         if ($area === 'library' && StudioV1::allowed('assets')) {
+            require_once __DIR__.'/AssetManager.php';
             if ($selected) echo '<p>'.UI::link(Admin::url('studio', $context), $lang->atf_studio_catalog_back_to_family).' '
                 .UI::e($selected['name']).'</p>';
             echo '<nav class="af-acp-actions atf-library-categories" aria-label="'.UI::e($lang->atf_studio_catalog_library).'">';
-            $providers = ['presets'=>'library_presets','backgrounds'=>'library_backgrounds','fonts'=>'library_fonts'];
-            $groups = ['images'=>'library_group_images','frames'=>'library_group_frames','materials'=>'catalog_type_material',
-                'effects'=>'library_group_effects','other'=>'library_group_other'];
             $activeGroup = $mybb->get_input('resource_group');
+            $providerGroup = ['presets'=>'palettes','backgrounds'=>'backgrounds','fonts'=>'fonts'][$libraryView] ?? '';
+            $activeGroup = $providerGroup ?: $activeGroup;
             $base = ['studio_area'=>'library'] + $context;
-            echo UI::tab(Admin::url('studio', $base), StudioText::raw('asset_all'), 'platform',
-                $libraryView !== 'files' && !isset($providers[$libraryView]) && !isset($groups[$activeGroup]));
-            foreach ($providers as $id=>$label) {
-                echo UI::tab(Admin::libraryProviderUrl($id), StudioText::raw($label), 'platform', $libraryView === $id);
+            $pick = $mybb->get_input('pickType');
+            if ($pick !== '') $base['pickType'] = $pick;
+            echo UI::tab(Admin::url('studio', $base), StudioText::raw('asset_all'), 'overview',
+                $libraryView !== 'files' && !isset(AssetManager::GROUPS[$activeGroup]));
+            if ($pick === '') foreach (AssetManager::GROUPS as $id=>[$label,$icon]) {
+                echo UI::tab(Admin::url('studio', $base + ['resource_group'=>$id]), StudioText::raw($label), $icon,
+                    $activeGroup === $id);
             }
-            foreach ($groups as $id=>$label) {
-                echo UI::tab(Admin::url('studio', $base + ['resource_group'=>$id]), StudioText::raw($label), 'platform',
-                    !isset($providers[$libraryView]) && $activeGroup === $id);
-            }
-            echo UI::tab(Admin::url('studio', $base+['library_view'=>'files']), StudioText::raw('files_title'),
-                'platform', $libraryView === 'files');
+            if ($pick === '') echo UI::tab(Admin::url('studio', $base+['library_view'=>'files']), StudioText::raw('files_title'),
+                'filesystem', $libraryView === 'files');
             echo '</nav>';
             if (in_array($libraryView, ['presets','backgrounds','fonts'], true)) {
                 Admin::renderLibraryProvider($libraryView);
@@ -303,7 +299,10 @@ final class Workspace
         }
         if ($editable) {
             $areas['atf-studio-global'] = 'workspace_global';
-            if ($assetCatalog) $areas['atf-studio-presets'] = 'workspace_presets';
+            if ($assetCatalog) {
+                $areas['atf-family-assignments'] = 'workspace_assignments';
+                $areas['atf-studio-presets'] = 'workspace_presets';
+            }
             if (StudioV1::allowed('preview')) $areas['atf-studio-forums'] = 'workspace_forums';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
             $areas['atf-studio-policies'] = 'workspace_policies';
@@ -431,10 +430,11 @@ final class Workspace
             }
             echo '</details>';
         }
-        self::defaults($db, $selected, $view['resolved'], $form, $hidden, $matrix);
         }
         if ($editable) {
-            echo '</div><section class="af-acp-panel" data-atf-draft-conflict hidden aria-live="polite"></section>';
+            echo '</div>';
+            self::defaults($db, $selected, $view['resolved'], $form, $hidden, $matrix);
+            echo '<section class="af-acp-panel" data-atf-draft-conflict hidden aria-live="polite"></section>';
         echo '<section id="atf-studio-components" data-atf-component-panel tabindex="-1">'
             .'<p data-atf-preview-scope-hint hidden>'.StudioText::label('forum_preview_base_scope').'</p>';
         require_once dirname(__DIR__).'/Components/Layout.php';
@@ -532,7 +532,7 @@ final class Workspace
         }
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
             RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
-        RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT));
+        RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT),(int)$selected['id']);
         echo '</section>';
         require_once __DIR__.'/PolicyEditor.php';
         echo '<section id="atf-studio-visual-diagnostics" data-atf-area="visual-diagnostics" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'

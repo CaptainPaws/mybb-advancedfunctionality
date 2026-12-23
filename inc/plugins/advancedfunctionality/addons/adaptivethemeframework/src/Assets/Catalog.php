@@ -327,7 +327,7 @@ final class Catalog
             }
             if ($seed !== null) $this->bindSource($type, $passport, $resource);
             $identity = $this->row("SELECT * FROM {$prefix}af_atf_resources WHERE id={$resource} FOR UPDATE");
-            if (($identity['origin'] === 'system' && $seed === null) || in_array($identity['state'], ['quarantined', 'archived'], true)) {
+            if (($identity['origin'] === 'system' && $seed === null) || in_array($identity['state'], ['quarantined','archived','deleted'], true)) {
                 throw new DomainException('atf.protected_resource');
             }
             $last = $this->row("SELECT MAX(revision_no) AS n FROM {$revisions} WHERE resource_id={$resource}");
@@ -413,7 +413,7 @@ final class Catalog
         $p = TABLE_PREFIX;
         $this->query("INSERT INTO {$p}af_atf_collection_items (collection_id,resource_id)
             SELECT c.id,r.id FROM {$p}af_atf_collections c CROSS JOIN {$p}af_atf_resources r
-            WHERE c.id={$collection} AND r.id={$resource} AND r.state <> 'quarantined'");
+            WHERE c.id={$collection} AND r.id={$resource} AND r.state NOT IN ('quarantined','deleted')");
         if ($this->db->affected_rows() !== 1) {
             throw new DomainException('atf.collection_member');
         }
@@ -481,30 +481,36 @@ final class Catalog
     public function listing(string $type, string $state, string $search, string $tag, int $collection, int $before, string $sort = 'newest', ?array $compatible = null, array $types = []): array
     {
         $p = TABLE_PREFIX;
-        $conditions = ['1=1'];
+        $conditions = ["r.state<>'deleted'"];
         if (in_array($type, self::TYPES, true)) $conditions[] = "r.type='{$type}'";
         $types = array_intersect(self::TYPES, $types);
         if ($types) $conditions[] = "r.type IN ('".implode("','", $types)."')";
         if (in_array($state, ['draft','validated','available','deprecated','archived','quarantined'], true)) {
-            $conditions[] = "COALESCE(v.status,r.state)='{$state}'";
+            $conditions[] = "(CASE WHEN r.state='archived' THEN r.state ELSE COALESCE(v.status,r.state) END)='{$state}'";
         }
+        $revisionFilter = '';
+        if ($compatible !== null) {
+            $ids = implode(',', array_map('intval',$compatible));
+            $revisionFilter = $ids !== '' ? " AND x.id IN ({$ids})" : ' AND 1=0';
+            $conditions[] = "v.id IS NOT NULL AND r.state<>'archived'";
+        }
+        $latest = "v.revision_no=(SELECT MAX(x.revision_no) FROM {$p}af_atf_resource_revisions x WHERE x.resource_id=r.id{$revisionFilter})";
+        $displayName = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.name')),
+            CONVERT(r.slug USING utf8mb4)) COLLATE utf8mb4_unicode_ci";
         $order = match ($sort) {
-            'oldest'=>'r.id ASC', 'name'=>'r.slug ASC,r.id ASC', default=>'r.id DESC',
+            'oldest'=>'r.id ASC', 'name'=>"{$displayName} ASC,r.id ASC", default=>'r.id DESC',
         };
         if ($before > 0) {
             if ($sort === 'name') {
-                $cursor = $this->db->fetch_array($this->query("SELECT slug FROM {$p}af_atf_resources WHERE id={$before}"));
+                $cursor = $this->db->fetch_array($this->query("SELECT {$displayName} AS name FROM {$p}af_atf_resources r
+                    LEFT JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id AND {$latest} WHERE r.id={$before}"));
                 if ($cursor) {
-                    $name = $this->db->escape_string($cursor['slug']);
-                    $conditions[] = "(r.slug>'{$name}' OR (r.slug='{$name}' AND r.id>{$before}))";
+                    $name = $this->db->escape_string($cursor['name']);
+                    $conditions[] = "({$displayName}>'{$name}' OR ({$displayName}='{$name}' AND r.id>{$before}))";
                 }
             } else {
                 $conditions[] = $sort === 'oldest' ? "r.id>{$before}" : "r.id<{$before}";
             }
-        }
-        if ($compatible !== null) {
-            $ids = implode(',', array_map('intval',$compatible));
-            $conditions[] = $ids === '' ? '1=0' : "v.id IN ({$ids})";
         }
         if ($collection > 0) $conditions[] = "EXISTS (SELECT 1 FROM {$p}af_atf_collection_items i
             WHERE i.resource_id=r.id AND i.collection_id={$collection})";
@@ -518,9 +524,9 @@ final class Catalog
             $conditions[] = "JSON_CONTAINS(v.passport_json,'{$value}','$.tags')";
         }
         $where = implode(' AND ', $conditions);
-        $result = $this->query("SELECT r.*,v.id AS revision_id,v.revision_no,v.passport_json,v.status
+        $result = $this->query("SELECT r.*,v.id AS revision_id,v.revision_no,v.passport_json,IF(r.state='archived','archived',v.status) AS status
             FROM {$p}af_atf_resources r LEFT JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
-            AND v.revision_no=(SELECT MAX(x.revision_no) FROM {$p}af_atf_resource_revisions x WHERE x.resource_id=r.id)
+            AND {$latest}
             WHERE {$where} ORDER BY {$order} LIMIT 51");
         return $this->rows($result);
     }
@@ -531,7 +537,7 @@ final class Catalog
         return $this->db->fetch_array($this->query("SELECT r.*,v.id AS revision_id,v.revision_no,v.passport_json,v.status
             FROM {$p}af_atf_resources r LEFT JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
             AND v.revision_no=(SELECT MAX(x.revision_no) FROM {$p}af_atf_resource_revisions x WHERE x.resource_id=r.id)
-            WHERE r.id={$id}")) ?: null;
+            WHERE r.id={$id} AND r.state<>'deleted'")) ?: null;
     }
 
     private function rows(mixed $query): array
@@ -591,7 +597,7 @@ final class Catalog
             $this->row("SELECT id FROM {$p}af_atf_families WHERE id={$family} AND status IN ('draft','active') FOR UPDATE");
             $resource = $this->row("SELECT r.type,v.passport_json,v.blob_hash,v.status
                 FROM {$p}af_atf_resources r JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
-                WHERE v.id={$revision} AND r.state NOT IN ('archived','quarantined') FOR UPDATE");
+                WHERE v.id={$revision} AND r.state NOT IN ('archived','quarantined','deleted') FOR UPDATE");
             $passport = json_decode($resource['passport_json'], true, 64, JSON_THROW_ON_ERROR);
             require_once __DIR__.'/Compatibility.php';
             switch ($resource['type']) {
@@ -833,7 +839,7 @@ final class Catalog
             SELECT g.root_id,d.target_revision_id FROM graph g JOIN {$p}af_atf_resource_dependencies d
             ON d.resource_revision_id=g.id
         ) SELECT g.root_id,COUNT(*) AS total,SUM(CASE WHEN v.status IN ({$states})
-            AND r.state NOT IN ('archived','quarantined')
+            AND r.state NOT IN ('archived','quarantined','deleted')
             AND (v.blob_hash IS NULL OR b.status='validated') THEN 0 ELSE 1 END) AS invalid
             FROM graph g LEFT JOIN {$p}af_atf_resource_revisions v ON v.id=g.id
             LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
@@ -904,6 +910,48 @@ final class Catalog
                 SELECT 'snapshot',{$familyRevision},id,'{$role}' FROM {$p}af_atf_resource_revisions
                 WHERE id={$id} ON DUPLICATE KEY UPDATE source_id=source_id");
         }
+    }
+
+    /** Remove the logical identity from the library while retaining the immutable audit trail. */
+    public function lifecycle(int $resource, int $expected, string $action): void
+    {
+        if ($resource < 1 || $expected < 0) throw new DomainException('atf.resource_conflict');
+        $this->transaction(function () use ($resource,$expected,$action): void {
+            $p = TABLE_PREFIX.'af_atf_';
+            $asset = $this->row("SELECT origin,owner,state FROM {$p}resources WHERE id={$resource} FOR UPDATE");
+            if ($asset['origin'] !== 'custom' || $asset['owner'] !== 'adaptivethemeframework') {
+                throw new DomainException('atf.protected_resource');
+            }
+            $latest = $this->row("SELECT COALESCE(MAX(revision_no),0) AS version FROM {$p}resource_revisions WHERE resource_id={$resource}");
+            if ((int)$latest['version'] !== $expected) throw new DomainException('atf.resource_conflict');
+            $next = match (true) {
+                $action === 'archive' && $asset['state'] === 'draft' => 'archived',
+                $action === 'restore' && $asset['state'] === 'archived' => 'draft',
+                $action === 'delete' && $asset['state'] === 'archived' => 'deleted',
+                default => throw new DomainException('atf.resource_conflict'),
+            };
+            if ($next === 'deleted') {
+                $this->query("SELECT id FROM {$p}resource_revisions WHERE resource_id={$resource} FOR UPDATE");
+                $linked = $this->row("SELECT (
+                    EXISTS(SELECT 1 FROM {$p}files WHERE resource_id={$resource})
+                    OR EXISTS(SELECT 1 FROM {$p}collection_items WHERE resource_id={$resource})
+                    OR EXISTS(SELECT 1 FROM {$p}source_map WHERE resource_id={$resource})
+                    OR EXISTS(SELECT 1 FROM {$p}resource_revisions v WHERE v.resource_id={$resource} AND (
+                        EXISTS(SELECT 1 FROM {$p}resource_dependencies d WHERE d.target_revision_id=v.id)
+                        OR EXISTS(SELECT 1 FROM {$p}resource_refs x WHERE x.resource_revision_id=v.id)
+                        OR EXISTS(SELECT 1 FROM {$p}compatibility c WHERE c.resource_revision_id=v.id)
+                        OR EXISTS(SELECT 1 FROM {$p}family_revisions f
+                            WHERE JSON_CONTAINS(COALESCE(JSON_EXTRACT(f.config_json,'$**.resourceRevisionId'),JSON_ARRAY()),CAST(v.id AS JSON))
+                            OR JSON_EXTRACT(f.config_json,'$.defaults.palette')=v.id
+                            OR JSON_EXTRACT(f.config_json,'$.defaults.background')=v.id
+                            OR JSON_EXTRACT(f.config_json,'$.defaults.header')=v.id)
+                    ))) AS linked");
+                if ((bool)$linked['linked']) throw new DomainException('atf.library_referenced');
+                $this->query("UPDATE {$p}resource_revisions SET status='archived',archived_at=UNIX_TIMESTAMP()
+                    WHERE resource_id={$resource} AND status NOT IN ('archived','quarantined')");
+            }
+            $this->query("UPDATE {$p}resources SET state='{$next}',updated_at=UNIX_TIMESTAMP() WHERE id={$resource}");
+        });
     }
 
     public function retire(int $revision, string $state): void
