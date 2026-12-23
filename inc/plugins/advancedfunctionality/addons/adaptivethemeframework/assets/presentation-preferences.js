@@ -258,11 +258,13 @@
     const key = 'af-presentation-preferences:v2';
     const roles = ['palette', 'background', 'header'];
     let saved = model.saved, resetAll = false, resetCurrent = false, pending = false;
+    const touched = new Set();
     if (guest) {
-      saved = {};
       try {
         const local = JSON.parse(localStorage.getItem(key));
-        if (local?.schemaVersion === 2) saved = local;
+        if (local?.schemaVersion === 2) {
+          saved = {...local, ...saved, families:{...local.families, ...saved.families}};
+        }
       } catch (_) { /* No account data is used in guest mode. */ }
     }
     function populate(select, choices, selected, allowDefault) {
@@ -388,14 +390,22 @@
     function load(clear) {
       const slug = fields.family.value;
       const resources = clear || resetAll ? {} : saved.families?.[slug]?.resources || {};
+      touched.clear();
+      let unavailable = false;
       for (const role of roles) {
         const choices = model.choices[slug]?.[role] || {};
         populate(fields[role], choices, resources[role], true);
-        if (typeof resources[role] === 'string' && !Object.hasOwn(choices, resources[role])) {
-          const keep = new Option(model.labels.unavailable, resources[role], false, true);
-          fields[role].add(keep);
-        }
+        fields[role].closest('label').hidden = Object.keys(choices).length === 0;
+        if (typeof resources[role] === 'string' && !Object.hasOwn(choices, resources[role])) unavailable = true;
       }
+      const label = model.names[slug] || '';
+      form.querySelector('[data-atf-current-family]').textContent = model.labels.selected.replace('{1}', label);
+      const thumbnail = form.querySelector('[data-atf-family-preview]');
+      const url = model.preview[slug]?.thumbnail;
+      thumbnail.hidden = !url;
+      if (url) thumbnail.src = url;
+      else thumbnail.removeAttribute('src');
+      status.textContent = unavailable ? model.labels.unavailable : '';
     }
     function restore() {
       resetAll = false;
@@ -405,10 +415,12 @@
       fields.hidePersonal.checked = saved.global?.hidePersonal === true;
       fields.motion.value = ['minimal','moderate','full'].includes(saved.global?.motion) ? saved.global.motion : 'moderate';
       load(false);
-      status.textContent = '';
     }
     fields.family.addEventListener('change', () => { resetCurrent = false; load(false); preview(); });
-    for (const role of [...roles, 'motion']) fields[role].addEventListener('change', preview);
+    for (const role of [...roles, 'motion']) fields[role].addEventListener('change', () => {
+      touched.add(role);
+      preview();
+    });
     const cancelPreview = () => { restore(); restorePage(); };
     form.closest('dialog')?.addEventListener('close', cancelPreview);
     form.closest('[data-af-am-drawer-shell]')?.addEventListener('af-menu-drawer-close', cancelPreview);
@@ -433,41 +445,26 @@
       data.set('version', model.version);
       data.set('resetAll', resetAll ? '1' : '0');
       data.set('resetCurrent', resetCurrent ? '1' : '0');
+      const remembered = saved.families?.[slug]?.resources || {};
+      for (const role of roles) {
+        if (!resetAll && !resetCurrent && !touched.has(role) && !fields[role].value && typeof remembered[role] === 'string') {
+          data.set('keep_' + role, '1');
+        }
+      }
       form.querySelector('fieldset').disabled = true;
       try {
+        const response = await fetch(form.action, {method:'POST', credentials:'same-origin', body:data, cache:'no-store'});
+        if (!response.ok || !(await response.json()).saved) throw Error();
         if (guest) {
           const resources = {};
-          for (const role of roles) if (fields[role].value) resources[role] = fields[role].value;
+          for (const role of roles) {
+            if (fields[role].value) resources[role] = fields[role].value;
+            else if (data.has('keep_' + role)) resources[role] = remembered[role];
+          }
           const families = resetAll ? {} : {...saved.families};
           families[slug] = resetCurrent ? {resources} : {...families[slug], resources};
           const next = {schemaVersion:2, selected:slug, families, global:{...saved.global, motion:fields.motion.value, hidePersonal:fields.hidePersonal.checked}};
-          const previous = localStorage.getItem(key);
-          if (!familyConfig?.cookie) throw Error();
-          const undo = [];
-          try {
-            localStorage.setItem(key, JSON.stringify(next));
-            for (const [name, value] of Object.entries({
-              atf_motion: fields.motion.value,
-              atf_hide_personal: fields.hidePersonal.checked ? '1' : '0',
-              atf_visual_family: slug
-            })) {
-              const prefix = familyConfig.cookie.name.replace(/atf_visual_family$/, name) + '=';
-              const raw = document.cookie.split(/;\s*/).find(item => item.startsWith(prefix))?.slice(prefix.length) ?? null;
-              if (raw === encodeURIComponent(value)) continue;
-              undo.push([name, raw]);
-              if (!writeFamilyCookie(value, name)) throw Error();
-            }
-          } catch (_) {
-            for (const [name, raw] of undo.reverse()) {
-              try { setRawCookie(name, raw); } catch (_) { /* Browser policy may prevent recovery. */ }
-            }
-            if (previous === null) localStorage.removeItem(key);
-            else localStorage.setItem(key, previous);
-            throw Error();
-          }
-        } else {
-          const response = await fetch(form.action, {method:'POST', credentials:'same-origin', body:data});
-          if (!response.ok || !(await response.json()).saved) throw Error();
+          try { localStorage.setItem(key, JSON.stringify(next)); } catch (_) { /* Cookies already hold recent choices. */ }
         }
         location.reload();
       } catch (_) {

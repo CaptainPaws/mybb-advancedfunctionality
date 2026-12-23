@@ -43,12 +43,14 @@ final class Panel
         if (!$lock && isset($models[$key])) return $models[$key];
         $p = TABLE_PREFIX;
         $suffix = $lock ? ' FOR UPDATE' : '';
-        $invalid = static function (string $operation) use ($p): string {
+        $invalid = static function (string $operation,string $choices) use ($p): string {
             return "EXISTS (SELECT 1 FROM {$p}af_atf_resource_refs x
                 LEFT JOIN {$p}af_atf_resource_revisions v ON x.resource_revision_id=v.id
                 LEFT JOIN {$p}af_atf_resources r ON r.id=v.resource_id
                 LEFT JOIN {$p}af_atf_asset_blobs z ON z.sha256=v.blob_hash
                 WHERE x.scope='build' AND x.source_id={$operation}
+                AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT({$choices},
+                    CONCAT('$.matrix.',CHAR(34 USING utf8mb4),x.resource_revision_id,CHAR(34 USING utf8mb4),'.choiceOnly'))),'false')<>'true'
                 AND (v.id IS NULL OR r.id IS NULL OR v.status IN ('archived','quarantined')
                     OR r.state IN ('archived','quarantined') OR (v.blob_hash IS NOT NULL AND COALESCE(z.status,'')<>'validated')))";
         };
@@ -56,7 +58,7 @@ final class Panel
             JOIN {$p}af_atf_appearance_index pi ON pi.operation_id=jp.operation_id
             JOIN {$p}af_atf_build_acceptances pa ON pa.operation_id=pi.operation_id AND pa.build_hash=pi.build_hash
             WHERE jp.family_id=f.id AND jp.generation<j.generation AND jp.operation_id<>j.operation_id
-            AND NOT ".$invalid('jp.operation_id')." ORDER BY jp.generation DESC LIMIT 1)" : 'j.operation_id';
+            AND NOT ".$invalid('jp.operation_id','pi.choices')." ORDER BY jp.generation DESC LIMIT 1)" : 'j.operation_id';
         $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,i.operation_id,j.generation,b.css_digest,COALESCE(vs.version,0) AS visibility_version
             FROM {$p}af_atf_families f JOIN {$p}af_atf_publications j ON j.family_id=f.id
             AND j.generation=(SELECT MAX(generation) FROM {$p}af_atf_publications WHERE family_id=f.id)
@@ -64,7 +66,7 @@ final class Panel
             JOIN {$p}af_atf_build_acceptances a ON a.operation_id=i.operation_id AND a.build_hash=i.build_hash
             JOIN {$p}af_atf_build_artifacts b ON b.operation_id=i.operation_id AND b.build_hash=i.build_hash
             LEFT JOIN {$p}af_atf_activation vs ON vs.family_id=f.id
-            WHERE COALESCE(vs.enabled,1)=1 AND f.status='active' AND f.active_revision_id=j.snapshot_id AND NOT ".$invalid('i.operation_id')."
+            WHERE COALESCE(vs.enabled,1)=1 AND f.status='active' AND f.active_revision_id=j.snapshot_id AND NOT ".$invalid('i.operation_id','i.choices')."
             ORDER BY f.id LIMIT 65{$suffix}");
         $index = $names = $versions = $saved = $ids = [];
         while ($row = $db->fetch_array($rows)) {
@@ -77,6 +79,45 @@ final class Panel
             $names[$slug] = $row['name'];
             $versions[$slug] = [$row['generation'], $row['build_hash'], $row['visibility_version']];
         }
+        $pairs = [];
+        foreach ($index as $family) {
+            $familyId = (int)$family['id'];
+            foreach (array_keys($family['matrix']) as $revision) $pairs[] = '('.$familyId.','.(int)$revision.')';
+        }
+        $allowed = [];
+        if ($pairs) {
+            $active = self::query("SELECT c.family_id,c.resource_revision_id FROM {$p}af_atf_compatibility c
+                JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
+                JOIN {$p}af_atf_resources r ON r.id=v.resource_id
+                LEFT JOIN {$p}af_atf_asset_blobs z ON z.sha256=v.blob_hash
+                WHERE (c.family_id,c.resource_revision_id) IN (".implode(',',$pairs).")
+                AND c.enabled=1 AND c.technical='valid' AND c.artistic='compatible'
+                AND v.status IN ('available','validated') AND r.state NOT IN ('archived','quarantined')
+                AND (v.blob_hash IS NULL OR z.status='validated'){$suffix}");
+            while ($row = $db->fetch_array($active)) $allowed[$row['family_id']][$row['resource_revision_id']] = true;
+        }
+        foreach ($index as $slug=>&$family) {
+            $family['matrix'] = array_intersect_key($family['matrix'], $allowed[$family['id']] ?? []);
+            uasort($family['matrix'], [\ATF\Assets\Compatibility::class,'compareChoices']);
+            foreach (\ATF\Assets\Compatibility::ROLES as $role) {
+                $defaultRevision = $family['defaults'][$role] ?? null;
+                if ($defaultRevision !== null && isset($family['matrix'][$defaultRevision])) continue;
+                if ($defaultRevision === null && (!empty($family['stockPresentation'])
+                    || ($role === 'background' && !empty($family['allowNoBackground'])))) continue;
+                unset($family['defaults'][$role]);
+                foreach ($family['matrix'] as $revision=>$option) {
+                    if ($option['role'] !== $role) continue;
+                    $family['defaults'][$role] = $revision;
+                    break;
+                }
+                if (!isset($family['defaults'][$role]) && empty($family['stockPresentation'])) {
+                    unset($index[$slug],$names[$slug],$versions[$slug],$ids[$family['id']]);
+                    break;
+                }
+            }
+            if (isset($index[$slug])) $versions[$slug][] = array_keys($family['matrix']);
+        }
+        unset($family);
         if (!$index) throw new DomainException('atf.empty_index');
         $default = af_atf_default_visual_family();
         $configured = Activation::state($db,0)['defaultFamily'];
@@ -101,10 +142,34 @@ final class Panel
                 else $saved['global']['motion'] = $row['preference_value'];
             }
         }
-        $version = hash('sha256', json_encode([$versions,$saved,$accountVersions ?? []], JSON_THROW_ON_ERROR));
+        $version = hash('sha256', json_encode([$default,$versions,$saved,$accountVersions ?? []], JSON_THROW_ON_ERROR));
         $model = compact('index','names','saved','version','default');
         if (!$lock) $models[$key] = $model;
         return $model;
+    }
+
+    private static function guest(object $request): array
+    {
+        $selected = $request->cookies['atf_visual_family'] ?? '';
+        $value = $request->cookies['atf_family_resources'] ?? '';
+        $families = [];
+        if (is_string($value) && strlen($value) < 4096) {
+            $decoded = json_decode($value,true,8);
+            if (is_array($decoded)) {
+                foreach (array_slice($decoded,0,18,true) as $slug=>$resources) {
+                    if (!is_string($slug) || !preg_match('/^[a-z0-9-]{1,80}$/D',$slug) || !is_array($resources)) continue;
+                    foreach (\ATF\Assets\Compatibility::ROLES as $role) {
+                        $choice = $resources[$role] ?? null;
+                        if (is_string($choice) && preg_match('/^[a-f0-9-]{36}$/D',$choice)) {
+                            $families[$slug]['resources'][$role] = $choice;
+                        }
+                    }
+                }
+            }
+        }
+        return ['selected'=>$selected, 'families'=>$families,'global'=>[
+            'motion'=>af_atf_viewer_policy()['motion'] ?? 'moderate',
+            'hidePersonal'=>($request->cookies['atf_hide_personal'] ?? '') === '1']];
     }
 
     /** Return only a verified same-site file reference. No compilation or private file reads. */
@@ -141,8 +206,7 @@ final class Panel
         global $mybb;
         $uid = (int)$mybb->user['uid'];
         $model = self::model($uid, false, $previous);
-        $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? '',
-            'global'=>['motion'=>af_atf_viewer_policy()['motion'] ?? 'moderate']];
+        $guest = $uid ? [] : self::guest($mybb);
         $requested = ($uid ? ($model['saved']['selected'] ?? '') : $guest['selected']);
         if (is_string($requested) && $requested !== '' && !isset($model['index'][$requested])
             && isset(af_atf_ready_visual_families()[$requested])) {
@@ -174,7 +238,7 @@ final class Panel
             || self::assetUrl($family,$media,true) === '')) return null;
         $attrs = ' data-atf-build-family="'.$slug.'"';
         foreach ($resolved['effective'] as $role=>$revision) {
-            $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
+            if ($revision !== null) $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
         }
         if (!$uid) {
             if (defined('ATF_GUEST_PREFERENCE_MIGRATION') && ATF_GUEST_PREFERENCE_MIGRATION === true) {
@@ -182,13 +246,16 @@ final class Panel
                 foreach ($family['matrix'] as $entry) {
                     $key = $entry['legacyKey'] ?? null;
                     $role = $entry['role'];
+                    if (!in_array($role,\ATF\Assets\Compatibility::ROLES,true)) continue;
                     if (is_string($key) && isset($resolved['choices'][$role][$entry['portableId']])) {
                         $legacy[$role][$key] = $entry['portableId'];
                     }
                 }
                 $attrs .= ' data-atf-legacy-map="'.htmlspecialchars_uni(json_encode($legacy, JSON_THROW_ON_ERROR)).'"';
             }
-            $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
+            if (!isset($mybb->cookies['atf_family_resources'])) {
+                $attrs .= ' data-atf-choices="'.htmlspecialchars_uni(json_encode($resolved['choices'], JSON_THROW_ON_ERROR)).'"';
+            }
         }
         $animations = Safety::mode() === 'normal' && is_array($family['animations'] ?? null)
             ? array_slice($family['animations'],0,12,true) : [];
@@ -293,7 +360,7 @@ final class Panel
                     if (empty($entry['selectable']) || empty($entry['technical']) || $entry['artistic'] !== 'compatible') continue;
                     $role = $entry['role'];
                     $uuid = $entry['portableId'];
-                    $model['choices'][$slug][$role][$uuid] = $entry['slug'];
+                    $model['choices'][$slug][$role][$uuid] = $entry['name'] ?? $entry['slug'];
                     $media = $family['media'][$revision] ?? '';
                     $image = is_string($media) && preg_match('/^[a-f0-9]{64}\.(?:png|webp)$/D',$media)
                         ? self::assetUrl($family,$media) : '';
@@ -307,8 +374,8 @@ final class Panel
             foreach ($model['saved']['families'] ?? [] as $slug=>$settings) {
                 $model['saved']['families'][$slug] = ['resources'=>$settings['resources'] ?? []];
             }
-            $model['effective'] = Appearance::resolve($model['index'], $model['default'], $uid ? $model['saved'] : null,
-                ['selected'=>$mybb->cookies['atf_visual_family'] ?? ''], false);
+            if (!$uid) $model['saved'] = self::guest($mybb);
+            $model['effective'] = Appearance::resolve($model['index'], $model['default'], $model['saved'], [], false);
             unset($model['effective']['saved'], $model['index']);
             return $model;
         } catch (\Throwable $error) {
@@ -323,7 +390,7 @@ final class Panel
         if (!$model) return '';
         af_load_addon_lang('adaptivethemeframework', false);
         $label = static fn(string $key): string => htmlspecialchars_uni((string)($lang->{'atf_panel_'.$key} ?? $key));
-        foreach (['default','unavailable','reset_notice','save_error'] as $key) {
+        foreach (['default','unavailable','reset_notice','save_error','selected'] as $key) {
             $model['labels'][$key] = (string)($lang->{'atf_panel_'.$key} ?? $key);
         }
         $json = htmlspecialchars_uni(json_encode($model, JSON_THROW_ON_ERROR));
@@ -333,8 +400,9 @@ final class Panel
             .'<input type="hidden" name="preference_key" value="appearance"><fieldset><legend>'.$label('title').'</legend>';
         foreach (['family','palette','background','header'] as $role) {
             $html .= '<label>'.$label($role).' <select name="'.$role.'"></select></label>';
+            if ($role === 'family') $html .= '<p data-atf-current-family></p><img width="120" alt="" data-atf-family-preview hidden>';
         }
-        $html .= '<img width="120" alt="" data-atf-family-preview hidden><img width="120" alt="" data-atf-resource-preview hidden>'
+        $html .= '<img width="120" alt="" data-atf-resource-preview hidden>'
             .'<label><input type="checkbox" name="hidePersonal" value="1"> '.$label('hide_personal').'</label>'
             .'<label>'.$label('motion').' <select name="motion">';
         foreach (['full','moderate','minimal'] as $motion) {
@@ -348,7 +416,7 @@ final class Panel
     public static function save(object $request, int $uid): array
     {
         global $db;
-        if (!self::enabled() || $uid < 1) return [403, ['error'=>'Недоступно']];
+        if (!self::enabled()) return [403, ['saved'=>false]];
         $p = TABLE_PREFIX;
         try {
             self::query('START TRANSACTION');
@@ -360,12 +428,15 @@ final class Panel
                 || !in_array($motion, ['full','moderate','minimal'], true)) throw new DomainException();
             $id = (int)$family['id'];
             $resources = [];
+            if (!$uid) $model['saved'] = self::guest($request);
             foreach (['palette','background','header'] as $role) {
                 $uuid = $request->get_input($role);
+                if ($uuid === '' && $request->get_input('keep_'.$role) === '1'
+                    && $request->get_input('resetAll') !== '1') {
+                    $uuid = $model['saved']['families'][$slug]['resources'][$role] ?? '';
+                }
                 if ($uuid !== '') $resources[$role] = $uuid;
             }
-            $stock = !empty($family['stockPresentation']);
-            if ($stock && $resources) throw new DomainException('atf.preference_unavailable');
             $choice = ['selected'=>$slug, 'families'=>[$slug=>['resources'=>$resources]]];
             $result = Appearance::resolve($model['index'], $model['default'], $choice, [], false);
             foreach ($result['fallbacks'] as $role=>$reason) {
@@ -374,11 +445,26 @@ final class Panel
                     throw new DomainException();
                 }
             }
+            if (!$uid) {
+                $families = [];
+                if ($request->get_input('resetAll') !== '1') {
+                    foreach ($model['saved']['families'] as $key=>$values) $families[$key] = $values['resources'];
+                }
+                unset($families[$slug]);
+                if ($resources) $families = [$slug=>$resources]+$families;
+                $cookie = json_encode(array_slice($families,0,18,true),JSON_THROW_ON_ERROR);
+                self::query('COMMIT');
+                my_setcookie('atf_family_resources',$cookie,null,true,'Lax');
+                my_setcookie('atf_visual_family',$slug,null,false,'Lax');
+                my_setcookie('atf_motion',$motion,null,false,'Lax');
+                my_setcookie('atf_hide_personal',$request->get_input('hidePersonal') === '1' ? '1' : '0',null,false,'Lax');
+                return [200, ['saved'=>true]];
+            }
             if ($request->get_input('resetAll') === '1') {
                 self::query("UPDATE {$p}af_atf_user_family_preferences SET preferences=JSON_REMOVE(preferences,'$.resources','$.effects','$.darkening','$.pendingLegacyResources'),
                     edit_version=edit_version+1 WHERE uid={$uid}");
             }
-            if (!$stock || $request->get_input('resetCurrent') === '1') {
+            if ($family['matrix'] || $request->get_input('resetCurrent') === '1') {
                 $json = $db->escape_string(json_encode(['resources'=>$resources], JSON_THROW_ON_ERROR));
                 $pending = 'preferences';
                 foreach (array_keys($resources) as $role) $pending = "JSON_REMOVE({$pending},'$.pendingLegacyResources.{$role}')";

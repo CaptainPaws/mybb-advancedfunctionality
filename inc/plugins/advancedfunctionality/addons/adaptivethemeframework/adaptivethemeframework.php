@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.29');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.30');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -475,13 +475,16 @@ function af_adaptivethemeframework_presentation_save_request(string $key): array
     global $db, $mybb;
     if ($mybb->request_method !== 'post') return [405, ['error'=>'Требуется POST.']];
     $uid = (int)($mybb->user['uid'] ?? 0);
-    if ($uid <= 0) return [403, ['error'=>'Войдите в аккаунт.']];
     if (!verify_post_check($mybb->get_input('my_post_key'), true)) return [403, ['error'=>'Сессия устарела. Обновите страницу.']];
     if ($key === 'appearance') {
         require_once __DIR__.'/src/Runtime/Panel.php';
         return \ATF\Runtime\Panel::save($mybb, $uid);
     }
+    if ($uid <= 0) return [403, ['error'=>'Войдите в аккаунт.']];
     if (!in_array($key, ['postbit_sidebar_hidden','forum_layout','forum_style','visual_family'], true)) return [422, ['error'=>'Недопустимая настройка.']];
+    if (in_array($key,['forum_style','visual_family'],true) && af_atf_appearance_runtime_configured()) {
+        return [409, ['saved'=>false]];
+    }
     $value = $mybb->get_input($key);
     if ($key === 'visual_family') {
         af_load_addon_lang('adaptivethemeframework', false);

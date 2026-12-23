@@ -588,7 +588,7 @@ final class Catalog
         $validated = false;
         $result = $this->transaction(function () use ($family, $revision, $actor, &$validated) {
             $p = TABLE_PREFIX;
-            $this->row("SELECT id FROM {$p}af_atf_families WHERE id={$family} FOR UPDATE");
+            $this->row("SELECT id FROM {$p}af_atf_families WHERE id={$family} AND status IN ('draft','active') FOR UPDATE");
             $resource = $this->row("SELECT r.type,v.passport_json,v.blob_hash,v.status
                 FROM {$p}af_atf_resources r JOIN {$p}af_atf_resource_revisions v ON v.resource_id=r.id
                 WHERE v.id={$revision} AND r.state NOT IN ('archived','quarantined') FOR UPDATE");
@@ -678,23 +678,30 @@ final class Catalog
     }
 
     /** Administrative review may only change the artistic axis of a technical record. */
-    public function review(int $family, int $revision, int $expected, string $decision,
-        string $reason, int $actor, string $correlation, ?string $palettePatch = null): array
+    public function review(int $family, int $revision, int $expected, ?string $decision,
+        ?string $reason, int $actor, string $correlation, ?string $palettePatch = null,
+        ?bool $selectable = null, ?int $order = null): array
     {
-        if (!in_array($decision, ['compatible', 'incompatible', 'unreviewed'], true)
-            || $actor < 1 || !preg_match('/^[a-f0-9]{24}$/D', $correlation)) {
+        if (($decision !== null && !in_array($decision, ['compatible', 'incompatible', 'unreviewed'], true))
+            || $actor < 1 || !preg_match('/^[a-f0-9]{24}$/D', $correlation)
+            || ($order !== null && ($order < 0 || $order > 9999))) {
             throw new DomainException('atf.review_input');
         }
-        return $this->transaction(function () use ($family, $revision, $expected, $decision, $reason, $actor, $correlation, $palettePatch) {
+        require_once __DIR__.'/Compatibility.php';
+        return $this->transaction(function () use ($family, $revision, $expected, $decision, $reason, $actor, $correlation, $palettePatch, $selectable, $order) {
             $p = TABLE_PREFIX;
-            $review = $this->row("SELECT c.artistic,c.technical,c.reason,c.edit_version,c.overrides,v.passport_json,r.type
+            $review = $this->row("SELECT c.*,v.passport_json,r.type
                 FROM {$p}af_atf_compatibility c JOIN {$p}af_atf_families f ON f.id=c.family_id
                 JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
                 JOIN {$p}af_atf_resources r ON r.id=v.resource_id
-                WHERE c.family_id={$family} AND c.resource_revision_id={$revision} FOR UPDATE");
+                WHERE c.family_id={$family} AND c.resource_revision_id={$revision} AND f.status IN ('draft','active') FOR UPDATE");
             if ((int)$review['edit_version'] !== $expected) {
                 throw new DomainException('atf.immutable_or_stale');
             }
+            $choiceOnly = $decision === null;
+            $decision ??= $review['artistic'];
+            $reason ??= $review['reason'];
+            if ($selectable === true && $decision !== 'compatible') throw new DomainException('atf.review_input');
             if ($decision === 'compatible' && ($review['technical'] !== 'valid' || !$this->eligible($revision, true))) {
                 throw new DomainException('atf.invalid_technical_review');
             }
@@ -703,7 +710,6 @@ final class Catalog
                 if ($review['type'] !== 'palette' || strlen($palettePatch) > 2048) throw new DomainException('atf.palette_patch');
                 $values = json_decode($palettePatch, false, 4);
                 if (!$values instanceof \stdClass) throw new DomainException('atf.palette_patch');
-                require_once __DIR__.'/Compatibility.php';
                 $colors = Compatibility::palette([], [$family=>(array)$values], $family);
                 $patch = json_encode((object)$colors, JSON_THROW_ON_ERROR);
             }
@@ -713,19 +719,23 @@ final class Catalog
             }
             $encoded = $this->db->escape_string($patch);
             $label = $this->text($reason);
-            $this->query("UPDATE {$p}af_atf_compatibility SET overrides='{$encoded}',artistic='{$decision}',enabled=IF('{$decision}'='compatible',1,0),reason={$label},
+            $choiceRole = in_array($review['type'], \ATF\Assets\Compatibility::ROLES, true);
+            $enabled = (int)($decision === 'compatible' && ($selectable ?? (!$choiceRole || (int)$review['enabled'] === 1)));
+            $order ??= (int)$review['choice_order'];
+            $this->query("UPDATE {$p}af_atf_compatibility SET overrides='{$encoded}',artistic='{$decision}',enabled={$enabled},choice_order={$order},reason={$label},
                 actor={$actor},updated_at=UNIX_TIMESTAMP(),edit_version=edit_version+1
                 WHERE family_id={$family} AND resource_revision_id={$revision} AND edit_version={$expected}");
             if ($this->db->affected_rows() !== 1) {
                 throw new DomainException('atf.immutable_or_stale');
             }
-            $digest = static fn(string $art, string $why, string $colors): string =>
-                hash('sha256', json_encode([$family, $revision, $art, $why, $colors], JSON_THROW_ON_ERROR));
-            $before = $digest($review['artistic'], $review['reason'], $review['overrides']);
-            $after = $digest($decision, $reason, $patch);
+            $digest = static fn(string $art, string $why, string $colors, int $allowed, int $position): string =>
+                hash('sha256', json_encode([$family, $revision, $art, $why, $colors, $allowed, $position], JSON_THROW_ON_ERROR));
+            $before = $digest($review['artistic'], $review['reason'], $review['overrides'], (int)$review['enabled'], (int)$review['choice_order']);
+            $after = $digest($decision, $reason, $patch, $enabled, $order);
+            $action = $choiceOnly ? 'compatibility.choice' : 'compatibility.review';
             $this->query("INSERT INTO {$p}af_atf_audit_log
                 (actor,action,target,revision,before_digest,after_digest,outcome,correlation_id,created_at)
-                VALUES ({$actor},'compatibility.review',{$family},{$revision},'{$before}','{$after}',
+                VALUES ({$actor},'{$action}',{$family},{$revision},'{$before}','{$after}',
                 '{$decision}','{$correlation}',UNIX_TIMESTAMP())");
             return ['familyId' => $family, 'revisionId' => $revision, 'editVersion' => $expected + 1];
         });
@@ -740,10 +750,16 @@ final class Catalog
 
     public function legacyPaletteRevisions(): array
     {
+        return $this->legacyChoiceRevisions('palette');
+    }
+
+    public function legacyChoiceRevisions(string $role): array
+    {
+        if (!in_array($role,['palette','background'],true)) throw new DomainException('atf.asset_type');
         $p = TABLE_PREFIX;
         $rows = $this->query("SELECT m.source_key,MAX(v.id) AS revision_id FROM {$p}af_atf_source_map m
             JOIN {$p}af_atf_resource_revisions v ON v.resource_id=m.resource_id
-            WHERE m.kind='palette' AND m.owner='adaptivethemeframework'
+            WHERE m.kind='{$role}' AND m.owner='adaptivethemeframework'
             GROUP BY m.source_key");
         $revisions = [];
         while ($row = $this->db->fetch_array($rows)) {
@@ -759,7 +775,9 @@ final class Catalog
         $scope = $revisions === null ? '' : ' AND c.resource_revision_id IN ('
             .implode(',',array_map('intval',$revisions)).')';
         $p = TABLE_PREFIX;
-        $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,m.source_key,
+        $records = $this->query("SELECT c.*,r.type,r.slug,r.portable_id,m.source_key, v.resource_id,
+            JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.name')) AS resource_name,
+            JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.colors.\"color.accent\"')) AS accent,
             JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.afnRevision')) AS afn_revision,
             JSON_EXTRACT(v.passport_json,'$.recommendedPaletteRevision') AS recommended_palette FROM {$p}af_atf_compatibility c
             JOIN {$p}af_atf_resource_revisions v ON v.id=c.resource_revision_id
@@ -783,6 +801,8 @@ final class Catalog
             }
             $rows[] = ['familyId' => $family, 'revisionId' => (int)$row['resource_revision_id'],
                 'role' => $row['type'], 'slug' => $row['slug'], 'portableId' => $row['portable_id'], 'technical' => $row['technical'], 'artistic' => $row['artistic'],
+                'resourceId'=>(int)$row['resource_id'], 'name'=>$row['resource_name'] ?: $row['slug'], 'accent'=>$row['accent'],
+                'editVersion'=>(int)$row['edit_version'], 'order'=>(int)$row['choice_order'],
                 'legacyKey'=>$row['source_key'], 'recommendedPalette'=>(int)$row['recommended_palette'],
                 'palettePatch' => $row['type'] === 'palette' ? json_decode($row['overrides'], true, 4, JSON_THROW_ON_ERROR) : [],
                 'enabled' => (int)$row['enabled'] === 1, 'reason' => $row['reason']];
@@ -857,14 +877,14 @@ final class Catalog
     }
 
     /** Called inside family creation after explicit ACP confirmation of these exact defaults. */
-    public function confirmCreationDefaults(int $family, int $reference, array $defaults, int $actor): void
+    public function confirmCreationDefaults(int $family, int $reference, array $defaults, int $actor, bool $packaged = false): void
     {
         $p = TABLE_PREFIX;
         $ids = implode(',', array_map('intval', $defaults));
         $this->query("SELECT resource_revision_id FROM {$p}af_atf_compatibility
             WHERE family_id={$reference} AND resource_revision_id IN ({$ids}) FOR UPDATE");
         require_once __DIR__.'/Compatibility.php';
-        (new Compatibility($this))->verifyDefaults($reference, $defaults);
+        (new Compatibility($this))->verifyDefaults($reference, $defaults, false, $packaged);
         $this->query("INSERT INTO {$p}af_atf_compatibility
             (family_id,resource_revision_id,technical,artistic,enabled,reason,overrides,actor,updated_at)
             SELECT {$family},resource_revision_id,technical,artistic,enabled,'studio.creation_defaults',

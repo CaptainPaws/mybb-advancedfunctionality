@@ -316,6 +316,24 @@ class AF_Admin_Adaptivethemeframework
         }
     }
 
+    public static function familyAssignmentsLink(string $role, string $legacyId): string
+    {
+        global $db, $mybb;
+        if (!\ATF\Application\StudioV1::allowed('assets') || !defined('ATF_CATALOG_SCHEMA_ENABLED')
+            || !ATF_CATALOG_SCHEMA_ENABLED) return '';
+        require_once __DIR__.'/src/Assets/Catalog.php';
+        require_once __DIR__.'/src/Application/StudioText.php';
+        try {
+            $revision = (new \ATF\Assets\Catalog($db))->legacyChoiceRevisions($role)[$legacyId] ?? 0;
+        } catch (Throwable) {
+            return '';
+        }
+        return AF_Admin_UI::link(self::url('studio', [
+            'studio_area'=>'library','library_view'=>'compatibility','resourceType'=>$role,
+            'inspectRevision'=>$revision,'snapshot'=>$mybb->get_input('snapshot', MyBB::INPUT_INT),
+        ]), \ATF\Application\StudioText::raw('choice_families'));
+    }
+
     private static function renderFonts(): void
     {
         global $mybb, $lang;

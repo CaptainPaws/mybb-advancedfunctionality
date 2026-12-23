@@ -29,29 +29,55 @@ final class Workspace
         return (string)$lang->{$name};
     }
 
-    private static function defaults(object $db, array $selected, object $data, string $form, string $hidden): void
+    private static function defaults(object $db, array $selected, object $data, string $form, string $hidden, array $matrix): void
     {
         $text = static fn(string $key): string => self::label($key);
-        if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
-            require_once dirname(__DIR__).'/Assets/Catalog.php';
-            require_once dirname(__DIR__).'/Assets/Compatibility.php';
-            $catalog = new \ATF\Assets\Catalog($db);
-            $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix((int)$selected['family_id'], true);
-            echo $form.'>'.$hidden.'<fieldset><legend>'.$text('defaults').'</legend>';
-            foreach (['palette'=>$text('palette'),'background'=>$text('background'),'header'=>$text('header')] as $role=>$label) {
-                echo '<label>'.$label.' <select required name="'.$role.'Revision"><option value="">'.$text('resource').'</option>';
-                foreach ($matrix as $revision=>$entry) {
-                    if (!$entry['selectable'] || $entry['role'] !== $role) continue;
-                    $active = ($data->defaults->$role ?? null) === $revision ? ' selected' : '';
-                    echo '<option value="'.$revision.'"'.$active.'>'.UI::e($entry['slug']).' · #'.$revision.'</option>';
-                }
-                echo '</select></label> ';
+        if (!StudioV1::allowed('assets') || !defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true) return;
+        require_once __DIR__.'/AssetManager.php';
+        $family = (int)$selected['family_id'];
+        $snapshot = (int)$selected['id'];
+        $links = ['studio_area'=>'library','snapshot'=>$snapshot,'reviewFamily'=>$family];
+        $token = '<input type="hidden" name="my_post_key" value="'.UI::e($GLOBALS['mybb']->post_code).'">';
+        uasort($matrix, [\ATF\Assets\Compatibility::class,'compareChoices']);
+        echo '<section id="atf-family-assignments"><h2>'.StudioText::label('choice_assignments').'</h2><p>'.StudioText::label('choice_publish_help').'</p>';
+        echo $form.'>'.$hidden.'<input type="hidden" name="replaceDefaults" value="1"><fieldset><legend>'.$text('defaults').'</legend>';
+        foreach (\ATF\Assets\Compatibility::ROLES as $role) {
+            $current = $data->defaults->$role ?? 0;
+            echo '<label>'.$text($role).' <select name="'.$role.'Revision"><option value="0">'.StudioText::label('choice_base').'</option>';
+            if ($current && empty($matrix[$current]['selectable'])) {
+                echo '<option selected value="'.$current.'">'.StudioText::label('choice_unavailable').'</option>';
             }
-            echo $selected['origin'] === 'system'
-                ? '<button name="studio_action" value="build.system">'.$text('new_snapshot').'</button>'
-                : '<button name="studio_action" value="families.defaults">'.$text('save_set').'</button>';
-            echo '</fieldset></form>';
+            foreach ($matrix as $revision=>$entry) {
+                if (!$entry['selectable'] || $entry['role'] !== $role) continue;
+                echo '<option value="'.$revision.'"'.($current === $revision ? ' selected' : '').'>'.UI::e($entry['name']).'</option>';
+            }
+            echo '</select></label> ';
         }
+        echo '<button name="studio_action" value="families.defaults">'.$text('save_set').'</button></fieldset></form>';
+        foreach (\ATF\Assets\Compatibility::ROLES as $role) {
+            echo '<h3>'.$text($role).'</h3>'.UI::link(Admin::url('studio',$links+[
+                'library_view'=>'compatibility','resourceType'=>$role]),StudioText::raw('choice_add'));
+            echo '<div class="atf-library-results">';
+            foreach ($matrix as $revision=>$entry) {
+                if ($entry['role'] !== $role || !$entry['technical'] || $entry['artistic'] !== 'compatible') continue;
+                echo '<div class="af-acp-panel"><strong>'.UI::e($entry['name']).'</strong>';
+                if ($role === 'palette' && af_atf_preset_hex($entry['accent'] ?? '')) {
+                    echo ' <span class="atf-asset-swatch" style="background:'.UI::e($entry['accent']).'"></span>';
+                } elseif ($role === 'background') {
+                    try { $thumbnail = AssetManager::thumbnail($db,$revision); } catch (\Throwable) { $thumbnail = null; }
+                    if ($thumbnail) echo '<img width="112" height="65" loading="lazy" alt="" src="'.UI::e($thumbnail).'">';
+                }
+                if (($data->defaults->$role ?? null) === $revision) echo ' <span>'.StudioText::label('choice_default').'</span>';
+                echo ' '.UI::link(Admin::url('studio',$links+['resource'=>$entry['resourceId'],'inspectRevision'=>$revision]),StudioText::raw('choice_edit_resource'))
+                    .'<form method="post" action="'.UI::e(Admin::url('studio_v1',['studio_area'=>'families','snapshot'=>$snapshot])).'">'.$token
+                    .'<input type="hidden" name="familyId" value="'.$family.'"><input type="hidden" name="revisionId" value="'.$revision.'">'
+                    .'<input type="hidden" name="expectedVersion" value="'.$entry['editVersion'].'">'
+                    .AssetManager::choiceFields($entry['enabled'],$entry['choiceOrder'])
+                    .'<button name="studio_action" value="compatibility.choice">'.$text('save').'</button></form></div>';
+            }
+            echo '</div>';
+        }
+        echo '</section>';
     }
 
     public static function render(object $db, object $mybb): void
@@ -405,11 +431,7 @@ final class Workspace
             }
             echo '</details>';
         }
-        self::defaults($db, $selected, $data, $form, $hidden);
-        }
-        if ($selected && !$editable && $selected['origin'] === 'system'
-            && StudioV1::allowed('edit') && StudioV1::allowed('security')) {
-            self::defaults($db, $selected, $view['config'], $form, $hidden);
+        self::defaults($db, $selected, $view['resolved'], $form, $hidden, $matrix);
         }
         if ($editable) {
             echo '</div><section class="af-acp-panel" data-atf-draft-conflict hidden aria-live="polite"></section>';

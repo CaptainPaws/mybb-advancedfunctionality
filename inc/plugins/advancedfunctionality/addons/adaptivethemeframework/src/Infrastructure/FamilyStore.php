@@ -550,7 +550,12 @@ final class FamilyStore
         }
         require_once dirname(__DIR__).'/Tokens/Resolver.php';
         (new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core()))->resolve($draft->lineage($lookup));
-        if (isset($old->defaults->palette)) $this->resourceDefaults($draft, (array)$old->defaults, $draft->editVersion);
+        $defaults = array_intersect_key(array_filter((array)$old->defaults),array_flip(['palette','background','header']));
+        if ($defaults) {
+            require_once dirname(__DIR__).'/Families/SystemProfile.php';
+            $packaged = \ATF\Families\SystemProfile::source($old,$draft->lineage($lookup)) !== null;
+            $this->resourceDefaults($draft, $defaults+($packaged ? ['replace'=>true] : []), $draft->editVersion);
+        }
         return $draft;
     }
 
@@ -599,6 +604,16 @@ final class FamilyStore
         require_once dirname(__DIR__).'/Assets/Compatibility.php';
         $catalog = new \ATF\Assets\Catalog($this->db);
         $compatibility = new \ATF\Assets\Compatibility($catalog);
+        if (isset($defaults['replace'])) {
+            require_once dirname(__DIR__).'/Families/SystemProfile.php';
+            unset($defaults['replace']);
+            $packaged = \ATF\Families\SystemProfile::source($family->config(),
+                $family->lineage(fn(string $slug,int $revision): Family => $this->load($slug,$revision))) !== null;
+            $defaults = array_filter($defaults, static fn(int $id): bool => $id !== 0);
+            $matrix = $compatibility->matrix((int)$family->internalId,true);
+            $values = \ATF\Assets\Compatibility::resolve((int)$family->internalId,$matrix,$defaults,[],false,$packaged);
+            return $family->withResourceDefaults($values['effective'],$expected,true);
+        }
         if (array_keys($defaults) === ['palette']) {
             $revision = $defaults['palette'];
             $entry = $revision > 0 ? ($compatibility->matrix((int)$family->internalId, true, [$revision])[$revision] ?? []) : [];
@@ -722,11 +737,13 @@ final class FamilyStore
                 if (!empty($defaults['confirmSourceDefaults']) && isset($base)
                     && in_array($action,['families.clone','families.inherit'],true) && !isset($defaults['initial'])) {
                     $from = \ATF\Families\Inheritance::flatten($base->lineage($lookup));
-                    $sourceDefaults = array_intersect_key((array)$from->defaults,array_flip(['palette','background','header']));
-                    if (count($sourceDefaults) === 3) {
+                    $sourceDefaults = array_intersect_key(array_filter((array)$from->defaults),array_flip(['palette','background','header']));
+                    require_once dirname(__DIR__).'/Families/SystemProfile.php';
+                    $packaged = \ATF\Families\SystemProfile::source($from,$base->lineage($lookup)) !== null;
+                    if (count($sourceDefaults) === 3 || ($packaged && $sourceDefaults)) {
                         require_once dirname(__DIR__).'/Assets/Catalog.php';
                         (new \ATF\Assets\Catalog($this->db))->confirmCreationDefaults($id,
-                            (int)$base->internalId,$sourceDefaults,$actor);
+                            (int)$base->internalId,$sourceDefaults,$actor,$packaged);
                     }
                 }
                 $this->write("INSERT INTO {$revisions}
@@ -779,7 +796,7 @@ final class FamilyStore
                 .$actor.','.$this->quote($action).','.$id.','.$draft->revision.','.$before.','.$after.",'saved',"
                 .$this->quote($correlation).','.$now.')');
             if (defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true
-                && !empty($data->defaults->palette)) {
+                && (isset($data->defaults->palette) || isset($data->defaults->background) || isset($data->defaults->header))) {
                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                 (new \ATF\Assets\Catalog($this->db))->pinDefaults((int)$saved['id'], (array)$data->defaults);
             }

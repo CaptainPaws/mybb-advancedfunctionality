@@ -243,9 +243,10 @@ final class StudioV1
             if ($request->get_input('defaultsRole') === 'palette') {
                 return ['palette'=>$request->get_input('paletteRevision', \MyBB::INPUT_INT)];
             }
-            return ['palette'=>$request->get_input('paletteRevision', \MyBB::INPUT_INT),
+            $values = ['palette'=>$request->get_input('paletteRevision', \MyBB::INPUT_INT),
                 'background'=>$request->get_input('backgroundRevision', \MyBB::INPUT_INT),
                 'header'=>$request->get_input('headerRevision', \MyBB::INPUT_INT)];
+            return $request->get_input('replaceDefaults') === '1' ? $values+['replace'=>true] : $values;
         }
         return ['component'=>$request->get_input('component'), 'width'=>$request->get_input('width'),
             'variant'=>$request->get_input('variant'), 'state'=>$request->get_input('state'),
@@ -406,7 +407,7 @@ final class StudioV1
                     'files.upload','files.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
                     'files.folder','files.rename','files.bulk','files.cancel','files.recover' => 'assets',
                     'asset.cleanup' => self::allowed('delete') ? 'assets' : 'forbidden',
-                    'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'asset.copy', 'asset.tags', 'compatibility.prepare', 'compatibility.review' => 'assets',
+                    'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'asset.copy', 'asset.tags', 'compatibility.prepare', 'compatibility.review', 'compatibility.choice' => 'assets',
                     default => null,
                 };
                 if ($permission === null) {
@@ -658,7 +659,7 @@ final class StudioV1
                                 $data = $catalog->prepareCompatibility(
                                     $mybb->get_input('familyId', \MyBB::INPUT_INT),
                                     $revision, (int)$mybb->user['uid']);
-                            } elseif ($action === 'compatibility.review') {
+                            } elseif ($action === 'compatibility.review' || $action === 'compatibility.choice') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                                 $patch = $mybb->get_input('palettePatch') ?: null;
                                 if ($mybb->get_input('structuredPatch') === '1') {
@@ -672,13 +673,17 @@ final class StudioV1
                                     }
                                     $patch = json_encode((object)$colors, JSON_THROW_ON_ERROR);
                                 }
+                                $assignment = $action === 'compatibility.choice';
+                                $policy = $assignment || $mybb->get_input('choicePolicy') === '1';
                                 $data = (new \ATF\Assets\Catalog($db))->review(
                                     $mybb->get_input('familyId', \MyBB::INPUT_INT),
                                     $mybb->get_input('revisionId', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT),
-                                    $mybb->get_input('artistic'), $mybb->get_input('reason'),
+                                    $assignment ? null : $mybb->get_input('artistic'), $assignment ? null : $mybb->get_input('reason'),
                                     (int)$mybb->user['uid'], $diagnostic,
-                                    $patch);
+                                    $assignment ? null : $patch,
+                                    $policy ? $mybb->get_input('selectable') === '1' : null,
+                                    $policy ? $mybb->get_input('choiceOrder', \MyBB::INPUT_INT) : null);
                             } elseif ($action === 'media.admit') {
                                 require_once dirname(__DIR__).'/Assets/Catalog.php';
                                 $input = $mybb->get_input('passport');
@@ -881,7 +886,7 @@ final class StudioV1
         if (!in_array($action,['recipes.preview','preview.document','preview.tokens','preview.visual','preview.policy','preview.css','preview.schema','preview.template'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
             'families.recipe','families.visual','families.policy','families.defaults','families.template','families.css','families.javascript','families.schema','fonts.assign','fonts.reset','backup.restore',
-            'package.apply','compatibility.review','families.restore','draft.history',
+            'package.apply','compatibility.review','compatibility.choice','families.restore','draft.history',
         ], true))) {
             require_once dirname(__DIR__).'/Infrastructure/Audit.php';
             $target = (int)($data['id'] ?? $data['familyId'] ?? $data['resourceId'] ?? $data['operationId'] ?? $data['mediaId'] ?? $data['collectionId'] ?? 0);

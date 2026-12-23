@@ -118,6 +118,12 @@ function af_atf_appearance_panel(): string
     return \ATF\Runtime\Panel::render();
 }
 
+function af_atf_appearance_runtime_configured(): bool
+{
+    require_once __DIR__.'/src/Runtime/Panel.php';
+    return \ATF\Runtime\Panel::configured();
+}
+
 function af_atf_style_editor_model(): array
 {
     global $mybb;
