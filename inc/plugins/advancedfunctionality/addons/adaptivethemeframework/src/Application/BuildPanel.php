@@ -11,6 +11,37 @@ require_once __DIR__.'/StudioText.php';
 
 final class BuildPanel
 {
+    public static function controls(object $db, object $request, int $family, bool $published, string $form): void
+    {
+        require_once dirname(__DIR__).'/Runtime/Activation.php';
+        $t = [StudioText::class,'label'];
+        $token = '<input type="hidden" name="my_post_key" value="'.UI::e($request->post_code).'">'
+            .'<input type="hidden" name="familyId" value="'.$family.'">';
+        $visibility = \ATF\Runtime\Activation::state($db,$family);
+        echo '<p>'.$t(!$published ? 'build_visibility_unpublished'
+            : ($visibility['enabled'] ? 'build_visibility_on' : 'build_visibility_off')).'</p>';
+        if ($published && StudioV1::granted('publish')) {
+            echo $form.'>'.$token.'<input type="hidden" name="activationVersion" value="'.$visibility['version'].'">'
+                .'<input type="hidden" name="activationEnabled" value="'.(int)!$visibility['enabled'].'">'
+                .'<button name="studio_action" value="build.visibility">'.$t($visibility['enabled'] ? 'build_hide' : 'build_show')
+                .'</button></form>';
+        }
+        if (!StudioV1::granted('security')) return;
+        if (\ATF\Runtime\Activation::override() !== null) {
+            echo '<p>'.$t('build_runtime_override').'</p>';
+        } else {
+            $runtime = \ATF\Runtime\Activation::state($db,0);
+            echo $form.'>'.$token.'<input type="hidden" name="activationVersion" value="'.$runtime['version'].'">'
+                .'<input type="hidden" name="activationEnabled" value="'.(int)!$runtime['enabled'].'">'
+                .'<label><input type="checkbox" name="confirmActivation" value="1" required> '.$t('build_runtime_confirm').'</label> '
+                .'<button name="studio_action" value="build.runtime">'.$t($runtime['enabled'] ? 'build_runtime_off' : 'build_runtime_on')
+                .'</button></form>';
+        }
+        if (\ATF\Infrastructure\Storage::usesDatabase()) {
+            echo $form.'>'.$token.'<button name="studio_action" value="build.cleanup">'.$t('build_clean_derivatives').'</button></form>';
+        }
+    }
+
     public static function render(object $db, object $mybb, int $family, string $form, bool $publication = true): void
     {
         $t = [StudioText::class, 'label'];
@@ -48,6 +79,7 @@ final class BuildPanel
         $count = 0;
         while ($row = $db->fetch_array($rows)) {
             $count++;
+            $reviewedPreview = false;
             $id = (int)$row['id'];
             $preview = $row['kind'] === 'compile_preview';
             $hash = UI::e((string)$row['build_hash']);
@@ -77,6 +109,10 @@ final class BuildPanel
             if ($row['state'] === 'done' && $hash === '') echo '<p role="alert">'.$t('build_missing').'</p>';
             if ($row['state'] === 'queued' && (int)$row['actor'] === (int)$mybb->user['uid'] && StudioV1::allowed('edit')) {
                 echo '<button name="studio_action" value="build.cancel">'.$t('build_cancel').'</button>';
+            }
+            if (in_array($row['state'],['failed','cancelled'],true)
+                && (int)$row['actor'] === (int)$mybb->user['uid'] && StudioV1::allowed('edit')) {
+                echo '<button name="studio_action" value="build.retry">'.$t('build_retry').'</button>';
             }
             if ($row['state'] === 'done' && $hash !== '') {
                 echo '<code>'.$hash.'</code> ';
@@ -156,7 +192,12 @@ final class BuildPanel
                                 $extension = match ($metadata['mime']) {
                                     'image/png'=>'png', 'image/webp'=>'webp', default=>throw new \DomainException('atf.background_type'),
                                 };
-                                $css = str_replace('url("'.$metadata['sha256'].'.'.$extension.'")',
+                                $file = $metadata['sha256'].'.'.$extension;
+                                if (($definitions['delivery'] ?? null) === 'mybb') {
+                                    require_once dirname(__DIR__).'/Runtime/PublicAssets.php';
+                                    $file = \ATF\Runtime\PublicAssets::reference($file);
+                                }
+                                $css = str_replace('url("'.$file.'")',
                                     'url("data:'.$metadata['mime'].';base64,'.base64_encode($bytes).'")', $css);
                             }
                             if (!empty($definitions['fonts'])) {
@@ -177,6 +218,7 @@ final class BuildPanel
                                 .'background-image:var(--atf-style-background-image,none);background-position:var(--atf-bg-position,center);'
                                 .'background-size:var(--atf-bg-size,cover);background-repeat:var(--atf-bg-repeat,no-repeat)}'
                                 .'</style></head><body class="atf-active">'.$sprite.$body.'</body></html>';
+                            $reviewedPreview = true;
                             echo '<iframe sandbox="" title="'.$t('build_iframe').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe>';
                         }
                         if (StudioV1::allowed('css')) echo '<pre>'.UI::e($verified['css']).'</pre>';
@@ -201,7 +243,7 @@ final class BuildPanel
                 if ($publication && !$row['reviewer']) {
                     echo '<p>'.$t($accept ? 'build_awaiting_acceptance' : 'build_awaiting_reviewer').'</p>';
                 }
-                if (!$preview && !$row['reviewer'] && $accept) {
+                if (!$preview && !$row['reviewer'] && $accept && $reviewedPreview) {
                     echo '<label><input type="checkbox" required name="confirmed" value="1"> '.$t('build_check').'</label>
                         <button name="studio_action" value="build.accept">'.$t('build_accept').'</button>';
                 } elseif ($row['reviewer']) {

@@ -107,7 +107,7 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
     $page = strtr($page, [$marker => ''] + $header);
     if (!$decorateForum) return;
 
-    if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+    if (af_atf_visual_api_enabled()) {
         require_once __DIR__.'/src/Components/VisualContract.php';
         $page = \ATF\Components\VisualContract::markNative($page,
             '~<section class="atf-forum-category" data-forum-id="[1-9][0-9]*"[^>]*>~',

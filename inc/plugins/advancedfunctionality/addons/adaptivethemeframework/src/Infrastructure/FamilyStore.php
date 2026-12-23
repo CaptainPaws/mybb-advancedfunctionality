@@ -48,6 +48,23 @@ final class FamilyStore
         return $family;
     }
 
+    public function checkDraft(string $slug, int $revision, int $version): array
+    {
+        require_once dirname(__DIR__).'/Build/BuildJob.php';
+        $this->write('START TRANSACTION');
+        try {
+            $draft = $this->load($slug,$revision);
+            if ($draft->editVersion !== $version) throw new DomainException('atf.immutable_or_stale');
+            $result = (new \ATF\Build\BuildJob($this->db))->validateDraft($draft,
+                fn(string $family,int $number): Family => $this->load($family,$number),true);
+            $this->write('COMMIT');
+            return $result;
+        } catch (\Throwable $error) {
+            $this->db->write_query('ROLLBACK',true);
+            throw $error;
+        }
+    }
+
     /** Register a portable graph in the enclosing package transaction. Active revisions stay untouched. */
     public function installPortable(object $payload,array $resources,array $request,int $actor,int $operation,
         array $manifest,float $deadline): array

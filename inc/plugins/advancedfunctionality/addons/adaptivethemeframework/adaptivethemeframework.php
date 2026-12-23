@@ -13,15 +13,15 @@ if (!defined('AF_ADDONS')) {
     die('AdvancedFunctionality core required');
 }
 
-// Additive Studio tables only. Deployment flags may explicitly opt out.
-if (defined('IN_ADMINCP') || defined('IN_TASK')) {
-    if (!defined('ATF_STUDIO_SCHEMA_ENABLED')) define('ATF_STUDIO_SCHEMA_ENABLED', true);
-    if (!defined('ATF_CATALOG_SCHEMA_ENABLED')) define('ATF_CATALOG_SCHEMA_ENABLED', true);
+// Public requests may read the installed Studio schema. Only ACP and the task install/use the catalog.
+if (!defined('ATF_STUDIO_SCHEMA_ENABLED')) define('ATF_STUDIO_SCHEMA_ENABLED', true);
+if ((defined('IN_ADMINCP') || defined('IN_TASK')) && !defined('ATF_CATALOG_SCHEMA_ENABLED')) {
+    define('ATF_CATALOG_SCHEMA_ENABLED', true);
 }
 
 function af_atf_surface_attributes(string $id): string
 {
-    if (!defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
+    if (!af_atf_visual_api_enabled()) return '';
     require_once __DIR__.'/src/Components/VisualContract.php';
     return \ATF\Components\VisualContract::attributes($id);
 }
@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.27');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.28');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -224,6 +224,14 @@ function af_adaptivethemeframework_normalizer_diagnostic(string $seed, string $c
     return implode("\n", $lines);
 }
 
+function af_atf_visual_api_enabled(): bool
+{
+    if (defined('ATF_VISUAL_API_ENABLED')) return ATF_VISUAL_API_ENABLED === true;
+    if (defined('IN_ADMINCP')) return false;
+    require_once __DIR__.'/src/Runtime/Panel.php';
+    return \ATF\Runtime\Panel::configured();
+}
+
 function af_adaptivethemeframework_init(): void
 {
     global $plugins;
@@ -239,9 +247,7 @@ function af_adaptivethemeframework_init(): void
     }
     if (is_object($plugins) && method_exists($plugins, 'add_hook')) {
         $plugins->add_hook('pre_output_page', 'af_adaptivethemeframework_mark_page', 100);
-        if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
-            $plugins->add_hook('pre_output_page', 'af_atf_visual_document_assets', 110);
-        }
+        $plugins->add_hook('pre_output_page', 'af_atf_visual_document_assets', 110);
         $plugins->add_hook('index_start', 'af_adaptivethemeframework_resolve_index_preferences', 100);
         $plugins->add_hook('index_start', 'af_adaptivethemeframework_prepare_index_forumbits', 110);
         $plugins->add_hook('index_end', 'af_adaptivethemeframework_compose_index', 100);
@@ -351,9 +357,9 @@ function af_adaptivethemeframework_preferences_available(): bool
 /** Read-only policy for presentation providers. No effect on ownership or underlying game state. */
 function af_atf_viewer_policy(): ?array
 {
-    if (defined('IN_ADMINCP') || !defined('ATF_STUDIO_FLAGS') || (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) !== true
-        || !defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) return null;
-    require_once __DIR__.'/src/Runtime/Safety.php';
+    if (defined('IN_ADMINCP') || !defined('ATF_STUDIO_SCHEMA_ENABLED') || ATF_STUDIO_SCHEMA_ENABLED !== true) return null;
+    require_once __DIR__.'/src/Runtime/Panel.php';
+    if (!\ATF\Runtime\Panel::configured()) return null;
     if (\ATF\Runtime\Safety::mode() !== 'normal') return ['hidePersonal'=>true,'motion'=>'minimal'];
     global $mybb;
     if (empty($mybb->user['uid'])) {
@@ -517,6 +523,10 @@ function af_adaptivethemeframework_sidebar_save_request(): array
 function af_adaptivethemeframework_save_presentation_preference(): void
 {
     global $db, $mybb;
+    if ($mybb->get_input('action') === 'atf_studio_asset') {
+        require_once __DIR__.'/src/Runtime/PublicAssets.php';
+        \ATF\Runtime\PublicAssets::respond($db,$mybb->get_input('file'),$mybb->request_method);
+    }
     if ($mybb->get_input('action') === 'atf_family_preview') af_atf_family_preview_request();
     if ($mybb->get_input('action') === 'atf_appearance_structure') {
         require_once __DIR__.'/src/Runtime/Panel.php';
@@ -2184,7 +2194,7 @@ function af_adaptivethemeframework_pre_output(string &$page): void
 
 function af_atf_visual_document_assets(string &$page): void
 {
-    if (af_should_skip_preoutput() || stripos($page, '</head>') === false) return;
+    if (!af_atf_visual_api_enabled() || af_should_skip_preoutput() || stripos($page, '</head>') === false) return;
     require_once __DIR__.'/src/Runtime/VisualAssets.php';
     if (!\ATF\Runtime\VisualAssets::enabled()) return;
     global $lang;
@@ -2209,12 +2219,12 @@ function af_adaptivethemeframework_mark_page(string &$page): void
     af_adaptivethemeframework_pre_output($page);
     $script = defined('THIS_SCRIPT') ? (string)THIS_SCRIPT : '';
     if ($script === 'index.php') af_adaptivethemeframework_decorate_index($page);
-    if ($script === 'showthread.php' && defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+    if ($script === 'showthread.php' && af_atf_visual_api_enabled()) {
         require_once __DIR__.'/src/Components/VisualContract.php';
         $page = \ATF\Components\VisualContract::markNative($page,'~<nav class="navigation atf-breadcrumbs"[^>]*>~',
             \ATF\Components\VisualContract::BREADCRUMBS);
     }
-    if ($script === 'forumdisplay.php' && defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+    if ($script === 'forumdisplay.php' && af_atf_visual_api_enabled()) {
         require_once __DIR__.'/src/Components/VisualContract.php';
         $page = \ATF\Components\VisualContract::markNative($page,
             '~<article class="atf-topic-card atf-card [^"]*" data-thread-id="[1-9][0-9]*"[^>]*>~',
@@ -2225,7 +2235,7 @@ function af_adaptivethemeframework_mark_page(string &$page): void
         if ($script !== 'index.php') af_atf_place_public_header($page);
         af_adaptivethemeframework_decorate_pun($page);
         af_adaptivethemeframework_decorate_navigation($page);
-        if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true && af_is_addon_enabled('advancedmenu')) {
+        if (af_atf_visual_api_enabled() && af_is_addon_enabled('advancedmenu')) {
             require_once __DIR__.'/src/Components/VisualContract.php';
             $page = \ATF\Components\VisualContract::markNative($page, '~<div class="af-am-rail">~',
                 \ATF\Components\VisualContract::MENU_RAIL);
@@ -2361,7 +2371,7 @@ function af_adaptivethemeframework_render_footer(bool $hasPosts = false, string 
     $scripts = strpos($page, 'presentation-preferences.js') === false ? af_adaptivethemeframework_preferences_asset() : '';
     $modalFrame = '';
     if ($hasModalRuntime) {
-        if (defined('ATF_VISUAL_API_ENABLED') && ATF_VISUAL_API_ENABLED === true) {
+        if (af_atf_visual_api_enabled()) {
             $GLOBALS['af_atf_visual_native_rendered']['atf.modal.host'] = AF_ADAPTIVETHEMEFRAMEWORK_ID;
         }
         if (!str_contains($page, 'class="atf-frame-library"')) {

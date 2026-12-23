@@ -357,7 +357,7 @@ final class VisualContract
 
     public static function attributes(string $id): string
     {
-        if (!isset(self::ADAPTERS[$id]) || !defined('ATF_VISUAL_API_ENABLED') || ATF_VISUAL_API_ENABLED !== true) return '';
+        if (!isset(self::ADAPTERS[$id]) || !af_atf_visual_api_enabled()) return '';
         $owner = self::ADAPTERS[$id][0];
         if ($id !== 'atf.modal.host' && af_adaptivethemeframework_owner_is_enabled($owner)) {
             $GLOBALS['af_atf_visual_native_rendered'][$id] = $owner;

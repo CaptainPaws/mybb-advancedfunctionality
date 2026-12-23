@@ -19,7 +19,10 @@ final class Publication
     private function query(string $sql): mixed
     {
         $result = $this->db->write_query($sql, true);
-        if (!$result) throw new RuntimeException('atf.publication_database');
+        if (!$result) {
+            if (in_array((int)$this->db->error_number(),[1205,1213],true)) throw new DomainException('atf.pointer_conflict');
+            throw new RuntimeException('atf.publication_database');
+        }
         return $result;
     }
 
@@ -82,9 +85,10 @@ final class Publication
                 if ($record['snapshot_state'] !== 'snapshot') throw new DomainException('atf.publication_stale');
                 (new BuildJob($this->db))->assertCurrent($snapshot, $record['input_digest']);
             }
+            $controlled = Storage::usesDatabase();
             $forum = realpath(MYBB_ROOT);
-            $public = ATF_STORAGE_ROOTS['public'] ?? '';
-            if (!$forum || !is_string($public) || realpath($public) !== $public || !str_starts_with($public, $forum.'/')) {
+            $public = defined('ATF_STORAGE_ROOTS') ? (ATF_STORAGE_ROOTS['public'] ?? '') : '';
+            if (!$controlled && (!$forum || !is_string($public) || realpath($public) !== $public || !str_starts_with($public, $forum.'/'))) {
                 throw new DomainException('atf.publication_path');
             }
             $storage = Storage::configured();
@@ -97,6 +101,10 @@ final class Publication
                 || ($manifest['capabilities']['customCss'] ?? null) !== false) {
                 throw new DomainException('atf.artifact_scope');
             }
+            if ((($manifest['definitions']['delivery'] ?? null) === 'mybb') !== $controlled) {
+                throw new DomainException('atf.publication_rebuild');
+            }
+            require_once dirname(__DIR__).'/Runtime/PublicAssets.php';
             $resourceIds = array_keys($manifest['resources']);
             $available = (new \ATF\Assets\Catalog($this->db))->eligibility($resourceIds, true);
             if (!$resourceIds || count($resourceIds) !== count($available) || in_array(false, $available, true)) {
@@ -116,9 +124,24 @@ final class Publication
                 if (($resource['media']['sha256'] ?? null) !== $resource['blob']) {
                     throw new DomainException('atf.publication_media');
                 }
-                $mediaFiles[$id] = $storage->publishDerivative($resource['media']);
+                if ($controlled) {
+                    $media = $resource['media'];
+                    $ext = match ($media['mime']) {
+                        'image/png'=>'png', 'image/webp'=>'webp', 'image/svg+xml'=>'svg',
+                        default=>throw new DomainException('atf.publication_media'),
+                    };
+                    $mediaFiles[$id] = $media['sha256'].'.'.$ext;
+                    \ATF\Runtime\PublicAssets::prepare($this->db,$storage,$operation,$mediaFiles[$id],
+                        $storage->readPrivate($media['sha256'],4194304));
+                } else {
+                    $mediaFiles[$id] = $storage->publishDerivative($resource['media']);
+                }
             }
-            $storage->publishCss($verified['css'], $record['css_digest']);
+            if ($controlled) {
+                \ATF\Runtime\PublicAssets::prepare($this->db,$storage,$operation,$record['css_digest'].'.css',$verified['css']);
+            } else {
+                $storage->publishCss($verified['css'], $record['css_digest']);
+            }
             $ids = implode(',', array_map('intval', array_keys($manifest['resources'])));
             $this->query("UPDATE {$p}resource_revisions SET status='available'
                 WHERE id IN ({$ids}) AND status='validated'");
@@ -137,7 +160,11 @@ final class Publication
                 $projection = $manifest['resources'][$revision]['appearance'] ?? null;
                 if (is_array($projection)) $headers[$revision] = $projection;
             }
-            $projection = ['id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers,
+            if (!$last) {
+                $this->query("INSERT INTO {$p}activation(family_id,enabled,version) VALUES ({$family},0,1)
+                    ON DUPLICATE KEY UPDATE family_id=family_id");
+            }
+            $projection = ['delivery'=>$controlled ? 'mybb' : 'static', 'id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers,
                 'animations'=>$manifest['definitions']['visualPolicies']['animations'] ?? []];
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)

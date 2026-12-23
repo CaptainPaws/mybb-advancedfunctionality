@@ -14,10 +14,9 @@ function af_atf_header_settings(?string &$revision = null): array
         if (!function_exists('af_fastnews_header_content') && is_file($provider)) require_once $provider;
         if (function_exists('af_fastnews_header_content')) {
             $header = af_fastnews_header_content($revision);
-            if (!defined('IN_ADMINCP') && is_string($revision)
-                && defined('ATF_STUDIO_FLAGS') && (ATF_STUDIO_FLAGS['runtime_v2_enabled'] ?? false) === true) {
-                $header['_atfSourceRevision'] = $revision;
+            if (!defined('IN_ADMINCP') && is_string($revision)) {
                 require_once __DIR__.'/src/Runtime/Panel.php';
+                if (\ATF\Runtime\Panel::configured()) $header['_atfSourceRevision'] = $revision;
                 $projection = \ATF\Runtime\Panel::headerAppearance($revision);
                 if ($projection !== null) {
                     $header = array_replace($header, array_intersect_key($projection['visual'] ?? [], array_flip([

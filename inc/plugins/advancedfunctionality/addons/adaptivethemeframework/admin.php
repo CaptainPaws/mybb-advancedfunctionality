@@ -72,7 +72,7 @@ class AF_Admin_Adaptivethemeframework
         }
         $job = (int)($data['operationId'] ?? 0);
         if ($job && isset($data['snapshotId'])) $params['result'] = $job;
-        $message = $result['ok'] ? $lang->atf_studio_result_done : ($data['message'] ?? match ($result['code']) {
+        $message = $result['ok'] ? ($data['validationMessage'] ?? $lang->atf_studio_result_done) : ($data['message'] ?? match ($result['code']) {
             403=>$lang->atf_studio_result_denied,
             409=>$lang->atf_studio_result_conflict,
             422=>$lang->atf_studio_result_input,
