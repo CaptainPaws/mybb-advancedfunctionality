@@ -13,7 +13,7 @@
 | [ATF_SECURITY_ARCHITECTURE.md](ATF_SECURITY_ARCHITECTURE.md) | ACP roles, upload/SVG/CSS/JS, threat model, isolation, recovery | P0 |
 | [ATF_STUDIO_UI_SPECIFICATION.md](ATF_STUDIO_UI_SPECIFICATION.md) | Easy, Advanced, Expert; редакторы, preview, пользовательская панель, diagnostics | P1 |
 | [ATF_MIGRATION_PLAN.md](ATF_MIGRATION_PLAN.md) | Strangler Fig, источники и владельцы, dry run, snapshots, адаптеры, ручная приёмка | P0 |
-| [ATF_IMPLEMENTATION_ROADMAP.md](ATF_IMPLEMENTATION_ROADMAP.md) | 13 этапов, 35 задач, 192 связи TS-A → contract → task → acceptance, 18 gates release | P0 |
+| [ATF_IMPLEMENTATION_ROADMAP.md](ATF_IMPLEMENTATION_ROADMAP.md) | Действующая очередь COMPLETE-00–16, 35 исторических задач, 192 связи TS-A и 18 Release Gates | P0 |
 | [audits/MAIN_BASELINE_AUDIT.md](audits/MAIN_BASELINE_AUDIT.md) | Статический срез целевого ATF и интеграций, факты текущего main, риски и ограничения | Evidence |
 
 ## Правила использования
@@ -21,8 +21,12 @@
 1. Согласованные TS-A — источник истины; позднейшие решения уточняют предыдущие. Master сохраняет первичное содержимое согласования (текстовая версия, таблицы, примеры; иллюстрации/интерактивные виджеты остаются в Google Docs). Представленные концепты не утверждённые пиксельные макеты.
 2. Специализированные документы — рабочая техническая конкретизация; новые физические названия/схемы, API, лимиты и deployment-пути являются кандидатами до закрытия ADR, не подтверждённой реализацией. Не менять решения без согласования с владельцем; при противоречии оформить ADR.
 3. Прочитать [AGENTS.md](../../AGENTS.md), затем конкретный TS-A и профильный контракт по матрице дорожной карты; не каждый раз весь комплект. Действующие [контракты ATF](../contracts/ATF_VISUAL_FAMILY_CONTRACT.md) и AF [Config Store](../contracts/AF_STRUCTURED_CONFIGURATION.md), [Asset Delivery](../contracts/FRONTEND_ASSET_MANIFEST_CONTRACT.md) остаются в силе до явно утверждённого переноса.
-4. Не создавать новый addon/параллельный renderer, не изменять MyBB core. Никаких автотестов. Проверки целостности в пределах AGENTS.md; ручная визуальная/функциональная приёмка владельцем. Не трогать production данные без отдельной задачи/разрешения.
+4. Не создавать новый addon/параллельный renderer, не изменять MyBB core. В Studio Completion выполнять запрошенные адресные автоматические, интеграционные и браузерные проверки. Ручная итоговая приёмка остаётся у владельца. Не трогать production данные без отдельной задачи/разрешения.
 5. После каждой реализации: отчёт с исходными TS-A, затронутыми файлами, действительным состоянием, ограничениями и ручной приёмкой; не объявлять production READY до фактического принятия. Перед работой сверить свежую main и активные задачи ATF-VF.
+
+## Studio Completion
+
+Текущее состояние и порядок работ ведутся в [roadmap](ATF_IMPLEMENTATION_ROADMAP.md#5-studio-completion) и [журнале](ATF_IMPLEMENTATION_PROGRESS.md#atf-ts-complete-00--сверка-main-и-утверждённой-спецификации). [D11](ATF_THEME_STUDIO_TECHNICAL_ARCHITECTURE.md#atf-ts-d11--хранение-ресурсов-и-выдача) утверждает закрытую БД и физическое размещение ресурсов в существующем uploads с безопасной выдачей производных. Инструкция D10 ниже описывает фактическую базу RECOVERY-08. Штатный путь публикации D11 реализуется в COMPLETE-01–02. Итоговая приёмка проводится по COMPLETE-16.
 
 ## Установка и обновление по ATF-TS-D10
 
@@ -37,4 +41,4 @@ D-05 по умолчанию хранит закрытые объекты в т�
 
 D-08 использует задачу `af_atf_operations`. Механизм запуска задаёт сама установка MyBB. Отдельный cron-процесс для Studio не требуется.
 
-D-09 применяется только к опциональному Trusted Code Preview. Базовый Forum Preview и безопасные редакторы Expert используют существующую изоляцию Studio. Новая установка не включает Trusted Code и Production Runtime.
+D-09 сохраняет требования к безопасной обработке контента и отдельной изоляции опционального Trusted Code Preview. Базовый Forum Preview и безопасные редакторы Expert используют существующую изоляцию Studio. Новая установка не включает Trusted Code и Production Runtime.

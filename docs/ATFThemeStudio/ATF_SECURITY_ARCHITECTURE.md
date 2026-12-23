@@ -85,6 +85,8 @@ Safe Mode (A108) progressively disable manual extensions/animations, revert to l
 
 ## 6. Manual security acceptance (owner)
 
-Use authorized admin and non-authorized account; denied direct mutations, expired CSRF, stale revision, system overwrite, wrong build hash, import flagged JS, capability disabled, malformed SVG/CSS/archive, missing mandatory dependency, preview origin missing, no production mutation, rollback with revoked JS, storage interrupted. Test does not mean automated test suite; no live harmful payloads, use harmless examples in owner-controlled environment. Record results, code, diagnostic ID and version; do not mark verified by documentation.
+К защищённым границам относятся [закрытая БД, управляемое размещение и выдача D11](ATF_THEME_STUDIO_TECHNICAL_ARCHITECTURE.md#atf-ts-d11--хранение-ресурсов-и-выдача). Отдельно зафиксировать допуск безопасного Expert и результат отказа Trusted JS при неподтверждённом D-09. Проверить изоляцию сохранённых файлов, безопасный тип выдачи производных, независимые права публикации и управления доступностью семейства.
+
+Use authorized admin and non-authorized account; denied direct mutations, expired CSRF, stale revision, system overwrite, wrong build hash, import flagged JS, capability disabled, malformed SVG/CSS/archive, missing mandatory dependency, preview origin missing, no production mutation, rollback with revoked JS, storage interrupted. В Studio Completion адресные автоматические проверки дополняют приёмку владельца. Использовать безопасные тестовые данные в изолированной среде. Record results, code, diagnostic ID and version; do not mark verified by documentation.
 
 Решение владельца по 03.2. SVG-санитайзер согласован, расширенная диагностика WOFF2 опциональна. Источник шрифтов AF_LocalFonts, права через ACP MyBB. Актуальные ограничения и реализация описаны в [отчёте](reports/03.2-svg.md).

@@ -2,15 +2,38 @@
 
 Статус: проектная спецификация к Design Baseline 1.0 Rev. 6. Нормативные требования: [Master Specification](ATF_THEME_STUDIO_MASTER_SPEC.md). Контракты ниже конкретизируют реализацию; названия новых типов, таблиц, полей, маршрутов и версий — **проектные**, не существующие API и не разрешение менять действующие форматы без отдельной задачи. Основание аудита: [main 4a53095e](audits/MAIN_BASELINE_AUDIT.md).
 
+## ATF-TS-D11 · Хранение ресурсов и выдача
+
+Решение Studio Completion. Штатный режим объединяет закрытую БД D10 с физическим файловым хранилищем ресурсов в существующем настроенном MyBB `uploads`. Реализация и проверка входят в [COMPLETE-01–05](ATF_IMPLEMENTATION_ROADMAP.md#5-studio-completion).
+
+| Контур | Владелец и контракт |
+|---|---|
+| Закрытый | Существующий `Storage` с записью через writer хранит оригиналы, карантин, исходники, закрытые снимки, манифесты, пакеты и резервные копии. Реестр, права, ревизии и ссылки остаются в БД. Браузер получает разрешённое закрытое представление только через авторизованное действие ACP. Файловые операции ZIP используют проверенное закрытое временное размещение и уборку. |
+| Физические ресурсы | ATF хранит обработанные файлы в собственной управляемой области настроенного `uploads`, включая отдельный том. Путь генерирует Storage. Файловый менеджер оперирует управляемыми файлами, их ревизиями и назначениями через существующий каталог. Legacy, MyBB и Gallery сохраняют владение своими файлами и квотами. Выбор файла или коллекции не перемещает физический файл и не меняет его владельца. |
+| Публичный | Выдаются только разрешённые проверенные неизменяемые CSS и производные медиа с известными MIME, digest и расширением. Выдача сверяет опубликованное разрешение и не раскрывает исходники, карантин, закрытые файлы или метаданные. Публичные URL не принимают файловые пути от пользователя. Для SVG нужен безопасный режим изображения; если условия безопасной выдачи не подтверждены, используется разрешённая растровая производная или выдача блокируется. |
+
+Штатное создание и проверка назначения выполняются из ACP и существующего жизненного цикла AF с серверной проверкой прав. Штатная выдача ресурсами управляет через Storage и AF Asset Delivery. Прямой HTTP-доступ допускается только для проверенной выделенной зоны опубликованных производных, с запретом листинга и исполнения и корректным MIME/`nosniff`. Для остальных управляемых файлов подтверждается отсутствие прямой выдачи. Если это нельзя гарантировать за nginx и Apache, операция не пишет в неподтверждённую зону. Не полагаться на наличие `.htaccess` как доказательство. Если проверка размещения не проходит, закрытый редактор, прежняя сборка и Legacy продолжают работу. Диагностика в ACP показывает точный отказ.
+
+D-05 сохраняет проверку путей, ACL, границ выдачи, прав записи и целостности. В штатном D11 закрытая БД и файловое назначение дополняют друг друга. D-08 оставляет обработку, проверку, промоцию, повторы, квоты и уборку в существующей задаче MyBB. D-09 сохраняет правила санитизации и отдельный изолированный opt-in для Trusted JS; D11 не разрешает выдачу произвольного JS. D10 сохраняет аддитивную установку, heartbeat, явные выключатели, отдельный управляемый Preview и обратную совместимость с ранее проверенным файловым режимом. Обновление не перемещает Legacy-файлы и не меняет ранее записанные ссылки без управляемого перехода.
+
+Сначала готовится проверенный файл в целевом файловом контуре, затем фиксируются публичный маршрут и указатель принятых артефактов. Переход DB → FS не предполагает общей транзакции или hard links между томами. Требуются проверка digest, атомарный файловый шаг внутри назначения, CAS актуального указателя и восстановление по журналу ATF. Повтор проверяет уже записанный файл. Очистка учитывает опубликованные, исторические, пакетные ссылки и резервные копии. Разрешение на публикацию привязано к точному принятому hash.
+
+### Семейство, публикация и пользовательская доступность
+
+- Публикация хранит активную принятую сборку и поколение указателя. Новая сборка сама не даёт доступ пользователям. Откат меняет указатель на допустимую сборку, не меняя установленную политику выбора.
+- Доступность пользователям хранится отдельно от указателя публикации. Опубликованное семейство может быть скрыто. Изменение видимости отдельно проверяется, журналируется и обновляет индекс выбора без пересборки. Настройка Runtime глобальна и используется отдельно. В панели и на сервере выбор требует одновременно включённого Runtime, действительной публикации и разрешения выбора. Недоступный сохранённый выбор временно разрешается в безопасный действующий default с сохранением оригинала. Legacy остаётся fallback при выключенном Runtime. Обновление сохраняет фактическую прежнюю доступность, а новые публикации начинают со скрытого состояния.
+- Сначала определяется действующее семейство, затем совместимое меню ревизий пресетов, фонов, шапки и прочих назначаемых ресурсов. Совместимость техническая и художественная относится к выбранному семейству, роли и точной ревизии. Закреплённые значения и запрет прямого назначения неподходящей ревизии применяются на сервере в ACP и Runtime. Фильтры UI показывают те же допустимые значения. Смена семейства восстанавливает его предпочтения или использует проверенные defaults.
+- Форум и категория адресуются локальными назначениями ATF с проверкой существующего объекта MyBB и с унаследованным fallback. Пакет передаёт переносимое намерение с явным сопоставлением при импорте. Числовой ID установки не используется как межсерверная идентичность.
+
 ## ATF-TS-D10 · Штатная установка
 
-Решение владельца для RECOVERY-06. Оно уточняет D-05, D-08 и D-09 для штатной установки. Существующие схемы ACL, ACL публикации, SANDBOX, CSP и CAS остаются обязательными.
+Историческое решение владельца для RECOVERY-06. Штатное назначение публичных файлов актуализировано D11. Оно уточняет D-05, D-08 и D-09 для штатной установки. Существующие схемы ACL, ACL публикации, SANDBOX, CSP и CAS остаются обязательными.
 
 | Область | Штатное поведение | Условия расширенного режима |
 | --- | --- | --- |
 | D-05 и D10.1 | `Storage` хранит временные записи и неизменяемые закрытые объекты в `{prefix}af_atf_storage_objects` на writer-подключении. Инициализация проверяет InnoDB, тип LONGBLOB, предел пакета и пробную запись с чтением. Объекты адресуются по digest, браузер получает допустимые производные через существующие ACL. Публичного файлового пути к таблице нет. | Сохраняются явно настроенные корни и выключатели. ACP и task используют одну конфигурацию. Для путей используются реальные канонические каталоги, для закрытых корней требуется отсутствие любых HTTP aliases, для публичного корня запрещено выполнение. Нужны чтение и запись, права без world-write, один device, fsync и hard links. `ATF_STORAGE_VERIFIED` остаётся подтверждением совместимого файлового режима. |
 | D-08 и D10.2–3 | AF Task Manager обновляет файл и регистрацию `af_atf_operations` с проверкой происхождения и без дубликатов. При обработке MyBB записывает время запуска, ATF отдельно подтверждает доступ к хранилищу и чтение очереди. Явное отключение обработчика или существующей записи задачи сохраняется. | Закрытая сборка доступна после первого штатного чтения очереди. Диагностика показывает задержку планировщика и проблемы записи файла или таблиц. Настройки ACP фоновой работы и медиа сохраняются при обновлении. |
-| D-09 и D10.4–5 | Для управляемого `srcdoc` используется origin фактически открытого ACP, вычисленный браузером. Родитель проверяет непрозрачный origin, `event.source`, версию и случайный идентификатор кадра. Внутри кадра проверяются origin и источник родителя. В кадре работают только скрипты поставки с разрешёнными CSP-хешами. | Trusted Code Preview остаётся отдельной опцией с собственным HTTPS origin. Запись Trusted JS требует отдельного opt-in. Публикация продолжает требовать явных функций развёртывания и файлового публичного хранилища. |
+| D-09 и D10.4–5 | Для управляемого `srcdoc` используется origin фактически открытого ACP, вычисленный браузером. Родитель проверяет непрозрачный origin, `event.source`, версию и случайный идентификатор кадра. Внутри кадра проверяются origin и источник родителя. В кадре работают только скрипты поставки с разрешёнными CSP-хешами. | Trusted Code Preview остаётся отдельной опцией с собственным HTTPS origin. Запись Trusted JS требует отдельного opt-in. В RECOVERY-08 публикация ещё требовала явных серверных функций. Штатный путь определяет D11. |
 | D10.6 | Вход владельца в Studio может инициировать аддитивную настройку через существующий транспорт, ACL безопасности и CSRF. Штатная активация также подготавливает схему. В ACP доступны повторная проверка, восстановление файла задачи и проверка очереди. | Каталог и конструктор отделены от очереди и медиа. ZIP и проверки, которым нужен физический файл, сохраняют требование проверенного временного корня и раскрывают это ограничение. |
 
 Для закрытых объектов выбран режим БД. PHP не может надёжно доказать отсутствие Apache/nginx alias или других способов выдачи произвольного каталога. Канонический путь вне `MYBB_ROOT`, права 0700 и `.htaccess` сами по себе такой гарантии не дают. На WARP дополнительный диск `uploads` продолжает обслуживать Legacy. Новая схема добавляется без переноса существующих файлов или очистки пользовательских записей. Для ранее настроенного файлового режима остаются прежние пути.
@@ -89,7 +112,7 @@ erDiagram
 | af_atf_audit_log | actor, action, target, before/after digest, outcome, correlation ID, timestamp | target/time, actor/time; append-only |
 | user_family_preferences (проектная сущность) | uid, family_id, preference schema version, palette/background/header IDs, effects/overrides | UNIQUE(uid,family_id); не удалять исходные значения при fallback |
 
-Размеры и FK/логические связи согласовываются с AF migrations; удаление ресурса RESTRICT при ссылках, не cascade на пользовательские данные. Внешние ID валидируются. Данные сериализуются в канонический JSON; бинарники не в БД. Не изменять MyBB core.
+Размеры и FK/логические связи согласовываются с AF migrations; удаление ресурса RESTRICT при ссылках, не cascade на пользовательские данные. Внешние ID валидируются. Конфигурация сериализуется в канонический JSON. Закрытые бинарные объекты размещаются в Storage по D10/D11. Не изменять MyBB core.
 
 ## 3. Схемы и разрешение (TS-A08–A13, A153–A159)
 
@@ -186,17 +209,17 @@ Lazy asset delivery through `af_frontend_asset_allowed()` and AF dedup helpers, 
 
 ## 7. Operations, storage & resilience (TS-A175–A192)
 
-Queue via [AF MyBB Tasks Contract](../contracts/AF_MYBB_TASKS_CONTRACT.md): one heavy operation initially proposed, no separate mandatory worker. Heavy compile/optimization/import/export/cleanup/integrity off public path. Journal state, lease expiry, resumable steps, bounded retries, timeout, cancellation before irreversible commit; recover after interrupted file/DB stages. Exact memory/concurrency/time limits measured/configured, 256 MiB source example not verified. Tasks declared in addon, install/upgrade via existing lifecycle. Private originals/drafts/quarantine/imports/backups, public verified blobs/derivatives/builds, temporary processing; server non-executable; physical location/deployment TBD D-05. Paths generated by storage service, no user path. Public build integrity metadata does not expose private content.
+Queue via [AF MyBB Tasks Contract](../contracts/AF_MYBB_TASKS_CONTRACT.md): one heavy operation initially proposed, no separate mandatory worker. Heavy compile/optimization/import/export/cleanup/integrity off public path. Journal state, lease expiry, resumable steps, bounded retries, timeout, cancellation before irreversible commit; recover after interrupted file/DB stages. Exact memory/concurrency/time limits measured/configured, 256 MiB source example not verified. Tasks declared in addon, install/upgrade via existing lifecycle. Private originals/drafts/quarantine/imports/backups, public verified blobs/derivatives/builds, temporary processing; server non-executable; physical placement and delivery follow D-05, D10 and D11. Paths generated by storage service, no user path. Public build integrity metadata does not expose private content.
 
 Feature flags discussed in A190: studio_enabled, runtime_v2_enabled, custom_families_enabled, expert_mode_enabled, trusted_js_enabled (off default), package_import_enabled, preview_enabled, legacy_adapters_enabled. Flags do not replace permissions; disabling Studio preserves Runtime builds. Fatal family/build → last-good/base; resource → compatible default; component → base; effect → disable; diagnostics and quarantine. Safe Mode ACP independent of theme. Install/activate/upgrade/reactivate preserve data; deactivate disables runtime+studio without deleting user resources; uninstall explicit owner confirmation and export affordance.
 
 Diagnostics: registry/schema/storage/builds/queue/migrations/preview backend/capabilities, stable A181 codes included in Master; operator correlation ID and scoped redacted logs. Metrics on request (resolve time/cache hit/assets/CSS size/effects/components/build/storage/queue), no permanent heavy telemetry.
 
-## 8. ADR gates (open, not approvals)
+## 8. ADR gates и уточнения
 
 D-04 использует штатные ACP Permissions MyBB. Ключи `atf_studio_*` регистрируются в модуле AdvancedFunctionality. Подробные проверки описаны в [модели угроз](ATF_SECURITY_ARCHITECTURE.md#2-permission-matrix-a94a96-a104).
 
-По D-03, D-06 и D-09 для шрифтов и SVG действует [уточнение ATF-TS-03.2](reports/03.2-fonts.md). Единственный файловый каталог шрифтов принадлежит Advanced Editor и доступен через общий AF_LocalFonts. Для чтения, назначения и ограниченной проверки cmap дополнительные пакеты не нужны. Допуск SVG и полная обработка WOFF2 не согласованы. Остальные технические решения см. в [отчёте 00.2](reports/00.2.md).
+По D-03, D-06 и D-09 для шрифтов и SVG действует [уточнение ATF-TS-03.2](reports/03.2-fonts.md). Единственный файловый каталог шрифтов принадлежит Advanced Editor и доступен через общий AF_LocalFonts. Для чтения, назначения и ограниченной проверки cmap дополнительные пакеты не нужны. SVG-санитайзер согласован, расширенная диагностика WOFF2 опциональна. Остальные технические решения см. в [отчёте 00.2](reports/00.2.md).
 
 
 | ID | Issue + TS-A | Resolution required before |
@@ -205,11 +228,11 @@ D-04 использует штатные ACP Permissions MyBB. Ключи `atf_s
 | D-02 | A27/A152 existing 255-byte preference values and AET shared table; choose additive normalized per-family storage vs extension | DB change |
 | D-03 | A152/AF Config Store existing palette/background records + new Asset Library: one canonical writer per data type, verified stable ID map, no duplicate authority | resource migration |
 | D-04 | A170–172 existing functional PHP registry and AF ACP: choose exact names, response codes, versioning and adapter coverage; no breaking API | implementation of APIs |
-| D-05 | A177–179 private/public paths, actual worker PHP, atomic filesystem mount, Preview separate origin + CSP on VPS | storage/Trusted JS rollout |
+| D-05 | A177–179. Проверка размещения, границ доступа и атомарности. Закрытая БД D10 и файловое назначение D11. | COMPLETE-01 и итоговые проверки среды |
 | D-06 | A149/A187 dependency choice, licenses, capability fallback for PHP extensions; explicit approval | installing dependencies |
 | D-07 | A24/A61/A135 AFN currently owns persisted visual fields and composition overrides; approved boundaries require versioned mapping, preserving behavior & snapshot provenance | AFN cutover |
-| D-08 | A105/A176 numerical budgets, retention and operational limits; measure real deployment and agree values | enabling processing |
-| D-09 | A98–103 concrete sanitizer/parser/allowlists and Trust JS threat model; no preview trusted JS until configured | Expert Mode |
+| D-08 | A105/A176. Реальные бюджеты, lease и retention очереди D10; обработка D11 общей задачей MyBB. | COMPLETE-01, 15–16 |
+| D-09 | A98–103. Санитайзеры и allowlist безопасного Expert. Отдельно изоляция и допуск Trusted JS. | COMPLETE-05, 12 для безопасного Expert; Trusted JS по отдельному разрешению |
 
 See [Security](ATF_SECURITY_ARCHITECTURE.md), [Components](ATF_COMPONENT_CONTRACTS.md), [Assets](ATF_ASSET_PACKAGE_SPECIFICATION.md), [Migration](ATF_MIGRATION_PLAN.md), [Roadmap](ATF_IMPLEMENTATION_ROADMAP.md).
 

@@ -95,7 +95,7 @@ Diagnostics: overall capability not synonymous with installed readiness; registr
 
 ## 8. Preview scenarios and owner acceptance
 
-Use real ATF component/template contracts and safe view models: Index Grid, Index Full-width, Forum Display, Thread (postbits/editor), Profile, Character Sheet, Inventory, Shop, Combat, Modal, Navigation, Header; dynamic Ajax and content-only responses, disabled owner components inactive. Select registered component, variants/states, widths and container context. Readonly simulated actions, keyboard navigation, focus visibility, contrast, loading/error feedback, meaningful names, RU/EN, reduced-motion. Preview trusted code only separately isolated as [Security](ATF_SECURITY_ARCHITECTURE.md). Manual acceptance with actual pages, no independent mock demos/automated tests. Record decision IDs and open statuses per [Roadmap](ATF_IMPLEMENTATION_ROADMAP.md).
+Use real ATF component/template contracts and safe view models: Index Grid, Index Full-width, Forum Display, Thread (postbits/editor), Profile, Character Sheet, Inventory, Shop, Combat, Modal, Navigation, Header; dynamic Ajax and content-only responses, disabled owner components inactive. Select registered component, variants/states, widths and container context. Readonly simulated actions, keyboard navigation, focus visibility, contrast, loading/error feedback, meaningful names, RU/EN, reduced-motion. Preview trusted code only separately isolated as [Security](ATF_SECURITY_ARCHITECTURE.md). Адресные автоматические, интеграционные и браузерные проверки выполняются в Studio Completion. Итоговую ручную приёмку на реальных страницах проводит владелец. Record decision IDs and open statuses per [Roadmap](ATF_IMPLEMENTATION_ROADMAP.md).
 
 ## RECOVERY-08 · Рабочая область и редакторы
 
@@ -106,3 +106,19 @@ Use real ATF component/template contracts and safe view models: Index Grid, Inde
 Библиотека использует горизонтальный ряд категорий. Загрузка из редактора медиа сохраняет идентичность ресурса или тип новой записи. После проверки производная доступна для просмотра и привязки при сохранении новой ревизии. Исходник SVG редактируется через существующий Expert с отдельными правами. Предпросмотр проверенных изображений и SVG имеет светлый, тёмный и прозрачный фон и масштаб.
 
 Публикация показывает состояние семейства, активный снимок, конфигурацию Runtime и фактические блокеры действия. Общая геометрия и доступность пользовательского выбора зависят от действующего контракта Runtime. Решение D10 для закрытого хранения действует независимо от опубликованных производных.
+
+
+## Studio Completion · Проверяемые пользовательские сценарии
+
+Обязательный цикл каждого инструмента — найти по понятному имени, изменить визуально, увидеть результат, сохранить, открыть повторно, исправить ошибку и вернуться или отменить изменение. Черновик и история общие для режимов. В обычных формах используются локализованные имена и сообщения RU/EN, а коды, сырые параметры и JSON доступны только в профильных экспертных или технических сведениях. Общая доступность включает клавиатуру, устойчивый фокус и reduced motion.
+
+| Область | Поведение |
+|---|---|
+| Каталог и публикация | Карточка отображает активный снимок, доступность в пользовательской панели, глобальное состояние Runtime и причины блокировки раздельно. Публикация применяется к принятому hash. Видимость переключается отдельным действием с ACL и подтверждением. |
+| Выбор ресурсов | Сначала семейство, затем совместимые ревизии пресетов, фонов, шапок, материалов, рамок и других применимых ресурсов. Отключение совместимости объясняет fallback и сохраняет прежний выбор. |
+| Файлы, SVG, элементы | Файловый менеджер показывает реально управляемые файлы, использование, стадию обработки и безопасные миниатюры. SVG Studio показывает проверенную производную, роли и размеры. Библиотека элементов позволяет выбрать и назначить ревизию в нужный слот с возвратом в семейство. |
+| Рамки и материалы | Слои и геометрия редактируются визуальными полями, включая модульные части, материалы, текстуры и безопасные зоны. Замеры нескольких ширин и Preview выбранного экземпляра отражают сохранённый результат. |
+| Эффекты и политики | Animation Studio показывает фактическое выполнение с паузой и повтором. Редакторы политик показывают источники наследования и сброс для семейства, категории и форума. Пропавший внешний провайдер объясняется в связанном инструменте. |
+| Безопасный Expert | Доступные CSS/SVG/декларативные шаблоны и схема работают в том же черновике с отдельными правами. Статус Trusted JavaScript отображается и проверяется отдельно от доступности безопасного Expert. |
+
+Задачи, зависимости и критерии проверки закреплены в [roadmap Studio Completion](ATF_IMPLEMENTATION_ROADMAP.md#5-studio-completion).
