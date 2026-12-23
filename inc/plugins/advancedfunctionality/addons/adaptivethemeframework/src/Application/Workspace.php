@@ -210,7 +210,8 @@ final class Workspace
             return;
         }
         $editor = $area === 'families';
-        $editable = $selected && $selected['state'] === 'draft' && StudioV1::allowed('edit');
+        $editable = $selected && $selected['state'] === 'draft' && $selected['family_status'] !== 'archived'
+            && StudioV1::allowed('edit') && ($selected['origin'] === 'custom' || StudioV1::allowed('security'));
         $view = null;
         if ($selected && ($editor || $mybb->get_input('compare', \MyBB::INPUT_INT) > 0)
             && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
@@ -261,6 +262,12 @@ final class Workspace
             .UI::link(Admin::url('studio', $management+['manage_view'=>'publication']), $text('manage_publication'))
             .UI::link(Admin::url('studio', $management+['manage_view'=>'history']), $text('revisions'));
         echo '</header>';
+        if ($editable && $view) {
+            echo $form.'>'.$hidden.'<label>'.$text('name').' <input name="name" maxlength="191" value="'
+                .UI::e($view['config']->name).'" required></label> <label>'.$text('workspace_description')
+                .' <textarea name="description" maxlength="4096">'.UI::e($view['config']->compatibility->description ?? '')
+                .'</textarea></label> <button name="studio_action" value="families.rename">'.$text('save').'</button></form>';
+        }
         echo '<nav class="atf-studio-nav" aria-label="'.$text('workspace_sections').'"><div class="atf-studio-tree">';
         $areas = [];
         if (StudioV1::allowed('preview')) {
@@ -909,8 +916,15 @@ final class Workspace
         $family = (int)$selected['family_id'];
         $current = (int)$selected['id'];
         $compare = $request->get_input('compare', \MyBB::INPUT_INT);
-        $rows = $db->write_query("SELECT id,revision_no,state,config_json FROM {$p}af_atf_family_revisions
-            WHERE family_id={$family} AND state<>'draft' ORDER BY (id={$compare}) DESC,revision_no DESC LIMIT 50", true);
+        global $lang;
+        $generationQuery = $db->write_query("SELECT generation FROM {$p}af_atf_publications WHERE family_id={$family}
+            ORDER BY generation DESC LIMIT 1",true);
+        $generation = $generationQuery ? (int)($db->fetch_array($generationQuery)['generation'] ?? 0) : 0;
+        $rows = $db->write_query("SELECT r.id,r.revision_no,r.state,r.config_json,a.operation_id,a.build_hash
+            FROM {$p}af_atf_family_revisions r
+            LEFT JOIN {$p}af_atf_build_artifacts a ON a.operation_id=(SELECT j.operation_id FROM {$p}af_atf_publications j
+                WHERE j.family_id={$family} AND j.snapshot_id=r.id ORDER BY j.generation DESC LIMIT 1)
+            WHERE r.family_id={$family} AND r.state<>'draft' ORDER BY (r.id={$compare}) DESC,r.revision_no DESC LIMIT 50", true);
         echo '<h2>'.$text('revisions').'</h2>';
         if (!$rows || $db->num_rows($rows) === 0) {
             echo '<p role="note">'.$text('revisions_empty').'</p>';
@@ -919,20 +933,70 @@ final class Workspace
         echo '<details'.($compare ? ' open' : '').'><summary>'.$text('revisions').'</summary>';
         while ($row = $db->fetch_array($rows)) {
             $id = (int)$row['id'];
-            echo '<p>'.UI::link(Admin::url('studio', ['snapshot'=>$current,'compare'=>$id]).'#atf-studio-history',
-                '#'.$row['revision_no'].' · '.$row['state']).'</p>';
+            $state = 'atf_studio_catalog_'.$row['state'];
+            echo '<p>'.UI::link(Admin::url('studio', ['studio_area'=>'manage','manage_view'=>'history','snapshot'=>$current,'compare'=>$id]).'#atf-studio-history',
+                '#'.$row['revision_no'].' · '.($lang->{$state} ?? $text('revisions'))).'</p>';
             if ($id !== $compare || $config === null) continue;
             $before = json_decode($row['config_json'], false, 64, JSON_THROW_ON_ERROR);
-            $keys = ['name','tokens','defaults','materials','frames','components','animations'];
+            $keys = ['name','tokens','defaults','materials','frames','components','animations','templates'];
             echo '<ul>';
+            $oldDescription = $before->compatibility->description ?? '';
+            $newDescription = $config->compatibility->description ?? '';
+            if ($oldDescription !== $newDescription) {
+                echo '<li>'.$text('workspace_description').' · '.UI::e($oldDescription ?: '—').' → '.UI::e($newDescription ?: '—').'</li>';
+            }
             foreach ($keys as $key) {
                 if (($before->$key ?? null) == ($config->$key ?? null)) continue;
-                echo '<li><details><summary>'.UI::e($key).'</summary><pre>'.UI::e(json_encode(
-                    [$before->$key ?? null,$config->$key ?? null], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))
-                    .'</pre></details></li>';
+                if ($key === 'name') {
+                    echo '<li>'.StudioText::label('family_diff_name').' · '.UI::e($before->name).' → '.UI::e($config->name).'</li>';
+                    continue;
+                }
+                if ($key === 'tokens') {
+                    require_once dirname(__DIR__).'/Tokens/Resolver.php';
+                    $flatten = static function (object $tokens): array {
+                        $all = [];
+                        foreach ($tokens as $group) {
+                            foreach ($group as $id=>$value) $all[$id] = $value;
+                        }
+                        return $all;
+                    };
+                    $oldTokens = $flatten($before->tokens);
+                    $newTokens = $flatten($config->tokens);
+                    echo '<li><details open><summary>'.StudioText::label('family_diff_tokens').'</summary><ul>';
+                    foreach (array_unique(array_merge(array_keys($oldTokens),array_keys($newTokens))) as $token) {
+                        $oldValue = $oldTokens[$token] ?? null;
+                        $newValue = $newTokens[$token] ?? null;
+                        if ($oldValue == $newValue) continue;
+                        $label = $text('label_'.str_replace(['.','-'],'_',$token)) ?: $token;
+                        $display = static function (mixed $value): string {
+                            $result = Resolver::display($value);
+                            return $result === '' ? '—' : UI::e($result);
+                        };
+                        echo '<li>'.UI::e($label).' · '.$display($oldValue).' → '.$display($newValue).'</li>';
+                    }
+                    echo '</ul></details></li>';
+                    continue;
+                }
+                $beforeValues = (array)($before->$key ?? []);
+                $afterValues = (array)($config->$key ?? []);
+                $changes = 0;
+                foreach (array_unique(array_merge(array_keys($beforeValues),array_keys($afterValues))) as $field) {
+                    if (($beforeValues[$field] ?? null) != ($afterValues[$field] ?? null)) $changes++;
+                }
+                echo '<li>'.StudioText::label('family_diff_'.$key).' · '.$changes.'</li>';
             }
             echo '</ul>';
-            if ($selected['state'] === 'draft' && StudioV1::allowed('edit') && StudioV1::allowed('assets')) {
+            if ($row['state'] === 'historical' && (int)$row['operation_id'] > 0
+                && $selected['family_status'] === 'active' && StudioV1::allowed('rollback')) {
+                echo $form.'><input type="hidden" name="my_post_key" value="'.UI::e($request->post_code).'">'
+                    .'<input type="hidden" name="operationId" value="'.(int)$row['operation_id'].'">'
+                    .'<input type="hidden" name="buildHash" value="'.UI::e($row['build_hash']).'">'
+                    .'<input type="hidden" name="expectedGeneration" value="'.$generation.'">'
+                    .'<button name="studio_action" value="build.rollback">'.StudioText::label('build_rollback').'</button></form>';
+            }
+            if ($selected['state'] === 'draft' && $selected['family_status'] !== 'archived'
+                && StudioV1::allowed('edit') && StudioV1::allowed('assets')
+                && ($selected['origin'] === 'custom' || StudioV1::allowed('security'))) {
                 echo $form.'>'.$hidden.'<input type="hidden" name="restoreRevision" value="'.(int)$row['revision_no'].'">'
                     .'<button name="studio_action" value="families.restore">'.$text('workspace_restore').'</button></form>';
             }

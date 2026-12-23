@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 11;
+    public const VERSION = 12;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -27,7 +27,8 @@ final class Compiler
         $lineage = $snapshot->lineage($lookup);
         $config = Inheritance::flatten($lineage);
         $preview = ($definitions['previewOnly'] ?? false) === true;
-        $barePreview = $preview && empty($definitions['previewWithDefaults']);
+        $stock = ($definitions['stockPresentation'] ?? false) === true;
+        $barePreview = ($preview && empty($definitions['previewWithDefaults'])) || $stock;
         if ($barePreview && (($config->type !== 'custom' && empty($definitions['systemFiles'])) || $defaults || $palette
             || array_intersect_key((array)$config->defaults, array_flip(['palette','background','header'])))) {
             throw new DomainException('atf.preview_resources');
@@ -64,7 +65,10 @@ final class Compiler
         $scope = 'html[data-atf-build-family="'.$config->id.'"]';
         $root = $scope.' > body.atf-active';
         $css = '@layer '.implode(', ', Resolver::LAYERS).";\n";
-        $css .= Styles::rules($root, $base, null, 'family', true);
+        $baseline = $stock
+            ? $resolver->resolve([Family::create('atf-stock-base','ATF Base')])
+            : null;
+        $css .= Styles::rules($root, $base, $baseline, 'family', true);
         $css .= Styles::rules($root, $effective, $base, 'palette', true);
 
         foreach ($definitions['selection'] ?? [] as $revision=>$entry) {

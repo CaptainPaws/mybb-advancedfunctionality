@@ -82,6 +82,13 @@ final class SystemSeeds
             $db->write_query('ROLLBACK', true);
             throw $error;
         }
+        if (\ATF\Application\StudioV1::allowed('edit')) {
+            require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
+            $store = new \ATF\Infrastructure\FamilyStore($db);
+            $rows = $query("SELECT COALESCE(f.active_revision_id,r.id) AS source_id FROM {$p}families f
+                JOIN {$p}family_revisions r ON r.family_id=f.id AND r.revision_no=1 WHERE f.origin='system'");
+            while ($row = $db->fetch_array($rows)) $store->systemDraft((int)$row['source_id'],$actor);
+        }
         return ['created' => $created, 'reused' => count(Family::SYSTEM) - $created];
     }
 }

@@ -34,7 +34,7 @@ final class FamilyStore
         $query = $this->write("SELECT f.id,f.origin,f.portable_id,r.revision_no,r.edit_version,
             r.state,r.config_json FROM {$prefix}af_atf_families f
             JOIN {$prefix}af_atf_family_revisions r ON f.id=r.family_id
-            WHERE f.slug=".$this->quote($slug)." AND r.revision_no={$revision} FOR UPDATE");
+            WHERE f.slug=".$this->quote($slug)." AND r.revision_no={$revision} AND f.status<>'deleted' FOR UPDATE");
         $row = $this->db->fetch_array($query);
         if (!$row || !in_array($row['state'], ['draft', 'snapshot', 'active', 'historical'], true)) {
             throw new DomainException('atf.unavailable_parent');
@@ -46,6 +46,74 @@ final class FamilyStore
             throw new DomainException('atf.identity_mismatch');
         }
         return $family;
+    }
+
+    /** Create an editable successor without replacing the system seed or current publication. */
+    public function systemDraft(int $source, int $actor): array
+    {
+        $p = TABLE_PREFIX.'af_atf_';
+        $this->write('START TRANSACTION');
+        try {
+            $row = $this->db->fetch_array($this->write("SELECT f.id,f.slug,r.revision_no FROM {$p}family_revisions r
+                JOIN {$p}families f ON f.id=r.family_id WHERE r.id={$source}
+                AND f.origin='system' AND r.state IN ('snapshot','active','historical') FOR UPDATE"));
+            if (!$row) throw new DomainException('atf.system_denied');
+            $id = (int)$row['id'];
+            $existing = $this->db->fetch_array($this->write("SELECT id FROM {$p}family_revisions
+                WHERE family_id={$id} AND state='draft' ORDER BY revision_no DESC LIMIT 1"));
+            if ($existing) {
+                $this->write('COMMIT');
+                return ['familyId'=>$id,'draftId'=>(int)$existing['id']];
+            }
+            $latest = $this->db->fetch_array($this->write("SELECT MAX(revision_no) AS revision
+                FROM {$p}family_revisions WHERE family_id={$id}"));
+            $number = (int)$latest['revision'] + 1;
+            $draft = $this->load($row['slug'],(int)$row['revision_no'])->systemDraft($number);
+            $json = $this->quote($draft->json);
+            $digest = hash('sha256',$draft->json);
+            $this->write("INSERT INTO {$p}family_revisions (family_id,revision_no,schema_version,config_json,digest,
+                state,edit_version,author,created_at,updated_at) VALUES ({$id},{$number},1,{$json},'{$digest}',
+                'draft',1,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
+            $draftId = (int)$this->db->insert_id();
+            $this->write('COMMIT');
+            return ['familyId'=>$id,'draftId'=>$draftId,'revision'=>$number];
+        } catch (\Throwable $error) {
+            $this->db->write_query('ROLLBACK',true);
+            throw $error;
+        }
+    }
+
+    /** Unlist a custom family while retaining immutable builds and preference identities. */
+    public function lifecycle(int $id, string $action, string $expected): array
+    {
+        $p = TABLE_PREFIX.'af_atf_';
+        $this->write('START TRANSACTION');
+        try {
+            $family = $this->db->fetch_array($this->write("SELECT status,active_revision_id FROM {$p}families
+                WHERE id={$id} AND origin='custom' FOR UPDATE"));
+            if (!$family || $family['status'] !== $expected) throw new DomainException('atf.family_state_conflict');
+            $next = match ($action) {
+                'archive' => in_array($expected,['draft','active'],true) ? 'archived' : null,
+                'unarchive' => $expected === 'archived' ? ((int)$family['active_revision_id'] ? 'active' : 'draft') : null,
+                'delete' => $expected === 'archived' ? 'deleted' : null,
+                default => null,
+            };
+            if ($next === null) throw new DomainException('atf.family_state_conflict');
+            if ($next === 'deleted' && $this->db->fetch_array($this->write("SELECT child.id
+                FROM {$p}family_revisions parent JOIN {$p}family_revisions child ON child.parent_revision_id=parent.id
+                JOIN {$p}families other ON other.id=child.family_id
+                WHERE parent.family_id={$id} AND other.id<>{$id} AND other.status<>'deleted' LIMIT 1"))) {
+                throw new DomainException('atf.family_in_use');
+            }
+            $this->write("UPDATE {$p}families SET status='{$next}',updated_at=UNIX_TIMESTAMP() WHERE id={$id}");
+            $this->write("INSERT INTO {$p}activation(family_id,enabled,version) VALUES ({$id},0,1)
+                ON DUPLICATE KEY UPDATE enabled=0,version=version+1");
+            $this->write('COMMIT');
+            return ['familyId'=>$id,'status'=>$next];
+        } catch (\Throwable $error) {
+            $this->db->write_query('ROLLBACK',true);
+            throw $error;
+        }
     }
 
     public function checkDraft(string $slug, int $revision, int $version): array
@@ -436,9 +504,12 @@ final class FamilyStore
         }
         $restore = $previous->config();
         $current = $base->config();
-        foreach (['extensions','templates','extends','compatibility'] as $key) $restore->$key = $current->$key;
+        foreach (['extensions','extends','compatibility'] as $key) $restore->$key = $current->$key;
+        $description = $previous->config()->compatibility->description ?? null;
+        if ($description === null) unset($restore->compatibility->description);
+        else $restore->compatibility->description = $description;
         return $this->restoreBackup($base, ['family_id'=>$base->internalId,
-            'config_json'=>json_encode($restore, JSON_THROW_ON_ERROR)], $lookup);
+            'config_json'=>json_encode($restore, JSON_THROW_ON_ERROR)], $lookup,'families.template');
     }
 
     private function restoreBackup(Family $base, array $row, callable $lookup, string $action = ''): Family
@@ -577,6 +648,15 @@ final class FamilyStore
                     : Family::copySystemProfile($defaults['legacyVisualFamily'], $slug, $name);
             } else {
                 $base = $this->load($source, $revision);
+                $origin = $base->config()->type;
+                $familyId = (int)$base->internalId;
+                $lifecycle = $this->db->fetch_array($this->write("SELECT status FROM {$families} WHERE id={$familyId} FOR UPDATE"));
+                if (in_array($lifecycle['status'],['archived','deleted'],true) && !in_array($action,['families.clone','families.inherit'],true)) {
+                    throw new DomainException('atf.family_state_conflict');
+                }
+                if ($origin === 'system' && !in_array($action,['families.clone','families.inherit'],true)
+                    && !\ATF\Application\StudioV1::allowed('security')) throw new DomainException('atf.system_denied');
+
                 if ($base->editVersion !== $expected) {
                     throw new DomainException('atf.immutable_or_stale');
                 }
@@ -611,6 +691,9 @@ final class FamilyStore
                 && ($defaults['description'] ?? '') !== '') {
                 $draft = $draft->describe($defaults['description']);
             }
+            if ($action === 'families.rename' && array_key_exists('description',$defaults)) {
+                $draft = $draft->describe($defaults['description']);
+            }
             if (isset($defaults['initial'])) {
                 $draft = $draft->withResourceDefaults($defaults['initial'], $draft->editVersion);
             }
@@ -635,6 +718,16 @@ final class FamilyStore
                     require_once dirname(__DIR__).'/Assets/Catalog.php';
                     (new \ATF\Assets\Catalog($this->db))->confirmCreationDefaults($id,
                         $defaults['referenceFamily'], $defaults['initial'], $actor);
+                }
+                if (!empty($defaults['confirmSourceDefaults']) && isset($base)
+                    && in_array($action,['families.clone','families.inherit'],true) && !isset($defaults['initial'])) {
+                    $from = \ATF\Families\Inheritance::flatten($base->lineage($lookup));
+                    $sourceDefaults = array_intersect_key((array)$from->defaults,array_flip(['palette','background','header']));
+                    if (count($sourceDefaults) === 3) {
+                        require_once dirname(__DIR__).'/Assets/Catalog.php';
+                        (new \ATF\Assets\Catalog($this->db))->confirmCreationDefaults($id,
+                            (int)$base->internalId,$sourceDefaults,$actor);
+                    }
                 }
                 $this->write("INSERT INTO {$revisions}
                     (family_id,revision_no,schema_version,config_json,digest,parent_revision_id,

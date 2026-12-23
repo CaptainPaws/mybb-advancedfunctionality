@@ -45,14 +45,14 @@ final class Publication
         $this->query('START TRANSACTION');
         try {
             $record = $this->db->fetch_array($this->query("SELECT a.*,r.revision_no,f.portable_id,r.family_id,r.digest,r.edit_version,r.state AS snapshot_state,
-                f.active_revision_id,f.origin FROM {$p}build_artifacts a
+                f.active_revision_id,f.origin,f.status AS family_status FROM {$p}build_artifacts a
                 JOIN {$p}build_acceptances c ON c.operation_id=a.operation_id AND c.build_hash=a.build_hash
                 JOIN {$p}operations o ON o.id=a.operation_id AND o.state='done' AND o.kind='compile_snapshot'
                     AND o.input_digest=a.input_digest AND o.target=a.snapshot_id
                 JOIN {$p}family_revisions r ON r.id=a.snapshot_id
                 JOIN {$p}families f ON f.id=r.family_id
                 WHERE a.operation_id={$operation} AND a.build_hash='{$hash}' FOR UPDATE"));
-            if (!$record) throw new DomainException('atf.publication_unaccepted');
+            if (!$record || !in_array($record['family_status'],['active','draft'],true)) throw new DomainException('atf.publication_unaccepted');
             $family = (int)$record['family_id'];
             $snapshot = (int)$record['snapshot_id'];
             $last = $this->db->fetch_array($this->query("SELECT * FROM {$journal}
@@ -63,14 +63,18 @@ final class Publication
                 || $old === $operation) {
                 throw new DomainException('atf.pointer_conflict');
             }
-            if (!$rollback && $record['origin'] === 'system') {
-                $latest = $this->db->fetch_array($this->query("SELECT id FROM {$p}family_revisions
-                    WHERE family_id={$family} AND revision_no>1 ORDER BY revision_no DESC LIMIT 1 FOR UPDATE"));
-                if (!$latest || (int)$latest['id'] !== $snapshot) throw new DomainException('atf.publication_stale');
-            } elseif (!$rollback) {
+            if (!$rollback) {
                 $draft = $this->db->fetch_array($this->query("SELECT digest,edit_version FROM {$p}family_revisions
                     WHERE family_id={$family} AND state='draft' ORDER BY revision_no DESC LIMIT 1 FOR UPDATE"));
-                if (!$draft || $draft['digest'] !== $record['digest'] || $draft['edit_version'] !== $record['edit_version']) {
+                if ($draft) {
+                    if ($draft['digest'] !== $record['digest'] || $draft['edit_version'] !== $record['edit_version']) {
+                        throw new DomainException('atf.publication_stale');
+                    }
+                } elseif ($record['origin'] === 'system') {
+                    $latest = $this->db->fetch_array($this->query("SELECT id FROM {$p}family_revisions
+                        WHERE family_id={$family} AND revision_no>1 ORDER BY revision_no DESC LIMIT 1 FOR UPDATE"));
+                    if (!$latest || (int)$latest['id'] !== $snapshot) throw new DomainException('atf.publication_stale');
+                } else {
                     throw new DomainException('atf.publication_stale');
                 }
             }
@@ -107,7 +111,7 @@ final class Publication
             require_once dirname(__DIR__).'/Runtime/PublicAssets.php';
             $resourceIds = array_keys($manifest['resources']);
             $available = (new \ATF\Assets\Catalog($this->db))->eligibility($resourceIds, true);
-            if (!$resourceIds || count($resourceIds) !== count($available) || in_array(false, $available, true)) {
+            if ((!$resourceIds && empty($manifest['definitions']['stockPresentation'])) || count($resourceIds) !== count($available) || in_array(false, $available, true)) {
                 throw new DomainException('atf.publication_resources');
             }
             if ($rollback) {
@@ -143,17 +147,21 @@ final class Publication
                 $storage->publishCss($verified['css'], $record['css_digest']);
             }
             $ids = implode(',', array_map('intval', array_keys($manifest['resources'])));
-            $this->query("UPDATE {$p}resource_revisions SET status='available'
-                WHERE id IN ({$ids}) AND status='validated'");
+            if ($ids !== '') {
+                $this->query("UPDATE {$p}resource_revisions SET status='available'
+                    WHERE id IN ({$ids}) AND status='validated'");
+            }
             $this->query("UPDATE {$p}family_revisions SET state='historical'
                 WHERE id={$previous} AND family_id={$family} AND state='active'");
             $this->query("UPDATE {$p}family_revisions SET state='active'
                 WHERE id={$snapshot} AND family_id={$family} AND state IN ('historical','snapshot')");
             if ($this->db->affected_rows() !== 1) throw new DomainException('atf.pointer_conflict');
-            $this->query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
-                SELECT 'build',{$operation},v.id,r.type FROM {$p}resource_revisions v
-                JOIN {$p}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
-                ON DUPLICATE KEY UPDATE source_id={$operation}");
+            if ($ids !== '') {
+                $this->query("INSERT INTO {$p}resource_refs (scope,source_id,resource_revision_id,role)
+                    SELECT 'build',{$operation},v.id,r.type FROM {$p}resource_revisions v
+                    JOIN {$p}resources r ON r.id=v.resource_id WHERE v.id IN ({$ids})
+                    ON DUPLICATE KEY UPDATE source_id={$operation}");
+            }
             $headers = [];
             foreach ($manifest['definitions']['selection'] as $revision=>$entry) {
                 if ($entry['role'] !== 'header') continue;
@@ -164,7 +172,8 @@ final class Publication
                 $this->query("INSERT INTO {$p}activation(family_id,enabled,version) VALUES ({$family},0,1)
                     ON DUPLICATE KEY UPDATE family_id=family_id");
             }
-            $projection = ['delivery'=>$controlled ? 'mybb' : 'static', 'id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers,
+            $projection = ['profile'=>$manifest['definitions']['legacyVisualFamily'] ?? null,
+                'stockPresentation'=>$manifest['definitions']['stockPresentation'] ?? false, 'delivery'=>$controlled ? 'mybb' : 'static', 'id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers,
                 'animations'=>$manifest['definitions']['visualPolicies']['animations'] ?? []];
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)

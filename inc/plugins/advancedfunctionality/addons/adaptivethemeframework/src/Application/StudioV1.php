@@ -99,6 +99,10 @@ final class StudioV1
     private static function creationInput(object $request): array
     {
         $input = ['description'=>$request->get_input('description')];
+        if ($request->get_input('confirmSourceDefaults') === '1') {
+            if (!self::allowed('assets')) throw new \DomainException('atf.preview_permission');
+            $input['confirmSourceDefaults'] = true;
+        }
         $defaults = [];
         foreach (['palette','background','header'] as $role) {
             $defaults[$role] = $request->get_input($role.'Revision', \MyBB::INPUT_INT);
@@ -370,7 +374,10 @@ final class StudioV1
                     'migration.library' => self::allowed('assets') ? 'security' : 'forbidden',
                     'migration.seed' => self::allowed('create') ? 'security' : 'forbidden',
                     'migration.preferences', 'migration.snapshot', 'migration.rollback' => 'security',
-                    'build.runtime','build.cleanup' => 'security',
+                    'build.runtime','build.cleanup','families.default' => 'security',
+                    'families.system_draft' => self::allowed('edit') ? 'security' : 'forbidden',
+                    'families.archive','families.unarchive' => 'edit',
+                    'families.delete' => 'delete',
                     'build.visibility' => self::granted('publish') ? 'view' : 'forbidden',
                     'build.publish' => 'publish', 'build.rollback' => 'rollback',
                     'build.system_preview' => self::allowed('preview') ? 'security' : 'forbidden',
@@ -544,6 +551,20 @@ final class StudioV1
                                 require_once dirname(__DIR__).'/Migration/Journal.php';
                                 $data = \ATF\Migration\Journal::advance($db, $action, $mybb->get_input('sourceDigest'),
                                     (int)$mybb->user['uid']);
+                            } elseif ($action === 'families.system_draft') {
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->systemDraft(
+                                    $mybb->get_input('systemSnapshot', \MyBB::INPUT_INT),(int)$mybb->user['uid']);
+                            } elseif ($action === 'families.default') {
+                                require_once dirname(__DIR__).'/Runtime/Activation.php';
+                                $version = $mybb->get_input('activationVersion');
+                                if (!ctype_digit($version)) throw new \DomainException('atf.activation_conflict');
+                                $data = \ATF\Runtime\Activation::setDefault($db,$mybb->get_input('familyId', \MyBB::INPUT_INT),(int)$version);
+                            } elseif (in_array($action,['families.archive','families.unarchive','families.delete'],true)) {
+                                if ($action === 'families.delete' && $mybb->get_input('confirmDelete') !== '1') {
+                                    throw new \DomainException('atf.family_state_conflict');
+                                }
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->lifecycle(
+                                    $mybb->get_input('familyId', \MyBB::INPUT_INT),substr($action,9),$mybb->get_input('familyStatus'));
                             } elseif ($action === 'build.runtime' || $action === 'build.visibility') {
                                 require_once dirname(__DIR__).'/Runtime/Activation.php';
                                 require_once dirname(__DIR__).'/Runtime/Safety.php';
@@ -754,6 +775,11 @@ final class StudioV1
                                     $data = $store->save($action, $slug, $name, $parent['slug'],
                                         (int)$parent['revision_no'], (int)$match[2], $actor, $diagnostic, '', '', $input);
                                 }
+                            } elseif ($action === 'families.rename') {
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action,'',$mybb->get_input('name'),
+                                    $mybb->get_input('source'),$mybb->get_input('revision',\MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion',\MyBB::INPUT_INT),(int)$mybb->user['uid'],$diagnostic,'','',
+                                    ['description'=>$mybb->get_input('description')]);
                             } elseif ($action === 'families.restore') {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
@@ -785,6 +811,10 @@ final class StudioV1
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
                             if (str_starts_with($action, 'files.')) {
                                 $data['message'] = StudioText::raw(FileManager::errorLabel($error));
+                            }
+                            if (in_array($action,['families.archive','families.unarchive','families.delete','families.default','families.system_draft'],true)) {
+                                $key = 'atf_studio_reason_'.substr($error->getMessage(),4);
+                                if (isset($lang->{$key})) $data['message'] = $lang->{$key};
                             }
                             if (str_starts_with($action, 'build.')) {
                                 require_once __DIR__.'/StudioText.php';
@@ -830,7 +860,7 @@ final class StudioV1
                                 || str_starts_with($error->getMessage(), 'atf.worker_')
                                 || str_starts_with($error->getMessage(), 'atf.storage_')) ? 503 : match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
-                                'atf.activation_conflict', 'atf.build_retry_conflict', 'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
+                                'atf.activation_conflict', 'atf.family_state_conflict', 'atf.build_retry_conflict', 'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.preview_permission' => 403,
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled',

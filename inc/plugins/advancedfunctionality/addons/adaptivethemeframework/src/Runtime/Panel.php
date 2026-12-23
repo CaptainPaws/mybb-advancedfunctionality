@@ -79,6 +79,8 @@ final class Panel
         }
         if (!$index) throw new DomainException('atf.empty_index');
         $default = af_atf_default_visual_family();
+        $configured = Activation::state($db,0)['defaultFamily'];
+        if (isset($ids[$configured])) $default = $ids[$configured];
         if (!isset($index[$default])) $default = array_key_first($index);
         if ($uid > 0) {
             $rows = self::query("SELECT family_id,schema_version,edit_version,preferences FROM {$p}af_atf_user_family_preferences
@@ -142,6 +144,16 @@ final class Panel
         $guest = ['selected'=>$mybb->cookies['atf_visual_family'] ?? '',
             'global'=>['motion'=>af_atf_viewer_policy()['motion'] ?? 'moderate']];
         $requested = ($uid ? ($model['saved']['selected'] ?? '') : $guest['selected']);
+        if (is_string($requested) && $requested !== '' && !isset($model['index'][$requested])
+            && isset(af_atf_ready_visual_families()[$requested])) {
+            global $db;
+            $legacy = $db->escape_string($requested);
+            $p = TABLE_PREFIX.'af_atf_';
+            $published = self::query("SELECT 1 FROM {$p}families f JOIN {$p}publications j ON j.family_id=f.id
+                WHERE f.slug='{$legacy}' LIMIT 1");
+            // Keep the existing appearance while another family is being migrated.
+            if (!$db->fetch_array($published)) return null;
+        }
         if (!$previous && is_string($requested) && $requested !== '' && !isset($model['index'][$requested])) {
             // Prefer the previously approved build of a family whose active build became invalid.
             try {
@@ -184,7 +196,8 @@ final class Panel
         $link = '<link rel="stylesheet" data-atf-build href="'.htmlspecialchars_uni($url).'" integrity="sha256-'
             .base64_encode(hex2bin($digest)).'">';
         $header = $family['headers'][$resolved['effective']['header'] ?? 0] ?? null;
-        return compact('attrs','link','header','slug','animations','motion');
+        $profile = $family['profile'] ?? null;
+        return compact('attrs','link','header','slug','profile','animations','motion');
     }
 
     private static function assetUrl(array $family, string $file, bool $check = false, bool $previous = false): string
@@ -222,7 +235,7 @@ final class Panel
         $model = self::model((int)$request->user['uid'], false);
         $family = $model['index'][$slug] ?? null;
         if (!$family) return [];
-        $profile = af_atf_resolve_visual_family(isset(af_atf_ready_visual_families()[$slug]) ? $slug : null);
+        $profile = af_atf_resolve_visual_family($family['profile'] ?? (isset(af_atf_ready_visual_families()[$slug]) ? $slug : null));
         $roles = $request->get_input('roles', \MyBB::INPUT_ARRAY);
         if (count($roles) > 64) return [];
         $frames = [];
@@ -351,6 +364,8 @@ final class Panel
                 $uuid = $request->get_input($role);
                 if ($uuid !== '') $resources[$role] = $uuid;
             }
+            $stock = !empty($family['stockPresentation']);
+            if ($stock && $resources) throw new DomainException('atf.preference_unavailable');
             $choice = ['selected'=>$slug, 'families'=>[$slug=>['resources'=>$resources]]];
             $result = Appearance::resolve($model['index'], $model['default'], $choice, [], false);
             foreach ($result['fallbacks'] as $role=>$reason) {
@@ -363,15 +378,17 @@ final class Panel
                 self::query("UPDATE {$p}af_atf_user_family_preferences SET preferences=JSON_REMOVE(preferences,'$.resources','$.effects','$.darkening','$.pendingLegacyResources'),
                     edit_version=edit_version+1 WHERE uid={$uid}");
             }
-            $json = $db->escape_string(json_encode(['resources'=>$resources], JSON_THROW_ON_ERROR));
-            $pending = 'preferences';
-            foreach (array_keys($resources) as $role) $pending = "JSON_REMOVE({$pending},'$.pendingLegacyResources.{$role}')";
-            if ($request->get_input('resetCurrent') === '1') $pending = "JSON_REMOVE({$pending},'$.pendingLegacyResources')";
-            self::query("INSERT INTO {$p}af_atf_user_family_preferences
-                (uid,family_id,schema_version,edit_version,preferences) VALUES ({$uid},{$id},1,1,'{$json}')
-                ON DUPLICATE KEY UPDATE preferences=JSON_SET({$pending},
-                    '$.resources',JSON_EXTRACT('{$json}','$.resources')),
-                edit_version=edit_version+1");
+            if (!$stock || $request->get_input('resetCurrent') === '1') {
+                $json = $db->escape_string(json_encode(['resources'=>$resources], JSON_THROW_ON_ERROR));
+                $pending = 'preferences';
+                foreach (array_keys($resources) as $role) $pending = "JSON_REMOVE({$pending},'$.pendingLegacyResources.{$role}')";
+                if ($request->get_input('resetCurrent') === '1') $pending = "JSON_REMOVE({$pending},'$.pendingLegacyResources')";
+                self::query("INSERT INTO {$p}af_atf_user_family_preferences
+                    (uid,family_id,schema_version,edit_version,preferences) VALUES ({$uid},{$id},1,1,'{$json}')
+                    ON DUPLICATE KEY UPDATE preferences=JSON_SET({$pending},
+                        '$.resources',JSON_EXTRACT('{$json}','$.resources')),
+                    edit_version=edit_version+1");
+            }
             foreach (['visual_family'=>$slug,'atf_motion'=>$motion,
                 'atf_hide_personal'=>$request->get_input('hidePersonal') === '1' ? '1' : '0'] as $key=>$value) {
                 $value = $db->escape_string($value);
