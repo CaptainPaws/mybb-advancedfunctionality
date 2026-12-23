@@ -21,7 +21,7 @@ final class PortableGraph
 {
     private const PASSPORT = ['schemaVersion','name','license','author','source','description','tags','value','colors',
         'legacyRecord','effects','afnRevision','design','visual','font','material','effect','template','composition',
-        'recommendedPaletteRevision','geometry','media','packagedPath','sha256','code'];
+        'recommendedPaletteRevision','geometry','decoration','media','packagedPath','sha256','code'];
 
     private array $nodes = [];
     private array $local = [];

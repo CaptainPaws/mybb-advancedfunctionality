@@ -94,13 +94,19 @@ final class Geometry
         return $catalogs[$digest] = $catalog;
     }
 
-    public static function libraryResource(int $id, array $media): array
+    public static function libraryResource(int $id, array $media, array $decoration = []): array
     {
         $viewBox = $media['geometry']['viewBox'] ?? [0,0,$media['width'] ?? 0,$media['height'] ?? 0];
         $viewBox = self::vector($viewBox,4,-32768);
         if ($id < 1 || min($viewBox[2],$viewBox[3]) <= 0) throw new DomainException('atf.frame_viewbox');
-        return ['symbol'=>'atf-library-'.$id,'kind'=>'ornament','viewBox'=>$viewBox,
+        $resource = ['symbol'=>'atf-library-'.$id,'kind'=>'ornament','viewBox'=>$viewBox,
             'intrinsic'=>array_slice($viewBox,2),'modes'=>['fixed'],'resourceRevisionId'=>$id];
+        if ($decoration && ($media['mime'] ?? '') === 'image/svg+xml') {
+            require_once dirname(__DIR__).'/Assets/Decoration.php';
+            $resource['decoration'] = \ATF\Assets\Decoration::validate($decoration);
+            if (in_array($decoration['role'],['corner','horizontal','vertical'],true)) $resource['kind'] = $decoration['role'];
+        }
+        return $resource;
     }
 
     public static function libraryIds(array $passport): array

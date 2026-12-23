@@ -264,7 +264,15 @@ final class Panel
             .base64_encode(hex2bin($digest)).'">';
         $header = $family['headers'][$resolved['effective']['header'] ?? 0] ?? null;
         $profile = $family['profile'] ?? null;
-        return compact('attrs','link','header','slug','profile','animations','motion');
+        $decoration = $family['decorations'] ?? [];
+        $decorationAssets = [];
+        foreach ($decoration as $entry) {
+            foreach (array_keys($entry['artwork']) as $id) {
+                $file = $family['media'][$id] ?? '';
+                if (!isset($decorationAssets[$id])) $decorationAssets[$id] = self::assetUrl($family,$file,false,$previous);
+            }
+        }
+        return compact('attrs','link','header','slug','profile','animations','motion','decoration','decorationAssets');
     }
 
     private static function assetUrl(array $family, string $file, bool $check = false, bool $previous = false): string
@@ -282,6 +290,21 @@ final class Panel
             || !is_file($dir.'/'.$file) || is_link($dir.'/'.$file)) return '';
         if ($previous && !hash_equals($match[1],hash_file('sha256',$dir.'/'.$file) ?: '')) return '';
         return af_asset_build_url(substr($dir,strlen($root)).'/'.$file);
+    }
+
+    public static function frameDecoration(string $role): string
+    {
+        $document = self::document();
+        $entry = $document['decoration'][$role] ?? null;
+        if (!$entry) return '';
+        $library = [];
+        foreach ($entry['artwork'] as $id=>$settings) {
+            $url = $document['decorationAssets'][$id] ?? '';
+            if ($url !== '') $library[$id] = ['data'=>$url,'decoration'=>$settings];
+        }
+        if (!$library) return '';
+        require_once dirname(__DIR__).'/Frames/Renderer.php';
+        return \ATF\Frames\Renderer::publishedDecoration($entry['plan'],$library);
     }
 
     public static function headerAppearance(string $revision): ?array

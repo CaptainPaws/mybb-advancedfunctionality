@@ -116,6 +116,7 @@ final class BuildJob
                     throw new DomainException('atf.build_media_metadata');
                 }
                 $resources[$revision]['media'] = $media;
+                if (isset($passport['decoration'])) $resources[$revision]['decoration'] = $passport['decoration'];
             }
             if (isset($explicit[$revision]) && !array_key_exists($row['type'], $defaults)) {
                 $passport = json_decode($row['passport_json'], true, 64, JSON_THROW_ON_ERROR);
@@ -336,7 +337,7 @@ final class BuildJob
                 if (!in_array($resource['role'] ?? '', ['ornament','svg','image','icon'],true) || empty($resource['media'])) {
                     throw new DomainException('atf.build_missing_resource');
                 }
-                $library[$revision] = \ATF\Frames\Geometry::libraryResource($revision,$resource['media']);
+                $library[$revision] = \ATF\Frames\Geometry::libraryResource($revision,$resource['media'],$resource['decoration'] ?? []);
             }
             $definitions['frames'][$role] = \ATF\Frames\Geometry::plans(
                 $role, $frame->family, $passport, (float)$frame->width, (float)$frame->height,$library)

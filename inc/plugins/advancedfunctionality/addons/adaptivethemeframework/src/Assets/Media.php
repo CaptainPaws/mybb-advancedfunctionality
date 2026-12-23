@@ -11,7 +11,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 final class Media
 {
-    public const SVG_POLICY = 'atf-local-svg-v4';
+    public const SVG_POLICY = 'atf-local-svg-v5';
 
     private const TYPES = [
         'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
@@ -48,7 +48,7 @@ final class Media
         $bytes = $storage->readPrivate($derivative['sha256'], 4194304);
         if (strlen($bytes) !== $derivative['bytes']) throw new DomainException('atf.derivative_size');
         if ($mime === 'image/svg+xml') {
-            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3',self::SVG_POLICY], true)) {
+            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3','atf-local-svg-v4',self::SVG_POLICY], true)) {
                 throw new DomainException('atf.svg_policy');
             }
             require_once __DIR__.'/SvgInspector.php';
@@ -74,7 +74,7 @@ final class Media
         return self::verifiedDerivative($this->storage, $record);
     }
 
-    public function submit(array $file): array
+    public function submit(array $file, bool $svgOnly = false): array
     {
         global $mybb;
         require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
@@ -86,7 +86,7 @@ final class Media
             $plan[$key] = $value === '' ? $default : (int)$value;
         }
         self::checkPlan($plan);
-        $source = $this->quarantine($file);
+        $source = $this->quarantine($file,$svgOnly);
         return $this->schedule($source, $source['mime'] === 'image/svg+xml' ? [] : $plan);
     }
 
@@ -98,6 +98,8 @@ final class Media
             || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) !== 'image/svg+xml') {
             throw new DomainException('atf.svg_source');
         }
+        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+        \ATF\Infrastructure\QueueReadiness::ensure($this->db);
         $digest = hash('sha256', $bytes);
         $this->storage->archive($this->storage->stage($bytes, 524288), $digest);
         return $this->schedule(['sha256'=>$digest, 'mime'=>'image/svg+xml', 'bytes'=>strlen($bytes)]);
@@ -186,9 +188,19 @@ final class Media
             require_once __DIR__.'/SvgInspector.php';
             require_once dirname(__DIR__, 4).'/svg-sanitize.php';
             $originalBytes = $this->storage->readPrivate($row['original_hash'], 524288);
-            SvgInspector::inspect($originalBytes);
-            $clean = af_sanitize_svg($originalBytes);
-            $geometry = SvgInspector::inspect($clean, 'atf-'.substr($row['original_hash'], 0, 16).'-');
+            $removed = $detail = [];
+            try {
+                $source = SvgInspector::prepare($originalBytes,$removed);
+                SvgInspector::inspect($source,null,$detail);
+                $clean = af_sanitize_svg($source);
+                $geometry = SvgInspector::inspect($clean, 'atf-'.substr($row['original_hash'], 0, 16).'-');
+            } catch (DomainException $error) {
+                $report = $this->db->escape_string(json_encode(['error'=>$error->getMessage(),'detail'=>$detail,
+                    'removed'=>$removed], JSON_THROW_ON_ERROR));
+                $this->db->write_query("UPDATE {$table} SET derivative='{$report}' WHERE id={$id}
+                    AND original_hash='{$row['original_hash']}' AND state IN ('quarantined','isolated')",true);
+                throw $error;
+            }
             $clean = $geometry['markup'];
             unset($geometry['markup']);
             SvgInspector::inspect($clean);
@@ -199,7 +211,7 @@ final class Media
             $this->storage->archive($this->storage->stage($clean, 524288), $digest);
             $result = ['source' => $row['original_hash'], 'sha256' => $digest,
                 'bytes' => strlen($clean), 'mime' => 'image/svg+xml',
-                'policy' => self::SVG_POLICY, 'geometry' => $geometry];
+                'policy' => self::SVG_POLICY, 'geometry' => $geometry, 'removed'=>$removed];
             $state = 'review';
         } elseif ($job['kind'] === 'raster') {
             $plan = json_decode($row['derivative'] ?? '{}', true, 16, JSON_THROW_ON_ERROR)['plan'] ?? [];
@@ -220,7 +232,7 @@ final class Media
     }
 
     /** ACP only. The original is always private and never returned as a URL. */
-    public function quarantine(array $file): array
+    public function quarantine(array $file, bool $svgOnly = false): array
     {
         global $mybb;
         if (!defined('IN_ADMINCP') || $mybb->request_method !== 'post'
@@ -234,7 +246,9 @@ final class Media
             || !preg_match('/^[\p{L}\p{N}_ -]{1,120}\.([a-z0-9]{2,5})$/iuD', $file['name'], $match)) {
             throw new DomainException('atf.upload_name');
         }
-        return $this->isolate($tmp, strtolower($match[1]));
+        $extension = strtolower($match[1]);
+        if ($svgOnly && $extension !== 'svg') throw new DomainException('atf.svg_source');
+        return $this->isolate($tmp, $extension);
     }
 
     private function isolate(string $tmp, string $ext): array

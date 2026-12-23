@@ -181,6 +181,8 @@ final class Workspace
                 echo UI::tab(Admin::url('studio', $base + ['resource_group'=>$id]), StudioText::raw($label), $icon,
                     $activeGroup === $id);
             }
+            if ($pick === '') echo UI::tab(Admin::url('studio', $base+['library_view'=>'svg_studio']),
+                StudioText::raw('svg_studio'), 'maintenance', $libraryView === 'svg_studio');
             if ($pick === '') echo UI::tab(Admin::url('studio', $base+['library_view'=>'files']), StudioText::raw('files_title'),
                 'filesystem', $libraryView === 'files');
             echo '</nav>';
@@ -218,7 +220,10 @@ final class Workspace
             echo '<section id="atf-studio-resources"><h2>'.UI::e($lang->atf_studio_catalog_library).'</h2>';
             if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
                 require_once __DIR__.'/AssetManager.php';
-                if ($libraryView === 'files') {
+                if ($libraryView === 'svg_studio') {
+                    require_once __DIR__.'/SvgStudio.php';
+                    SvgStudio::render($db,$mybb,$context);
+                } elseif ($libraryView === 'files') {
                     require_once __DIR__.'/FileManager.php';
                     FileManager::render($db,$mybb,$context);
                 } else {
@@ -532,7 +537,7 @@ final class Workspace
         }
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
             RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
-        RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT),(int)$selected['id']);
+        RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT),(int)$selected['id'],$mybb->get_input('decorateRevision',\MyBB::INPUT_INT));
         echo '</section>';
         require_once __DIR__.'/PolicyEditor.php';
         echo '<section id="atf-studio-visual-diagnostics" data-atf-area="visual-diagnostics" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'

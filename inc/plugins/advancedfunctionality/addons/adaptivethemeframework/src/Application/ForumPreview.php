@@ -304,7 +304,7 @@ final class ForumPreview
             $library = $media = [];
             foreach (Geometry::libraryIds($passport) as $id) {
                 $media[$id] = $this->resources[$id]['media'] ?? throw new \DomainException('atf.frame_symbol');
-                $library[$id] = Geometry::libraryResource($id,$media[$id]);
+                $library[$id] = Geometry::libraryResource($id,$media[$id],$this->resources[$id]['decoration'] ?? []);
             }
             if ($library) $library = Renderer::artwork($library,$media,self::storage());
             $texture = '';

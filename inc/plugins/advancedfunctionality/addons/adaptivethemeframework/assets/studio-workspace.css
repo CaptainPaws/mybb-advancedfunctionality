@@ -344,3 +344,14 @@
 .atf-library-picker::backdrop { background:#0008; }
 .atf-library-picker iframe { display:block; width:100%; height:min(75vh,56rem); margin-block-start:.5rem; border:0; }
 .atf-library-material-sample { display:block; height:3rem; border-radius:.35rem; }
+
+.atf-svg-studio, .atf-svg-settings, .atf-svg-import { display:grid; gap:.75rem; min-width:0; }
+.atf-svg-import form, .atf-svg-settings fieldset, .atf-svg-tools { display:flex; gap:.6rem; flex-wrap:wrap; align-items:end; }
+.atf-svg-studio label { display:flex; flex-direction:column; gap:.25rem; }
+.atf-svg-settings { grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
+.atf-svg-settings fieldset { grid-column:1 / -1; }
+.atf-svg-settings input[type=number] { width:7rem; }
+.atf-svg-import textarea { width:min(100%,48rem); font-family:monospace; }
+[data-svg-preview] { overflow:auto; }
+[data-svg-preview] iframe { display:block; height:250px; border:1px solid var(--af-border,#454b56); margin-block:.5rem; }
+[data-svg-preview] output { display:block; }

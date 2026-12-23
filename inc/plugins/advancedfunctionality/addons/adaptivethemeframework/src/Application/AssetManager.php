@@ -147,6 +147,14 @@ final class AssetManager
                 $passport['recommendedPaletteRevision'] = $palette;
             }
         }
+        if ($request->get_input('library_view') === 'svg_studio') {
+            if ($type !== 'ornament' && $type !== 'svg' && $type !== 'icon') throw new DomainException('atf.resource_role');
+            require_once dirname(__DIR__).'/Assets/Decoration.php';
+            $passport['decoration'] = \ATF\Assets\Decoration::input($request);
+            $passport['dependencies'] = $old['dependencies'] ?? [];
+        } elseif (isset($old['decoration'])) {
+            $passport['decoration'] = $old['decoration'];
+        }
         $media = null;
         if (in_array($type, Catalog::MEDIA_TYPES, true)) {
             $mediaId = $request->get_input('mediaId', \MyBB::INPUT_INT);
@@ -311,6 +319,10 @@ final class AssetManager
             $types = [$pick];
         }
         $view = $request->get_input('library_view');
+        $decorRole = $request->get_input('decorRole');
+        if ($group === 'svg') require_once dirname(__DIR__).'/Assets/Decoration.php';
+        if ($group !== 'svg' || !in_array($decorRole,\ATF\Assets\Decoration::ROLES,true)) $decorRole = '';
+
         $id = max(0, $request->get_input('resource', \MyBB::INPUT_INT));
         $newType = $request->get_input('resource_new');
         $catalog = new Catalog($db);
@@ -320,7 +332,7 @@ final class AssetManager
         $collectionFilter = max(0, $request->get_input('collectionId', \MyBB::INPUT_INT));
         $params += ['resource_group'=>$group, 'collectionId'=>$collectionFilter];
         $listingContext = [];
-        foreach (['resourceType','resourceState','resourceView','resourceSort','search','tag','compatibleOnly','resourceBefore'] as $key) {
+        foreach (['resourceType','resourceState','resourceView','resourceSort','search','tag','compatibleOnly','resourceBefore','decorRole'] as $key) {
             $value = $request->get_input($key);
             if ($value !== '') $listingContext[$key] = $value;
         }
@@ -338,6 +350,9 @@ final class AssetManager
             if ($group === 'backgrounds') {
                 echo ' '.UI::link(Admin::url('backgrounds',['atf_new'=>'1']),StudioText::raw('library_background_upload'));
             }
+        }
+        if ($pick === '' && $group === 'svg') {
+            echo UI::link(Admin::url('studio',$params+['library_view'=>'svg_studio']),StudioText::raw('svg_studio'));
         }
         if ($pick !== '') {
             echo '<p role="status">'.$t('library_pick_help').' · '.self::typeLabel($pick).'</p>';
@@ -491,6 +506,13 @@ final class AssetManager
                 echo '<label>'.$t('asset_collections').' <select name="collectionId"><option value="0">'
                     .$t('asset_all').'</option>'.$choices.'</select></label>';
             }
+            if ($group === 'svg') {
+                echo '<label>'.$t('svg_role').' <select name="decorRole"><option value="">'.$t('asset_all').'</option>';
+                foreach (\ATF\Assets\Decoration::ROLES as $role) {
+                    echo '<option value="'.$role.'"'.($decorRole === $role ? ' selected' : '').'>'.$t('svg_role_'.$role).'</option>';
+                }
+                echo '</select></label>';
+            }
             echo '<label><input type="checkbox" name="compatibleOnly" value="1"'
                 .($filters['compatibleOnly'] === '1' ? ' checked' : '').($family > 0 ? '' : ' disabled')
                 .'>'.$t('catalog_compatible_only').'</label>';
@@ -512,7 +534,7 @@ final class AssetManager
                     static fn(array $entry): bool => $pick !== '' ? $entry['selectable'] : ($entry['technical'] && $entry['artistic'] === 'compatible'))) : [];
             }
             $resources = $catalog->listing($filters['resourceType'], $filters['resourceState'], $filters['search'],
-                $filters['tag'], $filter, $request->get_input('resourceBefore', \MyBB::INPUT_INT), $filters['resourceSort'],$compatible,$types);
+                $filters['tag'], $filter, $request->get_input('resourceBefore', \MyBB::INPUT_INT), $filters['resourceSort'],$compatible,$types,$decorRole);
             echo $form.' id="atf-catalog-tags">'.$token.'<label>'.$t('catalog_tags').' <input name="tags" required maxlength="512"></label>
                 <button name="studio_action" value="asset.tags">'.$t('catalog_batch_tags').'</button></form>';
             $table = $filters['resourceView'] === 'table';
@@ -529,7 +551,7 @@ final class AssetManager
                 $type = self::typeLabel($row['type']);
                 $state = UI::e(StudioText::state($row['status'] ?? $row['state']));
                 $version = $row['revision_no'] ? 'v'.(int)$row['revision_no'] : $t('catalog_no_revision');
-                $url = Admin::url('studio', $params+$filters+['resource'=>(int)$row['id'],'inspectRevision'=>(int)$row['revision_id']]);
+                $url = Admin::url('studio', $params+$filters+['resource'=>(int)$row['id'],'inspectRevision'=>(int)$row['revision_id'],'decorRole'=>$decorRole]);
                 $select = $pick === '' ? '' : '<button type="button" data-atf-pick-revision="'.(int)$row['revision_id'].'">'.$t('asset_choose').'</button>';
                 if ($table) {
                     echo '<tr><td>'.self::tagCheckbox($row).'</td><td>'.UI::link($url, $name).$select.'</td><td>'
@@ -550,7 +572,7 @@ final class AssetManager
             echo $table ? '</tbody></table></div>' : '</div>';
             if (!$resources && !$providerCount) echo '<p role="status">'.$t('catalog_empty').'</p>';
             if (count($resources) > 50) {
-                echo UI::link(Admin::url('studio', $params+$filters+['resourceBefore'=>(int)$resources[49]['id']]),
+                echo UI::link(Admin::url('studio', $params+$filters+['resourceBefore'=>(int)$resources[49]['id'],'decorRole'=>$decorRole]),
                     StudioText::raw('catalog_more'));
             }
             echo '</div>';
@@ -816,6 +838,9 @@ final class AssetManager
         $passport = json_decode($row['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
         echo '<h3>'.($id ? UI::e($passport['name'] ?? $row['slug']) : $t('asset_create')).' · '.self::typeLabel($type).'</h3>';
         if ($id && !$row['revision_no']) echo '<p role="status">'.$t('catalog_no_revision').'</p>';
+        if ($id && ($passport['media']['mime'] ?? '') === 'image/svg+xml') {
+            echo UI::link(Admin::url('studio',$params+['library_view'=>'svg_studio']),StudioText::raw('svg_studio'));
+        }
         if ($id && in_array($type,Catalog::MEDIA_TYPES,true)) {
             $p = TABLE_PREFIX;
             $binding = $db->write_query("SELECT id,parent_id FROM {$p}af_atf_files WHERE resource_id={$id} ORDER BY id LIMIT 1",true);

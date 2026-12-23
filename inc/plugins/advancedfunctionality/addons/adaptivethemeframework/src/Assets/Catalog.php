@@ -291,6 +291,11 @@ final class Catalog
         if (count($passport['tags']) > 32 || strlen($passport['description']) > 4096) {
             throw new DomainException('atf.passport_limit');
         }
+        if (isset($passport['decoration'])) {
+            require_once __DIR__.'/Decoration.php';
+            if (!is_array($passport['decoration'])) throw new DomainException('atf.decoration_settings');
+            $passport['decoration'] = Decoration::validate($passport['decoration']);
+        }
         unset($passport['media'], $passport['blob']);
         $validated = false;
         $write = function () use ($resource, $expected, $passport, $edges, $media, $seed, $derivative, $historical, &$validated) {
@@ -353,6 +358,10 @@ final class Catalog
                 $passport['blob'] = array_intersect_key($derivative, array_flip(['sha256', 'bytes', 'mime']));
                 $passport['media'] = $derivative;
                 $status = 'validated';
+            }
+            if (isset($passport['decoration']) && (($derivative['mime'] ?? null) !== 'image/svg+xml'
+                || !in_array($identity['type'],['svg','ornament','icon'],true))) {
+                throw new DomainException('atf.decoration_settings');
             }
             if ($historical !== null) $status = $historical;
             $number = $expected + 1;
@@ -478,7 +487,7 @@ final class Catalog
         return $assigned;
     }
 
-    public function listing(string $type, string $state, string $search, string $tag, int $collection, int $before, string $sort = 'newest', ?array $compatible = null, array $types = []): array
+    public function listing(string $type, string $state, string $search, string $tag, int $collection, int $before, string $sort = 'newest', ?array $compatible = null, array $types = [], string $decorRole = ''): array
     {
         $p = TABLE_PREFIX;
         $conditions = ["r.state<>'deleted'"];
@@ -518,6 +527,10 @@ final class Catalog
             $needle = $this->db->escape_string(substr($search, 0, 120));
             $conditions[] = "(LOCATE('{$needle}',r.slug)>0 OR LOCATE('{$needle}',
                 JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.name')))>0)";
+        }
+        if ($decorRole !== '') {
+            $role = $this->db->escape_string($decorRole);
+            $conditions[] = "JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.decoration.role'))='{$role}'";
         }
         if ($tag !== '') {
             $value = $this->db->escape_string(json_encode(substr($tag, 0, 120), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));

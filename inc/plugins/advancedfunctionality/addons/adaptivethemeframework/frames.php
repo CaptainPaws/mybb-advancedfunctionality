@@ -56,6 +56,13 @@ function af_atf_component_frame(string $role, ?string $requested = null): string
     };
     if (!is_string($variant)) return '';
     $frame = af_adaptivethemeframework_frame($variant, $family['id']);
+    if (!defined('IN_ADMINCP') && class_exists(\ATF\Runtime\Panel::class,false)) {
+        $art = \ATF\Runtime\Panel::frameDecoration($role);
+        if ($art !== '') {
+            if ($frame === '') return '<span data-atf-frame-role="'.$role.'" aria-hidden="true">'.$art.'</span>';
+            if (str_ends_with($frame,'</span>')) $frame = substr($frame,0,-7).$art.'</span>';
+        }
+    }
     return $frame === '' ? '' : '<span data-atf-frame-role="'.$role.'"'.substr($frame, strlen('<span'));
 }
 

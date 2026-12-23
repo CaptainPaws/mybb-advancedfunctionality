@@ -66,11 +66,15 @@ class AF_Admin_Adaptivethemeframework
         $action = $mybb->get_input('studio_action');
         $area = $mybb->get_input('studio_area');
         $params = in_array($area, ['families','library','manage'], true) ? ['studio_area'=>$area] : [];
-        foreach (['resource','collectionId','resourceType','resource_group','library_view','manage_view','reviewFamily','pickType','resourceView','resourceSort','resourceState','search','tag','compatibleOnly','resourceBefore'] as $key) {
+        foreach (['resource','collectionId','resourceType','resource_group','library_view','manage_view','reviewFamily','pickType','resourceView','resourceSort','resourceState','search','tag','compatibleOnly','resourceBefore','decorRole'] as $key) {
             $value = $mybb->get_input($key);
             if ($value !== '') $params[$key] = $value;
         }
         if (!empty($data['deleted']) && $action === 'asset.delete') unset($params['resource']);
+        if (!$result['ok'] && ($params['library_view'] ?? '') === 'svg_studio') {
+            $media = $mybb->get_input('mediaId', MyBB::INPUT_INT);
+            if ($media > 0) $params['mediaId'] = $media;
+        }
         $snapshot = (int)($data['draftId'] ?? $data['snapshotId'] ?? $mybb->get_input('snapshot', MyBB::INPUT_INT));
         if ($snapshot > 0) $params['snapshot'] = $snapshot;
         foreach (['resourceId'=>'resource','collectionId'=>'collectionId','revisionId'=>'inspectRevision',
@@ -120,7 +124,7 @@ class AF_Admin_Adaptivethemeframework
             }
             // Keep bounded form data in the current ACP session, never in redirect URLs.
             $fields = $_POST;
-            unset($fields['my_post_key'], $fields['studio_action'], $fields['atf_response']);
+            unset($fields['my_post_key'], $fields['studio_action'], $fields['atf_response'], $fields['svgSource']);
             if (strlen(serialize($fields)) <= 24576) $retry = $fields;
         }
         update_admin_session('atf_studio_feedback', ['message'=>$message, 'result'=>$result['code'],
@@ -128,7 +132,7 @@ class AF_Admin_Adaptivethemeframework
         if (str_starts_with($action, 'collection.') && !empty($params['collectionId']) && empty($params['resource'])) {
             $params['library_view'] = 'collections';
         }
-        $url = !empty($data['mediaId']) && $result['ok'] && !$mediaEditor && ($params['library_view'] ?? '') !== 'upload'
+        $url = !empty($data['mediaId']) && $result['ok'] && !$mediaEditor && !in_array(($params['library_view'] ?? ''),['upload','svg_studio'],true)
             ? self::url('studio_media', ['mediaId'=>(int)$data['mediaId']])
             : self::url('studio', $params).(isset($params['result']) ? '#atf-studio-builds' : '');
         header('Location: '.$url, true, 303);

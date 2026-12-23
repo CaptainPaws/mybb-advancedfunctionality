@@ -1656,7 +1656,27 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
       piece.resourceRevisionId = info.resourceRevisionId;
       const geometry = form.elements.geometry;
       const settings = JSON.parse(geometry.value || '{}');
-      geometry.value = JSON.stringify({...settings,version:2});
+      const size = [Number(form.elements.width.value),Number(form.elements.height.value)];
+      if (info.decoration) {
+        const decor = info.decoration;
+        const [w,h] = atfDecorationSize(decor,info.viewBox);
+        const fraction = {start:0,center:.5,end:1};
+        piece.bounds = [size[0] * decor.x / 100 + decor.offsetX - w * fraction[decor.anchorX],
+          size[1] * decor.y / 100 + decor.offsetY - h * fraction[decor.anchorY],w,h];
+        piece.anchors = {};
+        piece.rotate = decor.rotate;
+        piece.mirror = decor.mirror;
+        piece.scale = 1;
+        piece.attach = [decor.anchorX,decor.anchorY];
+        piece.layer = decor.layer;
+        for (const side of ['top','right','bottom','left']) {
+          const overflow = form.elements['overflow_' + side];
+          const inset = form.elements['insets_' + side];
+          overflow.value = Math.max(Number(overflow.value),decor.overflow);
+          if (pieces.length <= 1) inset.value = Math.max(Number(inset.value),decor.safeInset);
+        }
+      }
+      geometry.value = JSON.stringify({minSize:size,maxSize:size,...settings,version:2});
     } else delete piece.resourceRevisionId;
     piece.viewBox = info.viewBox;
     piece.mode = info.modes.includes(piece.mode) ? piece.mode : info.modes[0];
@@ -1769,20 +1789,24 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         draw();
       }));
     });
-    builder.append(button(labels.add_piece,() => {
-      if (pieces.length >= 128) return;
-      const [part,info] = Object.entries(resources())[0] || [];
-      if (!part) return;
+    function add(part) {
+      const info = resources()[part];
+      if (!info || pieces.length >= 128) return;
       if (pieces.length === 0 && geometry.value.trim() === '') {
         const size = [Number(form.elements.width.value),Number(form.elements.height.value)];
         geometry.value = JSON.stringify({version:2,minSize:size,maxSize:size});
       }
       const ratio = info.intrinsic[1] / info.intrinsic[0];
-      pieces.push({part,viewBox:info.viewBox,bounds:[0,0,24,24*ratio],mode:'fixed',layer:'rear'});
+      const piece = {part,viewBox:info.viewBox,bounds:[0,0,24,24*ratio],mode:'fixed',layer:'rear'};
+      if (info.resourceRevisionId) updateResource(piece,part);
+      pieces.push(piece);
       write();
       draw();
       columns.lastElementChild.open = true;
-    }));
+    }
+    builder.append(button(labels.add_piece,() => add(Object.keys(resources())[0])));
+    const picked = 'library-' + form.dataset.atfPickedDecoration;
+    if (resources()[picked]) builder.append(button(form.dataset.atfAddDecoration,() => add(picked)));
     if (version === 2) {
       for (const [key,label] of [['minSize','min'],['maxSize','max']]) {
         const dimensions = settings[key] ?? [Number(form.elements.width.value),Number(form.elements.height.value)];
@@ -2201,3 +2225,101 @@ document.addEventListener('change', event => {
     fields.hidden = fields.disabled = fields.dataset.atfLibrarySlots !== select.value;
   }
 });
+
+function atfDecorationSize(settings, box) {
+  const rotated = Number(settings.rotate) % 180 !== 0;
+  const ratio = rotated ? box[3] / box[2] : box[2] / box[3];
+  const width = Math.min(Number(settings.width), Number(settings.height) * ratio);
+  return [width, width / ratio];
+}
+
+for (const preview of document.querySelectorAll('[data-svg-preview]')) {
+  const frame = preview.querySelector('[data-svg-frame]');
+  const report = preview.querySelector('[data-svg-result]');
+  const form = preview.closest('[data-atf-svg-studio]').querySelector('.atf-svg-settings');
+  const box = JSON.parse(preview.dataset.svgBox);
+  const initial = JSON.parse(preview.dataset.svgPlacement);
+  const controls = Object.fromEntries(Array.from(preview.querySelectorAll('[data-svg-control]'), input =>
+    [input.dataset.svgControl, input]));
+  function update() {
+    const doc = frame.contentDocument;
+    const stage = doc?.querySelector('[data-svg-stage]');
+    if (!stage) return;
+    const settings = {...initial};
+    if (form) for (const key of Object.keys(initial)) {
+      const input = form.elements['decor_' + key];
+      if (input?.checkValidity() && input.value !== '') settings[key] = input.value;
+    }
+    const targetWidth = Number(controls.viewport.value);
+    frame.style.width = targetWidth + 'px';
+    stage.style.width = targetWidth + 'px';
+    const backdrop = controls.background.value;
+    stage.dataset.bg = backdrop;
+    stage.style.backgroundColor = {light:'#f3f4f6',dark:'#141923',custom:controls.custom.value}[backdrop] || '';
+    let component;
+    for (const sample of stage.querySelectorAll('[data-svg-state]')) {
+      sample.hidden = controls.scene.value !== 'component' || sample.dataset.svgState !== controls.state.value;
+      if (!sample.hidden) component = sample;
+    }
+    const stageBox = stage.getBoundingClientRect();
+    const target = component?.getBoundingClientRect() || stageBox;
+    const safe = stage.querySelector('[data-svg-safe]');
+    const inset = Math.min(Number(settings.safeInset), target.width / 2, target.height / 2);
+    const content = [target.left + inset,target.top + inset,target.right - inset,target.bottom - inset];
+    Object.assign(safe.style,{
+      left:(content[0] - stageBox.left) + 'px', top:(content[1] - stageBox.top) + 'px',
+      width:(content[2] - content[0]) + 'px', height:(content[3] - content[1]) + 'px'
+    });
+    const art = stage.querySelector('[data-svg-art]');
+    const svg = art.querySelector('svg');
+    const [w,h] = atfDecorationSize(settings,box);
+    const rotated = Number(settings.rotate) % 180 !== 0;
+    const anchors = {start:0,center:.5,end:1};
+    const a = anchors[settings.anchorX], b = anchors[settings.anchorY];
+    const left = target.left - stageBox.left + target.width * Number(settings.x) / 100 + Number(settings.offsetX) - w * a;
+    const top = target.top - stageBox.top + target.height * Number(settings.y) / 100 + Number(settings.offsetY) - h * b;
+    Object.assign(art.style,{
+      left:(left + (rotated ? (w-h)/2 : 0)) + 'px', top:(top + (rotated ? (h-w)/2 : 0)) + 'px',
+      width:(rotated ? h : w) + 'px', height:(rotated ? w : h) + 'px',
+      opacity:Number(settings.opacity) / 100, zIndex:{rear:0,edge:1,ornament:2}[settings.layer],
+      transform:'rotate(' + settings.rotate + 'deg) scale(' + (['x','both'].includes(settings.mirror) ? -1 : 1)
+        + ',' + (['y','both'].includes(settings.mirror) ? -1 : 1) + ')'
+    });
+    if (component) { component.style.position = 'relative'; component.style.zIndex = '1'; }
+    art.toggleAttribute('data-solid', settings.material === 'solid');
+    art.querySelector('i').style.backgroundColor = settings.color;
+    try {
+      const shape = svg.getBBox();
+      const matrix = svg.getScreenCTM();
+      if (!matrix || shape.width === 0 || shape.height === 0) {
+        report.textContent = report.dataset.empty;
+        return;
+      }
+      const vertices = [[shape.x,shape.y],[shape.x + shape.width,shape.y],
+        [shape.x,shape.y + shape.height],[shape.x + shape.width,shape.y + shape.height]]
+        .map(([x,y]) => new DOMPoint(x,y).matrixTransform(matrix));
+      const x = vertices.map(p => p.x), y = vertices.map(p => p.y);
+      const [l,t,r,bottom] = [Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)];
+      const bleed = Number(settings.overflow);
+      const clipped = l < target.left-bleed || t < target.top-bleed || r > target.right+bleed || bottom > target.bottom+bleed;
+      const overlap = !!component && l < content[2] && r > content[0] && t < content[3] && bottom > content[1];
+      const numbers = [shape.x,shape.y,shape.width,shape.height].map(num => Number(num.toFixed(2)));
+      const messages = [report.dataset.bounds + ' ' + numbers.join(' · '),
+        report.dataset.fit + ' ' + w.toFixed(1) + ' × ' + h.toFixed(1) + ' px'];
+      if (clipped) messages.push(report.dataset.clipped);
+      if (shape.x < box[0] || shape.y < box[1] || shape.x + shape.width > box[0] + box[2]
+          || shape.y + shape.height > box[1] + box[3]) messages.push(report.dataset.sourceClip);
+      if (overlap) messages.push(report.dataset.overlap);
+      messages.push(report.dataset.visual);
+      report.textContent = messages.join(' · ');
+      report.dataset.clippedResult = String(clipped);
+      report.dataset.overlapResult = String(overlap);
+    } catch (_) {
+      report.textContent = report.dataset.empty;
+    }
+  }
+  preview.addEventListener('input', update);
+  form?.addEventListener('input', update);
+  frame.addEventListener('load', update);
+  update();
+}

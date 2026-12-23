@@ -10,7 +10,33 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 /** Checks source and derivative. Optionally rewrites local IDs and never grants publication. */
 final class SvgInspector
 {
-    public static function inspect(string $bytes, ?string $prefix = null): array
+    /** Discard descriptive metadata before applying the existing strict SVG policy. */
+    public static function prepare(string $bytes, array &$removed): string
+    {
+        if (strlen($bytes) > 524288 || !class_exists(\DOMDocument::class) || !preg_match('//u',$bytes)
+            || str_contains($bytes,"\0") || preg_match('/<!\s*(?:DOCTYPE|ENTITY)/i',$bytes)) {
+            throw new DomainException('atf.svg_envelope');
+        }
+        $doc = new \DOMDocument();
+        $doc->resolveExternals = false;
+        $doc->substituteEntities = false;
+        if (!@$doc->loadXML($bytes,LIBXML_NONET | LIBXML_NOBLANKS) || $doc->doctype
+            || $doc->getElementsByTagNameNS('http://www.w3.org/2000/svg','svg')->length < 1
+            || $doc->documentElement->localName !== 'svg' || $doc->documentElement->namespaceURI !== 'http://www.w3.org/2000/svg') {
+            throw new DomainException('atf.svg_document');
+        }
+        $xpath = new \DOMXPath($doc);
+        if ($xpath->query('//processing-instruction()')->length) throw new DomainException('atf.svg_envelope');
+        $xpath->registerNamespace('svg','http://www.w3.org/2000/svg');
+        foreach (['title'=>'/svg:svg/svg:title','desc'=>'/svg:svg/svg:desc','metadata'=>'/svg:svg/svg:metadata','comment'=>'//comment()'] as $kind=>$path) {
+            $nodes = $xpath->query($path);
+            if ($nodes->length > 0) $removed[$kind] = $nodes->length;
+            foreach ($nodes as $node) $node->parentNode->removeChild($node);
+        }
+        return $doc->saveXML($doc->documentElement);
+    }
+
+    public static function inspect(string $bytes, ?string $prefix = null, ?array &$detail = null): array
     {
         if (!class_exists(\DOMDocument::class) || strlen($bytes) > 524288
             || !preg_match('//u', $bytes) || str_contains($bytes, "\0")
@@ -61,6 +87,7 @@ final class SvgInspector
         while ($stack) {
             [$node, $depth, $inDefinition] = array_pop($stack);
             $tag = $node->localName;
+            if ($detail !== null) $detail = ['element'=>mb_substr($tag,0,64)];
             $inDefinition = $inDefinition || $tag === 'defs';
             if ($tag === 'use' && (++$uses > 16 || !$node->hasAttribute('href'))) {
                 throw new DomainException('atf.svg_use');
@@ -114,6 +141,10 @@ final class SvgInspector
                     default => false,
                 };
                 if (!$allowed || $attr->namespaceURI !== null) {
+                    if ($detail !== null) $detail['attribute'] = mb_substr($attr->nodeName,0,64);
+                    if ($referenceType && preg_match('~^(?:url\(\s*["\']?)?(?:https?:|//|data:)~i',$value)) {
+                        throw new DomainException('atf.svg_external_reference');
+                    }
                     throw new DomainException('atf.svg_attribute');
                 }
                 if ($attr->name === 'id') {
@@ -137,6 +168,7 @@ final class SvgInspector
             foreach ($node->childNodes as $child) {
                 if (!$child instanceof \DOMElement || count($stack) >= 1024
                     || !in_array($child->localName, $children[$node->localName] ?? [], true)) {
+                    if ($detail !== null && $child instanceof \DOMElement) $detail['element'] = mb_substr($child->localName,0,64);
                     throw new DomainException('atf.svg_child');
                 }
                 $stack[] = [$child, $depth + 1, $inDefinition];
