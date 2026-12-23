@@ -220,4 +220,36 @@ foreach (['russian','english'] as $locale) {
         verify(!empty($labels['atf_studio_panel_builder_'.$label]), 'Missing Frame Builder label '.$locale.' '.$label);
     }
 }
+$brass = (object)\ATF\Components\Recipe::presets()['brass'];
+$brass->finish['fill'] = 'radial';
+$brass->finish['stops'][0]['source'] = 'family:color.surface';
+$brass->finish['stops'][1]['source'] = 'preset:color.accent';
+$brass->finish['blend'] = 'multiply';
+$brass->finish['textureX'] = 30;
+$brass->finish['textureY'] = 70;
+$brass->finish['outerShadow'] = 32;
+\ATF\Components\Recipe::validate('aged-brass',$brass,(object)\ATF\Components\Recipe::defaults());
+$finishCss = \ATF\Components\Recipe::appearance($brass,'?action=atf_studio_asset&file=test.png');
+verify(str_contains($finishCss, 'radial-gradient') && str_contains($finishCss, '--atf-material-family-surface')
+    && str_contains($finishCss, '--atf-color-accent'), 'Material lost the difference between family and active preset colors');
+verify(str_contains($finishCss, '30% 70%') && str_contains($finishCss, ',multiply,') && str_contains($finishCss, 'box-shadow:'),
+    'The validated texture, blend or shadow disappeared from the material');
+try {
+    $brass->finish['stops'][0]['source'] = 'preset:unsafe';
+    \ATF\Components\Recipe::paint($brass);
+    verify(false,'Material accepted a color outside the token contract');
+} catch (DomainException $error) {
+    verify($error->getMessage() === 'atf.material_surface','An invalid material must report a material validation error');
+}
+$parentData = \ATF\Families\Family::create('material-parent','Material parent')->config();
+$parentData->materials->{'family.surface'} = (object)['resourceRevisionId'=>11,'texture'=>(object)['resourceRevisionId'=>12]];
+$childData = \ATF\Families\Family::create('material-child','Material child')->config();
+$childData->extends = (object)['family'=>'material-parent','revision'=>1];
+$childData->materials->{'family.surface'} = (object)['resourceRevisionId'=>13];
+$materialLineage = \ATF\Families\Inheritance::flatten([
+    \ATF\Families\Family::restore(101,1,1,false,json_encode($parentData,JSON_THROW_ON_ERROR)),
+    \ATF\Families\Family::restore(102,1,1,true,json_encode($childData,JSON_THROW_ON_ERROR)),
+]);
+verify($materialLineage->materials->{'family.surface'}->resourceRevisionId === 13
+    && !isset($materialLineage->materials->{'family.surface'}->texture), 'A replacement material retained its parent texture');
 echo "ATF RECOVERY-07/08 regression checks passed\n";

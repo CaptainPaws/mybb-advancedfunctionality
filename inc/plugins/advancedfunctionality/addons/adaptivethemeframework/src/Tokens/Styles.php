@@ -15,7 +15,7 @@ final class Styles
      * Render only resolved, typed declarations. The caller supplies a trusted
      * family/document selector. Context selectors come from the token schema.
      */
-    public static function rules(string $root, array $resolved, ?array $previous = null, ?string $layer = null, bool $documentTokens = false): string
+    public static function rules(string $root, array $resolved, ?array $previous = null, ?string $layer = null, bool $documentTokens = false, ?array $familyBase = null): string
     {
         $values = $resolved['values'];
         $groups = $protected = [];
@@ -34,6 +34,11 @@ final class Styles
                 $protected[$rule['css']] = $value;
             } else {
                 $groups[$rule['target'] ?? ''][$rule['css']] = $value;
+            }
+        }
+        if ($previous === null || $documentTokens && $layer === 'family') {
+            foreach (\ATF\Components\Recipe::COLORS as $token) {
+                $groups['']['--atf-material-family-'.substr($token,6)] = strtolower(($familyBase ?? $resolved)['values'][$token]);
             }
         }
         if ($previous === null) {

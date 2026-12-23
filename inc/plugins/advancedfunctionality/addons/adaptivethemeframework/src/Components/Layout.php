@@ -158,9 +158,9 @@ final class Layout
                     throw new DomainException('atf.frame_role');
                 }
             } elseif ($field === 'material' || $field === 'recipe') {
-                if (!is_string($value) || !isset($config->materials->$value,$config->animations->$value)
-                    || !isset($contract['tokens']['surface'])) throw new DomainException('atf.material_missing');
                 require_once __DIR__.'/Recipe.php';
+                if (!is_string($value) || $value === Recipe::FAMILY_MATERIAL || !isset($config->materials->$value,$config->animations->$value)
+                    || !isset($contract['tokens']['surface'])) throw new DomainException('atf.material_missing');
                 Recipe::validate($value,$config->materials->$value,$config->animations->$value);
             } else {
                 throw new DomainException('atf.layout_rule');
@@ -188,9 +188,9 @@ final class Layout
     }
 
     /** One compiler path for live candidates and frozen family builds. */
-    public static function styles(object $config,array $catalog): string
+    public static function styles(object $config,array $catalog,array $textures = [],bool $layered = false): string
     {
-        $css = '';
+        $css = $surfaces = '';
         foreach ($config->components as $id=>$component) {
             if (isset($component->layout)) $css .= self::css($config->id,$id,$component->layout,$catalog);
             if (!isset($component->visual)) continue;
@@ -198,7 +198,7 @@ final class Layout
                 throw new DomainException('atf.layout_component');
             }
             $contract = $catalog[$id]['contract'];
-            $byContext = [];
+            $byContext = $bySurface = [];
             foreach ($component->visual as $key=>$rule) {
                 $scope = explode(':',$key);
                 if (count($scope) !== 5 || !$rule instanceof \stdClass) throw new DomainException('atf.layout_target');
@@ -209,27 +209,37 @@ final class Layout
                     .(VisualContract::nativePresentation($id) !== null ? '' : '[class~="atf-'.$contract['role'].'--'.$variant.'"]')
                     .'[data-atf-size="'.$size.'"]'.self::stateSelector($state)
                     .($secondary === '' ? '' : self::stateSelector($secondary));
-                if ($id === VisualContract::FORUM_CARD) {
-                    $byContext[$context][$key] = self::forumCardStyles($selector,$values,$config);
-                    continue;
-                }
-                $target = match (VisualContract::nativePresentation($id)) {
+                $native = VisualContract::nativePresentation($id);
+                $target = match ($native) {
                     'category'=>$selector.' > .atf-forum-category__header',
                     'header'=>$selector.' > .atf-header-zones__frame',
                     'breadcrumbs'=>$selector.' > .atf-breadcrumbs__list',
                     default=>$selector,
                 };
-                $block = self::declarations($values,$config);
-                if (VisualContract::nativePresentation($id) !== null && isset($values['border'])) {
+                $material = $values['material'] ?? $values['recipe'] ?? null;
+                if ($material !== null) {
+                    $paintTarget = match ($id) {
+                        VisualContract::FORUM_CARD=>$target.'::before,'.$target.' > .atf-forum-card__art',
+                        VisualContract::CATEGORY=>$target.'::after',
+                        default=>$target,
+                    };
+                    $backing = in_array($id,[VisualContract::FORUM_CARD,VisualContract::CATEGORY],true);
+                    $record = $config->materials->$material;
+                    $texture = $textures[$record->texture->resourceRevisionId ?? 0] ?? '';
+                    $bySurface[$context][$key] = $paintTarget.'{'.Recipe::appearance(
+                        $record,$texture,$backing,$native !== null ? ($values['border'] ?? '') : '').'}';
+                }
+                if ($id === VisualContract::FORUM_CARD) {
+                    $byContext[$context][$key] = self::forumCardStyles($selector,$values,$config,$textures);
+                    continue;
+                }
+                $block = self::declarations($values);
+                if ($native !== null && isset($values['border'])) {
                     $block .= 'box-shadow:inset 0 0 0 2px '.$values['border'].';';
                 }
-                if ($id === VisualContract::CATEGORY) {
-                    $material = $values['material'] ?? $values['recipe'] ?? null;
-                    $background = $material !== null ? Recipe::paint($config->materials->$material) : ($values['surface'] ?? null);
-                    if ($background !== null) {
-                        $byContext[$context][$key] = $target.'{'.$block.'}'.$target.'::after{background:'.$background.';}';
-                        continue;
-                    }
+                if ($id === VisualContract::CATEGORY && $material === null && isset($values['surface'])) {
+                    $byContext[$context][$key] = $target.'{'.$block.'}'.$target.'::after{background:'.$values['surface'].';}';
+                    continue;
                 }
                 $order = isset($values['order']) ? self::slots($id,$values['order'],$catalog,$selector) : '';
                 if (isset($values['slotStyle'])) {
@@ -241,29 +251,44 @@ final class Layout
                 if (($values['mode'] ?? '') === 'overlay') $order .= $selector.' > [data-atf-slot]{grid-area:1/1}';
                 $byContext[$context][$key] = ($block !== '' ? $target.'{'.$block.'}' : '').$order;
             }
-            foreach (self::CONTEXTS as $context) {
-                if (empty($byContext[$context])) continue;
-                uksort($byContext[$context],static fn(string $a,string $b): int =>
-                    (str_ends_with($b,':default:') <=> str_ends_with($a,':default:')) ?: strcmp($a,$b));
-                $block = implode('',$byContext[$context]);
-                if ($context !== 'base') {
-                    [$kind,$width] = explode('-',$context);
-                    $block = ($kind === 'container' ? '@container' : '@media').' (max-width:'.$width.'px){'.$block.'}';
-                }
-                $css .= $block."\n";
+            $css .= self::responsiveCss($byContext);
+            $surfaces .= self::responsiveCss($bySurface);
+        }
+        // The site already declares native paint outside cascade layers. Scoped material rules also
+        // supply the backing paint outside the layer so they can override the family surface.
+        if ($layered && $css !== '') $css = '@layer components {'.$css."}\n";
+        return $css.$surfaces;
+    }
+
+    private static function responsiveCss(array $contexts): string
+    {
+        $css = '';
+        foreach (self::CONTEXTS as $context) {
+            if (empty($contexts[$context])) continue;
+            $rules = $contexts[$context];
+            uksort($rules,static fn(string $a,string $b): int =>
+                (str_ends_with($b,':default:') <=> str_ends_with($a,':default:')) ?: strcmp($a,$b));
+            $block = implode('',$rules);
+            if ($context !== 'base') {
+                [$kind,$width] = explode('-',$context);
+                $block = ($kind === 'container' ? '@container' : '@media').' (max-width:'.$width.'px){'.$block.'}';
             }
+            $css .= $block."\n";
         }
         return $css;
     }
 
     /** Paint the existing Index panel and art layer without touching slots, images or their actions. */
-    private static function forumCardStyles(string $selector,array $values,object $config): string
+    private static function forumCardStyles(string $selector,array $values,object $config,array $textures): string
     {
         $base = array_diff_key($values,array_flip(['surface','border','radius','material','recipe']));
-        $paint = self::declarations($base,$config);
+        $paint = self::declarations($base);
         $material = $values['material'] ?? $values['recipe'] ?? null;
         if ($material !== null) {
-            $paint .= '--atf-index-panel:'.Recipe::paint($config->materials->$material).';';
+            $record = $config->materials->$material;
+            $texture = $textures[$record->texture->resourceRevisionId ?? 0] ?? '';
+            $image = $texture === '' ? '' : af_atf_background_css_url($texture);
+            $paint .= '--atf-index-panel:'.Recipe::paint($record,$image).';';
         } elseif (isset($values['surface'])) {
             $paint .= '--atf-index-panel:'.$values['surface'].';';
         }
@@ -275,7 +300,7 @@ final class Layout
         return $css;
     }
 
-    private static function declarations(array $values,object $config): string
+    private static function declarations(array $values): string
     {
         $css = match ($values['mode'] ?? '') {
             'grid'=>'display:grid;grid-template-columns:repeat('.($values['columns'] ?? 'var(--atf-editor-columns,1)').',minmax(0,1fr));',
@@ -296,8 +321,6 @@ final class Layout
         }
         if (isset($values['columns'])) $css .= '--atf-editor-columns:'.$values['columns'].';';
         if (isset($values['fluidWidth'])) $css .= 'inline-size:'.$values['fluidWidth'].'%;';
-        $material = $values['material'] ?? $values['recipe'] ?? null;
-        if ($material !== null) $css .= 'background:'.Recipe::paint($config->materials->$material).';';
         return $css;
     }
 

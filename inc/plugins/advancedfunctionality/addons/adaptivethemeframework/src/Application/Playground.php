@@ -278,7 +278,11 @@ final class Playground
                 $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$contracts);
             }
         }
-        if ($config) $css .= \ATF\Components\Layout::styles($config,$contracts);
+        if ($config) {
+            $textures = $preview->materialTextures();
+            $css .= \ATF\Components\Recipe::familyStyles($config,'html[data-atf-build-family="'.$slug.'"] > body.atf-active',$textures);
+            $css .= \ATF\Components\Layout::styles($config,$contracts,$textures);
+        }
         require_once dirname(__DIR__).'/Runtime/Safety.php';
         $extensionsEnabled = \ATF\Runtime\Safety::mode() === 'normal';
         $customStyles = '';
@@ -288,7 +292,7 @@ final class Playground
                 $customStyles .= '<style data-atf-expert-module="'.UI::e($module).'">'.$rules.'</style>';
             }
         }
-        $tokenCss = $result['tokens'] ? Styles::rules('body.atf-active',$result['tokens']) : '';
+        $tokenCss = $result['tokens'] ? Styles::rules('body.atf-active',$result['tokens'],null,null,false,$view['tokens'] ?? null) : '';
         if ($result['palette']) $tokenCss .= 'body.atf-active{--atf-theme-accent:var(--atf-color-accent);}';
         $css .= VisualContract::tokenCss($contracts,'body.atf-active');
         $css .= 'body.atf-active{margin:0;background-color:var(--atf-color-surface);color:var(--atf-color-text);'

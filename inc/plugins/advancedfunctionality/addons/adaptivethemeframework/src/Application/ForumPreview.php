@@ -219,6 +219,26 @@ final class ForumPreview
         }
     }
 
+    public function materialTextures(): array
+    {
+        $textures = [];
+        $budget = 2097152;
+        foreach ($this->view['resolved']->materials ?? [] as $material) {
+            $id = $material->texture->resourceRevisionId ?? 0;
+            if (!isset($this->resources[$id]['media']) || isset($textures[$id])) continue;
+            $entry = $this->resources[$id];
+            try {
+                $texture = Renderer::texture($entry['media'],self::storage());
+                $budget -= strlen($texture);
+                if ($budget < 0) break;
+                $textures[$id] = $texture;
+            } catch (DomainException) {
+                // Geometry and fill still render if a preview cannot load the texture.
+            }
+        }
+        return $textures;
+    }
+
     /** Load only this draft's pinned preview resources from the existing catalogue. */
     private function loadResources(): void
     {
