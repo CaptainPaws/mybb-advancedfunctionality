@@ -328,3 +328,5 @@
 
 .atf-reviewed-media:has([name="preview_scale"][value="50"]:checked) img { zoom: .5; }
 .atf-reviewed-media:has([name="preview_scale"][value="200"]:checked) img { zoom: 2; }
+
+.atf-studio-card-preview { display: block; width: 100%; height: 9rem; border: 0; }

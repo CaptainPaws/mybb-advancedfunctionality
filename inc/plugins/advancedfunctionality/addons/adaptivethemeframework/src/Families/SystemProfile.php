@@ -32,6 +32,16 @@ final class SystemProfile
         return $files;
     }
 
+    public static function source(object $config, array $lineage): ?string
+    {
+        $source = $config->compatibility->legacyVisualFamily ?? null;
+        if ($source === null && isset($config->compatibility->legacyProfileDigest)) {
+            $root = reset($lineage)->config();
+            $source = $root->type === 'system' ? $root->id : null;
+        }
+        return is_string($source) && in_array($source, Family::SYSTEM, true) ? $source : null;
+    }
+
     public static function files(string $digest): array
     {
         $data = json_decode(Storage::configured()->readPrivate($digest, 1048576), true, 64, JSON_THROW_ON_ERROR);

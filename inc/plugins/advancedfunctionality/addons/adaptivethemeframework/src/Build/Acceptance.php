@@ -27,7 +27,7 @@ final class Acceptance
             JOIN {$p}af_atf_families f ON f.id=s.family_id
             LEFT JOIN {$p}af_atf_family_revisions d ON d.family_id=s.family_id AND d.state='draft'
                 AND d.digest=s.digest AND d.edit_version=s.edit_version
-            WHERE ((f.origin='custom' AND d.id IS NOT NULL) OR (f.origin='system' AND s.revision_no>1
+            WHERE f.status IN ('draft','active') AND (d.id IS NOT NULL OR (f.origin='system' AND s.revision_no>1
                 AND NOT EXISTS (SELECT 1 FROM {$p}af_atf_family_revisions n WHERE n.family_id=f.id AND n.revision_no>s.revision_no)))
             AND o.target=s.id AND a.input_digest=o.input_digest AND a.operation_id={$operation} AND o.state='done' AND o.kind='compile_snapshot'", true);
         $record = $result ? $this->db->fetch_array($result) : null;

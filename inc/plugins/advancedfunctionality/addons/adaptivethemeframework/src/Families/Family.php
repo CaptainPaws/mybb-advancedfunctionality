@@ -136,7 +136,7 @@ final class Family
         SchemaRegistry::assertCurrent('family', $data->schemaVersion);
         self::slug($data->id);
         $system = in_array($data->id, self::SYSTEM, true);
-        if ($data->type !== ($system ? 'system' : 'custom') || ($system && $draft)
+        if ($data->type !== ($system ? 'system' : 'custom') || ($system && $draft && $revision === 1)
             || !is_string($data->portableId)
             || !preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/D', $data->portableId)
             || !is_string($data->name) || trim($data->name) === ''
@@ -179,6 +179,15 @@ final class Family
             throw new DomainException('atf.config_limit');
         }
         return new self($id, $revision, $version, $draft, $json);
+    }
+
+    public function systemDraft(int $revision): self
+    {
+        $data = $this->config();
+        if ($this->draft || $this->internalId === null || $data->type !== 'system' || $revision <= $this->revision) {
+            throw new DomainException('atf.system_denied');
+        }
+        return self::snapshot($data,$this->internalId,$revision,1,true);
     }
 
     public function withResourceDefaults(array $defaults, int $expectedVersion): self
@@ -425,7 +434,9 @@ final class Family
         }
         if ($data->type === 'system') {
             $data->compatibility->legacyVisualFamily = $data->id;
-            unset($data->compatibility->legacyProfileDigest);
+        } elseif (isset($data->compatibility->legacyProfileDigest) && !isset($data->compatibility->legacyVisualFamily)) {
+            $root = array_values($this->lineage($lookup))[0]->config();
+            $data->compatibility->legacyVisualFamily = $root->compatibility->legacyVisualFamily ?? $root->id;
         }
         // Private script references and trust never transfer to another identity.
         $data->extensions->javascript = [];

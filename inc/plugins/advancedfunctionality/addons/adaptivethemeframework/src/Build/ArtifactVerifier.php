@@ -19,7 +19,7 @@ final class ArtifactVerifier
     {
         $manifestBytes = $this->storage->readPrivate($record['manifest_digest'], min(2097152, $budget));
         $manifest = json_decode($manifestBytes, false, 64, JSON_THROW_ON_ERROR);
-        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, 9, 10, Compiler::VERSION], true)
+        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, 9, 10, 11, Compiler::VERSION], true)
             || !is_string($manifest->buildHash ?? null)) {
             throw new DomainException('atf.invalid_manifest');
         }
@@ -59,6 +59,10 @@ final class ArtifactVerifier
     {
         require_once dirname(__DIR__).'/Assets/Media.php';
         $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
+        if (isset($manifest['definitions']['systemFiles'])) {
+            require_once dirname(__DIR__).'/Families/SystemProfile.php';
+            \ATF\Families\SystemProfile::verify($manifest['definitions']['systemFiles']);
+        }
         $remaining = $budget - strlen($verified['manifest']) - strlen($verified['css']);
         $seen = [];
         foreach ($manifest['resources'] as $resource) {

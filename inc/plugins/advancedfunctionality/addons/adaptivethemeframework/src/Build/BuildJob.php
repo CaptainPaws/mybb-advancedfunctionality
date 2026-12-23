@@ -246,14 +246,17 @@ final class BuildJob
         $lineage = $family->lineage($lookup);
         $config = Inheritance::flatten($lineage);
         $roles = array_intersect_key((array)$config->defaults, array_flip(['palette','background','header']));
-        $packaged = $config->type === 'system' && !empty($config->compatibility->legacyProfileDigest);
-        $preview = !$roles && ($config->type === 'custom' || $packaged);
+        require_once dirname(__DIR__).'/Families/SystemProfile.php';
+        $profile = \ATF\Families\SystemProfile::source($config,$lineage);
+        $stock = $profile !== null && !$roles;
+        $preview = !$roles && !$stock;
+        if ($family->revision === 1 && $family->config()->type === 'system') $preview = true;
         $explicit = [];
         if ($preview) self::resourceRoots($config,$explicit);
-        if ($preview && !$explicit) {
+        if (($preview || $stock) && !$explicit && !$roles) {
             $defaults = $resources = $palette = $selection = [];
         } else {
-            [$defaults,$resources,$palette,$selection] = $this->resources($config,(int)$family->internalId,$preview);
+            [$defaults,$resources,$palette,$selection] = $this->resources($config,(int)$family->internalId,$preview || $stock);
         }
         require_once dirname(__DIR__).'/Components/VisualContract.php';
         $contracts = \ATF\Components\VisualContract::catalog();
@@ -264,18 +267,15 @@ final class BuildJob
             $definitions['previewOnly'] = true;
         }
         if (!$preview && !empty($definitions['previewOnly'])) $definitions['previewWithDefaults'] = true;
-        if ($packaged) {
-            require_once dirname(__DIR__).'/Families/SystemProfile.php';
-            $definitions['systemFiles'] = \ATF\Families\SystemProfile::files($config->compatibility->legacyProfileDigest);
-        }
-        if (isset($config->compatibility->legacyVisualFamily)) {
-            $base = $config->compatibility->legacyVisualFamily;
-            $profile = af_atf_previewable_visual_families()[$base] ?? throw new DomainException('atf.seed_missing');
-            require_once dirname(__DIR__).'/Families/SystemProfile.php';
-            $definitions['legacyVisualFamily'] = $base;
-            $definitions['systemFiles'] = \ATF\Families\SystemProfile::packagedFiles($profile);
-            $definitions['previewOnly'] = true;
-            if (!$preview) $definitions['previewWithDefaults'] = true;
+        if ($profile !== null) {
+            $registry = af_atf_visual_family_registry();
+            $source = $registry[$profile] ?? throw new DomainException('atf.seed_missing');
+            $definitions['legacyVisualFamily'] = $profile;
+            $definitions['stockPresentation'] = $stock;
+            $definitions['systemFiles'] = isset($config->compatibility->legacyProfileDigest)
+                ? \ATF\Families\SystemProfile::files($config->compatibility->legacyProfileDigest)
+                : \ATF\Families\SystemProfile::packagedFiles($source,true);
+            if ($preview && $roles) $definitions['previewWithDefaults'] = true;
         }
         if (isset($config->defaults->fonts)) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
@@ -341,7 +341,7 @@ final class BuildJob
         $entries = array_map(static fn(Family $entry): array => [
             'id'=>$entry->internalId,'revision'=>$entry->revision,'editVersion'=>$entry->editVersion,
             'config'=>Compiler::canonicalJson($entry->config()),
-        ], $lineage);
+        ], array_values($lineage));
         return [Compiler::VERSION,$entries,$defaults,$resources,$palette,$definitions];
     }
 
@@ -414,7 +414,7 @@ final class BuildJob
                 VALUES ({$family},{$number},{$data->schemaVersion},'{$json}','{$hash}','snapshot',1,{$actor},UNIX_TIMESTAMP(),UNIX_TIMESTAMP())");
             $snapshot = (int)$this->db->insert_id();
             (new Catalog($this->db))->pinDefaults($snapshot, (array)$data->defaults);
-            $operation = $compile ? $this->enqueue($snapshot, $actor) : null;
+            $operation = $this->enqueue($snapshot, $actor);
             $this->query('COMMIT');
             return ['snapshotId'=>$snapshot, 'operationId'=>$operation, 'revision'=>$number];
         } catch (\Throwable $error) {
@@ -430,9 +430,12 @@ final class BuildJob
         $key = $this->db->escape_string($slug);
         $this->query('START TRANSACTION');
         try {
-            $family = $this->db->fetch_array($this->query("SELECT id FROM {$p}af_atf_families
-                WHERE slug='{$key}' AND origin='custom' FOR UPDATE"));
+            $family = $this->db->fetch_array($this->query("SELECT id,origin FROM {$p}af_atf_families
+                WHERE slug='{$key}' AND status IN ('draft','active') FOR UPDATE"));
             if (!$family) throw new DomainException('atf.build_family');
+            if ($family['origin'] === 'system' && !\ATF\Application\StudioV1::allowed('security')) {
+                throw new DomainException('atf.system_denied');
+            }
             $familyId = (int)$family['id'];
             $draft = $this->db->fetch_array($this->query("SELECT * FROM {$p}af_atf_family_revisions
                 WHERE family_id={$familyId} AND revision_no={$revision} AND state='draft' FOR UPDATE"));

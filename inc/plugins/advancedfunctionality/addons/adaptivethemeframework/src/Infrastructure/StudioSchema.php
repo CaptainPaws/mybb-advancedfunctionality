@@ -12,7 +12,8 @@ final class StudioSchema
         $tables = [
             'af_atf_activation' => "
                 family_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
-                enabled TINYINT UNSIGNED NOT NULL, version INT UNSIGNED NOT NULL",
+                enabled TINYINT UNSIGNED NOT NULL, version INT UNSIGNED NOT NULL,
+                default_family_id BIGINT UNSIGNED NOT NULL DEFAULT 0",
             'af_atf_public_assets' => "
                 operation_id BIGINT UNSIGNED NOT NULL, file_name VARCHAR(70) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
                 bytes INT UNSIGNED NOT NULL, file_key CHAR(32) NOT NULL,
@@ -183,6 +184,7 @@ final class StudioSchema
     // Each ALTER is independently restartable. Only fields with safe defaults
     // may be added to an existing table without reconstructing user records.
     private const ADDITIVE_COLUMNS = [
+        'af_atf_activation.default_family_id' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_resource_revisions.archived_at' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_worker_health.runtime_json' => "VARCHAR(1024) NOT NULL DEFAULT ''",
         'af_atf_audit_log.revision' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',

@@ -214,6 +214,20 @@ final class Playground
         }
     }
 
+    public static function card(array $view): string
+    {
+        $request = new class {
+            public function get_input(string $key, int $type = 0): string|int
+            {
+                if ($type === \MyBB::INPUT_INT) return $key === 'viewportWidth' ? 420 : 0;
+                return match ($key) {
+                    'scenario'=>'component', 'component'=>'atf.studio.card', 'motion'=>'minimal', default=>'',
+                };
+            }
+        };
+        return self::request($request,$view)['document'];
+    }
+
     public static function request(object $request, ?array $view): array
     {
         $catalog = self::catalog();

@@ -431,6 +431,13 @@ function af_atf_active_visual_family(): string
     $default = af_atf_default_visual_family();
     // Seed before calling providers that may read the current family from the hook.
     $GLOBALS['af_atf_active_family'] = $default;
+    if (!defined('IN_ADMINCP')) {
+        require_once __DIR__.'/src/Runtime/Panel.php';
+        $profile = \ATF\Runtime\Panel::document()['profile'] ?? null;
+        if (is_string($profile) && isset(af_atf_visual_family_registry()[$profile])) {
+            return $GLOBALS['af_atf_active_family'] = $profile;
+        }
+    }
     $preferences = function_exists('af_adaptivethemeframework_presentation_preferences')
         ? af_adaptivethemeframework_presentation_preferences() : [];
     $requested = $preferences['visual_family'] ?? '';
@@ -452,6 +459,10 @@ function af_atf_resolve_visual_family(?string $requested = null): array
     $allowed = af_atf_ready_visual_families();
     $preview = af_atf_visual_family_preview_context();
     if ($preview) $allowed += af_atf_previewable_visual_families();
+    if (!defined('IN_ADMINCP') && class_exists(\ATF\Runtime\Panel::class,false)) {
+        $effective = \ATF\Runtime\Panel::document()['profile'] ?? null;
+        if ($effective === $requested && isset($registry[$requested])) $allowed[$requested] = $registry[$requested];
+    }
     if (af_atf_base_recovery() && isset(af_atf_previewable_visual_families()['minimal'])) {
         $allowed['minimal'] = $registry['minimal'];
         $requested = 'minimal';

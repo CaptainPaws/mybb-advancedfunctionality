@@ -40,8 +40,10 @@ final class Appearance
             $uuid = $resources[$role];
             $ids[$role] = $uuid === null ? null : (is_string($uuid) ? ($choices[$role][$uuid] ?? -1) : -1);
         }
-        $resolved = Compatibility::resolve($family['id'], $matrix, $family['defaults'], $ids,
-            $family['allowNoBackground'] ?? false);
+        $resolved = !empty($family['stockPresentation'])
+            ? ['effective'=>[],'fallbacks'=>[]]
+            : Compatibility::resolve($family['id'], $matrix, $family['defaults'], $ids,
+                $family['allowNoBackground'] ?? false);
         $motion = $saved['global']['motion'] ?? 'moderate';
         if ($reduced || !in_array($motion, ['full','moderate','minimal'], true)) $motion = 'minimal';
         return ['family'=>$slug, 'choices'=>$choices, 'saved'=>$saved, 'motion'=>$motion,
