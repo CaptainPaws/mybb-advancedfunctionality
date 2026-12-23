@@ -145,7 +145,7 @@ final class RecipeEditor
             .htmlspecialchars($html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe></details>';
     }
 
-    public static function render(object $config, string $form, string $hidden, array $matrix, ?\ATF\Assets\Catalog $catalog, int $width = 0): void
+    public static function render(object $config, string $form, string $hidden, array $matrix, ?\ATF\Assets\Catalog $catalog, int $width = 0, int $snapshot = 0): void
     {
         $t = [StudioText::class, 'label'];
         $families = array_keys(af_atf_previewable_visual_families());
@@ -188,7 +188,7 @@ final class RecipeEditor
                 echo '<label>'.$t('recipe_'.$key).' <input type="color" name="'.$key.'" value="'.UI::e($material->$key ?? $color).'"></label>';
             }
             foreach (['material'=>'materialRevision','recipe'=>'recipeRevision','texture'=>'textureRevision','color'=>'accentRevision'] as $type=>$field) {
-                if (!$matrix) continue;
+                if (!$catalog) continue;
                 $chosen = (int)match ($type) {
                     'recipe'=>$effect->resourceRevisionId ?? 0,
                     'material'=>($material->resourceRevisionId ?? 0) !== ($effect->resourceRevisionId ?? 0)
@@ -207,6 +207,10 @@ final class RecipeEditor
                         .UI::e($entry['slug']).' · #'.$revision.'</option>';
                 }
                 echo '</select></label>';
+                if ($snapshot) {
+                    require_once __DIR__.'/AssetManager.php';
+                    echo AssetManager::pickerLink($snapshot,$type,$field);
+                }
             }
             self::surfaceFields($material);
             echo '</fieldset><details><summary>'.$t('recipe_glow').'</summary>';

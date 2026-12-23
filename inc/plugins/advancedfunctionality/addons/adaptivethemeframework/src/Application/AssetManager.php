@@ -18,6 +18,25 @@ require_once __DIR__.'/StudioText.php';
 
 final class AssetManager
 {
+    public const GROUPS = [
+        'palettes'=>['library_presets','process',['palette','color']],
+        'backgrounds'=>['library_backgrounds','installation',['background','header']],
+        'fonts'=>['library_fonts','php',['typography']],
+        'frames'=>['library_group_frames','security',['frame','recipe']],
+        'svg'=>['library_group_svg','maintenance',['svg','ornament']],
+        'images'=>['library_group_images','copy',['image','texture','icon','icon-set']],
+        'materials'=>['catalog_type_material','platform',['material']],
+        'effects'=>['library_group_effects','diagnostics',['effect','animation']],
+        'other'=>['library_group_other','overview',['template','css','javascript']],
+    ];
+
+    public static function pickerLink(int $snapshot, string $type, string $field): string
+    {
+        $url = Admin::url('studio',['studio_area'=>'library','snapshot'=>$snapshot,'pickType'=>$type]);
+        $label = StudioText::label('library_pick');
+        return '<a class="af-acp-button" href="'.UI::e($url).'" data-atf-library-picker="'.UI::e($field).'" data-atf-picker-close="'.StudioText::label('library_pick_close').'">'.$label.'</a>';
+    }
+
 
     public static function save(object $db, object $request): array
     {
@@ -60,6 +79,14 @@ final class AssetManager
             $job = (new \ATF\Infrastructure\Operations($db))->enqueue('inspect_cleanup',
                 (int)$request->user['uid'], $revision, $record['digest'], $requestId);
             return ['operationId'=>$job,'resourceId'=>(int)$record['resource_id'],'revisionId'=>$revision];
+        }
+        if (in_array($action,['asset.archive','asset.restore','asset.delete'],true)) {
+            if ($request->get_input('confirmLifecycle') !== '1' || !StudioV1::allowed('delete')) {
+                throw new DomainException('atf.protected_resource');
+            }
+            $resource = $request->get_input('resourceId', \MyBB::INPUT_INT);
+            $catalog->lifecycle($resource,$request->get_input('resourceVersion', \MyBB::INPUT_INT),substr($action,6));
+            return $action === 'asset.delete' ? ['deleted'=>true] : ['resourceId'=>$resource];
         }
         if ($action === 'asset.retire') {
             $revision = $request->get_input('revisionId', \MyBB::INPUT_INT);
@@ -122,11 +149,11 @@ final class AssetManager
         }
         $media = null;
         if (in_array($type, Catalog::MEDIA_TYPES, true)) {
-            if (!StudioV1::mediaEnabled()) throw new DomainException('atf.media_disabled');
             $mediaId = $request->get_input('mediaId', \MyBB::INPUT_INT);
             if ($mediaId === 0 && !$creating && !empty($old['media'])) {
                 return ['resourceId'=>$id,'revisionId'=>$catalog->appendWithExistingMedia($id,$version,$passport,(int)$row['revision_id'])];
             }
+            if (!StudioV1::mediaEnabled()) throw new DomainException('atf.media_disabled');
             $media = [$mediaId, (int)$request->user['uid']];
         } else {
             if ($type === 'header') {
@@ -175,6 +202,14 @@ final class AssetManager
                 foreach (['duration','delay','intensity','iterations'] as $key) {
                     $effect[$key] = $request->get_input($key, \MyBB::INPUT_INT);
                 }
+                if (in_array($type,['effect','animation'],true) && $request->get_input('mode') === '') {
+                    $material = $old['material'] ?? ['mode'=>\ATF\Components\Recipe::MODES[0],
+                        'base'=>'#293545','highlight'=>'#8fb7ff','shadow'=>'#101d2d'];
+                }
+                if ($type === 'material' && $request->get_input('easing') === '') {
+                    $effect = $old['effect'] ?? ['easing'=>'linear','direction'=>'normal','trigger'=>'visible',
+                        'duration'=>1800,'delay'=>0,'intensity'=>0,'iterations'=>1];
+                }
                 \ATF\Components\Recipe::validate('catalog', (object)$material, (object)$effect);
                 $passport['material'] = $material;
                 if ($type === 'recipe' && $request->get_input('compositionRole') !== '') {
@@ -204,7 +239,9 @@ final class AssetManager
                 if (!StudioV1::allowed('templates')) throw new DomainException('atf.expert_disabled');
                 require_once dirname(__DIR__).'/Components/Layout.php';
                 $component = $request->get_input('templateComponent');
-                $slots = preg_split('/[\s,]+/', trim($request->get_input('templateSlots')), -1, PREG_SPLIT_NO_EMPTY);
+                $slots = $request->get_input('structuredSlots') === '1'
+                    ? $request->get_input('templateSequence',\MyBB::INPUT_ARRAY)
+                    : preg_split('/[\s,]+/', trim($request->get_input('templateSlots')), -1, PREG_SPLIT_NO_EMPTY);
                 \ATF\Components\Layout::slots($component, $slots, \ATF\Components\VisualContract::catalog());
                 $passport['template'] = compact('component','slots');
             } elseif ($type === 'typography') {
@@ -237,7 +274,7 @@ final class AssetManager
         if (!in_array($record['status'],['validated','available'],true) || !is_string($record['blob_hash'])) return null;
         $passport = json_decode($record['passport_json'],true,64,JSON_THROW_ON_ERROR);
         $media = $passport['media'] ?? [];
-        if (empty($media['bytes']) || $media['bytes'] > 262144
+        if (empty($media['bytes']) || $media['bytes'] > 4194304
             || !in_array($media['mime'] ?? '',['image/png','image/jpeg','image/webp','image/avif','image/svg+xml'],true)
             || !hash_equals($record['blob_hash'],$media['sha256'] ?? '')) return null;
         require_once dirname(__DIR__).'/Infrastructure/Storage.php';
@@ -265,33 +302,52 @@ final class AssetManager
         $snapshot = $request->get_input('snapshot', \MyBB::INPUT_INT);
         if ($snapshot > 0) $params['snapshot'] = $snapshot;
         $group = $request->get_input('resource_group');
-        $groups = ['palettes'=>['palette','color'],'backgrounds'=>['background','header'],
-            'images'=>['image','texture','icon','icon-set'],'frames'=>['frame','svg','ornament','recipe'],
-            'materials'=>['material'],'effects'=>['effect','animation'],'other'=>['typography','template','css','javascript']];
-        $group = isset($groups[$group]) ? $group : '';
+        $group = isset(self::GROUPS[$group]) ? $group : '';
+        $types = self::GROUPS[$group][2] ?? Catalog::TYPES;
+        $pick = $request->get_input('pickType');
+        $pick = $family > 0 && $snapshot > 0 && in_array($pick,Catalog::TYPES,true) ? $pick : '';
+        if ($pick !== '') {
+            $params['pickType'] = $pick;
+            $types = [$pick];
+        }
         $view = $request->get_input('library_view');
         $id = max(0, $request->get_input('resource', \MyBB::INPUT_INT));
         $newType = $request->get_input('resource_new');
         $catalog = new Catalog($db);
         $canUpload = StudioV1::mediaEnabled();
-        $creatable = array_diff(Catalog::TYPES, StudioV1::allowed('templates')
-            ? ['palette','css','javascript'] : ['palette','css','javascript','template']);
+        $creatable = array_diff($types, StudioV1::allowed('templates')
+            ? ['css','javascript'] : ['css','javascript','template']);
         $collectionFilter = max(0, $request->get_input('collectionId', \MyBB::INPUT_INT));
         $params += ['resource_group'=>$group, 'collectionId'=>$collectionFilter];
+        $listingContext = [];
+        foreach (['resourceType','resourceState','resourceView','resourceSort','search','tag','compatibleOnly','resourceBefore'] as $key) {
+            $value = $request->get_input($key);
+            if ($value !== '') $listingContext[$key] = $value;
+        }
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1',
-            $params+['library_view'=>$view,'resource'=>$id,'reviewFamily'=>$request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family,
+            $params+$listingContext+['library_view'=>$view,'resource'=>$id,'reviewFamily'=>$request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family,
                 'resourceType'=>$request->get_input('resourceType')])).'"';
         echo '<section class="atf-studio-resource-library"><div class="atf-library-toolbar af-acp-actions">'
             .UI::link(Admin::url('studio', $params+['library_view'=>'create']), StudioText::raw('asset_create'), true)
             .UI::link(Admin::url('studio', $params+['library_view'=>'upload']), StudioText::raw('asset_upload'))
             .UI::link(Admin::url('studio', $params+['library_view'=>'collections']), StudioText::raw('asset_collections'))
             .UI::link(Admin::url('studio', $params+['library_view'=>'compatibility']), StudioText::raw('catalog_compatibility')).'</div>';
+        if ($pick === '' && in_array($group,['palettes','backgrounds','fonts'],true)) {
+            $provider = $group === 'palettes' ? 'presets' : $group;
+            echo UI::link(Admin::libraryProviderUrl($provider),StudioText::raw('library_source_editor'));
+            if ($group === 'backgrounds') {
+                echo ' '.UI::link(Admin::url('backgrounds',['atf_new'=>'1']),StudioText::raw('library_background_upload'));
+            }
+        }
+        if ($pick !== '') {
+            echo '<p role="status">'.$t('library_pick_help').' · '.self::typeLabel($pick).'</p>';
+        }
         if ($snapshot && $view === 'compatibility') {
             echo UI::link(Admin::url('studio',['studio_area'=>'families','snapshot'=>$snapshot]).'#atf-family-assignments',
                 StudioText::raw('choice_back'));
         }
         if ($view !== '' || $id || $newType !== '') {
-            echo UI::link(Admin::url('studio', $params), StudioText::raw('catalog_return'));
+            echo UI::link(Admin::url('studio', $params+$listingContext), StudioText::raw('catalog_return'));
         }
         if (($view === 'create' || $newType !== '') && !in_array($newType, $creatable, true)) {
             echo '<h3>'.$t('asset_create').'</h3><ul class="atf-library-types">';
@@ -302,21 +358,30 @@ final class AssetManager
                     echo '<li>'.UI::link(Admin::url('studio', $params+['resource_new'=>$type]), self::typeName($type)).'</li>';
                 }
             }
-            echo '</ul></section>';
+            echo '</ul>';
+            if (array_intersect($types,['css','javascript'])) {
+                echo '<p>'.$t('library_expert_types').'</p>';
+                if ($snapshot && (StudioV1::allowed('css') || StudioV1::allowed('templates'))) {
+                    echo UI::link(Admin::url('studio',['studio_area'=>'families','snapshot'=>$snapshot]).'#atf-studio-expert',
+                        StudioText::raw('library_open_expert'));
+                }
+            }
+            echo '</section>';
             return;
         }
         if ($view === 'upload') self::uploadForm($db, $form, $token, $canUpload);
         $preferred = max(0, $request->get_input('mediaId', \MyBB::INPUT_INT));
-        $jobs = $db->write_query("SELECT id,target,state,diagnostic_id FROM {$p}af_atf_operations
-            WHERE actor={$actor} AND kind IN ('raster','svg_inspect') ORDER BY id DESC LIMIT 20", true);
+        $jobs = $view === 'upload' ? $db->write_query("SELECT id,target,state,diagnostic_id FROM {$p}af_atf_operations
+            WHERE actor={$actor} AND kind IN ('raster','svg_inspect') ORDER BY id DESC LIMIT 20", true) : null;
         while ($view === 'upload' && $jobs && ($job = $db->fetch_array($jobs))) {
             echo '<p>'.$t('asset_upload_number').(int)$job['target'].' · '.$t('asset_operation').(int)$job['id'].' · '.UI::e(StudioText::state($job['state']))
                 .' · '.UI::e($job['diagnostic_id']).'</p>';
         }
         require_once dirname(__DIR__).'/Assets/Media.php';
         $svgOptions = [];
-        $svg = $db->write_query("SELECT id,state,JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.policy')) AS policy FROM {$p}af_atf_media WHERE actor={$actor}
-            AND mime='image/svg+xml' ORDER BY (id={$preferred}) DESC, id DESC LIMIT 30", true);
+        $needsMedia = $view === 'upload' || $id > 0 || in_array($newType,Catalog::MEDIA_TYPES,true);
+        $svg = $needsMedia ? $db->write_query("SELECT id,state,JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.policy')) AS policy FROM {$p}af_atf_media WHERE actor={$actor}
+            AND mime='image/svg+xml' ORDER BY (id={$preferred}) DESC, id DESC LIMIT 30", true) : null;
         while ($svg && ($row = $db->fetch_array($svg))) {
             $mediaId = (int)$row['id'];
             if ($row['state'] === 'review') {
@@ -334,8 +399,8 @@ final class AssetManager
                     <button name="studio_action" value="media.reprocess_svg">'.$t('asset_recheck').$mediaId.'</button></form>';
             }
         }
-        $media = $db->write_query("SELECT id FROM {$p}af_atf_media WHERE actor={$actor} AND state='review'
-            AND mime<>'image/svg+xml' ORDER BY (id={$preferred}) DESC, id DESC LIMIT 50", true);
+        $media = $needsMedia ? $db->write_query("SELECT id FROM {$p}af_atf_media WHERE actor={$actor} AND state='review'
+            AND mime<>'image/svg+xml' ORDER BY (id={$preferred}) DESC, id DESC LIMIT 50", true) : null;
         $rasterOptions = '';
         while ($media && ($row = $db->fetch_array($media))) {
             $mediaId = (int)$row['id'];
@@ -359,7 +424,7 @@ final class AssetManager
         $filter = $collectionFilter;
         while ($collections && ($collection = $db->fetch_array($collections))) {
             $collectionId = (int)$collection['id'];
-            $choices .= '<option value="'.$collectionId.'">'.UI::e($collection['name']).'</option>';
+            $choices .= '<option value="'.$collectionId.'"'.($filter === $collectionId ? ' selected' : '').'>'.UI::e($collection['name']).'</option>';
             if ($view !== 'collections') continue;
             $collectionUrl = Admin::url('studio', ['collectionId'=>$collectionId] + $params);
             echo '<p>'.UI::link($collectionUrl, $collection['name'].' ('.$collection['members'].')').'</p>';
@@ -386,7 +451,7 @@ final class AssetManager
             };
             $row ??= ['id'=>0,'type'=>$type,'slug'=>'','origin'=>'custom','state'=>'draft',
                 'revision_id'=>null,'revision_no'=>null,'status'=>null,'passport_json'=>null];
-            $editParams = $id ? $params+['resource'=>$id] : $params+['resource_new'=>$newType];
+            $editParams = $params+$listingContext+($id ? ['resource'=>$id] : ['resource_new'=>$newType]);
             $editForm = '<form class="atf-resource-editor af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1', $editParams)).'"';
             self::resourceEditor($db,$request,$catalog,$row,$options,$choices,$filter,$editParams,$editForm,$token);
             if ($view !== 'compatibility' && !$request->get_input('impact', \MyBB::INPUT_INT)) {
@@ -398,7 +463,7 @@ final class AssetManager
             WHERE ci.resource_id=r.id AND ci.collection_id={$filter})" : '';
         $filters = [
             'search'=>$request->get_input('search'), 'tag'=>$request->get_input('tag'),
-            'resourceType'=>$request->get_input('resourceType'), 'resourceState'=>$request->get_input('resourceState'),
+            'resourceType'=>$pick ?: $request->get_input('resourceType'), 'resourceState'=>$request->get_input('resourceState'),
             'collectionId'=>$filter,
             'resourceView'=>$request->get_input('resourceView') === 'table' ? 'table' : 'cards',
             'resourceSort'=>$request->get_input('resourceSort'),
@@ -409,18 +474,22 @@ final class AssetManager
             echo '<div class="atf-library-results">';
             echo '<form method="get" class="atf-catalog-toolbar">';
             foreach (['module'=>'advancedfunctionality','af_view'=>'adaptivethemeframework','atf_tab'=>'studio'] + $params as $key=>$value) {
-                echo '<input type="hidden" name="'.$key.'" value="'.UI::e((string)$value).'">';
+                if ($key !== 'collectionId') echo '<input type="hidden" name="'.$key.'" value="'.UI::e((string)$value).'">';
             }
             echo '<fieldset class="atf-catalog-group"><legend>'.$t('catalog_group_filters').'</legend>';
             echo '<label>'.$t('catalog_search').' <input name="search" maxlength="120" value="'.UI::e($filters['search']).'"></label>'
                 .'<label>'.$t('catalog_tags').' <input name="tag" maxlength="120" value="'.UI::e($filters['tag']).'"></label>';
-            foreach (['resourceType'=>$groups[$group] ?? Catalog::TYPES,'resourceState'=>['draft','validated','available','deprecated','archived','quarantined']] as $name=>$values) {
+            foreach (['resourceType'=>$types,'resourceState'=>['draft','validated','available','deprecated','archived','quarantined']] as $name=>$values) {
                 echo '<label>'.$t('catalog_'.$name).' <select name="'.$name.'"><option value="">'.$t('asset_all').'</option>';
                 foreach ($values as $value) {
                     echo '<option value="'.$value.'"'.($filters[$name] === $value ? ' selected' : '').'>'
                         .($name === 'resourceType' ? self::typeLabel($value) : UI::e(StudioText::state($value))).'</option>';
                 }
                 echo '</select></label>';
+            }
+            if ($choices !== '') {
+                echo '<label>'.$t('asset_collections').' <select name="collectionId"><option value="0">'
+                    .$t('asset_all').'</option>'.$choices.'</select></label>';
             }
             echo '<label><input type="checkbox" name="compatibleOnly" value="1"'
                 .($filters['compatibleOnly'] === '1' ? ' checked' : '').($family > 0 ? '' : ' disabled')
@@ -434,16 +503,16 @@ final class AssetManager
                     .'>'.$t('catalog_'.$option).'</option>';
                 echo '</select></label> ';
             }
-            echo '</fieldset><button>'.$t('catalog_search').'</button></form>';
+            echo '</fieldset><button>'.$t('catalog_search').'</button> '.UI::link(Admin::url('studio',['collectionId'=>0]+$params),StudioText::raw('library_clear_filters')).'</form>';
             $compatible = null;
-            if ($filters['compatibleOnly'] === '1') {
+            if ($pick !== '' || $filters['compatibleOnly'] === '1') {
                 require_once dirname(__DIR__).'/Assets/Compatibility.php';
                 $compatible = $family > 0 ? array_keys(array_filter(
                     (new \ATF\Assets\Compatibility($catalog))->matrix($family,true),
-                    static fn(array $entry): bool => $entry['technical'] && $entry['artistic'] === 'compatible')) : [];
+                    static fn(array $entry): bool => $pick !== '' ? $entry['selectable'] : ($entry['technical'] && $entry['artistic'] === 'compatible'))) : [];
             }
             $resources = $catalog->listing($filters['resourceType'], $filters['resourceState'], $filters['search'],
-                $filters['tag'], $filter, $request->get_input('resourceBefore', \MyBB::INPUT_INT), $filters['resourceSort'],$compatible,$groups[$group] ?? []);
+                $filters['tag'], $filter, $request->get_input('resourceBefore', \MyBB::INPUT_INT), $filters['resourceSort'],$compatible,$types);
             echo $form.' id="atf-catalog-tags">'.$token.'<label>'.$t('catalog_tags').' <input name="tags" required maxlength="512"></label>
                 <button name="studio_action" value="asset.tags">'.$t('catalog_batch_tags').'</button></form>';
             $table = $filters['resourceView'] === 'table';
@@ -460,9 +529,10 @@ final class AssetManager
                 $type = self::typeLabel($row['type']);
                 $state = UI::e(StudioText::state($row['status'] ?? $row['state']));
                 $version = $row['revision_no'] ? 'v'.(int)$row['revision_no'] : $t('catalog_no_revision');
-                $url = Admin::url('studio', $params+$filters+['resource'=>(int)$row['id']]);
+                $url = Admin::url('studio', $params+$filters+['resource'=>(int)$row['id'],'inspectRevision'=>(int)$row['revision_id']]);
+                $select = $pick === '' ? '' : '<button type="button" data-atf-pick-revision="'.(int)$row['revision_id'].'">'.$t('asset_choose').'</button>';
                 if ($table) {
-                    echo '<tr><td>'.self::tagCheckbox($row).'</td><td>'.UI::link($url, $name).'</td><td>'
+                    echo '<tr><td>'.self::tagCheckbox($row).'</td><td>'.UI::link($url, $name).$select.'</td><td>'
                         .$type.'</td><td>'.$state.'</td><td>'.$version.'</td></tr>';
                     continue;
                 }
@@ -470,15 +540,26 @@ final class AssetManager
                 self::thumbnailCard($row,$passport);
                 echo '<h3>'.UI::e($name).'</h3><p>'.$type.' · '.$state.' · '.$version.'</p><div class="af-acp-actions">'
                     .UI::link($url, StudioText::raw($row['origin'] === 'system' ? 'catalog_history' : 'catalog_edit_resource'), true)
-                    .self::tagCheckbox($row).'</div></article>';
+                     . $select.self::tagCheckbox($row).'</div></article>';
+            }
+            $providerCount = 0;
+            if ($pick === '' && $compatible === null && !$filter && !$filters['tag']
+                && !$request->get_input('resourceBefore', \MyBB::INPUT_INT)) {
+                $providerCount = self::legacyRows($catalog,$types,$filters,$table);
             }
             echo $table ? '</tbody></table></div>' : '</div>';
-            if (!$resources) echo '<p role="status">'.$t('catalog_empty').'</p>';
+            if (!$resources && !$providerCount) echo '<p role="status">'.$t('catalog_empty').'</p>';
             if (count($resources) > 50) {
                 echo UI::link(Admin::url('studio', $params+$filters+['resourceBefore'=>(int)$resources[49]['id']]),
                     StudioText::raw('catalog_more'));
             }
-            echo '</div></section>';
+            echo '</div>';
+            if ($pick === '' && $group === 'fonts') {
+                echo '<details><summary>'.$t('library_font_files').'</summary>';
+                Admin::renderLibraryProvider('fonts');
+                echo '</details>';
+            }
+            echo '</section>';
             return;
         }
         $reviewFamily = $request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family;
@@ -580,12 +661,78 @@ final class AssetManager
         }
         echo '</details></section>';
     }
+    private static function legacyRows(Catalog $catalog, array $types, array $filters, bool $table): int
+    {
+        $items = [];
+        foreach (['palette'=>'presets','background'=>'backgrounds'] as $kind=>$provider) {
+            if (!in_array($kind,$types,true) || ($filters['resourceType'] !== '' && $filters['resourceType'] !== $kind)) continue;
+            $mapped = $catalog->legacyChoiceRevisions($kind);
+            $records = af_atf_config_library($provider)['library']['records'] ?? [];
+            foreach ($records as $key=>$record) {
+                if (isset($mapped[$key])) continue;
+                $enabled = !empty($record['enabled']);
+                if ($filters['resourceState'] !== '' && ($filters['resourceState'] !== 'available' || !$enabled)) continue;
+                $preview = '';
+                if ($kind === 'palette') {
+                    $preset = af_atf_preset_theme($record,af_atf_style_policy()['english']);
+                    $name = $preset['label'];
+                    $preview = '<div class="atf-resource-swatches" aria-hidden="true">';
+                    foreach (['main','light','dark'] as $color) {
+                        if (af_atf_preset_hex($preset[$color])) $preview .= '<span style="background:'.UI::e($preset[$color]).'"></span>';
+                    }
+                    $preview .= '</div>';
+                } else {
+                    $name = $record['label'];
+                    $image = $record['thumbnail'] ?: $record['image'];
+                    if (af_atf_background_file($image)) {
+                        $preview = '<img class="atf-asset-thumbnail" loading="lazy" alt="" src="'.UI::e(af_atf_style_url($image)).'">';
+                    }
+                }
+                $term = $filters['search'];
+                if ($term !== '' && mb_stripos($name.' '.$key,$term) === false) continue;
+                if ($preview === '') $preview = '<span class="atf-asset-type-icon">'.UI::icon(self::typeIcon($kind)).'</span>';
+                $url = Admin::libraryProviderUrl($provider,[$kind === 'palette' ? 'atf_preset' : 'atf_background'=>$key]);
+                $items[] = compact('name','preview','url','kind','enabled');
+            }
+        }
+        if ($filters['resourceSort'] === 'name') {
+            usort($items, static fn(array $a,array $b): int => strcasecmp($a['name'],$b['name']));
+        } elseif ($filters['resourceSort'] === 'newest') {
+            $items = array_reverse($items);
+        }
+        foreach ($items as $row) {
+            $label = StudioText::label($row['enabled'] ? 'library_source_active' : 'library_source_disabled');
+            $type = self::typeLabel($row['kind']);
+            $link = UI::link($row['url'],$row['name']);
+            if ($table) {
+                echo '<tr><td>'.$row['preview'].'</td><td>'.$link.'</td><td>'.$type.'</td><td>'.$label.'</td><td>'
+                    .StudioText::label('library_source_record').'</td></tr>';
+            } else {
+                echo '<article class="af-acp-panel atf-studio-resource-card">'.$row['preview'].'<h3>'.UI::e($row['name']).'</h3>'
+                    .'<p>'.$type.' · '.$label.'</p>'.$link.'</article>';
+            }
+        }
+        return count($items);
+    }
+
     private static function thumbnailCard(array $row, array $passport): void
     {
-        if (!empty($passport['media']['bytes']) && $passport['media']['bytes'] <= 262144 && in_array($row['status'],['available','validated'],true)) {
-            echo '<img hidden class="atf-asset-thumbnail" alt="" data-atf-thumbnail="'.UI::e(
-                Admin::url('studio_v1',['studio_action'=>'asset.thumbnail','revisionId'=>(int)$row['revision_id']])).'">';
+        if (!empty($passport['media']['bytes']) && $passport['media']['bytes'] <= 4194304 && in_array($row['status'],['available','validated'],true)) {
+            echo '<img class="atf-asset-thumbnail" loading="lazy" decoding="async" alt="" src="'.UI::e(
+                Admin::url('studio_v1',['studio_action'=>'asset.thumbnail','revisionId'=>(int)$row['revision_id'],'image'=>1])).'">';
             return;
+        }
+        if ($row['type'] === 'material' && isset($passport['material'],$passport['effect'])) {
+            require_once dirname(__DIR__).'/Components/Recipe.php';
+            try {
+                $material = (object)$passport['material'];
+                \ATF\Components\Recipe::validate('catalog',$material,(object)$passport['effect']);
+                echo '<span class="atf-library-material-sample" aria-hidden="true" style="background:'
+                    .UI::e(\ATF\Components\Recipe::paint($material)).'"></span>';
+                return;
+            } catch (DomainException) {
+                // Older resources still have their stored colour swatches.
+            }
         }
         $colors = $passport['colors'] ?? (isset($passport['material'])
             ? array_intersect_key($passport['material'], ['base'=>1,'highlight'=>1,'shadow'=>1])
@@ -595,8 +742,12 @@ final class AssetManager
             echo '<div class="atf-resource-swatches" aria-hidden="true">';
             foreach (array_slice($colors,0,6) as $color) echo '<span style="background-color:'.$color.'"></span>';
             echo '</div>';
+        } elseif (isset($passport['font']['family'])) {
+            echo '<p class="atf-library-font-sample">'.UI::e($passport['font']['family']).'</p>';
         } elseif (isset($passport['visual']['family'])) {
             echo af_atf_family_thumbnail($passport['visual']['family']);
+        } else {
+            echo '<span class="atf-asset-type-icon">'.UI::icon(self::typeIcon($row['type'])).'</span>';
         }
     }
 
@@ -665,6 +816,14 @@ final class AssetManager
         $passport = json_decode($row['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
         echo '<h3>'.($id ? UI::e($passport['name'] ?? $row['slug']) : $t('asset_create')).' · '.self::typeLabel($type).'</h3>';
         if ($id && !$row['revision_no']) echo '<p role="status">'.$t('catalog_no_revision').'</p>';
+        if ($id && in_array($type,Catalog::MEDIA_TYPES,true)) {
+            $p = TABLE_PREFIX;
+            $binding = $db->write_query("SELECT id,parent_id FROM {$p}af_atf_files WHERE resource_id={$id} ORDER BY id LIMIT 1",true);
+            if ($binding && ($file = $db->fetch_array($binding))) {
+                echo UI::link(Admin::url('studio',['studio_area'=>'library','library_view'=>'files','fileEntry'=>(int)$file['id'],
+                    'fileFolder'=>(int)$file['parent_id']]+array_intersect_key($params,['snapshot'=>true])),StudioText::raw('files_title'));
+            }
+        }
         if ($id && $row['revision_id'] && in_array($type,['palette','background','header'],true)) {
             echo UI::link(Admin::url('studio',$params+['library_view'=>'compatibility','inspectRevision'=>(int)$row['revision_id']]),
                 StudioText::raw('choice_families'));
@@ -674,6 +833,16 @@ final class AssetManager
             echo '<p>'.$t('library_legacy_revision').'</p>'
                 .UI::link(Admin::libraryProviderUrl($isPalette ? 'presets' : 'backgrounds',
                     [$isPalette ? 'atf_preset' : 'atf_background'=>$passport['legacyKey']]), StudioText::raw('library_legacy_source'));
+        }
+        if ($id && $row['origin'] === 'custom' && StudioV1::allowed('delete')) {
+            $archived = $row['state'] === 'archived';
+            echo $form.'><input type="hidden" name="resourceId" value="'.$id.'">'
+                .'<input type="hidden" name="resourceVersion" value="'.(int)$row['revision_no'].'">'.$token
+                .'<label><input type="checkbox" name="confirmLifecycle" value="1" required> '.$t('catalog_confirm').'</label> ';
+            foreach ($archived ? ['restore','delete'] : ['archive'] as $action) {
+                echo '<button name="studio_action" value="asset.'.$action.'">'.$t('library_'.$action).'</button> ';
+            }
+            echo '</form>';
         }
         $canEdit = $row['origin'] !== 'system' && !in_array($type, ['css','javascript'], true)
             && !in_array($row['state'], ['archived','quarantined'], true)
@@ -710,7 +879,7 @@ final class AssetManager
             if (!empty($row['revision_id']) && !empty($passport['media'])) self::thumbnailCard($row,$passport);
         }
         if ($canEdit && in_array($type, Catalog::MEDIA_TYPES, true)
-            && (!StudioV1::mediaEnabled() || ($options === '' && empty($passport['media'])))) {
+            && empty($passport['media']) && (!StudioV1::mediaEnabled() || $options === '')) {
             echo '<p role="status">'.$t(StudioV1::mediaEnabled() ? 'catalog_media_choose' : 'asset_upload_blocked').'</p>';
             $canEdit = false;
         }
@@ -728,7 +897,7 @@ final class AssetManager
                     .' aria-describedby="atf-resource-slug"></label><small id="atf-resource-slug">'.$t('catalog_slug_hint').'</small>';
             }
             self::fields($type, $passport, $options, $catalog);
-            echo '</fieldset><details><summary>'.$t('catalog_properties').'</summary>';
+            echo '</fieldset><details'.($type === 'icon-set' ? ' open' : '').'><summary>'.$t('catalog_properties').'</summary>';
             echo '<label>'.$t('catalog_description').' <textarea name="description" maxlength="4096">'
                 .UI::e($passport['description'] ?? '').'</textarea></label>';
             echo '<label>'.$t('catalog_tags').' <input name="tags" value="'.UI::e(implode(', ', $passport['tags'] ?? [])).'"></label>';
@@ -738,7 +907,7 @@ final class AssetManager
             $dependencies = array_unique(array_column($passport['dependencies'] ?? [],'revisionId'));
             echo '<input type="hidden" name="structuredDependencies" value="1"><label>'.$t('catalog_parts')
                 .' <select name="dependencyRevisions[]" multiple>';
-            $candidates = array_filter($catalog->listing('','','','',0,0),
+            $candidates = array_filter($catalog->listing($type === 'icon-set' ? 'icon' : '','','','',0,0),
                 static fn(array $row): bool => in_array($row['status'],['validated','available'],true));
             $seen = [];
             foreach ($candidates as $candidate) {
@@ -746,7 +915,7 @@ final class AssetManager
                 $revision = (int)$candidate['revision_id'];
                 $seen[$revision] = true;
                 echo '<option value="'.$revision.'"'.(in_array($revision,$dependencies,true) ? ' selected' : '').'>'
-                    .UI::e($candidate['slug'].' · #'.$revision).'</option>';
+                    .UI::e(json_decode($candidate['passport_json'] ?? '{}',true,64,JSON_THROW_ON_ERROR)['name'] ?? $candidate['slug']).'</option>';
             }
             foreach ($dependencies as $revision) {
                 if (!isset($seen[$revision])) echo '<option selected value="'.(int)$revision.'">#'.(int)$revision.'</option>';
@@ -805,6 +974,14 @@ final class AssetManager
             .'" aria-label="'.UI::e(StudioText::raw('catalog_select').' '.$row['slug']).'">';
     }
 
+    private static function typeIcon(string $type): string
+    {
+        foreach (self::GROUPS as [,$icon,$types]) {
+            if (in_array($type,$types,true)) return $icon;
+        }
+        return 'overview';
+    }
+
     private static function typeLabel(string $type): string
     {
         return UI::e(self::typeName($type));
@@ -822,7 +999,8 @@ final class AssetManager
         if ($type === 'palette') {
             foreach (Resolver::core() as $key=>$rule) {
                 if (!in_array('palette', $rule['scopes'], true)) continue;
-                echo '<label>'.UI::e($key).' <input type="color" name="'.str_replace('.', '_', $key)
+                $label = 'atf_studio_workspace_label_'.str_replace(['.','-'],'_',$key);
+                echo '<label>'.UI::e($GLOBALS['lang']->{$label} ?? $key).' <input type="color" name="'.str_replace('.', '_', $key)
                     .'" value="'.UI::e(Resolver::display($passport['colors'][$key] ?? $rule['default'])).'"></label>';
             }
         } elseif (in_array($type, Catalog::MEDIA_TYPES, true)) {
@@ -856,47 +1034,84 @@ final class AssetManager
             echo '<label>'.$t('catalog_type_color').' <input name="value" type="color" value="'.UI::e($passport['value'] ?? '#43546a').'"></label>';
         } elseif (in_array($type, ['material','effect','animation','recipe'], true)) {
             require_once dirname(__DIR__).'/Components/Recipe.php';
-            foreach (['mode'=>\ATF\Components\Recipe::MODES,'trigger'=>\ATF\Components\Recipe::TRIGGERS,
-                'easing'=>\ATF\Components\Recipe::EASING,'direction'=>['normal','reverse','alternate']] as $key=>$values) {
+            $options = [];
+            if ($type !== 'material') $options = ['trigger'=>\ATF\Components\Recipe::TRIGGERS,
+                'easing'=>\ATF\Components\Recipe::EASING,'direction'=>['normal','reverse','alternate']];
+            if (in_array($type,['material','recipe'],true)) $options = ['mode'=>\ATF\Components\Recipe::MODES]+$options;
+            foreach ($options as $key=>$values) {
                 $selected = $passport['material'][$key] ?? $passport['effect'][$key] ?? '';
                 echo '<label>'.$t('recipe_'.$key).' <select name="'.$key.'">';
                 foreach ($values as $value) echo '<option'.($value === $selected ? ' selected' : '').'>'.UI::e($value).'</option>';
                 echo '</select></label> ';
             }
-            foreach (['base'=>'#293545','highlight'=>'#8fb7ff','shadow'=>'#101d2d'] as $key=>$default) {
-                echo '<label>'.$t('recipe_'.$key).' <input name="'.$key.'" type="color" value="'
-                    .UI::e($passport['material'][$key] ?? $default).'"></label> ';
+            if (in_array($type,['material','recipe'],true)) {
+                foreach (['base'=>'#293545','highlight'=>'#8fb7ff','shadow'=>'#101d2d'] as $key=>$default) {
+                    echo '<label>'.$t('recipe_'.$key).' <input name="'.$key.'" type="color" value="'
+                        .UI::e($passport['material'][$key] ?? $default).'"></label> ';
+                }
+                require_once __DIR__.'/RecipeEditor.php';
+                RecipeEditor::surfaceFields((object)($passport['material'] ?? []));
+                $chosen = $passport['material']['texture']['resourceRevisionId'] ?? 0;
+                echo '<label>'.$t('catalog_type_texture').' <select name="textureRevision"><option value="0">'.$t('catalog_none').'</option>';
+                $found = [];
+                foreach ($catalog->listing('texture','','','',0,0) as $row) {
+                    if (!in_array($row['status'],['available','validated'],true)) continue;
+                    $id = (int)$row['revision_id'];
+                    $found[$id] = true;
+                    echo '<option value="'.$id.'"'.($id === $chosen ? ' selected' : '').'>'.UI::e($row['slug']).' · #'.$id.'</option>';
+                }
+                if ($chosen && !isset($found[$chosen])) echo '<option selected value="'.(int)$chosen.'">#'.(int)$chosen.'</option>';
+                echo '</select></label>';
+                echo '<div class="atf-material-sample" data-atf-material-sample="'.UI::e(
+                    \AF_Admin_Adaptivethemeframework::url('studio_v1',['studio_action'=>'asset.thumbnail'])).'">'
+                    .'<span>'.$t('recipe_preview').'</span></div>';
             }
-            require_once __DIR__.'/RecipeEditor.php';
-            RecipeEditor::surfaceFields((object)($passport['material'] ?? []));
-            $chosen = $passport['material']['texture']['resourceRevisionId'] ?? 0;
-            echo '<label>'.$t('catalog_type_texture').' <select name="textureRevision"><option value="0">'.$t('catalog_none').'</option>';
-            $found = [];
-            foreach ($catalog->listing('texture','','','',0,0) as $row) {
-                if (!in_array($row['status'],['available','validated'],true)) continue;
-                $id = (int)$row['revision_id'];
-                $found[$id] = true;
-                echo '<option value="'.$id.'"'.($id === $chosen ? ' selected' : '').'>'.UI::e($row['slug']).' · #'.$id.'</option>';
-            }
-            if ($chosen && !isset($found[$chosen])) echo '<option selected value="'.(int)$chosen.'">#'.(int)$chosen.'</option>';
-            echo '</select></label>';
-            echo '<div class="atf-material-sample" data-atf-material-sample="'.UI::e(
-                \AF_Admin_Adaptivethemeframework::url('studio_v1',['studio_action'=>'asset.thumbnail'])).'">'
-                .'<span>'.$t('recipe_preview').'</span></div>';
-            foreach (['duration'=>[1800,200,10000],'delay'=>[0,0,5000],'intensity'=>[0,0,100],'iterations'=>[1,1,10]] as $key=>[$default,$min,$max]) {
-                echo '<label>'.$t('recipe_'.$key).' <input name="'.$key.'" type="number" required min="'.$min.'" max="'.$max
-                    .'" value="'.(int)($passport['effect'][$key] ?? $default).'"></label> ';
+            if ($type !== 'material') {
+                foreach (['duration'=>[1800,200,10000],'delay'=>[0,0,5000],'intensity'=>[0,0,100],'iterations'=>[1,1,10]] as $key=>[$default,$min,$max]) {
+                    echo '<label>'.$t('recipe_'.$key).' <input name="'.$key.'" type="number" required min="'.$min.'" max="'.$max
+                        .'" value="'.(int)($passport['effect'][$key] ?? $default).'"></label> ';
+                }
             }
         } elseif ($type === 'template' && StudioV1::allowed('templates')) {
             require_once dirname(__DIR__).'/Components/Layout.php';
-            echo '<label>'.$t('catalog_component').' <select name="templateComponent">';
+            require_once __DIR__.'/ComponentEditor.php';
+            $components = [];
             foreach (\ATF\Components\VisualContract::catalog() as $id=>$entry) {
                 $contract = $entry['contract'];
-                if (!$entry['active'] || $contract['criticality'] !== 'presentation' || $contract['type'] === 'primitive') continue;
-                echo '<option'.(($passport['template']['component'] ?? null) === $id ? ' selected' : '').'>'.UI::e($id).'</option>';
+                if ($entry['active'] && $contract['criticality'] === 'presentation' && $contract['type'] !== 'primitive') {
+                    $components[$id] = $contract;
+                }
             }
-            echo '</select></label><label>'.$t('expert_slots').' <input name="templateSlots" required maxlength="512" value="'
-                .UI::e(implode(', ', $passport['template']['slots'] ?? [])).'"></label>';
+            $preferred = $passport['template']['component'] ?? '';
+            $current = isset($components[$preferred]) ? $preferred : array_key_first($components);
+            echo '<input type="hidden" name="structuredSlots" value="1">'
+                .'<label>'.$t('catalog_component').' <select name="templateComponent" data-atf-library-template>';
+            foreach ($components as $id=>$contract) {
+                echo '<option value="'.UI::e($id).'"'.($current === $id ? ' selected' : '').'>'
+                    .UI::e(ComponentEditor::name($id,$contract)).'</option>';
+            }
+            echo '</select></label>';
+            foreach ($components as $id=>$contract) {
+                $slots = array_keys($contract['slots']);
+                $positions = $preferred === $id ? ($passport['template']['slots'] ?? $slots) : $slots;
+                $movable = array_diff_key($contract['slots'],array_filter($contract['slots'],static fn(array $slot): bool => !empty($slot['protected'])));
+                echo '<fieldset data-atf-library-slots="'.UI::e($id).'"'.($current !== $id ? ' hidden disabled' : '').'>'
+                    .'<legend>'.$t('expert_slots').'</legend>';
+                foreach ($slots as $position=>$slot) {
+                    if (!empty($contract['slots'][$slot]['protected'])) {
+                        echo '<input type="hidden" name="templateSequence[]" value="'.UI::e($slot).'">';
+                        continue;
+                    }
+                    echo '<label>'.($position+1).' <select name="templateSequence[]">';
+                    foreach ($movable as $name=>$_) {
+                        $key = 'atf_studio_panel_library_slot_'.str_replace('-','_',$name);
+                        echo '<option value="'.UI::e($name).'"'.($name === ($positions[$position] ?? $slot) ? ' selected' : '').'>'
+                            .UI::e($GLOBALS['lang']->{$key} ?? ucfirst(str_replace(['-','_'],' ',$name))).'</option>';
+                    }
+                    echo '</select></label> ';
+                }
+                echo '</fieldset>';
+            }
         } elseif ($type === 'typography') {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
             $selected = $passport['font']['id'] ?? '';
@@ -1058,8 +1273,14 @@ final class AssetManager
                 echo '<iframe sandbox="" loading="lazy" width="100%" height="240" title="'.$t('catalog_component')
                     .'" srcdoc="'.UI::e($document).'"></iframe>';
             } elseif ($revision['type'] === 'typography' && isset($passport['font']['id'])) {
-                $url = \AF_Admin_Adaptivethemeframework::url('studio_fonts', ['fontId'=>$passport['font']['id']]);
-                echo UI::link($url, StudioText::raw('catalog_fonts'));
+                require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+                $font = \ATF\Assets\EditorFonts::previewCss((object)['body'=>(object)$passport['font']], ['body']);
+                if (!$font['missing']) {
+                    $sample = '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;; font-src data:">'
+                        .'<style>'.$font['css'].'body{font-size:24px;margin:12px}</style><body class="atf-active">'.$t('library_font_sample').'</body>';
+                    echo '<iframe sandbox="" loading="lazy" width="100%" height="105" title="'.$t('catalog_fonts').'" srcdoc="'.UI::e($sample).'"></iframe>';
+                }
+                echo UI::link(Admin::libraryProviderUrl('fonts',['fontId'=>$passport['font']['id']]),StudioText::raw('library_font_files'));
             } elseif (isset($passport['colors']) || isset($passport['value'])) {
                 foreach ($passport['colors'] ?? [''=> $passport['value']] as $name=>$color) {
                     if (!is_string($color) || !preg_match('/^#[0-9a-f]{6}$/iD', $color)) continue;

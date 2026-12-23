@@ -406,7 +406,7 @@ final class StudioV1
                     'files.clean' => self::allowed('delete') ? 'assets' : 'forbidden',
                     'files.upload','files.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
                     'files.folder','files.rename','files.bulk','files.cancel','files.recover' => 'assets',
-                    'asset.cleanup' => self::allowed('delete') ? 'assets' : 'forbidden',
+                    'asset.cleanup','asset.archive','asset.restore','asset.delete' => self::allowed('delete') ? 'assets' : 'forbidden',
                     'collection.create', 'collection.add', 'collection.rename', 'collection.remove', 'asset.create', 'asset.append', 'asset.retire', 'asset.copy', 'asset.tags', 'compatibility.prepare', 'compatibility.review', 'compatibility.choice' => 'assets',
                     default => null,
                 };
@@ -510,7 +510,7 @@ final class StudioV1
                             } elseif (str_starts_with($action, 'files.')) {
                                 require_once __DIR__.'/FileManager.php';
                                 $data = FileManager::handle($db,$mybb);
-                            } elseif (in_array($action, ['asset.cleanup','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire','asset.copy','asset.tags'], true)) {
+                            } elseif (in_array($action, ['asset.cleanup','asset.archive','asset.restore','asset.delete','collection.create','collection.add','collection.rename','collection.remove','asset.create','asset.append','asset.retire','asset.copy','asset.tags'], true)) {
                                 require_once __DIR__.'/AssetManager.php';
                                 $data = AssetManager::save($db, $mybb);
                             } elseif (in_array($action,['portable.publisher','portable.library_plan','portable.library_apply','portable.backup_index','portable.backup_index_batch','portable.provider_apply','portable.export','portable.build_export','portable.upload','portable.compare','portable.install'],true)) {
@@ -814,6 +814,9 @@ final class StudioV1
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            if ($error->getMessage() === 'atf.library_referenced') {
+                                $data['message'] = StudioText::raw('library_referenced');
+                            }
                             if (str_starts_with($action, 'files.')) {
                                 $data['message'] = StudioText::raw(FileManager::errorLabel($error));
                             }
@@ -865,7 +868,7 @@ final class StudioV1
                                 || str_starts_with($error->getMessage(), 'atf.worker_')
                                 || str_starts_with($error->getMessage(), 'atf.storage_')) ? 503 : match ($error->getMessage()) {
                                 'atf.immutable_or_stale', 'atf.slug_taken', 'atf.migration_stale',
-                                'atf.activation_conflict', 'atf.family_state_conflict', 'atf.build_retry_conflict', 'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
+                                'atf.activation_conflict', 'atf.library_referenced', 'atf.family_state_conflict', 'atf.build_retry_conflict', 'atf.resource_conflict', 'atf.palette_merge_conflict', 'atf.pointer_conflict', 'atf.publication_stale', 'atf.build_inputs_changed' => 409,
                                 'atf.unavailable_parent' => 404,
                                 'atf.preview_permission' => 403,
                                 'atf.catalog_disabled', 'atf.media_disabled', 'atf.storage_disabled',
