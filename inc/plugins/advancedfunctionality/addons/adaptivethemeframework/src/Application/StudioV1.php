@@ -196,7 +196,7 @@ final class StudioV1
                     require_once __DIR__.'/RecipeEditor.php';
                     $parsed = RecipeEditor::input($input);
                     if (!self::allowed('assets') && array_filter(array_intersect_key($parsed,array_flip(
-                        ['materialRevision','recipeRevision','textureRevision','accentRevision'])))) {
+                        ['materialRevision','recipeRevision','textureRevision','accentRevision','frameRevision'])))) {
                         throw new \DomainException('atf.preview_permission');
                     }
                     break;
@@ -423,7 +423,8 @@ final class StudioV1
                                 && ($mybb->get_input('materialRevision', \MyBB::INPUT_INT)
                                     || $mybb->get_input('recipeRevision', \MyBB::INPUT_INT)
                                     || $mybb->get_input('textureRevision', \MyBB::INPUT_INT)
-                                    || $mybb->get_input('accentRevision', \MyBB::INPUT_INT))
+                                    || $mybb->get_input('accentRevision', \MyBB::INPUT_INT)
+                                    || $mybb->get_input('frameRevision', \MyBB::INPUT_INT))
                                 && !self::allowed('assets')) {
                                 throw new \DomainException('atf.build_missing_resource');
                             }

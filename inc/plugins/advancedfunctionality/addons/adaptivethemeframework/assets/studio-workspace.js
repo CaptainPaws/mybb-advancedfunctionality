@@ -1602,13 +1602,30 @@ document.addEventListener('input', event => {
 for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   const form = builder.closest('form');
   const labels = JSON.parse(builder.closest('[data-atf-recipe-labels]').dataset.atfRecipeLabels);
-  const families = JSON.parse(builder.closest('[data-atf-recipe-labels]')
-    .querySelector('[data-atf-builder-resources]').dataset.atfBuilderResources);
+  const registry = builder.closest('[data-atf-recipe-labels]').querySelector('[data-atf-builder-resources]').dataset;
+  const families = JSON.parse(registry.atfBuilderResources);
+  const savedFrames = JSON.parse(registry.atfSavedFrames);
+  const scene = form.querySelector('[data-atf-frame-scene]');
+  const svgImport = form.querySelector('[data-atf-import-svg]');
+  const saved = form.elements.frameRevision;
   const frame = form.querySelector('[data-atf-recipe-sample]');
   const status = form.querySelector('[data-atf-recipe-status]');
   const width = form.querySelector('[data-atf-frame-width]');
   const raw = form.elements.pieces;
-  let pieces, columns, request, timer, active = false, linked = new Map();
+  let pieces, base, settings, columns, stage, selected = 0, rule = '', request, timer, active = false;
+  const linked = new Map();
+  const sides = ['top','right','bottom','left'];
+  const nominal = () => [form.elements.width.valueAsNumber || 320,form.elements.height.valueAsNumber || 160];
+  const kind = name => name.replaceAll('-','_');
+  const partName = part => resources()[part]?.name || part.replaceAll('-',' ');
+  const positionChoices = ['north_west','north_east','south_west','south_east','top','right','bottom','left',
+    'center','middle_left','middle_right','floating','pendant','inner','outer'];
+  const choiceLabels = (prefix, keys) => Object.fromEntries(keys.map(key => [key, labels[prefix + kind(String(key))] || key]));
+  function modern() {
+    if (settings.version === 2) return;
+    const [w,h] = nominal();
+    settings = {version:2,minSize:[Math.min(w,160),Math.min(h,64)],maxSize:[Math.max(w,1920),Math.max(h,2048)]};
+  }
   const resources = () => families[form.elements.family.value] || {};
   const make = (tag,text) => {
     const element = document.createElement(tag);
@@ -1654,9 +1671,8 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
     piece.part = part;
     if (info.resourceRevisionId) {
       piece.resourceRevisionId = info.resourceRevisionId;
-      const geometry = form.elements.geometry;
-      const settings = JSON.parse(geometry.value || '{}');
-      const size = [Number(form.elements.width.value),Number(form.elements.height.value)];
+      modern();
+      const size = nominal();
       if (info.decoration) {
         const decor = info.decoration;
         const [w,h] = atfDecorationSize(decor,info.viewBox);
@@ -1676,7 +1692,6 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
           if (pieces.length <= 1) inset.value = Math.max(Number(inset.value),decor.safeInset);
         }
       }
-      geometry.value = JSON.stringify({minSize:size,maxSize:size,...settings,version:2});
     } else delete piece.resourceRevisionId;
     piece.viewBox = info.viewBox;
     piece.mode = info.modes.includes(piece.mode) ? piece.mode : info.modes[0];
@@ -1689,35 +1704,276 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
     }
   }
   function write() {
-    raw.value = JSON.stringify(pieces);
+    raw.value = JSON.stringify(base);
+    form.elements.geometry.value = Object.keys(settings).length ? JSON.stringify(settings) : '';
+    paintStage();
     raw.dispatchEvent(new Event('input',{bubbles:true}));
   }
+  function movePiece(piece,x,y) {
+    piece.bounds[0] = Math.round(x * 10) / 10;
+    piece.bounds[1] = Math.round(y * 10) / 10;
+    const peer = linked.get(piece);
+    if (peer) {
+      peer.bounds[0] = nominal()[0] - piece.bounds[0] - peer.bounds[2] * (peer.scale || 1);
+      peer.bounds[1] = piece.bounds[1];
+    }
+  }
+
+  function paintStage() {
+    if (!stage) return;
+    const [w,h] = nominal();
+    stage.style.aspectRatio = w + ' / ' + h;
+    let guide = stage.querySelector('i');
+    if (!guide) {
+      guide = make('i');
+      guide.setAttribute('aria-hidden','true');
+      stage.prepend(guide);
+    }
+    const safe = settings.responsive?.[rule]?.safeInsets || sides.map(side => Number(form.elements['insets_' + side].value));
+    guide.style.inset = safe.map((value,i) => 100 * value / (i % 2 ? w : h) + '%').join(' ');
+    const handles = [...stage.querySelectorAll('button')];
+    while (handles.length > pieces.length) handles.pop().remove();
+    pieces.forEach((piece,index) => {
+      let handle = handles[index];
+      if (!handle) {
+        handle = button('',() => choose(index));
+        handle.addEventListener('keydown',event => {
+          const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+          if (!delta) return;
+          event.preventDefault();
+          const target = pieces[index];
+          const step = event.shiftKey ? 10 : 1;
+          movePiece(target,target.bounds[0]+delta[0]*step,target.bounds[1]+delta[1]*step);
+          write();
+          syncPosition(index);
+        });
+        handle.addEventListener('pointerdown',event => {
+          if (event.button !== 0) return;
+          const handleId = event.pointerId;
+          handle.setPointerCapture(handleId);
+          const start = [event.clientX,event.clientY];
+          const target = pieces[index];
+          const [x,y] = target.bounds;
+          const rect = stage.getBoundingClientRect();
+          const drag = next => {
+            movePiece(target,x+(next.clientX-start[0])*w/rect.width,y+(next.clientY-start[1])*h/rect.height);
+            paintStage();
+            syncPosition(index);
+          };
+          const finish = () => {
+            handle.removeEventListener('pointermove',drag);
+            write();
+            choose(index);
+          };
+          handle.addEventListener('pointermove',drag);
+          handle.addEventListener('lostpointercapture',finish,{once:true});
+        });
+        stage.append(handle);
+      }
+      const key = [index,piece.part,piece.rotate,piece.mirror,piece.mode].join(':');
+      if (key !== handle.dataset.artwork) {
+        handle.dataset.artwork = key;
+        handle.replaceChildren(make('span',String(index + 1)));
+        const info = resources()[piece.part] || {};
+        let artwork;
+        if (info.thumbnail) {
+          artwork = make('img');
+          artwork.src = info.thumbnail;
+          artwork.alt = '';
+          artwork.draggable = false;
+        } else if (info.symbol) {
+          const ns = 'http://www.w3.org/2000/svg';
+          artwork = document.createElementNS(ns,'svg');
+          const use = document.createElementNS(ns,'use');
+          artwork.setAttribute('aria-hidden','true');
+          use.setAttribute('href','#' + info.symbol);
+          use.setAttribute('width','100%');
+          use.setAttribute('height','100%');
+          artwork.append(use);
+        }
+        if (artwork) {
+          const mx = ['x','both'].includes(piece.mirror) ? -1 : 1;
+          const my = ['y','both'].includes(piece.mirror) ? -1 : 1;
+          artwork.style.transform = 'rotate(' + (piece.rotate || 0) + 'deg) scale(' + mx + ',' + my + ')';
+          if (piece.mode?.startsWith('stretch')) artwork.style.objectFit = 'fill';
+          handle.prepend(artwork);
+        }
+      }
+      handle.setAttribute('aria-label',labels.piece + ' ' + (index+1) + ' · ' + partName(piece.part));
+      handle.setAttribute('aria-pressed',String(index === selected));
+      handle.dataset.layer = piece.layer;
+      const [x,y,pw,ph] = piece.bounds;
+      const scale = piece.scale || 1;
+      Object.assign(handle.style,{left:100*x/w+'%',top:100*y/h+'%',width:100*pw*scale/w+'%',height:100*ph*scale/h+'%'});
+    });
+  }
+
+  function choose(index) {
+    selected = index;
+    for (const [i,panel] of [...columns.children].entries()) panel.open = i === index;
+    paintStage();
+  }
+
+  function syncPosition(index) {
+    const panel = columns.children[index];
+    if (panel) for (const [axis,control] of [...panel.querySelectorAll('[data-atf-position]')].entries()) {
+      control.value = pieces[index].bounds[axis];
+    }
+    const peer = linked.get(pieces[index]);
+    if (peer) {
+      const controls = columns.children[pieces.indexOf(peer)]?.querySelectorAll('[data-atf-position]');
+      controls.forEach((control,axis) => {control.value = peer.bounds[axis];});
+    }
+  }
+
+  function place(piece,location) {
+    modern();
+    const [w,h] = nominal();
+    const [pw,ph] = piece.bounds.slice(2).map(value => value*(piece.scale || 1));
+    const size = Number(builder.querySelector('[data-atf-frame-depth]').value) || 8;
+    const startX = ['north_west','south_west','left','middle_left'].includes(location);
+    const endX = ['north_east','south_east','right','middle_right'].includes(location);
+    const startY = ['north_west','north_east','top','floating'].includes(location);
+    const endY = ['south_west','south_east','bottom','pendant'].includes(location);
+    const horizontal = ['top','bottom'].includes(location) && resources()[piece.part]?.kind === 'horizontal';
+    const vertical = ['left','right'].includes(location) && resources()[piece.part]?.kind === 'vertical';
+    let x = startX ? 0 : endX ? w-pw : (w-pw)/2;
+    let y = startY ? 0 : endY ? h-ph : (h-ph)/2;
+    piece.attach = [startX ? 'start' : endX ? 'end' : 'center',startY ? 'start' : endY ? 'end' : 'center'];
+    piece.layer = location === 'center' ? 'rear' : positionChoices.indexOf(location) < 8 ? 'edge' : 'ornament';
+    if (horizontal || vertical) {
+      const axis = horizontal ? 0 : 1;
+      const modes = resources()[piece.part].modes;
+      piece.mode = modes.find(mode => mode.startsWith('stretch')) || modes.find(mode => mode.startsWith('repeat')) || 'fixed';
+      piece.rotate = 0;
+      piece.scale = 1;
+      piece.attach[axis] = piece.mode === 'fixed' ? 'center' : 'fill';
+      if (piece.mode !== 'fixed') {
+        if (horizontal) {x = 0; y = startY ? 0 : h-size; piece.bounds.splice(2,2,w,size);}
+        else {x = startX ? 0 : w-size; y = 0; piece.bounds.splice(2,2,size,h);}
+      }
+    }
+    if (location === 'floating' || location === 'pendant') y += location === 'floating' ? -ph/2 : ph/2;
+    if (location === 'floating' || location === 'pendant') {
+      const overflow = form.elements['overflow_' + (location === 'floating' ? 'top' : 'bottom')];
+      overflow.value = Math.max(Number(overflow.value),Math.ceil(ph/2));
+    }
+    if (location === 'inner' || location === 'outer') {
+      piece.layer = 'rear';
+      if (resources()[piece.part]?.modes.includes('fit')) {
+        const gap = location === 'inner' ? size : -size;
+        x = y = gap;
+        piece.scale = 1;
+        piece.rotate = 0;
+        piece.mode = 'fit';
+        piece.attach = ['fill','fill'];
+        piece.anchors = {};
+        piece.bounds.splice(2,2,w-2*gap,h-2*gap);
+        if (gap < 0) for (const side of sides) {
+          const limit = form.elements['overflow_' + side];
+          limit.value = Math.max(Number(limit.value),size);
+        }
+      } else if (location === 'outer') {
+        y = 0;
+        piece.attach[1] = 'start';
+      }
+    }
+    movePiece(piece,x,y);
+    if (piece.layer !== 'rear' && location !== 'middle_left' && location !== 'middle_right') {
+      const side = startY ? 'top' : endY ? 'bottom' : startX ? 'left' : 'right';
+      const inset = form.elements['insets_' + side];
+      const depth = horizontal || vertical ? size : (startY || endY ? ph : pw);
+      inset.value = Math.max(Number(inset.value),Math.ceil(depth));
+    }
+    if (location === 'middle_left' || location === 'middle_right') {
+      const inset = form.elements['insets_' + (startX ? 'left' : 'right')];
+      inset.value = Math.max(Number(inset.value),Math.ceil(pw));
+    }
+  }
+
   function draw() {
-    builder.replaceChildren(make('h3',labels.builder));
+    builder.replaceChildren(make('h3',labels.builder),make('p',labels.position_help));
+    stage = make('div');
+    stage.className = 'atf-frame-stage';
+    builder.append(stage);
+    const toolbar = make('div');
+    toolbar.className = 'atf-frame-toolbar';
+    builder.append(toolbar);
+    const depth = field(toolbar,labels.thickness_global,8,() => {},null,1,64);
+    depth.dataset.atfFrameDepth = '';
+    const addPart = field(toolbar,labels.parts,Object.keys(resources())[0] || '',() => {},
+      Object.fromEntries(Object.keys(resources()).map(part => [part,partName(part)])));
+    toolbar.append(button(labels.add_piece,() => add(addPart.value)));
+    const breakpoints = Object.fromEntries(Object.keys(settings.responsive || {}).map(width => [width,width + ' px']));
+    function switchRule(value) {
+      rule = String(value);
+      if (rule) {
+        modern();
+        settings.responsive ||= {};
+        settings.responsive[rule] ||= {pieces:structuredClone(base)};
+        settings.responsive[rule].pieces ||= structuredClone(base);
+      }
+      pieces = rule ? settings.responsive[rule].pieces : base;
+      selected = 0;
+      write();
+      draw();
+    }
+    field(toolbar,labels.narrow,rule,switchRule,{'':labels.base,...breakpoints,390:labels.rule_390,834:labels.rule_834});
+    const newRule = field(toolbar,labels.custom_width,390,() => {},null,1,32768);
+    newRule.step = '1';
+    toolbar.append(button(labels.add_rule,() => {
+      if (!newRule.reportValidity() || Object.keys(settings.responsive || {}).length >= 8) return;
+      switchRule(newRule.value);
+    }));
+    if (rule) toolbar.append(button(labels.remove_rule,() => {
+      delete settings.responsive[rule];
+      if (!Object.keys(settings.responsive).length) delete settings.responsive;
+      rule = '';
+      pieces = base;
+      write();
+      draw();
+    }));
+    if (rule) {
+      const selectedRule = settings.responsive[rule];
+      const responsiveInsets = make('fieldset');
+      responsiveInsets.append(make('legend',labels.rule_bounds));
+      for (const [fieldName, key] of [['insets','safeInsets'],['overflow','overflow']]) {
+        const values = selectedRule[key] || sides.map(side => Number(form.elements[fieldName + '_' + side].value));
+        sides.forEach((side,index) => field(responsiveInsets,labels[fieldName] + ' · ' + labels[side],values[index],value => {
+          values[index] = value;
+          selectedRule[key] = values;
+        },null,0,key === 'overflow' ? 256 : 32768));
+      }
+      builder.append(responsiveInsets);
+    }
     columns = make('div');
     columns.className = 'atf-frame-builder';
     builder.append(columns);
-    const geometry = form.elements.geometry;
-    let settings = {};
-    try { settings = JSON.parse(geometry.value || '{}'); } catch { /* Advanced source stays in the editor. */ }
     const version = settings.version || 1;
     pieces.forEach((piece,index) => {
       const panel = make('details');
       panel.dataset.partIndex = index;
-      panel.append(make('summary',labels.piece + ' ' + (index + 1) + ' · ' + piece.part));
+      panel.append(make('summary',labels.piece + ' ' + (index + 1) + ' · ' + partName(piece.part)));
       columns.append(panel);
-      const shapes = Object.fromEntries(Object.entries(resources()).map(([key,value]) => [key,(value.name || key) + ' · ' + value.kind]));
+      const shapes = Object.fromEntries(Object.entries(resources()).map(([key,value]) => [key,value.name || partName(key)]));
       field(panel,labels.shape,piece.part,part => {
         updateResource(piece,part);
         draw();
         columns.children[index].open = true;
       },shapes);
       const modes = resources()[piece.part]?.modes || [piece.mode];
-      field(panel,labels.material_mode,piece.mode,value => { piece.mode = value; },choices(modes));
-      field(panel,labels.layer,piece.layer,value => { piece.layer = value; },choices(['rear','edge','ornament']));
+      field(panel,labels.material_mode,piece.mode,value => { piece.mode = value; },choiceLabels('mode_',modes));
+      field(panel,labels.layer,piece.layer,value => { piece.layer = value; },choiceLabels('layer_',['rear','edge','ornament']));
+      field(panel,labels.position,'',value => {
+        if (!value) return;
+        place(piece,value);
+        draw();
+        choose(index);
+      },{'':'—',...choiceLabels('',positionChoices)});
       ['x','y','width','height'].forEach((key,i) => {
-        field(panel,labels[key],piece.bounds[i], value => {
-          piece.bounds[i] = value;
+        const control = field(panel,labels[key],piece.bounds[i], value => {
+          if (i < 2) {movePiece(piece,i === 0 ? value : piece.bounds[0],i === 1 ? value : piece.bounds[1]); syncPosition(index);}
+          else piece.bounds[i] = value;
           const peer = linked.get(piece);
           if (peer && i > 1) {
             peer.bounds[i] = value;
@@ -1725,23 +1981,33 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
             columns.children[index].open = true;
           }
         },null,i > 1 ? 0.01 : -32768,32768);
+        if (i < 2) control.dataset.atfPosition = '';
       });
       for (const [key, fallback] of [['thickness',1],['phase',0]]) {
         field(panel,labels[key],piece[key] ?? fallback,value => {
           piece[key] = value;
+          if (key === 'thickness' && /^(stretch|repeat)-/.test(piece.mode)) {
+            const rotated = [90,270].includes(piece.rotate);
+            const cross = piece.mode.endsWith('-x') !== rotated ? 3 : 2;
+            const size = value / (piece.scale || 1);
+            if (piece.attach?.[cross-2] === 'end') piece.bounds[cross-2] += piece.bounds[cross] - size;
+            piece.bounds[cross] = size;
+            draw();
+            choose(index);
+          }
           const peer = linked.get(piece);
           if (peer && key === 'thickness') peer[key] = value;
         },null,key === 'phase' ? -32768 : 0.01,32768);
       }
       if (version === 2) {
         field(panel,labels.rotation,piece.rotate ?? 0,value => { piece.rotate = Number(value); },choices([0,90,180,270]));
-        field(panel,labels.mirror,piece.mirror ?? 'none',value => { piece.mirror = value; },choices(['none','x','y','both']));
+        field(panel,labels.mirror,piece.mirror ?? 'none',value => { piece.mirror = value; },choiceLabels('mirror_',['none','x','y','both']));
         field(panel,labels.scale,piece.scale ?? 1,value => { piece.scale = value; },null,0.05,16);
         for (let axis = 0; axis < 2; axis++) {
           field(panel,labels[axis ? 'anchor_y' : 'anchor_x'],piece.attach?.[axis] ?? 'start',value => {
             piece.attach ??= ['start','start'];
             piece.attach[axis] = value;
-          },choices(['start','center','end','fill']));
+          },choiceLabels('anchor_',['start','center','end','fill']));
         }
       }
       const peers = Object.fromEntries(pieces.flatMap((candidate,i) =>
@@ -1781,6 +2047,30 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         draw();
         columns.children[index].open = true;
       }));
+      panel.append(button(labels.copy,() => {
+        if (pieces.length >= 128) return;
+        const copy = structuredClone(piece);
+        copy.anchors = {};
+        pieces.splice(index+1,0,copy);
+        write(); draw(); choose(index+1);
+      }));
+      panel.append(button(labels.flip,() => {
+        modern();
+        const [w] = nominal();
+        piece.bounds[0] = w-piece.bounds[0]-piece.bounds[2]*(piece.scale || 1);
+        piece.mirror = {none:'x',x:'none',y:'both',both:'y'}[piece.mirror || 'none'];
+        piece.attach ??= ['start','start'];
+        piece.attach[0] = {start:'end',end:'start',center:'center',fill:'fill'}[piece.attach[0]];
+        write(); draw(); choose(index);
+      }));
+      for (const [label,step] of [[labels.up,-1],[labels.down,1]]) {
+        panel.append(button(label,() => {
+          const next = index+step;
+          if (!pieces[next]) return;
+          [pieces[index],pieces[next]] = [pieces[next],pieces[index]];
+          write(); draw(); choose(next);
+        }));
+      }
       panel.append(button(labels.remove_piece,() => {
         linked.delete(linked.get(piece));
         linked.delete(piece);
@@ -1792,10 +2082,7 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
     function add(part) {
       const info = resources()[part];
       if (!info || pieces.length >= 128) return;
-      if (pieces.length === 0 && geometry.value.trim() === '') {
-        const size = [Number(form.elements.width.value),Number(form.elements.height.value)];
-        geometry.value = JSON.stringify({version:2,minSize:size,maxSize:size});
-      }
+      if (!pieces.length) modern();
       const ratio = info.intrinsic[1] / info.intrinsic[0];
       const piece = {part,viewBox:info.viewBox,bounds:[0,0,24,24*ratio],mode:'fixed',layer:'rear'};
       if (info.resourceRevisionId) updateResource(piece,part);
@@ -1804,17 +2091,17 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
       draw();
       columns.lastElementChild.open = true;
     }
-    builder.append(button(labels.add_piece,() => add(Object.keys(resources())[0])));
+    paintStage();
+    if (columns.children[selected]) columns.children[selected].open = true;
     const picked = 'library-' + form.dataset.atfPickedDecoration;
     if (resources()[picked]) builder.append(button(form.dataset.atfAddDecoration,() => add(picked)));
     if (version === 2) {
-      for (const [key,label] of [['minSize','min'],['maxSize','max']]) {
+      for (const [key,label] of [['minSize',labels.minimum],['maxSize',labels.maximum]]) {
         const dimensions = settings[key] ?? [Number(form.elements.width.value),Number(form.elements.height.value)];
         for (let axis = 0; axis < 2; axis++) {
           field(builder,label + ' ' + labels[axis ? 'height' : 'width'],dimensions[axis],value => {
             dimensions[axis] = value;
             settings[key] = dimensions;
-            form.elements.geometry.value = JSON.stringify(settings);
           },null,1,32768);
         }
       }
@@ -1824,7 +2111,11 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
     try {
       const next = JSON.parse(raw.value);
       if (!Array.isArray(next) || next.some(piece => !Array.isArray(piece?.bounds))) throw Error();
-      pieces = next;
+      base = next;
+      rule = '';
+      selected = 0;
+      settings = JSON.parse(form.elements.geometry.value || '{}');
+      pieces = base;
       linked.clear();
       draw();
     } catch {
@@ -1842,27 +2133,77 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
       const data = new FormData(form);
       data.set('studio_action','recipes.preview');
       data.set('sampleWidth',width.value);
+      data.set('sampleScene',scene?.value || '');
       try {
         const result = await afAtfRequest(form.action,{method:'POST',body:data,credentials:'same-origin',signal});
         if (signal.aborted) return;
         afAtfRequire(result, typeof result.data?.sample === 'string' && typeof result.data.channel === 'string');
         frame.hidden = false;
+        frame.style.width = width.value ? Number(width.value) + 'px' : '100%';
         frame.dataset.atfPreviewChannel = result.data.channel;
         try {
           frame.srcdoc = afAtfPreviewSource(result.data.sample);
         } catch {
           throw new AfAtfResponseError('iframe', result);
         }
-        status.value = '';
+        status.value = result.data.issues?.length ? result.data.issues.join(' · ') : labels.ready;
         afAtfTechDetails(status, null);
       } catch (error) {
         if (!signal.aborted) afAtfShowError(status, error, labels.preview_invalid);
       }
     },350);
   }
+  svgImport.addEventListener('change',() => {
+    const part = svgImport.value;
+    const info = resources()[part];
+    if (!info) return;
+    if (base.length && !window.confirm(labels.import_replace)) { svgImport.value = ''; return; }
+    const [w,h] = nominal();
+    rule = '';
+    settings = {};
+    modern();
+    base = pieces = [{part,resourceRevisionId:info.resourceRevisionId,viewBox:info.viewBox,
+      bounds:[0,0,w,h],attach:['fill','fill'],mode:'fit',layer:'rear'}];
+    write(); draw(); choose(0);
+  });
+  saved.addEventListener('change',() => {
+    if (!saved.value || saved.value === '0') {
+      form.elements.frameLoaded.value = '0';
+      return;
+    }
+    const resource = savedFrames[saved.value];
+    if (!resource) return;
+    const {composition,material,effect} = resource;
+    const {passport} = composition;
+    for (const [key,value] of Object.entries({...composition,...material,...effect})) {
+      if (typeof value !== 'object' && !['recipe','resourceRevisionId'].includes(key) && form.elements[key]) form.elements[key].value = value;
+    }
+    form.elements.materialRevision.value = '0';
+    form.elements.recipeRevision.value = '0';
+    form.elements.textureRevision.value = material.texture?.resourceRevisionId || '0';
+    form.elements.accentRevision.value = material.color?.resourceRevisionId || '0';
+    for (const [field,values] of [['insets',passport.safeInsets],['overflow',passport.overflow]]) {
+      sides.forEach((side,i) => {form.elements[field+'_'+side].value = values[i];});
+    }
+    const {version,minSize,maxSize,responsive} = passport;
+    form.elements.geometry.value = JSON.stringify({version,minSize,maxSize,responsive});
+    form.elements.frameLoaded.value = '1';
+    raw.value = JSON.stringify(passport.pieces);
+    read(); write();
+  });
+  for (const choice of form.querySelectorAll('[data-atf-frame-viewport]')) choice.addEventListener('click',() => {
+    width.value = choice.dataset.atfFrameViewport;
+    active = true;
+    schedule();
+  });
+  if (scene) scene.addEventListener('change',() => {active = true; schedule();});
   raw.addEventListener('change',read);
+  form.elements.geometry.addEventListener('change',read);
   form.addEventListener('af:atf:draft-refresh',read);
   form.elements.family.addEventListener('change',draw);
+  form.addEventListener('input',event => {
+    if (['width','height'].includes(event.target.name) || event.target.name.startsWith('insets_')) paintStage();
+  });
   form.addEventListener('input',schedule);
   form.addEventListener('change',schedule);
   form.querySelector('[data-atf-recipe-preview]')?.addEventListener('click',() => { active = true; schedule(); });
@@ -2322,4 +2663,8 @@ for (const preview of document.querySelectorAll('[data-svg-preview]')) {
   form?.addEventListener('input', update);
   frame.addEventListener('load', update);
   update();
+}
+
+for (const composition of document.querySelectorAll('[data-atf-composition]')) {
+  composition.form.elements.compositionDigest.value = composition.selectedOptions[0]?.dataset.digest || '';
 }

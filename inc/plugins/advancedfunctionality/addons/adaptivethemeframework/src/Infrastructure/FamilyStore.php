@@ -637,6 +637,7 @@ final class FamilyStore
         }
         require_once dirname(__DIR__).'/Frames/Geometry.php';
         foreach ($data->frames as $frame) {
+            if (isset($frame->resourceRevisionId)) $pins[(int)$frame->resourceRevisionId] = true;
             $passport = json_decode(json_encode($frame->passport,JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
             foreach (\ATF\Frames\Geometry::libraryIds($passport) as $id) $pins[$id] = true;
         }

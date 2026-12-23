@@ -676,7 +676,25 @@ final class Catalog
             if (!in_array($passport['visual']['role'] ?? '', \ATF\Frames\Geometry::ROLES, true)) {
                 throw new DomainException('atf.frame_role');
             }
-            \ATF\Frames\Geometry::sprite($passport['visual']['family'] ?? '');
+            $family = $passport['visual']['family'] ?? '';
+            \ATF\Frames\Geometry::sprite($family);
+            if (isset($passport['composition'])) {
+                $composition = $passport['composition'];
+                $role = $passport['visual']['role'];
+                if (($composition['family'] ?? null) !== $family) throw new DomainException('atf.frame_identity');
+                \ATF\Components\Recipe::validate('catalog',(object)($passport['material'] ?? []),(object)($passport['effect'] ?? []));
+                $library = [];
+                $geometry = $composition['passport'] ?? [];
+                $dependencies = array_column($passport['dependencies'] ?? [],'revisionId');
+                foreach (\ATF\Frames\Geometry::libraryIds($geometry) as $id) {
+                    if (!in_array($id,$dependencies,true)) throw new DomainException('atf.invalid_dependency');
+                    $entry = $this->revision($id);
+                    if (!in_array($entry['type'],['svg','ornament','image','icon'],true)) throw new DomainException('atf.frame_symbol');
+                    $part = json_decode($entry['passport_json'],true,64,JSON_THROW_ON_ERROR);
+                    $library[$id] = \ATF\Frames\Geometry::libraryResource($id,$part['media'] ?? [],$part['decoration'] ?? []);
+                }
+                \ATF\Frames\Geometry::plans($role,$family,$geometry,(float)($composition['width'] ?? 0),(float)($composition['height'] ?? 0),$library);
+            }
         } elseif ($type === 'typography') {
             require_once __DIR__.'/EditorFonts.php';
             $font = $passport['font'] ?? [];

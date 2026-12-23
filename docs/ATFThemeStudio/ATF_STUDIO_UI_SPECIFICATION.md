@@ -57,7 +57,7 @@ Creation wizard:
 |---|---|
 | Family/global | name, description, thumbnail/accessibility, type, inherited values; typography, surface/accents, spacing, sizes, border radius, base contrast; type-safe controls with bounds |
 | Material Editor | pick base/highlight/shadow, texture/local asset, repeat/opacity/noise/gradient, metallic/wood effects; reusable material and preview in roles |
-| Frame Builder | select corner/edge/node/separator/body from compatible resources; geometry/size/material/insets; preview at multiple scales, warnings for joints/overlap |
+| Frame Builder | Start from an approved SVG or assemble compatible library elements. Open a saved frame for editing. Use the canvas, arrow keys or numeric placement fields. Set cross-axis thickness, anchors, symmetric placement, safe area and overhang. Switch width compositions and preview eight forum components at 1440, 834, 390 or 320 px. Save the draft and create a frame revision in Asset Library. |
 | Visual Recipes | select or author reusable combinations of material/ornament/effects; inspect dependencies, fixed version, apply to compatible role |
 | Components | catalog and click-to-select registered component on live preview; inspector editable contract params only; never arbitrary CSS selector |
 | Preview | immediate managed preview for local lightweight param, validated saved snapshot for full preview; draft distinct from public |

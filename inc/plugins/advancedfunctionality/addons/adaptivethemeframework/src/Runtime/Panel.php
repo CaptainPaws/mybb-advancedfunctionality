@@ -302,8 +302,13 @@ final class Panel
             $url = $document['decorationAssets'][$id] ?? '';
             if ($url !== '') $library[$id] = ['data'=>$url,'decoration'=>$settings];
         }
-        if (!$library) return '';
         require_once dirname(__DIR__).'/Frames/Renderer.php';
+        if (isset($entry['adaptive'])) {
+            if (count($library) !== count($entry['artwork'])) return '';
+            if (Safety::mode() !== 'normal') unset($entry['recipe']['motion']);
+            return \ATF\Frames\Renderer::publishedFrame($entry,$library,$document['profile'] ?? null);
+        }
+        if (!$library) return '';
         return \ATF\Frames\Renderer::publishedDecoration($entry['plan'],$library);
     }
 

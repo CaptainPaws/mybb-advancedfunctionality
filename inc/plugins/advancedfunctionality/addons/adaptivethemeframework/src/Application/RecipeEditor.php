@@ -15,14 +15,23 @@ require_once __DIR__.'/StudioText.php';
 
 final class RecipeEditor
 {
+    private const SCENES = [
+        'header'=>['header','header'], 'forum'=>['index-grid','forum'], 'category'=>['index-grid','category'],
+        'post'=>['thread','post'], 'profile'=>['profile','profile'], 'modal'=>['modal','modal'],
+        'navigation'=>['navigation','navigation'], 'mobile'=>['index-grid','forum'],
+    ];
+
     public static function input(object $request): array
     {
         $data = [];
         foreach (['frameRole','family','recipe','mode','base','highlight','shadow','trigger','easing','direction','pieces','geometry'] as $key) {
             $data[$key] = $request->get_input($key);
         }
+        if ($data['recipe'] === '' && in_array($data['frameRole'],Geometry::ROLES,true)) {
+            $data['recipe'] = $data['frameRole'].'-frame';
+        }
         if (strlen($data['pieces']) + strlen($data['geometry']) > 131072) throw new \DomainException('atf.frame_limit');
-        foreach (['width','height','duration','delay','intensity','iterations','materialRevision','recipeRevision','textureRevision','accentRevision'] as $key) {
+        foreach (['width','height','duration','delay','intensity','iterations','materialRevision','recipeRevision','textureRevision','accentRevision','frameRevision','frameLoaded'] as $key) {
             $data[$key] = $request->get_input($key, \MyBB::INPUT_INT);
         }
         foreach (['insets','overflow'] as $field) {
@@ -41,7 +50,13 @@ final class RecipeEditor
         $labels = [];
         foreach (['piece','add_piece','remove_piece','material_mode','shape','x','y','width','height',
             'thickness','rotation','mirror','scale','anchor_x','anchor_y','phase','layer','link','preview_invalid',
-            'preview_width','builder','inspector','parent','children','join','join_add','join_remove'] as $key) {
+            'preview_width','builder','inspector','parent','children','join','join_add','join_remove','parts','import','import_replace',
+            'load','copy','flip','up','down','narrow','base','remove_rule','rule_390','rule_834','custom_width','add_rule','rule_bounds','insets','overflow','scene','position','north_west',
+            'north_east','south_west','south_east','top','right','bottom','left','center','middle_left','middle_right',
+            'floating','pendant','inner','outer','mode_fixed','mode_stretch_x','mode_stretch_y','mode_repeat_x','mode_repeat_y',
+            'mode_fit','layer_rear','layer_edge','layer_ornament','anchor_start','anchor_end','anchor_center','anchor_fill',
+            'mirror_none','mirror_x','mirror_y','mirror_both','minimum','maximum','thickness_global','position_help',
+            'geometry_mode','ready'] as $key) {
             $labels[$key] = StudioText::raw('builder_'.$key);
         }
         return $labels;
@@ -81,6 +96,30 @@ final class RecipeEditor
         Recipe::apply($config,$input);
         $frame = $config->frames->$role;
         $name = $frame->recipe;
+        $scene = $request->get_input('sampleScene');
+        if ($scene !== '') {
+            [$scenario,$target] = self::SCENES[$scene] ?? throw new \DomainException('atf.frame_role');
+            require_once __DIR__.'/ForumPreview.php';
+            $width = $scene === 'mobile' ? min(390,$request->get_input('sampleWidth', \MyBB::INPUT_INT) ?: 320)
+                : ($request->get_input('sampleWidth', \MyBB::INPUT_INT) ?: $frame->width);
+            if ($width < 1 || $width > 1920) throw new \DomainException('atf.frame_bounds');
+            $candidate = clone $frame;
+            $candidate->passport = clone $frame->passport;
+            $candidate->passport->role = $target;
+            $config->frames->$target = $candidate;
+            $preview = (new ForumPreview($view,$frame->family,$width,$width))->render($scenario);
+            $managed = \ATF\Runtime\VisualAssets::preview($frame->family);
+            $policy = $managed ? '; script-src '.$managed['csp'] : '';
+            $css = $preview['css'].'html,body{margin:0}'.file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css')
+                .\ATF\Tokens\Styles::rules('body.atf-active',$preview['tokens'] ?? $view['tokens']);
+            $sample = '<!doctype html><html data-atf-visual-family="'.UI::e($frame->family)
+                .'"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;unsafe-inline&apos;'
+                .UI::e($policy).'"><style>'.$css.'</style><body class="atf-active '.UI::e($preview['classes'])
+                .'" data-atf-frame-preview-focus="'.$target.'">'
+                .$preview['html'].($managed['source'] ?? '').'</body>';
+            return ['sample'=>$sample,'channel'=>$managed['channel'] ?? '', 'issues'=>array_map(
+                static fn(string $issue): string => preg_replace('/(?: · | \()atf\.[a-z_]+\)?$/D','',$issue),$preview['issues'])];
+        }
         $catalog = \ATF\Components\VisualContract::catalog();
         $body = '';
         foreach ($catalog as $id=>$entry) {
@@ -117,7 +156,7 @@ final class RecipeEditor
         $managed = \ATF\Runtime\VisualAssets::preview($frame->family);
         $policy = $managed ? '; script-src '.$managed['csp'] : '';
         $sprite = Geometry::sprite($frame->family)['markup'];
-        $css = file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css').Renderer::presetCss($frame->family);
+        $css = 'html,body{margin:0}'.file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css').Renderer::presetCss($frame->family);
         $css .= \ATF\Tokens\Styles::rules('body.atf-active', $view['tokens']);
         $sample = '<!doctype html><html data-atf-visual-family="'.UI::e($frame->family)
             .'"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; form-action &apos;none&apos;; img-src data:; '
@@ -145,39 +184,87 @@ final class RecipeEditor
             .htmlspecialchars($html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe></details>';
     }
 
+    private static function roleLabel(string $role): string
+    {
+        return StudioText::raw('builder_role_'.str_replace('-','_',$role));
+    }
+
     public static function render(object $config, string $form, string $hidden, array $matrix, ?\ATF\Assets\Catalog $catalog, int $width = 0, int $snapshot = 0, int $pickedDecoration = 0): void
     {
         $t = [StudioText::class, 'label'];
         $families = array_keys(af_atf_previewable_visual_families());
-        $library = [];
+        $library = $saved = [];
         foreach ($catalog ? $matrix : [] as $revision=>$entry) {
+            if ($entry['selectable'] && $entry['role'] === 'frame') {
+                $record = $catalog->revision($revision);
+                $passport = json_decode($record['passport_json'],true,64,JSON_THROW_ON_ERROR);
+                if (!empty($passport['composition'])) $saved[$revision] = array_intersect_key($passport,
+                    array_flip(['name','composition','material','effect'])) + ['resourceId'=>(int)$record['resource_id']];
+            }
             if (!$entry['selectable'] || !in_array($entry['role'],['svg','ornament','image','icon'],true)) continue;
             $record = $catalog->revision($revision);
             $passport = json_decode($record['passport_json'],true,64,JSON_THROW_ON_ERROR);
             if (!isset($passport['media'])) continue;
-            $library['library-'.$revision] = Geometry::libraryResource($revision,$passport['media'],$passport['decoration'] ?? []) + ['name'=>$entry['name'] ?? $entry['slug']];
+            $library['library-'.$revision] = Geometry::libraryResource($revision,$passport['media'],$passport['decoration'] ?? []) + ['name'=>$entry['name'] ?? $entry['slug'],
+                    'thumbnail'=>\AF_Admin_Adaptivethemeframework::url('studio_v1',
+                        ['studio_action'=>'asset.thumbnail','revisionId'=>(int)$revision,'image'=>1])];
         }
         $parts = [];
-        foreach ($families as $family) $parts[$family] = Geometry::resources($family) + $library;
+        $sprites = [];
+        foreach ($families as $family) {
+            $parts[$family] = Geometry::resources($family) + $library;
+            $sprite = Geometry::sprite($family);
+            $sprites[$sprite['prefix']] = $sprite['markup'];
+        }
+        echo implode('', $sprites);
         echo '<datalist id="atf-frame-widths"><option value="320"><option value="390"><option value="834"><option value="1440"></datalist>';
-        echo '<div data-atf-builder-resources="'.UI::e(json_encode($parts,JSON_THROW_ON_ERROR)).'"></div>';
+        echo '<div data-atf-builder-resources="'.UI::e(json_encode($parts,JSON_THROW_ON_ERROR))
+            .'" data-atf-saved-frames="'.UI::e(json_encode((object)$saved,JSON_THROW_ON_ERROR)).'"></div>';
         foreach (array_merge([''], array_keys((array)$config->frames)) as $role) {
             $frame = $config->frames->$role ?? null;
             $name = $frame->recipe ?? '';
             $material = $config->materials->$name ?? null;
             $effect = $config->animations->$name ?? null;
             echo $form.' data-atf-recipe-editor data-atf-picked-decoration="'.(isset($library['library-'.$pickedDecoration]) ? $pickedDecoration : 0)
-                .'" data-atf-add-decoration="'.$t('svg_add_piece').'">'.$hidden.'<input type="hidden" name="editorRole" value="'.UI::e($role).'"><details><summary>'.$t('recipe_frame').' · '.UI::e($role ?: $t('recipe_new_role')).'</summary>
-                <label>'.$t('recipe_name').' <input name="recipe" required pattern="[a-z][a-z0-9-]{0,47}" value="'.UI::e($name).'"></label>';
+                .'" data-atf-add-decoration="'.$t('svg_add_piece').'">'.$hidden.'<input type="hidden" name="editorRole" value="'.UI::e($role).'"><details><summary>'.$t('recipe_frame').' · '.UI::e($role ? self::roleLabel($role) : StudioText::raw('recipe_new_role')).'</summary>
+                <div data-atf-workspace-mode="advanced"><label>'.$t('recipe_name').' <input name="recipe" pattern="[a-z][a-z0-9-]{0,47}" value="'.UI::e($name).'"></label></div>';
             echo '<fieldset><legend>'.$t('recipe_frame_geometry').'</legend>';
             foreach (['frameRole'=>[$role ? [$role] : Geometry::ROLES,$role],
                 'family'=>[$families,$frame->family ?? '']] as $key=>[$values,$active]) {
                 echo '<label>'.$t('recipe_'.$key).' <select name="'.$key.'">';
-                foreach ($values as $value) echo '<option'.($active === $value ? ' selected' : '').'>'.UI::e($value).'</option>';
+                foreach ($values as $value) {
+                    $label = $key === 'frameRole' ? self::roleLabel($value) : af_atf_visual_family_label($value);
+                    echo '<option value="'.UI::e($value).'"'.($active === $value ? ' selected' : '').'>'.UI::e($label).'</option>';
+                }
                 echo '</select></label> ';
             }
             foreach (['width'=>[$frame->width ?? 320,1,32768],'height'=>[$frame->height ?? 160,1,32768]] as $key=>[$value,$min,$max]) {
                 echo '<label>'.$t('recipe_'.$key).' <input type="number" required name="'.$key.'" min="'.$min.'" max="'.$max.'" value="'.(int)$value.'"></label>';
+            }
+            $source = (int)($frame->resourceRevisionId ?? $effect->resourceRevisionId ?? 0);
+            if (!isset($saved[$source]) && !isset($frame->resourceRevisionId)) $source = 0;
+            echo '</fieldset><fieldset><legend>'.$t('builder_geometry_mode').'</legend>'
+                .'<label>'.$t('builder_import').' <select data-atf-import-svg><option value="">'.$t('catalog_none').'</option>';
+            foreach ($library as $id=>$resource) {
+                if (in_array('fit',$resource['modes'],true)) echo '<option value="'.$id.'">'.UI::e($resource['name']).'</option>';
+            }
+            echo '</select></label>';
+            if ($snapshot && $catalog) {
+                echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',['studio_area'=>'library','library_view'=>'svg_studio',
+                    'snapshot'=>$snapshot]),StudioText::raw('svg_studio'));
+            }
+            echo '<label>'.$t('builder_load').' <select name="frameRevision"><option value="0">'.$t('catalog_none').'</option>';
+            if ($source && !isset($saved[$source])) echo '<option selected value="'.$source.'">'.$t('forum_preview_missing_resource').'</option>';
+            foreach ($saved as $revision=>$item) echo '<option value="'.$revision.'"'.($source === $revision ? ' selected' : '').'>'.UI::e($item['name']).'</option>';
+            echo '</select></label><input type="hidden" name="frameLoaded" value="'.($source ? 1 : 0).'">';
+            if ($snapshot && $frame && $catalog) {
+                echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',['studio_area'=>'library','resource_new'=>'frame',
+                    'snapshot'=>$snapshot,'exportFrame'=>$role]),StudioText::raw('builder_export'));
+                if (isset($saved[$source])) {
+                    echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',['studio_area'=>'library',
+                        'resource'=>$saved[$source]['resourceId'],'snapshot'=>$snapshot,'exportFrame'=>$role]),
+                        StudioText::raw('builder_update_revision'));
+                }
             }
             echo '</fieldset><fieldset><legend>'.$t('catalog_type_material').'</legend>';
             echo '<label>'.$t('recipe_mode').' <select name="mode">';
@@ -255,10 +342,15 @@ final class RecipeEditor
             echo '<div data-atf-workspace-mode="advanced"><label>'.$t('recipe_json').' <textarea rows="5" cols="65" name="pieces">'
                 .UI::e(json_encode($pieces, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</textarea></label></div>';
             if (StudioV1::allowed('preview')) {
-                echo '<label>'.$t('builder_preview_width').' <input type="number" min="1" max="1920" data-atf-frame-width list="atf-frame-widths"></label>'
-                    .'<button type="button" data-atf-recipe-preview>'.$t('recipe_preview').'</button>'
-                    .'<output data-atf-recipe-status aria-live="polite"></output><iframe hidden sandbox="allow-scripts"
-                        data-atf-recipe-sample title="'.$t('recipe_frame_geometry').'" width="100%" height="350"></iframe>';
+                echo '<div class="atf-frame-preview-controls"><label>'.$t('builder_scene').' <select data-atf-frame-scene><option value="">'.$t('builder_builder').'</option>';
+                foreach (self::SCENES as $scene=>[$scenario]) {
+                    echo '<option value="'.$scene.'">'.$t('builder_scene_'.$scene).'</option>';
+                }
+                echo '</select></label><label>'.$t('builder_preview_width').' <input type="number" min="1" max="1920" data-atf-frame-width list="atf-frame-widths"></label>';
+                foreach ([1440,834,390,320] as $size) echo ' <button type="button" data-atf-frame-viewport="'.$size.'">'.$size.' px</button>';
+                echo '<button type="button" data-atf-recipe-preview>'.$t('recipe_preview').'</button>'
+                    .'<output data-atf-recipe-status aria-live="polite"></output></div><div class="atf-frame-preview-scroll"><iframe hidden sandbox="allow-scripts"
+                        data-atf-recipe-sample title="'.$t('recipe_frame_geometry').'" width="100%" height="350"></iframe></div>';
             }
             if ($frame) echo '<label><input type="checkbox" name="remove" value="1"> '.$t('recipe_inherit').'</label>';
             echo '<button name="studio_action" value="families.recipe">'.$t('recipe_save').'</button></details></form>';

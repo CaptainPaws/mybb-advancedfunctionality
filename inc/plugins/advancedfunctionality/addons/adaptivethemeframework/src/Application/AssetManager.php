@@ -188,6 +188,35 @@ final class AssetManager
                 $role = $request->get_input('frameRole');
                 if (!isset(af_atf_previewable_visual_families()[$family])
                     || !in_array($role, \ATF\Frames\Geometry::ROLES, true)) throw new DomainException('atf.frame_bounds');
+                $composition = $request->get_input('compositionRole');
+                if ($composition !== '') {
+                    $snapshot = $request->get_input('compositionSnapshot', \MyBB::INPUT_INT);
+                    $config = self::draftConfiguration($db,$snapshot);
+                    $frame = $config['frames'][$composition] ?? throw new DomainException('atf.frame_role');
+                    if (!hash_equals(self::frameDigest($config,$frame), $request->get_input('compositionDigest'))) {
+                        throw new DomainException('atf.immutable_or_stale');
+                    }
+                    $name = $frame['recipe'];
+                    $passport['composition'] = $frame;
+                    $passport['material'] = $config['materials'][$name] ?? throw new DomainException('atf.material_missing');
+                    $passport['effect'] = $config['animations'][$name] ?? throw new DomainException('atf.effect_missing');
+                    unset($passport['material']['resourceRevisionId'],$passport['effect']['resourceRevisionId']);
+                    $family = $frame['family'];
+                    $role = $composition;
+                    $ids = \ATF\Frames\Geometry::libraryIds($frame['passport']);
+                    foreach (['texture','color'] as $part) {
+                        if (isset($passport['material'][$part]['resourceRevisionId'])) $ids[] = $passport['material'][$part]['resourceRevisionId'];
+                    }
+                    foreach (array_unique($ids) as $revision) {
+                        if (!in_array($revision,array_column($passport['dependencies'],'revisionId'),true)) {
+                            $passport['dependencies'][] = ['revisionId'=>$revision,'role'=>'frame-part','required'=>true];
+                        }
+                    }
+                } elseif (isset($old['composition'])) {
+                    foreach (['composition','material','effect'] as $field) $passport[$field] = $old[$field];
+                    $passport['dependencies'] = $old['dependencies'];
+                    ['family'=>$family,'role'=>$role] = $old['visual'];
+                }
                 $passport['visual'] = ['family'=>$family,'role'=>$role];
             } elseif (in_array($type, ['material','effect','animation','recipe'], true)) {
                 require_once dirname(__DIR__).'/Components/Recipe.php';
@@ -267,13 +296,25 @@ final class AssetManager
 
     private static function draftCompositions(object $db, int $snapshot): array
     {
+        return self::draftConfiguration($db,$snapshot)['frames'] ?? [];
+    }
+
+    private static function draftConfiguration(object $db, int $snapshot): array
+    {
         if ($snapshot < 1 || !StudioV1::allowed('edit')) return [];
         $p = TABLE_PREFIX;
+        $origin = StudioV1::allowed('security') ? '' : " AND f.origin='custom'";
         $row = $db->fetch_array($db->write_query("SELECT r.config_json FROM {$p}af_atf_family_revisions r
-            JOIN {$p}af_atf_families f ON f.id=r.family_id AND f.origin='custom'
-            WHERE r.id={$snapshot} AND r.state='draft'"));
+            JOIN {$p}af_atf_families f ON f.id=r.family_id
+            WHERE r.id={$snapshot} AND r.state='draft'{$origin}"));
         if (!$row) return [];
-        return json_decode($row['config_json'],true,64,JSON_THROW_ON_ERROR)['frames'] ?? [];
+        return json_decode($row['config_json'],true,64,JSON_THROW_ON_ERROR);
+    }
+
+    private static function frameDigest(array $config, array $frame): string
+    {
+        $name = $frame['recipe'];
+        return hash('sha256',json_encode([$frame,$config['materials'][$name] ?? [],$config['animations'][$name] ?? []],JSON_THROW_ON_ERROR));
     }
 
     public static function thumbnail(object $db, int $revision): ?string
@@ -873,7 +914,8 @@ final class AssetManager
             && !in_array($row['state'], ['archived','quarantined'], true)
             && ($type !== 'template' || StudioV1::allowed('templates'));
         $draftId = $request->get_input('snapshot', \MyBB::INPUT_INT);
-        $compositions = $type === 'recipe' ? self::draftCompositions($db,$draftId) : [];
+        $draftConfig = in_array($type,['frame','recipe'],true) ? self::draftConfiguration($db,$draftId) : [];
+        $compositions = $draftConfig['frames'] ?? [];
         if ($canEdit && in_array($type, Catalog::MEDIA_TYPES, true)) {
             $upload = '<form method="post" class="af-acp-panel" action="'.UI::e(Admin::url('studio_v1',
                 $params + ['media_context'=>'resource'])).'"';
@@ -946,12 +988,15 @@ final class AssetManager
                 if (!isset($seen[$revision])) echo '<option selected value="'.(int)$revision.'">#'.(int)$revision.'</option>';
             }
             echo '</select></label>';
-            if ($type === 'recipe' && $compositions) {
+            if ($compositions) {
                 echo '<input type="hidden" name="compositionSnapshot" value="'.$draftId.'">
                     <input type="hidden" name="compositionDigest"><label>'.$t('recipe_frame').'
                     <select name="compositionRole" data-atf-composition><option value="">'.$t('catalog_none').'</option>';
                 foreach ($compositions as $role=>$frame) {
-                    echo '<option value="'.UI::e($role).'" data-digest="'.hash('sha256',json_encode($frame,JSON_THROW_ON_ERROR)).'">'
+                    $selected = $request->get_input('exportFrame') === $role;
+                    echo '<option value="'.UI::e($role).'"'.($selected ? ' selected' : '')
+                        .' data-digest="'.($type === 'frame' ? self::frameDigest($draftConfig,$frame)
+                            : hash('sha256',json_encode($frame,JSON_THROW_ON_ERROR))).'">'
                         .UI::e($role).'</option>';
                 }
                 echo '</select></label>';
@@ -1193,7 +1238,7 @@ final class AssetManager
         echo '</dl></details>';
         if (!in_array($revision['status'], ['quarantined','archived'], true)
             && StudioV1::allowed('preview')) {
-            self::preview($revision, $passport);
+            self::preview($catalog, $revision, $passport);
         }
         $graphPage = max(1, min(10000, $request->get_input('graphPage', \MyBB::INPUT_INT)));
         $graph = $catalog->usage($selected, $graphPage);
@@ -1246,7 +1291,7 @@ final class AssetManager
         }
     }
 
-    private static function preview(array $revision, array $passport): void
+    private static function preview(Catalog $catalog, array $revision, array $passport): void
     {
         $t = [StudioText::class, 'label'];
         try {
@@ -1271,8 +1316,24 @@ final class AssetManager
                 $family = $passport['visual']['family'];
                 $role = $passport['visual']['role'];
                 $sprite = \ATF\Frames\Geometry::sprite($family);
-                $markup = \ATF\Frames\Renderer::preset($role, $family, '<p>'.$t('recipe_content').'</p>');
-                $document = '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;">'
+                $body = '<p>'.$t('recipe_content').'</p>';
+                if (isset($passport['composition'])) {
+                    $frame = json_decode(json_encode($passport['composition'],JSON_THROW_ON_ERROR),false,64,JSON_THROW_ON_ERROR);
+                    $library = $media = [];
+                    foreach (\ATF\Frames\Geometry::libraryIds($passport['composition']['passport']) as $id) {
+                        $part = json_decode($catalog->revision($id)['passport_json'],true,64,JSON_THROW_ON_ERROR);
+                        $media[$id] = $part['media'];
+                        $library[$id] = \ATF\Frames\Geometry::libraryResource($id,$part['media'],$part['decoration'] ?? []);
+                    }
+                    if ($library) {
+                        require_once dirname(__DIR__).'/Infrastructure/Storage.php';
+                        $library = \ATF\Frames\Renderer::artwork($library,$media,\ATF\Infrastructure\Storage::configured());
+                    }
+                    $markup = \ATF\Frames\Renderer::frame($role,$frame,$body,(object)$passport['material'],(object)$passport['effect'],null,false,'',$library);
+                } else {
+                    $markup = \ATF\Frames\Renderer::preset($role,$family,$body);
+                }
+                $document = '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;unsafe-inline&apos;">'
                     .'<style>'.\ATF\Frames\Renderer::presetCss($family).'</style><body class="atf-active">'
                     .$sprite['markup'].$markup.'</body>';
                 echo '<iframe sandbox="" loading="lazy" width="100%" height="240" title="'.$t('recipe_frame_geometry')

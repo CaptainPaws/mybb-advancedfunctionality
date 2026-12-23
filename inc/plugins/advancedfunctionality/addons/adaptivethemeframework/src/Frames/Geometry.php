@@ -12,7 +12,7 @@ final class Geometry
 {
     public const ROLES = ['page', 'category', 'forum', 'card', 'statistics', 'metric', 'navigation',
         'drawer', 'modal', 'avatar', 'separator', 'forum-status', 'header', 'header-block', 'header-separator',
-        'post', 'thread-banner', 'post-plaque', 'post-signature', 'post-reputation',
+        'post', 'profile', 'thread-banner', 'post-plaque', 'post-signature', 'post-reputation',
         'thread-editor', 'post-divider', 'signature-divider'];
     public const LAYERS = ['surface', 'rear', 'edge', 'content', 'ornament', 'interactive'];
 
@@ -106,6 +106,12 @@ final class Geometry
             $resource['decoration'] = \ATF\Assets\Decoration::validate($decoration);
             if (in_array($decoration['role'],['corner','horizontal','vertical'],true)) $resource['kind'] = $decoration['role'];
         }
+        $resource['modes'] = match ($resource['kind']) {
+            'horizontal'=>['fixed','stretch-x','repeat-x'],
+            'vertical'=>['fixed','stretch-y','repeat-y'],
+            default=>['fixed'],
+        };
+        if (($media['mime'] ?? '') === 'image/svg+xml') $resource['modes'][] = 'fit';
         return $resource;
     }
 
@@ -180,7 +186,7 @@ final class Geometry
             $layer = $piece['layer'] ?? null;
             if (!is_string($part) || !preg_match('/^[a-z0-9-]+$/D', $part)
                 || !in_array($layer, ['rear','edge','ornament'], true)
-                || !in_array($mode, ['fixed','stretch-x','stretch-y','repeat-x','repeat-y'], true)) {
+                || !in_array($mode, ['fixed','stretch-x','stretch-y','repeat-x','repeat-y','fit'], true)) {
                 throw new DomainException('atf.frame_piece');
             }
             if (isset($piece['resourceRevisionId'])) {
@@ -192,6 +198,9 @@ final class Geometry
             }
             if ($version === 2 && (($piece['kind'] ?? $resource['kind']) !== $resource['kind']
                 || !in_array($mode, $resource['modes'], true))) throw new DomainException('atf.frame_resource_mode');
+            if ($mode === 'fit' && ($version !== 2 || $layer !== 'rear' || !isset($resource['resourceRevisionId']))) {
+                throw new DomainException('atf.frame_resource_mode');
+            }
             if ($version === 1 && $mode !== 'fixed' && !in_array($part, str_ends_with($mode, '-x')
                 ? ['edge','card-edge'] : ['vertical','card-vertical'], true)) throw new DomainException('atf.frame_stretch');
 
@@ -222,15 +231,15 @@ final class Geometry
             $rotated = $rotate === 90 || $rotate === 270;
             // Bounds are in the component's axes. Rotation only affects the resource inside them.
             [$x,$w] = self::axis($x, $w * $scale, $width - $nominal[0], $attach[0],
-                $rotated ? str_ends_with($mode, '-y') : str_ends_with($mode, '-x'));
+                $mode === 'fit' || ($rotated ? str_ends_with($mode, '-y') : str_ends_with($mode, '-x')));
             [$y,$h] = self::axis($y, $h * $scale, $height - $nominal[1], $attach[1],
-                $rotated ? str_ends_with($mode, '-x') : str_ends_with($mode, '-y'));
+                $mode === 'fit' || ($rotated ? str_ends_with($mode, '-x') : str_ends_with($mode, '-y')));
             [$localWidth,$localHeight] = $rotated ? [$h,$w] : [$w,$h];
             [$minW,$minH] = self::vector($piece['minSize'] ?? [0.01,0.01], 2, 0.01);
             [$maxW,$maxH] = self::vector($piece['maxSize'] ?? [32768,32768], 2, 0.01);
             if (min($vw,$vh) <= 0 || $localWidth < $minW || $localWidth > $maxW
                 || $localHeight < $minH || $localHeight > $maxH) throw new DomainException('atf.frame_piece_size');
-            if ($version === 2) {
+            if ($version === 2 && $mode !== 'fit') {
                 // An extendable rail keeps the resource scale on its cross axis.
                 // A fixed piece retains its intrinsic proportions in both axes.
                 $effective = str_ends_with($mode, '-x') ? $localHeight / $intrinsic[1] : $localWidth / $intrinsic[0];
@@ -260,7 +269,8 @@ final class Geometry
             }
 
             $anchors = $piece['anchors'] ?? [];
-            if (!is_array($anchors) || count($anchors) > 8 || ($mode !== 'fixed' && count($anchors) !== 2)) {
+            if (!is_array($anchors) || count($anchors) > 8 || (in_array($mode,['stretch-x','stretch-y','repeat-x','repeat-y'],true)
+                && (($version === 1 || $anchors) && count($anchors) !== 2))) {
                 throw new DomainException('atf.frame_anchors');
             }
             $textureOrigin = self::vector($piece['textureOrigin'] ?? [0,0], 2, -32768);
@@ -366,6 +376,30 @@ final class Geometry
             }
         }
         return ['base'=>$base, 'responsive'=>$plans];
+    }
+
+    /** Freeze affine geometry per validated width interval for the public ResizeObserver. */
+    public static function adaptive(string $role, string $family, array $passport, float $width, float $height, array $library): array
+    {
+        if (($passport['version'] ?? 1) !== 2) return [];
+        [$minW,$minH] = self::vector($passport['minSize'] ?? [$width,$height], 2, 1);
+        [$maxW,$maxH] = self::vector($passport['maxSize'] ?? [$width,$height], 2, 1);
+        // Existing fixed-size decoration snapshots keep their packaged fallback.
+        if ($minW === $maxW && $minH === $maxH) return [];
+        $tracks = [];
+        $start = $minW;
+        $boundaries = array_unique([...array_keys(self::responsive($passport)), $maxW], SORT_REGULAR);
+        foreach ($boundaries as $end) {
+            $from = $tracks ? min($start + 0.000001, $end) : $start;
+            $plan = self::inspect($role,$family,$passport,$width,$height,[$from,$minH],false,$library);
+            $wide = self::inspect($role,$family,$passport,$width,$height,[$end,$minH],false,$library);
+            $tall = self::inspect($role,$family,$passport,$width,$height,[$from,$maxH],false,$library);
+            $fields = static fn(array $piece): array => array_merge($piece['bounds'],$piece['localSize'],$piece['matrix'],$piece['clip']);
+            $tracks[] = ['plan'=>$plan, 'width'=>[$start,$end], 'height'=>[$minH,$maxH],
+                'wide'=>array_map($fields,$wide['pieces']), 'tall'=>array_map($fields,$tall['pieces'])];
+            $start = $end;
+        }
+        return $tracks;
     }
 
     /** Stored material assignments are owned by the recipe, including adaptive pieces. */

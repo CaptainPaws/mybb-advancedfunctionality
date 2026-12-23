@@ -149,8 +149,7 @@ final class Renderer
     {
         global $lang;
         $key = str_replace('atf.', 'atf_studio_', $code);
-        $label = $lang->{$key} ?? '';
-        return $label !== '' ? $label.' ('.$code.')' : $code;
+        return $lang->{$key} ?? $lang->atf_studio_panel_builder_preview_invalid ?? '';
     }
 
     /** Preserve the packaged compositions and family CSS when a role has no custom recipe. */
@@ -191,19 +190,77 @@ final class Renderer
             .' viewBox="0 0 '.self::vector($plan['size']).'">'.$markup.'</svg>';
     }
 
-    private static function piece(array $piece, string $id, string $art = '', array $decor = [],bool $nested = false): string
+    public static function publishedFrame(array $entry, array $library, ?string $profile): string
+    {
+        static $instance = 0, $sprites = [];
+        $prefix = 'atf-modular-'.(++$instance);
+        $family = $entry['adaptive'][0]['plan']['family'];
+        $markup = '';
+        if ($family !== $profile && !isset($sprites[$family])) {
+            $markup = Geometry::sprite($family)['markup'];
+            $sprites[$family] = true;
+        }
+        $recipe = $entry['recipe'];
+        $surface = $recipe ? 'background:'.$recipe['paint'].';'.Recipe::decoration((object)$recipe) : '';
+        $mesh = $recipe ? ';--atf-profile-face:'.$recipe['base'].';--atf-profile-lip:'.$recipe['highlight']
+            .';--atf-profile-shadow:'.$recipe['shadow'].';--atf-frame-metal:'.$recipe['base'].';' : '';
+        $accent = $recipe['color']['value'] ?? '';
+        if (preg_match('/^#[a-f0-9]{6}$/iD',$accent)) $surface .= 'border:1px solid '.$accent.';';
+        $texture = $library[$recipe['texture']['resourceRevisionId'] ?? 0]['data'] ?? '';
+        if ($texture !== '') {
+            $surface .= 'background-image:url('.$texture.');background-repeat:'.($recipe['textureRepeat'] ?? 'repeat')
+                .';background-size:'.(int)($recipe['textureScale'] ?? 100).'%;';
+        }
+        $motion = $recipe['motion'] ?? [];
+        foreach ($entry['adaptive'] as $i=>$track) {
+            $plan = $track['plan'];
+            $start = [];
+            $pieces = '';
+            foreach ($plan['pieces'] as $j=>$piece) {
+                $id = $piece['resourceRevisionId'] ?? 0;
+                $asset = $library[$id] ?? [];
+                $start[] = array_merge($piece['bounds'],$piece['localSize'],$piece['matrix'],$piece['clip']);
+                $pieces .= self::piece($piece,$prefix.'-'.$i.'-'.$j,$asset['data'] ?? '',$asset['decoration'] ?? [],false,true);
+            }
+            $overflow = implode(' ',array_map(static fn(float $v): string => '-'.self::number($v).'px', $plan['overflow']));
+            $origin = 'top:'.self::number($plan['overflow'][0]).'px;left:'.self::number($plan['overflow'][3]).'px'.self::escape($mesh);
+            $meta = array_intersect_key($track,array_flip(['width','height','wide','tall'])) + ['start'=>$start];
+            $markup .= '<span hidden data-atf-frame-track="'.self::escape(json_encode($meta,JSON_THROW_ON_ERROR))
+                .'" style="inset:'.$overflow.'"><span class="atf-modular-frame-origin" style="'.$origin.'">'
+                .'<span class="atf-modular-frame-surface" style="'.self::escape($surface).'"></span>'.$pieces.'</span></span>';
+        }
+        $attrs = $motion && $motion['intensity'] > 0 ? ' data-atf-frame-glow="'.self::escape(json_encode(
+            array_intersect_key($motion,array_flip(['duration','delay','intensity','iterations','easing','direction','trigger']))
+                + ['color'=>$recipe['highlight']],JSON_THROW_ON_ERROR)).'"' : '';
+        return '<span data-atf-modular-frame aria-hidden="true"'.$attrs.'>'.$markup.'</span>';
+    }
+
+    private static function piece(array $piece, string $id, string $art = '', array $decor = [],bool $nested = false,
+        bool $adaptive = false): string
     {
         [$x,$y,$w,$h] = $piece['bounds'];
         [$localW,$localH] = $piece['localSize'];
         [$cx,$cy,$cw,$ch] = $piece['clip'];
         $symbol = $piece['symbol'];
         $size = static fn(float $w,float $h): string => ' width="'.self::number($w).'" height="'.self::number($h).'"';
-        $tile = $art !== '' ? '<image'.$size($localW,$localH).' href="'.self::escape($art).'"/>' : '';
+        $asset = static fn(float $w,float $h,bool $fit = false): string => '<image'.$size($w,$h)
+            .' preserveAspectRatio="'.($fit ? 'xMidYMid meet' : 'none').'" href="'.self::escape($art).'"/>';
+        $tile = $art !== '' ? $asset($localW,$localH,$piece['mode'] === 'fit') : '';
         if ($art === '') $tile = af_atf_frame_use($symbol,self::number($localW),self::number($localH));
         $clip = '<clipPath id="'.$id.'-clip"><rect x="'.self::number($cx).'" y="'.self::number($cy).'"'
             .$size($cw,$ch).'/></clipPath>';
         $defs = $clip;
         $opacity = 1;
+        if (str_starts_with($piece['mode'], 'repeat-')) {
+            $xAxis = $piece['mode'] === 'repeat-x';
+            $period = $piece['period'];
+            $offset = $piece['textureOrigin'][$xAxis ? 0 : 1] - $piece['phase'];
+            [$tw,$th] = $xAxis ? [$period,$localH] : [$localW,$period];
+            $defs .= '<pattern id="'.$id.'-repeat" patternUnits="userSpaceOnUse"'
+                .($xAxis ? ' x="' : ' y="').self::number($offset).'"'.$size($tw,$th).'>'
+                .($art !== '' ? $asset($tw,$th) : af_atf_frame_use($symbol,self::number($tw),self::number($th))).'</pattern>';
+            $tile = '<rect'.$size($localW,$localH).' fill="url(#'.$id.'-repeat)"/>';
+        }
         if ($decor && $art !== '') {
             require_once dirname(__DIR__).'/Assets/Decoration.php';
             $decor = \ATF\Assets\Decoration::validate($decor);
@@ -214,20 +271,11 @@ final class Renderer
                 $tile = '<rect'.$size($localW,$localH).' fill="'.self::escape($decor['color']).'" mask="url(#'.$id.'-paint)"/>';
             }
         }
-        if (str_starts_with($piece['mode'], 'repeat-')) {
-            $xAxis = $piece['mode'] === 'repeat-x';
-            $period = $piece['period'];
-            $offset = $piece['textureOrigin'][$xAxis ? 0 : 1] - $piece['phase'];
-            [$tw,$th] = $xAxis ? [$period,$localH] : [$localW,$period];
-            // The tile is clipped at its native period, independently from the rail length.
-            $defs .= '<pattern id="'.$id.'-repeat" patternUnits="userSpaceOnUse"'
-                .($xAxis ? ' x="' : ' y="').self::number($offset).'"'.$size($tw,$th).'>'
-                .af_atf_frame_use($symbol,self::number($tw),self::number($th)).'</pattern>';
-            $tile = '<rect'.$size($localW,$localH).' fill="url(#'.$id.'-repeat)"/>';
-        }
         $position = $nested ? ' x="'.self::number($x).'" y="'.self::number($y).'"'
             : ' style="position:absolute;pointer-events:none;left:'.self::number($x).'px;top:'.self::number($y).'px"';
-        return '<svg aria-hidden="true" focusable="false" opacity="'.self::number($opacity).'"'.$position.$size($w,$h).'>'
+        return '<svg aria-hidden="true" focusable="false"'.($adaptive ? ' data-atf-modular-piece data-atf-frame-part="'.self::escape($piece['part'])
+            .'" data-atf-frame-layer="'.self::escape($piece['layer']).'"' : '')
+            .' opacity="'.self::number($opacity).'"'.$position.$size($w,$h).'>'
             .'<defs>'.$defs.'</defs><g transform="matrix('.self::vector($piece['matrix']).')"><g clip-path="url(#'
             .$id.'-clip)">'.$tile.'</g></g></svg>';
     }
