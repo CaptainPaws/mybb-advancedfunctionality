@@ -1349,6 +1349,15 @@ document.addEventListener('focusin', async event => {
   inspectorSearch?.addEventListener('input',filterTokens);
   tokenFilter.addEventListener('change',filterTokens);
   workspace.addEventListener('af:atf:mode-change',filterTokens);
+  workspace.addEventListener('af:atf:open-token',event => {
+    const row = document.getElementById('atf-token-' + event.detail);
+    if (!row || !workspace.contains(row)) return;
+    inspectorSearch.value = tokenFilter.value = '';
+    filterTokens();
+    workspace.querySelector('[data-atf-area-link][href="#atf-studio-global"]')?.click();
+    row.closest('details').open = true;
+    [...row.querySelectorAll('[data-token],[data-token-literal]')].find(field => field.getClientRects().length)?.focus();
+  });
 })();
 
 // Workspace shell (modes, navigation, command mirrors) must initialize even when
@@ -2679,12 +2688,9 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         const tokenLink = document.createElement('a');
         tokenLink.href = '#atf-token-' + token;
         tokenLink.textContent = token;
-        tokenLink.addEventListener('click',() => {
-          document.querySelector('[data-atf-mode=advanced]')?.click();
-          document.querySelector('[data-atf-area-link][href="#atf-studio-global"]')?.click();
-          const group = field.closest('details');
-          if (group) group.open = true;
-          field.focus();
+        tokenLink.addEventListener('click',event => {
+          event.preventDefault();
+          field.closest('[data-atf-workspace]').dispatchEvent(new CustomEvent('af:atf:open-token',{detail:token}));
         });
         row.append(tokenLink,' · ');
         facts.push(conflicts.dataset.saved + ' ' + (field.value || '—'));

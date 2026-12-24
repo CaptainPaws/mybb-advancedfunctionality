@@ -90,13 +90,7 @@ export function openEditor(textarea) {
     form?.querySelector('[data-atf-definition]')?.addEventListener('click', () => {
         const range = view.state.selection.main;
         const token = view.state.sliceDoc(range.from,range.to).trim().replace(/^"|"$/g,'');
-        const field = [...document.querySelectorAll('[data-token]')].find(input => input.dataset.token === token);
-        if (!field) return;
-        document.querySelector('[data-atf-mode=advanced]')?.click();
-        for (let node = field.parentElement; node; node = node.parentElement) {
-            if (node.tagName === 'DETAILS') node.open = true;
-        }
-        field.focus();
+        textarea.closest('[data-atf-workspace]')?.dispatchEvent(new CustomEvent('af:atf:open-token',{detail:token}));
     });
     view.focus();
 }

@@ -70,8 +70,8 @@ final class MaterialEditor
         foreach (Recipe::FINISH_NUMBERS as $field=>$default) {
             $range = '<input type="range" min="0" max="100" data-atf-material data-atf-finish="'.$field.'" value="'
                 .(int)($finish->$field ?? $default).'">';
-            echo '<label'.(str_starts_with($field,'focus') ? ' data-atf-radial' : '')
-                .($field === 'opacity' ? '' : ' data-atf-workspace-mode="advanced"').'>'.$t('material_'.$field).' '
+            echo '<label data-atf-workspace-mode="advanced"'.(str_starts_with($field,'focus') ? ' data-atf-radial' : '')
+                .'>'.$t('material_'.$field).' '
                 .$range.'<output>'.(int)($finish->$field ?? $default).'</output></label> ';
         }
         if (StudioV1::allowed('preview') && StudioV1::allowed('assets')) {
