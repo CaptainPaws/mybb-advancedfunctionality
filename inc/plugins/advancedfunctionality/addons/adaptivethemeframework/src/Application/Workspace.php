@@ -785,12 +785,12 @@ final class Workspace
                 echo $form.'>'.$hidden.'<button name="studio_action" value="build.system_preview">'
                     .$text('migration_system_preview').'</button></form>';
             }
-            if (\ATF\Infrastructure\Storage::usesDatabase()) {
-                echo '<p role="note">'.UI::e($lang->atf_studio_reason_storage_file_feature).'</p>';
-            }
             require_once __DIR__.'/PackagePanel.php';
             PackagePanel::render($db,$mybb,$selected,$form,$hidden);
             if ($selected && StudioV1::allowed('export')) {
+                if (\ATF\Infrastructure\Storage::usesDatabase()) {
+                    echo '<p role="note">'.$text('portable_legacy_files').'</p>';
+                }
                 echo $form.'>'.$hidden.'<fieldset><legend>'.$text('export').'</legend>
                     <select name="packageType" aria-label="'.$text('package').'"><option value="palette">'.$text('palette').'</option>
                     <option value="family">'.$text('family_snapshot').'</option></select>

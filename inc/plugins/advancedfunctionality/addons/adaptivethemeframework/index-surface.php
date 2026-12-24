@@ -157,9 +157,13 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
                 $target = ($match[2] === 'article' ? 'forum:' : 'category:').$match[3];
                 $rule = \ATF\Families\VisualPolicy::forumRule($forumRules,$target,$targets);
                 if (!$rule) return $match[0];
-                $attrs = \ATF\Families\VisualPolicy::forumAttributes($forumRules,$target,$targets);
-                $tag = preg_replace('~>\s*$~',$attrs.'$0',$match[1],1) ?? $match[1];
-                return $tag.(isset($rule['frame']) ? af_atf_component_frame($rule['frame'])
+                [$decorAttrs,$art] = \ATF\Families\VisualPolicy::forumDecor($rule,[\ATF\Runtime\Panel::class,'forumAsset']);
+                $attrs = \ATF\Families\VisualPolicy::forumAttributes($forumRules,$target,$targets).$decorAttrs;
+                $tag = preg_replace_callback('~>\s*$~',static fn($tagEnd)=>$attrs.$tagEnd[0],$match[1],1) ?? $match[1];
+                if ($match[2] === 'section' && isset($rule['animation'])) {
+                    $tag = preg_replace_callback('~^(<section\b[^>]*)(>)~',static fn($node)=>$node[1].$decorAttrs.$node[2],$tag,1) ?? $tag;
+                }
+                return $tag.$art.(isset($rule['frame']) ? af_atf_component_frame($rule['frame'])
                     : ($match[2] === 'article' ? '<!--atf-index-card-frame-->' : '<!--atf-index-category-frame-->'));
             },$page) ?? $page;
     }

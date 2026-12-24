@@ -2,6 +2,7 @@
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
 
 require_once __DIR__.'/background-upload.php';
+require_once __DIR__.'/src/Application/StudioText.php';
 
 function af_atf_forum_image_admin_url(int $fid = 0): string
 {
@@ -54,6 +55,9 @@ function af_atf_forum_image_admin_dispatch(): void
         }
         if ($error !== '') echo '<p class="error">'.af_atf_header_escape($error).'</p>';
     }
+    echo '<p>'.AF_Admin_UI::link(AF_Admin_Adaptivethemeframework::url('studio',
+        ['studio_area'=>'families','forum_policy'=>'forum:'.$fid]).'#atf-studio-policies',
+        \ATF\Application\StudioText::raw('forum_style_open_studio')).'</p>';
     af_atf_forum_image_admin_editor($fid, $state);
 }
 

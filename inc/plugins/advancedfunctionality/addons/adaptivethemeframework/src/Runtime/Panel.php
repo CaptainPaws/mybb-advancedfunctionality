@@ -283,7 +283,16 @@ final class Panel
             unset($rule);
         }
         unset($surfaces);
-        return compact('attrs','link','header','slug','profile','animations','motion','decoration','decorationAssets','policies');
+        $forumAssets = [];
+        foreach ($policies['forum'] ?? [] as $rule) {
+            foreach (['background','ornament'] as $field) {
+                $revision = $rule[$field]['resourceRevisionId'] ?? 0;
+                if ($revision && !isset($forumAssets[$revision])) {
+                    $forumAssets[$revision] = self::assetUrl($family,$family['media'][$revision] ?? '',false,$previous);
+                }
+            }
+        }
+        return compact('attrs','link','header','slug','profile','animations','motion','decoration','decorationAssets','policies','forumAssets');
     }
 
     private static function assetUrl(array $family, string $file, bool $check = false, bool $previous = false): string
@@ -301,6 +310,11 @@ final class Panel
             || !is_file($dir.'/'.$file) || is_link($dir.'/'.$file)) return '';
         if ($previous && !hash_equals($match[1],hash_file('sha256',$dir.'/'.$file) ?: '')) return '';
         return af_asset_build_url(substr($dir,strlen($root)).'/'.$file);
+    }
+
+    public static function forumAsset(int $revision): string
+    {
+        return self::document()['forumAssets'][$revision] ?? '';
     }
 
     public static function frameDecoration(string $role): string

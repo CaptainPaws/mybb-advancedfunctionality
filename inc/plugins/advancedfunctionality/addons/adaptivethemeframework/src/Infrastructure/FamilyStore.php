@@ -6,7 +6,7 @@ namespace ATF\Infrastructure;
 use ATF\Families\Family;
 use DomainException;
 
-if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
+if (!defined('IN_MYBB') || (!defined('IN_ADMINCP') && !defined('IN_TASK'))) { die('No direct access'); }
 require_once dirname(__DIR__).'/Families/Family.php';
 require_once dirname(__DIR__).'/Families/Inheritance.php';
 
@@ -372,7 +372,7 @@ final class FamilyStore
                 $this->db,(int)$base->internalId,$input),$expected),
             'families.layout' => $base->layout($input,$expected),
             'families.visual' => $base->visual($input,$expected,$lookup),
-            'families.policy' => $base->policy($this->animationPolicy($base,$input),$expected,$lookup),
+            'families.policy' => $base->policy($this->resolvedPolicy($base,$input),$expected,$lookup),
         };
     }
 
@@ -387,10 +387,23 @@ final class FamilyStore
             'tokens'=>$resolver->resolve($lineage)];
     }
 
-    private function animationPolicy(Family $base,array $input): array
+    private function resolvedPolicy(Family $base,array $input): array
     {
+        if ($input['reset'] || !empty($input['disable'])) return $input;
+        require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+        if ($input['kind'] === 'forum' && !empty($input['copy'])) {
+            $lineage = $base->lineage(fn(string $key,int $version): Family=>$this->load($key,$version));
+            $config = \ATF\Families\Inheritance::flatten($lineage);
+            $input['copyRule'] = \ATF\Families\VisualPolicy::forumRule((array)($config->defaults->forumVisual ?? []),
+                $input['copy'],\ATF\Families\VisualPolicy::forumTargets());
+            if (!\ATF\Application\StudioV1::allowed('assets')
+                && array_intersect_key($input['copyRule'],['animation'=>true,'background'=>true,'ornament'=>true])) {
+                throw new DomainException('atf.build_missing_resource');
+            }
+            return $input;
+        }
         $id = $input['animationRevision'] ?? 0;
-        if ($input['kind'] !== 'animation' || !$id || $input['reset'] || !empty($input['disable'])) return $input;
+        if (!in_array($input['kind'],['animation','forum'],true) || !$id) return $input;
         if (!\ATF\Application\StudioV1::allowed('assets')) throw new DomainException('atf.build_missing_resource');
         require_once dirname(__DIR__).'/Assets/Catalog.php';
         require_once dirname(__DIR__).'/Assets/Compatibility.php';
@@ -401,7 +414,9 @@ final class FamilyStore
             throw new DomainException('atf.build_missing_resource');
         }
         $passport = json_decode($catalog->revision($id)['passport_json'],true,64,JSON_THROW_ON_ERROR);
-        $input['values'] = \ATF\Families\VisualPolicy::fromAsset($passport) + ['resourceRevisionId'=>$id];
+        $values = \ATF\Families\VisualPolicy::fromAsset($passport) + ['resourceRevisionId'=>$id];
+        if ($input['kind'] === 'forum') $input['values']['animation'] = (object)$values;
+        else $input['values'] = $values;
         return $input;
     }
 
@@ -409,7 +424,7 @@ final class FamilyStore
     {
         $lookup = fn(string $family,int $version): Family => $this->load($family,$version);
         $base = $lookup($slug,$revision);
-        $candidate = $policy ? $base->policy($this->animationPolicy($base,$input),$expected,$lookup) : $base->visual($input,$expected,$lookup);
+        $candidate = $policy ? $base->policy($this->resolvedPolicy($base,$input),$expected,$lookup) : $base->visual($input,$expected,$lookup);
         $lineage = $candidate->lineage($lookup);
         require_once dirname(__DIR__).'/Tokens/Resolver.php';
         $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());

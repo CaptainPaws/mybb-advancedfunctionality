@@ -122,7 +122,8 @@ final class PackagePanel
                 'strategy'=>$request->get_input('resourceStrategy'),'resourceChoices'=>$request->get_input('resourceChoices',\MyBB::INPUT_ARRAY),
                 'afnRevision'=>$request->get_input('afnRevision'),'slug'=>$request->get_input('slug'),
                 'updateOf'=>$request->get_input('updateOf',\MyBB::INPUT_INT),'mergeHash'=>$request->get_input('mergeHash'),
-                'mergeSide'=>$request->get_input('mergeSide',\MyBB::INPUT_ARRAY)]);
+                'mergeSide'=>$request->get_input('mergeSide',\MyBB::INPUT_ARRAY),
+                'forumMap'=>$request->get_input('forumMap',\MyBB::INPUT_ARRAY)]);
         }
         $type = $request->get_input('packageType');
         $mode = $request->get_input('packageMode');
@@ -438,6 +439,20 @@ final class PackagePanel
             <label>'.$t('portable_strategy').' <select name="resourceStrategy">';
         foreach (['reuse','copy','revision'] as $strategy) echo '<option value="'.$strategy.'">'.$t('portable_'.$strategy).'</option>';
         echo '</select></label>';
+        if (!empty($plan['forums']['source'])) {
+            echo '<fieldset><legend>'.$t('portable_forum_mapping').'</legend><p>'.$t('portable_forum_mapping_help').'</p>';
+            foreach ($plan['forums']['source'] as $key=>$label) {
+                echo '<label>'.UI::e($label).' <select required name="forumMap['.UI::e($key).']">'
+                    .'<option value="">'.$t('portable_forum_choose').'</option><option value="skip">'.$t('portable_forum_skip').'</option>';
+                foreach ($plan['forums']['destination'] as $target=>$path) {
+                    if (strstr($key,':',true) === strstr($target,':',true)) {
+                        echo '<option value="'.UI::e($target).'">'.UI::e($path).'</option>';
+                    }
+                }
+                echo '</select></label>';
+            }
+            echo '</fieldset>';
+        }
         $conflicts = [];
         foreach ($plan['resources'] as $ref=>$node) {
             if (!$node['bundled'] || !$node['target']) continue;

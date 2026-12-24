@@ -24,6 +24,12 @@ final class VisualPolicy
     public const PERSONAL = ['postbit','profile','thread','theme'];
     public const ELEMENT = ['postbit','profile','application','character-sheet'];
     public const ICONS = ['star','chat','file'];
+    public const FORUM_NUMBERS = ['titleSize'=>[12,40],'padding'=>[8,40],'gap'=>[4,28],'radius'=>[0,32],
+        'minHeight'=>[64,240],'x'=>[0,100],'y'=>[0,100],'scale'=>[100,175],'brightness'=>[40,150],
+        'contrast'=>[50,150],'saturation'=>[0,160],'shade'=>[0,100],'tint'=>[0,100],'glow'=>[0,100]];
+    public const FORUM_FONTS = ['body'=>'var(--atf-font-body,system-ui)','heading'=>'var(--atf-font-heading,serif)',
+        'sans'=>'system-ui,sans-serif','serif'=>'Georgia,serif','mono'=>'ui-monospace,monospace'];
+    public const FORUM_FIELDS = ['accent','text','material','frame','background','ornament','font','weight','animation','motion'];
     public const HEADER_MODES = ['desktop','tablet','mobile'];
 
     public static function apply(stdClass $config,array $input): void
@@ -47,6 +53,14 @@ final class VisualPolicy
                 if (!preg_match('/^(category|forum):[1-9][0-9]{0,9}$/D',$target)
                     || (!$input['reset'] && !isset(self::forumTargets()[$target]))) throw new DomainException('atf.policy_target');
                 $map = $config->defaults->forumVisual ??= new stdClass();
+                $copy = $input['copy'] ?? '';
+                if ($copy !== '') {
+                    if ($copy === $target || !isset(self::forumTargets()[$copy]) || empty($input['copyRule'])) {
+                        throw new DomainException('atf.policy_target');
+                    }
+                    $entry = $input['copyRule'];
+                }
+                if (!empty($input['merge'])) $entry += (array)($map->$target ?? []);
                 break;
             case 'header':
                 $map = $config->defaults->headerVisual ??= new stdClass();
@@ -88,13 +102,40 @@ final class VisualPolicy
         if ($header) self::validateHeader($config,$header,$headerRecord ?? HeaderAppearance::published());
         $forum = (array)($config->defaults->forumVisual ?? []);
         if (count($forum) > 200) throw new DomainException('atf.config_limit');
+        $forumLoops = 0;
         foreach ($forum as $target=>$rule) {
-            if (!preg_match('/^(category|forum):[1-9][0-9]{0,9}$/D',$target) || !$rule instanceof stdClass
-                || array_diff(array_keys((array)$rule),['accent','material','frame'])
-                || (isset($rule->accent) && (!is_string($rule->accent) || !preg_match('/^#[a-f0-9]{6}$/iD',$rule->accent)))) {
+            if (!self::forumKey($target) || !$rule instanceof stdClass
+                || array_diff(array_keys((array)$rule),[...self::FORUM_FIELDS,...array_keys(self::FORUM_NUMBERS)])) {
                 throw new DomainException('atf.policy_target');
             }
-            self::appearance($config,$rule,['category','forum','card']);
+            foreach (['accent','text'] as $field) {
+                if (isset($rule->$field) && (!is_string($rule->$field) || !preg_match('/^#[a-f0-9]{6}$/iD',$rule->$field))) {
+                    throw new DomainException('atf.invalid_literal');
+                }
+            }
+            foreach (self::FORUM_NUMBERS as $field=>[$min,$max]) {
+                if (isset($rule->$field) && (!is_int($rule->$field) || $rule->$field < $min || $rule->$field > $max)) {
+                    throw new DomainException('atf.policy_target');
+                }
+            }
+            if ((isset($rule->font) && (!is_string($rule->font) || !isset(self::FORUM_FONTS[$rule->font])))
+                || (isset($rule->weight) && !in_array($rule->weight,['400','600','700'],true))
+                || (isset($rule->motion) && !in_array($rule->motion,self::MOTION,true))) throw new DomainException('atf.policy_target');
+            foreach (['background','ornament'] as $field) {
+                if (isset($rule->$field) && $rule->$field !== 'none') self::forumMedia($rule->$field);
+            }
+            $appearance = clone $rule;
+            unset($appearance->ornament);
+            if (isset($appearance->frame) && !in_array($appearance->frame,['category','forum','card'],true)) {
+                throw new DomainException('atf.frame_role');
+            }
+            unset($appearance->frame);
+            self::appearance($config,$appearance,[]);
+            if (isset($rule->animation) && $rule->animation !== 'none') {
+                $component = str_starts_with($target,'category:') ? VisualContract::CATEGORY : VisualContract::FORUM_CARD;
+                self::effect($rule->animation,$catalog[$component]['contract']['states'] ?? ['default']);
+                if ($rule->animation->trigger === 'loop' && ++$forumLoops > 3) throw new DomainException('atf.effect_budget');
+            }
         }
         return array_filter(['animations'=>$effects,'header'=>$header,'personal'=>$personal,'element'=>$element,'forum'=>$forum]);
     }
@@ -140,6 +181,9 @@ final class VisualPolicy
         foreach ($config->animations->{'atf.managed'} ?? [] as $rule) {
             if (isset($rule->resourceRevisionId)) $ids[$rule->resourceRevisionId] = $rule->resourceRevisionId;
         }
+        foreach ($config->defaults->forumVisual ?? [] as $rule) {
+            if (isset($rule->animation->resourceRevisionId)) $ids[$rule->animation->resourceRevisionId] = $rule->animation->resourceRevisionId;
+        }
         return array_values($ids);
     }
 
@@ -171,6 +215,17 @@ final class VisualPolicy
         self::appearance($config,$rule,self::frameRoles($kind,$surface));
     }
 
+    public static function forumKey(string $value): bool
+    {
+        return (bool)preg_match('/^(category|forum):[1-9][0-9]{0,9}$/D',$value);
+    }
+
+    private static function forumMedia(mixed $value): void
+    {
+        if (!$value instanceof stdClass || count((array)$value) !== 1 || !is_int($value->resourceRevisionId ?? null)
+            || $value->resourceRevisionId < 1) throw new DomainException('atf.build_missing_resource');
+    }
+
     public static function forumTargets(): array
     {
         global $cache;
@@ -183,7 +238,14 @@ final class VisualPolicy
             foreach (explode(',',(string)($row['parentlist'] ?? '')) as $id) {
                 if ((int)$id !== (int)$row['fid'] && ($forums[(int)$id]['type'] ?? '') === 'c') $ancestors[] = 'category:'.(int)$id;
             }
-            $targets[$kind.':'.(int)$row['fid']] = ['name'=>(string)$row['name'],'ancestors'=>$ancestors];
+            $parts = [];
+            foreach (explode(',',(string)($row['parentlist'] ?? '')) as $ancestor) {
+                if ((int)$ancestor !== (int)$row['fid'] && isset($forums[(int)$ancestor]['name'])) $parts[] = $forums[(int)$ancestor]['name'];
+            }
+            $parts[] = (string)$row['name'];
+            $targets[$kind.':'.(int)$row['fid']] = ['name'=>(string)$row['name'],'ancestors'=>$ancestors,
+                'path'=>implode(' / ',$parts),'description'=>trim(strip_tags((string)($row['description'] ?? '')))];
+
         }
         return $targets;
     }
@@ -202,14 +264,47 @@ final class VisualPolicy
     {
         if (!isset($targets[$target])) return '';
         $attrs = '';
-        foreach (['accent','material'] as $field) {
+        foreach (['accent','text','material','font','weight',...array_keys(self::FORUM_NUMBERS)] as $field) {
             foreach (array_reverse([...$targets[$target]['ancestors'],$target]) as $key) {
                 if (!isset(((array)($rules[$key] ?? []))[$field])) continue;
-                $attrs .= ' data-atf-forum-'.$field.'="'.htmlspecialchars_uni($key).'"';
+                $attrs .= ' data-atf-forum-'.strtolower($field).'="'.htmlspecialchars_uni($key).'"';
                 break;
             }
         }
         return $attrs;
+    }
+
+    public static function forumDecor(array $rule,callable $asset): array
+    {
+        $attrs = '';
+        if (isset($rule['motion'])) $attrs .= ' data-atf-personal-motion="'.htmlspecialchars_uni($rule['motion']).'"';
+        if (isset($rule['animation'])) {
+            $animation = $rule['animation'] === 'none' ? false : array_diff_key((array)$rule['animation'],['resourceRevisionId'=>true]);
+            $attrs .= ' data-atf-instance-effect="'.htmlspecialchars_uni(json_encode($animation,JSON_THROW_ON_ERROR)).'"';
+        }
+        $background = $rule['background'] ?? null;
+        if ($background !== null) $attrs .= ' data-atf-forum-background="'.($background === 'none' ? 'none' : 'managed').'"';
+        $id = (int)(((array)$background)['resourceRevisionId'] ?? 0);
+        $url = $id ? $asset($id) : '';
+        $art = $url === '' ? '' : '<div class="atf-forum-card__art atf-forum-managed-art" aria-hidden="true" style="'
+            .htmlspecialchars_uni('--atf-forum-image:'.af_atf_background_css_url($url).';').'"></div>';
+        $id = (int)(((array)($rule['ornament'] ?? []))['resourceRevisionId'] ?? 0);
+        $ornament = $id ? $asset($id) : '';
+        if ($ornament !== '') $art .= '<img class="atf-forum-ornament" src="'.htmlspecialchars_uni($ornament).'" alt="" loading="lazy" decoding="async">';
+        return [$attrs,$art];
+    }
+
+    public static function forumDisplay(string $markup,array $rules,string $target,array $targets,callable $asset,
+        callable $frame,bool $preview = false): string
+    {
+        $rule = self::forumRule($rules,$target,$targets);
+        if (!$rule) return $markup;
+        [$attrs,$decoration] = self::forumDecor($rule,$asset);
+        $attrs .= self::forumAttributes($rules,$target,$targets);
+        if (isset($rule['animation'])) $attrs .= VisualContract::nativeAttributes(VisualContract::CATEGORY,$preview);
+        if (isset($rule['frame'])) $decoration .= $frame($rule['frame']);
+        return preg_replace_callback('~(<header class="atf-forumdisplay__category-header"[^>]*)(>)~',
+            static fn($tag)=>$tag[1].' data-atf-forum-style'.$attrs.$tag[2].$decoration,$markup,1) ?? $markup;
     }
 
     public static function frameRoles(string $kind,string $surface): array
@@ -306,7 +401,7 @@ final class VisualPolicy
         return $projection;
     }
 
-    public static function css(stdClass $config,array $policies): string
+    public static function css(stdClass $config,array $policies,array $textures = []): string
     {
         $root = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active';
         $css = '';
@@ -332,13 +427,46 @@ final class VisualPolicy
         }
         foreach ($policies['forum'] ?? [] as $target=>$rule) {
             $rule = (object)$rule;
-            foreach (['accent','material'] as $field) {
+            foreach (['accent','text','material','font','weight',...array_keys(self::FORUM_NUMBERS)] as $field) {
                 if (!isset($rule->$field)) continue;
-                $scope = $root.' :is(.atf-forum-card,.atf-forum-category__header)[data-atf-forum-'.$field.'="'.$target.'"]';
-                $paint = $field === 'accent' ? '--atf-color-accent:'.$rule->accent.';--atf-theme-accent:'.$rule->accent
-                    : 'background:'.Recipe::paint($config->materials->{$rule->material});
+                $scope = $root.' :is(.atf-forum-card,.atf-forum-category__header,.atf-forumdisplay__category-header)[data-atf-forum-'.strtolower($field).'="'.$target.'"]';
+                if ($field === 'material') {
+                    $material = $config->materials->{$rule->material};
+                    $selector = $scope.':is(.atf-forum-category__header,.atf-forumdisplay__category-header),'.$scope.' > .atf-forum-card__art,'.$scope.':not(:has(> .atf-forum-card__art))::before';
+                    $css .= $selector.'{'.Recipe::appearance($material,$textures[$material->texture->resourceRevisionId ?? 0] ?? '').'}';
+                    continue;
+                }
+                $value = $rule->$field;
+                $paint = match ($field) {
+                    'accent'=>'--atf-color-accent:'.$value.';--atf-theme-accent:'.$value.';--atf-color-link:'.$value,
+                    'text'=>'--atf-color-text:'.$value.';--atf-color-text-muted:'.$value.';color:'.$value,
+                    'font'=>'font-family:'.self::FORUM_FONTS[$value],
+                    'weight'=>'font-weight:'.$value,
+                    'titleSize'=>'font-size:'.$value.'px',
+                    'padding'=>'padding:'.$value.'px',
+                    'gap'=>'gap:'.$value.'px',
+                    'radius'=>'border-radius:'.$value.'px;--atf-surface-frame-radius:'.$value.'px',
+                    'minHeight'=>'min-block-size:'.$value.'px',
+                    'x'=>'--atf-forum-image-x:'.$value.'%',
+                    'y'=>'--atf-forum-image-y:'.$value.'%',
+                    'scale'=>'--atf-forum-image-scale:'.($value/100),
+                    'brightness','contrast','saturation'=>'--atf-forum-art-'.$field.':'.$value.'%',
+                    default=>'--atf-card-'.$field.'-strength:'.$value.'%',
+                };
+                if (in_array($field,['font','weight','titleSize'],true)) $scope .= ' :is(.atf-forum-card__title,.atf-forum-category__title,#atf-forumdisplay-title)';
                 $css .= $scope.'{'.$paint.'}';
             }
+        }
+        if (!empty($policies['forum'])) {
+            $scope = $root.' :is(.atf-forum-card,.atf-forum-category__header,.atf-forumdisplay__category-header)';
+            $css .= $scope.' > .atf-forum-managed-art{--atf-forum-image-position:var(--atf-forum-image-x,50%) var(--atf-forum-image-y,50%);'
+                .'--atf-forum-image-filter:brightness(var(--atf-forum-art-brightness,100%)) contrast(var(--atf-forum-art-contrast,100%)) saturate(var(--atf-forum-art-saturation,100%))}';
+            $css .= $scope.' > .atf-forum-ornament{position:absolute;inset-block-start:.35rem;inset-inline-end:.35rem;inline-size:clamp(1.25rem,12%,4rem);max-block-size:3.5rem;object-fit:contain;pointer-events:none;z-index:1}';
+            $css .= $root.' :is(.atf-forum-category__header,.atf-forumdisplay__category-header) > .atf-forum-managed-art{position:absolute;inset:0;pointer-events:none;z-index:-1}'
+                .$root.' .atf-forumdisplay__category-header[data-atf-forum-style]{position:relative;isolation:isolate}'
+                .$root.' .atf-forumdisplay__category-header > .atf-forum-managed-art{background:var(--atf-forum-image) var(--atf-forum-image-position,center)/cover no-repeat;filter:var(--atf-forum-image-filter,none)}';
+            $css .= $scope.'[data-atf-forum-background="none"]::before{--atf-forum-image:none}';
+            $css .= $root.' .atf-forum-category__header:is([data-atf-forum-material],:has(> .atf-forum-managed-art))::after{background:none}';
         }
         if (!empty($policies['personal']) || !empty($policies['element'])) {
             $css .= '.atf-policy-decoration{display:contents;pointer-events:none}'
@@ -357,9 +485,9 @@ final class VisualPolicy
     {
         $ids = [];
         foreach ([$config->policies->personalAppearance,$config->policies->elementTheme,
-            $config->defaults->headerVisual ?? []] as $map) {
+            $config->defaults->headerVisual ?? [],$config->defaults->forumVisual ?? []] as $map) {
             foreach ($map as $rule) {
-                foreach (['ornament','image'] as $field) {
+                foreach (['ornament','image','background'] as $field) {
                     $id = $rule->$field->resourceRevisionId ?? 0;
                     if ($id) $ids[$id] = $id;
                 }

@@ -218,8 +218,14 @@ final class PortableGraph
         foreach ($families as $family) {
             if (!$family instanceof Family || microtime(true) >= $this->deadline) throw new DomainException('atf.package_size');
             $config = $family->config();
-            // Forum IDs belong to this installation and must be selected on the destination.
-            if (!$this->backup) unset($config->defaults->forumVisual);
+            $forumLabels = [];
+            if (!$this->backup && !empty((array)($config->defaults->forumVisual ?? []))) {
+                require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+                $forumTargets ??= \ATF\Families\VisualPolicy::forumTargets();
+                foreach ((array)$config->defaults->forumVisual as $key=>$_) {
+                    $forumLabels[$key] = mb_substr($forumTargets[$key]['path'] ?? $key,0,512);
+                }
+            }
             $ref = $config->portableId.'@'.$family->revision;
             if (!$css && $config->extensions->css) throw new DomainException('atf.package_css_selection');
             if (!$scripts && $config->extensions->javascript) throw new DomainException('atf.package_js_selection');
@@ -235,6 +241,7 @@ final class PortableGraph
             foreach ((array)($config->defaults->fonts ?? []) as $font) $this->font($font);
             $familyEntries[$ref] = (object)['ref'=>$ref,'state'=>$family->draft ? 'draft' : 'snapshot',
                 'config'=>self::references($config,fn(mixed $id): string => $this->resource($id))];
+            if ($forumLabels) $familyEntries[$ref]->forumLabels = (object)$forumLabels;
         }
         $roots = array_map(fn(int $id): string => $this->resource($id,true),$selected);
         $p = TABLE_PREFIX.'af_atf_';

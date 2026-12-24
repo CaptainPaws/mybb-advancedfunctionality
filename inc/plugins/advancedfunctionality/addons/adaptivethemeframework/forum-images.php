@@ -84,6 +84,7 @@ function af_atf_forum_images_apply(string $page): string
     return (string)preg_replace_callback(
         '~<article class="atf-card atf-forum-card" data-forum-id="([1-9][0-9]*)"[^>]*>~',
         static function (array $match) use ($forums): string {
+            if (str_contains($match[0],' data-atf-forum-background=')) return $match[0];
             $raw = (string)($forums[(int)$match[1]]['af_atf_card_image'] ?? '');
             if ($raw === '') return $match[0];
 
@@ -97,4 +98,14 @@ function af_atf_forum_images_apply(string $page): string
         },
         $page
     );
+}
+
+/** Use only existing MyBB records as migration sources. */
+function af_atf_forum_legacy_record(int $fid): array
+{
+    global $cache;
+    $forums = is_object($cache) ? $cache->read('forums') : [];
+    $row = $forums[$fid] ?? [];
+    return ($row['type'] ?? '') === 'f' && !empty($row['af_atf_card_image'])
+        ? af_atf_forum_image_decode($row['af_atf_card_image']) : [];
 }

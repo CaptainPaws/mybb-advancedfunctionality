@@ -1577,6 +1577,11 @@ for (const form of document.querySelectorAll('[data-atf-policy-editor]')) {
     form.querySelector('.atf-policy-controls').inert = reset.checked;
     field.disabled = reset.checked;
     if (form.elements.policy_effectBudget) form.elements.policy_effectBudget.disabled = reset.checked;
+    if (form.elements.policyKind.value === 'forum') {
+      form.querySelectorAll('.atf-policy-controls input[pattern],.atf-policy-controls input[type=number]').forEach(input => {
+        input.disabled = reset.checked;
+      });
+    }
     if (/^#[0-9a-f]{6}$/i.test(field.value)) color.value = field.value;
     pending?.abort();
     comparison.hidden = true;
@@ -1600,9 +1605,10 @@ for (const form of document.querySelectorAll('[data-atf-policy-editor]')) {
     const {signal} = pending;
     const data = new FormData(form);
     data.set('studio_action','preview.policy');
-    data.set('scenario',button.dataset.scenario);
+    const layout = form.querySelector('[data-atf-forum-preview-layout]')?.value;
+    data.set('scenario',({full:'index-full',page:'forum-display'})[layout] ?? button.dataset.scenario);
     data.set('policyCompare','1');
-    data.set('viewportWidth','390');
+    data.set('viewportWidth',layout && layout !== 'mobile' ? '834' : '390');
     data.set('personal','configured');
     status.value = '';
     form.setAttribute('aria-busy','true');
@@ -1619,6 +1625,24 @@ for (const form of document.querySelectorAll('[data-atf-policy-editor]')) {
       if (!signal.aborted) afAtfShowError(status,error,button.dataset.fallback);
     } finally {
       if (pending?.signal === signal) form.removeAttribute('aria-busy');
+    }
+  });
+  const migrate = form.querySelector('[data-atf-forum-migrate]');
+  migrate?.addEventListener('click',async () => {
+    const data = new FormData(form);
+    data.set('studio_action','forum.legacy');
+    migrate.disabled = true;
+    form.setAttribute('aria-busy','true');
+    try {
+      const result = await afAtfRequest(form.action,{method:'POST',body:data,credentials:'same-origin'});
+      afAtfRequire(result,typeof result.data?.pending === 'boolean');
+      status.value = result.data.pending ? migrate.dataset.pending : migrate.dataset.complete;
+      if (!result.data.pending) location.reload();
+    } catch (error) {
+      afAtfShowError(status,error,migrate.dataset.error);
+    } finally {
+      migrate.disabled = false;
+      form.removeAttribute('aria-busy');
     }
   });
   update();
