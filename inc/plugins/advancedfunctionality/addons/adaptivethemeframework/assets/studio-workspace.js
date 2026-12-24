@@ -1549,53 +1549,139 @@ function afAtfThumbnailError(target, error) {
   target.title = [afAtfFailureMessage(target, error, ''), afAtfDiagnosticId(error?.result)].filter(Boolean).join(' · ');
 }
 
-for (const sample of document.querySelectorAll('[data-atf-material-sample]')) {
-  const form = sample.closest('form');
-  const fields = form.elements;
-  const paint = () => {
-    const opacity = name => Math.round(fields[name].valueAsNumber * 2.55).toString(16).padStart(2,'0');
-    const {base,highlight,shadow} = Object.fromEntries(['base','highlight','shadow'].map(name => [name,fields[name].value]));
-    const angle = fields.gradient.value + 'deg';
-    const gloss = 'linear-gradient(' + angle + ', transparent, ' + highlight + opacity('gloss') + ', transparent)';
-    const depth = fields.depth.valueAsNumber;
-    const unit = Math.max(2,Math.round(fields.textureScale.valueAsNumber/40)) + 'px';
-    const noise = 'repeating-conic-gradient(' + shadow + opacity('noise')
-      + ' 0% 25%, transparent 0% 50%) 0 0 / ' + unit + ' ' + unit;
-    sample.style.setProperty('--atf-sample-paint',
-      gloss + ', ' + noise + ', repeating-linear-gradient(' + angle + ', transparent 0 4px, ' + shadow + opacity('roughness') + ' 4px 5px), '
-      + (fields.mode.value === 'metal' ? 'linear-gradient(155deg,' + shadow + ',' + highlight + ' 35%,' + base + ' 48%,' + shadow + ')'
-        : fields.mode.value === 'wood' ? 'repeating-linear-gradient(5deg,' + base + ',' + shadow + ' 6px,' + highlight + ' 7px,' + base + ' 12px)' : base));
-    sample.style.setProperty('--atf-sample-opacity',String(fields.opacity.valueAsNumber / 100));
-    sample.style.setProperty('--atf-sample-shadow','inset 0 ' + depth / 8 + 'px ' + depth / 3 + 'px ' + shadow);
-    sample.style.setProperty('--atf-sample-texture-size',fields.textureScale.value + '%');
-    sample.style.setProperty('--atf-sample-texture-repeat',fields.textureRepeat.value);
+for (const editor of document.querySelectorAll('[data-atf-material-editor]')) {
+  const form = editor.closest('form'), fields = form.elements, raw = fields.materialFinish;
+  const presets = JSON.parse(editor.dataset.atfMaterialPresets);
+  const gradient = editor.querySelector('[data-atf-gradient]');
+  const list = editor.querySelector('[data-atf-gradient-stops]');
+  const template = editor.querySelector('[data-atf-stop-template]');
+  const sample = editor.querySelector('[data-atf-material-sample]');
+  const status = editor.querySelector('[data-atf-material-status]');
+  const presetButtons = [...editor.querySelectorAll('[data-atf-finish-preset]')];
+  const controls = [...editor.querySelectorAll('[data-atf-finish], [data-atf-finish-source]')];
+  const defaults = {
+    ...JSON.parse(JSON.stringify(presets.matte.finish)),
+    colors:{}, stops:[{at:0,color:'#293545',source:'literal'},{at:100,color:'#101d2d',source:'literal'}],
   };
-  let request;
-  const texture = async () => {
-    request?.abort();
-    sample.style.removeProperty('--atf-sample-texture');
-    sample.removeAttribute('title');
-    if (!fields.textureRevision.value || fields.textureRevision.value === '0') return;
-    request = new AbortController();
-    const {signal} = request;
-    const url = new URL(sample.dataset.atfMaterialSample, document.baseURI);
-    url.searchParams.set('revisionId',fields.textureRevision.value);
-    try {
-      const image = await afAtfThumbnail(url,signal);
-      if (!signal.aborted && image) sample.style.setProperty('--atf-sample-texture','url("' + image + '")');
-    } catch (error) {
-      if (!signal.aborted) afAtfThumbnailError(sample, error);
+  let finish, request, timer;
+  const renderStops = () => {
+    list.replaceChildren();
+    finish.stops.forEach(stop => {
+      const row = template.content.cloneNode(true);
+      row.querySelector('[data-atf-stop-position]').value = stop.at;
+      row.querySelector('output').value = stop.at + '%';
+      row.querySelector('[data-atf-stop-color]').value = stop.color;
+      row.querySelector('[data-atf-stop-source]').value = stop.source;
+      list.append(row);
+    });
+    list.querySelectorAll('[data-atf-stop-remove]').forEach(button => {button.disabled = finish.stops.length <= 2;});
+    editor.querySelector('[data-atf-stop-add]').disabled = finish.stops.length >= 8;
+  };
+  const visibility = () => {
+    gradient.hidden = !['linear','radial'].includes(finish.fill);
+    for (const radial of editor.querySelectorAll('[data-atf-radial]')) radial.hidden = finish.fill !== 'radial';
+  };
+  const read = () => {
+    finish = raw.value ? JSON.parse(raw.value) : structuredClone(defaults);
+    for (const input of controls) {
+      const key = input.dataset.atfFinish;
+      input.value = key ? finish[key] : (finish.colors[input.dataset.atfFinishSource] || 'literal');
+      if (input.nextElementSibling instanceof HTMLOutputElement) input.nextElementSibling.value = input.value;
     }
+    visibility();
+    renderStops();
   };
-  fields.textureRevision.addEventListener('change',texture);
-  form.addEventListener('input',paint);
-  paint();
-  form.closest('details')?.addEventListener('toggle',event => {
-    if (event.currentTarget.open) texture();
-    else request?.abort();
+  const write = () => {
+    raw.value = JSON.stringify(finish);
+    raw.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  const change = () => {
+    if (!sample) return;
+    clearTimeout(timer);
+    request?.abort();
+    timer = setTimeout(async () => {
+      request = new AbortController();
+      const {signal} = request;
+      const data = new FormData();
+      data.set('studio_action','materials.preview');
+      for (const key of ['my_post_key','source','revision','expectedVersion','mode','base','highlight','shadow','gloss',
+        'roughness','depth','opacity','noise','gradient','textureScale','textureRepeat','textureRevision','materialRevision','materialFinish','materialSnapshot']) {
+        if (fields[key]) data.set(key,fields[key].value);
+      }
+      try {
+        const result = await afAtfRequest(sample.dataset.atfMaterialSample,{method:'POST',body:data,credentials:'same-origin',signal});
+        if (signal.aborted) return;
+        afAtfRequire(result,typeof result.data?.style === 'string' && !!result.data.tokens);
+        sample.querySelector('[data-atf-material-paint]').style.cssText = result.data.style;
+        for (const [property,value] of Object.entries(result.data.tokens)) sample.style.setProperty(property,value);
+        status.value = '';
+        afAtfTechDetails(status,null);
+      } catch (error) {
+        if (!signal.aborted) afAtfShowError(status,error,editor.dataset.atfMaterialError);
+      }
+    },160);
+  };
+  editor.addEventListener('input',event => {
+    const input = event.target;
+    if (input.matches('[data-atf-stop-position], [data-atf-stop-color], [data-atf-stop-source]')) {
+      const stop = finish.stops[[...list.children].indexOf(input.closest('.atf-material-stop'))];
+      if (input.matches('[data-atf-stop-position]')) {
+        stop.at = input.valueAsNumber;
+        input.closest('.atf-material-stop').querySelector('output').value = stop.at + '%';
+      } else if (input.matches('[data-atf-stop-color]')) stop.color = input.value;
+      else stop.source = input.value;
+      write();
+    } else if (input.dataset.atfFinish) {
+      finish[input.dataset.atfFinish] = input.type === 'range' ? input.valueAsNumber : input.value;
+      visibility();
+      write();
+    } else if (input.dataset.atfFinishSource) {
+      finish.colors[input.dataset.atfFinishSource] = input.value;
+      write();
+    } else if (input.matches('[data-atf-material-backdrop]')) sample.dataset.background = input.value;
+    else if (input.matches('[data-atf-material-shape]')) sample.dataset.shape = input.value;
   });
+  editor.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (button?.matches('[data-atf-finish-preset]')) {
+      const {finish:next,...values} = presets[button.dataset.atfFinishPreset];
+      for (const [key,value] of Object.entries(values)) {
+        if (!fields[key]) continue;
+        fields[key].value = value;
+        if (fields[key].nextElementSibling instanceof HTMLOutputElement) fields[key].nextElementSibling.value = value;
+      }
+      if (fields.materialRevision) fields.materialRevision.value = '0';
+      raw.value = JSON.stringify(next);
+      presetButtons.forEach(candidate => candidate.setAttribute('aria-pressed',String(candidate === button)));
+      read();
+      write();
+    } else if (button?.matches('[data-atf-stop-add]') && finish.stops.length < 8) {
+      finish.stops.push({at:50,color:fields.base.value,source:'literal'});
+      renderStops();
+      list.lastElementChild.querySelector('[data-atf-stop-position]').focus();
+      write();
+    } else if (button?.matches('[data-atf-stop-remove]') && finish.stops.length > 2) {
+      finish.stops.splice([...list.children].indexOf(button.closest('.atf-material-stop')),1);
+      renderStops();
+      editor.querySelector('[data-atf-stop-add]').focus();
+      write();
+    }
+  });
+  form.addEventListener('input',() => {
+    if (editor.getClientRects().length) change();
+  });
+  form.addEventListener('af:atf:draft-refresh',read);
+  raw.addEventListener('change',read);
+  for (let parent = editor.closest('details'); parent; parent = parent.parentElement.closest('details')) {
+    parent.addEventListener('toggle',() => {
+      if (editor.getClientRects().length) change();
+      else request?.abort();
+    });
+  }
+  read();
+  if (editor.getClientRects().length) change();
 }
-document.addEventListener('input', event => {
+document.addEventListener('input',event => {
   if (event.target.matches('[data-atf-material]')) event.target.nextElementSibling.value = event.target.value;
 });
 
@@ -2000,6 +2086,13 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         },null,key === 'phase' ? -32768 : 0.01,32768);
       }
       if (version === 2) {
+        const coat = make('input');
+        coat.type = 'checkbox';
+        coat.checked = Boolean(piece.coat);
+        const coating = make('label',labels.coat + ' ');
+        coating.append(coat);
+        panel.append(coating);
+        coat.addEventListener('change',() => { piece.coat = coat.checked; write(); });
         field(panel,labels.rotation,piece.rotate ?? 0,value => { piece.rotate = Number(value); },choices([0,90,180,270]));
         field(panel,labels.mirror,piece.mirror ?? 'none',value => { piece.mirror = value; },choiceLabels('mirror_',['none','x','y','both']));
         field(panel,labels.scale,piece.scale ?? 1,value => { piece.scale = value; },null,0.05,16);
@@ -2179,6 +2272,8 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
       if (typeof value !== 'object' && !['recipe','resourceRevisionId'].includes(key) && form.elements[key]) form.elements[key].value = value;
     }
     form.elements.materialRevision.value = '0';
+    form.elements.materialFinish.value = material.finish ? JSON.stringify(material.finish) : '';
+    form.elements.materialFinish.dispatchEvent(new Event('change'));
     form.elements.recipeRevision.value = '0';
     form.elements.textureRevision.value = material.texture?.resourceRevisionId || '0';
     form.elements.accentRevision.value = material.color?.resourceRevisionId || '0';

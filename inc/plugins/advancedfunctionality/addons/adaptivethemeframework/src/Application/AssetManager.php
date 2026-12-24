@@ -244,8 +244,7 @@ final class AssetManager
                         'base'=>'#293545','highlight'=>'#8fb7ff','shadow'=>'#101d2d'];
                 }
                 if ($type === 'material' && $request->get_input('easing') === '') {
-                    $effect = $old['effect'] ?? ['easing'=>'linear','direction'=>'normal','trigger'=>'visible',
-                        'duration'=>1800,'delay'=>0,'intensity'=>0,'iterations'=>1];
+                    $effect = $old['effect'] ?? \ATF\Components\Recipe::defaults();
                 }
                 \ATF\Components\Recipe::validate('catalog', (object)$material, (object)$effect);
                 $passport['material'] = $material;
@@ -790,8 +789,10 @@ final class AssetManager
             try {
                 $material = (object)$passport['material'];
                 \ATF\Components\Recipe::validate('catalog',$material,(object)$passport['effect']);
-                echo '<span class="atf-library-material-sample" aria-hidden="true" style="background:'
-                    .UI::e(\ATF\Components\Recipe::paint($material)).'"></span>';
+                $texture = $material->texture->resourceRevisionId ?? 0;
+                $url = $texture ? Admin::url('studio_v1',['studio_action'=>'asset.thumbnail','revisionId'=>$texture,'image'=>1]) : '';
+                echo '<span class="atf-library-material-sample" aria-hidden="true" style="'
+                    .UI::e(\ATF\Components\Recipe::appearance($material,$url)).'"></span>';
                 return;
             } catch (DomainException) {
                 // Older resources still have their stored colour swatches.
@@ -963,7 +964,7 @@ final class AssetManager
                 echo '<label>'.$t('asset_id').' <input name="slug" required maxlength="96" pattern="[a-z][a-z0-9._\x2d]{0,95}"'
                     .' aria-describedby="atf-resource-slug"></label><small id="atf-resource-slug">'.$t('catalog_slug_hint').'</small>';
             }
-            self::fields($type, $passport, $options, $catalog);
+            self::fields($type, $passport, $options, $catalog,$draftId);
             echo '</fieldset><details'.($type === 'icon-set' ? ' open' : '').'><summary>'.$t('catalog_properties').'</summary>';
             echo '<label>'.$t('catalog_description').' <textarea name="description" maxlength="4096">'
                 .UI::e($passport['description'] ?? '').'</textarea></label>';
@@ -1063,7 +1064,7 @@ final class AssetManager
             ? 'asset_'.$type : 'catalog_type_'.str_replace('-', '_', $type));
     }
 
-    private static function fields(string $type, array $passport, string $mediaOptions, Catalog $catalog): void
+    private static function fields(string $type, array $passport, string $mediaOptions, Catalog $catalog,int $snapshot): void
     {
         $t = [StudioText::class, 'label'];
         if ($type === 'palette') {
@@ -1111,7 +1112,8 @@ final class AssetManager
             foreach ($options as $key=>$values) {
                 $selected = $passport['material'][$key] ?? $passport['effect'][$key] ?? '';
                 echo '<label>'.$t('recipe_'.$key).' <select name="'.$key.'">';
-                foreach ($values as $value) echo '<option'.($value === $selected ? ' selected' : '').'>'.UI::e($value).'</option>';
+                foreach ($values as $value) echo '<option value="'.UI::e($value).'"'.($value === $selected ? ' selected' : '').'>'
+                    .($key === 'mode' ? $t('material_mode_'.$value) : UI::e($value)).'</option>';
                 echo '</select></label> ';
             }
             if (in_array($type,['material','recipe'],true)) {
@@ -1128,13 +1130,13 @@ final class AssetManager
                     if (!in_array($row['status'],['available','validated'],true)) continue;
                     $id = (int)$row['revision_id'];
                     $found[$id] = true;
-                    echo '<option value="'.$id.'"'.($id === $chosen ? ' selected' : '').'>'.UI::e($row['slug']).' · #'.$id.'</option>';
+                    $texturePassport = json_decode($row['passport_json'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
+                    echo '<option value="'.$id.'"'.($id === $chosen ? ' selected' : '').'>'.UI::e($texturePassport['name'] ?? $row['slug']).'</option>';
                 }
                 if ($chosen && !isset($found[$chosen])) echo '<option selected value="'.(int)$chosen.'">#'.(int)$chosen.'</option>';
                 echo '</select></label>';
-                echo '<div class="atf-material-sample" data-atf-material-sample="'.UI::e(
-                    \AF_Admin_Adaptivethemeframework::url('studio_v1',['studio_action'=>'asset.thumbnail'])).'">'
-                    .'<span>'.$t('recipe_preview').'</span></div>';
+                require_once __DIR__.'/MaterialEditor.php';
+                MaterialEditor::controls((object)($passport['material'] ?? []),$snapshot);
             }
             if ($type !== 'material') {
                 foreach (['duration'=>[1800,200,10000],'delay'=>[0,0,5000],'intensity'=>[0,0,100],'iterations'=>[1,1,10]] as $key=>[$default,$min,$max]) {
@@ -1345,7 +1347,9 @@ final class AssetManager
                 require_once dirname(__DIR__).'/Components/Recipe.php';
                 $material = (object)$passport['material'];
                 \ATF\Components\Recipe::validate('catalog', $material, (object)$passport['effect']);
-                echo '<p style="padding:1em;background:'.UI::e(\ATF\Components\Recipe::paint($material).';'.\ATF\Components\Recipe::decoration($material)).'">'
+                $texture = $material->texture->resourceRevisionId ?? 0;
+                $url = $texture ? Admin::url('studio_v1',['studio_action'=>'asset.thumbnail','revisionId'=>$texture,'image'=>1]) : '';
+                echo '<p style="padding:1em;'.UI::e(\ATF\Components\Recipe::appearance($material,$url,false)).'">'
                     .'<span style="background:#fff;color:#111">'.UI::e($passport['name']).'</span></p><p>'
                     .UI::e($passport['effect']['trigger'].' · '.$passport['effect']['duration'].' ms · '.$passport['effect']['easing']).'</p>';
             } elseif (isset($passport['template']['component'],$passport['template']['slots'])) {

@@ -112,6 +112,9 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
         $page = \ATF\Components\VisualContract::markNative($page,
             '~<section class="atf-forum-category" data-forum-id="[1-9][0-9]*"[^>]*>~',
             \ATF\Components\VisualContract::CATEGORY);
+        $page = \ATF\Components\VisualContract::markNative($page,
+            '~<article class="atf-card atf-forum-card" data-forum-id="[1-9][0-9]*"[^>]*>~',
+            \ATF\Components\VisualContract::FORUM_CARD);
     }
 
 

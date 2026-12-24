@@ -56,7 +56,7 @@ Creation wizard:
 | Editor | UI and behavior |
 |---|---|
 | Family/global | name, description, thumbnail/accessibility, type, inherited values; typography, surface/accents, spacing, sizes, border radius, base contrast; type-safe controls with bounds |
-| Material Editor | pick base/highlight/shadow, texture/local asset, repeat/opacity/noise/gradient, metallic/wood effects; reusable material and preview in roles |
+| Material Editor | Pick a starting material or edit the fill, color source, gradient stops and center, texture position, repetition and blending. Adjust opacity, shadows, gloss, glow and noise. Preview the finish on a surface, frame or ornament against transparent, light and dark backgrounds. Save a library revision and assign it to a family surface, frame or supported component. |
 | Frame Builder | Start from an approved SVG or assemble compatible library elements. Open a saved frame for editing. Use the canvas, arrow keys or numeric placement fields. Set cross-axis thickness, anchors, symmetric placement, safe area and overhang. Switch width compositions and preview eight forum components at 1440, 834, 390 or 320 px. Save the draft and create a frame revision in Asset Library. |
 | Visual Recipes | select or author reusable combinations of material/ornament/effects; inspect dependencies, fixed version, apply to compatible role |
 | Components | catalog and click-to-select registered component on live preview; inspector editable contract params only; never arbitrary CSS selector |

@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 14;
+    public const VERSION = 15;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -139,8 +139,22 @@ final class Compiler
             $visualCss = \ATF\Families\VisualPolicy::css($config,$policies);
             if ($visualCss !== '') $css .= '@layer components {'.$visualCss."}\n";
         }
-        $layout = \ATF\Components\Layout::styles($config,$definitions['components'] ?? []);
-        if ($layout !== '') $css .= '@layer components {'.$layout."}\n";
+        $textures = [];
+        foreach ($resources as $revision=>$asset) {
+            if (($asset['role'] ?? '') !== 'texture') continue;
+            $extension = match ($asset['media']['mime'] ?? null) {
+                'image/png'=>'png', 'image/webp'=>'webp', default=>throw new DomainException('atf.build_media_metadata'),
+            };
+            if (!preg_match('/^[a-f0-9]{64}$/D',$asset['blob'] ?? '')) throw new DomainException('atf.build_media_metadata');
+            $file = $asset['blob'].'.'.$extension;
+            if (($definitions['delivery'] ?? null) === 'mybb') {
+                require_once dirname(__DIR__).'/Runtime/PublicAssets.php';
+                $file = \ATF\Runtime\PublicAssets::reference($file);
+            }
+            $textures[$revision] = $file;
+        }
+        $css .= \ATF\Components\Recipe::familyStyles($config,$root,$textures);
+        $css .= \ATF\Components\Layout::styles($config,$definitions['components'] ?? [],$textures,true);
         foreach ($definitions['frames'] ?? [] as $role=>$frame) {
             if (!in_array($role, \ATF\Frames\Geometry::ROLES, true)) throw new DomainException('atf.frame_role');
             $css .= '@layer components {'.$root.' .atf-composed-frame[data-atf-frame-role="'.$role.'"]{';

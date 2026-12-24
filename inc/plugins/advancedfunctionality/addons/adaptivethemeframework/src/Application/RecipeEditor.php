@@ -23,6 +23,15 @@ final class RecipeEditor
 
     public static function input(object $request): array
     {
+        $slot = $request->get_input('materialSlot');
+        if ($slot !== '') {
+            $revision = $request->get_input('materialRevision', \MyBB::INPUT_INT);
+            if (!in_array($slot,['library','family'],true) || $revision < 0 || (!$revision && $slot === 'library')) {
+                throw new \DomainException('atf.material_surface');
+            }
+            return ['materialSlot'=>$slot,'materialRevision'=>$revision,'frameRole'=>'',
+                'recipe'=>$slot === 'family' ? Recipe::FAMILY_MATERIAL : Recipe::LIBRARY_MATERIAL.$revision];
+        }
         $data = [];
         foreach (['frameRole','family','recipe','mode','base','highlight','shadow','trigger','easing','direction','pieces','geometry'] as $key) {
             $data[$key] = $request->get_input($key);
@@ -59,6 +68,7 @@ final class RecipeEditor
             'geometry_mode','ready'] as $key) {
             $labels[$key] = StudioText::raw('builder_'.$key);
         }
+        $labels['coat'] = StudioText::raw('material_apply_to_piece');
         return $labels;
     }
 
@@ -78,13 +88,14 @@ final class RecipeEditor
         echo '<label>'.$t('material_repeat').' <select name="'.$field.'">';
         foreach (Recipe::REPEAT as $repeat) {
             echo '<option value="'.$repeat.'"'.(($material?->$field ?? 'repeat') === $repeat ? ' selected' : '')
-                .'>'.UI::e($repeat).'</option>';
+                .'>'.$t('material_repeat_'.str_replace('-','_',$repeat)).'</option>';
         }
         echo '</select></label>';
     }
 
     public static function preview(object $db, object $request): array
     {
+        require_once __DIR__.'/ForumPreview.php';
         $input = self::input($request);
         $store = new \ATF\Infrastructure\FamilyStore($db);
         $view = $store->inspect($request->get_input('source'), $request->get_input('revision', \MyBB::INPUT_INT),
@@ -107,11 +118,12 @@ final class RecipeEditor
             $candidate->passport = clone $frame->passport;
             $candidate->passport->role = $target;
             $config->frames->$target = $candidate;
-            $preview = (new ForumPreview($view,$frame->family,$width,$width))->render($scenario);
+            $forum = new ForumPreview($view,$frame->family,$width,$width);
+            $preview = $forum->render($scenario);
             $managed = \ATF\Runtime\VisualAssets::preview($frame->family);
             $policy = $managed ? '; script-src '.$managed['csp'] : '';
             $css = $preview['css'].'html,body{margin:0}'.file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css')
-                .\ATF\Tokens\Styles::rules('body.atf-active',$preview['tokens'] ?? $view['tokens']);
+                .\ATF\Tokens\Styles::rules('body.atf-active',$preview['tokens'] ?? $view['tokens'],null,null,false,$view['tokens']);
             $sample = '<!doctype html><html data-atf-visual-family="'.UI::e($frame->family)
                 .'"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;unsafe-inline&apos;'
                 .UI::e($policy).'"><style>'.$css.'</style><body class="atf-active '.UI::e($preview['classes'])
@@ -157,7 +169,7 @@ final class RecipeEditor
         $policy = $managed ? '; script-src '.$managed['csp'] : '';
         $sprite = Geometry::sprite($frame->family)['markup'];
         $css = 'html,body{margin:0}'.file_get_contents(dirname(__DIR__,2).'/assets/studio-visual.css').Renderer::presetCss($frame->family);
-        $css .= \ATF\Tokens\Styles::rules('body.atf-active', $view['tokens']);
+        $css .= \ATF\Tokens\Styles::rules('body.atf-active', ForumPreview::tokens($view),null,null,false,$view['tokens']);
         $sample = '<!doctype html><html data-atf-visual-family="'.UI::e($frame->family)
             .'"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; form-action &apos;none&apos;; img-src data:; '
             .'style-src &apos;unsafe-inline&apos;'.UI::e($policy).'"><style>'.$css.'</style>'
@@ -208,6 +220,10 @@ final class RecipeEditor
             $library['library-'.$revision] = Geometry::libraryResource($revision,$passport['media'],$passport['decoration'] ?? []) + ['name'=>$entry['name'] ?? $entry['slug'],
                     'thumbnail'=>\AF_Admin_Adaptivethemeframework::url('studio_v1',
                         ['studio_action'=>'asset.thumbnail','revisionId'=>(int)$revision,'image'=>1])];
+        }
+        if ($catalog) {
+            require_once __DIR__.'/MaterialEditor.php';
+            MaterialEditor::assignments($config,$form,$hidden,$matrix,$snapshot);
         }
         $parts = [];
         $sprites = [];
@@ -269,7 +285,7 @@ final class RecipeEditor
             echo '</fieldset><fieldset><legend>'.$t('catalog_type_material').'</legend>';
             echo '<label>'.$t('recipe_mode').' <select name="mode">';
             foreach (Recipe::MODES as $mode) {
-                echo '<option'.(($material->mode ?? '') === $mode ? ' selected' : '').'>'.UI::e($mode).'</option>';
+                echo '<option value="'.$mode.'"'.(($material->mode ?? '') === $mode ? ' selected' : '').'>'.$t('material_mode_'.$mode).'</option>';
             }
             echo '</select></label> ';
             foreach (['base'=>'#293545','highlight'=>'#8fb7ff','shadow'=>'#101d2d'] as $key=>$color) {
@@ -292,7 +308,7 @@ final class RecipeEditor
                 foreach ($matrix as $revision=>$entry) {
                     if (!$entry['selectable'] || $entry['role'] !== $type) continue;
                     echo '<option value="'.$revision.'"'.($chosen === $revision ? ' selected' : '').'>'
-                        .UI::e($entry['slug']).' · #'.$revision.'</option>';
+                        .UI::e($entry['name'] ?? $entry['slug']).'</option>';
                 }
                 echo '</select></label>';
                 if ($snapshot) {
@@ -301,6 +317,8 @@ final class RecipeEditor
                 }
             }
             self::surfaceFields($material);
+            require_once __DIR__.'/MaterialEditor.php';
+            MaterialEditor::controls($material);
             echo '</fieldset><details><summary>'.$t('recipe_glow').'</summary>';
             foreach (['trigger'=>[Recipe::TRIGGERS,$effect->trigger ?? ''], 'easing'=>[Recipe::EASING,$effect->easing ?? ''],
                 'direction'=>[['normal','reverse','alternate'],$effect->direction ?? '']] as $key=>[$values,$active]) {

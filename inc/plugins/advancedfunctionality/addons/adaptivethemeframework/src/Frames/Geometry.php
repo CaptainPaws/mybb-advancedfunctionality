@@ -177,10 +177,11 @@ final class Geometry
         foreach ($pieces as $pieceIndex=>$piece) {
             if (!is_array($piece) || array_diff(array_keys($piece), $version === 2
                 ? ['part','kind','mode','layer','viewBox','bounds','anchors','thickness','phase','material',
-                    'rotate','mirror','scale','scaleLimits','attach','intrinsic','minSize','maxSize','visualBounds','textureOrigin','period','resourceRevisionId']
+                    'rotate','mirror','scale','scaleLimits','attach','intrinsic','minSize','maxSize','visualBounds','textureOrigin','period','resourceRevisionId','coat']
                 : ['part','mode','layer','viewBox','bounds','anchors','thickness','phase','material'])) {
                 throw new DomainException('atf.frame_fields');
             }
+            if (isset($piece['coat']) && !is_bool($piece['coat'])) throw new DomainException('atf.frame_fields');
             $part = $piece['part'] ?? null;
             $mode = $piece['mode'] ?? null;
             $layer = $piece['layer'] ?? null;
@@ -324,6 +325,7 @@ final class Geometry
                 'matrix'=>$transform,'clip'=>$clip,'period'=>$period,'textureOrigin'=>$textureOrigin,'phase'=>$phase,
                 'pointerEvents'=>'none','ariaHidden'=>true]
                 + (isset($resource['resourceRevisionId']) ? ['resourceRevisionId'=>$resource['resourceRevisionId']] : [])
+                + (!empty($piece['coat']) ? ['coat'=>true] : [])
                 + ($diagnostics ? ['editorIndex'=>$pieceIndex] : []);
         }
         foreach ($joints as $ends) {

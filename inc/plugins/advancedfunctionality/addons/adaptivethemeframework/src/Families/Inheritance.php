@@ -81,7 +81,10 @@ final class Inheritance
             }
             if ($value instanceof stdClass) {
                 $previous = $base->$key ?? null;
-                $atomic = str_starts_with($field, '/tokens/') && substr_count($field, '/') === 3;
+                $token = str_starts_with($field, '/tokens/') && substr_count($field, '/') === 3;
+                // Replacing a pinned material must also remove any inherited texture or color source it omits.
+                $pinnedMaterial = $path === '/materials' && isset($value->resourceRevisionId);
+                $atomic = $token || $pinnedMaterial;
                 $base->$key = self::merge(!$atomic && $previous instanceof stdClass ? $previous : new stdClass(),
                     $value, $field, $optional);
             } elseif ($value !== [] || !str_starts_with($field, '/extensions/') || !isset($base->$key)) {

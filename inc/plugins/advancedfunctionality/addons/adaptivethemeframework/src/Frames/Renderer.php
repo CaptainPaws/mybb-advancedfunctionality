@@ -46,7 +46,13 @@ final class Renderer
         if ($material === null || $effect === null) throw new \DomainException('atf.material_missing');
         Recipe::validate($name,$material,$effect);
         return ['paint'=>Recipe::paint($material), 'mode'=>$material->mode, 'base'=>$material->base,'highlight'=>$material->highlight,
-            'shadow'=>$material->shadow] + array_intersect_key((array)$material, array_flip([...Recipe::SURFACE,'texture','textureRepeat','color']));
+            'shadow'=>$material->shadow] + array_intersect_key((array)$material, array_flip([...Recipe::SURFACE,'finish','texture','textureRepeat','color']));
+    }
+
+    private static function mesh(object $material): string
+    {
+        return '--atf-profile-face:'.Recipe::channel($material,'base').';--atf-profile-lip:'.Recipe::channel($material,'highlight')
+            .';--atf-profile-shadow:'.Recipe::channel($material,'shadow').';--atf-frame-metal:'.Recipe::channel($material,'base').';';
     }
 
     public static function texture(array $media, \ATF\Infrastructure\Storage $storage): string
@@ -91,39 +97,19 @@ final class Renderer
         $style = 'position:relative;isolation:isolate;box-sizing:border-box;'
             .'width:'.self::number($w).'px;min-height:'.self::number($h).'px;'
             .'padding:'.implode(' ', array_map(static fn(float $v): string => self::number($v).'px', [$top,$right,$bottom,$left]));
-        $mesh = $material ? '--atf-profile-face:'.$material['base']
-            .';--atf-profile-lip:'.$material['highlight'].';--atf-profile-shadow:'.$material['shadow']
-            .';--atf-frame-metal:'.$material['base'].';' : '';
-        $paint = 'var(--atf-frame-background,var(--atf-color-surface-raised))';
-        $surface = '';
-        if ($material) {
-            if (!in_array($material['mode'] ?? null, Recipe::MODES, true)) throw new \DomainException('atf.material_mode');
-            foreach (['base','highlight','shadow'] as $color) {
-                if (!is_string($material[$color] ?? null) || !preg_match('/^#[a-f0-9]{6}$/iD', $material[$color])) {
-                    throw new \DomainException('atf.material_color');
-                }
-            }
-            $paint = Recipe::paint((object)$material);
-            $surface = Recipe::decoration((object)$material);
-        }
+        $mesh = $material ? self::mesh((object)$material) : '';
+        $surface = $material ? Recipe::appearance((object)$material,$texture) : 'background:var(--atf-frame-background,var(--atf-color-surface-raised));';
         $accent = (array)($material['color'] ?? []);
         if (preg_match('/^#[a-f0-9]{6}$/iD',$accent['value'] ?? '')) $surface .= 'border:1px solid '.$accent['value'].';';
-        $decor = '<span aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:'
-            .self::escape($paint.';'.$surface).'"></span>';
-        if ($texture !== '' && preg_match('~^data:image/(?:png|jpeg|webp|avif);base64,[a-z0-9+/=]+$~iD',$texture)) {
-            $repeat = $material['textureRepeat'] ?? 'repeat';
-            if (!in_array($repeat,Recipe::REPEAT,true)) throw new \DomainException('atf.material_surface');
-            $decor .= '<span aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;'
-                .'background-image:url('.self::escape($texture).');background-repeat:'.$repeat.';background-size:'
-                .(int)($material['textureScale'] ?? 100).'%;opacity:0.3"></span>';
-        }
+        $decor = '<span aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;'
+            .self::escape($surface).'"></span>';
         $sprite = Geometry::sprite($plan['family']);
         foreach ($plan['pieces'] as $index=>$piece) {
             // A verified plan can reference only a symbol of this packaged sprite.
             $resource = $library[$piece['resourceRevisionId'] ?? 0] ?? [];
             $art = $resource['data'] ?? '';
             if (!isset($sprite['symbols'][$piece['symbol']]) && $art === '') throw new \DomainException('atf.frame_symbol');
-            $decor .= self::piece($piece, $id.'-'.$index,$art,$resource['decoration'] ?? []);
+            $decor .= self::piece($piece, $id.'-'.$index,$art,$resource['decoration'] ?? [],false,false,$material ? $surface : '');
             if ($diagnostics) {
                 [$px,$py,$pw,$ph] = array_map([self::class,'number'], $piece['visualBounds']);
                 $decor .= '<span data-atf-frame-piece="'.($piece['editorIndex'] ?? $index).'" style="position:absolute;pointer-events:none;outline:1px dotted orange;left:'
@@ -201,16 +187,22 @@ final class Renderer
             $sprites[$family] = true;
         }
         $recipe = $entry['recipe'];
-        $surface = $recipe ? 'background:'.$recipe['paint'].';'.Recipe::decoration((object)$recipe) : '';
-        $mesh = $recipe ? ';--atf-profile-face:'.$recipe['base'].';--atf-profile-lip:'.$recipe['highlight']
-            .';--atf-profile-shadow:'.$recipe['shadow'].';--atf-frame-metal:'.$recipe['base'].';' : '';
+        $texture = $library[$recipe['texture']['resourceRevisionId'] ?? 0]['data'] ?? '';
+        $material = (object)$recipe;
+        if (isset($recipe['finish'])) {
+            $material->finish = json_decode(json_encode($recipe['finish'],JSON_THROW_ON_ERROR),false,16,JSON_THROW_ON_ERROR);
+        }
+        $surface = $recipe ? Recipe::appearance($material,$texture) : '';
+        if ($recipe && !isset($recipe['finish']) && isset($recipe['paint'])) {
+            $surface = 'background:'.$recipe['paint'].';'.Recipe::decoration($material);
+            if ($texture !== '') {
+                $surface .= 'background-image:'.af_atf_background_css_url($texture).';background-repeat:'
+                    .($recipe['textureRepeat'] ?? 'repeat').';background-size:'.(int)($recipe['textureScale'] ?? 100).'%;';
+            }
+        }
+        $mesh = $recipe ? ';'.self::mesh($material) : '';
         $accent = $recipe['color']['value'] ?? '';
         if (preg_match('/^#[a-f0-9]{6}$/iD',$accent)) $surface .= 'border:1px solid '.$accent.';';
-        $texture = $library[$recipe['texture']['resourceRevisionId'] ?? 0]['data'] ?? '';
-        if ($texture !== '') {
-            $surface .= 'background-image:url('.$texture.');background-repeat:'.($recipe['textureRepeat'] ?? 'repeat')
-                .';background-size:'.(int)($recipe['textureScale'] ?? 100).'%;';
-        }
         $motion = $recipe['motion'] ?? [];
         foreach ($entry['adaptive'] as $i=>$track) {
             $plan = $track['plan'];
@@ -220,7 +212,7 @@ final class Renderer
                 $id = $piece['resourceRevisionId'] ?? 0;
                 $asset = $library[$id] ?? [];
                 $start[] = array_merge($piece['bounds'],$piece['localSize'],$piece['matrix'],$piece['clip']);
-                $pieces .= self::piece($piece,$prefix.'-'.$i.'-'.$j,$asset['data'] ?? '',$asset['decoration'] ?? [],false,true);
+                $pieces .= self::piece($piece,$prefix.'-'.$i.'-'.$j,$asset['data'] ?? '',$asset['decoration'] ?? [],false,true,$surface);
             }
             $overflow = implode(' ',array_map(static fn(float $v): string => '-'.self::number($v).'px', $plan['overflow']));
             $origin = 'top:'.self::number($plan['overflow'][0]).'px;left:'.self::number($plan['overflow'][3]).'px'.self::escape($mesh);
@@ -236,7 +228,7 @@ final class Renderer
     }
 
     private static function piece(array $piece, string $id, string $art = '', array $decor = [],bool $nested = false,
-        bool $adaptive = false): string
+        bool $adaptive = false,string $material = ''): string
     {
         [$x,$y,$w,$h] = $piece['bounds'];
         [$localW,$localH] = $piece['localSize'];
@@ -265,11 +257,16 @@ final class Renderer
             require_once dirname(__DIR__).'/Assets/Decoration.php';
             $decor = \ATF\Assets\Decoration::validate($decor);
             $opacity = $decor['opacity']/100;
-            if ($decor['material'] === 'solid') {
-                $defs .= '<mask id="'.$id.'-paint" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0"'
-                    .$size($localW,$localH).'>'.$tile.'</mask>';
-                $tile = '<rect'.$size($localW,$localH).' fill="'.self::escape($decor['color']).'" mask="url(#'.$id.'-paint)"/>';
-            }
+        }
+        $coated = !empty($piece['coat']) && $material !== '';
+        if ($coated || (!empty($decor) && $art !== '' && $decor['material'] === 'solid')) {
+            $defs .= '<mask id="'.$id.'-paint" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0"'
+                .$size($localW,$localH).'>'.$tile.'</mask>';
+            $mask = ' mask="url(#'.$id.'-paint)"';
+            $tile = $coated
+                ? '<foreignObject'.$size($localW,$localH).$mask.'><div xmlns="http://www.w3.org/1999/xhtml"'
+                    .' style="width:100%;height:100%;pointer-events:none;'.self::escape($material).'"></div></foreignObject>'
+                : '<rect'.$size($localW,$localH).' fill="'.self::escape($decor['color']).'"'.$mask.'/>';
         }
         $position = $nested ? ' x="'.self::number($x).'" y="'.self::number($y).'"'
             : ' style="position:absolute;pointer-events:none;left:'.self::number($x).'px;top:'.self::number($y).'px"';

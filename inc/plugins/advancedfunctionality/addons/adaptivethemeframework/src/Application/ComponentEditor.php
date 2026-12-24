@@ -47,11 +47,11 @@ final class ComponentEditor
         return ['component'=>$request->get_input('visualComponent'),'scope'=>$scope,'properties'=>$properties,'reset'=>$reset];
     }
 
-    private static function select(string $name,array $options,string $current,bool $empty = true): string
+    private static function select(string $name,array $options,string $current,bool $empty = true,array $labels = []): string
     {
         $html = '<select name="'.UI::e($name).'">'.($empty ? '<option value="">—</option>' : '');
         foreach ($options as $value) {
-            $html .= '<option value="'.UI::e($value).'"'.($current === $value ? ' selected' : '').'>'.UI::e($value).'</option>';
+            $html .= '<option value="'.UI::e($value).'"'.($current === $value ? ' selected' : '').'>'.UI::e($labels[$value] ?? $value).'</option>';
         }
         return $html.'</select>';
     }
@@ -130,10 +130,17 @@ final class ComponentEditor
                     .'" value="'.UI::e((string)($local->$property ?? $fallback)).'"></div>';
             }
             $names = array_values(array_intersect(array_keys((array)$resolved->materials),array_keys((array)$resolved->animations)));
+            require_once dirname(__DIR__).'/Components/Recipe.php';
+            $names = array_values(array_diff($names,[\ATF\Components\Recipe::FAMILY_MATERIAL]));
+            $materialNames = [];
+            foreach ($resolved->materials as $key=>$material) $materialNames[$key] = (string)($material->displayName ?? $key);
             if (isset($contract['tokens']['surface']) && $names
                 && ($native === null || \ATF\Components\VisualContract::allowsNativeMaterial($id))) {
                 foreach (['material','recipe'] as $name) echo '<label>'.$t('visual_'.$name).' '
-                    .self::select($name,$names,(string)($local->$name ?? '')).'</label> ';
+                    .self::select($name,$names,(string)($local->$name ?? ''),true,$materialNames).'</label> ';
+            }
+            if (isset($contract['tokens']['surface']) && ($native === null || \ATF\Components\VisualContract::allowsNativeMaterial($id))) {
+                echo ' <a href="#atf-studio-recipes" data-atf-area-link>'.$t('material_assignments').'</a>';
             }
             $role = $contract['frameRole'] ?? 'none';
             if (isset($resolved->frames->$role)) echo '<label>'.$t('visual_frame').' '
