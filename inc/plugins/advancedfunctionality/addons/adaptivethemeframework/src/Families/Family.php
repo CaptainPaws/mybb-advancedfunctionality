@@ -325,17 +325,23 @@ final class Family
         $catalog = \ATF\Components\VisualContract::catalog();
         $id = $input['component'];
         if (empty($catalog[$id]['active'])) throw new DomainException('atf.layout_target');
-        $key = \ATF\Components\Layout::address($input['scope'],$catalog[$id]['contract']);
         $data = $this->config();
         $data->components->$id ??= new stdClass();
-        $rules = $data->components->$id->visual ??= new stdClass();
-        if ($input['reset'] || !$input['properties']) unset($rules->$key);
-        else $rules->$key = (object)$input['properties'];
-        if (!(array)$rules) unset($data->components->$id->visual);
+        if (!empty($input['resetComponent'])) {
+            unset($data->components->$id->visual);
+        } else {
+            $key = \ATF\Components\Layout::address($input['scope'],$catalog[$id]['contract']);
+            $rules = $data->components->$id->visual ??= new stdClass();
+            if ($input['reset'] || !$input['properties']) unset($rules->$key);
+            else $rules->$key = (object)$input['properties'];
+            if (!(array)$rules) unset($data->components->$id->visual);
+        }
         if (!(array)$data->components->$id) unset($data->components->$id);
         $draft = self::snapshot($data,$this->internalId,$this->revision,$expected+1,true);
         $config = Inheritance::flatten($draft->lineage($lookup));
         \ATF\Components\Layout::properties($id,$input['properties'],$catalog,$config);
+        // Validate the affected component on draft save. Builds still verify every component.
+        $config->components = (object)array_intersect_key((array)$config->components,[$id=>true]);
         \ATF\Components\Layout::styles($config,$catalog);
         return $draft;
     }

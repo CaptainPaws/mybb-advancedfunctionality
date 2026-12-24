@@ -457,3 +457,17 @@
 .atf-policy-comparison:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap: .7rem; }
 .atf-policy-comparison figure { min-width: 0; margin: 0; }
 .atf-policy-comparison iframe { width: 100%; height: 26rem; border: 1px solid var(--af-acp-border, #7776); }
+
+.atf-studio-property-sources {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .25rem .5rem;
+    margin: .4rem 0;
+}
+.atf-studio-property-sources dd { margin: 0; overflow-wrap: anywhere; }
+.atf-studio-nav li + li { margin-block-start: .25rem; }
+.atf-studio-hub [data-atf-workspace-fault] {
+    border-inline-start: .2rem solid var(--af-accent, #6ea8fe);
+    padding-inline-start: .65rem;
+    overflow-wrap: anywhere;
+}

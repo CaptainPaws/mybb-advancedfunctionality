@@ -20,6 +20,33 @@ require_once __DIR__.'/StudioText.php';
 
 final class Diagnostics
 {
+    /** Keep request contents and raw exception messages out of both the response and the log. */
+    public static function workspaceFault(string $stage,\Throwable $error,array $facts = [],string $id = ''): array
+    {
+        $id = $id !== '' ? $id : bin2hex(random_bytes(12));
+        $reason = match (true) {
+            $error instanceof \JsonException => 'atf.workspace_json',
+            preg_match('/^atf\.[a-z0-9_]{1,64}$/D',$error->getMessage()) === 1 => $error->getMessage(),
+            $error instanceof \TypeError, $error instanceof \ValueError => 'atf.workspace_type',
+            default=>'atf.workspace_exception',
+        };
+        $trace = array_map(static fn(array $frame): string =>
+            ($frame['class'] ?? '').($frame['type'] ?? '').($frame['function'] ?? ''),
+            array_slice($error->getTrace(),0,5));
+        $facts += ['stage'=>$stage,'reason'=>$reason,'exception'=>$error::class,
+            'site'=>basename($error->getFile()).':'.$error->getLine(),'trace'=>$trace];
+        error_log('[ATF] '.$id.' studio_workspace '.json_encode($facts,JSON_INVALID_UTF8_SUBSTITUTE|JSON_UNESCAPED_SLASHES));
+        return ['diagnosticId'=>$id,'reason'=>$reason,'stage'=>$stage,
+            'message'=>StudioText::raw('workspace_fault_'.$stage)];
+    }
+
+    public static function workspaceAlert(array $fault): void
+    {
+        echo '<div role="alert" data-atf-workspace-fault="'.UI::e($fault['stage']).'"><p>'
+            .UI::e($fault['message']).'</p><details><summary>'.StudioText::label('tech').'</summary><p>'
+            .UI::e($fault['reason'].' · '.$fault['diagnosticId']).'</p></details></div>';
+    }
+
     private static function message(string $code, bool $technical = true): string
     {
         global $lang;

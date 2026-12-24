@@ -175,6 +175,10 @@ final class VisualContract
         self::MENU_RAIL=>['advancedmenu','panel','index.php',[], 'af_advancedmenu_render_frontend_nav','rail'],
         self::TOPIC_CARD=>['adaptivethemeframework','card','forumdisplay.php',[], 'af_adaptivethemeframework_mark_page','card'],
         self::HEADER_PANEL=>['fastnews','panel','index.php',[], 'af_atf_render_header_zones','header'],
+        'atf.thread.editor'=>['adaptivethemeframework','panel','showthread.php',['toolbar','editor','actions'],
+            'af_adaptivethemeframework_mark_page','editor'],
+        'atf.index.statistics'=>['adaptivethemeframework','panel','index.php',['stats','recent','online'],
+            'af_atf_render_index_statistics','statistics'],
         self::BREADCRUMBS=>['adaptivethemeframework','panel','showthread.php',[], 'af_adaptivethemeframework_mark_page','breadcrumbs'],
         'mybb.profile.fields'=>['mybb','panel','member.php',['fields'], 'af_adaptivethemeframework_render_profile_main'],
         'mybb.pm.navigation'=>['mybb','panel','private.php',['folders','management'], 'af_adaptivethemeframework_render_pm_navigation'],
@@ -187,7 +191,9 @@ final class VisualContract
         'atf.kb.page'=>['knowledgebase','panel','kb.php',['content'], 'af_kb_render_fullpage'],
         'atf.shop.page'=>['advancedshop','panel','shop.php',['content'], 'af_advancedshop_render_shop_page'],
         'atf.inventory.page'=>['advancedinventory','panel','inventory.php',['content'], 'af_advancedinventory_render_inventory'],
+        'atf.charactersheet.application'=>['charactersheets','panel','charactersheets.php',['content'], 'af_charactersheets_build_application_content_html'],
         'atf.charactersheet.page'=>['charactersheets','panel','charactersheets.php',['content'], 'af_charactersheets_render_sheet_page'],
+        'atf.acs.combat-result'=>['advancedcombatsystem','panel','showthread.php',['result'], 'AF_ACS_CombatCard::render'],
         'atf.acs.thread'=>['advancedcombatsystem','panel','showthread.php',['content'], 'af_advancedcombatsystem_thread_session_link'],
         'atf.appearance.postbit'=>['advancedappearance','card','showthread.php',['identity','content','actions'], 'af_aa_render_page_css'],
         'atf.appearance.profile'=>['advancedappearance','panel','member.php',['identity','content','actions'], 'af_aa_render_page_css'],
@@ -221,6 +227,10 @@ final class VisualContract
             if (!$bootstrap || !is_file($bootstrap)) continue;
             try {
                 require_once $bootstrap;
+                if ($owner === 'advancedcombatsystem') {
+                    // The public combat renderer is loaded lazily by its route.
+                    require_once dirname($bootstrap).'/modules/Presentation/CombatCard.php';
+                }
             } catch (\Throwable $error) {
                 error_log('[ATF] preview owner '.$owner.' '.$error::class.' '.basename($error->getFile()).':'.$error->getLine());
             }
@@ -321,6 +331,7 @@ final class VisualContract
             'card'=>['padding','radius','fontSize','minHeight'],
             'postbit'=>['padding','radius','fontSize','width','minHeight'],
             'category'=>['padding','fontSize'],
+            'editor','statistics'=>['padding','radius'],
             'rail'=>[],
             'header','breadcrumbs'=>['radius'],
             default=>null,
@@ -329,7 +340,7 @@ final class VisualContract
 
     public static function allowsNativeMaterial(string $id): bool
     {
-        return in_array(self::nativePresentation($id), ['forum','card','category','postbit'], true);
+        return in_array(self::nativePresentation($id), ['forum','card','category','postbit','editor','statistics'], true);
     }
 
     public static function permitsNativePresentation(string $id,string $owner,mixed $source): bool

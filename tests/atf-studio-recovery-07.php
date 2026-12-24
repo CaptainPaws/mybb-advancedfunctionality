@@ -338,4 +338,35 @@ foreach ([['forum:12'=>'forum:41'],['category:7'=>'forum:41','forum:12'=>'forum:
 }
 \ATF\Packages\PackageImport::mapForums($incoming,$plan,['category:7'=>'category:40','forum:12'=>'forum:41']);
 verify(array_keys((array)$styled->defaults->forumVisual) === ['category:40','forum:41'], 'Forum imports kept source installation IDs');
-echo "ATF RECOVERY-07/08 regression checks passed\n";
+// Preview may isolate a legacy component fault. The compiler still rejects it.
+VisualContract::registerStudio();
+$registered = VisualContract::catalog();
+$old = \ATF\Families\Family::create('workspace-legacy','Legacy workspace')->config();
+$base = 'base:default:default:default:';
+$old->components->{'atf.studio.card'} = (object)['visual'=>(object)[$base=>(object)['order'=>'legacy-order-format']]];
+$old->components->{VisualContract::TOPIC_CARD} = (object)['visual'=>(object)[$base=>(object)['padding'=>16]]];
+$isolated = [];
+Layout::styles($old,$registered,[],false,static function(string $component,Throwable $error) use (&$isolated): void {
+    $isolated[$component] = $error::class;
+});
+verify(array_keys($isolated) === ['atf.studio.card'], 'Preview lost a healthy component or failed to isolate the invalid rule');
+try {
+    Layout::styles($old,$registered);
+    verify(false,'A build accepted an invalid stored slot rule');
+} catch (DomainException|TypeError|ValueError $error) {
+    verify(isset($isolated['atf.studio.card']), 'Strict and Preview validation disagree');
+}
+$legacy = \ATF\Families\Family::restore(12,1,5,true,json_encode($old,JSON_THROW_ON_ERROR));
+$updated = $legacy->visual(['component'=>VisualContract::TOPIC_CARD,'scope'=>['base','default','default','default',''],
+    'reset'=>false,'properties'=>['padding'=>20]],5,static fn() => null);
+verify($updated->config()->components->{'atf.studio.card'}->visual->$base->order === 'legacy-order-format',
+    'Saving a healthy component removed another component’s stored data');
+$restored = $updated->visual(['component'=>'atf.studio.card','resetComponent'=>true,'properties'=>[]],6,static fn() => null);
+verify(!isset($restored->config()->components->{'atf.studio.card'}->visual)
+    && $restored->config()->components->{VisualContract::TOPIC_CARD}->visual->$base->padding === 20,
+    'Explicit restore changed unrelated component settings');
+verify(Layout::normalizeSlots('atf.studio.card',['title','description','meta']) === ['title','description','meta','actions'],
+    'A valid older card lost its implicit protected actions');
+verify(!ForumPreview::active('application') && ForumPreview::active('editor') && ForumPreview::active('statistics'),
+    'Preview did not respect the owner availability of native scenarios');
+echo "ATF RECOVERY-07/08 and COMPLETE-12 regression checks passed\n";

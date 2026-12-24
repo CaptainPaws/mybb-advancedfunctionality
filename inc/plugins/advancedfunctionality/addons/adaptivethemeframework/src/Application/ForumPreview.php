@@ -29,6 +29,8 @@ final class ForumPreview
         'index-grid'=>['adaptivethemeframework',['index','header','navigation']],
         'index-full'=>['adaptivethemeframework',['index','header','navigation']],
         'forum-display'=>['adaptivethemeframework',['forum']],
+        'editor'=>['adaptivethemeframework',['showthread','postbit','compose']],
+        'statistics'=>['adaptivethemeframework',['index','forum']],
         'thread'=>['adaptivethemeframework',['showthread','postbit','compose']],
         'profile'=>['adaptivethemeframework',['profile']],
         'profile-long'=>['adaptivethemeframework',['profile']],
@@ -44,7 +46,7 @@ final class ForumPreview
 
     private const ADDON_STYLES = [
         'sheet'=>['charactersheets/assets/charactersheets.css'],
-        'application'=>['charactersheets/assets/charactersheets.css'],
+        'application'=>['charactersheets/assets/charactersheets.css','advancedthreadfields/assets/advancedthreadfields.css'],
         'inventory'=>['advancedinventory/assets/advancedinventory.css'],
         'shop'=>['advancedshop/assets/advancedshop.css'],
         'combat'=>['advancedcombatsystem/assets/presentation.css'],
@@ -57,6 +59,7 @@ final class ForumPreview
     private array $publishedHeader = [];
     private array $layoutClasses = [];
     private array $issues = [];
+    private array $framePlans = [];
 
     public function __construct(private readonly ?array $view, private readonly string $family,
         private readonly int $viewport, private readonly int $container, private readonly string $personal = 'configured',
@@ -75,6 +78,7 @@ final class ForumPreview
         $owner = self::SCENARIOS[$id][0] ?? null;
         if ($owner === null || ($owner !== 'adaptivethemeframework' && !af_is_addon_enabled($owner))) return false;
         return match ($id) {
+            'application' => af_is_addon_enabled('advancedthreadfields'),
             'navigation' => function_exists('af_advancedmenu_render_frontend_nav'),
             'inventory' => function_exists('af_advinv_render_tab_cards'),
             default => true,
@@ -109,6 +113,8 @@ final class ForumPreview
         $body = Geometry::closed(fn(): string => match ($scenario) {
             'index-grid','index-full'=>$this->applySurface('theme',$this->index($scenario === 'index-full')),
             'forum-display'=>$this->forum(),
+            'editor'=>$this->editor(),
+            'statistics'=>$this->statisticsPreview(),
             'thread'=>$this->applySurface('thread',$this->thread()),
             'profile','profile-long'=>$this->applySurface('profile',$this->profile($scenario === 'profile-long')),
             'sheet'=>$this->applySurface('character-sheet',$this->sheet()),
@@ -172,7 +178,10 @@ final class ForumPreview
             'adaptivethemeframework/assets/background-layer.css'];
         foreach (self::SCENARIOS[$scenario][1] as $surface) $styles[] = 'adaptivethemeframework/assets/surfaces/'.$surface.'.css';
         $styles = array_merge($styles,self::ADDON_STYLES[$scenario] ?? []);
-        if ($scenario === 'thread' && af_is_addon_enabled('advancededitor')) $styles[] = 'advancededitor/assets/advancededitor_shell.css';
+        if (in_array($scenario,['thread','editor'],true) && af_is_addon_enabled('advancededitor')) $styles[] = 'advancededitor/assets/advancededitor_shell.css';
+        if (in_array($scenario,['index-grid','index-full','statistics'],true) && af_is_addon_enabled('advancedstatistic')) {
+            $styles[] = 'advancedstatistic/assets/advancedstatistic.css';
+        }
         if (str_starts_with($scenario,'index-') && af_is_addon_enabled('advancedmenu')) {
             $styles[] = 'advancedmenu/assets/advancedmenu.css';
         }
@@ -320,24 +329,27 @@ final class ForumPreview
             $materialId = $materialOverride ?? $recipe;
             $material = $this->view['resolved']->materials->$materialId ?? null;
             $effect = $this->view['resolved']->animations->$recipe ?? null;
-            $passport = json_decode(json_encode($frame->passport,JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
-            $library = $media = [];
-            foreach (Geometry::libraryIds($passport) as $id) {
-                $media[$id] = $this->resources[$id]['media'] ?? throw new \DomainException('atf.frame_symbol');
-                $library[$id] = Geometry::libraryResource($id,$media[$id],$this->resources[$id]['decoration'] ?? []);
-            }
-            if ($library) $library = Renderer::artwork($library,$media,self::storage());
-            $texture = '';
-            $textureId = $material->texture->resourceRevisionId ?? 0;
-            if ($textureId > 0) {
-                $texture = Renderer::texture($this->resources[$textureId]['media'] ?? [],self::storage());
-            }
+            [, $library, $texture] = $this->frameResources($frame,$material);
             return Renderer::frame($role,$frame,$html,$material,$effect,$size,false,$texture,$library);
         } catch (\Throwable $error) {
             $this->issues[] = self::text('geometry').' · '.$role.' · '.($error instanceof \DomainException && str_starts_with($error->getMessage(),'atf.')
                     ? Renderer::diagnostic($error->getMessage()) : self::text('unavailable'));
             return Renderer::preset($role,$this->family,$html);
         }
+    }
+
+    private function frameResources(object $frame, ?object $material): array
+    {
+        $passport = json_decode(json_encode($frame->passport,JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
+        $library = $media = [];
+        foreach (Geometry::libraryIds($passport) as $id) {
+            $media[$id] = $this->resources[$id]['media'] ?? throw new DomainException('atf.frame_symbol');
+            $library[$id] = Geometry::libraryResource($id,$media[$id],$this->resources[$id]['decoration'] ?? []);
+        }
+        if ($library) $library = Renderer::artwork($library,$media,self::storage());
+        $textureId = $material->texture->resourceRevisionId ?? 0;
+        $texture = $textureId > 0 ? Renderer::texture($this->resources[$textureId]['media'] ?? [],self::storage()) : '';
+        return [$passport,$library,$texture];
     }
 
     private function index(bool $full): string
@@ -397,11 +409,10 @@ final class ForumPreview
         $category = preg_replace_callback('~(<header class="atf-forum-category__header[^"]*")(>)~',
             static fn($part)=>$part[1].$headerAttrs.$part[2].$art,$category,1) ?? $category;
         $category = $this->decorate($category,'<!--atf-index-category-frame-->',$rule['frame'] ?? 'category');
-        $stats = af_atf_render_index_statistics(self::text('statistics'),self::text('events'),self::text('archive'),
-            self::text('sample_person'),'',[ [self::text('replies'),12] ],self::text('new_posts'),
-            self::text('sample_person'),[[self::text('views'),84]],'');
+        $stats = $this->statistics();
         $main = self::template('adaptivethemeframework','index',['forums'=>$category,'boardstats'=>$stats]);
         $main = str_replace('<!--atf-index-hero-->', $this->indexSection('header'), $main);
+        $main = $this->decorate($main,'<!--atf-index-statistics-frame-->','statistics');
         return $this->indexSection('navigation').$this->decorate($main,'<!--atf-index-pun-frame-->','page');
     }
 
@@ -432,11 +443,48 @@ final class ForumPreview
         }
     }
 
-    /** Packaged frames use the template slot. Custom compositions wrap the actual component. */
+    /** Keep the native component in its grid cell, using the same adaptive tracks as Runtime. */
     private function decorate(string $markup,string $slot,string $role): string
     {
-        if (isset($this->view['resolved']->frames->$role)) return $this->frame($role,str_replace($slot,'',$markup));
-        return str_replace($slot,af_atf_component_frame($role,$this->family),$markup);
+        $decoration = af_atf_component_frame($role,$this->family);
+        $frame = $this->view['resolved']->frames->$role ?? null;
+        if ($frame) {
+            try {
+                if (!isset($this->framePlans[$role])) {
+                    $name = $frame->recipe ?? '';
+                    $material = $this->view['resolved']->materials->$name ?? null;
+                    $effect = $this->view['resolved']->animations->$name ?? null;
+                    [$passport,$library,$texture] = $this->frameResources($frame,$material);
+                    $recipe = Renderer::material($name,$material,$effect);
+                    if ($effect) $recipe['motion'] = (array)$effect;
+                    if (isset($recipe['texture'])) {
+                        $recipe['texture'] = (array)$recipe['texture'];
+                        $library[$recipe['texture']['resourceRevisionId']]['data'] = $texture;
+                    }
+                    if (isset($recipe['color'])) $recipe['color'] = (array)$recipe['color'];
+                    $tracks = Geometry::adaptive($role,$frame->family,$passport,(float)$frame->width,(float)$frame->height,$library);
+                    $entry = $tracks ? ['adaptive'=>$tracks,'recipe'=>$recipe] : [];
+                    if (!$entry && $library) {
+                        $plan = Geometry::inspect($role,$frame->family,$passport,(float)$frame->width,(float)$frame->height,null,false,$library);
+                        $entry = ['plan'=>$plan];
+                    }
+                    $this->framePlans[$role] = [$entry,$library];
+                }
+                [$entry,$library] = $this->framePlans[$role];
+                if (!$entry) return str_replace($slot,$decoration,$markup);
+                $this->sprites[$frame->family] ??= Geometry::sprite($frame->family)['markup'];
+                $overlay = isset($entry['adaptive']) ? Renderer::publishedFrame($entry,$library,$frame->family)
+                    : Renderer::publishedDecoration($entry['plan'],$library);
+                if ($overlay === '') return str_replace($slot,$decoration,$markup);
+                $decoration = $decoration === ''
+                    ? '<span class="atf-frame" data-atf-frame-role="'.UI::e($role).'" aria-hidden="true">'.$overlay.'</span>'
+                    : substr($decoration,0,-7).$overlay.'</span>';
+            } catch (\Throwable $error) {
+                $this->issues[] = self::text('geometry').' · '.$role.' · '.($error instanceof DomainException
+                    ? Renderer::diagnostic($error->getMessage()) : self::text('unavailable'));
+            }
+        }
+        return str_replace($slot,$decoration,$markup);
     }
 
     private function forum(): string
@@ -477,19 +525,7 @@ final class ForumPreview
             $body = VisualContract::markNative($body,'~<article class="post classic atf-post [^"]*"[^>]*>~','atf.postbit.composition',true);
             $post .= $this->applySurface('postbit',isset($this->view['resolved']->frames->post) ? $this->frame('post',$body) : $body);
         }
-        $reply = self::template('adaptivethemeframework','showthread_quickreply',['tid'=>1,'reply_subject'=>self::text('discussion')]);
-        if (af_is_addon_enabled('advancededitor')) {
-            require_once AF_ADDONS.'advancededitor/shell.php';
-            $buttons = [];
-            foreach (['bold'=>'B','italic'=>'I','underline'=>'U','quote'=>'❝','code'=>'</>'] as $cmd=>$icon) {
-                $buttons[] = ['cmd'=>$cmd,'title'=>StudioText::raw('forum_preview_'.$cmd),'label'=>$icon,'iconClass'=>''];
-            }
-            $toolbar = af_advancededitor_shell_toolbar($buttons,['sections'=>[
-                ['type'=>'group','items'=>array_column($buttons,'cmd')],
-            ]]);
-            $reply = af_advancededitor_render_shells($reply,$toolbar,false);
-        }
-        $reply = $this->decorate($reply,'<!--atf-thread-editor-frame-->','thread-editor');
+        $reply = $this->editor();
         $this->layoutClasses[] = 'af-apui-thread-page';
         $breadcrumbs = self::template('adaptivethemeframework','nav',[
             'nav'=>self::template('adaptivethemeframework','nav_bit',['navbit'=>['url'=>'#','name'=>self::text('index_grid')]]),
@@ -502,6 +538,42 @@ final class ForumPreview
             'atf_thread_banner_frame'=>af_atf_component_frame('thread-banner',$this->family),
             'atf_thread_meta'=>self::text('sample_person').' · 12:00','atf_thread_breadcrumbs'=>$breadcrumbs,
         ]);
+    }
+
+    private function statistics(): string
+    {
+        $sample = '<div class="af_as_recent_item">'.self::text('archive').'</div>';
+        $stats = af_atf_render_index_statistics(self::text('statistics'),self::text('events'),$sample,
+            self::text('sample_person'),'',[ [self::text('replies'),12] ],self::text('new_posts'),
+            self::text('sample_person'),[[self::text('views'),84]],'');
+        return VisualContract::markNative($stats,'~<div class="af_as_section atf-statistics"[^>]*>~','atf.index.statistics',true);
+    }
+
+    private function statisticsPreview(): string
+    {
+        $this->layoutClasses[] = 'atf-index-page';
+        $section = '<section class="atf-index__section atf-index__statistics" aria-label="'.self::text('statistics').'">'
+            .'<!--atf-index-statistics-frame-->'.$this->statistics().'</section>';
+        return $this->decorate($section,'<!--atf-index-statistics-frame-->','statistics');
+    }
+
+    private function editor(): string
+    {
+        $reply = self::template('adaptivethemeframework','showthread_quickreply',['tid'=>1,'reply_subject'=>self::text('discussion')]);
+        if (af_is_addon_enabled('advancededitor')) {
+            require_once AF_ADDONS.'advancededitor/shell.php';
+            $buttons = [];
+            foreach (['bold'=>'B','italic'=>'I','underline'=>'U','quote'=>'❝','code'=>'</>'] as $cmd=>$icon) {
+                $buttons[] = ['cmd'=>$cmd,'title'=>StudioText::raw('forum_preview_'.$cmd),'label'=>$icon,'iconClass'=>''];
+            }
+            $toolbar = af_advancededitor_shell_toolbar($buttons,['sections'=>[
+                ['type'=>'group','items'=>array_column($buttons,'cmd')],
+            ]]);
+            $reply = af_advancededitor_render_shells($reply,$toolbar,false);
+        }
+        $reply = VisualContract::markNative($reply,'~<form\b[^>]*\bid="quick_reply_form"[^>]*>~',
+            'atf.thread.editor',true);
+        return $this->decorate($reply,'<!--atf-thread-editor-frame-->','thread-editor');
     }
 
     private function profile(bool $long): string
@@ -590,14 +662,21 @@ final class ForumPreview
 
     private function application(): string
     {
-        $application = self::template('adaptivethemeframework','postbit_structured_first',[
-            'post'=>['pid'=>1,'uid'=>1,'message'=>'<p>'.self::text('sample_message').'</p>',
-                'af_atf_slots'=>['post.author.identity'=>self::text('sample_person')]],
-            'structured_fields'=>'<p>'.self::text('sample_role').'</p>',
+        require_once AF_ADDONS.'advancedthreadfields/application-presentation.php';
+        $template = af_atf_shipped_templates()['display_block'] ?? throw new DomainException('atf.preview_scenario_disabled');
+        $application = strtr($template,[
+            '{$wikiHeader}'=>af_atf_application_header(self::text('sample_person')),
+            '{$wikiInfobox}'=>'',
+            '{$wikiContent}'=>af_atf_application_section(' af-atf-field af-atf-field-background',1,
+                self::text('sample_role'),'<p>'.self::text('sample_message').'</p>'),
         ]);
-        return $this->applySurface('application',self::template('charactersheets','af_cs_page_modal',[
-            'page_title'=>StudioText::label('policy_surface_application'),'af_cs_content'=>$application,
-        ]));
+        $application = VisualContract::markNative('<div class="af-atf-inpost">'.$application.'</div>',
+            '~<div class="af-atf-display"[^>]*>~','atf.charactersheet.application',true);
+        $marker = '<!--atf-preview-application-->';
+        $page = self::template('charactersheets','af_cs_page_modal',[
+            'page_title'=>StudioText::label('policy_surface_application'),'af_cs_content'=>$marker,
+        ]);
+        return $this->applySurface('application',str_replace($marker,$application,$page));
     }
 
     private function sheet(): string
@@ -670,7 +749,7 @@ final class ForumPreview
     private function combat(): string
     {
         require_once AF_ADDONS.'advancedcombatsystem/modules/Presentation/CombatCard.php';
-        return $this->frame('card',\AF_ACS_CombatCard::render([
+        $markup = \AF_ACS_CombatCard::render([
             'mechanics_confirmed'=>true,'actors'=>[self::text('sample_person')],'label'=>self::text('combat'),
             'round'=>1,'ap'=>2,'boundaries'=>[],'spawns'=>[],'details'=>[[
                 'actor_name'=>self::text('sample_person'),'ability_key'=>self::text('sample_action'),'outcome'=>'success',
@@ -679,7 +758,9 @@ final class ForumPreview
                     'rolls'=>[],'components'=>[],'formulas'=>[],'causes'=>[],
                 ]],'mechanics'=>[],'prepared'=>[],'spawns'=>[],
             ]],
-        ]));
+        ]);
+        $markup = VisualContract::markNative($markup,'~<aside class="af-acs-card"[^>]*>~','atf.acs.combat-result',true);
+        return $this->frame('card',$markup);
     }
 
     private function modal(): string

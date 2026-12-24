@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.37');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.38');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -2227,6 +2227,8 @@ function af_adaptivethemeframework_mark_page(string &$page): void
         require_once __DIR__.'/src/Components/VisualContract.php';
         $page = \ATF\Components\VisualContract::markNative($page,'~<nav class="navigation atf-breadcrumbs"[^>]*>~',
             \ATF\Components\VisualContract::BREADCRUMBS);
+        $page = \ATF\Components\VisualContract::markNative($page,'~<form\b[^>]*\bid="quick_reply_form"[^>]*>~','atf.thread.editor');
+        $page = \ATF\Components\VisualContract::markNative($page,'~<aside class="af-acs-card"[^>]*>~','atf.acs.combat-result');
     }
     if ($script === 'forumdisplay.php' && af_atf_visual_api_enabled()) {
         require_once __DIR__.'/src/Components/VisualContract.php';
