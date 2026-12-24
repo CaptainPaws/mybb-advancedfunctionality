@@ -318,9 +318,11 @@ final class Playground
         $dialog = '';
         if ($animations) {
             $dialog .= '<button type="button" data-atf-preview-play-effects>'.StudioText::label('policy_play').'</button>'
+                .'<button type="button" data-atf-preview-pause-effects aria-pressed="false">'.StudioText::label('animation_pause').'</button>'
                 .'<button type="button" data-atf-preview-stop-effects>'.StudioText::label('policy_stop').'</button>'
+                .'<button type="button" data-atf-preview-play-effects>'.StudioText::label('animation_replay').'</button>'
                 .'<output data-atf-preview-effect-status aria-live="polite" data-playing="'.StudioText::label('effect_playing')
-                .'" data-idle="'.StudioText::label('effect_idle').'" data-reduced="'.StudioText::label('effect_reduced').'"></output>';
+                .'" data-idle="'.StudioText::label('effect_idle').'" data-paused="'.StudioText::label('animation_paused').'" data-reduced="'.StudioText::label('effect_reduced').'"></output>';
         }
         if ($component) {
             $state = in_array('loading',$selection['contract']['states'],true) ? 'loading' : 'default';

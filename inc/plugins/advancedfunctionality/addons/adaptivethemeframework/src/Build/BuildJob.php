@@ -237,6 +237,12 @@ final class BuildJob
                 throw new DomainException('atf.build_missing_resource');
             }
         }
+        require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+        foreach (\ATF\Families\VisualPolicy::animationResources($config) as $revision) {
+            if (!in_array($resources[$revision]['role'] ?? '',['animation','effect'],true)) {
+                throw new DomainException('atf.build_missing_resource');
+            }
+        }
         foreach ($config->animations as $name=>$effect) {
             if ($name !== 'atf.managed' && !isset($config->materials->$name)) throw new DomainException('atf.effect_missing');
         }

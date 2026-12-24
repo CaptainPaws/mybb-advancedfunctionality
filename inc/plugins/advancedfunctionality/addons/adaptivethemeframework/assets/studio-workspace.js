@@ -221,7 +221,8 @@ let afAtfComposition;
   } catch { /* The editor also works with no browser storage. */ }
   const dirty = () => fields.some((field, i) => field.value !== saved[i]);
   const controls = editor => [...editor.elements].filter(field => field.name && !field.disabled &&
-    ['INPUT','TEXTAREA','SELECT'].includes(field.tagName) && !['hidden','file','submit','button'].includes(field.type));
+    !field.hasAttribute('data-atf-preview-only') && ['INPUT','TEXTAREA','SELECT'].includes(field.tagName)
+    && (field.hasAttribute('data-atf-draft-value') || !['hidden','file','submit','button'].includes(field.type)));
   const valueOf = field => field.type === 'checkbox' || field.type === 'radio' ? field.checked : field.value;
   const setValue = (field, value) => {
     if (typeof value === 'boolean') field.checked = value;
@@ -429,7 +430,8 @@ let afAtfComposition;
   function identity(editor) {
     const action = [...editor.querySelectorAll('[name=studio_action]')].map(button => button.value);
     const scope = [...editor.querySelectorAll('input[type=hidden]')].filter(field =>
-      !['expectedVersion','my_post_key','studio_action'].includes(field.name)).map(field => [field.name,field.value]);
+      !['expectedVersion','my_post_key','studio_action'].includes(field.name)
+      && !(field.name === 'effectType' && editor.elements.policyKind?.value === 'animation')).map(field => [field.name,field.value]);
     return JSON.stringify([action,scope]);
   }
   function currentEditors(root) {
@@ -457,7 +459,9 @@ let afAtfComposition;
           baseline.set(field,value);
         } else if (value !== baseline.get(field)) stale.add(editor);
       });
-      if (editor.matches('[data-atf-recipe-editor]')) editor.dispatchEvent(new Event('af:atf:draft-refresh'));
+      if (editor.matches('[data-atf-recipe-editor]') || editor.querySelector('[data-atf-animation-editor]')) {
+        editor.dispatchEvent(new Event('af:atf:draft-refresh'));
+      }
     }
     if (except !== form && wasClean) saved = read();
     resetPending();
@@ -676,7 +680,8 @@ let afAtfComposition;
     const action = event.submitter?.value || editor.querySelector('[name=studio_action]')?.value;
     if (historyActions.has(action) && editor.elements.expectedVersion) {
       event.preventDefault();
-      if (visualForms.includes(editor)) save();
+      if (editor.querySelector('[data-atf-animation-editor]')) run(editor,event.submitter);
+      else if (visualForms.includes(editor)) save();
       else if (busy || dirty() || localEditor() || blocked) output.value = labels.save_first;
       else run(editor,event.submitter);
     } else if (busy || dirty() || localEditor() || blocked) {
@@ -1547,6 +1552,109 @@ async function afAtfThumbnail(url, signal) {
 
 function afAtfThumbnailError(target, error) {
   target.title = [afAtfFailureMessage(target, error, ''), afAtfDiagnosticId(error?.result)].filter(Boolean).join(' · ');
+}
+
+for (const editor of document.querySelectorAll('[data-atf-animation-editor]')) {
+  const form = editor.closest('form'), fields = form.elements;
+  const cards = [...editor.querySelectorAll('[data-atf-animation-type]')];
+  const devices = JSON.parse(form.dataset.atfAnimationStates || '{}');
+  const library = JSON.parse(editor.dataset.atfAnimationAssets);
+  const labels = JSON.parse(editor.dataset.atfAnimationMessages);
+  const preview = editor.querySelector('[data-atf-animation-audition]');
+  const status = editor.querySelector('[data-atf-animation-status]');
+  const iframe = preview?.querySelector('iframe');
+  const keys = ['effectType','trigger','state','easing','direction','policy_duration','policy_delay','policy_iterations','policy_intensity'];
+  let request, timer, opened = false;
+
+  const states = () => {
+    const target = fields.policyTarget?.value || fields.effectComponent?.value;
+    if (!devices[target]) return;
+    const current = fields.state.value;
+    fields.state.replaceChildren(...Object.entries(devices[target]).map(([key,label]) => new Option(label,key)));
+    if (Object.hasOwn(devices[target],current)) fields.state.value = current;
+  };
+  const update = () => {
+    const fixed = Boolean(library[fields.animationRevision?.value]);
+    const locked = fixed || (fields.animationAssignment && fields.animationAssignment.value !== 'local');
+    for (const field of cards) {
+      field.setAttribute('aria-pressed',String(field.dataset.atfAnimationType === fields.effectType.value));
+      field.disabled = locked;
+    }
+    if (!locked && fields.effectType.value === 'transition') fields.trigger.value = 'state';
+    fields.state.closest('label').hidden = fields.trigger.value !== 'state';
+    const min = fields.trigger.value === 'loop' || fields.effectType.value === 'twinkle' ? 800 : 200;
+    fields.policy_duration.min = min;
+    for (const key of keys) {
+      fields[key].disabled = locked;
+      if (fields[key].nextElementSibling instanceof HTMLOutputElement) fields[key].nextElementSibling.value = fields[key].value;
+    }
+    if (fields.animationRevision) fields.animationRevision.disabled = fields.animationAssignment?.value !== 'local';
+    const copy = editor.querySelector('[data-atf-animation-copy]');
+    if (copy) copy.disabled = !fixed || fields.animationAssignment?.value !== 'local';
+  };
+  const load = () => {
+    const rule = library[fields.animationRevision?.value]?.rule;
+    if (!rule) return;
+    for (const key of keys) {
+      const value = rule[key === 'effectType' ? 'type' : key.replace(/^policy_/,'')];
+      if (key === 'state' && value && ![...fields.state.options].some(option => option.value === value)) {
+        fields.state.add(new Option(value,value));
+      }
+      if (value !== undefined) fields[key].value = value;
+    }
+  };
+  const audition = (play = true) => {
+    if (!preview || !opened) return;
+    request?.abort();
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      request = new AbortController();
+      const {signal} = request;
+      const data = new FormData();
+      data.set('studio_action','animation.preview');
+      data.set('my_post_key',fields.my_post_key.value);
+      data.set('auditionMotion',fields.auditionMotion.value);
+      for (const key of keys) data.set(key,fields[key].value);
+      try {
+        const result = await afAtfRequest(preview.dataset.atfAnimationAudition,
+          {method:'POST',body:data,credentials:'same-origin',signal});
+        if (signal.aborted) return;
+        afAtfRequire(result,typeof result.data?.sample === 'string');
+        iframe.srcdoc = afAtfPreviewSource(result.data.sample);
+        iframe.hidden = false;
+        status.value = '';
+        afAtfTechDetails(status,null);
+      } catch (error) {
+        if (!signal.aborted) afAtfShowError(status,error,labels.unavailable);
+      }
+    },play ? 0 : 230);
+  };
+  for (const card of cards) card.addEventListener('click',() => {
+    fields.effectType.value = card.dataset.atfAnimationType;
+    fields.effectType.dispatchEvent(new Event('input',{bubbles:true}));
+    opened = true;
+    audition();
+  });
+  fields.animationRevision?.addEventListener('change',() => {load(); update(); audition(false);});
+  fields.effectComponent?.addEventListener('change',() => {states(); load(); update(); audition(false);});
+  editor.querySelector('[data-atf-animation-copy]')?.addEventListener('click',() => {
+    fields.animationRevision.value = '0';
+    fields.animationRevision.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  preview?.querySelector('button')?.addEventListener('click',() => {opened = true; audition();});
+  form.addEventListener('input',() => {update(); audition(false);});
+  form.addEventListener('af:atf:draft-refresh',() => {states(); load(); update();});
+  editor.closest('details[data-atf-animation-rule]')?.addEventListener('toggle',event => {
+    if (event.currentTarget.open || !iframe) return;
+    clearTimeout(timer);
+    request?.abort();
+    iframe.removeAttribute('srcdoc');
+    iframe.hidden = true;
+    opened = false;
+  });
+  states();
+  load();
+  update();
 }
 
 for (const editor of document.querySelectorAll('[data-atf-material-editor]')) {

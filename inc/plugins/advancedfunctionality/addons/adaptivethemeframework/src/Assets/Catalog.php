@@ -703,6 +703,10 @@ final class Catalog
         } elseif (in_array($type, ['material','effect','animation','recipe'], true)) {
             require_once dirname(__DIR__).'/Components/Recipe.php';
             \ATF\Components\Recipe::validate('catalog', (object)($passport['material'] ?? []), (object)($passport['effect'] ?? []));
+            if (in_array($type,['animation','effect'],true) && isset($passport['effect']['managed'])) {
+                require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+                \ATF\Families\VisualPolicy::fromAsset($passport);
+            }
         } elseif ($type === 'template') {
             require_once dirname(__DIR__).'/Components/Layout.php';
             \ATF\Components\Layout::slots($passport['template']['component'] ?? '', $passport['template']['slots'] ?? [],

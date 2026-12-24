@@ -218,6 +218,12 @@ final class AssetManager
                     ['family'=>$family,'role'=>$role] = $old['visual'];
                 }
                 $passport['visual'] = ['family'=>$family,'role'=>$role];
+            } elseif (in_array($type,['effect','animation'],true) && $request->get_input('managedEffect') === '1') {
+                require_once __DIR__.'/AnimationEditor.php';
+                $rule = AnimationEditor::input($request);
+                $passport['material'] = $old['material'] ?? ['mode'=>'solid','base'=>'#293545','highlight'=>'#8fb7ff','shadow'=>'#101d2d'];
+                $legacy = $old['effect'] ?? \ATF\Components\Recipe::defaults();
+                $passport['effect'] = array_replace($legacy,['managed'=>$rule]);
             } elseif (in_array($type, ['material','effect','animation','recipe'], true)) {
                 require_once dirname(__DIR__).'/Components/Recipe.php';
                 $material = [];
@@ -1103,7 +1109,12 @@ final class AssetManager
             echo '</select></label>';
         } elseif ($type === 'color') {
             echo '<label>'.$t('catalog_type_color').' <input name="value" type="color" value="'.UI::e($passport['value'] ?? '#43546a').'"></label>';
-        } elseif (in_array($type, ['material','effect','animation','recipe'], true)) {
+        } elseif (in_array($type,['effect','animation'],true)) {
+            require_once __DIR__.'/AnimationEditor.php';
+            echo '<input type="hidden" name="managedEffect" value="1">';
+            $effect = isset($passport['effect']) ? \ATF\Families\VisualPolicy::fromAsset($passport) : [];
+            AnimationEditor::controls($effect);
+        } elseif (in_array($type, ['material','recipe'], true)) {
             require_once dirname(__DIR__).'/Components/Recipe.php';
             $options = [];
             if ($type !== 'material') $options = ['trigger'=>\ATF\Components\Recipe::TRIGGERS,
@@ -1343,6 +1354,10 @@ final class AssetManager
                 foreach (\ATF\Frames\Geometry::resources($family) as $part=>$facts) {
                     echo '<p>'.UI::e($part.' · '.implode(' ', $facts['viewBox'])).'</p>';
                 }
+            } elseif (in_array($revision['type'],['animation','effect'],true) && isset($passport['effect'])) {
+                require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+                $rule = \ATF\Families\VisualPolicy::fromAsset($passport);
+                echo '<p>'.$t('effect_'.str_replace('-','_',$rule['type'])).' · '.(int)$rule['duration'].' ms</p>';
             } elseif (isset($passport['material'],$passport['effect'])) {
                 require_once dirname(__DIR__).'/Components/Recipe.php';
                 $material = (object)$passport['material'];

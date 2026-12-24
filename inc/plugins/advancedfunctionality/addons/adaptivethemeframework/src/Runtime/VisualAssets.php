@@ -117,7 +117,7 @@ final class VisualAssets
     }
 
     /** Packaged managed script inside an opaque-origin ACP sandbox, never Trusted JS. */
-    public static function preview(string $family, bool $header = false,array $animations = []): array
+    public static function preview(string $family, bool $header = false,array $animations = [],string $motion = 'full',bool $manual = false): array
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('preview')) return [];
         $script = @file_get_contents(dirname(__DIR__, 2).'/'.self::FILES['js']);
@@ -129,7 +129,7 @@ final class VisualAssets
             if ($zones && stripos($zones,'</script') === false) $scripts[] = $zones;
         }
         $source = '<meta data-atf-managed-origin>'.self::config($family,
-            ['channel'=>$channel,'managedAnimation'=>$animations]);
+            ['channel'=>$channel,'managedAnimation'=>$animations,'motion'=>$motion,'manualEffects'=>$manual]);
         $csp = [];
         foreach ($scripts as $bytes) {
             $csp[] = "'sha256-".base64_encode(hash('sha256',$bytes,true))."'";

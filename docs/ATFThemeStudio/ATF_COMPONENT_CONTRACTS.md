@@ -99,6 +99,14 @@ Recipe хранит необязательный паспорт поверхно
 
 Материал сохраняется как ревизия Catalog `material` и закрепляет точную ревизию текстуры. Редактор семейства может подключить материал к палитре компонентов или назначить поверхность по умолчанию. Frame Builder использует тот же материал для подложки и допускает нанесение на выбранные детали по маске исходной формы. Компонентные правила сохраняют область применения и проверяют совместимость до записи. Редактор и Preview используют Recipe для формирования тех же CSS-свойств, что и Compiler. Опубликованный CSS обращается к проверенной производной D11 по неизменяемому имени. Новая ревизия ресурса доступна для явного назначения, а существующая публикация сохраняет закреплённую ревизию.
 
+### Управляемые эффекты (COMPLETE-09)
+
+Animation Studio использует `animations.atf.managed` для назначений компонентов. Тип, триггер, состояние, направление, интерполяция и числовые пределы проверяются штатным VisualPolicy. Семейство может сохранить своё правило, наследовать родительское или явно отключить его. Замена обновляет правило целиком. Отключённое правило исключается из опубликованной проекции.
+
+В Asset Library настройки эффекта хранятся в неизменяемой ревизии типа `animation` или `effect`. Коллекции Asset Library объединяют несколько таких настроек. Назначение закрепляет совместимую ревизию, а локальная копия параметров доступна для дальнейшей правки. Существующие записи используют прежний набор параметров и могут быть открыты в редакторе.
+
+Playground, изолированный образец ACP и публичный форум используют один каталог Managed Effects Runtime. Шесть одновременных декоративных эффектов доступны в полном режиме и три в умеренном. Минимальный режим и `prefers-reduced-motion` подавляют эффекты. Циклы и мерцание имеют минимальную длительность 800 мс. За пределами видимой области и при удалении компонента работа завершается, временные слои убираются. Декоративные слои игнорируют события указателя.
+
 ## 6. Personal & element policies (A03–A04, A14–A16, A62–A63, A133–A134)
 
 Adaptive: owner cosmetics translated into current viewer family within allowed token/slot assignments. Personal: independently selected personal preset rendered inside authorized component scope, subject to viewer opt-out, access, entitlement and criticality. Viewer opt-out always uses own family base; no revoking cosmetics or changing stored owner preference. AdvancedAppearance owns assignments, presets, images/crop, entitlements/slot grants, post masks and editing rights; ATF owns visual template, composition/frame, tokens, fallback. Existing [Appearance surfaces](../contracts/ADVANCED_APPEARANCE_SURFACES.md) and [personal presets](../contracts/ADVANCED_APPEARANCE_PERSONAL_PRESETS.md) respected.

@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Assets/HeaderAppearance.php';
 /** Palette, appearance and element semantics keep their original owners. */
 final class VisualPolicy
 {
-    public const EFFECTS = ['pulse','lift','reveal','sway'];
+    public const EFFECTS = ['reveal','fade-out','lift','slide','scale','pulse','glow','shine','tint','border','ornament','sway','twinkle','transition'];
     public const TRIGGERS = ['hover','focus','visible','state','loop'];
     public const MOTION = ['full','moderate','minimal'];
     public const PERSONAL = ['postbit','profile','thread'];
@@ -53,32 +53,26 @@ final class VisualPolicy
                 throw new DomainException('atf.policy_target');
         }
         if ($input['reset']) unset($map->$target);
+        elseif ($kind === 'animation' && !empty($input['disable'])) $map->$target = (object)['disabled'=>true];
         else $map->$target = (object)$entry;
     }
 
     public static function validate(stdClass $config,array $catalog,?array $headerRecord = null): array
     {
-        $effects = (array)($config->animations->{'atf.managed'} ?? []);
-        if (count($effects) > 12) throw new DomainException('atf.effect_budget');
+        $effects = [];
+        $rules = (array)($config->animations->{'atf.managed'} ?? []);
+        if (count($rules) > 64) throw new DomainException('atf.effect_budget');
         $loops = 0;
-        foreach ($effects as $id=>$effect) {
-            if (empty($catalog[$id]['active']) || $catalog[$id]['contract']['criticality'] !== 'presentation'
-                || !$effect instanceof stdClass || array_diff(array_keys((array)$effect),
-                    ['type','trigger','duration','delay','iterations','intensity','direction','easing','state'])) {
+        foreach ($rules as $id=>$effect) {
+            if (empty($catalog[$id]['active']) || $catalog[$id]['contract']['criticality'] !== 'presentation') {
                 throw new DomainException('atf.policy_target');
             }
-            if (!in_array($effect->type ?? null,self::EFFECTS,true) || !in_array($effect->trigger ?? null,self::TRIGGERS,true)
-                || !in_array($effect->direction ?? null,['normal','reverse','alternate'],true)
-                || !in_array($effect->easing ?? null,Recipe::EASING,true)
-                || ($effect->trigger === 'state' && !in_array($effect->state ?? null,$catalog[$id]['contract']['states'],true))) {
+            if ($effect instanceof stdClass && (array)$effect === ['disabled'=>true]) continue;
+            self::effect($effect,$catalog[$id]['contract']['states']);
+            if (count($effects) >= 12 || ($effect->trigger === 'loop' && ++$loops > 3)) {
                 throw new DomainException('atf.effect_budget');
             }
-            foreach (['duration'=>[200,10000],'delay'=>[0,5000],'intensity'=>[0,100],'iterations'=>[1,10]] as $key=>[$min,$max]) {
-                if (!is_int($effect->$key ?? null) || $effect->$key < $min || $effect->$key > $max) {
-                    throw new DomainException('atf.effect_budget');
-                }
-            }
-            if ($effect->trigger === 'loop' && (++$loops > 3 || $effect->duration < 800)) throw new DomainException('atf.effect_budget');
+            $effects[$id] = array_diff_key((array)$effect,['resourceRevisionId'=>true]);
         }
         $personal = (array)$config->policies->personalAppearance;
         foreach ($personal as $surface=>$rule) self::validateSurface($config,'personal',$surface,$rule);
@@ -87,6 +81,50 @@ final class VisualPolicy
         $header = (array)($config->defaults->headerVisual ?? []);
         if ($header) self::validateHeader($config,$header,$headerRecord ?? HeaderAppearance::published());
         return array_filter(['animations'=>$effects,'header'=>$header,'personal'=>$personal,'element'=>$element]);
+    }
+
+    public static function effect(mixed $effect,?array $states = null): void
+    {
+        if (!$effect instanceof stdClass || array_diff(array_keys((array)$effect),
+            ['type','trigger','duration','delay','iterations','intensity','direction','easing','state','resourceRevisionId'])) {
+            throw new DomainException('atf.effect_budget');
+        }
+        if (isset($effect->resourceRevisionId) && (!is_int($effect->resourceRevisionId) || $effect->resourceRevisionId < 1)) {
+            throw new DomainException('atf.build_missing_resource');
+        }
+        if (!in_array($effect->type ?? null,self::EFFECTS,true) || !in_array($effect->trigger ?? null,self::TRIGGERS,true)
+            || !in_array($effect->direction ?? null,['normal','reverse','alternate'],true)
+            || !in_array($effect->easing ?? null,Recipe::EASING,true)
+            || ($effect->type === 'transition' && $effect->trigger !== 'state')) {
+            throw new DomainException('atf.effect_budget');
+        }
+        $state = $effect->state ?? '';
+        if ($effect->trigger === 'state' && (!is_string($state) || !preg_match('/^[a-z][a-z0-9-]{0,31}$/D',$state)
+            || ($states !== null && !in_array($state,$states,true)))) throw new DomainException('atf.policy_target');
+        $min = $effect->trigger === 'loop' || $effect->type === 'twinkle' ? 800 : 200;
+        foreach (['duration'=>[$min,10000],'delay'=>[0,5000],'intensity'=>[0,100],'iterations'=>[1,10]] as $key=>[$from,$to]) {
+            if (!is_int($effect->$key ?? null) || $effect->$key < $from || $effect->$key > $to) {
+                throw new DomainException('atf.effect_budget');
+            }
+        }
+    }
+
+    public static function fromAsset(array $passport): array
+    {
+        $effect = $passport['effect'] ?? [];
+        $rule = $effect['managed'] ?? (array_intersect_key($effect,Recipe::defaults()) + ['type'=>'glow','state'=>'default']);
+        if (!is_array($rule) || isset($rule['resourceRevisionId'])) throw new DomainException('atf.effect_budget');
+        self::effect((object)$rule);
+        return $rule;
+    }
+
+    public static function animationResources(stdClass $config): array
+    {
+        $ids = [];
+        foreach ($config->animations->{'atf.managed'} ?? [] as $rule) {
+            if (isset($rule->resourceRevisionId)) $ids[$rule->resourceRevisionId] = $rule->resourceRevisionId;
+        }
+        return array_values($ids);
     }
 
     private static function validateSurface(stdClass $config,string $kind,string $surface,mixed $rule): void
