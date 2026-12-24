@@ -20,7 +20,12 @@
         'component:suspended','component:unmounted','component:disposed','preferences:changed','motion:changed','asset:ready']);
     const family = () => root.dataset.atfVisualFamily || config.family || '';
     const motionMode = () => root.dataset.atfMotion || config.motion || 'full';
-    const limitedMotion = () => motion.matches || motionMode() === 'minimal';
+    const scopedMotion = element => {
+        const capped = level => element?.closest('[data-atf-personal-motion="' + level + '"],[data-atf-element-motion="' + level + '"]');
+        if (motionMode() === 'minimal' || capped('minimal')) return 'minimal';
+        return motionMode() === 'moderate' || capped('moderate') ? 'moderate' : 'full';
+    };
+    const limitedMotion = element => motion.matches || scopedMotion(element) === 'minimal';
     const modal = () => window.AFModalHost?.get?.();
     let modalLink;
     let modalReady, cancelModal;
@@ -254,13 +259,13 @@
                 manage(cancel);
             },
             animate(frames, options) {
-                if (limitedMotion() || signal.aborted || typeof element.animate !== 'function') return null;
+                if (limitedMotion(element) || signal.aborted || typeof element.animate !== 'function') return null;
                 let dispose;
                 const animation = element.animate(frames,options);
                 let visibleInViewport = typeof IntersectionObserver !== 'function';
                 const sync = () => {
                     if (signal.aborted || ['idle','finished'].includes(animation.playState)) return;
-                    if (!visibleInViewport || document.hidden || limitedMotion()) animation.pause();
+                    if (!visibleInViewport || document.hidden || limitedMotion(element)) animation.pause();
                     else if (animation.playState === 'paused') animation.play();
                 };
                 if (typeof IntersectionObserver === 'function') {
@@ -390,10 +395,10 @@
             }
         };
         const play = () => {
-            if (active || pausedAudition || !inView || limitedMotion() || pausedStudioEffects || managed.signal.aborted
+            if (active || pausedAudition || !inView || limitedMotion(element) || pausedStudioEffects || managed.signal.aborted
                 || document.hidden || config.suppressDecorative || !visible(element) || !ready()
                 || typeof artwork.animate !== 'function') return;
-            const moderate = motionMode() === 'moderate';
+            const moderate = scopedMotion(element) === 'moderate';
             if (activeStudioEffects.size >= (moderate ? 3 : 6)) {
                 report('motion_budget',element.dataset.atfComponent || '');
                 return;
@@ -464,7 +469,7 @@
         const record = mounted.get(element);
         const effect = id === 'studio.fragment' && record?.fragmentRule
             ? (node, managed) => {studioAnimation(node,managed,record.fragmentRule);} : effects.get(id);
-        if (!record || !effect || config.suppressDecorative || limitedMotion() || record.running.has(id)) return false;
+        if (!record || !effect || config.suppressDecorative || limitedMotion(element) || record.running.has(id)) return false;
         const state = {controller:new AbortController(),cleanup:[]};
         record.running.set(id,state);
         try {
@@ -504,7 +509,7 @@
             if (record.fragmentRule && element.dataset.atfManagedFamily === config.managedFamily) userEffect = 'studio.fragment';
         }
         const id = userEffect && !pausedStudioEffects ? userEffect : (element.dataset.atfEffect ?? '');
-        if (record.effect !== id || limitedMotion()) stopEffects(record);
+        if (record.effect !== id || limitedMotion(element)) stopEffects(record);
         record.effect = id;
         if (id) runEffect(element,id);
     }

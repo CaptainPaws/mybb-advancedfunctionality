@@ -147,6 +147,22 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
         $page
     );
 
+    require_once __DIR__.'/src/Runtime/Panel.php';
+    $forumRules = \ATF\Runtime\Panel::document()['policies']['forum'] ?? [];
+    if ($forumRules) {
+        require_once __DIR__.'/src/Families/VisualPolicy.php';
+        $targets = \ATF\Families\VisualPolicy::forumTargets();
+        $page = preg_replace_callback('~(<(article|section) class="atf-(?:card atf-forum-card|forum-category)" data-forum-id="([1-9][0-9]*)"[^>]*>\s*(?:<header\b[^>]*>\s*)?)<!--atf-index-(?:card|category)-frame-->~',
+            static function (array $match) use ($forumRules,$targets): string {
+                $target = ($match[2] === 'article' ? 'forum:' : 'category:').$match[3];
+                $rule = \ATF\Families\VisualPolicy::forumRule($forumRules,$target,$targets);
+                if (!$rule) return $match[0];
+                $attrs = \ATF\Families\VisualPolicy::forumAttributes($forumRules,$target,$targets);
+                $tag = preg_replace('~>\s*$~',$attrs.'$0',$match[1],1) ?? $match[1];
+                return $tag.(isset($rule['frame']) ? af_atf_component_frame($rule['frame'])
+                    : ($match[2] === 'article' ? '<!--atf-index-card-frame-->' : '<!--atf-index-category-frame-->'));
+            },$page) ?? $page;
+    }
     $decorations = [
         '<!--atf-index-category-frame-->' => af_atf_component_frame('category'),
         '<!--atf-index-pun-frame-->' => af_atf_component_frame('page'),

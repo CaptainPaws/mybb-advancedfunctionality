@@ -445,7 +445,14 @@ final class StudioV1
                                 } else {
                                     require_once __DIR__.'/Playground.php';
                                     $view = $store->previewVisual($source,$revision,$expected,$input,$policy);
+                                    if ($policy && $input['kind'] === 'forum') $view['policyForum'] = $input['target'];
                                     $data = Playground::request($mybb,$view);
+                                    if ($policy && $mybb->get_input('policyCompare') === '1') {
+                                        $baselineView = $store->inspect($source,$revision,$expected);
+                                        if (isset($view['policyForum'])) $baselineView['policyForum'] = $view['policyForum'];
+                                        $baseline = Playground::request($mybb,$baselineView);
+                                        $data['before'] = $baseline['document'];
+                                    }
                                 }
                             } elseif ($action === 'preview.document' || $action === 'preview.tokens') {
                                 $store = new \ATF\Infrastructure\FamilyStore($db);

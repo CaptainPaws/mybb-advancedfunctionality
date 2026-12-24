@@ -238,6 +238,9 @@ final class PackageImport
             }
             [$uuid,$number] = explode('@',$ref,2);
             $config = $entry->config;
+            if (($manifest['type'] ?? null) !== 'backup' && !empty((array)($config->defaults->forumVisual ?? []))) {
+                throw new DomainException('atf.package_unsupported_fields');
+            }
             if (($config->portableId ?? '') !== $uuid || !is_string($config->id ?? null)) throw new DomainException('atf.invalid_identity');
             \ATF\Families\Family::restore(1,(int)$number,1,false,Compiler::canonicalJson($config));
             $alias = $config->id.'@'.$number;

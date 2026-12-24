@@ -243,7 +243,7 @@ final class Family
             || \ATF\Build\Compiler::canonicalJson($data->responsive ?? null) !== \ATF\Build\Compiler::canonicalJson($current->responsive)) {
             throw new DomainException('atf.schema_scope');
         }
-        if (array_diff(array_keys((array)($data->defaults ?? null)), ['palette','background','header','fonts','headerVisual'])) {
+        if (array_diff(array_keys((array)($data->defaults ?? null)), ['palette','background','header','fonts','headerVisual','forumVisual'])) {
             throw new DomainException('atf.schema_scope');
         }
         if (isset($data->compatibility->description) && (!is_string($data->compatibility->description)

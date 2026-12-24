@@ -200,7 +200,9 @@ final class Publication
             }
             $projection = ['profile'=>$manifest['definitions']['legacyVisualFamily'] ?? null,
                 'stockPresentation'=>$manifest['definitions']['stockPresentation'] ?? false, 'delivery'=>$controlled ? 'mybb' : 'static', 'id'=>$family, 'matrix'=>$manifest['definitions']['selection'], 'defaults'=>$manifest['defaults'], 'media'=>$mediaFiles,'headers'=>$headers,
-                'animations'=>$manifest['definitions']['visualPolicies']['animations'] ?? [],'decorations'=>$decorations];
+                'animations'=>$manifest['definitions']['visualPolicies']['animations'] ?? [],
+                'policies'=>array_intersect_key($manifest['definitions']['visualPolicies'] ?? [], ['personal'=>true,'element'=>true,'forum'=>true]),
+                'decorations'=>$decorations];
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)
                 VALUES ({$operation},'{$hash}','{$json}') ON DUPLICATE KEY UPDATE choices='{$json}'");

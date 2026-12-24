@@ -83,7 +83,7 @@ final class RuntimeV1
     public static function scope(string $surface, string $mode, bool $entitled, bool $viewerOptOut,
         bool $presetAllowed, bool $recipeAllowed, string $motion, bool $reduced): array
     {
-        $personal = in_array($surface, ['postbit','profile','thread','avatar','decor'], true)
+        $personal = in_array($surface, ['postbit','profile','thread','theme','avatar','decor'], true)
             && !$viewerOptOut && $entitled;
         $appearance = !$personal ? 'base' : match ($mode) {
             'personal' => $presetAllowed ? 'personal' : 'base',
@@ -102,14 +102,51 @@ final class RuntimeV1
         return ['appearance'=>$appearance, 'element'=>$element, 'motion'=>$animate ? $motion : 'minimal'];
     }
 
+    public static function publishedPolicy(string $kind,string $surface): array
+    {
+        require_once dirname(__DIR__).'/Runtime/Panel.php';
+        return \ATF\Runtime\Panel::document()['policies'][$kind][$surface] ?? [];
+    }
+
+    public static function motionLimit(string $viewer,string $family): string
+    {
+        $rank = ['minimal'=>0,'moderate'=>1,'full'=>2];
+        return ($rank[$viewer] ?? 0) <= ($rank[$family] ?? 0) ? $viewer : $family;
+    }
+
+    /** The caller supplies a native host and retains authority over the preset and canonical element. */
+    public static function decoratePolicy(string $tag,string $kind,string $surface,array $rule,string $motion,
+        string $mode = '',string $elementLabel = ''): string
+    {
+        if (!$rule || str_contains($tag,'data-atf-'.$kind.'-policy=')) return $tag;
+        $attrs = ' data-atf-'.$kind.'-policy="'.htmlspecialchars_uni($surface)
+            .'" data-atf-'.$kind.'-motion="'.htmlspecialchars_uni($motion).'"';
+        if ($mode !== '') $attrs .= ' data-atf-personal-mode="'.htmlspecialchars_uni($mode).'"';
+        $art = '';
+        if (!empty($rule['frame']) && $surface !== 'theme') {
+            $art .= af_atf_component_frame($rule['frame']);
+            if ($art !== '') $attrs .= ' data-atf-policy-frame=""';
+        }
+        if (!empty($rule['ornamentUrl'])) {
+            $art .= '<img class="atf-policy-ornament" alt="" src="'.htmlspecialchars_uni($rule['ornamentUrl']).'" loading="lazy" decoding="async">';
+        }
+        $icon = isset($rule['icon']) ? af_adaptivethemeframework_frame_icon($rule['icon'],self::family()['id']) : '';
+        if ($icon !== '' || (!empty($rule['chip']) && $elementLabel !== '')) {
+            $art .= '<span class="atf-policy-emblem">'.$icon.(!empty($rule['chip']) ? htmlspecialchars_uni($elementLabel) : '').'</span>';
+        }
+        return substr($tag,0,-1).$attrs.'>'.($art === '' ? '' : '<span class="atf-policy-decoration">'.$art.'</span>');
+    }
+
     public static function elementPolicy(string $surface, string $motion): array
     {
         $family = self::family();
         $policies = $family['elementPolicy'] ?? [];
+        $rule = self::publishedPolicy('element',$surface);
+        $motion = self::motionLimit($motion,$rule['motion'] ?? $motion);
         $scope = self::scope($surface, 'adaptive', false, false, false, false, $motion, false);
         $sheet = $scope['element'] === 'sheet';
         $cap = $sheet ? match ($motion) {'full'=>100, 'moderate'=>50, default=>0} : 0;
-        $limit = $policies[$surface]['effectBudget'] ?? 100;
+        $limit = min($policies[$surface]['effectBudget'] ?? 100, $rule['effectBudget'] ?? 100);
         return ['family'=>$family['id'], 'scope'=>$scope['element'], 'motion'=>$scope['motion'],
             'effectBudget'=>min($cap, is_int($limit) ? max(0,min(100,$limit)) : 100)];
     }

@@ -471,7 +471,7 @@ function af_aa_personal_render_css(int $uid): string
     if (!af_aa_viewer_allows_personal($uid)) return '';
     $row=af_aa_personal_active_row($uid);if (!$row) return af_aa_personal_compile_css($uid,[]);
     try {$s=af_aa_personal_decode($row['settings_json'],$uid,true,false,true);}catch(AF_AA_PersonalException $e){return '';}
-    return af_aa_personal_compile_css($uid,$s);
+    return af_aa_personal_compile_css($uid,af_aa_policy_settings($uid,'postbit',$s));
 }
 
 function af_aa_personal_compile_css(int $uid,array $s,bool $preview=false,string $target='postbit'): string
@@ -489,7 +489,7 @@ function af_aa_personal_compile_css(int $uid,array $s,bool $preview=false,string
             'postbit_plaque_bg_url'=>'--af-apui-postbit-plaque-bg-image','postbit_author_overlay'=>'--af-apui-postbit-author-overlay','postbit_name_overlay'=>'--af-apui-postbit-name-overlay'];
         $vars[]=$map[$key].':'.(str_ends_with($key,'_url')?af_aa_css_url_value($value):$value).';';
     }
-    if (!empty($s['accent_color'])) {$vars[]='--atf-post-accent:'.$s['accent_color'].';';$vars[]='--atf-post-accent-soft:color-mix(in srgb, '.$s['accent_color'].' 18%, transparent);';$vars[]='--atf-post-accent-gradient:linear-gradient(135deg, '.$s['accent_color'].', '.$s['accent_color'].');';}
+    if (!empty($s['accent_color'])) {$vars[]='--atf-owner-postbit-accent:'.$s['accent_color'].';';$vars[]='--atf-post-accent:'.$s['accent_color'].';';$vars[]='--atf-post-accent-soft:color-mix(in srgb, '.$s['accent_color'].' 18%, transparent);';$vars[]='--atf-post-accent-gradient:linear-gradient(135deg, '.$s['accent_color'].', '.$s['accent_color'].');';}
     if ($vars) $css.=$scope().'{'.implode('',$vars).'}';
     $text=[];
     if (!empty($s['text_color'])) $text[]='color:'.$s['text_color'].';';

@@ -42,13 +42,25 @@ function af_aa_surface_settings(int $uid,string $target): ?array
 {
     if (!af_aa_is_enabled() || !af_aa_viewer_allows_personal($uid)) return null;
     $row=af_aa_personal_active_row($uid,$target);if (!$row) return $target==='postbit'?[]:null;
-    try{return af_aa_personal_decode($row['settings_json'],$uid,true,false,true,$target);}
+    try{return af_aa_policy_settings($uid,$target,af_aa_personal_decode($row['settings_json'],$uid,true,false,true,$target));}
     catch(AF_AA_PersonalException $e){return null;}
 }
 
 function af_aa_surface_effect_block(int $uid,string $target,array $settings): string
 {
     $config=af_aa_studio_canvas($uid,$settings,$target);
+    $viewer = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
+    if ($config && $viewer !== null) {
+        require_once AF_ADDONS.'adaptivethemeframework/src/Contracts/RuntimeV1.php';
+        $surface = $target === 'sheet' ? 'character-sheet' : $target;
+        if (\ATF\Contracts\RuntimeV1::publishedPolicy('element',$surface)) {
+            $budget = \ATF\Contracts\RuntimeV1::elementPolicy($surface,$viewer['motion'])['effectBudget'];
+            if ($budget === 0) $config = [];
+            foreach (['intensity','density'] as $key) {
+                if (isset($config[$key])) $config[$key] = min($config[$key],$budget);
+            }
+        }
+    }
     return '<script type="application/json" data-af-appearance-surface-effects-config>'
         .json_encode($config?:new stdClass(),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script>';
 }
@@ -80,6 +92,12 @@ function af_aa_surfaces_pre_output(string &$page): void
         }
     }
     $uid=(int)($mybb->user['uid']??0);
+    $themePolicy = af_aa_atf_scope('theme',$uid,$uid > 0 && (bool)af_aa_personal_active_row($uid,'theme'));
+    if (!empty($themePolicy['rule'])) {
+        $page = preg_replace_callback('~<body\b[^>]*\bclass=["\'][^"\']*\batf-active\b[^"\']*["\'][^>]*>~i',
+            static fn($m)=>\ATF\Contracts\RuntimeV1::decoratePolicy($m[0],'personal','theme',$themePolicy['rule'],
+                $themePolicy['personalMotion'],$themePolicy['appearance']),$page,1) ?? $page;
+    }
     if ($uid>0 && preg_match('~<body\b[^>]*class=["\'][^"\']*\batf-active\b~i',$page) && ($s=af_aa_surface_settings($uid,'theme'))!==null) {
         $class='af-aa-theme-viewer-'.$uid;
         $page=preg_replace_callback('~<body\b[^>]*>~i',static function($m)use($class){

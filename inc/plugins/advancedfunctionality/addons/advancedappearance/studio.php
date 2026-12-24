@@ -85,7 +85,7 @@ function af_aa_studio_compile_base(int $uid, array $s, bool $preview=false, stri
         }
         if (isset($v['font_family']) && $v['font_family']!=='inherit') {$vars[]='--aa-font-family:'.af_aa_personal_fonts()[$v['font_family']].';';$rules[]='font-family:var(--aa-font-family);';}
         $accent=$v['accent_color']??'var(--atf-post-accent,var(--af-element-accent,#789abc))';
-        if (isset($v['accent_color'])) $vars[]='--atf-post-accent:'.$accent.';--af-element-accent:'.$accent.';--af-profile-accent:'.$accent.';--af-cs-accent:'.$accent.';--atf-color-accent:'.$accent.';';
+        if (isset($v['accent_color'])) $vars[]='--atf-owner-'.$target.'-accent:'.$accent.';--atf-post-accent:'.$accent.';--af-element-accent:'.$accent.';--af-profile-accent:'.$accent.';--af-cs-accent:'.$accent.';--atf-color-accent:'.$accent.';';
         $alpha=$v['background_opacity']??1;
         if (isset($v['background_color'])) {$vars[]='--aa-background:color-mix(in srgb, '.$v['background_color'].' '.($alpha*100).'%, transparent);';$rules[]='background-color:var(--aa-background);';}
         $layers=[];

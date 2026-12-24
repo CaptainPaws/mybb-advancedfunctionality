@@ -20,7 +20,7 @@ final class FamilyPayload
     {
         $config = $view['resolved'];
         if ($config->extensions->css || $config->extensions->javascript || (array)$config->templates
-            || isset($config->defaults->fonts) || !empty((array)($config->defaults->headerVisual ?? [])) || (array)$config->responsive
+            || isset($config->defaults->fonts) || !empty((array)($config->defaults->headerVisual ?? [])) || (array)$config->responsive || !empty((array)($config->defaults->forumVisual ?? []))
             || (array)$config->policies->personalAppearance || (array)$config->policies->elementTheme) {
             throw new DomainException('atf.package_unsupported_fields');
         }

@@ -272,7 +272,18 @@ final class Panel
                 if (!isset($decorationAssets[$id])) $decorationAssets[$id] = self::assetUrl($family,$file,false,$previous);
             }
         }
-        return compact('attrs','link','header','slug','profile','animations','motion','decoration','decorationAssets');
+        $policies = Safety::mode() === 'normal' ? ($family['policies'] ?? []) : [];
+        foreach (['personal','element'] as $kind) {
+            if (empty($policies[$kind])) continue;
+            $surfaces = &$policies[$kind];
+            foreach ($surfaces as &$rule) {
+                $id = $rule['ornament']['resourceRevisionId'] ?? 0;
+                $rule['ornamentUrl'] = $id ? self::assetUrl($family,$family['media'][$id] ?? '',false,$previous) : '';
+            }
+            unset($rule);
+        }
+        unset($surfaces);
+        return compact('attrs','link','header','slug','profile','animations','motion','decoration','decorationAssets','policies');
     }
 
     private static function assetUrl(array $family, string $file, bool $check = false, bool $previous = false): string
