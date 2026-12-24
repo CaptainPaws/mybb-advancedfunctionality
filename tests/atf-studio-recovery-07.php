@@ -191,6 +191,16 @@ foreach ([10=>'palette',20=>'background',30=>'header'] as $id=>$role) {
 $preference = ['palette'=>11];
 $fallback = Compatibility::resolve(1,$matrix,['palette'=>10,'background'=>20,'header'=>30],$preference);
 verify($fallback['saved'] === $preference && $fallback['effective']['palette'] === 10, 'Fallback lost the saved preference');
+$resourceDraft = \ATF\Families\Family::create('resource-mode-draft','Resource mode draft');
+$resourceDraft = \ATF\Families\Family::restore(1,1,1,true,$resourceDraft->json);
+$paletteOnly = $resourceDraft->withResourceDefaults(['palette'=>10],1,patch: true);
+verify($paletteOnly->config()->defaults->palette === 10 && !isset($paletteOnly->config()->defaults->background),
+    'Selecting one ready resource must not require other roles');
+$withBackground = $paletteOnly->withResourceDefaults(['background'=>20],2,patch: true);
+$clearedPalette = $withBackground->withResourceDefaults(['palette'=>0],3,patch: true);
+verify(!isset($clearedPalette->config()->defaults->palette) && $clearedPalette->config()->defaults->background === 20,
+    'Resetting a preset must preserve neighboring resource assignments');
+
 $mybb->input['my_post_key'] = 'fixture-post-key';
 $mybb->input['scenario'] = 'forum-display';
 $mybb->input['viewportWidth'] = 834;

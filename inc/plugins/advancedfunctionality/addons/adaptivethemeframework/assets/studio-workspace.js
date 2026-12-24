@@ -316,12 +316,22 @@ let afAtfComposition;
     });
     return patch;
   }
+  function scopeDefaults(data, editor) {
+    if (!editor.matches('[data-atf-defaults]')) return;
+    data.delete('replaceDefaults');
+    data.set('patchDefaults','1');
+    for (const field of controls(editor)) {
+      if (valueOf(field) === baseline.get(field)) data.delete(field.name);
+    }
+  }
   afAtfComposition = () => {
     const commands = [];
     for (const editor of visualForms) {
       if (!controls(editor).some(field => valueOf(field) !== baseline.get(field))) continue;
       const input = Object.create(null);
-      for (const [name,value] of new FormData(editor)) {
+      const data = new FormData(editor);
+      scopeDefaults(data,editor);
+      for (const [name,value] of data) {
         if (['my_post_key','source','revision','expectedVersion','studio_action'].includes(name)) continue;
         if (name.endsWith('[]')) (input[name.slice(0,-2)] ??= []).push(value);
         else input[name] = value;
@@ -614,6 +624,8 @@ let afAtfComposition;
       data.set('checkpoint',checkpoint.undo ? item.before : item.after);
     } else if (editor === form) {
       data.set('patch',JSON.stringify(tokenPatch()));
+    } else {
+      scopeDefaults(data,editor);
     }
     const submitted = controls(editor).map(field => [field,valueOf(field)]);
     busy = true;
@@ -1296,6 +1308,11 @@ document.addEventListener('focusin', async event => {
     const url = new URL(textarea.dataset.atfEditorUrl, location.href);
     if (url.origin !== location.origin) throw new Error();
     const editor = await import(url.href);
+    // A mode switch may have moved focus while the local editor was loading.
+    if (document.activeElement !== textarea || !textarea.getClientRects().length) {
+      delete textarea.dataset.atfEditorOpened;
+      return;
+    }
     editor.openEditor(textarea);
   } catch {
     delete textarea.dataset.atfEditorOpened;
