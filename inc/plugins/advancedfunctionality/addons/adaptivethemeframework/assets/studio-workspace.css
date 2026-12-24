@@ -439,7 +439,15 @@
 [data-atf-policy-sources] table { width: 100%; border-collapse: collapse; margin-block: .65rem; }
 [data-atf-policy-sources] :is(th,td) { padding: .5rem; border-block-end: 1px solid var(--af-acp-border, #7776); text-align: start; }
 .atf-policy-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: .8rem; }
-.atf-policy-controls fieldset { grid-column: 1 / -1; min-inline-size: 0; }
+#atf-studio-policies .atf-policy-controls fieldset {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--af-acp-border, #7776);
+  border-radius: .45rem;
+}
+#atf-studio-policies .atf-policy-controls legend { color: inherit; }
 .atf-policy-modes label { display: inline-flex; align-items: center; gap: .35rem; padding: .55rem; }
 .atf-policy-modes label:has(:checked) { outline: 1px solid currentColor; border-radius: .35rem; }
 .atf-policy-color { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
