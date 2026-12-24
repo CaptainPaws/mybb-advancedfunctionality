@@ -74,6 +74,22 @@ final class ComponentEditor
         return StudioText::raw('visual_role_'.$contract['role']);
     }
 
+    private static function scopeLabel(string $axis,string $value): string
+    {
+        if ($axis === 'context') {
+            if ($value === 'base') return StudioText::raw('visual_all_widths');
+            [$kind,$width] = explode('-',$value,2);
+            return StudioText::raw('visual_width_'.$kind).' ≤ '.$width.' px';
+        }
+        if ($axis === 'state' || $axis === 'secondary') {
+            $key = 'animation_state_'.str_replace('-','_',$value);
+        } else {
+            $key = 'visual_option_'.str_replace('-','_',$value);
+        }
+        $label = StudioText::raw($key);
+        return $label === $key ? $value : $label;
+    }
+
     public static function render(string $id,array $contract,array $view,string $form,string $hidden): void
     {
         $resolved = $view['resolved'];
@@ -106,20 +122,30 @@ final class ComponentEditor
             $own = $draft->components->$id->visual->$key ?? null;
             $local = $own ?? new \stdClass();
             if ($own) $properties = $parent->components->$id->visual->$key ?? new \stdClass();
-            $legend = $key === '' ? $t('visual_new_rule') : UI::e(str_replace(':',' · ',rtrim($key,':')))
-                .' · '.$t($own ? 'visual_local' : 'visual_inherited');
+            $axes = ['context'=>[Layout::CONTEXTS,$context], 'variant'=>[$contract['variants'],$variant],
+                'size'=>[$contract['sizes'],$size],'state'=>[$contract['states'],$state],
+                'secondary'=>[array_values(array_intersect($contract['states'],['hover','active','focus','focus-visible'])),$secondary]];
+            $legend = $t('visual_new_rule');
+            if ($key !== '') {
+                $scopeLabels = [];
+                foreach ($axes as $axis=>[$options,$value]) {
+                    if ($value !== '') $scopeLabels[] = self::scopeLabel($axis,$value);
+                }
+                $legend = UI::e(implode(' · ',$scopeLabels)).' · '.$t($own ? 'visual_local' : 'visual_inherited');
+            }
             echo '<details'.($key === $base ? ' open' : ' data-atf-workspace-mode="advanced"')
                 .'><summary>'.($key === $base ? $t('visual_base_properties') : $legend).'</summary>'.$form
                 .' data-atf-component-rule'.($key === $base ? ' data-atf-base-rule' : '')
                 .(\ATF\Components\VisualContract::nativePresentation($id) !== null ? ' data-atf-native-rule' : '').'>'.$hidden
                 .'<input type="hidden" name="visualComponent" value="'.UI::e($id).'">'
                 .'<input type="hidden" name="visualEditorKey" value="'.UI::e($key).'">';
-            $axes = ['context'=>[Layout::CONTEXTS,$context], 'variant'=>[$contract['variants'],$variant],
-                'size'=>[$contract['sizes'],$size],'state'=>[$contract['states'],$state],
-                'secondary'=>[array_values(array_intersect($contract['states'],['hover','active','focus','focus-visible'])),$secondary]];
             foreach ($axes as $axis=>[$options,$value]) {
                 if ($key !== '') echo '<input type="hidden" name="'.$axis.'" value="'.UI::e($value).'">';
-                else echo '<label>'.$t('visual_'.$axis).' '.self::select($axis,$options,$value,$axis === 'secondary').'</label> ';
+                else {
+                    $labels = array_map(static fn(string $option): string => self::scopeLabel($axis,$option),$options);
+                    echo '<label>'.$t('visual_'.$axis).' '.self::select($axis,$options,$value,$axis === 'secondary',
+                        array_combine($options,$labels)).'</label> ';
+                }
             }
             if ($key !== '' && (array)($rules[$key] ?? [])) {
                 echo '<dl class="atf-studio-property-sources" data-atf-workspace-mode="advanced">';
