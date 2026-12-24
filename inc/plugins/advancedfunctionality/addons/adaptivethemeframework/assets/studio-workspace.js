@@ -462,7 +462,9 @@ let afAtfComposition;
         editor.querySelector('[data-atf-policy-comparison]').hidden = true;
       }
       const incoming = controls(freshEditor);
-      controls(editor).forEach((field,i) => {
+      const live = controls(editor);
+      const editorWasClean = live.every(field => valueOf(field) === baseline.get(field));
+      live.forEach((field,i) => {
         const next = incoming[i];
         if (next?.name !== field.name || next.dataset.token !== field.dataset.token) return;
         const value = valueOf(next);
@@ -473,6 +475,7 @@ let afAtfComposition;
       });
       if (editor.matches('[data-atf-recipe-editor],[data-atf-policy-editor]') || editor.querySelector('[data-atf-animation-editor]')) {
         editor.dispatchEvent(new Event('af:atf:draft-refresh'));
+        if (editorWasClean) bookmark(editor);
       }
     }
     if (except !== form && wasClean) saved = read();
@@ -638,6 +641,11 @@ let afAtfComposition;
         cursor = history.length;
       }
       remember();
+      if (editor.hasAttribute('data-atf-component-recovery')) {
+        busy = false;
+        location.reload();
+        return 'refresh';
+      }
       if (editor === form && !checkpoint) {
         saved = current;
         submitted.forEach(([field,value]) => baseline.set(field,value));
@@ -685,6 +693,11 @@ let afAtfComposition;
     const item = history[cursor - (undo ? 1 : 0)];
     if (item && !dirty() && !localEditor()) run(form,null,{item,undo});
   }
+  // The toolbar saves dirty editors, even when the separate Global form is hidden.
+  workspace.querySelector('[data-atf-save]')?.addEventListener('click',event => {
+    event.preventDefault();
+    save();
+  });
   form.addEventListener('submit', event => { event.preventDefault(); save(); });
   workspace.addEventListener('submit', event => {
     const editor = event.target;
