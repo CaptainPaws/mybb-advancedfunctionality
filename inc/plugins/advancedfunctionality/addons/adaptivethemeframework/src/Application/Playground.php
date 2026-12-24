@@ -380,7 +380,7 @@ final class Playground
         $bindings = [];
         $bindingProperties = ['text'=>'color','surface'=>'background-color','border'=>'border-top-color',
             'radius'=>'border-top-left-radius','padding'=>'padding-top','gap'=>'gap','font-size'=>'font-size','height'=>'height'];
-        foreach (VisualContract::catalog() as $entry) {
+        foreach ($contracts as $entry) {
             $contract = $entry['contract'];
             foreach (array_intersect_key($contract['tokens'] ?? [],$bindingProperties) as $role=>$token) {
                 if (isset($result['tokens']['values'][$token])) {
@@ -392,7 +392,6 @@ final class Playground
                 }
             }
         }
-        require_once __DIR__.'/ComponentEditor.php';
         $editableComponents = [];
         foreach ($contracts as $key=>$entry) {
             if ($entry['active']) {

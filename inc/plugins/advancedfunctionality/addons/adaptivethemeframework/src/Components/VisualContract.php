@@ -227,6 +227,10 @@ final class VisualContract
             if (!$bootstrap || !is_file($bootstrap)) continue;
             try {
                 require_once $bootstrap;
+                if ($owner === 'advancedcombatsystem') {
+                    // The public combat renderer is loaded lazily by its route.
+                    require_once dirname($bootstrap).'/modules/Presentation/CombatCard.php';
+                }
             } catch (\Throwable $error) {
                 error_log('[ATF] preview owner '.$owner.' '.$error::class.' '.basename($error->getFile()).':'.$error->getLine());
             }
