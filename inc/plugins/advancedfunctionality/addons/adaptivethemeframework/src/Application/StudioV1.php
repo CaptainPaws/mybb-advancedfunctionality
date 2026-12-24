@@ -387,6 +387,7 @@ final class StudioV1
                     'preview.document' => 'preview',
                     'preview.visual' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.visual', 'families.policy' => 'edit',
+                    'forum.legacy' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
                     'preview.policy' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'preview.tokens' => 'edit',
                     'animation.preview' => self::allowed('preview') ? 'view' : 'forbidden',
@@ -430,7 +431,10 @@ final class StudioV1
                                 && !self::allowed('assets')) {
                                 throw new \DomainException('atf.build_missing_resource');
                             }
-                            if (in_array($action,['families.visual','preview.visual','families.policy','preview.policy'],true)) {
+                            if ($action === 'forum.legacy') {
+                                require_once dirname(__DIR__).'/Migration/ForumImages.php';
+                                $data = \ATF\Migration\ForumImages::assign($db,$mybb,$diagnostic);
+                            } elseif (in_array($action,['families.visual','preview.visual','families.policy','preview.policy'],true)) {
                                 require_once __DIR__.'/ComponentEditor.php';
                                 $store = new \ATF\Infrastructure\FamilyStore($db);
                                 $source = $mybb->get_input('source');
@@ -878,6 +882,10 @@ final class StudioV1
                                 if ($source instanceof \Sabberworm\CSS\Parsing\SourceException && $source->getLineNumber()) {
                                     $data['location'] = StudioText::raw('expert_line').' '.$source->getLineNumber();
                                 }
+                            }
+                            if ($error->getMessage() === 'atf.package_forum_mapping') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw('package_forum_mapping');
                             }
                             if ($error->getMessage() === 'atf.effect_budget') {
                                 require_once __DIR__.'/StudioText.php';

@@ -27,7 +27,7 @@ final class PolicyEditor
             $strings = match ($kind) {
                 'animation'=>['type','trigger','direction','easing','state'],
                 'personal'=>['mode','accent','frame','material','motion'],
-                'forum'=>['accent','frame','material'],
+                'forum'=>['accent','text','frame','material','font','weight','motion'],
                 'element'=>['accent','frame','material','motion','icon'],
                 'header'=>$target === 'appearance' ? ['frame','material','typography','fit'] : [],
                 default=>throw new \DomainException('atf.policy_target'),
@@ -35,6 +35,7 @@ final class PolicyEditor
             $numbers = match ($kind) {
                 'animation'=>['duration','delay','intensity','iterations'],
                 'element'=>['effectBudget'],
+                'forum'=>array_keys(VisualPolicy::FORUM_NUMBERS),
                 'header'=>$target === 'appearance' ? ['height'] : [],
                 default=>[],
             };
@@ -76,6 +77,21 @@ final class PolicyEditor
             }
         }
         $result = compact('kind','target','values','reset');
+        if ($kind === 'forum' && !$reset) {
+            $result['copy'] = $request->get_input('forumCopy');
+            foreach (['background','ornament','animation'] as $field) {
+                $raw = $request->get_input($field);
+                if ($raw === '') continue;
+                if ($raw === 'none') {
+                    $result['values'][$field] = 'none';
+                    continue;
+                }
+                $id = self::integer($raw);
+                if (!$id || !StudioV1::allowed('assets')) throw new \DomainException('atf.build_missing_resource');
+                if ($field === 'animation') $result['animationRevision'] = $id;
+                else $result['values'][$field] = (object)['resourceRevisionId'=>$id];
+            }
+        }
         if ($kind === 'animation') {
             $mode = $request->get_input('animationAssignment');
             if ($mode !== '' && !in_array($mode,['local','inherit','disabled'],true)) throw new \DomainException('atf.policy_target');
@@ -255,17 +271,24 @@ final class PolicyEditor
                 echo '</details>';
             }
         }
-        self::forumEditor($view,$parents,$materials,$form,$hidden);
+        self::forumEditor($view,$parents,$materials,$matrix,$form,$hidden);
         echo '<details name="atf-policy" class="atf-policy-card"><summary>'.$t('policy_header').'</summary>';
         self::headerEditor($config,$materials,$art,$form,$hidden);
         echo '</details></section>';
     }
 
-    private static function actions(string $scenario): void
+    private static function actions(string $scenario, bool $forum = false): void
     {
         $t = [StudioText::class,'label'];
         echo '<div class="atf-policy-actions"><button name="studio_action" value="families.policy">'.$t('visual_save').'</button> '
             .'<label><input type="checkbox" name="resetPolicy" value="1"> '.$t('visual_reset').'</label>';
+        if ($forum) {
+            echo '<label>'.$t('forum_style_preview_layout').' <select data-atf-preview-only data-atf-forum-preview-layout>';
+            foreach (['grid','full','mobile','page'] as $layout) {
+                echo '<option value="'.$layout.'">'.$t('forum_style_'.$layout).'</option>';
+            }
+            echo '</select></label>';
+        }
         if (StudioV1::allowed('preview') && ForumPreview::active($scenario)) {
             echo '<button type="button" data-atf-policy-compare data-scenario="'.$scenario.'" data-fallback="'
                 .$t('policy_preview_error').'">'.$t('policy_compare').'</button>';
@@ -279,7 +302,7 @@ final class PolicyEditor
         echo '</div></form>';
     }
 
-    private static function forumEditor(array $view,array $parents,array $materials,string $form,string $hidden): void
+    private static function forumEditor(array $view,array $parents,array $materials,array $matrix,string $form,string $hidden): void
     {
         global $mybb;
         $targets = VisualPolicy::forumTargets();
@@ -288,9 +311,17 @@ final class PolicyEditor
         $target = $mybb->get_input('forum_policy');
         $isSelected = isset($targets[$target]);
         if (!$isSelected) $target = array_key_first($targets);
-        $frames = self::translated(array_values(array_intersect(['category','forum','card'],
-            array_keys((array)$view['resolved']->frames))),'policy_role_');
-        $labels = ['frame'=>$frames,'material'=>$materials];
+        $frames = self::translated(['category','forum','card'],'policy_role_');
+        $assets = [];
+        foreach (['background'=>['background','image','texture'],'ornament'=>['ornament','svg','image'],'animation'=>['animation','effect']] as $field=>$roles) {
+            $assets[$field] = ['none'=>$t('policy_none')];
+            foreach ($matrix as $id=>$entry) {
+                if ($entry['selectable'] && in_array($entry['role'],$roles,true)) $assets[$field][$id] = $entry['name'] ?? $entry['slug'];
+            }
+        }
+        $labels = $assets + ['frame'=>$frames,'material'=>$materials,
+            'font'=>self::translated(array_keys(VisualPolicy::FORUM_FONTS),'forum_style_font_'),
+            'motion'=>self::translated(VisualPolicy::MOTION)];
         $rules = (array)($view['resolved']->defaults->forumVisual ?? []);
         $local = $view['config']->defaults->forumVisual->$target ?? new \stdClass();
         $ancestorRules = (array)($parents ? Inheritance::flatten($parents)->defaults->forumVisual ?? [] : []);
@@ -304,12 +335,12 @@ final class PolicyEditor
             .'<label>'.$t('policy_forums').'<select name="forum_policy">';
         foreach ($targets as $key=>$entry) {
             $label = $t(str_starts_with($key,'category:') ? 'policy_role_category' : 'policy_role_forum');
-            echo '<option value="'.UI::e($key).'"'.($key === $target ? ' selected' : '').'>'.$label.' · '.UI::e($entry['name']).'</option>';
+            echo '<option value="'.UI::e($key).'"'.($key === $target ? ' selected' : '').'>'.$label.' · '.UI::e($entry['path']).'</option>';
         }
         echo '</select></label> <button>'.$t('policy_open').'</button></form>';
         echo '<div data-atf-policy-sources><table><thead><tr><th>'.$t('policy_setting').'</th><th>'.$t('policy_effective')
             .'</th><th>'.$t('policy_inherited').'</th><th>'.$t('policy_source').'</th></tr></thead><tbody>';
-        foreach (['accent','frame','material'] as $field) {
+        foreach (VisualPolicy::FORUM_FIELDS as $field) {
             $source = $t('policy_defaults');
             foreach (array_reverse([...$targets[$target]['ancestors'],$target]) as $key) {
                 if (!isset(((array)($rules[$key] ?? []))[$field])) continue;
@@ -331,8 +362,32 @@ final class PolicyEditor
         echo '<div class="atf-policy-controls"><label class="atf-policy-color">'.$t('policy_accent').' <input type="color" data-atf-policy-color aria-label="'
             .$t('policy_accent').'" value="'.UI::e($effective['accent'] ?? '#789abc').'"><input name="accent" pattern="#[a-fA-F0-9]{6}" maxlength="7" placeholder="'
             .$t('policy_inherit_setting').'" value="'.UI::e($local->accent ?? '').'"> <button type="button" data-atf-policy-clear>'.$t('policy_inherit_setting').'</button></label>'
-            .self::select('frame',$frames,$local->frame ?? '').self::select('material',$materials,$local->material ?? '').'</div>';
-        self::actions('index-grid');
+            .'<label>'.$t('policy_text').' <input name="text" pattern="#[a-fA-F0-9]{6}" maxlength="7" value="'.UI::e($local->text ?? '').'"></label>'
+            .self::select('frame',$frames,$local->frame ?? '').self::select('material',$materials,$local->material ?? '');
+        foreach ($assets as $field=>$choices) {
+            $current = $local->$field ?? '';
+            if (is_object($current)) $current = $current->resourceRevisionId ?? '';
+            echo self::select($field,$choices,$current);
+        }
+        echo self::select('font',$labels['font'],$local->font ?? '')
+            .self::select('weight',['400'=>$t('forum_style_regular'),'600'=>$t('forum_style_semibold'),'700'=>$t('forum_style_bold')],$local->weight ?? '')
+            .self::select('motion',$labels['motion'],$local->motion ?? '');
+        $copy = [];
+        foreach ($targets as $key=>$entry) {
+            if ($key !== $target && VisualPolicy::forumRule($rules,$key,$targets)) $copy[$key] = $entry['path'];
+        }
+        if ($copy) echo self::select('forumCopy',$copy);
+        echo '<details><summary>'.$t('forum_style_geometry').'</summary>';
+        foreach (VisualPolicy::FORUM_NUMBERS as $field=>[$min,$max]) echo self::number($field,$min,$max,$local->$field ?? '').'<small>'.$t('policy_effective').' · '
+                .UI::e((string)($effective[$field] ?? $t('policy_default_value'))).'</small> ';
+        echo '</details></div>';
+        if (str_starts_with($target,'forum:') && StudioV1::allowed('security') && StudioV1::allowed('assets')
+            && check_admin_permissions(['module'=>'forum','action'=>'management'],false)
+            && \af_atf_forum_legacy_record((int)substr($target,6))) {
+            echo '<p><button type="button" data-atf-forum-migrate data-pending="'.$t('forum_style_migrate_pending')
+                .'" data-complete="'.$t('forum_style_migrate_saved').'" data-error="'.$t('forum_style_migrate_error').'">'.$t('forum_style_migrate').'</button></p>';
+        }
+        self::actions('index-grid',true);
         echo '</details>';
     }
 

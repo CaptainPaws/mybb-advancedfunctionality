@@ -301,4 +301,41 @@ foreach (['russian','english'] as $locale) {
         verify(!empty($labels['atf_studio_panel_policy_'.$key]), 'Missing policy label '.$locale.' '.$key);
     }
 }
+$styled = \ATF\Families\Family::create('forum-styled','Forum appearance')->config();
+$styled->defaults->forumVisual = (object)[
+    'category:7'=>(object)['background'=>(object)['resourceRevisionId'=>5],'accent'=>'#234567','padding'=>18],
+    'forum:12'=>(object)['background'=>'none','font'=>'serif','titleSize'=>24,'animation'=>'none'],
+];
+$forumStyles = \ATF\Families\VisualPolicy::validate($styled,$registered);
+$css = \ATF\Families\VisualPolicy::css($styled,$forumStyles);
+verify(str_contains($css,'[data-atf-forum-padding="category:7"]{padding:18px}')
+    && str_contains($css,'font-size:24px'), 'Forum appearance lost bounded local geometry');
+$forumTree = ['category:7'=>['ancestors'=>[]],'forum:12'=>['ancestors'=>['category:7']]];
+$rule = \ATF\Families\VisualPolicy::forumRule($forumStyles['forum'],'forum:12',$forumTree);
+verify($rule['background'] === 'none' && $rule['padding'] === 18 && $rule['font'] === 'serif',
+    'Explicit background suppression or per-property category inheritance was lost');
+verify(\ATF\Families\VisualPolicy::resources($styled) === [5], 'A forum background was omitted from the build roots');
+$styled->defaults->forumVisual->{'forum:12'}->padding = 41;
+try {
+    \ATF\Families\VisualPolicy::validate($styled,$registered);
+    verify(false,'Forum geometry accepted an invalid bound');
+} catch (DomainException $error) {
+    verify($error->getMessage() === 'atf.policy_target','Out of bounds geometry returned an unrelated error');
+}
+require_once $atf.'src/Packages/PackageImport.php';
+$incoming = (object)['families'=>(object)['entry'=>(object)['config'=>$styled]]];
+$plan = ['source'=>['category:7'=>'Old category','forum:12'=>'Old category / Old forum'],
+    'destination'=>['category:40'=>'New category','forum:41'=>'New category / New forum']];
+$original = json_encode($incoming);
+foreach ([['forum:12'=>'forum:41'],['category:7'=>'forum:41','forum:12'=>'forum:41']] as $invalid) {
+    try {
+        \ATF\Packages\PackageImport::mapForums($incoming,$plan,$invalid);
+        verify(false,'The import accepted an incomplete or mismatched forum mapping');
+    } catch (DomainException $error) {
+        verify($error->getMessage() === 'atf.package_forum_mapping' && json_encode($incoming) === $original,
+            'Rejected mapping altered the imported config');
+    }
+}
+\ATF\Packages\PackageImport::mapForums($incoming,$plan,['category:7'=>'category:40','forum:12'=>'forum:41']);
+verify(array_keys((array)$styled->defaults->forumVisual) === ['category:40','forum:41'], 'Forum imports kept source installation IDs');
 echo "ATF RECOVERY-07/08 regression checks passed\n";

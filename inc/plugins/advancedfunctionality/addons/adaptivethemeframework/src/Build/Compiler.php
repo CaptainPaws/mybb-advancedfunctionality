@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 17;
+    public const VERSION = 18;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -133,12 +133,6 @@ final class Compiler
             }
             $css .= '@layer components { @scope ('.$scope.' > body.atf-active) {'.$order."}}\n";
         }
-        if (!empty($definitions['visualPolicies'])) {
-            require_once dirname(__DIR__).'/Families/VisualPolicy.php';
-            $policies = $definitions['visualPolicies'];
-            $visualCss = \ATF\Families\VisualPolicy::css($config,$policies);
-            if ($visualCss !== '') $css .= $visualCss."\n";
-        }
         $textures = [];
         foreach ($resources as $revision=>$asset) {
             if (($asset['role'] ?? '') !== 'texture') continue;
@@ -155,6 +149,12 @@ final class Compiler
         }
         $css .= \ATF\Components\Recipe::familyStyles($config,$root,$textures);
         $css .= \ATF\Components\Layout::styles($config,$definitions['components'] ?? [],$textures,true);
+        if (!empty($definitions['visualPolicies'])) {
+            require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+            $policies = $definitions['visualPolicies'];
+            $visualCss = \ATF\Families\VisualPolicy::css($config,$policies,$textures);
+            if ($visualCss !== '') $css .= $visualCss."\n";
+        }
         foreach ($definitions['frames'] ?? [] as $role=>$frame) {
             if (!in_array($role, \ATF\Frames\Geometry::ROLES, true)) throw new DomainException('atf.frame_role');
             $css .= '@layer components {'.$root.' .atf-composed-frame[data-atf-frame-role="'.$role.'"]{';

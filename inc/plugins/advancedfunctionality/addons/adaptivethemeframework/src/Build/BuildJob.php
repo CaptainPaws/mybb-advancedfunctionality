@@ -312,6 +312,12 @@ final class BuildJob
             foreach (\ATF\Families\VisualPolicy::resources($config) as $revision) {
                 if (empty($resources[$revision]['media'])) throw new DomainException('atf.build_missing_resource');
             }
+            foreach ($policies['forum'] ?? [] as $rule) {
+                $id = $rule->background->resourceRevisionId ?? null;
+                if ($id && !in_array($resources[$id]['media']['mime'] ?? '',['image/png','image/webp'],true)) {
+                    throw new DomainException('atf.invalid_background');
+                }
+            }
             if (isset($policies['header'])) {
                 $policies['headerProjection'] = \ATF\Families\VisualPolicy::header($config,
                     \ATF\Assets\HeaderAppearance::published(),$config->id);

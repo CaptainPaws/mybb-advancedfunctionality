@@ -164,7 +164,7 @@ final class PackageImport
         self::type($manifest,$payload);
         PortableGraph::dataPolicy($payload);
         $queue = new \ATF\Infrastructure\Operations($db);
-        $used = $resources = $required = $families = $headers = $fonts = [];
+        $used = $resources = $required = $families = $headers = $fonts = $forumSources = [];
         foreach ($payload->roots as $root) {
             if (!PortableGraph::reference($root) || !isset($payload->resources->$root)) throw new DomainException('atf.package_link');
             $required[$root] = true;
@@ -238,8 +238,21 @@ final class PackageImport
             }
             [$uuid,$number] = explode('@',$ref,2);
             $config = $entry->config;
-            if (($manifest['type'] ?? null) !== 'backup' && !empty((array)($config->defaults->forumVisual ?? []))) {
-                throw new DomainException('atf.package_unsupported_fields');
+            $forumRules = (array)($config->defaults->forumVisual ?? []);
+            if (count($forumRules) > 200) throw new DomainException('atf.package_size');
+            if ($forumRules && $manifest['type'] !== 'backup') {
+                require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+                $labels = (array)($entry->forumLabels ?? []);
+                if (array_diff_key($labels,$forumRules) || array_diff_key($forumRules,$labels)) {
+                    throw new DomainException('atf.package_payload');
+                }
+                foreach ($labels as $key=>$label) {
+                    if (!\ATF\Families\VisualPolicy::forumKey($key) || !is_string($label) || $label === ''
+                        || mb_strlen($label) > 512 || preg_match('/[[:cntrl:]]/u',$label)) throw new DomainException('atf.package_payload');
+                    if (isset($forumSources[$key]) && $forumSources[$key] !== $label) throw new DomainException('atf.package_conflict');
+                    $forumSources[$key] = $label;
+                }
+                if (count($forumSources) > 200) throw new DomainException('atf.package_size');
             }
             if (($config->portableId ?? '') !== $uuid || !is_string($config->id ?? null)) throw new DomainException('atf.invalid_identity');
             \ATF\Families\Family::restore(1,(int)$number,1,false,Compiler::canonicalJson($config));
@@ -315,7 +328,12 @@ final class PackageImport
             'libraries'=>array_keys((array)$payload->backupSettings->libraries),
             'imports'=>count($payload->backupSettings->imports),
         ] : [];
-        return compact('resources','families','missing','addons','required','afn','backup');
+        $report = compact('resources','families','missing','addons','required','afn','backup');
+        if ($forumSources) {
+            $report['forums'] = ['source'=>$forumSources,'destination'=>
+                array_map(static fn($row)=>$row['path'],\ATF\Families\VisualPolicy::forumTargets())];
+        }
+        return $report;
     }
 
     private static function font(object $font,array $files,array &$used,array &$missing): void
@@ -362,6 +380,7 @@ final class PackageImport
             if ($plan['missing'] || $plan['addons']['required'] || !hash_equals($request['planHash'],hash('sha256',Compiler::canonicalJson($plan)))) {
                 throw new DomainException('atf.package_plan_changed');
             }
+            self::mapForums($payload,$plan['forums'] ?? [],$request['forumMap'] ?? [],!empty($request['updateOf']));
             if (!in_array($request['strategy'],['reuse','copy','revision'],true)) throw new DomainException('atf.package_conflict');
             $resourceChoices = $request['resourceChoices'] ?? [];
             foreach ($resourceChoices as $uuid=>$choice) {
@@ -472,6 +491,34 @@ final class PackageImport
         } catch (\Throwable $error) {
             $db->write_query('ROLLBACK',true);
             throw $error;
+        }
+    }
+
+    public static function mapForums(object $payload,array $plan,array $mapping,bool $updating = false): void
+    {
+        $sources = $plan['source'] ?? [];
+        $targets = $plan['destination'] ?? [];
+        if (!$sources && !$mapping) return;
+        if ($updating || array_diff_key($sources,$mapping) || array_diff_key($mapping,$sources)) {
+            throw new DomainException('atf.package_forum_mapping');
+        }
+        $used = [];
+        foreach ($mapping as $source=>$target) {
+            if ($target === 'skip') continue;
+            if (!is_string($target) || !isset($targets[$target]) || isset($used[$target])
+                || strstr($target,':',true) !== strstr($source,':',true)) {
+                throw new DomainException('atf.package_forum_mapping');
+            }
+            $used[$target] = true;
+        }
+        foreach ($payload->families as $entry) {
+            if (!isset($entry->config->defaults->forumVisual)) continue;
+            $rules = new \stdClass();
+            foreach ($entry->config->defaults->forumVisual as $key=>$rule) {
+                if (($mapping[$key] ?? 'skip') !== 'skip') $rules->{$mapping[$key]} = $rule;
+            }
+            $entry->config->defaults->forumVisual = $rules;
+            unset($entry->forumLabels);
         }
     }
 

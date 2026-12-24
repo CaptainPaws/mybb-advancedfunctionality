@@ -316,7 +316,7 @@ final class Playground
         $policy = $managed ? '; script-src '.$managed['csp'] : '';
         if (empty($managed['channel'])) $result['issues'][] = StudioText::raw('forum_preview_channel_unavailable');
         $dialog = '';
-        if ($animations) {
+        if ($animations || !empty($result['forumEffects'])) {
             $dialog .= '<button type="button" data-atf-preview-play-effects>'.StudioText::label('policy_play').'</button>'
                 .'<button type="button" data-atf-preview-pause-effects aria-pressed="false">'.StudioText::label('animation_pause').'</button>'
                 .'<button type="button" data-atf-preview-stop-effects>'.StudioText::label('policy_stop').'</button>'

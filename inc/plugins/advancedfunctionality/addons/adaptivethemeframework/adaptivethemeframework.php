@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.36');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.37');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -2230,6 +2230,15 @@ function af_adaptivethemeframework_mark_page(string &$page): void
     }
     if ($script === 'forumdisplay.php' && af_atf_visual_api_enabled()) {
         require_once __DIR__.'/src/Components/VisualContract.php';
+        require_once __DIR__.'/src/Runtime/Panel.php';
+        $rules = \ATF\Runtime\Panel::document()['policies']['forum'] ?? [];
+        $forum = $GLOBALS['foruminfo'] ?? [];
+        if ($rules && !empty($forum['fid'])) {
+            require_once __DIR__.'/src/Families/VisualPolicy.php';
+            $target = (($forum['type'] ?? '') === 'c' ? 'category:' : 'forum:').(int)$forum['fid'];
+            $page = \ATF\Families\VisualPolicy::forumDisplay($page,$rules,$target,\ATF\Families\VisualPolicy::forumTargets(),
+                [\ATF\Runtime\Panel::class,'forumAsset'],'af_atf_component_frame');
+        }
         $page = \ATF\Components\VisualContract::markNative($page,
             '~<article class="atf-topic-card atf-card [^"]*" data-thread-id="[1-9][0-9]*"[^>]*>~',
             \ATF\Components\VisualContract::TOPIC_CARD);

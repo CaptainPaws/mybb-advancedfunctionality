@@ -493,8 +493,11 @@
         const policyApplies = !config.suppressDecorative
             && (config.channel || (config.managedFamily && root.dataset.atfBuildFamily === config.managedFamily));
         let userEffect = policyApplies ? managedAnimations[record.id] : '';
-        if (policyApplies && !userEffect && !config.channel) {
-            const encoded = element.dataset.atfManagedRule;
+        const instance = element.matches('.atf-forum-card,.atf-forum-category,.atf-forumdisplay__category-header')
+            ? element.dataset.atfInstanceEffect : undefined;
+        if (policyApplies && (instance !== undefined || (!userEffect && !config.channel))) {
+            if (instance !== undefined) userEffect = '';
+            const encoded = instance ?? element.dataset.atfManagedRule;
             if (record.fragmentSource !== encoded) {
                 record.fragmentSource = encoded;
                 record.fragmentRule = null;
@@ -506,7 +509,7 @@
                     } catch { /* Unrecognized declarative metadata has no behavior. */ }
                 }
             }
-            if (record.fragmentRule && element.dataset.atfManagedFamily === config.managedFamily) userEffect = 'studio.fragment';
+            if (record.fragmentRule && (instance !== undefined || element.dataset.atfManagedFamily === config.managedFamily)) userEffect = 'studio.fragment';
         }
         const id = userEffect && !pausedStudioEffects ? userEffect : (element.dataset.atfEffect ?? '');
         if (record.effect !== id || limitedMotion(element)) stopEffects(record);

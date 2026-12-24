@@ -72,7 +72,7 @@ final class ArchiveV2
         if (count($data) > $queue->limit('entries') || array_sum(array_map('strlen',$data)) > $queue->limit('archive')) {
             throw new DomainException('atf.package_size');
         }
-        $path = self::temporary($storage);
+        [$path,$scratch] = self::temporary($storage);
         $zip = new ZipArchive();
         $opened = false;
         try {
@@ -91,7 +91,8 @@ final class ArchiveV2
             return [$manifest,$archive];
         } finally {
             if ($opened) $zip->close();
-            unlink($path);
+            if (is_file($path)) unlink($path);
+            if (is_resource($scratch)) fclose($scratch);
         }
     }
 
@@ -100,7 +101,7 @@ final class ArchiveV2
         if (strlen($archive) > $queue->limit('archive') || !str_starts_with($archive,"PK\x03\x04")) {
             throw new DomainException('atf.package_header');
         }
-        $path = self::temporary($storage,$archive);
+        [$path,$scratch] = self::temporary($storage,$archive);
         $zip = new ZipArchive();
         $opened = false;
         try {
@@ -160,14 +161,25 @@ final class ArchiveV2
             return [$manifest,$payload,$files,$signature];
         } finally {
             if ($opened) $zip->close();
-            unlink($path);
+            if (is_file($path)) unlink($path);
+            if (is_resource($scratch)) fclose($scratch);
         }
     }
 
-    private static function temporary(Storage $storage, string $bytes = 'ATF'): string
+    private static function temporary(Storage $storage, string $bytes = 'ATF'): array
     {
         if (!class_exists(ZipArchive::class)) throw new DomainException('atf.zip_unavailable');
-        return $storage->temporaryDirectory().'/'.$storage->stage($bytes,16777216);
+        if (!Storage::usesDatabase()) return [$storage->temporaryDirectory().'/'.$storage->stage($bytes,16777216),null];
+        if (strlen($bytes) > 16777216) throw new DomainException('atf.package_size');
+        // ZipArchive needs a path. Database deployments use PHP's private temporary file for this job only.
+        $file = tmpfile();
+        if ($file === false) throw new DomainException('atf.zip_create');
+        $path = stream_get_meta_data($file)['uri'];
+        if (fwrite($file,$bytes) !== strlen($bytes) || !fflush($file)) {
+            fclose($file);
+            throw new DomainException('atf.zip_create');
+        }
+        return [$path,$file];
     }
 
     private static function content(ZipArchive $zip, string $name, int $size, float $deadline): string

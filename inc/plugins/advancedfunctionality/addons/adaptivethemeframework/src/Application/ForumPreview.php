@@ -129,7 +129,7 @@ final class ForumPreview
         if ($config) {
             try {
                 $policies = VisualPolicy::validate($config,VisualContract::catalog(),$this->publishedHeader ?: null);
-                $styles .= VisualPolicy::css($config,$policies);
+                $styles .= VisualPolicy::css($config,$policies,$this->materialTextures());
             } catch (DomainException $error) {
                 $this->issues[] = StudioText::raw('policy_invalid').' · '.$error->getMessage();
             }
@@ -138,7 +138,7 @@ final class ForumPreview
         return ['html'=>($this->source['backgroundPainted'] ?? '') . implode('',$this->sprites).'<div class="atf-forum-preview-container">'.$body.'</div>',
             'css'=>$styles,'classes'=>implode(' ',$this->layoutClasses),'tokens'=>$this->source['tokens'] ?? ($this->view['tokens'] ?? null),
             'issues'=>$this->issues,'header'=>str_contains($body,'data-atf-header-composition='),
-            'background'=>isset($this->source['backgroundPainted']),'palette'=>isset($this->source['tokens'])];
+            'background'=>isset($this->source['backgroundPainted']),'palette'=>isset($this->source['tokens']),'forumEffects'=>str_contains($body,'data-atf-instance-effect=')];
     }
 
     public function component(string $html,string $role,array $visual = []): array
@@ -347,16 +347,26 @@ final class ForumPreview
         $selected = $this->view['policyForum'] ?? '';
         require_once dirname(__DIR__).'/Families/VisualPolicy.php';
         $targets = $selected === '' ? [] : \ATF\Families\VisualPolicy::forumTargets();
-        $target = $targets[$selected] ?? [];
-        $category = str_starts_with($selected,'category:') ? $selected : (array_slice($target['ancestors'] ?? [],-1)[0] ?? '');
+        $category = str_starts_with($selected,'category:') ? $selected : (array_slice($targets[$selected]['ancestors'] ?? [],-1)[0] ?? '');
         $forum = str_starts_with($selected,'forum:') ? $selected : '';
         $rules = (array)($this->view['resolved']->defaults->forumVisual ?? []);
-        $frame = static fn(string $scope,string $default): string =>
-            \ATF\Families\VisualPolicy::forumRule($rules,$scope,$targets)['frame'] ?? $default;
-        foreach (['discussion','archive','workshop','events'] as $i=>$key) {
+        $entries = [
+            'discussion'=>['name'=>self::text('discussion')],'archive'=>['name'=>self::text('archive')],
+            'workshop'=>['name'=>self::text('workshop')],'events'=>['name'=>self::text('events')],
+        ];
+        if ($forum !== '' && isset($targets[$forum])) {
+            $entries = [$forum=>$targets[$forum]];
+        } elseif ($category !== '') {
+            $entries = array_slice(array_filter($targets,static fn($entry,$key)=>
+                str_starts_with($key,'forum:') && in_array($category,$entry['ancestors'],true),ARRAY_FILTER_USE_BOTH),0,12,true);
+        }
+        $i = 0;
+        foreach ($entries as $scope=>$entry) {
+            $isNative = str_starts_with($scope,'forum:');
             $markup = self::template('adaptivethemeframework','forumbit_depth2_forum',[
-                'forum'=>['fid'=>$i === 0 && $forum !== '' ? (int)substr($forum,6) : $i+1,
-                    'name'=>$i === 0 && $forum !== '' ? UI::e($target['name'] ?? '') : self::text($key),'description'=>self::text('sample_message')],
+                'forum'=>['fid'=>$isNative ? (int)substr($scope,6) : $i+1,
+                    'name'=>$isNative ? UI::e($entry['name']) : $entry['name'],
+                    'description'=>$isNative ? UI::e($entry['description']) : self::text('sample_message')],
                 'forum_url'=>'#','threads'=>12+$i,'posts'=>84+$i,'lightbulb'=>['altonoff'=>self::text('new_posts'),'folder'=>'on'],
                 'lastpost'=>self::template('adaptivethemeframework','forumbit_depth2_forum_lastpost',[
                     'lastpost_subject'=>self::text('archive'), 'lastpost_link'=>'#', 'lastpost_date'=>'12:30',
@@ -364,27 +374,50 @@ final class ForumPreview
                 ]),
             ]);
             $card = af_atf_index_group_forum_card(af_atf_index_mark_forum_card($markup, true));
-            $scope = $i === 0 && $forum !== '' ? $forum : $category;
-            $attrs = \ATF\Families\VisualPolicy::forumAttributes($rules,$scope,$targets);
-            $card = preg_replace('~^(<article\b[^>]*)(>)~','$1'.$attrs.'$2',$card,1) ?? $card;
-            $cards .= $this->decorate($card,'<!--atf-index-card-frame-->',$frame($scope,'forum'));
+            $rule = VisualPolicy::forumRule($rules,$scope,$targets);
+            [$attrs,$art] = VisualPolicy::forumDecor($rule,$this->policyImage(...));
+            if ($isNative && !isset($rule['background'])) $art .= $this->legacyForumArt((int)substr($scope,6));
+            $attrs .= VisualPolicy::forumAttributes($rules,$scope,$targets);
+            $card = preg_replace_callback('~^(<article\b[^>]*)(>)~',
+                static fn($part)=>$part[1].$attrs.$part[2].$art,$card,1) ?? $card;
+            $cards .= $this->decorate($card,'<!--atf-index-card-frame-->',$rule['frame'] ?? 'forum');
+            $i++;
         }
-        $categoryRole = $frame($category,'category');
-        $categoryAttrs = \ATF\Families\VisualPolicy::forumAttributes($rules,$category,$targets);
+        $rule = VisualPolicy::forumRule($rules,$category,$targets);
+        [$attrs,$art] = VisualPolicy::forumDecor($rule,$this->policyImage(...));
+        $headerAttrs = $attrs.VisualPolicy::forumAttributes($rules,$category,$targets);
         $category = self::template('adaptivethemeframework','forumbit_depth1_cat',[
             'forum'=>['fid'=>$category !== '' ? (int)substr($category,9) : 100,
-                'name'=>UI::e($targets[$category]['name'] ?? StudioText::raw('forum_preview_discussion')),'description'=>self::text('sample_message')],
+                'name'=>UI::e($targets[$category]['name'] ?? StudioText::raw('forum_preview_discussion')),
+                'description'=>isset($targets[$category]) ? UI::e($targets[$category]['description']) : self::text('sample_message')],
             'forum_url'=>'#','sub_forums'=>$cards,
         ]);
         $category = VisualContract::markNative($category,'~<section class="atf-forum-category"[^>]*>~',VisualContract::CATEGORY,true);
-        $category = preg_replace('~(<header class="atf-forum-category__header[^"]*")(>)~','$1'.$categoryAttrs.'$2',$category,1) ?? $category;
-        $category = $this->decorate($category,'<!--atf-index-category-frame-->',$categoryRole);
+        $category = preg_replace_callback('~^(<section\b[^>]*)(>)~',static fn($part)=>$part[1].$attrs.$part[2],$category,1) ?? $category;
+        $category = preg_replace_callback('~(<header class="atf-forum-category__header[^"]*")(>)~',
+            static fn($part)=>$part[1].$headerAttrs.$part[2].$art,$category,1) ?? $category;
+        $category = $this->decorate($category,'<!--atf-index-category-frame-->',$rule['frame'] ?? 'category');
         $stats = af_atf_render_index_statistics(self::text('statistics'),self::text('events'),self::text('archive'),
             self::text('sample_person'),'',[ [self::text('replies'),12] ],self::text('new_posts'),
             self::text('sample_person'),[[self::text('views'),84]],'');
         $main = self::template('adaptivethemeframework','index',['forums'=>$category,'boardstats'=>$stats]);
         $main = str_replace('<!--atf-index-hero-->', $this->indexSection('header'), $main);
         return $this->indexSection('navigation').$this->decorate($main,'<!--atf-index-pun-frame-->','page');
+    }
+
+    private function legacyForumArt(int $fid): string
+    {
+        if (!StudioV1::allowed('assets')) return '';
+        $record = af_atf_forum_legacy_record($fid);
+        if (!$record || !$record['enabled'] || $record['cleared']) return '';
+        $file = af_atf_background_file($record['image']);
+        if ($file === null || filesize($file) > 524288) return '';
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file);
+        if (!in_array($mime,['image/png','image/jpeg','image/webp','image/avif'],true)) return '';
+        $bytes = file_get_contents($file);
+        if ($bytes === false) return '';
+        $css = af_atf_forum_image_tokens($record['effects'],'data:'.$mime.';base64,'.base64_encode($bytes));
+        return '<div class="atf-forum-card__art" style="'.UI::e($css).'" aria-hidden="true"></div>';
     }
 
     private function indexSection(string $section): string
@@ -420,9 +453,14 @@ final class ForumPreview
         $cards = VisualContract::markNative($cards,'~<article class="atf-topic-card atf-card [^"]*" data-thread-id="[1-9][0-9]*"[^>]*>~',
             VisualContract::TOPIC_CARD,true);
         $list = self::template('adaptivethemeframework','forumdisplay_threadlist',['threads'=>$cards]);
-        return self::template('adaptivethemeframework','forumdisplay',[
-            'foruminfo'=>['name'=>self::text('discussion')],'threadslist'=>$this->frame('category',$list),
+        $target = $this->view['policyForum'] ?? '';
+        $targets = $target === '' ? [] : VisualPolicy::forumTargets();
+        $name = isset($targets[$target]) ? UI::e($targets[$target]['name']) : self::text('discussion');
+        $markup = self::template('adaptivethemeframework','forumdisplay',[
+            'foruminfo'=>['name'=>$name],'threadslist'=>$this->frame('category',$list),
         ]);
+        return VisualPolicy::forumDisplay($markup,(array)($this->view['resolved']->defaults->forumVisual ?? []),
+            $target,$targets,$this->policyImage(...),fn($role)=>af_atf_component_frame($role,$this->family),true);
     }
 
     private function thread(): string
