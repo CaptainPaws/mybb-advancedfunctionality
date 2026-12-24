@@ -208,9 +208,10 @@ final class Playground
                 .htmlspecialchars($result['document'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
                 .'"></iframe></div><output data-atf-scenario-status aria-live="polite">'.implode(' · ',array_map([UI::class,'e'],$result['issues'])).'</output>';
         } catch (\Throwable $error) {
+            $fault = Diagnostics::workspaceFault('preview',$error,['snapshot'=>$snapshot,'scenario'=>$selection['values']['scenario']]);
             echo '<div class="atf-preview-viewport"><iframe data-atf-token-preview sandbox="" hidden title="'
                 .UI::e($lang->atf_visual_playground).'"></iframe></div><output data-atf-scenario-status aria-live="polite">'
-                .StudioText::label('forum_preview_unavailable').'</output>';
+                .StudioText::label('forum_preview_unavailable').' · '.UI::e($fault['diagnosticId']).'</output>';
         }
     }
 
@@ -254,15 +255,42 @@ final class Playground
         if ($values['frameFamily'] === 'none') $role = 'none';
         $preview = new ForumPreview($view,$family,$selection['viewport'],$selection['container'],$values['personal'],$palette);
         $config = $view['resolved'] ?? null;
+        require_once __DIR__.'/Diagnostics.php';
+        require_once __DIR__.'/ComponentEditor.php';
+        $contracts = VisualContract::catalog();
+        $warnings = $faults = [];
+        $failed = static function (string $name,\Throwable $error) use (&$warnings,&$faults,$contracts,$view,$values): void {
+            $fault = Diagnostics::workspaceFault('preview',$error,[
+                'scenario'=>$values['scenario'],'component'=>$name,'familyId'=>$view['familyId'] ?? 0]);
+            $fault['component'] = $name;
+            $faults[] = $fault;
+            $label = isset($contracts[$name]) ? ComponentEditor::name($name,$contracts[$name]['contract'])
+                : StudioText::raw('workspace_preview_properties');
+            $warnings[] = $fault['message'].' · '.$label.' · '.$fault['diagnosticId'];
+        };
         if ($component) {
             if (!isset($catalog[$id])) throw new \DomainException('atf.preview_scenario_disabled');
             $states = array_values(array_unique(array_filter([$values['states'],$values['state2']])));
-            $rules = $config ? \ATF\Components\Layout::effective($config,$id,$values['variants'],$values['sizes'],$states,
-                $selection['viewport'],$selection['container'] ?: $selection['viewport']) : [];
+            $rules = [];
+            $decoration = $config->templates->$id->decoration ?? null;
+            if ($config) {
+                try {
+                    $candidate = \ATF\Components\Layout::effective($config,$id,$values['variants'],$values['sizes'],$states,
+                        $selection['viewport'],$selection['container'] ?: $selection['viewport']);
+                    $rules = \ATF\Components\Layout::properties($id,$candidate,$contracts,$config);
+                    if ($decoration !== null) {
+                        require_once dirname(__DIR__).'/Components/DecorMarkup.php';
+                        \ATF\Components\DecorMarkup::validate($id,$decoration,$contracts);
+                    }
+                } catch (\DomainException|\TypeError|\ValueError $error) {
+                    $decoration = null;
+                    $failed($id,$error);
+                }
+            }
             $role = $values['frameFamily'] !== 'none' ? ($rules['frame'] ?? $role) : 'none';
             $markup = VisualContract::preview($id,$values['variants'],$values['sizes'],$values['states'],'document',
                 $values['state2'] === $values['states'] ? '' : $values['state2'],
-                $config->templates->$id->decoration ?? null);
+                $decoration);
             $result = $preview->component('<div data-atf-preview-fragment>'.ForumPreview::inert($markup).'</div>',$role,$rules);
         } else {
             $result = $preview->render($values['scenario']);
@@ -275,21 +303,33 @@ final class Playground
             // conflict with slots nested inside decorative wrappers.
             if (isset($config->templates->$key->slots) && $entry['active']
                 && !isset($config->templates->$key->decoration)) {
-                $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$contracts);
+                try {
+                    $css .= \ATF\Components\Layout::slots($key,$config->templates->$key->slots,$contracts);
+                } catch (\DomainException|\TypeError|\ValueError $error) {
+                    $failed($key,$error);
+                }
             }
         }
         if ($config) {
             $textures = $preview->materialTextures();
-            $css .= \ATF\Components\Recipe::familyStyles($config,'html[data-atf-build-family="'.$slug.'"] > body.atf-active',$textures);
-            $css .= \ATF\Components\Layout::styles($config,$contracts,$textures);
+            try {
+                $css .= \ATF\Components\Recipe::familyStyles($config,'html[data-atf-build-family="'.$slug.'"] > body.atf-active',$textures);
+            } catch (\DomainException|\TypeError|\ValueError $error) {
+                $failed('family.material',$error);
+            }
+            $css .= \ATF\Components\Layout::styles($config,$contracts,$textures,false,$failed);
         }
         require_once dirname(__DIR__).'/Runtime/Safety.php';
         $extensionsEnabled = \ATF\Runtime\Safety::mode() === 'normal';
         $customStyles = '';
         if ($extensionsEnabled && !empty($config->extensions->css)) {
             require_once dirname(__DIR__).'/Expert/CssModules.php';
-            foreach (\ATF\Expert\CssModules::compile($config->extensions->css, $slug, $contracts) as $module=>$rules) {
-                $customStyles .= '<style data-atf-expert-module="'.UI::e($module).'">'.$rules.'</style>';
+            try {
+                foreach (\ATF\Expert\CssModules::compile($config->extensions->css,$slug,$contracts) as $key=>$rules) {
+                    $customStyles .= '<style data-atf-expert-module="'.UI::e($key).'">'.$rules.'</style>';
+                }
+            } catch (\DomainException|\TypeError|\ValueError $error) {
+                $failed('expert.css',$error);
             }
         }
         $tokenCss = $result['tokens'] ? Styles::rules('body.atf-active',$result['tokens'],null,null,false,$view['tokens'] ?? null) : '';
@@ -330,7 +370,7 @@ final class Playground
                 .'<dialog data-atf-preview-dialog aria-label="'.UI::e($lang->atf_visual_open_modal).'">'
                 .'<button type="button" autofocus data-atf-preview-close-dialog>'.UI::e($lang->atf_visual_close_modal).'</button>'
                 .ForumPreview::inert(VisualContract::preview($id,$values['variants'],$values['sizes'],$state,'document','',
-                    $config->templates->$id->decoration ?? null)).'</dialog>'
+                    $decoration ?? null)).'</dialog>'
                 .'<output aria-live="polite" data-atf-preview-diagnostics></output><output data-atf-preview-count></output>';
         }
         if (StudioV1::allowed('security')) {
@@ -371,7 +411,7 @@ final class Playground
             .'" data-atf-color-bindings="'
             .UI::e(json_encode($bindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';
         return ['document'=>$document,'channel'=>$managed['channel'] ?? '','width'=>$selection['viewport'],
-            'framedComponent'=>$component && $role !== 'none' ? $id : '', 'issues'=>array_values(array_unique($result['issues'])),
+            'framedComponent'=>$component && $role !== 'none' ? $id : '', 'issues'=>array_values(array_unique([...$result['issues'],...$warnings])),'faults'=>$faults,
             'tokenView'=>$view ? ['tokens'=>$result['tokens'],'familyTokens'=>$view['tokens']['values']] : null];
     }
 }

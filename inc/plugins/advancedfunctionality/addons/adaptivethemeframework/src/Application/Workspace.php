@@ -106,6 +106,22 @@ final class Workspace
         }
     }
 
+    /** A partial editor must not leave half-written forms in the shared shell. */
+    private static function editorPanel(string $stage,callable $render,array $facts = []): bool
+    {
+        require_once __DIR__.'/Diagnostics.php';
+        ob_start();
+        try {
+            $render();
+            echo ob_get_clean();
+            return true;
+        } catch (\Throwable $error) {
+            ob_end_clean();
+            Diagnostics::workspaceAlert(Diagnostics::workspaceFault($stage,$error,$facts));
+            return false;
+        }
+    }
+
     private static function workspace(object $db, object $mybb): void
     {
         global $lang;
@@ -243,8 +259,18 @@ final class Workspace
         if ($selected && ($editor || $mybb->get_input('compare', \MyBB::INPUT_INT) > 0)
             && (StudioV1::allowed('preview') || StudioV1::allowed('edit'))) {
             require_once dirname(__DIR__).'/Infrastructure/FamilyStore.php';
-            $view = (new \ATF\Infrastructure\FamilyStore($db))->inspect($selected['slug'],
-                (int)$selected['revision_no'], (int)$selected['edit_version']);
+            try {
+                $view = (new \ATF\Infrastructure\FamilyStore($db))->inspect($selected['slug'],
+                    (int)$selected['revision_no'], (int)$selected['edit_version']);
+            } catch (\Throwable $error) {
+                require_once __DIR__.'/Diagnostics.php';
+                Diagnostics::workspaceAlert(Diagnostics::workspaceFault('snapshot',$error,['snapshot'=>$requested]));
+                echo '<p>'.UI::link(Admin::url('studio',$context),StudioText::raw('workspace_reload_draft')).' '
+                    .UI::link(Admin::url('studio',$context+['studio_area'=>'manage','manage_view'=>'history']),
+                        StudioText::raw('workspace_open_history')).'</p>';
+                if ($editor) return;
+                $editable = false;
+            }
         }
         if (!$editor) {
             self::management($db, $mybb, $selected, $view, $editable, $form, $hidden, $queue, $manageView, $schemaReady);
@@ -268,8 +294,14 @@ final class Workspace
         if ($editable && StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
             require_once dirname(__DIR__).'/Assets/Catalog.php';
             require_once dirname(__DIR__).'/Assets/Compatibility.php';
-            $assetCatalog = new \ATF\Assets\Catalog($db);
-            $matrix = (new \ATF\Assets\Compatibility($assetCatalog))->matrix((int)$selected['family_id'], true);
+            try {
+                $catalogForAssets = new \ATF\Assets\Catalog($db);
+                $matrix = (new \ATF\Assets\Compatibility($catalogForAssets))->matrix((int)$selected['family_id'], true);
+                $assetCatalog = $catalogForAssets;
+            } catch (\Throwable $error) {
+                require_once __DIR__.'/Diagnostics.php';
+                Diagnostics::workspaceAlert(Diagnostics::workspaceFault('assets',$error,['snapshot'=>(int)$selected['id']]));
+            }
         }
         $advanced = (bool)$editable;
         $expert = StudioV1::allowed('templates') || StudioV1::allowed('css');
@@ -316,11 +348,22 @@ final class Workspace
         }
         foreach ($areas as $id=>$label) echo '<a href="#'.$id.'" data-atf-area-link>'.$text($label).'</a>';
         if ($expert) echo '<a href="#atf-studio-expert" data-atf-area-link>'.$text('workspace_expert_tools').'</a>';
-        if ($editable) {
+        if (StudioV1::allowed('preview')) {
             require_once __DIR__.'/ComponentEditor.php';
             echo '<details data-atf-component-tree hidden><summary>'.$text('workspace_components').'</summary><div></div></details>';
         }
-        echo UI::link(Admin::url('studio', ['studio_area'=>'library','snapshot'=>(int)$selected['id']]), $lang->atf_studio_catalog_library);
+        if (StudioV1::allowed('assets')) {
+            $library = ['studio_area'=>'library','snapshot'=>(int)$selected['id']];
+            echo UI::link(Admin::url('studio',$library),$lang->atf_studio_catalog_library);
+            echo '<details><summary>'.$text('workspace_tools').'</summary><ul>';
+            foreach (['svg_studio'=>'svg_studio','files'=>'files_title'] as $key=>$label) {
+                echo '<li>'.UI::link(Admin::url('studio',$library+['library_view'=>$key]),StudioText::raw($label)).'</li>';
+            }
+            foreach (['frames'=>'library_group_frames','materials'=>'catalog_type_material','effects'=>'library_group_effects'] as $key=>$label) {
+                echo '<li>'.UI::link(Admin::url('studio',$library+['resource_group'=>$key]),StudioText::raw($label)).'</li>';
+            }
+            echo '</ul></details>';
+        }
         echo '</div></nav>';
         echo '<main class="atf-studio-main">';
         if (StudioV1::allowed('preview')) {
@@ -338,11 +381,12 @@ final class Workspace
             echo '<section id="atf-studio-expert" data-atf-area="expert" data-atf-workspace-mode="expert" tabindex="-1">'
                 .'<h2>'.$text('workspace_expert_tools').'</h2>';
             require_once __DIR__.'/Expert.php';
-            Expert::render($db, $selected, $form, $hidden, $view);
+            self::editorPanel('expert',static fn()=>Expert::render($db,$selected,$form,$hidden,$view),
+                ['snapshot'=>(int)$selected['id']]);
             echo '</section>';
         }
         echo '</main><aside class="atf-studio-inspector" aria-label="'.$text('workspace_inspector').'">';
-            if ($editable && StudioV1::allowed('preview')) {
+            if (StudioV1::allowed('preview')) {
                 require_once __DIR__.'/RecipeEditor.php';
                 $labels = RecipeEditor::labels();
                 echo '<div class="atf-studio-selection">'
@@ -359,6 +403,12 @@ final class Workspace
                         <ul aria-live="polite"></ul></details></div>';
             }
         if (!$editable) {
+            if (StudioV1::allowed('preview')) {
+                $readonly = $text('workspace_readonly_revision');
+                echo '<p data-atf-inspector-empty data-empty="'.$text('workspace_inspector_empty').'" data-protected="'.$readonly
+                    .'" data-unavailable="'.$text('workspace_inspector_unsupported').'" data-channel="'.$text('workspace_inspector_channel').'">'
+                    .$readonly.'</p>';
+            }
             echo '<p role="note">'.$text(!$selected ? 'workspace_no_selection'
                 : (!StudioV1::allowed('edit') ? (StudioV1::granted('edit') ? 'workspace_mode_families' : 'workspace_mode_permission')
                     : 'workspace_readonly_revision')).'</p>';
@@ -464,7 +514,12 @@ final class Workspace
                     .(!empty($slot['protected']) ? ' · '.$text('protected_markup') : '').'</li>';
             }
             echo '</ul></dd></dl>';
-            ComponentEditor::render($component,$contract,$view,$form,$hidden);
+            if (!self::editorPanel('component',static fn()=>ComponentEditor::render($component,$contract,$view,$form,$hidden),
+                ['snapshot'=>(int)$selected['id'],'component'=>$component]) && isset($view['config']->components->$component->visual)) {
+                echo $form.' data-atf-component-recovery>'.$hidden.'<input type="hidden" name="visualComponent" value="'.UI::e($component).'">'
+                    .'<input type="hidden" name="resetComponent" value="1"><button name="studio_action" value="families.visual">'
+                    .$text('workspace_reset_component').'</button></form>';
+            }
             if (!empty((array)($view['resolved']->components->$component->layout ?? []))) {
                 echo '<details><summary>'.StudioText::label('visual_legacy').'</summary>';
             foreach (\ATF\Components\Layout::WIDTHS as $width) {
@@ -538,11 +593,14 @@ final class Workspace
         }
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
             RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
-        RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT),(int)$selected['id'],$mybb->get_input('decorateRevision',\MyBB::INPUT_INT));
+        self::editorPanel('recipes',static fn()=>RecipeEditor::render($data,$form,$hidden,$matrix,$assetCatalog,
+            $mybb->get_input('width',\MyBB::INPUT_INT),(int)$selected['id'],$mybb->get_input('decorateRevision',\MyBB::INPUT_INT)),
+            ['snapshot'=>(int)$selected['id']]);
         echo '</section>';
         require_once __DIR__.'/AnimationEditor.php';
         echo '<section id="atf-studio-animation" data-atf-area="animation" tabindex="-1"><h2>'.StudioText::label('policy_animation').'</h2>';
-        AnimationEditor::render($view,$matrix,$form,$hidden);
+        self::editorPanel('animation',static fn()=>AnimationEditor::render($view,$matrix,$form,$hidden),
+            ['snapshot'=>(int)$selected['id']]);
         echo '</section>';
         require_once __DIR__.'/PolicyEditor.php';
         echo '<section id="atf-studio-visual-diagnostics" data-atf-area="visual-diagnostics" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'
@@ -550,7 +608,8 @@ final class Workspace
         require_once dirname(__DIR__).'/Components/ComponentCoverage.php';
         self::componentCoverage();
         echo '</section>';
-        PolicyEditor::render($view,$matrix,$form,$hidden);
+        self::editorPanel('policies',static fn()=>PolicyEditor::render($view,$matrix,$form,$hidden),
+            ['snapshot'=>(int)$selected['id']]);
         }
         echo '</div>';
         echo '<footer class="atf-studio-statusbar af-acp-panel">';

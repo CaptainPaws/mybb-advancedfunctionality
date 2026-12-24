@@ -16,7 +16,8 @@ final class ComponentEditor
     {
         $scope = [];
         foreach (['context','variant','size','state','secondary'] as $key) $scope[] = $request->get_input($key);
-        $reset = $request->get_input('resetRule') === '1';
+        $resetComponent = $request->get_input('resetComponent') === '1';
+        $reset = $resetComponent || $request->get_input('resetRule') === '1';
         $properties = [];
         if (!$reset) {
             foreach (Layout::NUMERIC as $key=>$_) {
@@ -44,7 +45,7 @@ final class ComponentEditor
                 $properties['order'] = array_values($request->get_input('slotOrder',\MyBB::INPUT_ARRAY));
             }
         }
-        return ['component'=>$request->get_input('visualComponent'),'scope'=>$scope,'properties'=>$properties,'reset'=>$reset];
+        return ['component'=>$request->get_input('visualComponent'),'scope'=>$scope,'properties'=>$properties,'reset'=>$reset,'resetComponent'=>$resetComponent];
     }
 
     private static function select(string $name,array $options,string $current,bool $empty = true,array $labels = []): string
@@ -59,12 +60,14 @@ final class ComponentEditor
     public static function name(string $id, array $contract): string
     {
         $label = match ($id) {
+            'atf.thread.editor'=>'visual_thread_editor','atf.index.statistics'=>'visual_statistics',
             'atf.index.forum-card'=>'visual_forum_card', 'atf.index.category'=>'native_category',
             'atf.menu.rail'=>'native_menu_rail', 'atf.menu.navigation'=>'native_menu_shell',
             'atf.forum.topic-card'=>'native_topic_card', 'atf.header.panel'=>'native_header','atf.thread.breadcrumbs'=>'native_breadcrumbs',
             'atf.postbit.composition'=>'native_postbit','atf.fastnews.block'=>'native_fastnews',
-            'atf.charactersheet.page'=>'native_sheet','atf.inventory.page'=>'native_inventory',
-            'atf.shop.page'=>'native_shop','atf.acs.thread'=>'native_combat','atf.modal.host'=>'native_modal',
+            'atf.charactersheet.page'=>'native_sheet','atf.charactersheet.application'=>'policy_surface_application',
+            'atf.inventory.page'=>'native_inventory',
+            'atf.shop.page'=>'native_shop','atf.acs.thread','atf.acs.combat-result'=>'native_combat','atf.modal.host'=>'native_modal',
             default=>null,
         };
         if ($label !== null) return StudioText::raw($label);
@@ -78,9 +81,26 @@ final class ComponentEditor
         $parent = count($view['lineage']) > 1
             ? \ATF\Families\Inheritance::flatten(array_slice($view['lineage'],0,-1)) : null;
         $rules = (array)($resolved->components->$id->visual ?? []);
+        $catalog = [$id=>['active'=>true,'contract'=>$contract]];
+        foreach ($rules as $key=>$rule) {
+            $scope = explode(':',(string)$key);
+            if (count($scope) !== 5 || !$rule instanceof \stdClass) throw new \DomainException('atf.layout_target');
+            Layout::address($scope,$contract);
+            Layout::properties($id,(array)$rule,$catalog,$resolved);
+        }
         $t = [StudioText::class,'label'];
         $base = 'base:default:default:default:';
         $examples = [''=>new \stdClass()];
+        $frameRole = match (\ATF\Components\VisualContract::nativePresentation($id)) {
+            'forum'=>'forum','card'=>'card','postbit'=>'post','category'=>'category',
+            'editor'=>'thread-editor','statistics'=>'statistics','header'=>'header','rail'=>'navigation',
+            default=>$contract['frameRole'] ?? 'none',
+        };
+        echo '<nav class="atf-studio-toolbar" aria-label="'.$t('workspace_inspector_tools').'">'
+            .'<a href="#atf-studio-recipes" data-atf-area-link data-atf-recipe-role="'.UI::e($frameRole).'">'.$t('workspace_frame_ornament').'</a>'
+            .'<a href="#atf-studio-recipes" data-atf-area-link>'.$t('material_assignments').'</a>'
+            .'<a href="#atf-studio-animation" data-atf-area-link data-atf-effect-component="'.UI::e($id).'">'.$t('policy_animation').'</a>'
+            .'<a href="#atf-studio-policies" data-atf-area-link>'.$t('policy_title').'</a></nav>';
         foreach ([$base=>$rules[$base] ?? new \stdClass()] + $examples + $rules as $key=>$properties) {
             [$context,$variant,$size,$state,$secondary] = $key === '' ? ['base','default','default','default',''] : explode(':',$key);
             $own = $draft->components->$id->visual->$key ?? null;
@@ -100,6 +120,21 @@ final class ComponentEditor
             foreach ($axes as $axis=>[$options,$value]) {
                 if ($key !== '') echo '<input type="hidden" name="'.$axis.'" value="'.UI::e($value).'">';
                 else echo '<label>'.$t('visual_'.$axis).' '.self::select($axis,$options,$value,$axis === 'secondary').'</label> ';
+            }
+            if ($key !== '' && (array)($rules[$key] ?? [])) {
+                echo '<dl class="atf-studio-property-sources">';
+                foreach ((array)$rules[$key] as $name=>$value) {
+                    if (!is_scalar($value)) continue;
+                    $origin = $t('visual_inherited');
+                    foreach (array_reverse($view['lineage']) as $index=>$family) {
+                        $source = $family->config();
+                        if (!isset($source->components->$id->visual->$key->$name)) continue;
+                        $origin = $index === 0 ? $t('visual_local') : UI::e($source->name);
+                        break;
+                    }
+                    echo '<dt>'.$t('visual_'.$name).'</dt><dd>'.UI::e((string)$value).' · '.$origin.'</dd>';
+                }
+                echo '</dl>';
             }
             $geometry = \ATF\Components\VisualContract::nativeNumbers($id) !== [];
             if ($geometry) echo '<fieldset><legend>'.$t('visual_geometry').'</legend>';
@@ -149,7 +184,9 @@ final class ComponentEditor
             if ($contract['type'] !== 'primitive') {
                 $slots = $contract['slots'];
                 $order = $local->order ?? $resolved->templates->$id->slots ?? array_keys($slots);
-                if (count($order) !== count($slots)) $order = array_keys($slots);
+                if (!is_array($order)) throw new \DomainException('atf.template_slot');
+                $order = Layout::normalizeSlots($id,$order);
+                if (!array_is_list($order) || count($order) !== count($slots)) $order = array_keys($slots);
                 echo '<fieldset data-atf-workspace-mode="advanced"><legend>'.$t('visual_order').'</legend><label><input type="checkbox" name="editOrder" value="1"'
                     .(isset($local->order) ? ' checked' : '').'>'.$t('visual_override_order').'</label><ol>';
                 $original = array_keys($slots);

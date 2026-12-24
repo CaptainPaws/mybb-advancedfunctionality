@@ -238,7 +238,7 @@ let afAtfComposition;
     'families.visual','families.policy','families.template','families.css'];
   const actionFor = editor => editor.querySelector('button[name=studio_action]')?.value;
   const visualForms = [...workspace.querySelectorAll('form')].filter(editor =>
-    editor.action === form.action && editor.elements.source?.value === form.elements.source.value
+    !editor.hasAttribute('data-atf-component-recovery') && editor.action === form.action && editor.elements.source?.value === form.elements.source.value
     && editor.elements.revision?.value === form.elements.revision.value
     && compositionActions.includes(actionFor(editor)));
   visualForms.sort((left,right) => compositionActions.indexOf(actionFor(left)) - compositionActions.indexOf(actionFor(right)));
@@ -252,7 +252,10 @@ let afAtfComposition;
   function bookmark(editor) {
     for (const field of controls(editor)) baseline.set(field, valueOf(field));
   }
-  for (const editor of workspace.querySelectorAll('form')) bookmark(editor);
+  const bookmarkWorkspace = () => {
+    for (const editor of workspace.querySelectorAll('form')) bookmark(editor);
+  };
+  bookmarkWorkspace();
   const readPending = () => tracked.map(valueOf);
   function resetPending() {
     const current = readPending();
@@ -715,6 +718,18 @@ let afAtfComposition;
   workspace.addEventListener('input',editVisual);
   workspace.addEventListener('change',editVisual);
   workspace.addEventListener('click',event => {
+    const shortcut = event.target.closest('[data-atf-effect-component]');
+    if (shortcut) {
+      const rule = [...workspace.querySelectorAll('[data-atf-animation-rule]')].find(node =>
+        node.querySelector('[name=policyTarget]')?.value === shortcut.dataset.atfEffectComponent);
+      const target = rule || workspace.querySelector('[data-atf-animation-rule]');
+      const field = target?.querySelector('select[name=effectComponent]');
+      if (target) target.open = true;
+      if (field && [...field.options].some(option => option.value === shortcut.dataset.atfEffectComponent)) {
+        field.value = shortcut.dataset.atfEffectComponent;
+        field.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+    }
     const control = event.target.closest('[data-atf-visual-preview]');
     if (!control) return;
     workspace.dispatchEvent(new CustomEvent('af:atf:visual-candidate',{detail:{editor:control.form, select:true}}));
@@ -727,7 +742,13 @@ let afAtfComposition;
     }
   });
   showVersion();
-  schedule();
+  // Editor setup may set display-dependent defaults and normalize stored values.
+  // Capture those values before the first Preview request or user interaction.
+  queueMicrotask(() => {
+    bookmarkWorkspace();
+    resetPending();
+    schedule();
+  });
 })();
 
 (() => {
@@ -830,6 +851,15 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const previewPanel = form.closest('.atf-studio-preview');
   const layout = form.closest('.atf-studio-workspace');
   let zoom = 'fit', manualScale = 100, scrollPosition = '';
+  const zoomKey = 'af-atf-workspace-zoom:' + (form.elements.snapshot?.value || 'default');
+  try {
+    const preference = JSON.parse(sessionStorage.getItem(zoomKey));
+    if (['fit','actual','manual'].includes(preference?.zoom)) zoom = preference.zoom;
+    if (Number.isFinite(preference?.scale)) manualScale = Math.min(200,Math.max(25,preference.scale));
+  } catch { /* The preview also works without stored preferences. */ }
+  const rememberZoom = () => {
+    try {sessionStorage.setItem(zoomKey,JSON.stringify({zoom,scale:manualScale}));} catch { /* Optional preference. */ }
+  };
   const fitPreview = () => {
     const width = Number(preview.getAttribute('width'));
     if (!width || !viewport.clientWidth) return;
@@ -842,6 +872,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
   const setZoom = value => {
     zoom = 'manual';
     manualScale = Math.max(25, Math.min(200, value));
+    rememberZoom();
     fitPreview();
   };
   if ('ResizeObserver' in window) new ResizeObserver(fitPreview).observe(viewport);
@@ -849,6 +880,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     zoom = button.dataset.atfPreviewZoom;
     if (zoom === 'fit') viewport.scrollLeft = 0;
     else manualScale = 100;
+    rememberZoom();
     fitPreview();
   });
   zoomRange?.addEventListener('input', () => setZoom(Number(zoomRange.value)));
@@ -861,6 +893,12 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     fitPreview();
   };
   document.addEventListener('fullscreenchange', syncExpanded);
+  document.addEventListener('keydown',event => {
+    if (event.key !== 'Escape' || !layout?.hasAttribute('data-atf-preview-expanded')) return;
+    layout.removeAttribute('data-atf-preview-expanded');
+    syncExpanded();
+    expand?.focus();
+  });
   expand?.addEventListener('click', async () => {
     if (document.fullscreenElement === previewPanel) {
       await document.exitFullscreen();
@@ -951,7 +989,8 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
           const id = target || draft.get('effectComponent');
           const native = ({
             'atf.index.forum-card':'index-grid','atf.index.category':'index-grid','atf.forum.topic-card':'forum-display',
-            'atf.postbit.composition':'thread','atf.thread.breadcrumbs':'thread','atf.menu.rail':'navigation','atf.header.panel':'header'
+            'atf.postbit.composition':'thread','atf.thread.breadcrumbs':'thread','atf.menu.rail':'navigation','atf.header.panel':'header',
+            'atf.thread.editor':'editor','atf.index.statistics':'statistics'
           })[id];
           if (native) {
             const actual = preview.dataset.atfPreviewScenario;
@@ -1208,7 +1247,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
     }
   });
   setModes();
-  requestDocument();
+  queueMicrotask(() => requestDocument());
 })();
 
 document.addEventListener('focusin', async event => {
@@ -1330,6 +1369,17 @@ document.addEventListener('focusin', async event => {
       if (!document.getElementById(id)) return;
       event.preventDefault();
       showArea(areaOf(id), id);
+      if (link.dataset.atfRecipeRole) {
+        const recipe = [...editor.querySelectorAll('[data-atf-recipe-editor]')].find(form =>
+          form.elements.editorRole?.value === link.dataset.atfRecipeRole);
+        const details = recipe?.querySelector('details');
+        if (details) {
+          details.open = true;
+          details.querySelector('summary')?.focus({preventScroll:true});
+          details.scrollIntoView({block:'nearest'});
+        }
+      }
+      history.replaceState(history.state,'','#' + id);
     });
   }
   let selectedMode;
@@ -2731,7 +2781,9 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
       if (addressable(child)) children.add(new Option(labelFor(child),i));
     });
     children.disabled = children.options.length < 2;
-    if (!node.restore) workspace.querySelector('[data-atf-area-link][href="#atf-studio-playground"]')?.click();
+    if (!node.restore && workspace.querySelector('[data-atf-start-area]')?.dataset.atfCurrentArea === 'global') {
+      workspace.querySelector('[data-atf-area-link][href="#atf-studio-playground"]')?.click();
+    }
   });
   function clearComponent() {
     selection = null;

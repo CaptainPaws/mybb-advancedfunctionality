@@ -27,6 +27,7 @@ require_once __DIR__ . '/modules/custom_abilities.php';
 require_once __DIR__ . '/modules/specializations.php';
 define('AF_ATF_TABLE_VALUES', 'af_atf_values');
 require_once __DIR__.'/acs-thread.php';
+require_once __DIR__.'/application-presentation.php';
 
 define('AF_ATF_TABLE_GROUPS', 'af_atf_groups');
 define('AF_ATF_TABLE_PREFILL', 'af_atf_prefill_tokens');
@@ -7397,21 +7398,13 @@ function af_atf_build_display_block_for_tid_fid(int $tid, int $fid): string
         $modifier = (string)($f['type'] ?? '') === 'character_abilities'
             ? ' af-atf-wiki__section--abilities'
             : '';
-        $wikiMainSections[] = '<section class="af-atf-wiki__section'.$modifier.' '.$fieldClass.'" data-fieldid="'.$fieldid.'">'
-            . '<div class="af-atf-wiki__section-heading"><h2 class="af-atf-wiki__section-title">'.$label.'</h2></div>'
-            . '<div class="af-atf-wiki__section-body">'.$valueHtml.'</div></section>';
+        $wikiMainSections[] = af_atf_application_section($modifier.' '.$fieldClass,$fieldid,$label,$valueHtml);
     }
 
     if ($wikiTitle === '' && $wikiElement === '' && empty($wikiInfoboxRows) && empty($wikiMainSections)) {
         return $GLOBALS['af_atf_display_block_cache'][$cacheKey] = '';
     }
-    $wikiHeader = '';
-    if ($wikiTitle !== '' || $wikiElement !== '') {
-        $wikiHeader = '<header class="af-atf-wiki__header"><div class="af-atf-wiki__heading">'
-            . $wikiElement
-            . ($wikiTitle !== '' ? '<h1 class="af-atf-wiki__title">'.$wikiTitle.'</h1>' : '')
-            . '</div></header>';
-    }
+    $wikiHeader = af_atf_application_header($wikiTitle,$wikiElement);
     $wikiInfoboxBody = implode('', $wikiInfoboxRows);
     $wikiInfobox = $wikiInfoboxBody !== ''
         ? '<aside class="af-atf-wiki__infobox" aria-label="Краткая информация">'.$wikiInfoboxBody.'</aside>'
@@ -7638,20 +7631,8 @@ function af_atf_remove_settings(): void
 /* -------------------- TEMPLATES: ADDON TEMPLATES INSTALL -------------------- */
 function af_atf_install_templates(): void
 {
-    $path = AF_ADDONS . AF_ATF_ID . '/templates/advancedthreadfields.html';
-    if (!file_exists($path)) {
-        return;
-    }
-
-    $html = file_get_contents($path);
-    if ($html === false || trim($html) === '') {
-        return;
-    }
-
-    $chunks = preg_split('~<!--\s*TEMPLATE:\s*([a-z0-9_\-]+)\s*-->~i', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
-    if (!is_array($chunks) || count($chunks) < 3) {
-        return;
-    }
+    $shipped = af_atf_shipped_templates();
+    if (!$shipped) return;
 
     global $db;
     if (!is_object($db)) {
@@ -7663,10 +7644,7 @@ function af_atf_install_templates(): void
 
     $prefix = 'af_atf_';
 
-    for ($i = 1; $i < count($chunks); $i += 2) {
-        $name = trim((string)$chunks[$i]);
-        $content = trim((string)($chunks[$i + 1] ?? ''));
-
+    foreach ($shipped as $name=>$content) {
         if ($name === '' || $content === '') {
             continue;
         }

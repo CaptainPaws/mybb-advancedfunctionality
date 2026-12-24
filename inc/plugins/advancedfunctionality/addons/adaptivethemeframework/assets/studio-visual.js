@@ -897,8 +897,8 @@
             return {id,index:instances(id).indexOf(element),...labels[id]};
         }
         function parentOf(element) {
-            let parent = element.parentElement.closest(selector);
-            while (parent && !known(parent)) parent = parent.parentElement.closest(selector);
+            let parent = element.parentElement?.closest(selector);
+            while (parent && !known(parent)) parent = parent.parentElement?.closest(selector);
             return parent;
         }
         function announce() {
@@ -931,7 +931,12 @@
             hint.style.insetInlineStart = Math.max(0, Math.min(box.left, innerWidth - hint.offsetWidth)) + 'px';
             hint.style.top = Math.max(0, Math.min(box.top, innerHeight - hint.offsetHeight)) + 'px';
         }
-        document.addEventListener('pointerover',event => hover(event.target.closest(selector)));
+        function hitComponent(target) {
+            let node = target instanceof Element ? target.closest(selector) : null;
+            while (node && !known(node)) node = node.parentElement?.closest(selector);
+            return node;
+        }
+        document.addEventListener('pointerover',event => hover(hitComponent(event.target)));
         document.addEventListener('pointerout',event => {
             if (!hovered?.contains(event.relatedTarget)) hover(null);
         });
@@ -961,8 +966,8 @@
                 return event.clientX >= rect.left && event.clientX <= rect.right
                     && event.clientY >= rect.top && event.clientY <= rect.bottom;
             });
-            const component = event.target.closest(selector);
-            if (!piece && !known(component)) return;
+            const component = hitComponent(event.target);
+            if (!piece && !component) return;
             event.preventDefault();
             event.stopImmediatePropagation();
             if (piece) {

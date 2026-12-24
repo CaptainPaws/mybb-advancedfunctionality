@@ -115,6 +115,8 @@ function af_adaptivethemeframework_decorate_index(string &$page): void
         $page = \ATF\Components\VisualContract::markNative($page,
             '~<article class="atf-card atf-forum-card" data-forum-id="[1-9][0-9]*"[^>]*>~',
             \ATF\Components\VisualContract::FORUM_CARD);
+        $page = \ATF\Components\VisualContract::markNative($page,
+            '~<div class="af_as_section atf-statistics"[^>]*>~','atf.index.statistics');
     }
 
 

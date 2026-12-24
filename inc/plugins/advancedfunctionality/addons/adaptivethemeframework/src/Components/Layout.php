@@ -14,6 +14,13 @@ final class Layout
     public const MODES = ['grid','flex','stack','inline','container','overlay'];
     public const WIDTHS = ['base','834','390','320'];
 
+    public static function normalizeSlots(string $id,array $slots): array
+    {
+        // The first Studio card contract had three slots. Its new action slot is last and protected.
+        if ($id === 'atf.studio.card' && count($slots) === 3 && !in_array('actions',$slots,true)) $slots[] = 'actions';
+        return $slots;
+    }
+
     public static function slots(string $id, array $slots, array $catalog, ?string $selector = null): string
     {
         $entry = $catalog[$id] ?? null;
@@ -23,10 +30,7 @@ final class Layout
             throw new DomainException('atf.template_contract');
         }
         $remaining = $contract['slots'];
-        // Existing v1 card layouts saved only the three original content slots.
-        if ($id === 'atf.studio.card' && count($slots) === 3 && !in_array('actions', $slots, true)) {
-            $slots[] = 'actions';
-        }
+        $slots = self::normalizeSlots($id,$slots);
         if (count($slots) !== count($remaining)) throw new DomainException('atf.template_contract');
         $original = array_keys($remaining);
         $css = '';
@@ -188,71 +192,79 @@ final class Layout
     }
 
     /** One compiler path for live candidates and frozen family builds. */
-    public static function styles(object $config,array $catalog,array $textures = [],bool $layered = false): string
+    public static function styles(object $config,array $catalog,array $textures = [],bool $layered = false,?callable $onInvalid = null): string
     {
         $css = $surfaces = '';
         foreach ($config->components as $id=>$component) {
-            if (isset($component->layout)) $css .= self::css($config->id,$id,$component->layout,$catalog);
-            if (!isset($component->visual)) continue;
-            if (!$component->visual instanceof \stdClass || count((array)$component->visual) > 96 || empty($catalog[$id]['active'])) {
-                throw new DomainException('atf.layout_component');
-            }
-            $contract = $catalog[$id]['contract'];
-            $byContext = $bySurface = [];
-            foreach ($component->visual as $key=>$rule) {
-                $scope = explode(':',$key);
-                if (count($scope) !== 5 || !$rule instanceof \stdClass) throw new DomainException('atf.layout_target');
-                self::address($scope,$contract);
-                [$context,$variant,$size,$state,$secondary] = $scope;
-                $values = self::properties($id,(array)$rule,$catalog,$config);
-                $selector = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active [data-atf-component="'.$id.'"]'
-                    .(VisualContract::nativePresentation($id) !== null ? '' : '[class~="atf-'.$contract['role'].'--'.$variant.'"]')
-                    .'[data-atf-size="'.$size.'"]'.self::stateSelector($state)
-                    .($secondary === '' ? '' : self::stateSelector($secondary));
-                $native = VisualContract::nativePresentation($id);
-                $target = match ($native) {
-                    'category'=>$selector.' > .atf-forum-category__header',
-                    'header'=>$selector.' > .atf-header-zones__frame',
-                    'breadcrumbs'=>$selector.' > .atf-breadcrumbs__list',
-                    default=>$selector,
-                };
-                $material = $values['material'] ?? $values['recipe'] ?? null;
-                if ($material !== null) {
-                    $paintTarget = match ($id) {
-                        VisualContract::FORUM_CARD=>$target.'::before,'.$target.' > .atf-forum-card__art',
-                        VisualContract::CATEGORY=>$target.'::after',
-                        default=>$target,
+            try {
+                $legacy = isset($component->layout) ? self::css($config->id,$id,$component->layout,$catalog) : '';
+                if (!isset($component->visual)) {
+                    $css .= $legacy;
+                    continue;
+                }
+                if (!$component->visual instanceof \stdClass || count((array)$component->visual) > 96 || empty($catalog[$id]['active'])) {
+                    throw new DomainException('atf.layout_component');
+                }
+                $contract = $catalog[$id]['contract'];
+                $byContext = $bySurface = [];
+                foreach ($component->visual as $key=>$rule) {
+                    $scope = explode(':',$key);
+                    if (count($scope) !== 5 || !$rule instanceof \stdClass) throw new DomainException('atf.layout_target');
+                    self::address($scope,$contract);
+                    [$context,$variant,$size,$state,$secondary] = $scope;
+                    $values = self::properties($id,(array)$rule,$catalog,$config);
+                    $selector = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active [data-atf-component="'.$id.'"]'
+                        .(VisualContract::nativePresentation($id) !== null ? '' : '[class~="atf-'.$contract['role'].'--'.$variant.'"]')
+                        .'[data-atf-size="'.$size.'"]'.self::stateSelector($state)
+                        .($secondary === '' ? '' : self::stateSelector($secondary));
+                    $native = VisualContract::nativePresentation($id);
+                    $target = match ($native) {
+                        'category'=>$selector.' > .atf-forum-category__header',
+                        'header'=>$selector.' > .atf-header-zones__frame',
+                        'breadcrumbs'=>$selector.' > .atf-breadcrumbs__list',
+                        default=>$selector,
                     };
-                    $backing = in_array($id,[VisualContract::FORUM_CARD,VisualContract::CATEGORY],true);
-                    $record = $config->materials->$material;
-                    $texture = $textures[$record->texture->resourceRevisionId ?? 0] ?? '';
-                    $bySurface[$context][$key] = $paintTarget.'{'.Recipe::appearance(
-                        $record,$texture,$backing,$native !== null ? ($values['border'] ?? '') : '').'}';
+                    $material = $values['material'] ?? $values['recipe'] ?? null;
+                    if ($material !== null) {
+                        $paintTarget = match ($id) {
+                            VisualContract::FORUM_CARD=>$target.'::before,'.$target.' > .atf-forum-card__art',
+                            VisualContract::CATEGORY=>$target.'::after',
+                            default=>$target,
+                        };
+                        $backing = in_array($id,[VisualContract::FORUM_CARD,VisualContract::CATEGORY],true);
+                        $record = $config->materials->$material;
+                        $texture = $textures[$record->texture->resourceRevisionId ?? 0] ?? '';
+                        $bySurface[$context][$key] = $paintTarget.'{'.Recipe::appearance(
+                            $record,$texture,$backing,$native !== null ? ($values['border'] ?? '') : '').'}';
+                    }
+                    if ($id === VisualContract::FORUM_CARD) {
+                        $byContext[$context][$key] = self::forumCardStyles($selector,$values,$config,$textures);
+                        continue;
+                    }
+                    $block = self::declarations($values);
+                    if ($native !== null && isset($values['border'])) {
+                        $block .= 'box-shadow:inset 0 0 0 2px '.$values['border'].';';
+                    }
+                    if ($id === VisualContract::CATEGORY && $material === null && isset($values['surface'])) {
+                        $byContext[$context][$key] = $target.'{'.$block.'}'.$target.'::after{background:'.$values['surface'].';}';
+                        continue;
+                    }
+                    $order = isset($values['order']) ? self::slots($id,$values['order'],$catalog,$selector) : '';
+                    if (isset($values['slotStyle'])) {
+                        $slot = $values['slotStyle'];
+                        $order .= $selector.' > [data-atf-slot="'.$slot->slot.'"]{'
+                            .(isset($slot->padding) ? 'padding:'.$slot->padding.'px;' : '')
+                            .(isset($slot->width) ? 'inline-size:'.$slot->width.'px;max-inline-size:100%;' : '').'}';
+                    }
+                    if (($values['mode'] ?? '') === 'overlay') $order .= $selector.' > [data-atf-slot]{grid-area:1/1}';
+                    $byContext[$context][$key] = ($block !== '' ? $target.'{'.$block.'}' : '').$order;
                 }
-                if ($id === VisualContract::FORUM_CARD) {
-                    $byContext[$context][$key] = self::forumCardStyles($selector,$values,$config,$textures);
-                    continue;
-                }
-                $block = self::declarations($values);
-                if ($native !== null && isset($values['border'])) {
-                    $block .= 'box-shadow:inset 0 0 0 2px '.$values['border'].';';
-                }
-                if ($id === VisualContract::CATEGORY && $material === null && isset($values['surface'])) {
-                    $byContext[$context][$key] = $target.'{'.$block.'}'.$target.'::after{background:'.$values['surface'].';}';
-                    continue;
-                }
-                $order = isset($values['order']) ? self::slots($id,$values['order'],$catalog,$selector) : '';
-                if (isset($values['slotStyle'])) {
-                    $slot = $values['slotStyle'];
-                    $order .= $selector.' > [data-atf-slot="'.$slot->slot.'"]{'
-                        .(isset($slot->padding) ? 'padding:'.$slot->padding.'px;' : '')
-                        .(isset($slot->width) ? 'inline-size:'.$slot->width.'px;max-inline-size:100%;' : '').'}';
-                }
-                if (($values['mode'] ?? '') === 'overlay') $order .= $selector.' > [data-atf-slot]{grid-area:1/1}';
-                $byContext[$context][$key] = ($block !== '' ? $target.'{'.$block.'}' : '').$order;
+                $css .= $legacy.self::responsiveCss($byContext);
+                $surfaces .= self::responsiveCss($bySurface);
+            } catch (DomainException|\TypeError|\ValueError $error) {
+                if ($onInvalid === null) throw $error;
+                $onInvalid((string)$id,$error);
             }
-            $css .= self::responsiveCss($byContext);
-            $surfaces .= self::responsiveCss($bySurface);
         }
         // The site already declares native paint outside cascade layers. Scoped material rules also
         // supply the backing paint outside the layer so they can override the family surface.
@@ -337,7 +349,9 @@ final class Layout
                 if (($kind === 'container' ? $container : $viewport) > (int)$width) continue;
             }
             foreach ($rules as $key=>$entry) {
-                [$scope,$kind,$scale,$state,$secondary] = explode(':',$key);
+                $address = explode(':',(string)$key);
+                if (count($address) !== 5 || !$entry instanceof \stdClass) throw new \DomainException('atf.visual_rule');
+                [$scope,$kind,$scale,$state,$secondary] = $address;
                 if ($scope === $context && $kind === $variant && $scale === $size
                     && ($state === 'default' || in_array($state,$states,true))
                     && ($secondary === '' || in_array($secondary,$states,true))) $result = array_replace($result,(array)$entry);

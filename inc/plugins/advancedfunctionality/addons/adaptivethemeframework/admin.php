@@ -24,10 +24,22 @@ class AF_Admin_Adaptivethemeframework
         global $mybb, $lang;
         self::languages();
         require_once __DIR__.'/src/Application/StudioV1.php';
-        if (\ATF\Application\StudioV1::allowed('view')) {
-            \ATF\Components\VisualContract::loadStudioOwners();
+        require_once __DIR__.'/src/Application/Diagnostics.php';
+        $base64 = $mybb->get_input('atf_response') === 'base64';
+        if ($base64) ob_start();
+        try {
+            if (\ATF\Application\StudioV1::allowed('view')) {
+                \ATF\Components\VisualContract::loadStudioOwners();
+            }
+            $result = \ATF\Application\StudioV1::dispatch();
+        } catch (Throwable $error) {
+            $fault = \ATF\Application\Diagnostics::workspaceFault('request',$error);
+            $result = ['ok'=>false,'code'=>503,'data'=>$fault,'diagnosticId'=>$fault['diagnosticId']];
+        } finally {
+            if ($base64 && trim((string)ob_get_clean()) !== '') {
+                error_log('[ATF] '.$result['diagnosticId'].' studio_response unexpected_output');
+            }
         }
-        $result = \ATF\Application\StudioV1::dispatch();
         if ($mybb->request_method === 'get' && $mybb->get_input('studio_action') === 'asset.thumbnail'
             && $mybb->get_input('image') === '1') {
             $data = $result['data']['image'] ?? '';
@@ -250,10 +262,9 @@ class AF_Admin_Adaptivethemeframework
                     \ATF\Components\VisualContract::loadStudioOwners();
                     \ATF\Application\Workspace::render($db, $mybb);
                 } catch (Throwable $error) {
-                    $diagnostic = bin2hex(random_bytes(12));
-                    error_log('[ATF] '.$diagnostic.' studio_workspace '.$error::class.' '
-                        .basename($error->getFile()).':'.$error->getLine());
-                    echo '<p role="alert">'.AF_Admin_UI::e($lang->atf_studio_load_error.' · '.$diagnostic).'</p>';
+                    require_once __DIR__.'/src/Application/Diagnostics.php';
+                    \ATF\Application\Diagnostics::workspaceAlert(\ATF\Application\Diagnostics::workspaceFault('shell',$error,
+                        ['snapshot'=>$mybb->get_input('snapshot',MyBB::INPUT_INT)]));
                 }
                 break;
             case 'studio_diagnostics':

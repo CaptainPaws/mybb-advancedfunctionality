@@ -834,6 +834,11 @@ final class StudioV1
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
                             if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            if (str_starts_with($action,'preview.')) {
+                                require_once __DIR__.'/Diagnostics.php';
+                                Diagnostics::workspaceFault('preview',$error,
+                                    ['action'=>$action,'snapshot'=>$mybb->get_input('snapshot',\MyBB::INPUT_INT)],$diagnostic);
+                            }
                             if ($error->getMessage() === 'atf.decoration_settings') {
                                 $data['message'] = StudioText::raw('svg_error_settings');
                             }
@@ -912,10 +917,12 @@ final class StudioV1
                             };
                         } catch (\JsonException | \TypeError $error) {
                             $status = 422;
-                            $data = ['reason'=>'atf.invalid_payload'];
+                            require_once __DIR__.'/Diagnostics.php';
+                            $data = Diagnostics::workspaceFault('request',$error,['action'=>$action],$diagnostic);
                         } catch (\Throwable $error) {
                             $status = 503;
-                            error_log('[ATF] '.$diagnostic.' '.$action.' '.$error::class);
+                            require_once __DIR__.'/Diagnostics.php';
+                            $data = Diagnostics::workspaceFault('request',$error,['action'=>$action],$diagnostic);
                         }
                     }
                 }
