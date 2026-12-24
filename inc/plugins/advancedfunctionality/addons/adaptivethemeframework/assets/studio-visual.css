@@ -231,3 +231,19 @@ body[data-atf-forum-preview] :is([data-atf-preview-open-dialog], [data-atf-previ
 .atf-modular-frame-background { inset: var(--atf-family-frame-inset, 0); z-index: -1; }
 .atf-modular-frame-rear { overflow: hidden; }
 .atf-modular-frame-rear[hidden] { display: none; }
+
+/* Inert adornments owned by the Managed Effects lifecycle. */
+.atf-managed-motion-anchor { position:relative; }
+.atf-managed-motion-mark {
+    position:absolute; inset:0; pointer-events:none; border-radius:inherit; z-index:1;
+    background:transparent;
+}
+.atf-managed-motion-mark[data-kind=shine] {
+    background:linear-gradient(115deg,transparent 30%,#fff 50%,transparent 70%) 0 0 / 200% 100% no-repeat;
+}
+.atf-managed-motion-mark[data-kind=tint] { background:var(--atf-color-accent,#8fb7ff); }
+.atf-managed-motion-mark[data-kind=border] { box-shadow:inset 0 0 0 2px var(--atf-color-accent,#8fb7ff); }
+.atf-managed-motion-mark[data-kind=ornament] {
+    inset:.15rem .65rem auto auto; width:.65rem; height:.65rem; border-radius:0;
+    background:var(--atf-color-accent,#8fb7ff); clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+}

@@ -310,6 +310,7 @@ final class Workspace
             }
             if (StudioV1::allowed('preview')) $areas['atf-studio-forums'] = 'workspace_forums';
             $areas['atf-studio-recipes'] = 'workspace_recipes';
+            $areas['atf-studio-animation'] = 'animation';
             $areas['atf-studio-policies'] = 'workspace_policies';
             $areas['atf-studio-visual-diagnostics'] = 'workspace_visual_diagnostics';
         }
@@ -538,6 +539,10 @@ final class Workspace
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
             RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
         RecipeEditor::render($data, $form, $hidden, $matrix, $assetCatalog, $mybb->get_input('width', \MyBB::INPUT_INT),(int)$selected['id'],$mybb->get_input('decorateRevision',\MyBB::INPUT_INT));
+        echo '</section>';
+        require_once __DIR__.'/AnimationEditor.php';
+        echo '<section id="atf-studio-animation" data-atf-area="animation" tabindex="-1"><h2>'.StudioText::label('policy_animation').'</h2>';
+        AnimationEditor::render($view,$matrix,$form,$hidden);
         echo '</section>';
         require_once __DIR__.'/PolicyEditor.php';
         echo '<section id="atf-studio-visual-diagnostics" data-atf-area="visual-diagnostics" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'

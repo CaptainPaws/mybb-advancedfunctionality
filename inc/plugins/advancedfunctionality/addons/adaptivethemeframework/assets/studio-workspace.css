@@ -409,3 +409,19 @@
 .atf-material-preview[data-shape=ornament] > [data-atf-material-paint] {
     inset:10% max(20%,1rem); clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
 }
+
+.atf-animation-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:.45rem; margin-block:.75rem; }
+.atf-animation-cards button { display:grid; gap:.35rem; text-align:start; min-height:3.85rem; }
+.atf-animation-cards button span { font-size:1.3em; color:var(--af-accent,#8fabd7); }
+.atf-animation-cards button[aria-pressed=true] { outline:2px solid var(--af-accent,#8fabd7); }
+.atf-animation-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; padding-block:.45rem; }
+.atf-animation-controls label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.35rem; }
+.atf-animation-controls input[type=range] { width:8rem; }
+.atf-animation-audition { margin-block:.75rem; }
+.atf-animation-audition iframe { display:block; width:100%; min-height:14rem; margin-top:.45rem; border:0; border-radius:.45rem; }
+.atf-animation-audition iframe[hidden] { display:none; }
+
+.atf-studio-hub fieldset:has(> [data-atf-animation-editor]) {
+    background: var(--af-panel, #1d222c); color: var(--af-text, #edf0f7);
+    border-color: var(--af-border, #404757);
+}

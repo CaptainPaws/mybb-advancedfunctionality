@@ -296,89 +296,174 @@
 
     const managedAnimations = Object.create(null);
     const activeStudioEffects = new Set();
-    let pausedStudioEffects = false;
+    const studioVisibility = new Map();
+    const studioIntersections = new WeakMap();
+    const studioStates = new Map();
+    const studioKeyframes = {
+        reveal: t => [{opacity:1-.35*t,transform:'translateY(' + 5*t + 'px)'},{opacity:1,transform:'translateY(0)'}],
+        'fade-out': t => [{opacity:1},{opacity:1-.35*t}],
+        lift: t => [{transform:'translateY(0)'},{transform:'translateY(' + -5*t + 'px)'},{transform:'translateY(0)'}],
+        slide: t => [{transform:'translateX(0)'},{transform:'translateX(' + 7*t + 'px)'},{transform:'translateX(0)'}],
+        scale: t => [{transform:'scale(' + (1-.06*t) + ')'},{transform:'scale(1)'}],
+        pulse: t => [{opacity:1},{opacity:1-.27*t},{opacity:1}],
+        glow: (t,color) => [{filter:'none'},{filter:'drop-shadow(0 0 ' + 10*t + 'px ' + color + ')'},{filter:'none'}],
+        shine: t => [{opacity:0,backgroundPosition:'100% 0'},{opacity:.3*t,offset:.45},{opacity:0,backgroundPosition:'0 0'}],
+        tint: t => [{opacity:0},{opacity:.38*t},{opacity:0}],
+        border: t => [{opacity:0},{opacity:.8*t},{opacity:0}],
+        ornament: t => [{transform:'translate(0)'},{transform:'translate(' + 6*t + 'px,' + -3*t + 'px)'},{transform:'translate(0)'}],
+        sway: t => [{transform:'rotate(0deg)'},{transform:'rotate(' + 2*t + 'deg)'},{transform:'rotate(0deg)'}],
+        twinkle: t => [{opacity:1},{opacity:1-.2*t},{opacity:1}],
+        transition: t => [{opacity:1-.22*t,transform:'scale(' + (1-.025*t) + ')'},{opacity:1,transform:'scale(1)'}],
+    };
+    const studioOverlays = new Set(['shine','tint','border','ornament']);
+    const validStudioRule = rule => !!rule && Object.hasOwn(studioKeyframes,rule.type)
+        && ['visible','hover','focus','state','loop'].includes(rule.trigger)
+        && ['linear','ease','ease-in','ease-out','ease-in-out'].includes(rule.easing)
+        && ['normal','reverse','alternate'].includes(rule.direction)
+        && [[rule.duration,rule.trigger === 'loop' || rule.type === 'twinkle' ? 800 : 200,10000],
+            [rule.delay,0,5000],[rule.intensity,0,100],[rule.iterations,1,10]]
+            .every(([value,min,max]) => Number.isInteger(value) && value >= min && value <= max)
+        && (rule.type !== 'transition' || rule.trigger === 'state')
+        && (rule.trigger !== 'state' || /^[a-z][a-z0-9-]{0,31}$/.test(rule.state));
+    let pausedStudioEffects = config.manualEffects === true;
     let auditionStudioEffect = false;
+    let pausedAudition = false;
     const showEffectStatus = () => {
         const output = config.channel && document.querySelector('[data-atf-preview-effect-status]');
         if (output) output.value = limitedMotion() ? output.dataset.reduced
-            : activeStudioEffects.size ? output.dataset.playing : output.dataset.idle;
+            : activeStudioEffects.size ? (pausedAudition && output.dataset.paused ? output.dataset.paused : output.dataset.playing) : output.dataset.idle;
     };
-    function studioAnimation(element,managed,rule) {
-        let active;
-        let observer;
+    const studioObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+        for (const {target,isIntersecting} of entries) {
+            const observers = studioVisibility.get(target);
+            if (!observers) continue;
+            studioIntersections.set(target,isIntersecting);
+            for (const update of observers) update(isIntersecting);
+        }
+    }) : null;
+
+    function watchStudioVisibility(element,callback,managed) {
+        if (!studioVisibility.has(element)) {
+            studioVisibility.set(element,new Set());
+            studioObserver?.observe(element);
+        }
+        const listeners = studioVisibility.get(element);
+        listeners.add(callback);
+        // Wait for the clipping-aware observer, including when an ancestor scrolls.
+        if (studioObserver) {
+            if (studioIntersections.has(element)) callback(studioIntersections.get(element));
+        } else {
+            const rect = element.getBoundingClientRect();
+            callback(rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth);
+        }
+        managed.manage(() => {
+            listeners.delete(callback);
+            if (!listeners.size) {
+                studioObserver?.unobserve(element);
+                studioIntersections.delete(element);
+                studioVisibility.delete(element);
+            }
+        });
+    }
+
+    function studioAnimation(element,managed,rule,artwork = element,ready = () => true) {
+        if (!validStudioRule(rule)) return;
+        let active, layer, anchor, inView = false, engaged = false, audition = false, seen = false;
         const stop = () => {
-            if (!active) return;
-            activeStudioEffects.delete(active);
-            active.cancel();
-            active = null;
+            if (active) {
+                const animation = active;
+                active = null;
+                activeStudioEffects.delete(animation);
+                animation.cancel();
+            }
+            layer?.remove();
+            anchor?.classList.remove('atf-managed-motion-anchor');
+            layer = anchor = null;
             showEffectStatus();
         };
+        const qualify = () => {
+            switch (rule.trigger) {
+                case 'hover': return element.matches(':hover');
+                case 'focus': return element.contains(document.activeElement);
+                case 'state': return element.dataset.atfState?.split(/\s+/).includes(rule.state) === true;
+                default: return true;
+            }
+        };
         const play = () => {
-            if (active || limitedMotion() || pausedStudioEffects || managed.signal.aborted || !visible(element)) return;
-            if (activeStudioEffects.size >= 6) {
-                report('motion_budget',element.dataset.atfComponent);
+            if (active || pausedAudition || !inView || limitedMotion() || pausedStudioEffects || managed.signal.aborted
+                || document.hidden || config.suppressDecorative || !visible(element) || !ready()
+                || typeof artwork.animate !== 'function') return;
+            const moderate = motionMode() === 'moderate';
+            if (activeStudioEffects.size >= (moderate ? 3 : 6)) {
+                report('motion_budget',element.dataset.atfComponent || '');
                 return;
             }
-            const moderate = motionMode() === 'moderate';
-            const intensity = Math.min(1,Math.max(0,rule.intensity / 100)) * (moderate ? .5 : 1);
-            const frames = ({
-                pulse:[{opacity:1},{opacity:1-.35*intensity},{opacity:1}],
-                lift:[{transform:'translateY(0)'},{transform:'translateY(-' + intensity*4 + 'px)'},{transform:'translateY(0)'}],
-                reveal:[{opacity:1-.4*intensity,transform:'translateY(' + intensity*5 + 'px)'},{opacity:1,transform:'translateY(0)'}],
-                sway:[{transform:'rotate(0deg)'},{transform:'rotate(' + intensity + 'deg)'},{transform:'rotate(0deg)'}],
-            })[rule.type];
-            if (!frames || !intensity) return;
-            const animation = managed.animate(frames,{duration:rule.duration,delay:rule.delay,easing:rule.easing,
-                direction:rule.direction,iterations:moderate && rule.trigger === 'loop' ? 1 : rule.iterations});
-            if (!animation) return;
+            const intensity = rule.intensity / 100 * (moderate ? .5 : 1);
+            if (!intensity) return;
+            const color = typeof rule.color === 'string' && /^#[a-f0-9]{6}$/i.test(rule.color)
+                ? rule.color : 'var(--atf-color-accent,#8fb7ff)';
+            let target = artwork;
+            if (rule.type === 'ornament') {
+                target = artwork.querySelector('[data-atf-frame-track]:not([hidden]) [data-atf-frame-layer="ornament"], .atf-frame__crest') || artwork;
+            }
+            if (target === artwork && studioOverlays.has(rule.type) && !['INPUT','IMG','SELECT','TEXTAREA'].includes(artwork.tagName)) {
+                layer = document.createElement('span');
+                layer.className = 'atf-managed-motion-mark';
+                layer.dataset.kind = rule.type;
+                layer.setAttribute('aria-hidden','true');
+                if (getComputedStyle(artwork).position === 'static') {
+                    anchor = artwork;
+                    anchor.classList.add('atf-managed-motion-anchor');
+                }
+                artwork.append(layer);
+                target = layer;
+            }
+            const animation = target.animate(studioKeyframes[rule.type](intensity,color),{
+                duration:rule.duration,delay:rule.delay,easing:rule.easing,direction:rule.direction,
+                iterations:moderate && rule.trigger === 'loop' ? 1 : rule.iterations,
+            });
             active = animation;
             activeStudioEffects.add(animation);
+            seen = true;
+            audition = false;
             showEffectStatus();
-            const release = () => {
-                activeStudioEffects.delete(animation);
-                if (active === animation) active = null;
-                showEffectStatus();
-            };
+            const release = () => { if (active === animation) stop(); };
             animation.addEventListener('finish',release,{once:true});
             animation.addEventListener('cancel',release,{once:true});
         };
+        const evaluate = () => {
+            const next = qualify();
+            if (!next && !audition) stop();
+            else if (audition || !engaged || (rule.trigger === 'loop' && !seen)) play();
+            engaged = next;
+        };
+        const updateView = shown => {
+            inView = shown && !document.hidden;
+            if (!inView) { stop(); engaged = seen = false; }
+            else evaluate();
+        };
+        audition = auditionStudioEffect === true || auditionStudioEffect === element;
         managed.manage(stop);
-        if (auditionStudioEffect === true || auditionStudioEffect === element) play();
-        switch (rule.trigger) {
-            case 'hover':
-                managed.listen(element,'pointerenter',play);
-                managed.listen(element,'pointerleave',stop);
-                if (element.matches(':hover')) play();
-                break;
-            case 'focus':
-                managed.listen(element,'focusin',play);
-                managed.listen(element,'focusout',event => { if (!element.contains(event.relatedTarget)) stop(); });
-                if (element.contains(document.activeElement)) play();
-                break;
-            case 'state': {
-                const evaluate = () => {
-                    if (element.dataset.atfState?.split(/\s+/).includes(rule.state)) play();
-                    else stop();
-                };
-                observer = new MutationObserver(evaluate);
-                observer.observe(element,{attributes:true,attributeFilter:['data-atf-state']});
-                managed.manage(() => observer.disconnect());
-                evaluate();
-                break;
-            }
-            default:
-                if ('IntersectionObserver' in window) {
-                    observer = new IntersectionObserver(entries => { if (entries.at(-1).isIntersecting) play(); else stop(); });
-                    observer.observe(element);
-                    managed.manage(() => observer.disconnect());
-                } else play();
+        watchStudioVisibility(element,updateView,managed);
+        if (rule.trigger === 'hover') {
+            managed.listen(element,'pointerenter',evaluate);
+            managed.listen(element,'pointerleave',() => { engaged = false; stop(); });
+        } else if (rule.trigger === 'focus') {
+            managed.listen(element,'focusin',evaluate);
+            managed.listen(element,'focusout',event => { if (!element.contains(event.relatedTarget)) { engaged = false; stop(); } });
+        } else if (rule.trigger === 'state') {
+            studioStates.set(element,evaluate);
+            managed.manage(() => studioStates.delete(element));
         }
+        return () => {
+            if (!seen && inView && qualify()) play();
+        };
     }
 
     function runEffect(element, id) {
         const record = mounted.get(element);
         const effect = id === 'studio.fragment' && record?.fragmentRule
-            ? (node, managed) => studioAnimation(node,managed,record.fragmentRule) : effects.get(id);
+            ? (node, managed) => {studioAnimation(node,managed,record.fragmentRule);} : effects.get(id);
         if (!record || !effect || config.suppressDecorative || limitedMotion() || record.running.has(id)) return false;
         const state = {controller:new AbortController(),cleanup:[]};
         record.running.set(id,state);
@@ -412,13 +497,7 @@
                 if (encoded?.length <= 1024) {
                     try {
                         const rule = JSON.parse(encoded);
-                        if (rule && ['pulse','lift','reveal','sway'].includes(rule.type)
-                            && ['visible','hover','focus','state','loop'].includes(rule.trigger)
-                            && ['linear','ease','ease-in','ease-out','ease-in-out'].includes(rule.easing)
-                            && ['normal','reverse','alternate'].includes(rule.direction)
-                            && [[rule.duration,200,10000],[rule.delay,0,5000],[rule.intensity,0,100],[rule.iterations,1,10]]
-                                .every(([value,min,max]) => Number.isInteger(value) && value >= min && value <= max)
-                            && (rule.trigger !== 'loop' || rule.duration >= 800)) record.fragmentRule = rule;
+                        if (validStudioRule(rule)) record.fragmentRule = rule;
                     } catch { /* Unrecognized declarative metadata has no behavior. */ }
                 }
             }
@@ -496,6 +575,7 @@
             track.rear.hidden = track !== fitting;
         }
         if (!fitting) return;
+        state.refreshGlow?.();
         const {model, pieces, node} = fitting;
         const progress = ([min,max], size) => min === max ? 0 : (size - min) / (max - min);
         const x = progress(model.width,width), y = progress(model.height,height);
@@ -528,7 +608,8 @@
         });
     };
     const stopFrameMotion = () => {
-        if (limitedMotion()) for (const state of modularFrames.values()) state.animation?.cancel();
+        if (limitedMotion()) for (const animation of activeStudioEffects) animation.cancel();
+        showEffectStatus();
     };
     const frameResize = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
         for (const {target,contentRect} of entries) {
@@ -566,31 +647,12 @@
             frameResize.observe(slot);
             if (!frame.dataset.atfFrameGlow) continue;
             const glow = JSON.parse(frame.dataset.atfFrameGlow);
-            const controller = new AbortController();
-            modularFrames.get(frame).controller = controller;
-            const play = () => {
-                if (!frame.parentElement.hasAttribute('data-atf-modular-ready') || config.suppressDecorative || limitedMotion()) return;
-                const state = modularFrames.get(frame);
-                state.animation?.cancel();
-                state.animation = frame.animate([
-                    {filter:'none'},
-                    {filter:'drop-shadow(0 0 ' + glow.intensity / 8 + 'px ' + glow.color + ')'},
-                    {filter:'none'},
-                ], {duration:glow.duration, delay:glow.delay, iterations:glow.iterations, easing:glow.easing, direction:glow.direction});
-            };
-            if (glow.trigger === 'visible') {
-                if (typeof IntersectionObserver !== 'function') continue;
-                const watcher = new IntersectionObserver(([entry]) => {
-                    if (entry.isIntersecting && frame.parentElement.hasAttribute('data-atf-modular-ready')) {
-                        play();
-                        watcher.disconnect();
-                    }
-                });
-                watcher.observe(host);
-                controller.signal.addEventListener('abort',() => watcher.disconnect());
-            } else {
-                host.addEventListener(glow.trigger === 'hover' ? 'pointerenter' : 'focusin',play,{signal:controller.signal});
-            }
+            const state = modularFrames.get(frame);
+            state.controller = new AbortController();
+            state.cleanup = [];
+            state.refreshGlow = studioAnimation(host,scope(frame,state),{...glow,type:'glow'},frame,
+                () => slot.hasAttribute('data-atf-modular-ready'));
+
         }
     }
 
@@ -638,16 +700,30 @@
     });
 
     for (const [id,rule] of Object.entries(config.managedAnimation || {}).slice(0,12)) {
-        if (!/^[a-z][a-z0-9_.-]{0,95}$/.test(id) || !rule || !['pulse','lift','reveal','sway'].includes(rule.type)) continue;
+        if (!/^[a-z][a-z0-9_.-]{0,95}$/.test(id) || !validStudioRule(rule)) continue;
         const effectId = 'studio.' + id;
         managedAnimations[id] = effectId;
-        effects.set(effectId,(element,managed) => studioAnimation(element,managed,rule));
+        effects.set(effectId,(element,managed) => {studioAnimation(element,managed,rule);});
     }
     if (config.channel) {
         document.addEventListener('click',event => {
+            const pause = event.target.closest?.('[data-atf-preview-pause-effects]');
+            if (pause) {
+                if (!activeStudioEffects.size) return;
+                pausedAudition = !pausedAudition;
+                pause.setAttribute('aria-pressed',String(pausedAudition));
+                for (const animation of activeStudioEffects) {
+                    if (pausedAudition) animation.pause();
+                    else animation.play();
+                }
+                showEffectStatus();
+                return;
+            }
             const play = event.target.closest?.('[data-atf-preview-play-effects]');
             if (!play && !event.target.closest?.('[data-atf-preview-stop-effects]')) return;
             pausedStudioEffects = !play;
+            pausedAudition = false;
+            document.querySelector('[data-atf-preview-pause-effects]')?.setAttribute('aria-pressed','false');
             auditionStudioEffect = Boolean(play) && (document.querySelector('[data-atf-component][data-atf-inspected]') || true);
             try {
                 for (const [element,record] of mounted) {
@@ -1056,8 +1132,7 @@
             for (const [frame,state] of modularFrames) {
                 if (frame.isConnected) continue;
                 frameResize.unobserve(state.host);
-                state.controller?.abort();
-                state.animation?.cancel();
+                if (state.controller) clean(state,'frame');
                 const host = state.background.parentElement;
                 state.background.remove();
                 if (host && !host.querySelector(':scope > .atf-modular-frame-background')) {
@@ -1082,6 +1157,7 @@
                 }
                 reset('family:changed');
             } else {
+                if (change.attributeName === 'data-atf-state') studioStates.get(change.target)?.();
                 refresh(change.target,change.attributeName.startsWith('data-atf-') ? 'presentation' : 'visibility');
             }
         }
@@ -1112,8 +1188,20 @@
         if (event.target.closest?.('[data-atf-preview-close-dialog]')) dialog?.close();
     });
     window.addEventListener('load', () => syncModals(), {once:true});
+    document.addEventListener('visibilitychange',() => {
+        if (document.hidden) for (const listeners of studioVisibility.values()) {
+            for (const update of listeners) update(false);
+        }
+        else for (const [element,listeners] of studioVisibility) {
+            const bounds = element.getBoundingClientRect();
+            const onScreen = studioObserver ? studioIntersections.get(element) === true
+                : bounds.bottom > 0 && bounds.right > 0 && bounds.top < innerHeight && bounds.left < innerWidth;
+            for (const update of listeners) update(onScreen);
+        }
+    });
     window.addEventListener('pagehide', () => {
         for (const element of [...mounted.keys()]) unmount(element);
+        for (const animation of activeStudioEffects) animation.cancel();
     });
     window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
     function start() {
@@ -1129,6 +1217,7 @@
             } catch { /* The selected family remains server-owned. */ }
         }
         refresh();
+        showEffectStatus();
         const target = document.body?.dataset.atfFramePreviewFocus;
         if (target && /^[a-z-]+$/.test(target)) {
             const frame = document.querySelector('.atf-composed-frame[data-atf-frame-role="' + target + '"]');

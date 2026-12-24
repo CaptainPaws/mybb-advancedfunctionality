@@ -372,7 +372,7 @@ final class FamilyStore
                 $this->db,(int)$base->internalId,$input),$expected),
             'families.layout' => $base->layout($input,$expected),
             'families.visual' => $base->visual($input,$expected,$lookup),
-            'families.policy' => $base->policy($input,$expected,$lookup),
+            'families.policy' => $base->policy($this->animationPolicy($base,$input),$expected,$lookup),
         };
     }
 
@@ -387,11 +387,29 @@ final class FamilyStore
             'tokens'=>$resolver->resolve($lineage)];
     }
 
+    private function animationPolicy(Family $base,array $input): array
+    {
+        $id = $input['animationRevision'] ?? 0;
+        if ($input['kind'] !== 'animation' || !$id || $input['reset'] || !empty($input['disable'])) return $input;
+        if (!\ATF\Application\StudioV1::allowed('assets')) throw new DomainException('atf.build_missing_resource');
+        require_once dirname(__DIR__).'/Assets/Catalog.php';
+        require_once dirname(__DIR__).'/Assets/Compatibility.php';
+        require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+        $catalog = new \ATF\Assets\Catalog($this->db);
+        $entry = (new \ATF\Assets\Compatibility($catalog))->matrix((int)$base->internalId,true,[$id])[$id] ?? [];
+        if (empty($entry['selectable']) || !in_array($entry['role'],['animation','effect'],true)) {
+            throw new DomainException('atf.build_missing_resource');
+        }
+        $passport = json_decode($catalog->revision($id)['passport_json'],true,64,JSON_THROW_ON_ERROR);
+        $input['values'] = \ATF\Families\VisualPolicy::fromAsset($passport) + ['resourceRevisionId'=>$id];
+        return $input;
+    }
+
     public function previewVisual(string $slug,int $revision,int $expected,array $input,bool $policy = false): array
     {
         $lookup = fn(string $family,int $version): Family => $this->load($family,$version);
         $base = $lookup($slug,$revision);
-        $candidate = $policy ? $base->policy($input,$expected,$lookup) : $base->visual($input,$expected,$lookup);
+        $candidate = $policy ? $base->policy($this->animationPolicy($base,$input),$expected,$lookup) : $base->visual($input,$expected,$lookup);
         $lineage = $candidate->lineage($lookup);
         require_once dirname(__DIR__).'/Tokens/Resolver.php';
         $resolver = new \ATF\Tokens\Resolver(\ATF\Tokens\Resolver::core());
@@ -810,14 +828,16 @@ final class FamilyStore
             }
             if ($action === 'families.policy' || $action === 'draft.history') {
                 require_once dirname(__DIR__).'/Families/VisualPolicy.php';
-                $pins = \ATF\Families\VisualPolicy::resources($data);
+                $animationPins = \ATF\Families\VisualPolicy::animationResources($data);
+                $pins = array_unique([...\ATF\Families\VisualPolicy::resources($data),...$animationPins]);
                 if ($pins) {
                     require_once dirname(__DIR__).'/Assets/Catalog.php';
                     require_once dirname(__DIR__).'/Assets/Compatibility.php';
                     $catalog = new \ATF\Assets\Catalog($this->db);
                     $matrix = (new \ATF\Assets\Compatibility($catalog))->matrix($id,true,$pins);
                     foreach ($pins as $pin) {
-                        if (empty($matrix[$pin]['selectable']) || !in_array($matrix[$pin]['role'],['image','texture','ornament','background','svg'],true)) {
+                        if (empty($matrix[$pin]['selectable']) || !in_array($matrix[$pin]['role'],in_array($pin,$animationPins,true)
+                            ? ['animation','effect'] : ['image','texture','ornament','background','svg'],true)) {
                             throw new DomainException('atf.build_missing_resource');
                         }
                         $catalog->pin('snapshot',(int)$saved['id'],$pin,'policy',true);

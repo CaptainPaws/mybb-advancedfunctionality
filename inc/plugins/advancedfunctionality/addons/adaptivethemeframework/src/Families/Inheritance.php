@@ -84,7 +84,7 @@ final class Inheritance
                 $token = str_starts_with($field, '/tokens/') && substr_count($field, '/') === 3;
                 // Replacing a pinned material must also remove any inherited texture or color source it omits.
                 $pinnedMaterial = $path === '/materials' && isset($value->resourceRevisionId);
-                $atomic = $token || $pinnedMaterial;
+                $atomic = $token || $pinnedMaterial || $path === '/animations/atf.managed';
                 $base->$key = self::merge(!$atomic && $previous instanceof stdClass ? $previous : new stdClass(),
                     $value, $field, $optional);
             } elseif ($value !== [] || !str_starts_with($field, '/extensions/') || !isset($base->$key)) {

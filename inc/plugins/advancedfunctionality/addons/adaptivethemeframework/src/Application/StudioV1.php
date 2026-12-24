@@ -389,6 +389,7 @@ final class StudioV1
                     'families.visual', 'families.policy' => 'edit',
                     'preview.policy' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'preview.tokens' => 'edit',
+                    'animation.preview' => self::allowed('preview') ? 'view' : 'forbidden',
                     'materials.preview' => self::allowed('preview') ? 'assets' : 'forbidden',
                     'recipes.preview' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.recipe', 'families.layout', 'families.edit', 'families.rename', 'draft.history', 'build.cancel' => 'edit',
@@ -478,6 +479,9 @@ final class StudioV1
                                         throw new \DomainException('atf.preview_channel');
                                     }
                                 }
+                            } elseif ($action === 'animation.preview') {
+                                require_once __DIR__.'/AnimationEditor.php';
+                                $data = AnimationEditor::preview($mybb);
                             } elseif ($action === 'materials.preview') {
                                 require_once __DIR__.'/MaterialEditor.php';
                                 $data = MaterialEditor::preview($db,$mybb);
@@ -868,6 +872,10 @@ final class StudioV1
                                     $data['location'] = StudioText::raw('expert_line').' '.$source->getLineNumber();
                                 }
                             }
+                            if ($error->getMessage() === 'atf.effect_budget') {
+                                require_once __DIR__.'/StudioText.php';
+                                $data['message'] = StudioText::raw('animation_limits_error');
+                            }
                             if (str_starts_with($error->getMessage(), 'atf.material_')) {
                                 require_once __DIR__.'/StudioText.php';
                                 $data['message'] = StudioText::raw('material_invalid');
@@ -898,7 +906,7 @@ final class StudioV1
                 }
             }
         }
-        if (!in_array($action,['materials.preview','recipes.preview','preview.document','preview.tokens','preview.visual','preview.policy','preview.css','preview.schema','preview.template'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
+        if (!in_array($action,['animation.preview','materials.preview','recipes.preview','preview.document','preview.tokens','preview.visual','preview.policy','preview.css','preview.schema','preview.template'],true) && $permission !== null && ($status !== 200 || !in_array($action, [
             'families.create','families.clone','families.inherit','families.rename','families.edit','families.layout',
             'families.recipe','families.visual','families.policy','families.defaults','families.template','families.css','families.javascript','families.schema','fonts.assign','fonts.reset','backup.restore',
             'package.apply','compatibility.review','compatibility.choice','families.restore','draft.history',

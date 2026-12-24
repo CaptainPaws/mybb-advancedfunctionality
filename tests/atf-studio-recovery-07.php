@@ -252,4 +252,23 @@ $materialLineage = \ATF\Families\Inheritance::flatten([
 ]);
 verify($materialLineage->materials->{'family.surface'}->resourceRevisionId === 13
     && !isset($materialLineage->materials->{'family.surface'}->texture), 'A replacement material retained its parent texture');
+$effectDefaults = \ATF\Components\Recipe::defaults();
+foreach (\ATF\Families\VisualPolicy::EFFECTS as $type) {
+    $effect = (object)(['type'=>$type,'trigger'=>$type === 'transition' ? 'state' : 'visible','state'=>'default'] + $effectDefaults);
+    \ATF\Families\VisualPolicy::effect($effect,['default']);
+}
+try {
+    \ATF\Families\VisualPolicy::effect((object)(['type'=>'twinkle','duration'=>200,'state'=>'default'] + $effectDefaults));
+    verify(false,'Animation Studio accepted high-frequency twinkle');
+} catch (DomainException $error) {
+    verify($error->getMessage() === 'atf.effect_budget','Animation Studio returned the wrong validation result');
+}
+$parentData->animations->{'atf.managed'} = (object)['atf.index.forum-card'=>(object)(['type'=>'border'] + $effectDefaults)];
+$childData->animations->{'atf.managed'} = (object)['atf.index.forum-card'=>(object)['disabled'=>true]];
+$effectLineage = \ATF\Families\Inheritance::flatten([
+    \ATF\Families\Family::restore(101,1,1,false,json_encode($parentData,JSON_THROW_ON_ERROR)),
+    \ATF\Families\Family::restore(102,1,1,true,json_encode($childData,JSON_THROW_ON_ERROR)),
+]);
+verify(!isset(\ATF\Families\VisualPolicy::validate($effectLineage,$registered)['animations']),
+    'An explicitly disabled inherited effect reached the managed projection');
 echo "ATF RECOVERY-07/08 regression checks passed\n";

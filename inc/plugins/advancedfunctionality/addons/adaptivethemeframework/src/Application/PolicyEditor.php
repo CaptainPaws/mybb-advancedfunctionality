@@ -5,8 +5,6 @@ namespace ATF\Application;
 
 use AF_Admin_UI as UI;
 use ATF\Assets\HeaderAppearance;
-use ATF\Components\Recipe;
-use ATF\Components\VisualContract;
 use ATF\Families\VisualPolicy;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
@@ -39,7 +37,8 @@ final class PolicyEditor
                 default=>[],
             };
             foreach ($strings as $key) {
-                $value = $request->get_input($key === 'motion' ? 'policy_motion' : $key);
+                $value = $kind === 'animation' && $key === 'type' ? ($request->get_input('effectType') ?: $request->get_input('type'))
+                    : $request->get_input($key === 'motion' ? 'policy_motion' : $key);
                 if ($value !== '') $values[$key] = $value;
             }
             foreach ($numbers as $key) {
@@ -74,7 +73,15 @@ final class PolicyEditor
                 }
             }
         }
-        return compact('kind','target','values','reset');
+        $result = compact('kind','target','values','reset');
+        if ($kind === 'animation') {
+            $mode = $request->get_input('animationAssignment');
+            if ($mode !== '' && !in_array($mode,['local','inherit','disabled'],true)) throw new \DomainException('atf.policy_target');
+            $result['reset'] = $reset || $mode === 'inherit';
+            $result['disable'] = $mode === 'disabled';
+            $result['animationRevision'] = self::integer($request->get_input('animationRevision')) ?? 0;
+        }
+        return $result;
     }
 
     private static function integer(string $value): ?int
@@ -131,36 +138,7 @@ final class PolicyEditor
             if (!$entry['selectable']) continue;
             if (in_array($entry['role'],['image','svg','ornament','background','texture'],true)) $art[$id] = $entry['slug'].' · #'.$id;
         }
-        echo '<section id="atf-studio-policies" data-atf-area="policies" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'.$t('policy_title').'</h2>'
-            .'<details><summary>'.$t('policy_animation').'</summary>';
-        $catalog = VisualContract::catalog();
-        require_once __DIR__.'/ComponentEditor.php';
-        $targets = [];
-        foreach ($catalog as $id=>$entry) {
-            if ($entry['active'] && $entry['contract']['criticality'] === 'presentation') {
-                $targets[$id] = ComponentEditor::name($id,$entry['contract']);
-            }
-        }
-        $effects = [];
-        foreach (VisualPolicy::EFFECTS as $type) $effects[$type] = StudioText::raw('effect_'.$type);
-        echo '<p>'.$t('effect_limits').'</p>';
-        $existing = (array)($config->animations->{'atf.managed'} ?? []);
-        foreach ([''=>null] + $existing as $id=>$effect) {
-            self::start('animation',$id,$form,$hidden);
-            if ($id === '') {
-                echo self::select('effectComponent',$targets,'atf.studio.card',false);
-            } else echo '<strong>'.UI::e($targets[$id] ?? $id).'</strong> ';
-            foreach (['type'=>[VisualPolicy::EFFECTS,'lift'],'trigger'=>[VisualPolicy::TRIGGERS,'hover'],
-                'direction'=>[['normal','reverse','alternate'],'normal'],'easing'=>[Recipe::EASING,'ease-out']] as $key=>[$options,$fallback]) {
-                echo self::select($key,$key === 'type' ? $effects : self::choices($options),$effect->$key ?? $fallback,false);
-            }
-            $states = $catalog[$id]['contract']['states'] ?? ['default','hover','focus','selected','invalid','loading'];
-            echo self::select('state',self::choices($states),$effect->state ?? 'default',false);
-            foreach (['duration'=>[200,10000,900],'delay'=>[0,5000,0],'iterations'=>[1,10,1],'intensity'=>[0,100,50]]
-                as $key=>[$min,$max,$fallback]) echo self::number($key,$min,$max,$effect->$key ?? $fallback);
-            self::end();
-        }
-        echo '</details>';
+        echo '<section id="atf-studio-policies" data-atf-area="policies" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'.$t('policy_title').'</h2>';
         foreach (['personal'=>['advancedappearance',VisualPolicy::PERSONAL,'personalAppearance'],
             'element'=>['advancedelementtheme',VisualPolicy::ELEMENT,'elementTheme']] as $kind=>[$owner,$surfaces,$section]) {
             echo '<details><summary>'.$t('policy_'.$kind).'</summary>';
