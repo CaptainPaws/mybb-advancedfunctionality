@@ -42,7 +42,7 @@ function check_admin_permissions(array $permission, bool $die): bool
 
 function advancedfunctionality_admin_permissions(): array
 {
-    return ['permissions'=>['index'=>1,'atf_studio_view'=>1,'atf_studio_preview'=>1]];
+    return ['permissions'=>['index'=>1,'atf_studio_view'=>1,'atf_studio_preview'=>1] + ($GLOBALS['studioModePermissions'] ?? [])];
 }
 
 function verify_post_check(string $key, bool $silent): bool
@@ -124,6 +124,24 @@ use ATF\Application\StudioV1;
 use ATF\Assets\Compatibility;
 use ATF\Components\Layout;
 use ATF\Components\VisualContract;
+
+if (($argv[1] ?? '') === 'trusted-authoring') {
+    define('ATF_STUDIO_FLAGS', ['expert_mode_enabled'=>false,'trusted_authoring_enabled'=>true]);
+    $GLOBALS['studioModePermissions'] = ['atf_studio_edit'=>1,'atf_studio_css'=>1,'atf_studio_templates'=>1];
+    verify(!StudioV1::allowed('javascript'), 'Trusted source authoring cannot use safe Expert permissions');
+    $GLOBALS['studioModePermissions']['atf_studio_javascript'] = 1;
+    verify(StudioV1::allowed('javascript') && StudioV1::allowed('edit'), 'Trusted source authoring uses its own opt-in and grant');
+    verify(!StudioV1::allowed('css') && !StudioV1::allowed('templates'), 'Safe Expert flag is independent of Trusted JavaScript');
+    require $atf.'src/Application/ScriptTrust.php';
+    verify(!\ATF\Application\ScriptTrust::previewStatus()['available'], 'Authoring cannot grant isolated execution');
+    echo "ATF COMPLETE-13 trusted authoring permissions passed\n";
+    exit;
+}
+
+$GLOBALS['studioModePermissions'] = ['atf_studio_css'=>1,'atf_studio_templates'=>1,'atf_studio_javascript'=>1];
+verify(StudioV1::allowed('css') && StudioV1::allowed('templates'), 'Safe Expert is available with the matching grants and default deployment flags');
+verify(!StudioV1::allowed('javascript'), 'Trusted authoring is off by default');
+unset($GLOBALS['studioModePermissions']);
 
 verify(!isset(VisualContract::catalog()[VisualContract::MENU_RAIL]), 'Fixture must start before AdvancedMenu loads');
 VisualContract::loadStudioOwners();

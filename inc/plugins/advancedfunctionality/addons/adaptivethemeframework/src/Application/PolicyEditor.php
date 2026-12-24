@@ -208,7 +208,7 @@ final class PolicyEditor
                 $art[$id] = $entry['name'] ?? $entry['slug'];
             }
         }
-        echo '<section id="atf-studio-policies" data-atf-area="policies" tabindex="-1"><h2>'.$t('policy_title').'</h2>'
+        echo '<section id="atf-studio-policies" data-atf-area="policies" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'.$t('policy_title').'</h2>'
             .'<p>'.$t('policy_intro').'</p>';
         foreach (['personal'=>['advancedappearance',VisualPolicy::PERSONAL,'personalAppearance'],
             'element'=>['advancedelementtheme',VisualPolicy::ELEMENT,'elementTheme']] as $kind=>[$owner,$surfaces,$section]) {
@@ -377,7 +377,7 @@ final class PolicyEditor
             if ($key !== $target && VisualPolicy::forumRule($rules,$key,$targets)) $copy[$key] = $entry['path'];
         }
         if ($copy) echo self::select('forumCopy',$copy);
-        echo '<details><summary>'.$t('forum_style_geometry').'</summary>';
+        echo '<details data-atf-workspace-mode="advanced"><summary>'.$t('forum_style_geometry').'</summary>';
         foreach (VisualPolicy::FORUM_NUMBERS as $field=>[$min,$max]) echo self::number($field,$min,$max,$local->$field ?? '').'<small>'.$t('policy_effective').' · '
                 .UI::e((string)($effective[$field] ?? $t('policy_default_value'))).'</small> ';
         echo '</details></div>';

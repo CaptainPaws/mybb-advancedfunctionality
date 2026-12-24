@@ -77,7 +77,7 @@ final class AnimationEditor
         echo '<div class="atf-animation-controls">'.self::select('trigger','policy_trigger',self::choices('animation_trigger_',VisualPolicy::TRIGGERS),$rule['trigger'])
             .self::select('state','policy_state',self::choices('animation_state_',$states ?: self::states()),$rule['state']);
         foreach (['duration','intensity'] as $name) self::range($name,$rule);
-        echo '</div><details><summary>'.$t('animation_advanced').'</summary><div class="atf-animation-controls">';
+        echo '</div><details data-atf-workspace-mode="advanced"><summary>'.$t('animation_advanced').'</summary><div class="atf-animation-controls">';
         foreach (['delay','iterations'] as $name) self::range($name,$rule);
         echo self::select('direction','policy_direction',self::choices('animation_direction_',['normal','reverse','alternate']),$rule['direction'])
             .self::select('easing','policy_easing',self::choices('animation_easing_',Recipe::EASING),$rule['easing']).'</div></details>';

@@ -69,18 +69,36 @@ final class Expert
         echo '<button name="studio_action" value="families.javascript">'.$t('expert_save_draft').'</button></fieldset></form></details>';
     }
 
-    public static function render(object $db, array $row, string $form, string $hidden, ?array $view): void
+    public static function renderTrusted(string $form, string $hidden, ?array $view, bool $editable): void
+    {
+        if (!StudioV1::granted('javascript')) return;
+        require_once __DIR__.'/ScriptTrust.php';
+        $t = [StudioText::class, 'label'];
+        $status = ScriptTrust::previewStatus();
+        echo '<p role="status">'.($status['available'] ? $t('expert_preview_isolated') : $t('expert_scripts_disabled')).'</p>';
+        if (!$status['available']) {
+            echo '<details><summary>'.$t('expert_trust').'</summary><p>'.UI::e(ScriptTrust::PREVIEW_BLOCKED).'</p></details>';
+        }
+        if (!$editable || !$view) {
+            echo '<p>'.$t('expert_readonly').'</p>';
+        } elseif (!StudioV1::allowed('javascript')) {
+            echo '<p>'.$t('expert_block_scripts').'</p>';
+        } else {
+            self::scripts($view['config']->extensions->javascript,$form,$hidden);
+        }
+    }
+
+    public static function render(object $db, array $row, string $form, string $hidden, ?array $view, bool $editable): void
     {
         $t = [StudioText::class, 'label'];
         if (!StudioV1::enabled('expert_mode_enabled')) return;
         $resolved = $view['resolved'] ?? null;
-        if ($row['state'] !== 'draft') {
+        if (!$editable) {
             echo '<p role="status">'.$t('expert_readonly').'</p>';
         } else {
             $blocked = [];
             if (!StudioV1::canEditSchema() || !$view) $blocked[] = $t('expert_block_schema');
             if (!StudioV1::allowed('css') || !StudioV1::allowed('edit') || !$view) $blocked[] = $t('expert_block_css');
-            if (!StudioV1::allowed('javascript') || !StudioV1::allowed('edit') || !$view) $blocked[] = $t('expert_block_scripts');
             if (!StudioV1::allowed('templates') || !StudioV1::allowed('edit')) $blocked[] = $t('expert_block_templates');
             if (!StudioV1::allowed('templates') || !StudioV1::allowed('assets')
                 || !StudioV1::mediaEnabled()) $blocked[] = $t('expert_block_media');
@@ -89,7 +107,7 @@ final class Expert
                     .implode('</li><li>', $blocked).'</li></ul></details>';
             }
         }
-        if ($row['state'] === 'draft' && StudioV1::canEditSchema() && $view) {
+        if ($editable && StudioV1::canEditSchema() && $view) {
             require_once dirname(__DIR__).'/Build/Compiler.php';
             $canonical = \ATF\Build\Compiler::canonicalJson($view['config']);
             $readable = json_encode(json_decode($canonical,false,64,JSON_THROW_ON_ERROR),
@@ -102,7 +120,7 @@ final class Expert
                 .(StudioV1::allowed('preview') ? '<button type="button" data-atf-visual-preview>'.$t('expert_check').'</button>' : '')
                 .'<button name="studio_action" value="families.schema">'.$t('expert_save_draft').'</button></form></details>';
         }
-        if ($row['state'] === 'draft' && StudioV1::allowed('css') && StudioV1::allowed('edit') && $view) {
+        if ($editable && StudioV1::allowed('css') && $view) {
             require_once dirname(__DIR__).'/Expert/CssModules.php';
             echo $form.' data-atf-css-editor id="atf-expert-css-modules">'.$hidden.'<fieldset><legend>'.$t('expert_css_modules').'</legend><p>'.$t('expert_css_scope').'</p>';
             $modules = $view['config']->extensions->css;
@@ -115,10 +133,8 @@ final class Expert
                         aria-label="'.$t('expert_css_modules').'" spellcheck="false"'.self::code('css').'>'
                         .UI::e($module->source ?? '').'</textarea><button type="button" data-atf-format>'.$t('expert_format').'</button></details>';
             }
-            echo '<button name="studio_action" value="families.css">'.$t('expert_save_draft').'</button></fieldset></form>';
-        }
-        if ($row['state'] === 'draft' && StudioV1::allowed('javascript') && StudioV1::allowed('edit') && $view) {
-            self::scripts($view['config']->extensions->javascript, $form, $hidden);
+            echo (StudioV1::allowed('preview') ? '<button type="button" data-atf-visual-preview>'.$t('expert_check').'</button>' : '')
+                .'<button name="studio_action" value="families.css">'.$t('expert_save_draft').'</button></fieldset></form>';
         }
         if (StudioV1::allowed('templates') && StudioV1::allowed('assets')
             && StudioV1::mediaEnabled()) {
@@ -149,8 +165,8 @@ final class Expert
                 <button type="button" data-atf-format>'.$t('expert_format').'</button>
                 <button name="studio_action" value="media.source">'.$t('expert_submit').'</button></fieldset></form>';
         }
-        if ($row['state'] === 'draft' && StudioV1::allowed('templates') && StudioV1::allowed('edit')) {
-            require_once dirname(__DIR__).'/Components/VisualContract.php';
+        if ($editable && StudioV1::allowed('templates') && $view) {
+            require_once __DIR__.'/ComponentEditor.php';
             foreach (\ATF\Components\VisualContract::catalog() as $id=>$entry) {
                 $contract = $entry['contract'];
                 if (!$entry['active'] || !$entry['responseModes'] || $contract['criticality'] !== 'presentation'
@@ -159,10 +175,11 @@ final class Expert
                 if ($id === 'atf.studio.card' && count($slots) === 3 && !in_array('actions', $slots, true)) {
                     $slots[] = 'actions';
                 }
-                echo $form.' data-atf-template-editor>'.$hidden.'<fieldset><legend>'.$t('expert_template').' · '.UI::e($id).'</legend>
-                    <input type="hidden" name="component" value="'.UI::e($id).'">
-                    <p><a data-atf-open-component href="#atf-component-'.UI::e($id).'">'.$t('expert_component_style').'</a></p>
-                    <fieldset><legend>'.$t('expert_slots').'</legend>';
+                echo '<details><summary>'.$t('expert_template').' · '.UI::e(ComponentEditor::name($id,$contract)).'</summary>'
+                    .$form.' data-atf-template-editor>'.$hidden.'<input type="hidden" name="component" value="'.UI::e($id).'">'
+                    .(StudioV1::allowed('preview') && $entry['preview']
+                        ? '<p><a data-atf-open-component href="#atf-component-'.UI::e($id).'">'.$t('expert_component_style').'</a></p>' : '')
+                    .'<fieldset><legend>'.$t('expert_slots').'</legend>';
                 foreach ($slots as $position=>$slot) {
                     $protected = !empty($contract['slots'][$slot]['protected']);
                     echo '<label>'.($position+1).' <select name="slotOrder[]">';
@@ -178,12 +195,12 @@ final class Expert
                     $decoration = $resolved->templates->$id->decoration ?? null;
                     echo '<fieldset><legend>'.$t('expert_decor').'</legend><p>'.$t('expert_decor_hint').'</p>
                         <textarea name="decoration" maxlength="8192" rows="8" cols="75" spellcheck="false"
-                            aria-label="'.$t('expert_decor').'">'.UI::e($decoration !== null
+                            aria-label="'.$t('expert_decor').'"'.self::code('json').'>'.UI::e($decoration !== null
                                 ? (json_encode($decoration, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '') : '').'</textarea></fieldset>';
                 }
                 echo (StudioV1::allowed('preview') && $entry['preview']
                     ? '<button type="button" data-atf-visual-preview>'.$t('expert_check').'</button>' : '')
-                    .'<button name="studio_action" value="families.template">'.$t('expert_save').'</button></fieldset></form>';
+                    .'<button name="studio_action" value="families.template">'.$t('expert_save').'</button></form></details>';
             }
         }
         if (!StudioV1::allowed('css') || !$db->table_exists('af_atf_build_artifacts')) return;

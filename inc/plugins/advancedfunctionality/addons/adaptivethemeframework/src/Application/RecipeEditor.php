@@ -243,7 +243,7 @@ final class RecipeEditor
             $effect = $config->animations->$name ?? null;
             echo $form.' data-atf-recipe-editor data-atf-picked-decoration="'.(isset($library['library-'.$pickedDecoration]) ? $pickedDecoration : 0)
                 .'" data-atf-add-decoration="'.$t('svg_add_piece').'">'.$hidden.'<input type="hidden" name="editorRole" value="'.UI::e($role).'"><details><summary>'.$t('recipe_frame').' · '.UI::e($role ? self::roleLabel($role) : StudioText::raw('recipe_new_role')).'</summary>
-                <div data-atf-workspace-mode="advanced"><label>'.$t('recipe_name').' <input name="recipe" pattern="[a-z][a-z0-9-]{0,47}" value="'.UI::e($name).'"></label></div>';
+                <div data-atf-workspace-mode="expert"><label>'.$t('recipe_name').' <input name="recipe" pattern="[a-z][a-z0-9-]{0,47}" value="'.UI::e($name).'"></label></div>';
             echo '<fieldset><legend>'.$t('recipe_frame_geometry').'</legend>';
             foreach (['frameRole'=>[$role ? [$role] : Geometry::ROLES,$role],
                 'family'=>[$families,$frame->family ?? '']] as $key=>[$values,$active]) {
@@ -272,7 +272,7 @@ final class RecipeEditor
             echo '<label>'.$t('builder_load').' <select name="frameRevision"><option value="0">'.$t('catalog_none').'</option>';
             if ($source && !isset($saved[$source])) echo '<option selected value="'.$source.'">'.$t('forum_preview_missing_resource').'</option>';
             foreach ($saved as $revision=>$item) echo '<option value="'.$revision.'"'.($source === $revision ? ' selected' : '').'>'.UI::e($item['name']).'</option>';
-            echo '</select></label><input type="hidden" name="frameLoaded" value="'.($source ? 1 : 0).'">';
+            echo '</select></label><input type="hidden" name="frameLoaded" data-atf-draft-value value="'.($source ? 1 : 0).'">';
             if ($snapshot && $frame && $catalog) {
                 echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',['studio_area'=>'library','resource_new'=>'frame',
                     'snapshot'=>$snapshot,'exportFrame'=>$role]),StudioText::raw('builder_export'));
@@ -303,7 +303,7 @@ final class RecipeEditor
                     .$t('catalog_none').'</option>';
                 // Preserve an unavailable selection so saving still goes through strict validation.
                 if ($chosen && empty($matrix[$chosen]['selectable'])) {
-                    echo '<option value="'.(int)$chosen.'" selected>#'.(int)$chosen.'</option>';
+                    echo '<option value="'.(int)$chosen.'" selected>'.$t('forum_preview_missing_resource').'</option>';
                 }
                 foreach ($matrix as $revision=>$entry) {
                     if (!$entry['selectable'] || $entry['role'] !== $type) continue;
@@ -322,13 +322,18 @@ final class RecipeEditor
             echo '</fieldset><details><summary>'.$t('recipe_glow').'</summary>';
             foreach (['trigger'=>[Recipe::TRIGGERS,$effect->trigger ?? ''], 'easing'=>[Recipe::EASING,$effect->easing ?? ''],
                 'direction'=>[['normal','reverse','alternate'],$effect->direction ?? '']] as $key=>[$values,$active]) {
-                echo '<label>'.$t('recipe_'.$key).' <select name="'.$key.'">';
-                foreach ($values as $value) echo '<option'.($active === $value ? ' selected' : '').'>'.UI::e($value).'</option>';
+                echo '<label'.($key === 'trigger' ? '' : ' data-atf-workspace-mode="advanced"')
+                    .'>'.$t('recipe_'.$key).' <select name="'.$key.'">';
+                foreach ($values as $value) {
+                    $label = 'animation_'.$key.'_'.str_replace('-','_',$value);
+                    echo '<option value="'.UI::e($value).'"'.($active === $value ? ' selected' : '').'>'.$t($label).'</option>';
+                }
                 echo '</select></label> ';
             }
             foreach (['duration'=>[$effect->duration ?? 1800,200,10000],'delay'=>[$effect->delay ?? 0,0,5000],
                 'iterations'=>[$effect->iterations ?? 1,1,10],'intensity'=>[$effect->intensity ?? 0,0,100]] as $key=>[$value,$min,$max]) {
-                echo '<label>'.$t('recipe_'.$key).' <input type="number" required name="'.$key.'" min="'.$min.'" max="'.$max.'" value="'.(int)$value.'"></label>';
+                echo '<label'.(in_array($key,['duration','intensity'],true) ? '' : ' data-atf-workspace-mode="advanced"')
+                    .'>'.$t('recipe_'.$key).' <input type="number" required name="'.$key.'" min="'.$min.'" max="'.$max.'" value="'.(int)$value.'"></label>';
             }
             echo '<fieldset data-motion><legend>'.$t('recipe_glow').'</legend>
                 <button type="button" data-play>'.$t('recipe_preview').'</button>
@@ -336,7 +341,7 @@ final class RecipeEditor
                 <button type="button" data-sample aria-label="'.$t('recipe_sample').'"><span aria-hidden="true">◆ ◆ ◆</span></button>
                 <output aria-live="polite"></output></fieldset></details>';
             foreach (['insets'=>'safeInsets','overflow'=>'overflow'] as $field=>$key) {
-                echo '<fieldset><legend>'.$t('recipe_'.$key).' · px</legend>';
+                echo '<fieldset data-atf-workspace-mode="advanced"><legend>'.$t('recipe_'.$key).' · px</legend>';
                 foreach (['top','right','bottom','left'] as $i=>$side) {
                     $value = (float)($frame->passport->$key[$i] ?? 0);
                     echo '<label>'.$t('recipe_'.$side).' <input type="number" required min="0" max="32768" step="any" name="'.$field.'_'.$side.'" value="'.$value.'"></label>';
@@ -353,11 +358,11 @@ final class RecipeEditor
             }
             $pieces = $frame->passport->pieces ?? [];
             $settings = array_intersect_key((array)($frame->passport ?? null), array_flip(['version','minSize','maxSize','responsive']));
-            echo '<div data-atf-workspace-mode="advanced"><label>'.$t('recipe_passport').'
+            echo '<div data-atf-workspace-mode="expert"><label>'.$t('recipe_passport').'
                 <textarea rows="4" cols="65" name="geometry">'.UI::e($settings
                     ? json_encode((object)$settings, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) : '').'</textarea></label></div>';
-            echo '<div data-atf-frame-builder></div>';
-            echo '<div data-atf-workspace-mode="advanced"><label>'.$t('recipe_json').' <textarea rows="5" cols="65" name="pieces">'
+            echo '<div data-atf-frame-builder data-atf-workspace-mode="advanced"></div>';
+            echo '<div data-atf-workspace-mode="expert"><label>'.$t('recipe_json').' <textarea rows="5" cols="65" name="pieces">'
                 .UI::e(json_encode($pieces, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</textarea></label></div>';
             if (StudioV1::allowed('preview')) {
                 echo '<div class="atf-frame-preview-controls"><label>'.$t('builder_scene').' <select data-atf-frame-scene><option value="">'.$t('builder_builder').'</option>';
