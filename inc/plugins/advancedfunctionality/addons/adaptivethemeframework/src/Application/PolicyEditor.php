@@ -6,6 +6,7 @@ namespace ATF\Application;
 use AF_Admin_UI as UI;
 use ATF\Assets\HeaderAppearance;
 use ATF\Families\VisualPolicy;
+use ATF\Families\Inheritance;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Families/VisualPolicy.php';
@@ -26,6 +27,7 @@ final class PolicyEditor
             $strings = match ($kind) {
                 'animation'=>['type','trigger','direction','easing','state'],
                 'personal'=>['mode','accent','frame','material','motion'],
+                'forum'=>['accent','frame','material'],
                 'element'=>['accent','frame','material','motion','icon'],
                 'header'=>$target === 'appearance' ? ['frame','material','typography','fit'] : [],
                 default=>throw new \DomainException('atf.policy_target'),
@@ -45,8 +47,8 @@ final class PolicyEditor
                 $number = self::integer($request->get_input('policy_'.$key));
                 if ($number !== null) $values[$key] = $number;
             }
-            if ($kind === 'personal') $values['overrides'] = array_values($request->get_input('overrides',\MyBB::INPUT_ARRAY));
-            if ($kind === 'element') $values['chip'] = $request->get_input('chip') === '1';
+            if ($kind === 'personal' && $request->get_input('policyOverrideMode') !== 'inherit') $values['overrides'] = array_values($request->get_input('overrides',\MyBB::INPUT_ARRAY));
+            if ($kind === 'element' && $request->get_input('chip') !== 'inherit') $values['chip'] = $request->get_input('chip') === '1';
             if ($kind === 'header') {
                 $values['revision'] = $request->get_input('afnRevision');
                 if ($target !== 'appearance') {
@@ -94,7 +96,7 @@ final class PolicyEditor
     private static function select(string $key,array $options,mixed $current = '',bool $optional = true): string
     {
         $t = [StudioText::class,'label'];
-        $html = '<label>'.$t('policy_'.$key).' <select name="'.UI::e(in_array($key,['motion','width'],true) ? 'policy_'.$key : $key).'">'.($optional ? '<option value="">—</option>' : '');
+        $html = '<label>'.$t('policy_'.$key).' <select name="'.UI::e(in_array($key,['motion','width'],true) ? 'policy_'.$key : $key).'">'.($optional ? '<option value="">'.$t('policy_inherit_setting').'</option>' : '');
         foreach ($options as $value=>$label) {
             $html .= '<option value="'.UI::e((string)$value).'"'.((string)$value === (string)$current ? ' selected' : '').'>'
                 .UI::e($label).'</option>';
@@ -113,9 +115,9 @@ final class PolicyEditor
             .'" max="'.$max.'" value="'.UI::e((string)$value).'"></label> ';
     }
 
-    private static function start(string $kind,string $target,string $form,string $hidden): void
+    private static function start(string $kind,string $target,string $form,string $hidden,bool $editor = false): void
     {
-        echo $form.' data-atf-advanced-policy>'.$hidden.'<input type="hidden" name="policyKind" value="'.UI::e($kind).'">'
+        echo $form.' data-atf-advanced-policy'.($editor ? ' data-atf-policy-editor' : '').'>'.$hidden.'<input type="hidden" name="policyKind" value="'.UI::e($kind).'">'
             .'<input type="hidden" name="policyTarget" value="'.UI::e($target).'">';
     }
 
@@ -128,57 +130,210 @@ final class PolicyEditor
         echo '<output aria-live="polite"></output></form>';
     }
 
+    private static function translated(array $values,string $prefix = 'policy_value_'): array
+    {
+        $labels = [];
+        foreach ($values as $value) $labels[$value] = StudioText::raw($prefix.$value);
+        return $labels;
+    }
+
+    private static function describe(mixed $value,array $labels): string
+    {
+        if (is_object($value)) return $labels[$value->resourceRevisionId ?? 0] ?? StudioText::raw('policy_resource');
+        if (is_array($value)) {
+            return $value ? implode(', ',array_map(static fn($key)=>StudioText::raw('policy_'.$key),$value)) : StudioText::raw('policy_none');
+        }
+        if (is_bool($value)) return StudioText::raw($value ? 'policy_value_on' : 'policy_value_off');
+        return $labels[$value] ?? (string)$value;
+    }
+
+    private static function sources(array $view,array $parents,string $section,string $surface,array $labels): void
+    {
+        $t = [StudioText::class,'label'];
+        $rule = (array)($view['resolved']->policies->$section->$surface ?? []);
+        $inherited = (array)($parents ? Inheritance::flatten($parents)->policies->$section->$surface ?? [] : []);
+        $lineage = array_reverse($view['lineage']);
+        echo '<div data-atf-policy-sources><table><thead><tr><th>'.$t('policy_setting').'</th><th>'.$t('policy_effective')
+            .'</th><th>'.$t('policy_inherited').'</th><th>'.$t('policy_source').'</th></tr></thead><tbody>';
+        if (!$rule) echo '<tr><td colspan="4">'.$t('policy_defaults').'</td></tr>';
+        foreach ($rule as $field=>$value) {
+            $source = $t('policy_defaults');
+            $inheritedSource = '';
+            foreach ($lineage as $index=>$family) {
+                $config = $family->config();
+                if (!isset($config->policies->$section->$surface->$field)) continue;
+                if ($index === 0) {
+                    $source = $t('policy_this_family');
+                } else {
+                    $inheritedSource = UI::e($config->name);
+                    if ($source === $t('policy_defaults')) $source = $inheritedSource;
+                    break;
+                }
+            }
+            echo '<tr><th scope="row">'.$t('policy_'.$field).'</th><td>'.UI::e(self::describe($value,$labels[$field] ?? []))
+                .'</td><td>'.(array_key_exists($field,$inherited) ? UI::e(self::describe($inherited[$field],$labels[$field] ?? [])).' <small>'.$inheritedSource.'</small>' : $t('policy_default_value'))
+                .'</td><td>'.$source.'</td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+
     public static function render(array $view,array $matrix,string $form,string $hidden): void
     {
         $t = [StudioText::class,'label'];
         $config = $view['resolved'];
-        $materials = self::choices(array_values(array_intersect(array_keys((array)$config->materials),array_keys((array)$config->animations))));
+        $parents = array_slice($view['lineage'],0,-1);
+        $materials = [];
+        foreach (array_intersect(array_keys((array)$config->materials),array_keys((array)$config->animations)) as $id) {
+            $materials[$id] = $config->materials->$id->label ?? $config->materials->$id->name ?? $id;
+        }
         $art = [];
         foreach ($matrix as $id=>$entry) {
-            if (!$entry['selectable']) continue;
-            if (in_array($entry['role'],['image','svg','ornament','background','texture'],true)) $art[$id] = $entry['slug'].' · #'.$id;
+            if ($entry['selectable'] && in_array($entry['role'],['image','svg','ornament','background','texture'],true)) {
+                $art[$id] = $entry['name'] ?? $entry['slug'];
+            }
         }
-        echo '<section id="atf-studio-policies" data-atf-area="policies" data-atf-workspace-mode="advanced" tabindex="-1"><h2>'.$t('policy_title').'</h2>';
+        echo '<section id="atf-studio-policies" data-atf-area="policies" tabindex="-1"><h2>'.$t('policy_title').'</h2>'
+            .'<p>'.$t('policy_intro').'</p>';
         foreach (['personal'=>['advancedappearance',VisualPolicy::PERSONAL,'personalAppearance'],
             'element'=>['advancedelementtheme',VisualPolicy::ELEMENT,'elementTheme']] as $kind=>[$owner,$surfaces,$section]) {
-            echo '<details><summary>'.$t('policy_'.$kind).'</summary>';
+            echo '<h3>'.$t('policy_'.$kind).'</h3><p>'.$t('policy_help_'.$kind).'</p>';
             if (!af_is_addon_enabled($owner)) {
-                echo '<p>'.$t('policy_disabled').'</p></details>';
+                echo '<p>'.$t('policy_disabled').'</p>';
                 continue;
             }
             foreach ($surfaces as $surface) {
-                $rule = $config->policies->$section->$surface ?? new \stdClass();
-                $local = $kind === 'element' && in_array($surface,['postbit','profile'],true);
-                echo '<fieldset><legend>'.$t('policy_surface_'.$surface).'</legend>';
-                self::start($kind,$surface,$form,$hidden);
-                if ($kind === 'personal') echo self::select('mode',self::choices(['adaptive','personal']),$rule->mode ?? 'adaptive',false);
-                echo '<label>'.$t('policy_accent').' <input name="accent" pattern="#[a-fA-F0-9]{6}" maxlength="7" value="'
-                    .UI::e($rule->accent ?? '').'"></label> ';
-                if (!$local) {
-                    $roles = $kind === 'personal' ? ['avatar','card','post'] : ['card','page'];
-                    $frames = self::choices(array_values(array_intersect($roles,array_keys((array)$config->frames))));
-                    echo self::select('frame',$frames,$rule->frame ?? '').self::select('material',$materials,$rule->material ?? '');
+                $local = $view['config']->policies->$section->$surface ?? new \stdClass();
+                $effective = $config->policies->$section->$surface ?? new \stdClass();
+                $localOnly = $kind === 'element' && in_array($surface,['postbit','profile'],true);
+                $frameRoles = array_values(array_intersect(VisualPolicy::frameRoles($kind,$surface),array_keys((array)$config->frames)));
+                $labels = [
+                    'mode'=>self::translated(['adaptive','personal']), 'motion'=>self::translated(VisualPolicy::MOTION),
+                    'icon'=>self::translated(VisualPolicy::ICONS), 'ornament'=>$art, 'material'=>$materials,
+                    'frame'=>self::translated($frameRoles,'policy_role_'),
+                ];
+                echo '<details name="atf-policy" class="atf-policy-card"><summary>'.$t('policy_surface_'.$surface)
+                    .'<small data-atf-policy-badge>'.((array)$local ? $t('policy_this_family') : $t('policy_inherited')).'</small></summary>'
+                    .'<p>'.$t('policy_affects_'.$surface).'</p>';
+                self::sources($view,$parents,$section,$surface,$labels);
+                self::start($kind,$surface,$form,$hidden,true);
+                echo '<div class="atf-policy-controls">';
+                if ($kind === 'personal') {
+                    echo '<fieldset class="atf-policy-modes"><legend>'.$t('policy_mode').'</legend>';
+                    foreach ([''=> 'policy_inherit_setting','adaptive'=>'policy_value_adaptive','personal'=>'policy_value_personal'] as $value=>$label) {
+                        $checked = ($local->mode ?? '') === $value ? ' checked' : '';
+                        echo '<label><input type="radio" name="mode" value="'.$value.'"'.$checked.'> '.$t($label).'</label>';
+                    }
+                    echo '</fieldset>';
                 }
-                if ($art) echo self::select('ornament',$art,$rule->ornament->resourceRevisionId ?? '');
-                echo self::select('motion',self::choices($local ? ['minimal'] : VisualPolicy::MOTION),$rule->motion ?? 'minimal',false);
+                $accent = $local->accent ?? '';
+                echo '<label class="atf-policy-color">'.$t('policy_accent').' <input type="color" data-atf-policy-color aria-label="'
+                    .$t('policy_accent').'" value="'.UI::e($effective->accent ?? '#789abc').'"><input name="accent" pattern="#[a-fA-F0-9]{6}" maxlength="7" placeholder="'
+                    .$t('policy_inherit_setting').'" value="'.UI::e($accent).'"> <button type="button" data-atf-policy-clear>'.$t('policy_inherit_setting').'</button></label>';
+                if ($frameRoles) echo self::select('frame',$labels['frame'],$local->frame ?? '');
+                if (!$localOnly && $materials) echo self::select('material',$materials,$local->material ?? '');
+                if ($art) echo self::select('ornament',$art,$local->ornament->resourceRevisionId ?? '');
+                echo self::select('motion',array_intersect_key($labels['motion'],array_fill_keys($localOnly ? ['minimal'] : VisualPolicy::MOTION,true)),
+                    $local->motion ?? '');
                 if ($kind === 'element') {
-                    echo self::select('icon',self::choices(VisualPolicy::ICONS),$rule->icon ?? '');
-                    if (!$local) echo self::number('effectBudget',0,100,$rule->effectBudget ?? 50);
-                    echo '<label><input name="chip" type="checkbox" value="1"'.(!empty($rule->chip) ? ' checked' : '').'>'.$t('policy_chip').'</label>';
+                    echo self::select('icon',$labels['icon'],$local->icon ?? '');
+                    echo self::select('chip',['inherit'=>$t('policy_inherit_setting')]+self::translated(['1','0']),
+                        isset($local->chip) ? (string)(int)$local->chip : 'inherit',false);
+                    if (!$localOnly) echo self::number('effectBudget',0,100,$local->effectBudget ?? '');
                 } else {
+                    echo '<fieldset><legend>'.$t('policy_overrides').'</legend>'
+                        .self::select('policyOverrideMode',['inherit'=>$t('policy_inherit_setting'),'local'=>$t('policy_this_family')],
+                            isset($local->overrides) ? 'local' : 'inherit',false).'<div data-atf-policy-permissions>';
                     foreach (['accent','frame','ornament','background','motion'] as $field) {
                         echo '<label><input type="checkbox" name="overrides[]" value="'.$field.'"'
-                            .(in_array($field,$rule->overrides ?? [],true) ? ' checked' : '').'>'.$t('policy_'.$field).'</label> ';
+                            .(in_array($field,$local->overrides ?? $effective->overrides ?? [],true) ? ' checked' : '').'>'.$t('policy_'.$field).'</label> ';
                     }
+                    echo '</div></fieldset>';
                 }
-                self::end();
-                echo '</fieldset>';
+                echo '</div>';
+                $scenarios = ['postbit'=>'thread','thread'=>'thread','theme'=>'index-grid','profile'=>'profile','application'=>'application','character-sheet'=>'sheet'];
+                self::actions($scenarios[$surface]);
+                echo '</details>';
             }
-            echo '</details>';
         }
-        echo '<details><summary>'.$t('policy_header').'</summary>';
+        self::forumEditor($view,$parents,$materials,$form,$hidden);
+        echo '<details name="atf-policy" class="atf-policy-card"><summary>'.$t('policy_header').'</summary>';
         self::headerEditor($config,$materials,$art,$form,$hidden);
         echo '</details></section>';
+    }
+
+    private static function actions(string $scenario): void
+    {
+        $t = [StudioText::class,'label'];
+        echo '<div class="atf-policy-actions"><button name="studio_action" value="families.policy">'.$t('visual_save').'</button> '
+            .'<label><input type="checkbox" name="resetPolicy" value="1"> '.$t('visual_reset').'</label>';
+        if (StudioV1::allowed('preview') && ForumPreview::active($scenario)) {
+            echo '<button type="button" data-atf-policy-compare data-scenario="'.$scenario.'" data-fallback="'
+                .$t('policy_preview_error').'">'.$t('policy_compare').'</button>';
+        }
+        echo '</div><output data-atf-policy-status aria-live="polite"></output>'
+            .'<div class="atf-policy-comparison" data-atf-policy-comparison hidden>';
+        foreach (['before','after'] as $side) {
+            $label = $t('policy_'.$side);
+            echo '<figure><figcaption>'.$label.'</figcaption><iframe title="'.$label.'" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe></figure>';
+        }
+        echo '</div></form>';
+    }
+
+    private static function forumEditor(array $view,array $parents,array $materials,string $form,string $hidden): void
+    {
+        global $mybb;
+        $targets = VisualPolicy::forumTargets();
+        if (!$targets) return;
+        $t = [StudioText::class,'label'];
+        $target = $mybb->get_input('forum_policy');
+        $isSelected = isset($targets[$target]);
+        if (!$isSelected) $target = array_key_first($targets);
+        $frames = self::translated(array_values(array_intersect(['category','forum','card'],
+            array_keys((array)$view['resolved']->frames))),'policy_role_');
+        $labels = ['frame'=>$frames,'material'=>$materials];
+        $rules = (array)($view['resolved']->defaults->forumVisual ?? []);
+        $local = $view['config']->defaults->forumVisual->$target ?? new \stdClass();
+        $ancestorRules = (array)($parents ? Inheritance::flatten($parents)->defaults->forumVisual ?? [] : []);
+        $effective = VisualPolicy::forumRule($rules,$target,$targets);
+        $inherited = VisualPolicy::forumRule(array_replace($rules,[$target=>$ancestorRules[$target] ?? []]),$target,$targets);
+        echo '<details name="atf-policy" class="atf-policy-card"'.($isSelected ? ' open' : '').'><summary>'.$t('policy_forums').'</summary>'
+            .'<p>'.$t('policy_affects_forums').'</p><form method="get" action="index.php#atf-studio-policies">'
+            .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="adaptivethemeframework">'
+            .'<input type="hidden" name="atf_tab" value="studio"><input type="hidden" name="studio_area" value="families">'
+            .'<input type="hidden" name="snapshot" value="'.$mybb->get_input('snapshot',\MyBB::INPUT_INT).'">'
+            .'<label>'.$t('policy_forums').'<select name="forum_policy">';
+        foreach ($targets as $key=>$entry) {
+            $label = $t(str_starts_with($key,'category:') ? 'policy_role_category' : 'policy_role_forum');
+            echo '<option value="'.UI::e($key).'"'.($key === $target ? ' selected' : '').'>'.$label.' · '.UI::e($entry['name']).'</option>';
+        }
+        echo '</select></label> <button>'.$t('policy_open').'</button></form>';
+        echo '<div data-atf-policy-sources><table><thead><tr><th>'.$t('policy_setting').'</th><th>'.$t('policy_effective')
+            .'</th><th>'.$t('policy_inherited').'</th><th>'.$t('policy_source').'</th></tr></thead><tbody>';
+        foreach (['accent','frame','material'] as $field) {
+            $source = $t('policy_defaults');
+            foreach (array_reverse([...$targets[$target]['ancestors'],$target]) as $key) {
+                if (!isset(((array)($rules[$key] ?? []))[$field])) continue;
+                $source = $key !== $target ? UI::e($targets[$key]['name']) : $t('policy_this_family');
+                if ($key === $target && !isset($local->$field)) {
+                    foreach (array_reverse($parents) as $family) {
+                        $ancestor = $family->config();
+                        if (isset($ancestor->defaults->forumVisual->$target->$field)) { $source = UI::e($ancestor->name); break; }
+                    }
+                }
+                break;
+            }
+            echo '<tr><th scope="row">'.$t('policy_'.$field).'</th><td>'.(isset($effective[$field]) ? UI::e(self::describe($effective[$field],$labels[$field] ?? [])) : $t('policy_default_value'))
+                .'</td><td>'.(isset($inherited[$field]) ? UI::e(self::describe($inherited[$field],$labels[$field] ?? [])) : $t('policy_default_value'))
+                .'</td><td>'.$source.'</td></tr>';
+        }
+        echo '</tbody></table></div>';
+        self::start('forum',$target,$form,$hidden,true);
+        echo '<div class="atf-policy-controls"><label class="atf-policy-color">'.$t('policy_accent').' <input type="color" data-atf-policy-color aria-label="'
+            .$t('policy_accent').'" value="'.UI::e($effective['accent'] ?? '#789abc').'"><input name="accent" pattern="#[a-fA-F0-9]{6}" maxlength="7" placeholder="'
+            .$t('policy_inherit_setting').'" value="'.UI::e($local->accent ?? '').'"> <button type="button" data-atf-policy-clear>'.$t('policy_inherit_setting').'</button></label>'
+            .self::select('frame',$frames,$local->frame ?? '').self::select('material',$materials,$local->material ?? '').'</div>';
+        self::actions('index-grid');
+        echo '</details>';
     }
 
     private static function headerEditor(object $config,array $materials,array $art,string $form,string $hidden): void

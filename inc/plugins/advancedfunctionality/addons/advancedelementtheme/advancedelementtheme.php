@@ -354,8 +354,10 @@ function af_advancedelementtheme_pre_output(string &$page): void
         $GLOBALS['af_apui_profile_element'] = htmlspecialchars_uni($profileKey);
         if (isset($GLOBALS['atf_profile_context'])) $GLOBALS['atf_profile_context']['appearance']['element_theme_key'] = $profileKey;
     }
+    $viewerPolicy = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
+    if ($viewerPolicy !== null) require_once AF_ADDONS.'adaptivethemeframework/src/Contracts/RuntimeV1.php';
     // Old DB templates receive attributes at output time, without changing template ownership/backups.
-    $page = preg_replace_callback('/<(?:div|article|main)\b[^>]*\bclass=["\'][^"\']*\b(?:af-atf-display|af-cs-page|atf-post|atf-profile|af-apui-profile-page)\b[^"\']*["\'][^>]*>/i', static function ($match) use ($profileKey, $profileUid) {
+    $page = preg_replace_callback('/<(?:div|article|main)\b[^>]*\bclass=["\'][^"\']*\b(?:af-atf-display|af-cs-page|atf-post|atf-profile|af-apui-profile-page)\b[^"\']*["\'][^>]*>/i', static function ($match) use ($profileKey, $profileUid, $viewerPolicy) {
         $tag = $match[0];
         preg_match('/\bclass=(["\'])(.*?)\1/i', $tag, $class);
         $classes = preg_split('/\s+/', trim($class[2] ?? ''));
@@ -367,9 +369,19 @@ function af_advancedelementtheme_pre_output(string &$page): void
             $tag = preg_match('/\bdata-element=(["\'])(.*?)\1/', $tag) ? preg_replace('/\bdata-element=(["\'])(.*?)\1/', $attribute, $tag) : substr($tag, 0, -1) . ' ' . $attribute . '>';
         }
         if (!str_contains($tag, 'data-element-surface=')) $tag = substr($tag, 0, -1) . ' data-element-surface="' . $surface . '">';
-        return preg_replace_callback('/\bdata-element=(["\'])(.*?)\1/', static fn($m) => 'data-element="' . af_elementtheme_resolve_key($m[2]) . '"', $tag) ?? $tag;
+        $tag = preg_replace_callback('/\bdata-element=(["\'])(.*?)\1/', static fn($m) => 'data-element="' . af_elementtheme_resolve_key($m[2]) . '"', $tag) ?? $tag;
+        if ($viewerPolicy === null) return $tag;
+        $policySurface = $surface === 'sheet' ? 'character-sheet' : $surface;
+        $policy = \ATF\Contracts\RuntimeV1::publishedPolicy('element',$policySurface);
+        if (!$policy) return $tag;
+        $label = '';
+        if (!empty($policy['chip']) && preg_match('/\bdata-element="([a-z0-9_-]+)"/',$tag,$key)) {
+            $entry = af_elementtheme_get_elements()[$key[1]] ?? [];
+            $label = (string)($entry['name'] ?? $entry['title'] ?? $entry['label'] ?? '');
+        }
+        $scope = \ATF\Contracts\RuntimeV1::elementPolicy($policySurface,$viewerPolicy['motion']);
+        return \ATF\Contracts\RuntimeV1::decoratePolicy($tag,'element',$policySurface,$policy,$scope['motion'],'',$label);
     }, $page) ?? $page;
-    $viewerPolicy = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
     // Approved ATF/APUI context is copied to the profile page host, never viewer data.
     if ($profileKey !== null && $viewerPolicy === null) {
         $page = preg_replace_callback('/<body\b[^>]*>/i', static function ($match) use ($profileKey) {

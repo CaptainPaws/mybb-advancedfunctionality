@@ -21,7 +21,7 @@ final class VisualPolicy
     public const EFFECTS = ['reveal','fade-out','lift','slide','scale','pulse','glow','shine','tint','border','ornament','sway','twinkle','transition'];
     public const TRIGGERS = ['hover','focus','visible','state','loop'];
     public const MOTION = ['full','moderate','minimal'];
-    public const PERSONAL = ['postbit','profile','thread'];
+    public const PERSONAL = ['postbit','profile','thread','theme'];
     public const ELEMENT = ['postbit','profile','application','character-sheet'];
     public const ICONS = ['star','chat','file'];
     public const HEADER_MODES = ['desktop','tablet','mobile'];
@@ -43,6 +43,11 @@ final class VisualPolicy
                 $map = $config->policies->elementTheme;
                 if (!in_array($target,self::ELEMENT,true)) throw new DomainException('atf.policy_target');
                 break;
+            case 'forum':
+                if (!preg_match('/^(category|forum):[1-9][0-9]{0,9}$/D',$target)
+                    || (!$input['reset'] && !isset(self::forumTargets()[$target]))) throw new DomainException('atf.policy_target');
+                $map = $config->defaults->forumVisual ??= new stdClass();
+                break;
             case 'header':
                 $map = $config->defaults->headerVisual ??= new stdClass();
                 if ($target !== 'appearance' && !preg_match('/^(desktop|tablet|mobile):[a-z0-9_-]{1,64}$/D',$target)) {
@@ -54,6 +59,7 @@ final class VisualPolicy
         }
         if ($input['reset']) unset($map->$target);
         elseif ($kind === 'animation' && !empty($input['disable'])) $map->$target = (object)['disabled'=>true];
+        elseif (!$entry) unset($map->$target);
         else $map->$target = (object)$entry;
     }
 
@@ -80,7 +86,17 @@ final class VisualPolicy
         foreach ($element as $surface=>$rule) self::validateSurface($config,'element',$surface,$rule);
         $header = (array)($config->defaults->headerVisual ?? []);
         if ($header) self::validateHeader($config,$header,$headerRecord ?? HeaderAppearance::published());
-        return array_filter(['animations'=>$effects,'header'=>$header,'personal'=>$personal,'element'=>$element]);
+        $forum = (array)($config->defaults->forumVisual ?? []);
+        if (count($forum) > 200) throw new DomainException('atf.config_limit');
+        foreach ($forum as $target=>$rule) {
+            if (!preg_match('/^(category|forum):[1-9][0-9]{0,9}$/D',$target) || !$rule instanceof stdClass
+                || array_diff(array_keys((array)$rule),['accent','material','frame'])
+                || (isset($rule->accent) && (!is_string($rule->accent) || !preg_match('/^#[a-f0-9]{6}$/iD',$rule->accent)))) {
+                throw new DomainException('atf.policy_target');
+            }
+            self::appearance($config,$rule,['category','forum','card']);
+        }
+        return array_filter(['animations'=>$effects,'header'=>$header,'personal'=>$personal,'element'=>$element,'forum'=>$forum]);
     }
 
     public static function effect(mixed $effect,?array $states = null): void
@@ -136,7 +152,7 @@ final class VisualPolicy
         $allowed = $kind === 'personal' ? ['mode','accent','frame','material','ornament','overrides','motion']
             : ['accent','icon','chip','ornament','motion','effectBudget',...($local ? [] : ['material','frame'])];
         if (array_diff(array_keys((array)$rule),$allowed)
-            || ($kind === 'personal' && !in_array($rule->mode ?? null,['adaptive','personal'],true))) {
+            || (isset($rule->mode) && !in_array($rule->mode,['adaptive','personal'],true))) {
             throw new DomainException('atf.policy_target');
         }
         if (isset($rule->accent) && (!is_string($rule->accent) || !preg_match('/^#[a-f0-9]{6}$/iD',$rule->accent))) {
@@ -152,7 +168,58 @@ final class VisualPolicy
             || array_diff($rule->overrides,['accent','frame','ornament','background','motion']))) {
             throw new DomainException('atf.policy_target');
         }
-        self::appearance($config,$rule,$kind === 'personal' ? ['avatar','card',$surface === 'postbit' ? 'post' : 'card'] : ['card','page']);
+        self::appearance($config,$rule,self::frameRoles($kind,$surface));
+    }
+
+    public static function forumTargets(): array
+    {
+        global $cache;
+        $forums = isset($cache) ? (array)$cache->read('forums') : [];
+        $targets = [];
+        foreach ($forums as $row) {
+            if (!is_array($row) || !in_array($row['type'] ?? '',['c','f'],true) || empty($row['fid'])) continue;
+            $kind = $row['type'] === 'c' ? 'category' : 'forum';
+            $ancestors = [];
+            foreach (explode(',',(string)($row['parentlist'] ?? '')) as $id) {
+                if ((int)$id !== (int)$row['fid'] && ($forums[(int)$id]['type'] ?? '') === 'c') $ancestors[] = 'category:'.(int)$id;
+            }
+            $targets[$kind.':'.(int)$row['fid']] = ['name'=>(string)$row['name'],'ancestors'=>$ancestors];
+        }
+        return $targets;
+    }
+
+    public static function forumRule(array $rules,string $target,array $targets): array
+    {
+        if (!isset($targets[$target])) return [];
+        $effective = [];
+        foreach ([...$targets[$target]['ancestors'],$target] as $key) {
+            $effective = array_replace($effective,(array)($rules[$key] ?? []));
+        }
+        return $effective;
+    }
+
+    public static function forumAttributes(array $rules,string $target,array $targets): string
+    {
+        if (!isset($targets[$target])) return '';
+        $attrs = '';
+        foreach (['accent','material'] as $field) {
+            foreach (array_reverse([...$targets[$target]['ancestors'],$target]) as $key) {
+                if (!isset(((array)($rules[$key] ?? []))[$field])) continue;
+                $attrs .= ' data-atf-forum-'.$field.'="'.htmlspecialchars_uni($key).'"';
+                break;
+            }
+        }
+        return $attrs;
+    }
+
+    public static function frameRoles(string $kind,string $surface): array
+    {
+        return $kind === 'element' ? ['card','page'] : match ($surface) {
+            'postbit'=>['avatar','card','post'],
+            'profile'=>['avatar','card','profile'],
+            'thread'=>['avatar','card','thread-banner'],
+            default=>[],
+        };
     }
 
     private static function appearance(stdClass $config,stdClass $rule,array $roles): void
@@ -241,25 +308,47 @@ final class VisualPolicy
 
     public static function css(stdClass $config,array $policies): string
     {
+        $root = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active';
         $css = '';
-        $root = 'html[data-atf-build-family="'.$config->id.'"] > body.atf-active ';
         foreach (['personal','element'] as $kind) {
             foreach ($policies[$kind] ?? [] as $surface=>$rule) {
                 $rule = (object)$rule;
-                $scope = $root.'[data-atf-'.$kind.'-policy="'.$surface.'"]';
+                $attribute = '[data-atf-'.$kind.'-policy="'.$surface.'"]';
+                $scope = $surface === 'theme' ? ':is('.$root.$attribute.','.$root.' '.$attribute.')' : $root.' '.$attribute;
                 if (isset($rule->accent)) {
-                    $css .= $scope.'{--atf-color-accent:'.$rule->accent.';--atf-theme-accent:'.$rule->accent.'}';
+                    $vars = ['--atf-color-accent','--atf-theme-accent','--atf-post-accent','--af-profile-accent',
+                        '--af-element-accent','--af-cs-accent'];
+                    $accent = $rule->accent;
+                    if ($kind === 'personal' && ($rule->mode ?? '') !== 'adaptive'
+                        && (!isset($rule->overrides) || in_array('accent',$rule->overrides,true))) {
+                        $accent = 'var(--atf-owner-'.$surface.'-accent,'.$accent.')';
+                    }
+                    $css .= $scope.'{'.implode('',array_map(static fn($var)=>$var.':'.$accent.';',$vars)).'}';
                 }
                 if (isset($rule->material)) {
-                    if ($kind === 'personal') $scope .= '[data-atf-personal-mode="personal"]';
-                    $paint = Recipe::paint($config->materials->{$rule->material});
-                    $css .= $scope.' > .atf-policy-surface{background:'.$paint.'}';
+                    $css .= $scope.'{background:'.Recipe::paint($config->materials->{$rule->material}).'}';
                 }
             }
         }
+        foreach ($policies['forum'] ?? [] as $target=>$rule) {
+            $rule = (object)$rule;
+            foreach (['accent','material'] as $field) {
+                if (!isset($rule->$field)) continue;
+                $scope = $root.' :is(.atf-forum-card,.atf-forum-category__header)[data-atf-forum-'.$field.'="'.$target.'"]';
+                $paint = $field === 'accent' ? '--atf-color-accent:'.$rule->accent.';--atf-theme-accent:'.$rule->accent
+                    : 'background:'.Recipe::paint($config->materials->{$rule->material});
+                $css .= $scope.'{'.$paint.'}';
+            }
+        }
+        if (!empty($policies['personal']) || !empty($policies['element'])) {
+            $css .= '.atf-policy-decoration{display:contents;pointer-events:none}'
+                .'[data-atf-policy-frame] > .atf-frame{display:none}'
+                .'.atf-policy-ornament{inline-size:min(7rem,30%);max-block-size:5rem;object-fit:contain;pointer-events:none}'
+                .'.atf-policy-emblem{display:inline-flex;align-items:center;gap:.35rem;color:var(--af-element-accent,currentColor)}';
+        }
         $header = (object)($policies['header']['appearance'] ?? []);
         if (isset($header->material)) {
-            $css .= $root.'.atf-header-zones__frame{background:'.Recipe::paint($config->materials->{$header->material}).'}';
+            $css .= $root.' .atf-header-zones__frame{background:'.Recipe::paint($config->materials->{$header->material}).'}';
         }
         return $css;
     }

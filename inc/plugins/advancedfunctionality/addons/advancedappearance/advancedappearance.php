@@ -1007,7 +1007,7 @@ function af_aa_editpost_do_end(): void
     af_aa_upsert_thread_assignment((int)($threadRow['tid'] ?? 0), $uid, $presetId);
 }
 
-function af_aa_render_thread_runtime_css(int $tid): string
+function af_aa_render_thread_runtime_css(int $tid, ?array $policy = null): string
 {
     $defaults = af_aa_get_apui_defaults();
     $threadPreset = af_aa_get_thread_preset_settings($tid, $defaults);
@@ -1016,6 +1016,7 @@ function af_aa_render_thread_runtime_css(int $tid): string
     }
 
     $settings = (array)$threadPreset['settings'];
+    if (!af_aa_policy_allows($policy,'background')) $settings = [];
     $threadMode = af_aa_sanitize_bg_mode((string)($settings['thread_body_bg_mode'] ?? 'cover'), 'cover');
     $selectedThreadBodyImage = $threadMode === 'tile'
         ? af_aa_css_url_value((string)($settings['thread_body_tile_url'] ?? ''))
@@ -1058,7 +1059,7 @@ function af_aa_render_thread_runtime_css(int $tid): string
     }
 
     $customCss = trim((string)($settings['custom_css'] ?? ''));
-    if ($customCss !== '') {
+    if ($customCss !== '' && af_aa_policy_allows_custom_css($policy)) {
         $payload = [
             'selector' => 'body.af-apui-thread-page',
             'body_selector' => 'body.af-apui-thread-page',
@@ -1426,8 +1427,14 @@ function af_aa_pre_output_page(string &$page): void
 
         $threadId = (int)($thread['tid'] ?? ($tid ?? $mybb->get_input('tid', MyBB::INPUT_INT)));
         if ($threadId > 0) {
-            $policy = af_aa_atf_scope('thread', (int)($thread['uid'] ?? 0), true);
-            if ($policy === null || $policy['appearance'] !== 'base') $runtimeCss .= af_aa_render_thread_runtime_css($threadId);
+            $owner = (int)($thread['uid'] ?? 0);
+            $policy = af_aa_atf_scope('thread',$owner,!empty(af_aa_get_valid_thread_preset($threadId)['preset']));
+            if ($policy === null || $policy['appearance'] === 'personal') $runtimeCss .= af_aa_render_thread_runtime_css($threadId,$policy);
+            if (!empty($policy['rule'])) {
+                $page = preg_replace_callback('~<header\b[^>]*\bclass=["\'][^"\']*\batf-thread__header\b[^"\']*["\'][^>]*>~i',
+                    static fn($match) => \ATF\Contracts\RuntimeV1::decoratePolicy($match[0],'personal','thread',
+                        $policy['rule'],$policy['personalMotion'],$policy['appearance']),$page,1) ?? $page;
+            }
         }
     }
 
@@ -1439,10 +1446,13 @@ function af_aa_pre_output_page(string &$page): void
                 if (!isset($uids[$uid]) || str_contains($match[0], 'data-atf-appearance-mode=')) return $match[0];
                 $surface = $match[1] === 'profile' ? 'profile' : 'postbit';
                 $payload = af_aa_build_user_css_payload($uid);
-                $scope = af_aa_atf_scope($surface, $uid, !empty($payload[$surface.'_personal']));
+                $hasMask = $surface === 'postbit' && preg_match('/\baf-aa-postbit-mask-[1-9][0-9]*\b/',$match[0]);
+                $scope = af_aa_atf_scope($surface,$uid,$hasMask || !empty($payload[$surface.'_personal']));
                 if ($scope === null) return $match[0];
-                return substr($match[0], 0, -1).' data-atf-appearance-mode="'.$scope['appearance'].'"'
+                $tag = substr($match[0], 0, -1).' data-atf-appearance-mode="'.$scope['appearance'].'"'
                     .\ATF\Components\VisualContract::attributes('atf.appearance.'.$surface).'>';
+                return \ATF\Contracts\RuntimeV1::decoratePolicy($tag,'personal',$surface,$scope['rule'],
+                    $scope['personalMotion'],$scope['appearance']);
             }, $page) ?? $page;
     }
 
@@ -2057,8 +2067,59 @@ function af_aa_atf_scope(string $surface, int $owner, bool $hasApprovedPreset): 
     if ($viewer === null || !defined('AF_ADDONS')) return null;
     require_once AF_ADDONS.'adaptivethemeframework/src/Contracts/RuntimeV1.php';
 
-    return \ATF\Contracts\RuntimeV1::scope($surface, $hasApprovedPreset ? 'personal' : 'adaptive',
-        $owner > 0, !af_aa_viewer_allows_personal($owner), $hasApprovedPreset, false, $viewer['motion'], false);
+    $rule = \ATF\Contracts\RuntimeV1::publishedPolicy('personal',$surface);
+    $mode = $rule['mode'] ?? ($hasApprovedPreset ? 'personal' : 'adaptive');
+    if ($rule && !$hasApprovedPreset) $mode = 'adaptive';
+    $motion = \ATF\Contracts\RuntimeV1::motionLimit($viewer['motion'],$rule['motion'] ?? $viewer['motion']);
+    return \ATF\Contracts\RuntimeV1::scope($surface,$mode,$owner > 0,!af_aa_viewer_allows_personal($owner),
+        $hasApprovedPreset,false,$motion,false) + ['rule'=>$rule,'personalMotion'=>$motion];
+}
+
+function af_aa_policy_allows(?array $scope,string $aspect): bool
+{
+    if (empty($scope['rule'])) return true;
+    return $scope['appearance'] === 'personal'
+        && (!isset($scope['rule']['overrides']) || in_array($aspect,$scope['rule']['overrides'],true));
+}
+
+function af_aa_policy_allows_custom_css(?array $scope): bool
+{
+    if (empty($scope['rule'])) return true;
+    // A CSS block can span multiple aspects. Partial grants use the structured settings instead.
+    return $scope['appearance'] === 'personal'
+        && (!isset($scope['rule']['overrides'])
+            || !array_diff(['accent','background','frame','ornament','motion'],$scope['rule']['overrides']))
+        && $scope['personalMotion'] === 'full';
+}
+
+function af_aa_policy_settings(int $uid,string $target,array $settings): array
+{
+    $policy = af_aa_atf_scope($target,$uid,true);
+    if (empty($policy['rule'])) return $settings;
+    if ($policy['appearance'] !== 'personal') return [];
+    $groups = [
+        'accent'=>['accent_color','text_color','link_color','heading_color','button_color','hover_color','value_color',
+            'icon_color','hover_border_color','divider_color','glow_color','gem_color'],
+        'background'=>['background_media_id','background_url','background_color','gradient_color','gradient_angle','background_opacity',
+            'darkening','overlay_opacity','overlay_mode','overlay_gradient','overlay_color','overlay_intensity','overlay_start',
+            'overlay_end','overlay_angle','haze_color','haze_intensity','haze_opacity','haze_angle','background_position','background_size','background_repeat','background_saturation','hover_background_color',
+            'author_tint','author_bg_media_id','name_bg_media_id','plaque_bg_media_id'],
+        'frame'=>['border_width','border_color','radius','shadow','effect_preset','decorative_line','glow_intensity','gem_glow'],
+        'ornament'=>['image_url','image_media_id','image_fit','image_position','image_scale','avatar_media_id'],
+        'motion'=>['canvas'],
+    ];
+    foreach ($groups as $aspect=>$keys) {
+        if (af_aa_policy_allows($policy,$aspect) && ($aspect !== 'motion' || $policy['personalMotion'] !== 'minimal')) continue;
+        $remove = array_fill_keys($keys,true);
+        $settings = array_diff_key($settings,$remove);
+        foreach ($settings['components'] ?? [] as $id=>$fields) $settings['components'][$id] = array_diff_key($fields,$remove);
+    }
+    if (isset($settings['canvas']) && $policy['personalMotion'] === 'moderate') {
+        foreach (['intensity','speed','density'] as $key) {
+            if (isset($settings['canvas'][$key])) $settings['canvas'][$key] = min($settings['canvas'][$key],50);
+        }
+    }
+    return $settings;
 }
 
 function af_aa_render_page_css(array $uidsOnPage): string
@@ -2093,10 +2154,10 @@ function af_aa_render_page_css(array $uidsOnPage): string
 
         $profilePolicy = af_aa_atf_scope('profile', $uid, !empty($payload['profile_personal']));
         $postbitPolicy = af_aa_atf_scope('postbit', $uid, !empty($payload['postbit_personal']));
-        if ($profilePolicy !== null && $profilePolicy['appearance'] !== 'personal') {
+        if (($profilePolicy !== null && $profilePolicy['appearance'] !== 'personal') || !af_aa_policy_allows_custom_css($profilePolicy)) {
             $payload['profile_custom_css_blocks'] = [];
         }
-        if ($postbitPolicy !== null && $postbitPolicy['appearance'] !== 'personal') {
+        if (($postbitPolicy !== null && $postbitPolicy['appearance'] !== 'personal') || !af_aa_policy_allows_custom_css($postbitPolicy)) {
             $payload['postbit_custom_css_blocks'] = [];
         }
 
@@ -2105,6 +2166,19 @@ function af_aa_render_page_css(array $uidsOnPage): string
         $postbitSelector = trim((string)($payload['postbit_selector'] ?? ''));
 
         $varTargets = array_values(array_filter([$profileSelector, $postbitSelector]));
+        if ((!empty($profilePolicy['rule']) || !empty($postbitPolicy['rule'])) && $varTargets) {
+            foreach ([$profileSelector=>['--af-apui-profile-',$profilePolicy],$postbitSelector=>['--af-apui-postbit-',$postbitPolicy]] as $selector=>[$prefix,$policy]) {
+                if ($selector === '') continue;
+                $declarations = '';
+                foreach ($payload['vars'] ?? [] as $name=>$value) {
+                    if (!str_starts_with($name,$prefix)) continue;
+                    $aspect = str_ends_with($name,'-color') ? 'accent' : (str_ends_with($name,'-size') || str_ends_with($name,'-border') ? 'frame' : 'background');
+                    if (af_aa_policy_allows($policy,$aspect)) $declarations .= $name.':'.$value.';';
+                }
+                if ($declarations !== '') $css .= $selector.'{'.$declarations."}\n";
+            }
+            $varTargets = [];
+        }
         if ($varTargets) {
             $vars = isset($payload['vars']) && is_array($payload['vars'])
                 ? $payload['vars']
@@ -2144,7 +2218,7 @@ function af_aa_render_page_css(array $uidsOnPage): string
             $memberBodyDeclarations[] = 'background-size:' . trim((string)($body['size'] ?? 'cover')) . ';';
         }
 
-        if ($profileBodySelector !== '' && !empty($memberBodyDeclarations)) {
+        if ($profileBodySelector !== '' && !empty($memberBodyDeclarations) && af_aa_policy_allows($profilePolicy,'background')) {
             $css .= $profileBodySelector . '{' . implode('', $memberBodyDeclarations) . "}\n";
         }
 
@@ -2155,14 +2229,14 @@ function af_aa_render_page_css(array $uidsOnPage): string
                     continue;
                 }
 
-                if ($profileSelector !== '') {
+                if ($profileSelector !== '' && af_aa_policy_allows_custom_css($profilePolicy)) {
                     $css .= af_aa_render_scoped_custom_css($cssBlock, [
                         'selector' => $profileSelector,
                         'body_selector' => $profileBodySelector,
                     ]);
                 }
 
-                if ($postbitSelector !== '') {
+                if ($postbitSelector !== '' && af_aa_policy_allows_custom_css($postbitPolicy)) {
                     $css .= af_aa_render_scoped_custom_css($cssBlock, [
                         'selector' => $postbitSelector,
                         'body_selector' => $postbitSelector,

@@ -449,7 +449,16 @@ let afAtfComposition;
     const wasClean = !dirty();
     for (const [key,editor] of currentEditors(workspace)) {
       if (editor === except || !editors.has(key)) continue;
-      const incoming = controls(editors.get(key));
+      const freshEditor = editors.get(key);
+      if (editor.matches('[data-atf-policy-editor]')) {
+        for (const selector of ['[data-atf-policy-sources]','[data-atf-policy-badge]']) {
+          const card = editor.closest('details');
+          const node = freshEditor.closest('details').querySelector(selector);
+          if (node) card.querySelector(selector)?.replaceWith(node.cloneNode(true));
+        }
+        editor.querySelector('[data-atf-policy-comparison]').hidden = true;
+      }
+      const incoming = controls(freshEditor);
       controls(editor).forEach((field,i) => {
         const next = incoming[i];
         if (next?.name !== field.name || next.dataset.token !== field.dataset.token) return;
@@ -459,7 +468,7 @@ let afAtfComposition;
           baseline.set(field,value);
         } else if (value !== baseline.get(field)) stale.add(editor);
       });
-      if (editor.matches('[data-atf-recipe-editor]') || editor.querySelector('[data-atf-animation-editor]')) {
+      if (editor.matches('[data-atf-recipe-editor],[data-atf-policy-editor]') || editor.querySelector('[data-atf-animation-editor]')) {
         editor.dispatchEvent(new Event('af:atf:draft-refresh'));
       }
     }
@@ -680,7 +689,7 @@ let afAtfComposition;
     const action = event.submitter?.value || editor.querySelector('[name=studio_action]')?.value;
     if (historyActions.has(action) && editor.elements.expectedVersion) {
       event.preventDefault();
-      if (editor.querySelector('[data-atf-animation-editor]')) run(editor,event.submitter);
+      if (editor.matches('[data-atf-policy-editor]') || editor.querySelector('[data-atf-animation-editor]')) run(editor,event.submitter);
       else if (visualForms.includes(editor)) save();
       else if (busy || dirty() || localEditor() || blocked) output.value = labels.save_first;
       else run(editor,event.submitter);
@@ -957,7 +966,7 @@ for (const panel of document.querySelectorAll('[data-geometry]')) {
           if (mode !== 'appearance') data.set('viewportWidth',({desktop:1440,tablet:834,mobile:390})[mode]);
         } else {
           data.set('scenario',({postbit:'thread',profile:'profile',thread:'thread',
-            application:'application','character-sheet':'sheet'})[target]);
+            theme:'index-grid',application:'application','character-sheet':'sheet'})[target]);
         }
       }
     }
@@ -1552,6 +1561,67 @@ async function afAtfThumbnail(url, signal) {
 
 function afAtfThumbnailError(target, error) {
   target.title = [afAtfFailureMessage(target, error, ''), afAtfDiagnosticId(error?.result)].filter(Boolean).join(' · ');
+}
+
+for (const form of document.querySelectorAll('[data-atf-policy-editor]')) {
+  const color = form.querySelector('[data-atf-policy-color]');
+  const field = form.elements.accent;
+  const comparison = form.querySelector('[data-atf-policy-comparison]');
+  const button = form.querySelector('[data-atf-policy-compare]');
+  const status = form.querySelector('[data-atf-policy-status]');
+  const permissions = form.querySelector('[data-atf-policy-permissions]');
+  const reset = form.elements.resetPolicy;
+  let pending;
+  const update = () => {
+    if (permissions) permissions.hidden = form.elements.policyOverrideMode.value === 'inherit';
+    form.querySelector('.atf-policy-controls').inert = reset.checked;
+    field.disabled = reset.checked;
+    if (form.elements.policy_effectBudget) form.elements.policy_effectBudget.disabled = reset.checked;
+    if (/^#[0-9a-f]{6}$/i.test(field.value)) color.value = field.value;
+    pending?.abort();
+    comparison.hidden = true;
+    comparison.querySelectorAll('iframe[srcdoc]').forEach(frame => frame.removeAttribute('srcdoc'));
+  };
+  const accent = value => {
+    field.value = value;
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  color.addEventListener('input',() => accent(color.value));
+  form.querySelector('[data-atf-policy-clear]').addEventListener('click',() => accent(''));
+  form.addEventListener('input',update);
+  form.addEventListener('af:atf:draft-refresh',update);
+  form.closest('details').addEventListener('toggle',() => {
+    if (!form.closest('details').open) update();
+  });
+  button?.addEventListener('click',async () => {
+    if (!reset.checked && !form.reportValidity()) return;
+    pending?.abort();
+    pending = new AbortController();
+    const {signal} = pending;
+    const data = new FormData(form);
+    data.set('studio_action','preview.policy');
+    data.set('scenario',button.dataset.scenario);
+    data.set('policyCompare','1');
+    data.set('viewportWidth','390');
+    data.set('personal','configured');
+    status.value = '';
+    form.setAttribute('aria-busy','true');
+    try {
+      const result = await afAtfRequest(form.action,{method:'POST',body:data,credentials:'same-origin',signal});
+      if (signal.aborted) return;
+      afAtfRequire(result,typeof result.data?.before === 'string' && typeof result.data?.document === 'string');
+      const frames = comparison.querySelectorAll('iframe');
+      frames[0].srcdoc = afAtfPreviewSource(result.data.before);
+      frames[1].srcdoc = afAtfPreviewSource(result.data.document);
+      comparison.hidden = false;
+      afAtfTechDetails(status,null);
+    } catch (error) {
+      if (!signal.aborted) afAtfShowError(status,error,button.dataset.fallback);
+    } finally {
+      if (pending?.signal === signal) form.removeAttribute('aria-busy');
+    }
+  });
+  update();
 }
 
 for (const editor of document.querySelectorAll('[data-atf-animation-editor]')) {

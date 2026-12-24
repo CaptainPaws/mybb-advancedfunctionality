@@ -425,3 +425,35 @@
     background: var(--af-panel, #1d222c); color: var(--af-text, #edf0f7);
     border-color: var(--af-border, #404757);
 }
+
+/* Visual policy cards keep one surface open at a time. */
+.atf-policy-card {
+  border: 1px solid var(--af-acp-border, #7776);
+  border-radius: .6rem;
+  margin-block: .45rem;
+  padding: .7rem 1rem;
+}
+.atf-policy-card summary { cursor: pointer; font-weight: 600; }
+.atf-policy-card summary small { margin-inline-start: .75rem; font-weight: normal; }
+[data-atf-policy-sources] { overflow-x: auto; }
+[data-atf-policy-sources] table { width: 100%; border-collapse: collapse; margin-block: .65rem; }
+[data-atf-policy-sources] :is(th,td) { padding: .5rem; border-block-end: 1px solid var(--af-acp-border, #7776); text-align: start; }
+.atf-policy-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: .8rem; }
+#atf-studio-policies .atf-policy-controls fieldset {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--af-acp-border, #7776);
+  border-radius: .45rem;
+}
+#atf-studio-policies .atf-policy-controls legend { color: inherit; }
+.atf-policy-modes label { display: inline-flex; align-items: center; gap: .35rem; padding: .55rem; }
+.atf-policy-modes label:has(:checked) { outline: 1px solid currentColor; border-radius: .35rem; }
+.atf-policy-color { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.atf-policy-color input[type="color"] { inline-size: 2.4rem; }
+.atf-policy-color input[name="accent"] { inline-size: 12rem; max-inline-size: 100%; }
+.atf-policy-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
+.atf-policy-comparison:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap: .7rem; }
+.atf-policy-comparison figure { min-width: 0; margin: 0; }
+.atf-policy-comparison iframe { width: 100%; height: 26rem; border: 1px solid var(--af-acp-border, #7776); }

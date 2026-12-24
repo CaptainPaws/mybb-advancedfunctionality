@@ -218,6 +218,8 @@ final class PortableGraph
         foreach ($families as $family) {
             if (!$family instanceof Family || microtime(true) >= $this->deadline) throw new DomainException('atf.package_size');
             $config = $family->config();
+            // Forum IDs belong to this installation and must be selected on the destination.
+            if (!$this->backup) unset($config->defaults->forumVisual);
             $ref = $config->portableId.'@'.$family->revision;
             if (!$css && $config->extensions->css) throw new DomainException('atf.package_css_selection');
             if (!$scripts && $config->extensions->javascript) throw new DomainException('atf.package_js_selection');

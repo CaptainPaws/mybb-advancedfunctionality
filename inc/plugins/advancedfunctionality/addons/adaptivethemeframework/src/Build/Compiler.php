@@ -18,7 +18,7 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 16;
+    public const VERSION = 17;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -137,7 +137,7 @@ final class Compiler
             require_once dirname(__DIR__).'/Families/VisualPolicy.php';
             $policies = $definitions['visualPolicies'];
             $visualCss = \ATF\Families\VisualPolicy::css($config,$policies);
-            if ($visualCss !== '') $css .= '@layer components {'.$visualCss."}\n";
+            if ($visualCss !== '') $css .= $visualCss."\n";
         }
         $textures = [];
         foreach ($resources as $revision=>$asset) {

@@ -271,4 +271,34 @@ $effectLineage = \ATF\Families\Inheritance::flatten([
 ]);
 verify(!isset(\ATF\Families\VisualPolicy::validate($effectLineage,$registered)['animations']),
     'An explicitly disabled inherited effect reached the managed projection');
+$parentData->policies->personalAppearance->profile = (object)['mode'=>'personal','accent'=>'#abc123','motion'=>'minimal',
+    'overrides'=>['background']];
+$change = ['kind'=>'personal','target'=>'profile','values'=>['accent'=>'#123abc','overrides'=>[]],'reset'=>false];
+\ATF\Families\VisualPolicy::apply($childData,$change);
+$policyLineage = static fn() => \ATF\Families\Inheritance::flatten([
+    \ATF\Families\Family::restore(101,1,1,false,json_encode($parentData,JSON_THROW_ON_ERROR)),
+    \ATF\Families\Family::restore(102,1,1,true,json_encode($childData,JSON_THROW_ON_ERROR)),
+]);
+$policy = \ATF\Families\VisualPolicy::validate($policyLineage(),$registered)['personal']['profile'];
+verify($policy->mode === 'personal' && $policy->motion === 'minimal' && $policy->accent === '#123abc' && $policy->overrides === [],
+    'A partial policy replaced inherited values or merged an explicit empty permission list');
+$change['reset'] = true;
+\ATF\Families\VisualPolicy::apply($childData,$change);
+$policy = \ATF\Families\VisualPolicy::validate($policyLineage(),$registered)['personal']['profile'];
+verify($policy->accent === '#abc123' && $policy->overrides === ['background'], 'Policy reset did not restore the pinned parent');
+$targets = ['category:1'=>['ancestors'=>[]],'forum:2'=>['ancestors'=>['category:1']]];
+$rules = ['category:1'=>['accent'=>'#ffffff','frame'=>'card'],'forum:2'=>['accent'=>'#000000']];
+verify(\ATF\Families\VisualPolicy::forumRule($rules,'forum:2',$targets) === ['accent'=>'#000000','frame'=>'card'],
+    'A forum rule failed to combine its category frame and local accent');
+verify(\ATF\Families\VisualPolicy::forumAttributes($rules,'forum:2',$targets) === ' data-atf-forum-accent="forum:2"',
+    'The compiled forum scope lost the policy origin');
+require_once $atf.'src/Contracts/RuntimeV1.php';
+verify(\ATF\Contracts\RuntimeV1::motionLimit('minimal','full') === 'minimal'
+    && \ATF\Contracts\RuntimeV1::motionLimit('full','moderate') === 'moderate', 'A policy raised a viewer’s motion limit');
+foreach (['russian','english'] as $locale) {
+    $labels = (require $atf.'manifest.php')['lang'][$locale]['admin'];
+    foreach (['effective','inherited','source','compare','affects_theme','affects_forums'] as $key) {
+        verify(!empty($labels['atf_studio_panel_policy_'.$key]), 'Missing policy label '.$locale.' '.$key);
+    }
+}
 echo "ATF RECOVERY-07/08 regression checks passed\n";

@@ -325,7 +325,7 @@ function af_aa_postbit_settings(array $post): array
 {
     if (isset($post['af_aa_preview_settings'])) return $post['af_aa_preview_settings'];
     $uid=(int)($post['uid']??0);$pid=(int)($post['pid']??0);
-    if ($pid>0 && function_exists('af_aa_mask_runtime') && ($mask=af_aa_mask_runtime($pid,$uid))) return $mask['snapshot'];
+    if ($pid>0 && function_exists('af_aa_mask_runtime') && ($mask=af_aa_mask_runtime($pid,$uid))) return af_aa_policy_settings($uid,'postbit',$mask['snapshot']);
     return af_aa_surface_settings($uid,'postbit')??[];
 }
 

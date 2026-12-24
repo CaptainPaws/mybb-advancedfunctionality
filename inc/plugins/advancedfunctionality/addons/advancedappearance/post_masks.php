@@ -178,7 +178,8 @@ function af_aa_mask_runtime(int $pid,int $uid): ?array {
 }
 function af_aa_mask_css(int $pid,int $uid,array $s): string {
     $row=af_aa_mask_row($pid);if(!empty($row['mask_topbar_media_id']))$s['avatar_media_id']=(int)$row['mask_topbar_media_id'];
-    return str_replace('.af-aa-postbit-user-'.$uid,'#post_'.$pid.'.af-aa-postbit-mask-'.$pid,af_aa_personal_compile_css($uid,$s));
+    return str_replace('.af-aa-postbit-user-'.$uid,'#post_'.$pid.'.af-aa-postbit-mask-'.$pid,
+        af_aa_personal_compile_css($uid,af_aa_policy_settings($uid,'postbit',$s)));
 }
 function af_aa_mask_postbit(array &$post): void {
     if(defined('THIS_SCRIPT')&&!in_array(THIS_SCRIPT,['showthread.php','newreply.php'],true))return;
@@ -188,11 +189,13 @@ function af_aa_mask_postbit(array &$post): void {
     $post['af_aa_post_appearance']=['pid'=>$pid,'owner_uid'=>$uid,'source_preset_id'=>(int)$row['preset_id'],'settings'=>$row['snapshot']];
     $top=(int)($row['mask_topbar_media_id']??0);$side=(int)($row['mask_sidebar_media_id']??0);
     $post['af_atf_primary_avatar']=(string)($post['useravatar']??'');
-    af_aa_postbit_apply_images($post,$row['snapshot']);
-    foreach(['topbar'=>$top,'sidebar'=>$side] as $role=>$id) if($id && function_exists('ag_resolve_media_url') && ($url=ag_resolve_media_url($id,'full'))!=='') {
+    $settings = af_aa_policy_settings($uid,'postbit',$row['snapshot']);
+    af_aa_postbit_apply_images($post,$settings);
+    $policy = af_aa_atf_scope('postbit',$uid,true);
+    foreach ((af_aa_policy_allows($policy,'ornament') ? ['topbar'=>$top,'sidebar'=>$side] : []) as $role=>$id) if($id && function_exists('ag_resolve_media_url') && ($url=ag_resolve_media_url($id,'full'))!=='') {
         $post[$role==='topbar'?'af_atf_primary_avatar':'af_atf_secondary_avatar']='<img src="'.htmlspecialchars_uni($url).'" alt="'.htmlspecialchars_uni($post['username']??'').'" loading="lazy" decoding="async" />';
     }
-    $config=af_aa_studio_canvas($uid,$row['snapshot']);
+    $config=af_aa_studio_canvas($uid,$settings);
     $style='<style data-af-aa-mask-css="'.$pid.'">'.af_aa_mask_css($pid,$uid,$row['snapshot']).'</style>';
     $effect='<script type="application/json" data-af-appearance-post-effects-config>'.json_encode((object)$config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script>';
     $post['af_atf_slots']['post.before_body']=($post['af_atf_slots']['post.before_body']??'').$style.$effect;
@@ -231,6 +234,8 @@ function af_aa_mask_runtime_payload(int $pid,int $uid): array {
     $active=af_aa_viewer_allows_personal($uid)?af_aa_personal_active_row($uid):[];$s=[];
     if($row)$s=$row['snapshot'];elseif($active) $s=af_aa_personal_decode($active['settings_json'],$uid,true,false,true);
     $top=(int)($row['mask_topbar_media_id']??0);$side=(int)($row['mask_sidebar_media_id']??0);
+    $s = af_aa_policy_settings($uid,'postbit',$s);
+    if (!af_aa_policy_allows(af_aa_atf_scope('postbit',$uid,true),'ornament')) $top = $side = 0;
     $topUrl=$top?ag_resolve_media_url($top,'full'):'';
     $topHtml='<img src="'.htmlspecialchars_uni($topUrl?:$native).'" alt="'.htmlspecialchars_uni($user['username']??'').'" loading="lazy" decoding="async" />';
     // A standalone runtime request has neither APF's postbit hook payload nor ATF's author cache.
