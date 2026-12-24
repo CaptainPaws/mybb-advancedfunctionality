@@ -19,7 +19,7 @@ Permissions hide or disable inaccessible tabs with meaningful reason where appro
 
 ## 2. Shared workspace (A43–A44, A49–A52, A75–A77)
 
-Top bar: family name, type, current draft revision, saved/dirty/conflict/validation and last save; mode selector; undo/redo/reset selected parameter; preview, save draft, build/validate, publish only after acceptance; rollback via revision history. Left catalog/search/tree (family/global, materials, frames, components, templates, effects, assets); center real preview (Playground or Forum Preview); right typed inspector with effective value, inheritance origin/badges, dependent impact, variant/state/device controls. Panel arrangement responsive in ACP; no finalized pixel design. Shared draft source between Easy/Advanced/Expert; save/publish separate; mode switch never silently drops structured values, hand CSS/JS, unknown inactive extension metadata. Switching modes with invalid raw source offers fix/discard explicit; no silent round-trip loss. Offline/failed save show last confirmed version and diagnostic ID; do not claim saved until server confirms, retry read when outcome uncertain. Auto-save draft only, debounce candidate, optimistic CAS; undo/redo scoped editor history, not production rollback. Conflict panel shows current vs local, choose reload/merge validated changes; unsaved edit not automatically published.
+Top bar: family name, type, current draft revision, saved/dirty/conflict/validation and last save; mode selector; undo/redo/reset selected parameter; preview, save draft, build/validate, publish only after acceptance; rollback via revision history. Left catalog/search/tree (family/global, materials, frames, components, templates, effects, assets); center real preview (Playground or Forum Preview); right typed inspector with effective value, inheritance origin/badges, dependent impact, variant/state/device controls. Panel arrangement responsive in ACP; no finalized pixel design. Shared draft source between Easy/Advanced/Expert; save/publish separate; mode switch never silently drops structured values, hand CSS/JS, unknown inactive extension metadata. Invalid source remains in its editor across mode switches. Preview and save validate it and the administrator can correct it or use the shared undo history. Offline/failed save show last confirmed version and diagnostic ID; do not claim saved until server confirms, retry read when outcome uncertain. Auto-save draft only, debounce candidate, optimistic CAS; undo/redo scoped editor history, not production rollback. Conflict panel shows current vs local, choose reload/merge validated changes; unsaved edit not automatically published.
 
 Creation wizard:
 1. Name/slug/description/preview (stable portable ID generated).
@@ -34,7 +34,7 @@ Creation wizard:
 | Создание семейства | Да | Да | Да |
 | Цветовые настройки | Да | Да | Да |
 | Материалы | Да | Да | Да |
-| Frame Builder | Да | Да | Да |
+| Рамки | Выбор готовой рамки | Frame Builder | Техническая геометрия |
 | Визуальные рецепты | Да | Да | Да |
 | Живой предпросмотр | Да | Да | Да |
 | Дерево компонентов | Базовое | Полное | Полное |
@@ -45,11 +45,13 @@ Creation wizard:
 | Политики стихий | Готовые | Настраиваемые | Настраиваемые |
 | Анимации | Готовые | Конструктор | Расширения |
 | CSS | — | — | Да |
-| JavaScript | — | — | Да |
+| Доверенный JavaScript | Самостоятельный инструмент с отдельным допуском | Самостоятельный инструмент с отдельным допуском | Самостоятельный инструмент с отдельным допуском |
 | Исходники SVG | — | — | Да |
 | Исходники шаблонов | — | — | Да |
-| Manifest | — | — | Да |
+| Схема черновика | — | — | Доступные для редактирования разделы |
 | История и откат | Да | Да | Да |
+
+При смене режима Workspace сохраняет сценарий, выбранный компонент, общую историю и незаписанные поля. Общий раздел остаётся на экране. Если инструмент доступен только в прежнем режиме, Studio возвращает к Preview или первому доступному разделу. Обратное переключение восстанавливает инструмент, если администратор не выбрал другой раздел. Визуальная карточка ресурса и выпадающий список редактируют одно назначение в общем черновике.
 
 ## 3. Easy Mode (A45–A52)
 
@@ -57,7 +59,7 @@ Creation wizard:
 |---|---|
 | Family/global | name, description, thumbnail/accessibility, type, inherited values; typography, surface/accents, spacing, sizes, border radius, base contrast; type-safe controls with bounds |
 | Material Editor | Pick a starting material or edit the fill, color source, gradient stops and center, texture position, repetition and blending. Adjust opacity, shadows, gloss, glow and noise. Preview the finish on a surface, frame or ornament against transparent, light and dark backgrounds. Save a library revision and assign it to a family surface, frame or supported component. |
-| Frame Builder | Start from an approved SVG or assemble compatible library elements. Open a saved frame for editing. Use the canvas, arrow keys or numeric placement fields. Set cross-axis thickness, anchors, symmetric placement, safe area and overhang. Switch width compositions and preview eight forum components at 1440, 834, 390 or 320 px. Save the draft and create a frame revision in Asset Library. |
+| Frame Builder (Advanced) | Start from an approved SVG or assemble compatible library elements. Open a saved frame for editing. Use the canvas, arrow keys or numeric placement fields. Set cross-axis thickness, anchors, symmetric placement, safe area and overhang. Switch width compositions and preview eight forum components at 1440, 834, 390 or 320 px. Save the draft and create a frame revision in Asset Library. |
 | Visual Recipes | select or author reusable combinations of material/ornament/effects; inspect dependencies, fixed version, apply to compatible role |
 | Components | catalog and click-to-select registered component on live preview; inspector editable contract params only; never arbitrary CSS selector |
 | Preview | immediate managed preview for local lightweight param, validated saved snapshot for full preview; draft distinct from public |

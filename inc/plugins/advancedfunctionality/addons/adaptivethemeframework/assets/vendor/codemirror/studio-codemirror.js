@@ -25,4 +25,4 @@ var Mr=[],lh=[];(()=>{let n="lc,34,7n,7,7b,19,,,,2,,2,,,20,b,1c,l,g,,2t,7,2,6,2,
   `).replace(/\s*;\s*/g,`;
   `).replace(/\s*}\s*/g,`
 }
-`).trimEnd();o.dispatch({changes:{from:0,to:o.state.doc.length,insert:h}})}else Kl(o);o.focus()}),i?.querySelector("[data-atf-definition]")?.addEventListener("click",()=>{let a=o.state.selection.main,h=o.state.sliceDoc(a.from,a.to).trim().replace(/^"|"$/g,""),c=[...document.querySelectorAll("[data-token]")].find(f=>f.dataset.token===h);if(c){document.querySelector("[data-atf-mode=advanced]")?.click();for(let f=c.parentElement;f;f=f.parentElement)f.tagName==="DETAILS"&&(f.open=!0);c.focus()}}),o.focus()}export{Lx as openEditor};
+`).trimEnd();o.dispatch({changes:{from:0,to:o.state.doc.length,insert:h}})}else Kl(o);o.focus()}),i?.querySelector("[data-atf-definition]")?.addEventListener("click",()=>{let a=o.state.selection.main,h=o.state.sliceDoc(a.from,a.to).trim().replace(/^"|"$/g,"");n.closest("[data-atf-workspace]")?.dispatchEvent(new CustomEvent("af:atf:open-token",{detail:h}))}),o.focus()}export{Lx as openEditor};

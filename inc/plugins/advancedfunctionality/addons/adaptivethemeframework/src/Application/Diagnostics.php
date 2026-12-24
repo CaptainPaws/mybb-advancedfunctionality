@@ -157,7 +157,7 @@ final class Diagnostics
 
     private static function scriptTrust(object $db, object $mybb): void
     {
-        if (!StudioV1::enabled('expert_mode_enabled') || !$db->table_exists('af_atf_script_trust')) return;
+        if (!StudioV1::allowed('security') || !$db->table_exists('af_atf_script_trust')) return;
         require_once __DIR__.'/ScriptTrust.php';
         $t = [StudioText::class, 'label'];
         $status = ScriptTrust::previewStatus();

@@ -190,23 +190,24 @@ final class Family
         return self::snapshot($data,$this->internalId,$revision,1,true);
     }
 
-    public function withResourceDefaults(array $defaults, int $expectedVersion, bool $replace = false): self
+    public function withResourceDefaults(array $defaults, int $expectedVersion, bool $replace = false, bool $patch = false): self
     {
         if (!$this->draft || $expectedVersion !== $this->editVersion) {
             throw new DomainException('atf.immutable_or_stale');
         }
         $data = $this->config();
-        if (!$replace && array_keys($defaults) !== ['palette'] && array_diff(['palette','background','header'], array_keys($defaults))) {
+        $roles = ['palette','background','header'];
+        if (!$replace && !$patch && array_keys($defaults) !== ['palette'] && array_diff($roles, array_keys($defaults))) {
             throw new DomainException('atf.invalid_default');
         }
-        if ($replace) {
-            foreach (['palette','background','header'] as $role) {
+        if ($replace) $defaults += array_fill_keys($roles,0);
+        foreach (array_intersect_key($defaults, array_flip($roles)) as $role=>$revision) {
+            if (($replace || $patch) && $revision === 0) {
                 if ($data->extends === null) unset($data->defaults->$role);
                 else $data->defaults->$role = null;
+            } else {
+                $data->defaults->$role = $revision;
             }
-        }
-        foreach (array_intersect_key($defaults, array_flip(['palette','background','header'])) as $role=>$revision) {
-            $data->defaults->$role = $revision;
         }
         return self::snapshot($data, $this->internalId, $this->revision, $this->internalId === null ? 1 : $expectedVersion + 1, true);
     }

@@ -44,7 +44,7 @@ final class MaterialEditor
         }
         echo '<fieldset class="atf-material-editor" data-atf-material-editor data-atf-material-error="'.$t('material_invalid').'" data-atf-material-presets="'
             .UI::e(json_encode($presets,JSON_THROW_ON_ERROR)).'"><legend>'.$t('material_finish').'</legend>'
-            .'<input type="hidden" name="materialFinish" value="'.UI::e(isset($material->finish)
+            .'<input type="hidden" name="materialFinish" data-atf-draft-value value="'.UI::e(isset($material->finish)
                 ? json_encode($material->finish,JSON_THROW_ON_ERROR) : '').'">'
             .'<div class="atf-material-presets">';
         foreach (self::labels('preset_',Recipe::FINISHES) as $id=>$label) {
@@ -53,32 +53,33 @@ final class MaterialEditor
                 .UI::e(Recipe::appearance($preset)).'"></span>'.UI::e($label).'</button>';
         }
         echo '</div><label>'.$t('material_fill').' '.self::select('finishFill',$finish->fill,
-            self::labels('fill_',Recipe::FILL),' data-atf-finish="fill"').'</label> ';
+            self::labels('fill_',Recipe::FILL),' data-atf-preview-only data-atf-finish="fill"').'</label> ';
         foreach (['base','highlight','shadow'] as $channel) {
-            echo '<label>'.$t('recipe_'.$channel).' · '.$t('material_color_source').' '.self::select('source_'.$channel,
-                $finish->colors->$channel ?? 'literal',$sources,' data-atf-finish-source="'.$channel.'"').'</label> ';
+            echo '<label data-atf-workspace-mode="advanced">'.$t('recipe_'.$channel).' · '.$t('material_color_source').' '.self::select('source_'.$channel,
+                $finish->colors->$channel ?? 'literal',$sources,' data-atf-preview-only data-atf-finish-source="'.$channel.'"').'</label> ';
         }
         if ($snapshot) echo '<input type="hidden" name="materialSnapshot" value="'.$snapshot.'">';
-        echo '<div data-atf-gradient><div data-atf-gradient-stops></div><button type="button" data-atf-stop-add>'
+        echo '<div data-atf-gradient data-atf-workspace-mode="advanced"><div data-atf-gradient-stops></div><button type="button" data-atf-stop-add>'
             .$t('material_stop_add').'</button><template data-atf-stop-template><div class="atf-material-stop">'
             .'<label>'.$t('material_stop_position').' <input type="range" min="0" max="100" data-atf-stop-position></label><output></output>'
             .'<label>'.$t('material_stop_color').' <input type="color" data-atf-stop-color></label>'
             .'<label>'.$t('material_color_source').' '.self::select('stopSource','literal',$sources,' data-atf-stop-source').'</label>'
             .'<button type="button" data-atf-stop-remove>'.$t('material_stop_remove').'</button></div></template></div>';
-        echo '<label>'.$t('material_blend').' '.self::select('finishBlend',$finish->blend,self::labels('blend_',Recipe::BLENDS),
-            ' data-atf-finish="blend"').'</label> ';
+        echo '<label data-atf-workspace-mode="advanced">'.$t('material_blend').' '.self::select('finishBlend',$finish->blend,self::labels('blend_',Recipe::BLENDS),
+            ' data-atf-preview-only data-atf-finish="blend"').'</label> ';
         foreach (Recipe::FINISH_NUMBERS as $field=>$default) {
             $range = '<input type="range" min="0" max="100" data-atf-material data-atf-finish="'.$field.'" value="'
                 .(int)($finish->$field ?? $default).'">';
-            echo '<label'.(str_starts_with($field,'focus') ? ' data-atf-radial' : '').'>'.$t('material_'.$field).' '
+            echo '<label data-atf-workspace-mode="advanced"'.(str_starts_with($field,'focus') ? ' data-atf-radial' : '')
+                .'>'.$t('material_'.$field).' '
                 .$range.'<output>'.(int)($finish->$field ?? $default).'</output></label> ';
         }
         if (StudioV1::allowed('preview') && StudioV1::allowed('assets')) {
             $url = \AF_Admin_Adaptivethemeframework::url('studio_v1');
             echo '<div class="atf-material-preview-controls"><label>'.$t('material_preview_background').' '
-                .self::select('materialBackdrop','checker',self::labels('backdrop_',['checker','light','dark']),' data-atf-material-backdrop')
+                .self::select('materialBackdrop','checker',self::labels('backdrop_',['checker','light','dark']),' data-atf-preview-only data-atf-material-backdrop')
                 .'</label> <label>'.$t('material_preview_shape').' '.self::select('materialShape','surface',
-                    self::labels('sample_',['surface','frame','ornament']),' data-atf-material-shape').'</label></div>'
+                    self::labels('sample_',['surface','frame','ornament']),' data-atf-preview-only data-atf-material-shape').'</label></div>'
                 .'<div class="atf-material-preview" data-atf-material-sample="'.UI::e($url).'" data-background="checker" data-shape="surface">'
                 .'<div data-atf-material-paint></div><span>'.$t('recipe_preview').'</span></div>'
                 .'<output aria-live="polite" data-atf-material-status></output>';

@@ -386,6 +386,19 @@ final class BuildJob
             throw new DomainException('atf.build_snapshot');
         }
         $lookup = static fn(string $slug, int $revision): ?Family => $frozen[$slug][$revision] ?? null;
+        // Canonical JSON sorts object keys. The unchanged registered contract supplies
+        // the original positions used to validate protected slots in a frozen layout.
+        $config = Inheritance::flatten($family->lineage($lookup));
+        $catalog = \ATF\Components\VisualContract::catalog();
+        foreach ((array)$config->templates + (array)$config->components as $id=>$_) {
+            $slots = $definitions['components'][$id]['contract']['slots'] ?? [];
+            if (!array_filter($slots,static fn(array $slot): bool => !empty($slot['protected']))) continue;
+            $registered = $catalog[$id]['contract']['slots'] ?? [];
+            if (Compiler::canonicalJson($registered) !== Compiler::canonicalJson($slots)) {
+                throw new DomainException('atf.build_inputs_changed');
+            }
+            $definitions['components'][$id]['contract']['slots'] = $registered;
+        }
         $definitions['inputDigest'] = $digest;
         return [$family,$lookup,$defaults,$resources,$palette,$definitions];
     }

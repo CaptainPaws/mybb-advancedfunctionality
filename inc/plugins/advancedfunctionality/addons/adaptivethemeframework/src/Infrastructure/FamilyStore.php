@@ -637,6 +637,18 @@ final class FamilyStore
         require_once dirname(__DIR__).'/Assets/Compatibility.php';
         $catalog = new \ATF\Assets\Catalog($this->db);
         $compatibility = new \ATF\Assets\Compatibility($catalog);
+        if (isset($defaults['patch'])) {
+            unset($defaults['patch']);
+            $revisions = array_filter($defaults,static fn(int $id): bool => $id > 0);
+            $matrix = $revisions ? $compatibility->matrix((int)$family->internalId,true,array_values($revisions)) : [];
+            foreach ($revisions as $role=>$revision) {
+                $entry = $matrix[$revision] ?? [];
+                if (empty($entry['selectable']) || $entry['role'] !== $role) {
+                    throw new DomainException('atf.invalid_default.'.$role);
+                }
+            }
+            return $family->withResourceDefaults($defaults,$expected,patch: true);
+        }
         if (isset($defaults['replace'])) {
             require_once dirname(__DIR__).'/Families/SystemProfile.php';
             unset($defaults['replace']);

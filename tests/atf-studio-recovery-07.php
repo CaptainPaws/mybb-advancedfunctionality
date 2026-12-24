@@ -42,7 +42,7 @@ function check_admin_permissions(array $permission, bool $die): bool
 
 function advancedfunctionality_admin_permissions(): array
 {
-    return ['permissions'=>['index'=>1,'atf_studio_view'=>1,'atf_studio_preview'=>1]];
+    return ['permissions'=>['index'=>1,'atf_studio_view'=>1,'atf_studio_preview'=>1] + ($GLOBALS['studioModePermissions'] ?? [])];
 }
 
 function verify_post_check(string $key, bool $silent): bool
@@ -125,6 +125,24 @@ use ATF\Assets\Compatibility;
 use ATF\Components\Layout;
 use ATF\Components\VisualContract;
 
+if (($argv[1] ?? '') === 'trusted-authoring') {
+    define('ATF_STUDIO_FLAGS', ['expert_mode_enabled'=>false,'trusted_authoring_enabled'=>true]);
+    $GLOBALS['studioModePermissions'] = ['atf_studio_edit'=>1,'atf_studio_css'=>1,'atf_studio_templates'=>1];
+    verify(!StudioV1::allowed('javascript'), 'Trusted source authoring cannot use safe Expert permissions');
+    $GLOBALS['studioModePermissions']['atf_studio_javascript'] = 1;
+    verify(StudioV1::allowed('javascript') && StudioV1::allowed('edit'), 'Trusted source authoring uses its own opt-in and grant');
+    verify(!StudioV1::allowed('css') && !StudioV1::allowed('templates'), 'Safe Expert flag is independent of Trusted JavaScript');
+    require $atf.'src/Application/ScriptTrust.php';
+    verify(!\ATF\Application\ScriptTrust::previewStatus()['available'], 'Authoring cannot grant isolated execution');
+    echo "ATF COMPLETE-13 trusted authoring permissions passed\n";
+    exit;
+}
+
+$GLOBALS['studioModePermissions'] = ['atf_studio_css'=>1,'atf_studio_templates'=>1,'atf_studio_javascript'=>1];
+verify(StudioV1::allowed('css') && StudioV1::allowed('templates'), 'Safe Expert is available with the matching grants and default deployment flags');
+verify(!StudioV1::allowed('javascript'), 'Trusted authoring is off by default');
+unset($GLOBALS['studioModePermissions']);
+
 verify(!isset(VisualContract::catalog()[VisualContract::MENU_RAIL]), 'Fixture must start before AdvancedMenu loads');
 VisualContract::loadStudioOwners();
 $registered = VisualContract::catalog();
@@ -173,6 +191,16 @@ foreach ([10=>'palette',20=>'background',30=>'header'] as $id=>$role) {
 $preference = ['palette'=>11];
 $fallback = Compatibility::resolve(1,$matrix,['palette'=>10,'background'=>20,'header'=>30],$preference);
 verify($fallback['saved'] === $preference && $fallback['effective']['palette'] === 10, 'Fallback lost the saved preference');
+$resourceDraft = \ATF\Families\Family::create('resource-mode-draft','Resource mode draft');
+$resourceDraft = \ATF\Families\Family::restore(1,1,1,true,$resourceDraft->json);
+$paletteOnly = $resourceDraft->withResourceDefaults(['palette'=>10],1,patch: true);
+verify($paletteOnly->config()->defaults->palette === 10 && !isset($paletteOnly->config()->defaults->background),
+    'Selecting one ready resource must not require other roles');
+$withBackground = $paletteOnly->withResourceDefaults(['background'=>20],2,patch: true);
+$clearedPalette = $withBackground->withResourceDefaults(['palette'=>0],3,patch: true);
+verify(!isset($clearedPalette->config()->defaults->palette) && $clearedPalette->config()->defaults->background === 20,
+    'Resetting a preset must preserve neighboring resource assignments');
+
 $mybb->input['my_post_key'] = 'fixture-post-key';
 $mybb->input['scenario'] = 'forum-display';
 $mybb->input['viewportWidth'] = 834;
