@@ -5,6 +5,41 @@ require_once __DIR__.'/../Domain/PreparedAction.php';
 /** Immutable seal payloads/rolls; only cancellation status and draft projections are mutable. */
 trait AF_ACS_SealPersistence
 {
+    /** Use the existing Draft, Snapshot, Seal and roll tables for a noncombat publication intent. */
+    public function persistNoncombatSeal(array $session,array $encounter,string $prose,AF_ACS_Intent $intent,
+        AF_ACS_ActionDefinition $action,string $operation,array $check,?array $sample): array
+    {
+        $this->commandWrite();
+        $sid=$session['id'];$eid=$encounter['id'];$context=$intent->context;
+        $tape=['rng_version'=>'uniform53-v1','check'=>$sample];
+        $definition=['schema_version'=>1,'definition'=>$action->data,'reference'=>$action->reference->record(),'gameplay_pin'=>$context->gameplayPin];
+        $snapshot=$this->insertSnapshot($sid,['source_system'=>'acs','source_key'=>$action->reference->key,
+            'contract_id'=>'ic-acs.noncombat-sealed-definition.v1','contract_version'=>'1'],$definition);
+        $choice=['actor_id'=>$context->entityId,'ability_key'=>$action->reference->key,'targets'=>$intent->targets];
+        $mechanics=self::json(['schema_version'=>1,'mode'=>'noncombat','actions'=>[$choice]]);
+        $dependencies=self::json(['schema_version'=>1,'gameplay_pin'=>$context->gameplayPin,'state_revision'=>$context->stateRevision]);
+        $payload=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
+            'rng_version'=>'uniform53-v1','tape_hash'=>hash('sha256',self::json(['schema_version'=>1,'tape'=>$tape])),
+            'history_index'=>0,'ap_cost'=>0,'action'=>$choice,'pin'=>$action->reference->record(),'gameplay_pin'=>$context->gameplayPin,
+            'definition_snapshot_id'=>$snapshot,'intent'=>$intent->record($operation),'noncombat_check'=>$check];
+        $encoded=self::json($payload);
+        $hash=hash('sha256',$encoded);
+        $confirmation=hash('sha256',self::json(['schema_version'=>1,'seal_hash'=>$hash,'prose'=>$prose]));
+        $draft=$this->sql('INSERT INTO '.$this->table('drafts')
+            .' (encounter_id,turn_id,author_uid,status,draft_version,mechanics_json,prose,dependency_json,confirmation_hash,pid,updated_at) VALUES (?,0,?,?,1,?,?,?,?,NULL,?)',
+            [$eid,$context->uid,'noncombat_sealed',$mechanics,$prose,$dependencies,$confirmation,time()])['id'];
+        $seal=$this->sql('INSERT INTO '.$this->table('sealed_actions')
+            .' (draft_id,action_index,actor_entity_id,definition_snapshot_id,seal_operation_key,ap_cost,zero_ap_limit_key,status,sealed_hash,payload_json,created_at) VALUES (?,0,?,?,?,0,NULL,?,?,?,?)',
+            [$draft,$context->entityId,$snapshot,$operation,'sealed',$hash,$encoded,time()])['id'];
+        if ($sample!==null) {
+            $this->sql('INSERT INTO '.$this->table('rolls')
+                .' (session_id,sealed_action_id,causal_key,check_kind,roll_index,rng_version,value_json,created_at) VALUES (?,?,?,?,0,?,?,?)',
+                [$sid,$seal,'sealed-action:'.$seal,'check','uniform53-v1',self::json(['schema_version'=>1]+$sample),time()]);
+        }
+        $session['_command_result']=['draft_id'=>$draft,'draft_version'=>'1','confirmation_hash'=>$confirmation,'status'=>'sealed'];
+        return $session;
+    }
+
     public function sealRows(string $draft,bool $active=false):array
     {
         return $this->sql('SELECT * FROM '.$this->table('sealed_actions').' WHERE draft_id=?'.($active?" AND status='sealed'":'').' ORDER BY action_index',[$draft])['rows'];
