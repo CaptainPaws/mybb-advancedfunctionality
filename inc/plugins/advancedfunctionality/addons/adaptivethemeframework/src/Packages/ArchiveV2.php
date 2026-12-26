@@ -166,7 +166,8 @@ final class ArchiveV2
         }
     }
 
-    private static function temporary(Storage $storage, string $bytes = 'ATF'): array
+    /** Allocate a private seekable ZIP path on either storage backend. */
+    public static function temporary(Storage $storage, string $bytes = 'ATF'): array
     {
         if (!class_exists(ZipArchive::class)) throw new DomainException('atf.zip_unavailable');
         if (!Storage::usesDatabase()) return [$storage->temporaryDirectory().'/'.$storage->stage($bytes,16777216),null];
