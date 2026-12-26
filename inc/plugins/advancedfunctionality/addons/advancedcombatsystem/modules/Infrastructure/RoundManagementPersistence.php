@@ -123,6 +123,7 @@ trait AF_ACS_RoundManagementPersistence
     }
     public function closeTurn(array $session,array $encounter,array $turn,string $state,string $actor,bool $preRoundExhausted=false): array
     {
+        AF_ACS_GameplayPolicy::pin($session, $encounter);
         $this->commandWrite();if($encounter['status']!=='active' || $turn['status']!=='pending' || !in_array($state,['passed','forfeited'],true))throw new RuntimeException('ACS_ROUND_STATE_CONFLICT');
         if($preRoundExhausted&&($encounter['round_number']!=='1'||(int)$turn['ap_budget']!==3||(int)$turn['ap_spent']!==0||(int)$turn['ap_budget']!==(int)$turn['pre_round_ap_commitment']||$state!=='passed'))throw new RuntimeException('ACS_AP_STATE_INVALID');
         $this->assertNoObligations($session['id'],$encounter['id'],$turn['id']);$rows=$this->checkTurnBoundaries($session['id'],$turn);
@@ -148,6 +149,7 @@ trait AF_ACS_RoundManagementPersistence
     }
     public function nextRound(array $session,array $encounter,array $oldRound,array $sources,string $actor,int $now): array
     {
+        AF_ACS_GameplayPolicy::pin($session, $encounter);
         $this->commandWrite();$this->assertNoObligations($session['id'],$encounter['id']);$count=0;$entityIds=[];
         foreach($this->allRoundTurns($oldRound['id']) as $turn) {
             ++$count;if(!in_array($turn['status'],['resolved','passed','forfeited'],true))throw new RuntimeException('ACS_PENDING_TURNS_REMAIN');

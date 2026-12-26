@@ -270,6 +270,8 @@ CharacterSheets строит временную базу предпросмот�
 
 Не отмечать сценарии пройденными без фактической проверки.
 
+[Потребитель версий источников в подготовке ACS](ACS_INTENT_EVENT_CONTRACT.md).
+
 ## ACS-CMP-02 — Стартовые компетенции
 
 **ACS-CMP-02 — IMPLEMENTED · installed NOT_VERIFIED**

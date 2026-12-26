@@ -1,6 +1,7 @@
 <?php
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once __DIR__.'/../Domain/GameplayPolicy.php';
 require_once __DIR__.'/TransactionManager.php';
 require_once __DIR__.'/SummonPersistence.php';
 require_once __DIR__.'/ObjectPersistence.php';

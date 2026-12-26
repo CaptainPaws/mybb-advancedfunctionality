@@ -36,9 +36,10 @@ trait AF_ACS_AmbushStartPersistence
             }
             $session=$this->session($request['session_id']);$encounter=$this->encounter($request['session_id'],$request['encounter_id'],true);
             if(!$encounter||$session['session_version']!==$request['expected_version']||$encounter['encounter_version']!==$request['encounter_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
+            $gameplayPin = AF_ACS_GameplayPolicy::pin($session, $encounter);
             if($encounter['status']!=='ambush_ready'||$encounter['round_number']!=='0'||$encounter['start_operation_id']!==null||$this->firstRound($encounter['id']))throw new RuntimeException('ACS_FIRST_ROUND_EXISTS');
             $this->assertNoObligations($session['id'],$encounter['id']);$this->startCandidates($session['id'],$encounter['id']);
-            $result=['schema_version'=>1,'start_operation_id'=>$key,'status'=>'encounter_start','mechanics_confirmed'=>false];
+            $result=['schema_version'=>1,'start_operation_id'=>$key,'status'=>'encounter_start','mechanics_confirmed'=>false,'gameplay_pin'=>$gameplayPin];
             $this->sql('INSERT INTO '.$this->table('operations').' (operation_key,session_id,encounter_id,kind,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,?,?,?,?,?,1,?,?,?)',[$key,$session['id'],$encounter['id'],'encounter.start_intent',$hash,'prepared',$json,self::json($result),time()]);
             // This is an immutable start identity, not a mechanical/version transition.
             if($this->sql('UPDATE '.$this->table('encounters').' SET start_operation_id=? WHERE id=? AND session_id=? AND start_operation_id IS NULL AND encounter_version=?',[$key,$encounter['id'],$session['id'],$encounter['encounter_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
@@ -51,12 +52,15 @@ trait AF_ACS_AmbushStartPersistence
         $intent=$this->sql('SELECT * FROM '.$this->table('operations').' WHERE operation_key=? FOR UPDATE',[$key])['rows'][0]??null;
         if(!$intent||$intent['status']!=='prepared'||$intent['kind']!=='encounter.start_intent'||!hash_equals($intent['payload_hash'],hash('sha256',self::json($request))))throw new RuntimeException('ACS_RECOVERY_REQUIRED');
         if($encounter['encounter_version']!==$request['encounter_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
+        $pin = AF_ACS_GameplayPolicy::pin($session, $encounter);
+        $start = json_decode($intent['result_json'], true, 64, JSON_THROW_ON_ERROR);
+        AF_ACS_GameplayPolicy::assertPinned($start['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD]);
         $this->assertNoObligations($session['id'],$encounter['id'],null,false,null,$key);
         $executions=$this->executeStartCausal($request,$intent,$access);
         $encounter=$this->encounter($session['id'],$encounter['id']);
         $session=$this->openFirstRound($session,$encounter,$this->rosterSources($session['id'],$encounter['id']),$request['actor_uid'],$key);
         $result=&$session['_command_result'];
-        $result+=['schema_version'=>1,'start_operation_id'=>$key,'status'=>'active','mechanics_confirmed'=>true,'stages'=>['encounter_start','ambush_resolution','active'],'causal_seal'=>json_decode($intent['result_json'],true,64,JSON_THROW_ON_ERROR)['causal_seal'],'prepared_executions'=>$executions, 'pre_round_ap_commitments'=>$this->preRoundCommitments($session['id'],$encounter['id'])['totals'], 'post_created'=>false];
+        $result+=['schema_version'=>1,'start_operation_id'=>$key,'status'=>'active','mechanics_confirmed'=>true,'gameplay_pin'=>$start['gameplay_pin']??$pin,'stages'=>['encounter_start','ambush_resolution','active'],'causal_seal'=>json_decode($intent['result_json'],true,64,JSON_THROW_ON_ERROR)['causal_seal'],'prepared_executions'=>$executions, 'pre_round_ap_commitments'=>$this->preRoundCommitments($session['id'],$encounter['id'])['totals'], 'post_created'=>false];
         // The ordinary first roster is opened only after every sealed start obligation is terminal.
         $this->sql('UPDATE '.$this->table('operations')." SET status='committed',operation_version=operation_version+1,result_json=?,updated_at=? WHERE operation_key=? AND status='prepared'",[self::json($result),time(),$key]);
         $session=$this->closeFirstRoundExhausted($session,$request['actor_uid']);

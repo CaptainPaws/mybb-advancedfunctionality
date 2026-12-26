@@ -94,7 +94,7 @@ final class AF_ACS_PublishService
                 } catch (Throwable $error) {
                     // Only the version we actually checked can be rejected before native dispatch.
                     $row=$this->store->rejectBeforePosting($id,$row['state_version'],'prepublication_validation_failed',$this->authorization($row));
-                    return $this->projection($row,null,'ACS_PUBLICATION_VALIDATION_FAILED');
+                    return $this->projection($row,null,AF_ACS_GameplayPolicy::diagnostic($error) ?? 'ACS_PUBLICATION_VALIDATION_FAILED');
                 }
                 if ($row['status']==='registered') {
                     $row=$this->store->validating($id,$row['state_version'],$this->authorization($row));

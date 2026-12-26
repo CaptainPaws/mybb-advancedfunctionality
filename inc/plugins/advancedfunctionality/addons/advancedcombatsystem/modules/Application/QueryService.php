@@ -42,6 +42,7 @@ final class AF_ACS_QueryService
         $sessionView=(new AF_ACS_SessionService($this->repo,$this->access))->view($sid);
         if (($this->repo->episodeMode($sessionView['session']['tid'])['mode'] ?? null) === 'normal') { self::fail('ACS_EPISODE_NORMAL'); }
         $encounter=$this->repo->encounter($sid,$eid);if(!$encounter)self::fail('preview_target_forbidden');
+        AF_ACS_GameplayPolicy::pin($sessionView['session'], $encounter);
         $view=['session'=>$sessionView['session'],'encounter'=>$encounter];$gm=$sessionView['can_manage'];
         if($view['session']['status']!=='active'||!in_array($view['encounter']['status'],$encounterStart?['ambush_ready']:['active','preparation'],true))self::fail('preview_encounter_not_active');
         $audience=new AF_ACS_AudienceService($this->repo,$this->access,$sid,$eid);

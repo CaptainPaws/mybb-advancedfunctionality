@@ -40,6 +40,14 @@ final class AF_ACS_RecoveryService
             'mechanics_confirmed'=>$receipt!==null,'receipt'=>$receipt,'post'=>$post,
             'requires_master'=>$row['status']==='recovery_required','can_resume_as_author'=>$this->preparation->session($row['session_id'])['status']==='active' && $row['status']==='post_confirmed' && $post['state']==='confirmed' && $row['author_uid']===$this->access->uid(),
             'available_commands'=>[]];
+        if ($receipt === null && !in_array($row['status'], ['committed', 'rejected'], true)) {
+            try {
+                $this->preparation->gameplayPin($row['session_id'], $row['encounter_id']);
+            } catch (RuntimeException|JsonException $error) {
+                $result['gameplay_policy_status'] = AF_ACS_GameplayPolicy::diagnostic($error) ?? 'ACS_GAMEPLAY_POLICY_UNKNOWN';
+                $result['can_resume_as_author'] = false;
+            }
+        }
         if ($gm) {
             $result['context']=array_intersect_key($row,array_flip(['session_id','encounter_id','turn_id','draft_id','author_uid','tid','request_hash']));
             $result['context']['sealed_hash']=hash('sha256',$row['sealed_json']);
@@ -54,7 +62,7 @@ final class AF_ACS_RecoveryService
             $result['candidates']=array_values($result['candidates']);
             if ($row['status']==='recovery_required') {
                 $result['available_commands'][]='hold';
-                if ($this->preparation->session($row['session_id'])['status']==='active' && in_array($post['state'],['confirmed','moderation_pending'],true)) { $result['available_commands'][]='resume_known_post'; }
+                if (!isset($result['gameplay_policy_status']) && $this->preparation->session($row['session_id'])['status']==='active' && in_array($post['state'],['confirmed','moderation_pending'],true)) { $result['available_commands'][]='resume_known_post'; }
                 if ($row['pid']===null && in_array($row['last_phase'],['registered','validating'],true)) { $result['available_commands'][]='reject_unsent'; }
             }
         }

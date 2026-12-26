@@ -60,6 +60,7 @@ trait AF_ACS_ClockPersistence
     }
     public function processEntityStart(array $session,array $encounter,array $individual,string $actor): array
     {
+        AF_ACS_GameplayPolicy::pin($session, $encounter);
         $this->commandWrite();$key=AF_ACS_Clock::entityStart($individual['id']);$changed=[];
         if((string)$individual['start_done']!=='0' || (string)$individual['end_done']!=='0')throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');
         $expiredPrepared=$this->expirePrepared($session,$encounter,$individual,$key);
@@ -81,6 +82,7 @@ trait AF_ACS_ClockPersistence
     }
     public function processEntityEnd(array $session,array $encounter,array $individual,string $actor):array
     {
+        AF_ACS_GameplayPolicy::pin($session, $encounter);
         $this->commandWrite();$key=AF_ACS_Clock::entityEnd($individual['id']);
         if($old=$this->boundary($key,$session['id'])){if((string)$individual['end_done']!=='1')throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');return $old;}
         if((string)$individual['start_done']!=='1'||(string)$individual['end_done']!=='0'||!$this->boundary(AF_ACS_Clock::entityStart($individual['id']),$session['id']))throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');
@@ -116,6 +118,7 @@ trait AF_ACS_ClockPersistence
     }
     public function applyRest(array $session,array $request): array
     {
+        AF_ACS_GameplayPolicy::pin($session);
         $this->commandWrite();$sid=$session['id'];$window=$this->restWindow($sid);
         $full=$request['rest_kind']==='full';
         if(!$window && !$full)throw new RuntimeException('ACS_REST_WINDOW_UNAVAILABLE');
