@@ -65,20 +65,23 @@ final class AF_AG_Owner_Purge
             }
             if ($step === 'finish') {
                 self::checkConfirmation();
-                $files = AF_Owner_Maintenance::lifecycle('advancedgallery', static function () use ($archive, $mybb): array {
-                    $plan = self::resumePlan($archive);
-                    self::checkPlan($plan, $mybb->get_input('media_fingerprint'));
-                    $results = [];
-                    foreach ($plan['remaining'] as $file) {
-                        $path = $file['path'];
-                        if (self::file($path, $plan['uid']) !== $file || !@unlink($path)) {
-                            $results[$path] = 'FAILED';
-                            break;
+                $files = AF_Owner_Maintenance::lifecycle('advancedgallery', static fn(): array =>
+                    AF_Owner_Maintenance::transaction(self::tables(), static function () use ($archive, $mybb): array {
+                        // Hold the same catalogue and settings locks through unlink. This
+                        // transaction only coordinates access; the archive is already durable.
+                        $plan = self::resumePlan($archive, true);
+                        self::checkPlan($plan, $mybb->get_input('media_fingerprint'));
+                        $results = [];
+                        foreach ($plan['remaining'] as $file) {
+                            $path = $file['path'];
+                            if (self::file($path, $plan['uid']) !== $file || !@unlink($path)) {
+                                $results[$path] = 'FAILED';
+                                break;
+                            }
+                            $results[$path] = 'REMOVED';
                         }
-                        $results[$path] = 'REMOVED';
-                    }
-                    return $results;
-                });
+                        return $results;
+                    }));
                 log_admin_action('af_gallery_owner_files_purge', $archive, count($files), in_array('FAILED', $files, true));
                 echo AF_Owner_Maintenance::preview($files);
                 $step = 'resume_preview';
@@ -162,15 +165,17 @@ final class AF_AG_Owner_Purge
         return compact('row', 'files', 'blocked');
     }
 
-    private static function resumePlan(string $archive): array
+    private static function resumePlan(string $archive, bool $lock = false): array
     {
         $original = AF_Owner_Maintenance::readArchive(self::OWNER, $archive, 'owner_purge')['plan'];
         $row = $original['row'];
         $id = (int)$row['id'];
         $uid = (int)$row['uid_owner'];
         $table = AF_Owner_Maintenance::table('af_gallery_media');
-        $blocked = self::references($row, '');
-        if (AF_Owner_Maintenance::rows("SELECT id FROM {$table} WHERE id={$id}")) {
+        $suffix = $lock ? ' FOR UPDATE' : '';
+        $exists = AF_Owner_Maintenance::rows("SELECT id FROM {$table} WHERE id={$id}{$suffix}");
+        $blocked = self::references($row, $suffix);
+        if ($exists) {
             $blocked[] = 'Строка каталога существует. Удаление физических файлов запрещено.';
         }
         $remaining = $removed = [];
