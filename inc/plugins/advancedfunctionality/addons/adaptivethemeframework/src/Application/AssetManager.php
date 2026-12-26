@@ -447,7 +447,7 @@ final class AssetManager
         }
         if ($view === 'upload') self::uploadForm($db, $form, $token, $canUpload);
         $preferred = max(0, $request->get_input('mediaId', \MyBB::INPUT_INT));
-        $jobs = $view === 'upload' ? $db->write_query("SELECT o.id,o.target,o.state,o.diagnostic_id,m.state AS media_state,m.mime
+        $jobs = $view === 'upload' ? $db->write_query("SELECT o.id,o.target,o.state,o.diagnostic_id,m.state AS media_state,m.mime,m.derivative
             FROM {$p}af_atf_operations o JOIN {$p}af_atf_media m ON m.id=o.target AND m.actor=o.actor
             WHERE o.actor={$actor} AND o.kind IN ('raster','svg_inspect') AND o.id=(
                 SELECT MAX(j.id) FROM {$p}af_atf_operations j
@@ -462,6 +462,8 @@ final class AssetManager
                 : UI::e($operation)).' · ';
             if ($job['media_state'] === 'rejected') {
                 echo $t('media_review_rejected');
+            } elseif ($job['media_state'] === 'accepted') {
+                self::acceptedMedia($job['derivative'], $snapshot);
             } elseif ($job['media_state'] === 'review') {
                 $review = $svg ? Admin::url('studio',$params+['library_view'=>'svg_studio','mediaId'=>$target])
                     : Admin::url('studio_media',['mediaId'=>$target]);
@@ -943,6 +945,16 @@ final class AssetManager
             <button name="studio_action" value="media.submit">'.$t('asset_quarantine').'</button></form></details>';
     }
 
+    public static function acceptedMedia(string $derivative, int $snapshot = 0): void
+    {
+        $accepted = json_decode($derivative, true, 32, JSON_THROW_ON_ERROR)['admitted'] ?? [];
+        if (!empty($accepted['resourceId'])) {
+            echo UI::link(Admin::url('studio', ['studio_area'=>'library', 'snapshot'=>$snapshot,
+                'resource'=>(int)$accepted['resourceId'], 'inspectRevision'=>(int)($accepted['revisionId'] ?? 0)]),
+                StudioText::raw('media_auto_accepted'));
+        }
+    }
+
     public static function mediaPreview(array $facts, string $bytes): void
     {
         $t = [StudioText::class, 'label'];
@@ -1018,7 +1030,7 @@ final class AssetManager
             if ($preferred) {
                 $p = TABLE_PREFIX;
                 $actor = (int)$request->user['uid'];
-                $result = $db->write_query("SELECT o.state,o.diagnostic_id,m.state AS media_state
+                $result = $db->write_query("SELECT o.state,o.diagnostic_id,m.state AS media_state,m.derivative
                     FROM {$p}af_atf_operations o JOIN {$p}af_atf_media m ON m.id=o.target AND m.actor=o.actor
                     WHERE o.actor={$actor} AND o.target={$preferred} AND o.kind IN ('raster','svg_inspect')
                     ORDER BY o.id DESC LIMIT 1", true);
@@ -1027,6 +1039,7 @@ final class AssetManager
                     echo '<p role="status">#'.$preferred.' · '.UI::e(StudioText::state($job['state']))
                         .' · '.UI::e($job['diagnostic_id']).' '
                         .UI::link(Admin::url('studio', $params + ['mediaId'=>$preferred]), StudioText::raw('media_preview_refresh')).'</p>';
+                    if ($job['media_state'] === 'accepted') self::acceptedMedia($job['derivative'], $draftId);
                     if ($job['media_state'] === 'review' && str_contains($options, 'value="'.$preferred.'" selected')) {
                         try {
                             [$facts,$bytes] = \ATF\Assets\Media::configured($db)->inspect($preferred,$actor);

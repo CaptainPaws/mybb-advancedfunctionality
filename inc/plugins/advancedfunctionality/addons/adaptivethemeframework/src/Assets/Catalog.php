@@ -169,11 +169,12 @@ final class Catalog
         return $this->appendRevision($resource, $expected, $passport, null);
     }
 
-    public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport, ?callable $bind = null): int
+    public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport, ?callable $bind = null, bool $automatic = false): int
     {
-        if ($bind === null) return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
-        $revision = $this->transaction(function () use ($resource,$expected,$mediaId,$actor,$passport,$bind): int {
-            $revision = $this->appendRevision($resource, $expected, $passport, [$mediaId,$actor], null, null, true);
+        $media = [$mediaId, $actor, $automatic];
+        if ($bind === null) return $this->appendRevision($resource, $expected, $passport, $media);
+        $revision = $this->transaction(function () use ($resource,$expected,$media,$passport,$bind): int {
+            $revision = $this->appendRevision($resource, $expected, $passport, $media, null, null, true);
             $bind($resource, $revision);
             return $revision;
         });
@@ -394,6 +395,8 @@ final class Catalog
                 $record = $this->db->fetch_array($this->query("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
                     WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE"));
                 if (!$record) throw new DomainException('atf.media_state');
+                $pendingAcceptance = !empty(json_decode($record['derivative'], true, 32, JSON_THROW_ON_ERROR)['acceptance']);
+                if ($pendingAcceptance !== ($media[2] ?? false)) throw new DomainException('atf.media_state');
                 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
                 require_once __DIR__.'/Media.php';
                 [$derivative] = Media::verifiedDerivative(\ATF\Infrastructure\Storage::configured(), $record);

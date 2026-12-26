@@ -735,7 +735,7 @@ final class StudioV1
                                 require_once dirname(__DIR__).'/Assets/Media.php';
                                 $media = \ATF\Assets\Media::configured($db);
                                 $data = $action === 'media.submit'
-                                    ? $media->submit($_FILES['media'] ?? [],$mybb->get_input('library_view') === 'svg_studio')
+                                    ? $media->submit($_FILES['media'] ?? [],$mybb->get_input('library_view') === 'svg_studio', true)
                                     : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
                             } elseif ($action === 'media.reject') {
                                 require_once dirname(__DIR__).'/Assets/Media.php';

@@ -86,6 +86,8 @@ final class SvgStudio
                     [$facts,$bytes] = Media::configured($db)->inspect($media,$actor);
                     $ready = true;
                     echo '<p role="status">'.$t('svg_verified').'</p>';
+                } elseif ($record['state'] === 'accepted') {
+                    AssetManager::acceptedMedia($record['derivative'],$snapshot);
                 } elseif ($record['state'] === 'rejected') {
                     echo '<p role="status">'.$t('media_review_rejected').'</p>';
                 } elseif (($record['job_state'] ?? '') === 'failed' || isset($report['error'])) {
