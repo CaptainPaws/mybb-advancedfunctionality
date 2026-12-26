@@ -21,6 +21,12 @@ final class StudioText
         return (string)($lang->{$field} ?? $key);
     }
 
+    public static function job(string $kind): string
+    {
+        global $lang;
+        return UI::e((string)($lang->{'atf_studio_panel_job_'.$kind} ?? self::raw('job_unknown')));
+    }
+
     public static function state(string $code): string
     {
         global $lang;

@@ -89,7 +89,11 @@ final class SvgStudio
                 } elseif (($record['job_state'] ?? '') === 'failed' || isset($report['error'])) {
                     $key = 'svg_error_'.str_replace('atf.svg_','',$report['error'] ?? '');
                     if (!isset($GLOBALS['lang']->{'atf_studio_panel_'.$key})) $key = 'svg_error_rejected';
-                    echo '<p role="alert">'.$t($key).' '.UI::e(implode(' · ',(array)($report['detail'] ?? []))).'</p>';
+                    echo '<p role="alert">'.$t($key).'</p>';
+                    if (!empty($report['detail'])) {
+                        echo '<details><summary>'.$t('catalog_technical').'</summary><p>'
+                            .UI::e(implode(' · ', (array)$report['detail'])).'</p></details>';
+                    }
                 } else {
                     echo '<p role="status">'.$t('svg_queued').' '.UI::link(Admin::url('studio',$base+['mediaId'=>$media]),
                         StudioText::raw('media_preview_refresh')).'</p>';

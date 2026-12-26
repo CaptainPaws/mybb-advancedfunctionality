@@ -501,7 +501,7 @@ final class AssetManager
         }
         $row = $id ? $catalog->resource($id) : null;
         if (!$row && $id) {
-            echo '<p role="status">'.$t('catalog_empty').'</p></section>';
+            echo '<p role="status" data-atf-empty>'.$t('catalog_empty').'</p></section>';
             return;
         }
         if ($row || in_array($newType, $creatable, true)) {
@@ -585,7 +585,8 @@ final class AssetManager
                 <button name="studio_action" value="asset.tags">'.$t('catalog_batch_tags').'</button></form>';
             $table = $filters['resourceView'] === 'table';
             if ($table) {
-                echo '<div class="atf-studio-table-scroll"><table class="general"><thead><tr>';
+                echo '<div class="atf-studio-table-scroll" role="region" tabindex="0" aria-label="'
+                    .UI::e($GLOBALS['lang']->atf_studio_catalog_library).'"><table class="general"><thead><tr>';
                 foreach (['catalog_select','asset_name','asset_type','catalog_resourceState','catalog_history'] as $key) echo '<th>'.$t($key).'</th>';
                 echo '</tr></thead><tbody>';
             } else {
@@ -616,7 +617,7 @@ final class AssetManager
                 $providerCount = self::legacyRows($catalog,$types,$filters,$table);
             }
             echo $table ? '</tbody></table></div>' : '</div>';
-            if (!$resources && !$providerCount) echo '<p role="status">'.$t('catalog_empty').'</p>';
+            if (!$resources && !$providerCount) echo '<p role="status" data-atf-empty>'.$t('catalog_empty').'</p>';
             if (count($resources) > 50) {
                 echo UI::link(Admin::url('studio', $params+$filters+['resourceBefore'=>(int)$resources[49]['id'],'decorRole'=>$decorRole]),
                     StudioText::raw('catalog_more'));
@@ -873,7 +874,7 @@ final class AssetManager
         echo '</fieldset><div class="atf-reviewed-media-viewport"><img alt="" src="'.UI::e(
             'data:'.$facts['mime'].';base64,'.base64_encode($bytes)).'"></div><figcaption>'
             .UI::e($facts['mime']).' · '.(int)($facts['width'] ?? 0).' × '.(int)($facts['height'] ?? 0)
-            .'<details><summary>'.$t('catalog_properties').'</summary><pre>'.UI::e(json_encode(
+            .'<details><summary>'.$t('catalog_technical').'</summary><pre>'.UI::e(json_encode(
                 $facts, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre></details></figcaption></figure>';
     }
 
@@ -1064,7 +1065,7 @@ final class AssetManager
         return UI::e(self::typeName($type));
     }
 
-    private static function typeName(string $type): string
+    public static function typeName(string $type): string
     {
         return StudioText::raw(in_array($type, ['palette','background','header'], true)
             ? 'asset_'.$type : 'catalog_type_'.str_replace('-', '_', $type));
@@ -1394,7 +1395,8 @@ final class AssetManager
                 }
             } elseif ($revision['type'] === 'header' && isset($passport['afnRevision'])) {
                 $view = HeaderAppearance::project(HeaderAppearance::published(), $passport['afnRevision']);
-                echo '<p>'.UI::e($passport['afnRevision']).'</p><pre>'.UI::e(json_encode($view, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre>';
+                echo '<p>'.$t('header_resource_source').'</p><details><summary>'.$t('catalog_technical')
+                    .'</summary><pre>'.UI::e(json_encode($view, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)).'</pre></details>';
             }
         } catch (\Throwable $error) {
             echo '<p role="alert">'.$t('catalog_preview_failed').'</p>';
