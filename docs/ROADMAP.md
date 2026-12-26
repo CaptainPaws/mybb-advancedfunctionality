@@ -1,6 +1,6 @@
 # ROADMAP AdvancedFunctionality
 
-Актуализация 2026-12-20; срез исходников 2026-12-19: [42065223](https://github.com/CaptainPaws/mybb-advancedfunctionality/commit/4206522321736e5b2433686517d040889628b7e7). MyBB 1.8.41 / PHP 8.5.12 / MySQL 8.0.46, workers — их фактическая версия PHP (возможен 8.1).
+Актуализация очереди 2026-12-26 (сверка main [0cb20032](https://github.com/CaptainPaws/mybb-advancedfunctionality/commit/0cb20032cbb1b62d06747ecef07ed72ca9841c11)); исторический срез исходников 2026-12-19: [42065223](https://github.com/CaptainPaws/mybb-advancedfunctionality/commit/4206522321736e5b2433686517d040889628b7e7). MyBB 1.8.41 / PHP 8.5.12 / MySQL 8.0.46, workers — их фактическая версия PHP (возможен 8.1).
 
 ## Автономная работа
 
@@ -10,6 +10,8 @@
 - Не изменять MyBB core, чужие схемы, контракты, production flags без разрешения. Только разрешённые AGENTS lightweight integrity checks (git diff --check, точечный php -l изменённых PHP при наличии); никаких авто-тестов, fixtures, БД/HTTP/UI прогона, стендов. Ручная приёмка владельцем.
 
 ## ACS — AdvancedCombatSystem
+
+Сверка 26.12: ACS-CMP-02 ([#1350](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1350)), ACS-FOUND-02/R3-02.1 ([#1352](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1352)) и ACS-FOUND-03 ([#1353](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1353)) в main, IMPLEMENTED · installed NOT_VERIFIED. Последующие задачи — по существующей очереди расширения; ручная приёмка после основного функционала, gates сохраняются.
 
 [Описание](addons/advancedcombatsystem/README.md) · [Интеграции](addons/advancedcombatsystem/INTEGRATIONS.md) · [R3](design/acs/ACS_R3_GAMEPLAY_SPECIFICATION.md) · [Pet](design/acs/ACS_R3_PET_INTEGRATION_CONTRACT.md) · [Stage 11 manual matrix](design/acs/ACS_STAGE_11_MANUAL_ACCEPTANCE_CHECKLIST.md). [Исторический план 1–12 и матрица A1.1–95, N1/N2/M1/H1/C1/D1/S1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_IMPLEMENTATION_ROADMAP.md); [R3 gap analysis](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_R3_GAP_ANALYSIS.md) — до R3-01, не текущий статус.
 
@@ -31,6 +33,8 @@
 ACS-FOUND-02 — IMPLEMENTED · installed NOT_VERIFIED. [Контракт и границы владельцев](contracts/ACS_INTENT_EVENT_CONTRACT.md).
 
 ACS-FOUND-03 — IMPLEMENTED · installed NOT_VERIFIED. [Правила эпизода и управляемая миграция](contracts/ACS_EPISODE_RULESET_CONTRACT.md).
+
+ACS-CHK-01 — IMPLEMENTED · installed NOT_VERIFIED. [Политика небоевых проверок](contracts/ACS_CHECK_POLICY_CONTRACT.md).
 
 ### Оставшаяся очередь ACS
 
@@ -182,24 +186,88 @@ ACS-EXT-00.1 фиксирует целевую архитектуру общег
 
 Владение изменениями: AFE Foundation — AGE/протокол/жизненный цикл, Spatial — чистый Rust и общий пространственный контракт, ACS — PHP состояния/публикации/проекций и клиент. Classic, развитие персонажа, GM и закрытая Scene Panel развиваются независимо. AdvancedPets и другие владельцы подключаются только по подтверждённым сценариям.
 
-## ATF / AFN
+## ATF / AFN / навигация и уведомления
 
-Новая работа PR #1287: [Theme Studio roadmap](ATFThemeStudio/ATF_IMPLEMENTATION_ROADMAP.md), [progress](ATFThemeStudio/ATF_IMPLEMENTATION_PROGRESS.md) 03.2–11.1 IN_PROGRESS, 11.2 BLOCKED требует разрешения удаления Legacy, 12.1 BLOCKED требует матриц владельца; не принимать по merge, не включать Production Runtime/Trusted JS; D-05/08/09. Активный процесс отчётов сохранён. VF: Gothic, Grimdark, Fantasy, Cyberpunk, Astral, Minimal; [contract](contracts/ATF_VISUAL_FAMILY_CONTRACT.md). AFN [header composition](contracts/AFN_HEADER_COMPOSITION_CONTRACT.md) и [activity](contracts/AFN_ACTIVITY_STATISTICS_CONTRACT.md).
+- ATF Theme Studio: [собственный roadmap](ATFThemeStudio/ATF_IMPLEMENTATION_ROADMAP.md), [progress](ATFThemeStudio/ATF_IMPLEMENTATION_PROGRESS.md), [план приёмки](ATFThemeStudio/ATF_MANUAL_ACCEPTANCE_PLAN.md). COMPLETE-00–16 в main; поставка ATF 0.49.42 по [PR #1351](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1351) — OWNER_ACCEPTANCE_PENDING. Владелец сообщил дефекты на WARP и поставил ATF-TS-UAT-RECOVERY-01 (итоговый merge на дату сверки не обнаружен). Текущие gates Runtime, Legacy, Trusted JS, D-05/D-08/D-09/D11 и отдельная приёмка сохраняются. Не считать стендовый PASS подтверждением WARP. VF: Gothic, Grimdark, Fantasy, Cyberpunk, Astral, Minimal; [contract](contracts/ATF_VISUAL_FAMILY_CONTRACT.md).
+- Advanced FastNews 1.7.6: AFN-06, 07.1–07.4, 08.1–08.3 и последующие исправления шапки реализованы в main (последнее самостоятельное — [PR #1277](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1277)). Открыта установленная приёмка композиции, публикации, новостей, ссылок, лидербордов, прав и адаптива. Не переоткрывать существующие механизмы. [Header composition](contracts/AFN_HEADER_COMPOSITION_CONTRACT.md) · [activity](contracts/AFN_ACTIVITY_STATISTICS_CONTRACT.md).
+- AdvancedMenu 1.0.5: AFM-MENU-FIX-01 [PR #1349](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1349), сохранение размещения и порядка, мобильная проекция; установленная приёмка не подтверждена.
+- Advanced Alerts and Mentions 1.1.4: исправление регистрации на strict MySQL [коммит 10854323](https://github.com/CaptainPaws/mybb-advancedfunctionality/commit/10854323477929ff6de77614eefe3468987aad5f), сохранение предпочтений существующих участников. Приёмка на WARP отдельно; будущий потребитель ACS событий — ACS-INT-AAM-01 по согласованному контракту.
+- AF-CORE-TASKS-01/R1/R2 в main ([#1252](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1252), [#1255](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1255), [#1258](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1258)): семь фоновых задач управляются существующим AF Task Manager, ownership и migration диагностика; AAM task ownership повторно не реализовывать. AF-MNT-00.1 — [#1272](https://github.com/CaptainPaws/mybb-advancedfunctionality/pull/1272), актуализация AGENTS.md, IMPLEMENTED (документация).
+
+## Развитие существующих аддонов после стабилизации
+
+Очередь согласованных направлений от 26.12.2026. Идентификаторы ниже — направления планирования, не готовые технические спецификации. PENDING не означает, что уже имеющийся функционал отсутствует: перед реализацией сверять исходники и договорённости. Приоритеты рабочие; независимые задачи могут идти параллельно без конфликта по файлам. Не начинать реализацию новых функций в рамках AF-MNT-COMPLETE-01.
+
+| ID / статус | Приоритет / зависимость | Границы и критерий направления |
+|---|---|---|
+| APF-RECOVERY AWAITING_MANUAL_ACCEPTANCE | P0; в составе AF-MNT-COMPLETE-01 | [AdvancedProfileFields](addons/advancedprofilefields/README.md): устранить необходимость вручную применять/откатывать патчи после включения/повторной активации. Сверить lifecycle Core и APF, фактическое назначение полей, templates/markers/cache, legacy custom templates и владельцев. Повторные enable/disable/enable идемпотентны, пользовательские поля, значения, secondary avatar и интеграции ATF/APUI/AA сохраняются. Ручная ACP/frontend приёмка отдельно. Не запускать все activate/install callbacks вслепую. |
+| AA-COMPLETE PENDING | P1; после применимого AF-MNT-05 и сверки ATF/APF | [AdvancedAppearance](addons/advancedappearance/README.md) и [интеграции](addons/advancedappearance/INTEGRATIONS.md): сверить существующий конструктор постбита, остальные вкладки, пресеты и назначения, маски, поверхности, ресурсы, предпросмотр, права, Shop/Inventory slots, APUI/APF/AET/ASB/AE. Завершить недостающее по утверждённым контрактам, сохранить существующее оформление и грань системного ATF / персонального AA. Составить детальную очередь после инвентаризации реальной готовности, без второго Studio или хранилища. |
+| AW-UI / ACH-UI PENDING | P1; ATF Visual API, существующие владельцы | [AdvancedWanted](addons/advancedwanted/README.md) и [AdvancedCharacters](addons/advancedcharacters/README.md): совместный визуальный шаблон каталога, карточек, фильтров, навигации, состояний, пустых списков и адаптива с отдельными данными/действиями владельцев. Переиспользовать общие ATF токены, рамки и зарегистрированные компоненты, не дублировать логику, не менять анкеты и ACL. Макет и конкретные поля согласовать перед редизайном. |
+| ASB-ENHANCE PENDING | P1; existing ASB, AA/ATF/AE | [AdvancedSignatureBuilder](addons/advancedsignaturebuilder/README.md): улучшить существующий редактор подписи, визуальные композиции, блоки, ссылки, ресурсы, пресеты, предпросмотр постбита и адаптив; проверить ACL, административные ограничения, интеграцию AA, ATF и AdvancedEditor. Перечень редакторов и ресурсные правила согласовать по результату сверки. Не создавать вторую подпись или несвязанный ресурсный каталог. |
+| AR-EXT PENDING | P2; existing AdvancedRules, ATF/AE | [AdvancedRules](addons/advancedrules/README.md): две самостоятельные публичные страницы Правила и FAQ, ACP редактор обоих документов, разделы/подразделы и вопросы/ответы, сортировка, навигационный sidebar с якорями, активным пунктом и мобильным режимом. Предпросмотр, черновики/публикация, поиск и сворачиваемые ответы — предложенные возможности для согласования. Сохранить существующие правила, ссылки и ACL; модель хранения и URL согласовать перед реализацией. |
+
+## Новые игровые аддоны — Plotter и Chronology
+
+PENDING: дизайн и реализацию начать после отдельного согласования спецификаций; текущего исходного аддона в реестре 36 manifest нет. Имена/ID ниже рабочие до подтверждения владельцем. Реестр MODULES пополнять только после появления реального manifest.
+
+| ID / статус | Приоритет / зависимость | Границы и критерий направления |
+|---|---|---|
+| APLOT PENDING | P2; совместное проектирование с ACHRON | AdvancedPlotter — ведение текущего глобального сюжета, сюжетных арок и хронологии значимых событий, связи арок с эпизодами и участниками. Определить права редактирования GM/администрации, видимость публичных/закрытых сюжетов, жизненный цикл, связи и контентные поля. Проекция событий Chronology через согласованные API, без второй базы эпизодов. |
+| ACHRON PENDING | P2; совместный контракт APLOT, MyBB threads/posts, игровые участники | AdvancedChronology — единая хронология активных и завершённых эпизодов по игровым датам, фильтры по состоянию, персонажам/сюжетным аркам. Согласовать семантику игровых и реальных дат, диапазоны, параллельные эпизоды, переходы состояния и интеграцию с существующими анкетами/CharacterWorkflow, ACS при необходимости. Сохранять ACL тем и персонажей; не раскрывать закрытые игровые события. |
+| ACHRON-CHECKER PENDING | P2; ACHRON, AAM | Episode Checker — мониторинг открытых эпизодов и очередности персонажей, отображение «мой ход» и уведомления при наступлении очереди через Advanced Alerts and Mentions. Предлагается модуль/вкладка AdvancedChronology, не отдельный manifest до архитектурного решения. Согласовать порядок ходов, пропуски, паузы, исключения, GM override, смену участника, редактирование/удаление/перенос постов, контекст AAS и повтор уведомления. Не путать порядок игровых постов с ACS combat rounds. |
+
+AdvancedPets остаётся самостоятельным проектом с действующей очередью APETS-01–14 (см. раздел выше); не переносить его данные в Plotter/Chronology. Новые модули не блокируют Classic, Spatial и завершение Studio. Остальные идеи аддонов отложены до отдельного согласования.
 
 ## Общий долг
 
-Исторические findings из [ROADMAP до консолидации](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/ROADMAP.md) — сначала сверить исходники, не считать автоматически существующими.
+Исторические findings из [ROADMAP до консолидации](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/ROADMAP.md) — сначала сверить исходники, не считать автоматически существующими. Исторические аудиты доступны на том же immutable revision. Новые результаты не подменяют старые отчёты.
 
-| ID | Приоритет и работа |
+### AF-MNT-COMPLETE-01 — комплексная стабилизация AdvancedFunctionality
+
+P0. Исправления по исходникам частично завершены. База работы [615fdf11](https://github.com/CaptainPaws/mybb-advancedfunctionality/commit/615fdf11362fa7a2a62ef6fc890260a1d2b37707) после #1354. В ветку включён последующий #1355 с политикой проверок ACS. Приёмка установки отложена до проверки владельцем по матрице ниже.
+
+| ID | Приоритет / зона и критерий |
 |---|---|
-| AF-MNT-01 | P0 Disable standalone AccountSwitcher, BuddyList, Gallery, PostCounter, Wanted, Balance; owned alias удалён либо безопасен, re-enable. |
-| AF-MNT-02 | P1 stored HTML PostCounter whitelist; P2 TLS SmartUrlTitles fail closed и SSRF. |
-| AF-MNT-03 | P1 CSS N+1/repeat final delivery, P2 discovery/lang/runtime sync/XMLHTTP owner routing, P3 HTML passes. |
-| AF-MNT-04 | P1 capability guards ACS→KB/CS/ATF, CS→Inventory, Shop→Inventory, Wanted→ThreadFields; KB→Characters/AET, AE fonts graceful. |
-| AF-MNT-05 | P1 Shop не мигрирует Appearance af_aa_active; P2 Inventory no include migration, AAM task owner, PosterAvatar Disable markers. |
-| AF-MNT-06 | P1 Canvas/RAF ElementTheme, Origin Variant percent; P2 ATF atomic lease, ARPG pipeline, Appearance raw URL: сначала решение канона. |
-| AF-MNT-07 | P2 dependency policy, RU/EN front/admin, FakeOnline frontend, legacy blacklist Gallery/Inventory/PostCounter/APF/Shop/ForceRefresh/Balance. |
-| AF-MNT-08 | P2 APUI apstudio route, IndexRedirect subdir; P3 PHP 8.5 MyLanguage dynamic properties, JSB name/version/globals, fastnews_admin structure, cache schema docs. |
-| AF-MNT-09 | P2 uninstall retention Appearance/FA/Gallery/APF/APUI/FakeOnline; не удалять данные без решения владельца. |
+| AF-MNT-01 | P0. Disable standalone AccountSwitcher, BuddyList, Gallery, PostCounter, Wanted, Balance; owned aliases удалены либо безопасны, старые URL не дают fatal, re-enable восстанавливает. APF-RECOVERY: корректно восстанавливать шаблонные патчи при Enable и снимать только свои при Disable, cache/markers/значения сохранять. Сверить lifecycle различия, не вызывать все install/activate callbacks глобально. |
+| AF-MNT-02 | P1 stored HTML PostCounter whitelist; P2 TLS SmartUrlTitles fail closed и SSRF. Сохранить разрешённое оформление; запретить активный контент и неподтверждённые сетевые назначения, сохранить безопасный отказ. |
+| AF-MNT-03 | P1 CSS N+1/repeat final delivery, P2 discovery/lang/runtime sync/XMLHTTP owner routing, P3 HTML passes. Request-local reuse и корректная инвалидация; сохранить theme inheritance, порядок/условия ресурсов и lazy fragments/modal, ACP, native MyBB AJAX, gateway и output semantics. Не заявлять ускорение без замера владельца. |
+| AF-MNT-04 | P1 capability guards ACS→KB/CS/ATF, CS→Inventory, Shop→Inventory, Wanted→ThreadFields; KB→Characters/AET, AE fonts graceful. Hard/soft зависимости по контракту, надёжный отказ зависимой write-операции до расходов, никаких прямых owner writes/fallback в обход gates. |
+| AF-MNT-05 | P1 Shop не мигрирует Appearance af_aa_active; P2 Inventory no include migration, AAM task owner, PosterAvatar Disable markers. Соблюдать владельцев af_shop_orders/af_aa_slot_grants/af_aa_active и receipt/recovery; не удалять дубли автоматически, перенос legacy migration только в допустимый управляемый путь, без пользовательского DDL/DML при обычном запросе. AAM task lifecycle уже переработан AF-CORE-TASKS-01 — сверить regression, не переписывать. |
+| AF-MNT-06 | P1 Canvas/RAF ElementTheme, Origin Variant percent; P2 ATF atomic lease, ARPG pipeline, Appearance raw URL. Сверить текущие договорённости и источники, запретить самовольное изменение канона, игрового баланса и уже закреплённых ревизий. Исправить только доказанное отклонение от действующего канона. |
+| AF-MNT-07 | P2 dependency policy, RU/EN front/admin, FakeOnline frontend, legacy blacklist Gallery/Inventory/PostCounter/APF/Shop/ForceRefresh/Balance. Сохранить действующие ключи/префиксы, разрешённые legacy configs и маршруты; переход на contextual только при совместимости. |
+| AF-MNT-08 | P2 APUI apstudio route, IndexRedirect subdir; P3 PHP 8.5 MyLanguage dynamic properties, JSB name/version/globals, fastnews_admin structure, cache schema docs. Не переименовывать advancedjsbandle, fastnews_admin.php и публичные/installed IDs только ради унификации; доказать дефект и согласовать совместимый переход при необходимости. |
+| AF-MNT-09 | P2 uninstall retention Appearance/FA/Gallery/APF/APUI/FakeOnline; сохранить все данные при Disable, destructive uninstall только с утверждённой политикой, явной авторизацией и документированным восстановлением. Не выполнять удаление production данных. |
 
-Решения автора: JSB identity, uninstall retention, canon conflicts, dependency registry/guards и hard-dependency UX, legacy blacklist, ownership schema af_shop_orders/af_aa_slot_grants/af_aa_active, допустимые языковые форматы. Подробности/evidence — [исторический снимок](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/ROADMAP.md). Не читать все исторические документы для обычной задачи.
+#### Результаты сверки AF-MNT
+
+| ID | Актуальность и результат | Evidence | Статус | Приёмка |
+|---|---|---|---|---|
+| AF-MNT-01 | Подтверждено. Disable удаляет принадлежащие аддонам aliases AccountSwitcher, BuddyList, Gallery, PostCounter, Wanted и Balance по признакам владения. PosterAvatar снимает свои маркеры. Core учитывает явный отказ стандартного install. | 44cdf43c, deactivate и alias helpers | AWAITING_MANUAL_ACCEPTANCE | 01, 03, 08 |
+| APF-RECOVERY | Подтверждено. Штатный install восстанавливает шаблоны и патчи APF. ACP показывает применённые патчи, возможные изменения и неполные маркеры. Активный каталог шаблонов ATF исключён из обработки. | AdvancedProfileFields, af_apf_process_template_patches | AWAITING_MANUAL_ACCEPTANCE | 01, 02, 05 |
+| AF-MNT-02 | Подтверждено. HTML PostCounter фильтруется на сохранении и выводе, включая AJAX. SmartUrlTitles проверяет сертификат, имя узла и публичное назначение, закрепляет разрешённый DNS-адрес. | 1e3ac5ba, af_filter_postcounter_label_setting | AWAITING_MANUAL_ACCEPTANCE | 08 |
+| AF-MNT-03 | Подтверждено. Повторно используются манифесты, списки CSS и шаблонов, цепочка тем и строки registry в HTML-проходе. Файлы языков переписываются при изменении источника. XMLHTTP использует общее discovery; полную селекцию bootstrap по action нужно проверять отдельно с действующими native и legacy hooks. | a05d8be9, 0813c1d7, af_core_xmlhttp_bootstrap_addons | AWAITING_MANUAL_ACCEPTANCE | 03, 05, 09 |
+| AF-MNT-04 | Подтверждено частично. Уточнены guards Wanted → ThreadFields, CharacterSheets → Inventory, Shop → Inventory/Balance/Appearance и Inventory → Appearance. Существующие capability-адаптеры ACS сохраняют проверку владельца, источников и разрешений. Связи KB → Characters/AET и шрифты Editor остаются сценариями ручной проверки. | 6c82d4bf, ACS IntegrationCapabilities, CharacterSheetAdapter, KnowledgeBaseAdapter | AWAITING_MANUAL_ACCEPTANCE | 03, 04, 06 |
+| AF-MNT-05 | Подтверждено. Shop убрал DDL и автоматическое удаление дублей из legacy-таблицы Appearance. Checkout использует owner API для slot grants. Нормализация Inventory работает при Enable владельца; конфликт фильтров сохраняет обе записи. Владение задачей AAM уже перенесено в AF Task Manager. | e724ca1d, af_advinv_activation_blocker, [контракт задач](contracts/AF_MYBB_TASKS_CONTRACT.md) | AWAITING_MANUAL_ACCEPTANCE; BLOCKED для разбора дублирующихся legacy-записей | 06, 07, 10 |
+| AF-MNT-06 | Исторический запрет Canvas уточнён контрактами Appearance. Текущий ElementTheme останавливает RAF для скрытых эффектов, освобождает detached hosts и исключает postbit. Новые пресеты ограничены typed-schema, legacy URL сохранены. Канон Origin Variant требует решения для уже сохранённых percent-модификаторов. D11 publication транзакционна, а legacy MyBB template lease записывает lease и тело раздельно. Нужны решение по границе транзакций legacy lease и подтверждение обязательных ARPG consumer API. | [Appearance Studio](contracts/ADVANCED_APPEARANCE_STUDIO_CONTRACT.md), [Postbit Studio](design/appearance/advancedappearance-postbit-studio.md), [Origin Variant](contracts/ARPG_ORIGIN_VARIANT_JSON_CONTRACT.md), af_kb_arpg_validate_origin_variant_modifier, af_adaptivethemeframework_acquire_template, ATF src/Build/Publication.php | BLOCKED | 05, 06, 10 |
+| AF-MNT-07 | Подтверждено. FakeOnline получил канонические RU/EN front/admin секции. Gallery, Inventory, PostCounter, APF, Shop, ForceRefresh и Balance уже используют contextual delivery. Действующие ограничения legacy blacklist сохранены. | fakeonline/manifest.php, frontend секции целевых манифестов | AWAITING_MANUAL_ACCEPTANCE | 03, 05, 07 |
+| AF-MNT-08 | Подтверждено. IndexRedirect учитывает путь форума в bburl. APUI доставляет оформление по своим response facts, apstudio.php принадлежит Appearance. MyBB 1.8.41 объявляет AllowDynamicProperties. Установленный ID JSB, имя fastnews_admin.php и runtime-артефакты сохранены. | af_indexredirect_init, advancedprofileui/manifest.php, [MyLanguage 1.8.41](https://github.com/mybb/mybb/blob/mybb_1841/inc/class_language.php#L11) | AWAITING_MANUAL_ACCEPTANCE | 03, 05, 09 |
+| AF-MNT-09 | Подтверждено. Uninstall с данными Appearance, Gallery, APF, APUI, FakeOnline или иконками форумов выдаёт AF_UNINSTALL_RETENTION_REQUIRED до удаления. Политику очистки и восстановления данных утверждает владелец. | e3fd951c, af_require_empty_addon_storage | BLOCKED для удаления установок с данными | 01, 07, 10 |
+
+Владельческие решения: подтвердить канон для сохранённых Origin Variant percent и конкретных ARPG consumer API, утвердить гранулярность атомарной записи legacy ATF lease, согласовать сопоставление дублей Inventory и af_aa_active, определить политику экспорта и удаления защищённых данных.
+
+#### Матрица ручной приёмки AF-MNT
+
+| ID | Сценарий и ожидаемый результат |
+|---|---|
+| MNT-UAT-01 | На копии форума проверить чистый install, обновление и Enable → Disable → Enable. Повторить включение, проверить старые alias URL и конфликт с чужим файлом. Настройки, медиа, история и пользовательские данные сохраняются. |
+| MNT-UAT-02 | Повторить Enable/Disable APF на стандартных, пользовательских и ATF-шаблонах. Проверить профиль, поля, постбиты, secondary avatar, состояние ACP и отсутствие повторных маркеров. |
+| MNT-UAT-03 | Открыть index в корне и подкаталоге, forumdisplay, showthread, usercp, профиль, misc, XMLHTTP, standalone, Shop, Inventory, CharacterSheets, KB, Wanted, Characters, Gallery и Appearance Studio. Проверить native AJAX, AF gateway и форматы фрагментов. |
+| MNT-UAT-04 | Проверить гостя, игрока, владельца персонажа, модератора, GM, администратора и ограниченного пользователя ACP. Недоступные действия отвергаются с сохранением независимых сценариев. |
+| MNT-UAT-05 | Проверить 1440/834/390 px, RU/EN, стандартные/пользовательские темы и визуальные семейства ATF, AFN/Menu, профиль/постбит, lazy/modal/AJAX-фрагменты, Appearance и паузу эффектов ElementTheme. Сверить порядок CSS, каскад, шрифты и отсутствие дублей. |
+| MNT-UAT-06 | Проверить обычный и смешанный Shop checkout, Balance, Inventory, слоты Appearance, CharacterSheets, CharacterWorkflow и KB. Повторить запрос и выключить нужного поставщика; списания и частичной выдачи нет. Проверить историю и receipts ACS только в разрешённом diagnostic/test-режиме. |
+| MNT-UAT-07 | Сравнить scheduler IDs, расписание, nextrun и пользовательские флаги AF Task Manager. Проверить AAM cleanup, AFN activity, FakeOnline, AFE maintenance и Guard при отключённом владельце. |
+| MNT-UAT-08 | Сверить декоративные метки PostCounter, отказ для недопустимого HTML и сетевых назначений SmartUrlTitles, недоверенных сертификатов, чужих aliases и неверного CSRF. Недоступный заголовок оставляет обычную ссылку. |
+| MNT-UAT-09 | Сравнить число SQL-запросов, время, память и загрузку ассетов для тяжёлого showthread, native/AF XMLHTTP и modal. Производительность до замеров — NOT_VERIFIED. |
+| MNT-UAT-10 | На копии обновить старую схему через ACP владельцев, повторить операцию, проверить совпадающие legacy-записи, отказ Uninstall при наличии данных и восстановление из резервной копии. Сверить настройки, назначения, ID записей и историю. |
+
+Перед выкладкой сохранить копию БД, каталога форума, пользовательских media и файлов планировщика. Выложить ядро и аддоны одним комплектом, реактивировать ядро для синхронизации шлюза, переводов, шаблонов и планировщика. Для старого Shop выполнить штатное включение или обновление Shop. Inventory при включении проверяет legacy-схему. При INV_STORAGE_UPGRADE_REQUIRED, INV_LEGACY_IMPORT_REVIEW_REQUIRED или конфликте фильтров сверить данные с владельцем до следующей попытки. При восстановлении вернуть пакет и соответствующий снимок конфигурации. Сохранённые назначения и купленные слоты восстанавливаются из снимка.

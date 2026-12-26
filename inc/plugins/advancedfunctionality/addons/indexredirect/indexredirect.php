@@ -61,23 +61,11 @@ function af_indexredirect_init(): void
         return;
     }
 
-    // матчим только /index.php (с любыми query/хвостами)
-    // НЕ трогаем просто '/' (иначе будет петля)
-    if (strcasecmp($path, '/index.php') !== 0) {
+    $base = rtrim((string)($mybb->settings['bburl'] ?? ''), '/');
+    $forumPath = $base === '' ? '' : parse_url($base, PHP_URL_PATH);
+    $forumPath = is_string($forumPath) ? rtrim($forumPath, '/') : '';
+    if (strcasecmp($path, $forumPath . '/index.php') !== 0) {
         return;
-    }
-
-    // куда редиректим
-    $base = '';
-    if (!empty($mybb->settings['bburl'])) {
-        $base = rtrim($mybb->settings['bburl'], '/');
-    }
-
-    // если вдруг bburl пустой — собираем из запроса
-    if ($base === '') {
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        $base = $scheme . '://' . $host;
     }
 
     $target = $base . '/';

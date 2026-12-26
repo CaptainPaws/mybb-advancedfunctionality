@@ -233,8 +233,6 @@ function af_advancedprofilefields_install(): void
 {
     global $db;
 
-    af_apf_ensure_values_schema();
-
     // settings group
     $gid = (int)$db->fetch_field(
         $db->simple_select('settinggroups', 'gid', "name='af_".AF_APF_ID."'", ['limit' => 1]),
@@ -265,7 +263,7 @@ function af_advancedprofilefields_install(): void
             'title'       => 'Включить AdvancedProfileFields',
             'description' => 'Добавляет CSS-классы к дополнительным полям профиля (customfields) и к строкам "Сообщений/Тем".',
             'optionscode' => 'yesno',
-            'value'       => '1',
+            'value'       => '0',
             'disporder'   => 1,
             'gid'         => $gid,
         ];
@@ -288,23 +286,25 @@ function af_advancedprofilefields_install(): void
         ]);
     }
 
-    if (function_exists('rebuild_settings')) {
-        rebuild_settings();
-    }
-
-    // Аддон-шаблоны (не критично для работы, но по твоему канону — держим source of truth)
-    af_apf_templates_install_or_update();
+    af_advancedprofilefields_activate();
 }
 
 function af_advancedprofilefields_uninstall(): void
 {
     global $db;
 
+    af_require_empty_addon_storage(AF_APF_ID, [AF_APF_VALUES_TABLE]);
+
     // На всякий — откатим патчи, если остались
     af_apf_apply_template_patches(false);
 
-    // remove addon templates
-    $db->delete_query('templates', "title LIKE 'af_apf_%'");
+    // The bundle owns the default rows. Theme overrides and edited defaults remain.
+    foreach (af_apf_addon_template_sources() as $name => $html) {
+        $title = $db->escape_string($name);
+        $escaped = $db->escape_string($html);
+        $db->delete_query('templates', "title='{$title}' AND sid=-1 AND BINARY template='{$escaped}'");
+    }
+    af_apf_purge_templates_cache([-1]);
 
     // remove settings
     $db->delete_query('settings', "name LIKE 'af_".AF_APF_ID."_%'");
@@ -343,17 +343,15 @@ function af_advancedprofilefields_deactivate(): void
 
 /* -------------------- TEMPLATE IMPORT (addon templates) -------------------- */
 
-function af_apf_templates_install_or_update(): void
+function af_apf_addon_template_sources(): array
 {
-    global $db;
-
     if (!is_file(AF_APF_TPL_FILE)) {
-        return;
+        return [];
     }
 
     $raw = @file_get_contents(AF_APF_TPL_FILE);
     if ($raw === false || $raw === '') {
-        return;
+        return [];
     }
 
     // Формат:
@@ -361,21 +359,37 @@ function af_apf_templates_install_or_update(): void
     // ...html...
     $parts = preg_split('~<!--\s*TEMPLATE:\s*([a-zA-Z0-9_\-]+)\s*-->~', $raw, -1, PREG_SPLIT_DELIM_CAPTURE);
     if (!is_array($parts) || count($parts) < 3) {
-        return;
+        return [];
     }
 
-    // parts: [0]=до первого, [1]=name, [2]=content, [3]=name, [4]=content...
+    $templates = [];
     for ($i = 1; $i < count($parts); $i += 2) {
         $name = trim((string)$parts[$i]);
-        $tpl  = (string)$parts[$i + 1];
+        $template = (string)$parts[$i + 1];
+        if (str_starts_with($name, 'af_apf_') && $template !== '') {
+            $templates[$name] = $template;
+        }
+    }
+    return $templates;
+}
 
-        if ($name === '' || $tpl === '') {
+function af_apf_templates_install_or_update(): void
+{
+    global $db;
+    $templates = af_apf_addon_template_sources();
+    if (!$templates) {
+        throw new RuntimeException('APF_TEMPLATE_BUNDLE_UNAVAILABLE');
+    }
+
+    $changed = false;
+    foreach ($templates as $name => $tpl) {
+        $title = $db->escape_string($name);
+        $existing = $db->simple_select('templates', 'tid,template', "title='{$title}' AND sid='-1'", ['limit' => 1]);
+        $current = $db->fetch_array($existing);
+        $tid = (int)($current['tid'] ?? 0);
+        if ($tid && (string)$current['template'] === $tpl) {
             continue;
         }
-
-        $title = $db->escape_string($name);
-        $existing = $db->simple_select('templates', 'tid', "title='{$title}' AND sid='-1'", ['limit' => 1]);
-        $tid = (int)$db->fetch_field($existing, 'tid');
 
         $row = [
             'title'    => $title,
@@ -390,6 +404,10 @@ function af_apf_templates_install_or_update(): void
         } else {
             $db->insert_query('templates', $row);
         }
+        $changed = true;
+    }
+    if ($changed) {
+        af_apf_purge_templates_cache([-1]);
     }
 }
 
@@ -459,7 +477,7 @@ function af_apf_apply_rules_to_template(string $template, array $rules): array
     return [$template, $changed, $applied];
 }
 
-function af_apf_apply_template_patches(bool $enable): void
+function af_apf_process_template_patches(bool $enable, bool $write): array
 {
     global $db;
 
@@ -480,23 +498,15 @@ function af_apf_apply_template_patches(bool $enable): void
            ========================= */
         'member_profile_customfields_field' => [
             'enable' => [
-                ['~(?:<span[^>]*class="af-apf-name"[^>]*>\s*)+\{\$customfield\[\'name\'\]\}(?:\s*</span>\s*)+~is',
-                    '{$customfield[\'name\']}',
-                    -1
-                ],
-                ['~(?:<span[^>]*class="af-apf-value[^"]*"[^>]*>\s*)+\{\$customfield\[\'value\'\]\}(?:\s*</span>\s*)+~is',
-                    '{$customfield[\'value\']}',
-                    -1
-                ],
-                ['~\{\$customfield\[\'name\'\]\}~i',
+                ['~(?<!<span class="af-apf-name">)\{\$customfield\[\'name\'\]\}~i',
                     '<span class="af-apf-name">{$customfield[\'name\']}</span>',
                     1
                 ],
-                ['~\{\$customfield\[\'value\'\]\}~i',
+                ['~(?<!<span class="af-apf-value scaleimages">)\{\$customfield\[\'value\'\]\}~i',
                     '<span class="af-apf-value scaleimages">{$customfield[\'value\']}</span>',
                     1
                 ],
-                ['~<tr(?![^>]*\baf-apf-row\b)([^>]*)>~i',
+                ['~<tr\b(?![^>]*\sclass\s*=)([^>]*)>~i',
                     '<tr class="af-apf-row"$1>',
                     1
                 ],
@@ -504,25 +514,25 @@ function af_apf_apply_template_patches(bool $enable): void
             'disable' => [
                 ['~<span\s+class="af-apf-name">\s*\{\$customfield\[\'name\'\]\}\s*</span>~i', '{$customfield[\'name\']}', -1],
                 ['~<span\s+class="af-apf-value\s+scaleimages">\s*\{\$customfield\[\'value\'\]\}\s*</span>~i', '{$customfield[\'value\']}', -1],
-                ['~\s+\baf-apf-row\b~i', '', -1],
+                ['~(<tr\b)\s+class="af-apf-row"~i', '$1', 1],
             ],
         ],
 
         'member_profile_customfields_field_multi' => [
             'enable' => [
-                ['~<ul(?![^>]*\baf-apf-multi\b)([^>]*)>~i', '<ul class="af-apf-multi"$1>', 1],
+                ['~<ul\b(?![^>]*\sclass\s*=)([^>]*)>~i', '<ul class="af-apf-multi"$1>', 1],
             ],
             'disable' => [
-                ['~\s+\baf-apf-multi\b~i', '', -1],
+                ['~(<ul\b)\s+class="af-apf-multi"~i', '$1', 1],
             ],
         ],
 
         'member_profile_customfields_field_multi_item' => [
             'enable' => [
-                ['~<li(?![^>]*\baf-apf-multi-item\b)([^>]*)>~i', '<li class="af-apf-multi-item"$1>', 1],
+                ['~<li\b(?![^>]*\sclass\s*=)([^>]*)>~i', '<li class="af-apf-multi-item"$1>', 1],
             ],
             'disable' => [
-                ['~\s+\baf-apf-multi-item\b~i', '', -1],
+                ['~(<li\b)\s+class="af-apf-multi-item"~i', '$1', 1],
             ],
         ],
 
@@ -531,28 +541,28 @@ function af_apf_apply_template_patches(bool $enable): void
            ========================= */
         'member_profile' => [
             'enable' => [
-                ['~(<strong>\s*(?:\{\$lang->total_posts\}|Сообщений)\s*</strong>)~iu',
+                ['~(?<!<span class="af-apf-core-label af-apf-core-posts">)(<strong>\s*(?:\{\$lang->total_posts\}|Сообщений)\s*</strong>)~iu',
                     '<strong><span class="af-apf-core-label af-apf-core-posts">$1</span></strong>',
                     1
                 ],
-                ['~(<strong>\s*(?:\{\$lang->total_threads\}|Тем)\s*</strong>)~iu',
+                ['~(?<!<span class="af-apf-core-label af-apf-core-threads">)(<strong>\s*(?:\{\$lang->total_threads\}|Тем)\s*</strong>)~iu',
                     '<strong><span class="af-apf-core-label af-apf-core-threads">$1</span></strong>',
                     1
                 ],
-                ['~(<strong>\s*(?:\{\$lang->registered\}|\{\$lang->joined\}|Зарегистрирован)\s*</strong>)~iu',
+                ['~(?<!<span class="af-apf-core-label af-apf-core-registered">)(<strong>\s*(?:\{\$lang->registered\}|\{\$lang->joined\}|Зарегистрирован)\s*</strong>)~iu',
                     '<strong><span class="af-apf-core-label af-apf-core-registered">$1</span></strong>',
                     1
                 ],
 
-                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-posts">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)\s*(.*?)\s*(</td>)~is',
+                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-posts">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)(?!\s*<span class="af-apf-core-value af-apf-core-posts">)(.*?)\s*(</td>)~is',
                     '$1<span class="af-apf-core-value af-apf-core-posts">$2</span>$3',
                     1
                 ],
-                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-threads">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)\s*(.*?)\s*(</td>)~is',
+                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-threads">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)(?!\s*<span class="af-apf-core-value af-apf-core-threads">)(.*?)\s*(</td>)~is',
                     '$1<span class="af-apf-core-value af-apf-core-threads">$2</span>$3',
                     1
                 ],
-                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-registered">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)\s*(.*?)\s*(</td>)~is',
+                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-registered">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)(?!\s*<span class="af-apf-core-value af-apf-core-registered">)(.*?)\s*(</td>)~is',
                     '$1<span class="af-apf-core-value af-apf-core-registered">$2</span>$3',
                     1
                 ],
@@ -570,28 +580,28 @@ function af_apf_apply_template_patches(bool $enable): void
 
         'member_profile_statistics' => [
             'enable' => [
-                ['~(<strong>\s*(?:\{\$lang->total_posts\}|Сообщений)\s*</strong>)~iu',
+                ['~(?<!<span class="af-apf-core-label af-apf-core-posts">)(<strong>\s*(?:\{\$lang->total_posts\}|Сообщений)\s*</strong>)~iu',
                     '<strong><span class="af-apf-core-label af-apf-core-posts">$1</span></strong>',
                     1
                 ],
-                ['~(<strong>\s*(?:\{\$lang->total_threads\}|Тем)\s*</strong>)~iu',
+                ['~(?<!<span class="af-apf-core-label af-apf-core-threads">)(<strong>\s*(?:\{\$lang->total_threads\}|Тем)\s*</strong>)~iu',
                     '<strong><span class="af-apf-core-label af-apf-core-threads">$1</span></strong>',
                     1
                 ],
-                ['~(<strong>\s*(?:\{\$lang->registered\}|\{\$lang->joined\}|Зарегистрирован)\s*</strong>)~iu',
+                ['~(?<!<span class="af-apf-core-label af-apf-core-registered">)(<strong>\s*(?:\{\$lang->registered\}|\{\$lang->joined\}|Зарегистрирован)\s*</strong>)~iu',
                     '<strong><span class="af-apf-core-label af-apf-core-registered">$1</span></strong>',
                     1
                 ],
 
-                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-posts">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)\s*(.*?)\s*(</td>)~is',
+                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-posts">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)(?!\s*<span class="af-apf-core-value af-apf-core-posts">)(.*?)\s*(</td>)~is',
                     '$1<span class="af-apf-core-value af-apf-core-posts">$2</span>$3',
                     1
                 ],
-                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-threads">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)\s*(.*?)\s*(</td>)~is',
+                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-threads">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)(?!\s*<span class="af-apf-core-value af-apf-core-threads">)(.*?)\s*(</td>)~is',
                     '$1<span class="af-apf-core-value af-apf-core-threads">$2</span>$3',
                     1
                 ],
-                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-registered">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)\s*(.*?)\s*(</td>)~is',
+                ['~(<tr[^>]*>\s*<td[^>]*>\s*<strong>\s*<span class="af-apf-core-label af-apf-core-registered">.*?</span>\s*</strong>\s*</td>\s*<td[^>]*>)(?!\s*<span class="af-apf-core-value af-apf-core-registered">)(.*?)\s*(</td>)~is',
                     '$1<span class="af-apf-core-value af-apf-core-registered">$2</span>$3',
                     1
                 ],
@@ -622,9 +632,6 @@ function af_apf_apply_template_patches(bool $enable): void
                     '<br />{$post[\'fieldname\']}: {$post[\'fieldvalue\']}',
                     1
                 ],
-                ['~<span[^>]*class="af-apf-postbit-field"[^>]*>~i', '', -1],
-                ['~<span[^>]*class="af-apf-name"[^>]*>~i', '', -1],
-                ['~<span[^>]*class="af-apf-value[^"]*"[^>]*>~i', '', -1],
             ],
         ],
 
@@ -686,7 +693,7 @@ function af_apf_apply_template_patches(bool $enable): void
         'postbit' => [
             'enable' => [
                 // Идемпотентность: чистим наш блок, если уже был
-                ['~<!--\s*af_apf_profile_btn\s*-->.*?<!--\s*/af_apf_profile_btn\s*-->~is', '', -1],
+                ['~(?:\r?\n)?<!--\s*af_apf_profile_btn\s*-->(?:(?!<!--).)*<!--\s*/af_apf_profile_btn\s*-->(?:\r?\n)?~is', '', -1],
 
                 // Вставка строго перед {$post['button_email']} внутри author_buttons
                 ['~(<div[^>]*class="postbit_buttons\s+author_buttons\s+float_left"[^>]*>)([\s\S]*?)(\{\$post\[[\'"]button_email[\'"]\]\})~is',
@@ -695,20 +702,20 @@ function af_apf_apply_template_patches(bool $enable): void
                 ],
             ],
             'disable' => [
-                ['~<!--\s*af_apf_profile_btn\s*-->.*?<!--\s*/af_apf_profile_btn\s*-->~is', '', -1],
+                ['~(?:\r?\n)?<!--\s*af_apf_profile_btn\s*-->(?:(?!<!--).)*<!--\s*/af_apf_profile_btn\s*-->(?:\r?\n)?~is', '', -1],
             ],
         ],
 
         'postbit_classic' => [
             'enable' => [
-                ['~<!--\s*af_apf_profile_btn\s*-->.*?<!--\s*/af_apf_profile_btn\s*-->~is', '', -1],
+                ['~(?:\r?\n)?<!--\s*af_apf_profile_btn\s*-->(?:(?!<!--).)*<!--\s*/af_apf_profile_btn\s*-->(?:\r?\n)?~is', '', -1],
                 ['~(<div[^>]*class="postbit_buttons\s+author_buttons\s+float_left"[^>]*>)([\s\S]*?)(\{\$post\[[\'"]button_email[\'"]\]\})~is',
                     '$1$2' . "\n" . $profileBtnHtml . "\n" . '$3',
                     1
                 ],
             ],
             'disable' => [
-                ['~<!--\s*af_apf_profile_btn\s*-->.*?<!--\s*/af_apf_profile_btn\s*-->~is', '', -1],
+                ['~(?:\r?\n)?<!--\s*af_apf_profile_btn\s*-->(?:(?!<!--).)*<!--\s*/af_apf_profile_btn\s*-->(?:\r?\n)?~is', '', -1],
             ],
         ],
 
@@ -722,23 +729,23 @@ function af_apf_apply_template_patches(bool $enable): void
                 ['~<span\s+class="af-apf-stat\s+af-apf-stat-threads">\s*(<span\s+class="af-apf-stat\s+af-apf-stat-threads">.*?</span>)\s*</span>~is', '$1', -1],
                 ['~<span\s+class="af-apf-stat\s+af-apf-stat-registered">\s*(<span\s+class="af-apf-stat\s+af-apf-stat-registered">.*?</span>)\s*</span>~is', '$1', -1],
 
-                ['~(?!<span class="af-apf-stat af-apf-stat-posts">)\{\$lang->postbit_posts\}\s*[:：]?\s*\{\$post\[\'postnum\'\]\}~i',
+                ['~(?<!<span class="af-apf-stat af-apf-stat-posts">)\{\$lang->postbit_posts\}\s*[:：]?\s*\{\$post\[\'postnum\'\]\}~i',
                     '<span class="af-apf-stat af-apf-stat-posts">{$lang->postbit_posts} {$post[\'postnum\']}</span>',
                     -1
                 ],
-                ['~(?!<span class="af-apf-stat af-apf-stat-threads">)\{\$lang->postbit_threads\}\s*[:：]?\s*\{\$post\[\'threadnum\'\]\}~i',
+                ['~(?<!<span class="af-apf-stat af-apf-stat-threads">)\{\$lang->postbit_threads\}\s*[:：]?\s*\{\$post\[\'threadnum\'\]\}~i',
                     '<span class="af-apf-stat af-apf-stat-threads">{$lang->postbit_threads} {$post[\'threadnum\']}</span>',
                     -1
                 ],
-                ['~(?!<span class="af-apf-stat af-apf-stat-registered">)\{\$lang->postbit_joined\}\s*[:：]?\s*\{\$post\[\'userregdate\'\]\}~i',
+                ['~(?<!<span class="af-apf-stat af-apf-stat-registered">)\{\$lang->postbit_joined\}\s*[:：]?\s*\{\$post\[\'userregdate\'\]\}~i',
                     '<span class="af-apf-stat af-apf-stat-registered">{$lang->postbit_joined} {$post[\'userregdate\']}</span>',
                     -1
                 ],
-                ['~(?!<span class="af-apf-stat af-apf-stat-registered">)\{\$lang->postbit_registered\}\s*[:：]?\s*\{\$post\[\'userregdate\'\]\}~i',
+                ['~(?<!<span class="af-apf-stat af-apf-stat-registered">)\{\$lang->postbit_registered\}\s*[:：]?\s*\{\$post\[\'userregdate\'\]\}~i',
                     '<span class="af-apf-stat af-apf-stat-registered">{$lang->postbit_registered} {$post[\'userregdate\']}</span>',
                     -1
                 ],
-                ['~(?!<span class="af-apf-stat af-apf-stat-registered">)\{\$lang->postbit_regdate\}\s*[:：]?\s*\{\$post\[\'userregdate\'\]\}~i',
+                ['~(?<!<span class="af-apf-stat af-apf-stat-registered">)\{\$lang->postbit_regdate\}\s*[:：]?\s*\{\$post\[\'userregdate\'\]\}~i',
                     '<span class="af-apf-stat af-apf-stat-registered">{$lang->postbit_regdate} {$post[\'userregdate\']}</span>',
                     -1
                 ],
@@ -761,8 +768,19 @@ function af_apf_apply_template_patches(bool $enable): void
     ];
 
     $touchedSids = [];
+    $patched = 0;
+    $pending = 0;
+    $markerConflicts = 0;
+    $atfSeeds = [];
+    if (function_exists('af_is_addon_enabled') && af_is_addon_enabled('adaptivethemeframework')) {
+        require_once dirname(__DIR__) . '/adaptivethemeframework/ownership.php';
+        $atfSeeds = af_adaptivethemeframework_template_seeds();
+    }
 
     foreach ($targets as $title => $def) {
+        if (isset($atfSeeds[$title])) {
+            continue;
+        }
         $templates = af_apf_get_templates($title);
         if (!$templates) {
             continue;
@@ -777,51 +795,40 @@ function af_apf_apply_template_patches(bool $enable): void
                 continue;
             }
 
-            $rules = $enable ? ($def['enable'] ?? []) : ($def['disable'] ?? []);
-            if (!$rules) {
-                continue;
+            if (($title === 'postbit' || $title === 'postbit_classic') && str_contains($tpl, 'af_apf_profile_btn')) {
+                [$unwrapped] = af_apf_apply_rules_to_template($tpl, $def['disable']);
+                if (str_contains($unwrapped, 'af_apf_profile_btn')) {
+                    $markerConflicts++;
+                    continue;
+                }
             }
 
-            [$newTpl, $changed] = af_apf_apply_rules_to_template($tpl, $rules);
-
-            if ($changed && $newTpl !== $tpl) {
+            [$newTpl] = af_apf_apply_rules_to_template($tpl, $def[$enable ? 'enable' : 'disable']);
+            if (!$write) {
+                [$unpatched] = af_apf_apply_rules_to_template($tpl, $def['disable']);
+                $patched += (int)($unpatched !== $tpl);
+                $pending += (int)($newTpl !== $tpl);
+            } elseif ($newTpl !== $tpl) {
                 af_apf_update_template($tid, $newTpl);
                 $touchedSids[] = $sid;
             }
         }
     }
 
-    // принудительно чистим кеш шаблонов мастера/дефолта
-    $touchedSids[] = -1;
-    $touchedSids[] = 1;
-
-    if (function_exists('af_apf_purge_templates_cache')) {
+    if ($touchedSids !== []) {
         af_apf_purge_templates_cache($touchedSids);
     }
+    return ['patched' => $patched, 'pending' => $pending, 'marker_conflicts' => $markerConflicts];
+}
 
-    if (function_exists('rebuild_settings')) {
-        rebuild_settings();
-    }
+function af_apf_apply_template_patches(bool $enable): void
+{
+    af_apf_process_template_patches($enable, true);
 }
 
 function af_apf_is_patched(): bool
 {
-    global $db;
-
-    if (!is_object($db)) {
-        return false;
-    }
-
-    // Не привязываемся к sid=-1: патч может быть в sid=1/теме
-    $q = $db->simple_select(
-        'templates',
-        'tid',
-        "title IN ('postbit_profilefield','member_profile','member_profile_customfields_field','usercp_profile_customfield','member_register_customfield','postbit_author_user')
-         AND template LIKE '%af-apf-%'",
-        ['limit' => 1]
-    );
-
-    return (int)$db->fetch_field($q, 'tid') > 0;
+    return af_apf_process_template_patches(true, false)['patched'] > 0;
 }
 
 function af_apf_purge_templates_cache(array $sids = []): void
@@ -837,9 +844,6 @@ function af_apf_purge_templates_cache(array $sids = []): void
             $cache->delete('templates-' . $sid);
         }
 
-        // На всякий: часто мастер/дефолт тоже дергается
-        $cache->delete('templates-1');
-        $cache->delete('templates--1');
     }
 }
 

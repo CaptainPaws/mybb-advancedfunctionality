@@ -15,7 +15,9 @@ function af_advancedbuddylist_install(): void
         af_abdl_migrate_addon_identity();
 
         $stage = 'install_page_alias';
-        af_abdl_install_page_alias();
+        if (!af_abdl_install_page_alias()) {
+            throw new RuntimeException('ABDL_PAGE_ALIAS_UNAVAILABLE');
+        }
     } catch (Throwable $error) {
         if (function_exists('af_store_addon_lifecycle_diagnostic')) {
             af_store_addon_lifecycle_diagnostic(AF_ABDL_ID, 'enable', $stage, $error);
@@ -25,7 +27,10 @@ function af_advancedbuddylist_install(): void
 }
 function af_advancedbuddylist_activate(): void { af_advancedbuddylist_install(); }
 function af_advancedbuddylist_upgrade(): void { af_advancedbuddylist_install(); }
-function af_advancedbuddylist_deactivate(): void { /* Relations intentionally survive deactivation. */ }
+function af_advancedbuddylist_deactivate(): void
+{
+    af_abdl_remove_page_alias();
+}
 function af_advancedbuddylist_uninstall(): void
 {
     af_abdl_remove_settings();
@@ -56,7 +61,7 @@ function af_abdl_install_page_alias(): bool
     $source = __DIR__ . '/assets/buddy.php';
     $destination = MYBB_ROOT . 'buddy.php';
 
-    if (!is_file($source) || !is_readable($source)) {
+    if (is_link($destination) || !is_file($source) || !is_readable($source)) {
         return false;
     }
 
@@ -106,7 +111,7 @@ function af_abdl_install_page_alias(): bool
 function af_abdl_remove_page_alias(): bool
 {
     $destination = MYBB_ROOT . 'buddy.php';
-    if (!is_file($destination) || !is_readable($destination)) {
+    if (is_link($destination) || !is_file($destination) || !is_readable($destination)) {
         return !file_exists($destination);
     }
 

@@ -62,6 +62,11 @@ function af_advancedpostcounter_cleanup_legacy_profile_placeholders(): void
     }
 }
 
+function af_advancedpostcounter_deactivate(): void
+{
+    af_advancedpostcounter_pages_uninstall();
+}
+
 function af_advancedpostcounter_uninstall(): void
 {
     global $db;
@@ -1541,7 +1546,7 @@ function af_advancedpostcounter_pages_install(): void
         $dst = (string)$alias['dst'];
         $signature = (string)$alias['signature'];
 
-        if (!file_exists($src)) {
+        if (is_link($dst) || !file_exists($src)) {
             continue;
         }
 
@@ -1552,7 +1557,8 @@ function af_advancedpostcounter_pages_install(): void
 
         if (file_exists($dst)) {
             $dstCode = @file_get_contents($dst);
-            if ($dstCode !== false && strpos($dstCode, $signature) === false) {
+            if ($dstCode === false || (strpos($dstCode, $signature) === false
+                && !($signature === 'AF_APC_PAGE_ALIAS' && strpos($dstCode, 'AF_APC_POSTSACTIVITY_ALIAS') !== false))) {
                 continue;
             }
             if ($dstCode !== false && hash('sha256', $dstCode) === hash('sha256', $srcCode)) {
@@ -1581,12 +1587,13 @@ function af_advancedpostcounter_pages_uninstall(): void
         $dst = (string)$alias['dst'];
         $signature = (string)$alias['signature'];
 
-        if (!file_exists($dst)) {
+        if (is_link($dst) || !file_exists($dst)) {
             continue;
         }
 
         $code = @file_get_contents($dst);
-        if ($code === false || strpos($code, $signature) === false) {
+        if ($code === false || (strpos($code, $signature) === false
+            && !($signature === 'AF_APC_PAGE_ALIAS' && strpos($code, 'AF_APC_POSTSACTIVITY_ALIAS') !== false))) {
             continue;
         }
 
@@ -1793,7 +1800,7 @@ function af_apc_build_snapshot_payload(int $uid, int $total, int $week, int $mon
     $labelPlain = 'Постов:';
     $labelHtml = '<span class="af-apc-label-text">' . htmlspecialchars_uni($labelPlain) . '</span>';
 
-    $settingLabelHtml = af_apc_sanitize_label_html((string)($mybb->settings['af_advancedpostcounter_postbit_label_html'] ?? ''), 200);
+    $settingLabelHtml = af_apc_sanitize_label_html((string)($mybb->settings['af_advancedpostcounter_postbit_label_html'] ?? ''), 1200);
     if ($settingLabelHtml !== '') {
         $labelHtml = $settingLabelHtml;
     }
@@ -1814,24 +1821,74 @@ function af_apc_build_snapshot_payload(int $uid, int $total, int $week, int $mon
 
 function af_apc_sanitize_label_html(string $value, int $maxLen = 200): string
 {
-    $value = trim($value);
+    $limit = max(1, $maxLen);
+    $value = trim(function_exists('mb_strcut') ? mb_strcut($value, 0, $limit, 'UTF-8') : substr($value, 0, $limit));
     if ($value === '') {
         return '';
     }
 
-    $value = substr($value, 0, max(1, $maxLen));
-    $value = preg_replace('~<\s*script\b~iu', '', $value);
-    $value = preg_replace('~on(?:error|load)\s*=~iu', '', $value);
-    $value = preg_replace('~javascript\s*:\s*~iu', '', $value);
+    // Each post uses the same configured label. Parse it only once per request.
+    static $lastInput = null;
+    static $lastOutput = '';
+    if ($value === $lastInput) {
+        return $lastOutput;
+    }
 
-    return trim((string)$value);
+    $lastInput = $value;
+    if (!class_exists(DOMDocument::class)) {
+        return $lastOutput = htmlspecialchars(strip_tags($value), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    $document = new DOMDocument();
+    if (!$document->loadHTML('<meta charset="UTF-8"><body>' . $value,
+        LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+        return $lastOutput = '';
+    }
+
+    $allowed = ['span', 'i', 'b', 'strong', 'em', 'small', 'sub', 'sup', 'br'];
+    $discard = ['script', 'style', 'template', 'iframe', 'object', 'svg', 'math'];
+    $render = static function (DOMNode $parent) use (&$render, $allowed, $discard): string {
+        $html = '';
+        foreach ($parent->childNodes as $node) {
+            if ($node instanceof DOMText) {
+                $html .= htmlspecialchars($node->data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                continue;
+            }
+            if (!$node instanceof DOMElement || in_array($node->tagName, $discard, true)) {
+                continue;
+            }
+            $tag = $node->tagName;
+            if (!in_array($tag, $allowed, true)) {
+                $html .= $render($node);
+                continue;
+            }
+            $attributes = '';
+            foreach (['class', 'title', 'aria-hidden', 'aria-label'] as $attribute) {
+                if ($node->hasAttribute($attribute)) {
+                    $attributes .= ' ' . $attribute . '="' .
+                        htmlspecialchars($node->getAttribute($attribute), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+                }
+            }
+            $html .= '<' . $tag . $attributes . '>';
+            if ($tag !== 'br') {
+                $html .= $render($node) . '</' . $tag . '>';
+            }
+        }
+        return $html;
+    };
+
+    $body = $document->getElementsByTagName('body')->item(0);
+    return $lastOutput = $body === null ? '' : trim($render($body));
 }
 
 function af_apc_render_postbit_html(array $snapshot): string
 {
     $uid = (int)($snapshot['uid'] ?? 0);
     $tooltip = htmlspecialchars_uni((string)($snapshot['tooltip'] ?? ''));
-    $labelHtml = (string)($snapshot['label_html'] ?? '<span class="af-apc-label-text">Постов:</span>');
+    $labelHtml = af_apc_sanitize_label_html((string)($snapshot['label_html'] ?? ''), 1200);
+    if ($labelHtml === '') {
+        $labelHtml = '<span class="af-apc-label-text">Постов:</span>';
+    }
     $totalFormatted = htmlspecialchars_uni((string)($snapshot['total_formatted'] ?? '0'));
 
     return '<div class="af-apc" data-af-apc="1" data-uid="' . $uid . '" title="' . $tooltip . '" data-af-title="' . $tooltip . '">'
@@ -3079,18 +3136,17 @@ function af_apc_install_postsactivity_alias(bool $force = false): void
         return;
     }
 
-    if (file_exists($dst) && !$force) {
-        $dstCode = @file_get_contents($dst);
-        if ($dstCode !== false && strpos($dstCode, 'AF_APC_POSTSACTIVITY_ALIAS') === false) {
-            // Не наш файл — не трогаем
-            return;
-        }
+    if (is_link($dst)) {
+        return;
     }
 
-    // Если наш и одинаковый — не пишем
     if (file_exists($dst)) {
         $dstCode = @file_get_contents($dst);
-        if ($dstCode !== false && hash('sha256', $dstCode) === hash('sha256', $srcCode)) {
+        if ($dstCode === false || (strpos($dstCode, 'AF_APC_PAGE_ALIAS') === false
+            && strpos($dstCode, 'AF_APC_POSTSACTIVITY_ALIAS') === false)) {
+            return;
+        }
+        if (!$force && $dstCode === $srcCode) {
             return;
         }
     }

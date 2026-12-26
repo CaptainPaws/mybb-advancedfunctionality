@@ -39,13 +39,10 @@ final class AF_ACS_EpisodeRulesService
             }
             unset($item);
         }
-        if (isset($registration['accepted_specializations'])) {
-            $registration['pinned_competencies']=$stored['registration']['pinned_competencies']??null;
-            if ($registration['accepted_specializations']!==($stored['registration']['accepted_specializations']??null)
-                || $registration['pinned_competencies']===null) {
-                $registration['pinned_competencies']=af_advancedcombatsystem_entities()->episodeCompetencies(
-                    (int)$entity['sheet_id'],$registration['accepted_specializations']);
-            }
+        if ($entity['kind']==='character') {
+            $registration['pinned_competencies']=af_advancedcombatsystem_entities()->episodeCompetencies(
+                (int)$entity['sheet_id'],$registration['accepted_specializations']??[],
+                (int)$registration['source_snapshot']['identity']['tid']);
         }
         if (AF_ACS_EpisodeRules::equipment($registration) !== AF_ACS_EpisodeRules::equipment($stored['registration'])) {
             throw new RuntimeException('ACS_RULESET_INCOMPATIBLE');
@@ -77,9 +74,9 @@ final class AF_ACS_EpisodeRulesService
             $new = $newStats[$key] ?? null;
             if ($old !== $new) $properties[$key] = ['before'=>$old,'after'=>$new];
         }
-        foreach (array_unique(array_merge(array_keys($before['competencies']??[]),array_keys($after['competencies']??[]))) as $key) {
-            $old=$before['competencies'][$key]??null;
-            $new=$after['competencies'][$key]??null;
+        foreach (array_unique(array_merge(array_keys($before['competencies']['properties']??[]),array_keys($after['competencies']['properties']??[]))) as $key) {
+            $old=$before['competencies']['properties'][$key]??null;
+            $new=$after['competencies']['properties'][$key]??null;
             if ($old!==$new) $properties[$key]=['before'=>$old,'after'=>$new];
         }
         $changed = $before !== $after;

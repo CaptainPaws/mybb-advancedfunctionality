@@ -32,6 +32,9 @@ function af_advancedwanted_init(): void {
     // same hook dispatch; no separate cron is needed.
     af_wanted_normalize_expired_reservations();
 }
+function af_advancedwanted_deactivate(): void {
+    af_wanted_remove_page_alias();
+}
 function af_advancedwanted_uninstall(): void {
     global $db;
     $db->delete_query('settings', "name LIKE 'af_wanted_%'");
@@ -42,7 +45,7 @@ function af_advancedwanted_uninstall(): void {
 function af_wanted_ensure_page_alias(): bool {
     $source=__DIR__.'/assets/wanted.php';
     $target=MYBB_ROOT.'wanted.php';
-    if (!is_file($source)) return false;
+    if (is_link($target) || !is_file($source)) return false;
     if (is_file($target)) {
         $existing=(string)@file_get_contents($target);
         if (strpos($existing,AF_WANTED_PAGE_ALIAS_SIGNATURE)===false) return false;
@@ -54,7 +57,7 @@ function af_wanted_ensure_page_alias(): bool {
 }
 function af_wanted_remove_page_alias(): void {
     $target=MYBB_ROOT.'wanted.php';
-    if (!is_file($target)) return;
+    if (is_link($target) || !is_file($target)) return;
     $existing=(string)@file_get_contents($target);
     if (strpos($existing,AF_WANTED_PAGE_ALIAS_SIGNATURE)!==false) @unlink($target);
 }
@@ -323,6 +326,8 @@ function af_wanted_primary_image(array $fields,array $values): string {
 }
 /** Load ATF's public schema API in ACP, where only the current addon's bootstrap is loaded. */
 function af_wanted_load_atf_schema_api(): bool {
+ global $db;
+ if(!af_is_addon_enabled('advancedthreadfields')||!$db->table_exists('af_atf_fields')||!$db->table_exists('af_atf_groups'))return false;
  if(function_exists('af_atf_get_fields_for_forum'))return true;
  $path=function_exists('af_get_addon_bootstrap_path')?af_get_addon_bootstrap_path('advancedthreadfields'):null;
  if((!is_string($path)||$path==='')&&defined('AF_ADDONS'))$path=rtrim(AF_ADDONS,'/\\').'/advancedthreadfields/advancedthreadfields.php';
@@ -332,7 +337,7 @@ function af_wanted_load_atf_schema_api(): bool {
 /** Return active ATF fields applicable to the configured application forum. */
 function af_wanted_atf_fields(): array {
  $fid=(int)($GLOBALS['mybb']->settings['af_wanted_application_forum']??0);
- af_wanted_load_atf_schema_api();
+ if(!af_wanted_load_atf_schema_api())return [];
  if(function_exists('af_atf_get_fields_for_forum')&&$fid>0)return af_atf_get_fields_for_forum($fid);
  if(function_exists('af_atf_get_fields_cached')){
   $out=[];foreach(af_atf_get_fields_cached() as $field)if(!empty($field['active'])&&!empty($field['group_active'])&&($fid<1||!function_exists('af_atf_forum_allowed')||af_atf_forum_allowed($field,$fid)))$out[]=$field;return $out;
