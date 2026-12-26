@@ -71,7 +71,7 @@ final class AF_ACS_ActionCatalog
                 if ($template===null && ($definition['check']['requirements']??[])!==[]) throw new RuntimeException('ACS_ACTION_LOCAL_REQUIREMENT_UNAVAILABLE');
                 $previous=$this->repo->pinnedAction($encounter,$request['key'],allowMissing:true);
                 $definition['version']=(string)(1+(int)($previous['definition']['version']??0));
-                $fingerprint='sha256:'.hash('sha256',AF_ACS_Repository::json($definition));
+                $fingerprint='sha256:'.hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'definition'=>$definition]));
                 $action=new AF_ACS_ActionDefinition($definition,$fingerprint);
                 if ($action->check->audience===AF_ACS_EventAudience::Group) {
                     $member=AF_ACS_Repository::integer($definition['group_actor']??null);

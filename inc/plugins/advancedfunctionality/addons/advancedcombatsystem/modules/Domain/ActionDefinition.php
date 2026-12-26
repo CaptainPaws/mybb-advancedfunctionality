@@ -18,7 +18,7 @@ final class AF_ACS_ActionDefinition
     public function __construct(public readonly array $data, string $fingerprint)
     {
         $fields=['schema','key','version','name','description','icon','category','enabled','gm_template','contexts',
-            'performer','target','check','mode','costs','retry','consequences','capabilities','group_policy','group_actor'];
+            'performer','target','check','mode','costs','retry','max_attempts','consequences','capabilities','group_policy','group_actor'];
         if (array_diff(array_keys($data),$fields) || ($data['schema']??null)!=='acs.action.definition.v1'
             || !self::token($data['key']??null) || !self::token($data['version']??null)
             || !preg_match('/\Asha256:[a-f0-9]{64}\z/D',$fingerprint)
@@ -27,6 +27,13 @@ final class AF_ACS_ActionDefinition
             || !in_array($data['performer']??null,['character'],true)
             || !in_array($data['target']??null,['self','object','participant'],true)
             || !in_array($data['retry']??null,['conditions_changed','gm_permission','definition_allows'],true)) {
+            throw new DomainException('ACS_ACTION_DEFINITION_INVALID');
+        }
+        if ($data['retry']==='definition_allows') {
+            if (!is_int($data['max_attempts']??null) || $data['max_attempts']<2 || $data['max_attempts']>20) {
+                throw new DomainException('ACS_ACTION_DEFINITION_INVALID');
+            }
+        } elseif (array_key_exists('max_attempts',$data)) {
             throw new DomainException('ACS_ACTION_DEFINITION_INVALID');
         }
         self::labels($data['name']??null,191);
@@ -60,10 +67,13 @@ final class AF_ACS_ActionDefinition
         $consequences=$data['consequences']??null;
         if (!is_array($consequences) || array_diff(array_keys($consequences),$degrees)) throw new DomainException('ACS_ACTION_CONSEQUENCE_INVALID');
         foreach ($consequences as $operations) foreach (self::list($operations,12) as $effect) {
-            if (!is_array($effect) || array_diff(array_keys($effect),['kind','amount','key'])
+            if (!is_array($effect) || array_diff(array_keys($effect),['kind','amount','key','level'])
                 || !in_array($effect['kind']??null,self::CONSEQUENCES,true)
                 || (isset($effect['key']) && !self::token($effect['key']))
-                || (isset($effect['amount']) && (!is_int($effect['amount']) || $effect['amount']<1))) {
+                || (isset($effect['amount']) && (!is_int($effect['amount']) || $effect['amount']<1))
+                || ($effect['kind']==='reveal' && (!self::token($effect['key']??null)
+                    || !in_array($effect['level']??null,['suspected','detected','identified'],true) || isset($effect['amount'])))
+                || ($effect['kind']!=='reveal' && array_key_exists('level',$effect))) {
                 throw new DomainException('ACS_ACTION_CONSEQUENCE_INVALID');
             }
         }

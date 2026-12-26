@@ -318,7 +318,7 @@ function af_advancedcombatsystem_xmlhttp(): void
         }
         elseif($op==='check_execute') {
             $input=[];
-            foreach (['operation_key','action_key','expected_version','entity_id','definition_fingerprint'] as $field) {
+            foreach (['operation_key','action_key','expected_version','entity_id','definition_fingerprint','retry_event_id'] as $field) {
                 $input[$field]=$mybb->get_input($field);
             }
             $data=af_advancedcombatsystem_encounters()->checkExecution()->command(
