@@ -240,7 +240,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     public function events(string $sid,string $eid,string $after='0'): array
     {
         // Only confirmed operations, metadata only. Raw event_details/snapshots are not a viewer DTO.
-        return array_map(fn($r)=>$this->ids($r,['id','event_sequence','actor_uid','created_at']),$this->sql('SELECT e.id,e.event_sequence,e.event_type,e.actor_uid,e.created_at FROM '.$this->table('events').' e JOIN '.$this->table('operations')." o ON o.operation_key=e.operation_key AND o.session_id=e.session_id AND o.encounter_id=e.encounter_id AND o.status='committed' WHERE e.session_id=? AND e.encounter_id=? AND e.id>? ORDER BY e.id LIMIT 100",[$sid,$eid,self::integer($after,zero:true)])['rows']);
+        return array_map(fn($r)=>$this->ids($r,['id','event_sequence','actor_uid','created_at']),$this->sql('SELECT e.id,e.event_sequence,e.event_type,e.actor_uid,e.created_at FROM '.$this->table('events').' e JOIN '.$this->table('operations')." o ON o.operation_key=e.operation_key AND o.session_id=e.session_id AND o.encounter_id=e.encounter_id AND o.status='committed' WHERE e.session_id=? AND e.encounter_id=? AND e.id>? AND e.event_type<>'check.execute' ORDER BY e.id LIMIT 100",[$sid,$eid,self::integer($after,zero:true)])['rows']);
     }
     public function createEncounter(array $session,string $title,array $defaults): array
     {

@@ -18,7 +18,7 @@ final class AF_ACS_ActionDefinition
     public function __construct(public readonly array $data, string $fingerprint)
     {
         $fields=['schema','key','version','name','description','icon','category','enabled','gm_template','contexts',
-            'performer','target','check','mode','costs','retry','consequences','capabilities','group_policy'];
+            'performer','target','check','mode','costs','retry','consequences','capabilities','group_policy','group_actor'];
         if (array_diff(array_keys($data),$fields) || ($data['schema']??null)!=='acs.action.definition.v1'
             || !self::token($data['key']??null) || !self::token($data['version']??null)
             || !preg_match('/\Asha256:[a-f0-9]{64}\z/D',$fingerprint)
@@ -67,7 +67,14 @@ final class AF_ACS_ActionDefinition
                 throw new DomainException('ACS_ACTION_CONSEQUENCE_INVALID');
             }
         }
-        if (isset($data['group_policy']) && $data['group_policy']!=='designated_actor') throw new DomainException('ACS_ACTION_DEFINITION_INVALID');
+        if ($this->check->audience===AF_ACS_EventAudience::Group) {
+            if (($data['group_policy']??null)!=='designated_actor' || $contexts!==['encounter']
+                || (isset($data['group_actor']) && (!is_string($data['group_actor']) || !preg_match('/\A[1-9][0-9]{0,19}\z/D',$data['group_actor'])))) {
+                throw new DomainException('ACS_ACTION_DEFINITION_INVALID');
+            }
+        } elseif (isset($data['group_actor']) || isset($data['group_policy'])) {
+            throw new DomainException('ACS_ACTION_DEFINITION_INVALID');
+        }
     }
 
     private static function token(mixed $value): bool

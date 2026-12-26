@@ -67,6 +67,16 @@ final class AF_ACS_Cooperation
         if($v['status']==='completed'?!isset($v['records'][$v['completion_cause']??'']):$v['completion_cause']!==null)self::fail('ACS_OBJECTIVE_STATE_INVALID');
         if($v['last_boundary']!==null&&!preg_match('/\Around:[1-9][0-9]*:next\z/D',$v['last_boundary']))self::fail('ACS_OBJECTIVE_STATE_INVALID');
     }
+    public static function checkGroup(array $entity, array $definition, string $entityId): string
+    {
+        $group=$entity['control_group_id']??null;
+        if (($definition['group_policy']??null)!=='designated_actor' || ($definition['group_actor']??null)!==$entityId
+            || ($entity['group_kind']??null)!=='player' || !is_string($group) || $group==='') {
+            self::fail('ACS_CHECK_GROUP_UNAVAILABLE');
+        }
+        return $group;
+    }
+
     public static function selection(string $key):?array
     {
         if($key==='coop-check')return ['operation'=>'cooperative_check','recipient'=>null];

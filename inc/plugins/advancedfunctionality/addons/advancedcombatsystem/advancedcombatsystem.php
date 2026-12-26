@@ -312,6 +312,10 @@ function af_advancedcombatsystem_xmlhttp(): void
                 $data=$custody->command(substr($op,8),$input);
             }
         }
+        elseif($op==='check_history') {
+            $data=af_advancedcombatsystem_encounters()->checkExecution()->history(
+                $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('event_id'));
+        }
         elseif($op==='check_execute') {
             $input=[];
             foreach (['operation_key','action_key','expected_version','entity_id','definition_fingerprint'] as $field) {

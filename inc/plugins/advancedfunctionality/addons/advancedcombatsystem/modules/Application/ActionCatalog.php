@@ -44,7 +44,7 @@ final class AF_ACS_ActionCatalog
         if (!is_string($operation) || !preg_match('/\A[a-z0-9][a-z0-9_.-]{15,95}\z/D',$operation)) throw new RuntimeException('ACS_OPERATION_KEY_REQUIRED');
         $uid=$this->access->uid();
         $overrides=$input['overrides']??[];
-        if (!is_array($overrides) || array_diff(array_keys($overrides),['name','description','icon','enabled'])) {
+        if (!is_array($overrides) || array_diff(array_keys($overrides),['name','description','icon','enabled','group_actor'])) {
             throw new RuntimeException('ACS_ACTION_TEMPLATE_OVERRIDE_INVALID');
         }
         $request=['schema_version'=>1,'session_id'=>$sid,'encounter_id'=>$eid,'actor_uid'=>$uid,
@@ -73,6 +73,10 @@ final class AF_ACS_ActionCatalog
                 $definition['version']=(string)(1+(int)($previous['definition']['version']??0));
                 $fingerprint='sha256:'.hash('sha256',AF_ACS_Repository::json($definition));
                 $action=new AF_ACS_ActionDefinition($definition,$fingerprint);
+                if ($action->check->audience===AF_ACS_EventAudience::Group) {
+                    $member=AF_ACS_Repository::integer($definition['group_actor']??null);
+                    if (!$this->repo->participantExists($eid,$member)) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
+                }
                 return $this->repo->pinActionDefinition($session,$encounter,$action->data,$fingerprint,$request['actor_uid'],$template?->reference);
             });
     }

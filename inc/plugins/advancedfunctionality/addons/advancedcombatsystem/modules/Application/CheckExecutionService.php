@@ -86,7 +86,13 @@ final class AF_ACS_CheckExecutionService
             'noncombat.check',$action->mode,$context,$action->reference,[$id],[]);
         $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
         $audienceIds=$audience===AF_ACS_EventAudience::Personal?[$entity['owner_uid']]:[];
-        if ($audience===AF_ACS_EventAudience::Group || !empty($action->data['group_policy'])) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
+        $subject='entity:'.$id;
+        if ($audience===AF_ACS_EventAudience::Group) {
+            if ($encounter===null || (!$gm && (!$grant || isset($grant['control_overlay'])))) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
+            $group=AF_ACS_Cooperation::checkGroup($entity,$action->data,$id);
+            $audienceIds=[$group];
+            $subject='group:'.$group;
+        }
         if ($action->costs || $action->data['capabilities'] || array_filter($action->data['consequences'])) {
             throw new RuntimeException('ACS_CHECK_CAPABILITY');
         }
@@ -99,7 +105,7 @@ final class AF_ACS_CheckExecutionService
         $conditions=$action->data['retry']==='conditions_changed'
             ? [$entity['state_version'],$competence?->learnedRank->value,$competence?->effective,$pin['rules_revision']??null]
             : [];
-        $identity=hash('sha256',AF_ACS_Repository::json([$sid,$eid,$id,$action->reference->record(),$conditions]));
+        $identity=hash('sha256',AF_ACS_Repository::json([$sid,$eid,$subject,$action->reference->record(),$conditions]));
         $this->repo->claimCheckAttempt($session,$encounter,$uid,$identity,$operation);
         $sample=$action->check->kind===AF_ACS_CheckKind::Probabilistic?(new AF_ACS_RandomSource)->reaction():null;
         $degree=$sample===null?'success':$policy->classify($prepared,$sample['u']);
@@ -112,11 +118,35 @@ final class AF_ACS_CheckExecutionService
         return $session;
     }
 
+    public function history(string $sid,string $tid,string $eventId): array
+    {
+        $uid=$this->access->uid();
+        $view=(new AF_ACS_SessionService($this->repo,$this->access))->view($sid);
+        if ($view['session']['tid']!==$tid) throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
+        $event=$this->repo->event(AF_ACS_Repository::integer($eventId));
+        if (!$event || (string)$event['session_id']!==$sid || $event['event_type']!=='check.execute'
+            || !hash_equals($event['content_hash'],hash('sha256',$event['payload_json']."\n".$event['visibility_json']))) return [];
+        $record=json_decode($event['payload_json'],true,64,JSON_THROW_ON_ERROR)['gameplay_event']??null;
+        if (!is_array($record) || ($record['event_id']??null)!==$eventId) return [];
+        $operation=$this->repo->boundary($record['operation_key'],$sid);
+        if (!$operation || $operation['event_id']!==$eventId) return [];
+        $gm=AF_ACS_AuthorizationService::sessionGm($view['session'],$this->repo->roles($sid,$uid),$uid);
+        if ($gm && $record["audience"]!==AF_ACS_EventAudience::Internal->value) {
+            return ['event_id'=>$eventId]+array_intersect_key($record['result'],['probability'=>true,'sample'=>true,'outcome'=>true,'degree'=>true]);
+        }
+        return $this->project($operation,$uid);
+    }
+
     private function project(array $result,string $uid): array
     {
         $session=$this->repo->session($result['session_id']);
         $gm=$session && AF_ACS_AuthorizationService::sessionGm($session,$this->repo->roles($session['id'],$uid),$uid);
-        $visible=AF_ACS_AudienceService::permits($result['audience'],$result['audience_ids'],$uid,$gm);
-        return $visible?array_intersect_key($result,['event_id'=>true,'degree'=>true,'succeeded'=>true]):[];
+        $audience=AF_ACS_EventAudience::from($result['audience']);
+        $visible=$audience===AF_ACS_EventAudience::Group
+            ? isset($result['encounter_id']) && (new AF_ACS_AudienceService($this->repo,$this->access,$result['session_id'],$result['encounter_id']))
+                ->allows($audience,$result['audience_ids'])
+            : AF_ACS_AudienceService::permits($audience->value,$result['audience_ids'],$uid,$gm);
+        if (!$visible) return [];
+        return array_intersect_key($result,['event_id'=>true,'degree'=>true,'succeeded'=>true]);
     }
 }
