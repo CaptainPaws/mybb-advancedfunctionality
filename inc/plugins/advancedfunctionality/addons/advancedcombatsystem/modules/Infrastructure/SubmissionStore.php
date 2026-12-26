@@ -1,5 +1,6 @@
 <?php
 if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once __DIR__.'/../Domain/Intent.php';
 require_once __DIR__.'/EncounterRepository.php';
 require_once __DIR__.'/PublicationRecoveryPersistence.php';
 require_once __DIR__.'/PostLifecyclePersistence.php';
@@ -109,6 +110,9 @@ final class AF_ACS_SubmissionStore extends AF_ACS_Repository
                 if (!hash_equals($payload['tape_hash'], hash('sha256', self::json(['schema_version'=>1,'tape'=>$tape])))) { throw new RuntimeException('ACS_SEAL_TAPE_INVALID'); }
                 $this->preparation->verifySealDefinition($draft['session_id'], $row, $payload);
                 AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD]);
+                if (isset($payload['intent']) && ($payload['intent']['execution_mode'] ?? null) !== AF_ACS_ExecutionMode::Post->value) {
+                    throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
+                }
                 $seals[] = ['id'=>(string)$row['id'],'sealed_hash'=>$row['sealed_hash'],'payload'=>$payload,'tape'=>$tape];
             }
             if (!$seals) { throw new RuntimeException('ACS_SEALED_SUBMISSION_REQUIRED'); }

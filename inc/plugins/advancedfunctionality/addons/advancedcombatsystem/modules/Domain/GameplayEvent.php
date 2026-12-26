@@ -72,6 +72,10 @@ final class AF_ACS_GameplayEvent
                 'multiple' => self::multiple($step['strikes']),
                 default => AF_ACS_OutcomeKind::Succeeded,
             };
+            if (isset($step['participation'])) {
+                $failed = count(array_filter($step['participation'], static fn(array $entry) => in_array($entry['result'], ['failed', 'remains'], true)));
+                if ($failed > 0) $outcome = $failed === count($step['participation']) ? AF_ACS_OutcomeKind::Failed : AF_ACS_OutcomeKind::Partial;
+            }
             $actions[] = [
                 'action_id'=>$eventId.':action:'.$index,
                 'cause_event_id'=>$intent['cause_event_id'] ?? $eventId,

@@ -118,7 +118,7 @@ final class AF_ACS_Intent
         public readonly string $id,
         public readonly AF_ACS_IntentSource $source,
         public readonly string $type,
-        public readonly AF_ACS_ExecutionMode $mode,
+        public readonly ?AF_ACS_ExecutionMode $mode,
         public readonly AF_ACS_OperationContext $context,
         public readonly AF_ACS_ActionDefinitionRef $definition,
         public readonly array $targets,
@@ -136,7 +136,7 @@ final class AF_ACS_Intent
     {
         return [
             'schema_version'=>self::SCHEMA, 'intent_id'=>$this->id, 'attempt_key'=>$attemptKey,
-            'source'=>$this->source->value, 'type'=>$this->type, 'execution_mode'=>$this->mode->value,
+            'source'=>$this->source->value, 'type'=>$this->type, 'execution_mode'=>$this->mode?->value,
             'initiator_uid'=>$this->context->uid, 'entity_id'=>$this->context->entityId,
             'session_id'=>$this->context->sessionId, 'encounter_id'=>$this->context->encounterId,
             'scene_id'=>$this->context->sceneId, 'definition'=>$this->definition->record(), 'targets'=>$this->targets,

@@ -329,8 +329,10 @@ final class AF_ACS_BuilderService
                 $trusted = new AF_ACS_OperationContext($this->access->uid(), $actor, $entity['owner_uid'],
                     $scope['can_manage'], $sid, $eid, null, $gameplayPin, $versions, ['combat.builder'],
                     AF_ACS_AuthorizationService::controlProof($grant));
+                $isPrepared = isset($p['context']['abilities'][$actor][$action['ability_key']]['prepared_action']);
                 $intents[] = new AF_ACS_Intent(AF_ACS_Intent::draftId($sealedDraft, $actionIndex),
-                    AF_ACS_IntentSource::Builder, 'combat.action', AF_ACS_ExecutionMode::forOperation('combat.primary'),
+                    AF_ACS_IntentSource::Builder, $isPrepared ? 'encounter.prepared_register' : 'combat.action',
+                    $isPrepared ? null : AF_ACS_ExecutionMode::forOperation('combat.primary'),
                     $trusted, new AF_ACS_ActionDefinitionRef($definitionType, $source['key'], $source['version'], $source['fingerprint']),
                     $orderedTargets, $action['parameters'] ?? []);
             }
