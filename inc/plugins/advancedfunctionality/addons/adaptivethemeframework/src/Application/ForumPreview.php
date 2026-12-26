@@ -359,7 +359,9 @@ final class ForumPreview
         $selected = $this->view['policyForum'] ?? '';
         require_once dirname(__DIR__).'/Families/VisualPolicy.php';
         $targets = $selected === '' ? [] : \ATF\Families\VisualPolicy::forumTargets();
-        $category = str_starts_with($selected,'category:') ? $selected : (array_slice($targets[$selected]['ancestors'] ?? [],-1)[0] ?? '');
+        $categories = array_filter($targets[$selected]['ancestors'] ?? [],
+            static fn(string $key): bool => str_starts_with($key,'category:'));
+        $category = str_starts_with($selected,'category:') ? $selected : (array_slice($categories,-1)[0] ?? '');
         $forum = str_starts_with($selected,'forum:') ? $selected : '';
         $rules = (array)($this->view['resolved']->defaults->forumVisual ?? []);
         $entries = [

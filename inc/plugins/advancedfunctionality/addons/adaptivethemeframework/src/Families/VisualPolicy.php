@@ -236,7 +236,9 @@ final class VisualPolicy
             $kind = $row['type'] === 'c' ? 'category' : 'forum';
             $ancestors = [];
             foreach (explode(',',(string)($row['parentlist'] ?? '')) as $id) {
-                if ((int)$id !== (int)$row['fid'] && ($forums[(int)$id]['type'] ?? '') === 'c') $ancestors[] = 'category:'.(int)$id;
+                $type = $forums[(int)$id]['type'] ?? '';
+                if ((int)$id === (int)$row['fid'] || !in_array($type, ['c','f'], true)) continue;
+                $ancestors[] = ($type === 'c' ? 'category:' : 'forum:').(int)$id;
             }
             $parts = [];
             foreach (explode(',',(string)($row['parentlist'] ?? '')) as $ancestor) {
