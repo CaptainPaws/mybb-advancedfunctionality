@@ -30,6 +30,45 @@ trait AF_ACS_SessionEnergyPersistence
         return $energy===null?null:['sheet_id'=>$sheet]+$energy;
     }
 
+    /** A custody transition changes only the contribution of its proven item. */
+    public function changeCustodyEnergy(array $session,string $actor,array $registration,array $item,bool $using): array
+    {
+        $this->commandWrite();
+        $entity=$this->entity($session['id'],$actor)??throw new RuntimeException('ACS_ENTITY_UNAVAILABLE');
+        $energy=$this->characterEnergy($session['id'],$entity);
+        if ($energy===null) return [];
+        if (!array_key_exists('energy_modifiers',$item) || !af_is_addon_enabled('charactersheets')) {
+            throw new RuntimeException('ACS_ENERGY_CUSTODY_UNAVAILABLE');
+        }
+        require_once AF_ADDONS.'charactersheets/modules/calculator.php';
+        $source=$this->configSnapshot($session['id'],$energy['source_snapshot_id']);
+        if (!$source || !hash_equals($source['content_hash'],hash('sha256',$source['payload_json']))) {
+            throw new RuntimeException('ACS_ENERGY_SOURCE_UNAVAILABLE');
+        }
+        $payload=json_decode($source['payload_json'],true,64,JSON_THROW_ON_ERROR);
+        $calculation=$payload['energy']??$payload['source_snapshot']['energy']??null;
+        if (!is_array($calculation) || ($calculation['ep_max']??null)!==$energy['maximum']
+            || !is_array($calculation['modifiers']??null)
+            || ($registration['source_snapshot']['energy']['contract_version']??null)!==($calculation['contract_version']??null)) {
+            throw new RuntimeException('ACS_ENERGY_SOURCE_UNAVAILABLE');
+        }
+        $modifiers=[];
+        foreach ($calculation['modifiers'] as $modifier) {
+            if ($modifier['kind']==='equipment' && $modifier['id']==='inventory:'.$item['item_id']) continue;
+            if ($using && $modifier['kind']==='equipment' && $modifier['slot']===$item['slot']) {
+                throw new RuntimeException('ACS_ENERGY_LOADOUT_UNAVAILABLE');
+            }
+            $modifiers[]=$modifier;
+        }
+        if ($using) array_push($modifiers,...$item['energy_modifiers']);
+        $maximum=af_charactersheets_finalize_max_ep($calculation,$modifiers);
+        if ($modifiers===$calculation['modifiers'] && $maximum===$energy['maximum']) return [];
+        $calculation=array_replace($calculation,['ep_max'=>$maximum,'modifiers'=>$modifiers]);
+        $next=array_replace($energy,['maximum'=>$maximum,'current'=>min($energy['current'],$maximum),
+            'version'=>$energy['version']+1,'calculation'=>$calculation]);
+        return $this->persistEnergyChanges($session['id'],[$actor=>$energy],[$actor=>$next]);
+    }
+
     protected function persistEnergyChanges(string $session, array $before, array $after): array
     {
         if (array_keys($before)!==array_keys($after)) throw new RuntimeException('ACS_RESOURCE_STATE_CONFLICT');

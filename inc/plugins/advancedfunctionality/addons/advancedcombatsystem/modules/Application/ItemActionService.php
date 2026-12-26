@@ -31,7 +31,7 @@ final class AF_ACS_ItemActionService
         }
         return $choices;
     }
-    public static function loadoutStats(AF_ACS_EncounterRepository $repo,string $sid,string $actor,array $registration,array $stats,bool $currentOwnership=false): array
+    public static function loadoutStats(AF_ACS_EncounterRepository $repo,string $sid,string $actor,array $registration,array $stats,bool $currentOwnership=false,bool $r3=false): array
     {
         $equipment=$repo->itemEquipment($sid,$actor);$custody=$repo->custodyRows($sid);$pins=[];
         foreach ($equipment as $row) if ($row['status']==='active') {
@@ -45,7 +45,7 @@ final class AF_ACS_ItemActionService
             $pins[(string)$row['inventory_item_id']]=['owner_uid'=>$p['owner_uid'],'inventory_version'=>AF_ACS_Repository::integer($version,'9007199254740991',true)];
         }
         $repo->assertInventoryEquipment($sid,$pins,$currentOwnership);
-        return AF_ACS_Custody::stats($registration,$equipment,$custody,$actor,$stats);
+        return AF_ACS_Custody::stats($registration,$equipment,$custody,$actor,$stats,$r3);
     }
 
     public static function isItem(string $key): bool {return str_starts_with($key,'item:');}
@@ -67,7 +67,7 @@ final class AF_ACS_ItemActionService
     {
         $energy=$cs['energy']??null;
         if ($energy===null) {
-            if (self::energyModifiers($rules)) throw new RuntimeException('ACS_ENERGY_SOURCE_UNAVAILABLE');
+            if (AF_ACS_SessionEnergy::equipmentModifiers($rules,$id,'weapon_mainhand',$pin['key'],$version)) throw new RuntimeException('ACS_ENERGY_SOURCE_UNAVAILABLE');
             return null;
         }
         if (AF_ACS_SessionEnergy::maximum($cs)['status']!=='ready') throw new RuntimeException('ACS_ENERGY_SOURCE_UNAVAILABLE');
@@ -81,34 +81,10 @@ final class AF_ACS_ItemActionService
             }
             $modifiers[]=$modifier;
         }
-        foreach (self::energyModifiers($rules) as $index=>$modifier) {
-            $modifiers[]=['kind'=>'equipment','id'=>'inventory:'.$id,'key'=>$pin['key'],'version'=>$version,
-                'slot'=>'weapon_mainhand','modifier_index'=>$index,'source_path'=>'math_modifiers.'.$index,'definition'=>$modifier];
-        }
+        array_push($modifiers,...AF_ACS_SessionEnergy::equipmentModifiers($rules,$id,'weapon_mainhand',$pin['key'],$version));
         $energy['ep_max']=af_charactersheets_finalize_max_ep($energy,$modifiers);
         $energy['modifiers']=$modifiers;
         return $energy;
-    }
-
-    private static function statItemRules(array $rules, bool $energyPolicy): array
-    {
-        if ($energyPolicy && isset($rules['math_modifiers'])) {
-            $rules['math_modifiers']=array_filter($rules['math_modifiers'],static fn(array $row)=>($row['stat_key']??null)!=='ep');
-        }
-        return $rules;
-    }
-
-    private static function energyModifiers(array $rules): array
-    {
-        $rows=[];
-        foreach ($rules['math_modifiers']??[] as $index=>$modifier) {
-            if (($modifier['stat_key']??null)!=='ep') continue;
-            if (af_kb_arpg_math_modifier_errors($modifier) || ($modifier['condition_ref']??null)!==null) {
-                throw new RuntimeException('ACS_ENERGY_MODIFIER_UNAVAILABLE');
-            }
-            $rows[$index]=$modifier;
-        }
-        return $rows;
     }
 
     public function prepare(string $sid,string $actor,string $key,?string $draft=null,int $index=0,?array $encounter=null): array
@@ -196,7 +172,7 @@ final class AF_ACS_ItemActionService
             $versions[$equipment['slot_key']]=(int)$equipment['equipment_version'];
             if ($equipment['status']!=='active') continue;
             $record=json_decode($equipment['payload_json'],true,64,JSON_THROW_ON_ERROR);$spec=$record['item']??null;
-            $bonuses=$equipment['slot_key']==='weapon_mainhand'?($spec['bonuses']??AF_ACS_Items::bonuses(self::statItemRules($record['mechanical_properties']??[],$energyPolicy))):[];
+            $bonuses=$equipment['slot_key']==='weapon_mainhand'?($spec['bonuses']??AF_ACS_Items::bonuses(AF_ACS_Items::statRules($record['mechanical_properties']??[],$energyPolicy))):[];
             $virtual['equipment'][$actor][$equipment['slot_key']]=['item_id'=>(int)$equipment['inventory_item_id'],'bonuses'=>$bonuses];
             $versions[$equipment['slot_key']]=(int)$equipment['equipment_version'];
             if ($equipment['slot_key']==='weapon_mainhand' && $spec!==null) {
@@ -206,7 +182,7 @@ final class AF_ACS_ItemActionService
             }
             if ($equipment['slot_key']==='weapon_mainhand') {$current=$bonuses;$outgoing=(int)$equipment['inventory_item_id'];$oldReservation=$spec['reservation']??null;}
         }
-        $stats=self::loadoutStats($this->repo,$sid,$actor,$registration,$cs['characteristics'],$revised);
+        $stats=self::loadoutStats($this->repo,$sid,$actor,$registration,$cs['characteristics'],$revised,$energyPolicy);
         $spec=['schema_version'=>1,'operation'=>$m[1],'item_id'=>$id,'owner_uid'=>$uid,'qty'=>1,'item_fingerprint'=>$fingerprint,'pin'=>$pin,'subtype'=>$item['subtype'],'slot'=>'weapon_mainhand','equipment_version'=>$versions['weapon_mainhand']??0,'snapshot_id'=>(string)($pinnedSpec['snapshot_id']??$definition['entry']['id']),'bonuses'=>[],'effects'=>[],'reservation'=>$binding];
         if ($m[1]==='consume') {
             $use=$rules['item']['on_use']??null;
@@ -222,7 +198,7 @@ final class AF_ACS_ItemActionService
                 if (!$found) throw new RuntimeException('ACS_ITEM_DEPENDENCY_CONFLICT');
                 $spec['outgoing_item_id']=$outgoing;$spec['outgoing_reservation']=$oldReservation;
             }
-            $spec['bonuses']=AF_ACS_Items::bonuses(self::statItemRules($rules,$energyPolicy));
+            $spec['bonuses']=AF_ACS_Items::bonuses(AF_ACS_Items::statRules($rules,$energyPolicy));
             if ($energyPolicy && ($energy=self::weaponEnergy($cs,$virtual['equipment'][$actor],$held,$actor,$id,$pin,$definition['version'],$rules))!==null) {
                 $spec['energy']=$energy;
             }

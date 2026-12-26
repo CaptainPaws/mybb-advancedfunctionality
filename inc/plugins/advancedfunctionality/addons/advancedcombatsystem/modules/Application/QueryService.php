@@ -175,7 +175,7 @@ final class AF_ACS_QueryService
                 if ($id===$actor) $versions['actor_energy_version']=(string)$energy['version'];
                 if ($id===$target) $versions['target_energy_version']=(string)$energy['version'];
             }
-            require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat,$revised);
+            require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat,$revised,$individualPolicy);
             foreach(['accuracy','speed','crit_rate','crit_dmg','def'] as $name)AF_ACS_Numeric::number($stat[$name]??null);$stats[$id]=$stat;
             $statusImmunities[$id]=$s['data']['definition']['immunities']??[];
             $ref=['key'=>'entity-'.$id,'version'=>'registration-1','fingerprint'=>'sha256:'.$source['mechanical_snapshot']['content_hash']];

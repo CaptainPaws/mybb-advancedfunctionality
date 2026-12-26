@@ -8,6 +8,13 @@ require_once __DIR__.'/SessionEnergy.php';
 final class AF_ACS_Items
 {
     private static function fail(string $code): never {throw new AF_ACS_FormulaError($code,'items');}
+    public static function statRules(array $rules,bool $r3): array
+    {
+        if ($r3 && isset($rules['math_modifiers'])) {
+            $rules['math_modifiers']=array_filter($rules['math_modifiers'],static fn(array $row)=>($row['stat_key']??null)!=='ep');
+        }
+        return $rules;
+    }
     public static function bonuses(array $rules): array
     {
         foreach (['math_modifiers','passive_effects','bonuses','permanent_modifiers','on_equip','on_unequip','equip_requirements','application_conditions'] as $f) if (!empty($rules[$f])) self::fail('ACS_ITEM_RULE_UNSUPPORTED');
