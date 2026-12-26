@@ -98,35 +98,54 @@ final class AF_ADVINV_LegacyItemRepair
                 }
             }
         }
-        if (af_advinv_reservation_writers_enabled()) {
-            // This legacy maintenance path does not mutate owner version/receipts.
-            $blocked[] = 'Схемой управляет ACS Owner Protocol. Нужен согласованный owner upgrade.';
-        }
-        return compact('item', 'to', 'references', 'blocked');
+        $guarded = af_advinv_reservation_writers_enabled();
+        return compact('item', 'to', 'references', 'blocked', 'guarded');
     }
 
     private static function apply(int $id, string $expected): string
     {
         global $db;
+        $initial = self::plan($id, false);
+        $apply = static function (?AF_ADVINV_WriterBoundary $writer = null) use ($db, $id, $expected): string {
+            $plan = self::plan($id, true);
+            if ($plan['blocked'] || $plan['guarded'] !== ($writer !== null)
+                || !hash_equals(AF_Owner_Maintenance::fingerprint($plan), $expected)) {
+                throw new RuntimeException('План устарел или предмет участвует в защищённой операции.');
+            }
+            $uid = (int)$plan['item']['uid'];
+            if ($writer !== null) {
+                $writer->held($uid);
+                $archiveTable = AF_Owner_Maintenance::table(AF_Owner_Maintenance::ARCHIVE);
+                AF_Owner_Maintenance::query("SELECT 1 FROM {$archiveTable} LIMIT 0 FOR UPDATE");
+                $engines = AF_Owner_Maintenance::rows("SELECT ENGINE FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$archiveTable}'");
+                if (($engines[0]['ENGINE'] ?? '') !== 'InnoDB') {
+                    throw new RuntimeException('Архив не поддерживает транзакцию Inventory.');
+                }
+            }
+
+            $archive = AF_Owner_Maintenance::archive('inventory_legacy_item', $plan);
+            $table = AF_Owner_Maintenance::table(AF_ADVINV_TABLE_ITEMS);
+            $subtype = $db->escape_string($plan['to']);
+            AF_Owner_Maintenance::query("UPDATE {$table} SET subtype='{$subtype}',updated_at=" . TIME_NOW
+                . " WHERE id={$id} AND uid={$uid}");
+            if ($db->affected_rows() !== 1) {
+                throw new RuntimeException('Запись подтипа не подтверждена.');
+            }
+            $writer?->touch($uid);
+            return $archive;
+        };
+
+        if ($initial['guarded']) {
+            return af_advinv_writer()->run([(int)$initial['item']['uid']], $apply);
+        }
+
         $tables = [AF_ADVINV_TABLE_ITEMS, AF_Owner_Maintenance::ARCHIVE];
         foreach (['af_advinv_support_slots', 'af_advinv_equipped', 'af_advinv_reservations', 'af_advinv_external_operations'] as $dependency) {
             if ($db->table_exists($dependency)) {
                 $tables[] = $dependency;
             }
         }
-        return AF_Owner_Maintenance::transaction($tables, static function () use ($db, $id, $expected): string {
-            $plan = self::plan($id, true);
-            if ($plan['blocked'] || !hash_equals(AF_Owner_Maintenance::fingerprint($plan), $expected)) {
-                throw new RuntimeException('План устарел или предмет не допускает legacy-исправление.');
-            }
-            $archive = AF_Owner_Maintenance::archive('inventory_legacy_item', $plan);
-            $table = AF_Owner_Maintenance::table(AF_ADVINV_TABLE_ITEMS);
-            $subtype = $db->escape_string($plan['to']);
-            AF_Owner_Maintenance::query("UPDATE {$table} SET subtype='{$subtype}',updated_at=" . TIME_NOW . " WHERE id={$id}");
-            if ($db->affected_rows() !== 1) {
-                throw new RuntimeException('Запись подтипа не подтверждена.');
-            }
-            return $archive;
-        });
+        return AF_Owner_Maintenance::transaction($tables, $apply);
     }
 }
