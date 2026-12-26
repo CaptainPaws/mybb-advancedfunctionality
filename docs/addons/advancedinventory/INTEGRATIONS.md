@@ -17,3 +17,5 @@
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
 
 [Ссылки ACS на существующие квитанции Inventory](../../contracts/ACS_INTENT_EVENT_CONTRACT.md#стоимость-и-владельцы).
+
+Современная квитанция Shop связывается по order ID + line; проверяются идентификаторы и хэши payload/результата. Отсутствие квитанции направляет на сверку с Shop и Balance. Повторная выдача из сверки недоступна.

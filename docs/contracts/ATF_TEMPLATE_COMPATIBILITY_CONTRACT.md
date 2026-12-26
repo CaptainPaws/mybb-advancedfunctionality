@@ -206,3 +206,5 @@ The user-visible acceptance invariant is: after ATF is deactivated, both appeara
 stored template contents are identical to the state immediately before ATF activation,
 unless a post-activation manual edit exists—in which case that edit is left untouched and
 the conflict is explicit.
+
+APUI owner Purge may archive and remove a retained APUI backup only when the live MyBB row matches the saved template identity, bytes, checksum and original dateline, and any matching ATF leases are confirmed restored. The Purge does not write to templates or the ATF ledger. Unconfirmed backups remain available for recovery.

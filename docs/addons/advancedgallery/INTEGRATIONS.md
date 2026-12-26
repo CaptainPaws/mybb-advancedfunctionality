@@ -18,3 +18,5 @@
 - [usercp-avatar-editor.md](../../design/gallery/usercp-avatar-editor.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+Purge применяет проверку штатного upload root, владельца, ссылок, путей, аудита и идентичности файлов. Перед операцией подтвердите восстановление копии для точного fingerprint, закройте форум и остановите внешние и фоновые writers. См. [контракт Media API](../../contracts/ADVANCED_GALLERY_MEDIA_API.md#owner-purge).

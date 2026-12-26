@@ -22,3 +22,5 @@ Legacy-коллизии назначений исправляются в ACP в�
 - [apstudio-postbit-preview-fields.md](../../design/appearance/apstudio-postbit-preview-fields.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+Восстановление legacy-назначений использует owner advisory lock Shop/Inventory/Appearance, прежние ID и сверку сохранённого назначения, предметов, резервов, операций и slot grants. Снимок с изменившимися зависимостями отклоняется.

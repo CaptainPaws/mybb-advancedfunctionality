@@ -159,3 +159,9 @@ These fixtures use only a temporary database literally named `gallery_test` with
 `test_` tables and must not be connected to a production database. The HTTP fixture
 supports test-only actor overrides and is not a production endpoint. Serve it only
 in the isolated test environment. No unrelated repository tests/audit are required.
+
+## Owner Purge
+
+The separate ACP permission authorizes one local media record per plan. The plan binds the catalogue row and all originals/variants to their stored owner, validated paths and file fingerprints. Retention, a live cleanup job, album membership or cover usage, a shared file, a saved consumer reference or an incomplete audit blocks the operation. The forum must be closed and the operator must verify backup restoration for the exact plan and stop remaining independent content and file writers.
+
+The InnoDB transaction archives the row and file identities before removing the catalogue record. A separate, repeatable confirmation removes only remaining unchanged files after a new reference probe. ACP lists recent archive IDs to recover from an interrupted response. The durable archive and scoped backup support restoration of the original bytes and ID on an isolated copy. See the [maintenance recovery instructions](../ROADMAP.md#приёмка-и-восстановление-complete-03).

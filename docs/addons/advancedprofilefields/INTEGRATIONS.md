@@ -12,3 +12,5 @@
 - [usercp-avatar-editor.md](../../design/gallery/usercp-avatar-editor.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+Реактивация сохраняет значения и использует штатные APF patches. Включённые Appearance, APUI, ATF и AdvancedMessenger блокируют Purge значений APF.
