@@ -30,4 +30,12 @@ return [
     'af_acs_rules_acs_gameplay_policy_runtime_unavailable'=>'This gameplay policy cannot be executed.',
     'af_acs_rules_acs_version_conflict'=>'The encounter changed. Reopen the preview.',
     'af_acs_rules_acs_gm_required'=>'Only a GM for this session can manage its rules.',
+    'af_acs_rules_action_heading'=>'Episode action',
+    'af_acs_rules_action_key'=>'Action key',
+    'af_acs_rules_action_template'=>'KnowledgeBase template key',
+    'af_acs_rules_action_record'=>'Typed action JSON',
+    'af_acs_rules_action_save'=>'Save action',
+    'af_acs_rules_action_saved'=>'Action definition saved.',
+    'af_acs_rules_action_invalid'=>'The action definition could not be saved.',
+    'af_acs_rules_character_ap_budget'=>'Action points per character',
 ];

@@ -6840,7 +6840,7 @@ function af_kb_arpg_public_entity_kinds(): array
 
 function af_kb_arpg_service_entity_kinds(): array
 {
-    return ['mechanic_profile', 'resource_def', 'status_def', 'modifier_template', 'formula_def', 'formula_profile', 'weapon_type', 'trigger_template', 'condition_template', 'scaling_table', 'combat_template', 'snippet'];
+    return ['mechanic_profile', 'resource_def', 'status_def', 'modifier_template', 'formula_def', 'formula_profile', 'weapon_type', 'trigger_template', 'condition_template', 'scaling_table', 'combat_template', 'action_def', 'snippet'];
 }
 
 function af_kb_arpg_damage_type_values(): array
@@ -8099,6 +8099,7 @@ function af_kb_arpg_mechanics_contract(): array
             'condition_template' => ['predicate' => 'predicate'],
             'modifier_template' => ['modifier' => 'math_modifier'],
             'scaling_table' => ['input' => 'token', 'unit' => 'token', 'rows' => 'scaling_rows', 'interpolation' => 'token', 'out_of_range' => 'token', 'formula_refs' => 'formula_ref[]'],
+            'action_def' => ['action' => 'acs_action'],
             'combat_template' => ['phases' => 'token[]', 'limits' => 'counts', 'formula_refs' => 'formula_ref[]'],
             'resource_def' => ['resource_key' => 'token', 'unit' => 'token'],
         ],
@@ -8113,6 +8114,15 @@ function af_kb_arpg_mechanics_contract(): array
 function af_kb_arpg_mechanics_value_errors($value, string $type, string $path, array &$errors, int $depth = 0): void
 {
     if ($depth > 12) { $errors[] = $path . ': structure depth exceeded'; return; }
+    if ($type === 'acs_action') {
+        require_once AF_ADDONS.'advancedcombatsystem/modules/Domain/ActionDefinition.php';
+        try {
+            new AF_ACS_ActionDefinition(is_array($value)?$value:[],af_kb_arpg_acs_fingerprint($value));
+        } catch (RuntimeException|DomainException|TypeError) {
+            $errors[] = $path . ': invalid ACS action definition';
+        }
+        return;
+    }
     if (str_ends_with($type, '?')) {
         if ($value === null) return;
         $type = substr($type, 0, -1);
