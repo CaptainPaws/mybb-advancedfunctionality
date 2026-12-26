@@ -60,15 +60,18 @@ function ag_cleanup_log(int $owner,int $id,string $action,array $details=[]): vo
 }
 
 /** Source names/columns come exclusively from database metadata, never from request input. */
-function ag_cleanup_sources(): array
+function ag_cleanup_sources(bool $strict = false): array
 {
     global $db;
     $sources=[];$partial=false;
     foreach ($db->list_tables($db->database,TABLE_PREFIX) as $full) {
         if (!str_starts_with($full,TABLE_PREFIX)) continue;
         $table=substr($full,strlen(TABLE_PREFIX));
+        if ($strict && $table === 'af_config_legacy_archive') continue;
         if (!preg_match('/^[a-zA-Z0-9_]+$/D',$table)) continue;
-        if (!in_array($table,['users','userfields','posts'],true) && !str_starts_with($table,'af_')) continue;
+        $core = $strict ? ['users','userfields','posts','privatemessages','threads','templates','forums','profilefields']
+            : ['users','userfields','posts'];
+        if (!in_array($table,$core,true) && !str_starts_with($table,'af_')) continue;
         // Memberships, telemetry and backups are not content references. Provider secrets never enter an audit.
         if (str_starts_with($table,'af_gallery_') || preg_match('/(?:_logs?|_ledger|_cache|_history|_sessions?|_events?)$/',$table)) continue;
         $fields=[];$pk=[];
@@ -233,11 +236,12 @@ function ag_cleanup_step(int $uid,string $token): array
 }
 
 /** Fresh pre-delete check: bounded returned rows; too many matches remain unverified. */
-function ag_cleanup_probe(int $uid,array $media): array
+function ag_cleanup_probe(int $uid,array $media,bool $strict = false): array
 {
     global $db,$mybb;
     $audit=ag_cleanup_audit($uid);
-    $registry=ag_cleanup_sources();
+    $registry=ag_cleanup_sources($strict);
+    $candidates=[];
     $found=[];$unknown=$registry['partial'] || !$audit || $audit['state']!=='complete';$ids=array_map('intval',array_column($media,'id'));
     foreach ($registry['sources']??[] as $source) {
         if (!$db->table_exists($source['table'])) {$unknown=true;continue;}
@@ -249,6 +253,7 @@ function ag_cleanup_probe(int $uid,array $media): array
                 foreach ([$m['remote_url'],$m['storage_path'],$m['thumb_path'],$m['preview_path']] as $saved) {
                     if ($saved==='') continue;
                     $needles[]=$saved;
+                    if ($strict) $needles[]=basename($saved);
                     if (!preg_match('~^https?://~i',$saved)) $needles[]=ltrim($saved,'./');
                 }
                 foreach (array_unique($needles) as $url) {
@@ -266,7 +271,13 @@ function ag_cleanup_probe(int $uid,array $media): array
         $q=$db->write_query(ag_cleanup_source_query($source,'('.implode(' OR ',$conditions).')',101));
         $rows=[];while ($row=$db->fetch_array($q)) $rows[]=$row;
         if (count($rows)>100) $unknown=true;
+        if ($strict) {
+            // Even an ambiguous candidate is a blocker. The catalogue row may
+            // already be archived when the same probe runs during file cleanup.
+            if ($rows) $candidates[]=$source['table'];
+            continue;
+        }
         foreach (ag_cleanup_match_rows($uid,$source,$rows,$ids) as $id=>$flags) $found[$id]=($found[$id]??0)|$flags;
     }
-    return ['flags'=>$found,'unknown'=>$unknown];
+    return ['flags'=>$found,'unknown'=>$unknown,'candidate_tables'=>$candidates];
 }

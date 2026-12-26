@@ -26,9 +26,41 @@ final class AF_Owner_Maintenance
         }
     }
 
+    /** An administrator attests to a restore check of the exact previewed scope. */
+    public static function backupAttestation(string $expected): array
+    {
+        global $mybb;
+        $reference = trim($mybb->get_input('backup_reference'));
+        if (!preg_match('/\A[a-f0-9]{64}\z/D', $expected)
+            || $reference === '' || strlen($reference) > 160
+            || $mybb->get_input('backup_scope') !== $expected
+            || $mybb->get_input('backup_verified') !== 'yes') {
+            throw new RuntimeException('Подтвердите проверку восстановления копии для указанного отпечатка плана.');
+        }
+        return ['reference' => $reference, 'scope' => $expected, 'verified_by_uid' => (int)$mybb->user['uid'],
+            'attested_at' => TIME_NOW];
+    }
+
+    public static function backupFields(string $fingerprint): string
+    {
+        return '<p>Отпечаток объёма копии <code>' . self::esc($fingerprint) . '</code></p>'
+            . '<p><label>Идентификатор копии <input name="backup_reference" maxlength="160" required></label></p>'
+            . '<p><label>Отпечаток из описи копии <input name="backup_scope" maxlength="64" required></label></p>'
+            . '<p><label><input type="checkbox" name="backup_verified" value="yes" required> '
+            . 'Я проверил восстановление копии для показанного состава записей и файлов</label></p>';
+    }
+
     public static function fingerprint(array $data): string
     {
         return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    public static function column(string $name): string
+    {
+        if (!preg_match('/\A[a-z][a-z0-9_]*\z/D', $name)) {
+            throw new RuntimeException('Неподдерживаемое имя столбца.');
+        }
+        return $name;
     }
 
     public static function table(string $name): string
@@ -133,16 +165,17 @@ final class AF_Owner_Maintenance
         return $id;
     }
 
-    public static function readArchive(string $owner, string $id): array
+    public static function readArchive(string $owner, string $id, string $permission = 'index'): array
     {
         global $db;
-        if (!self::allowed() || !preg_match('/\A[a-f0-9]{64}\z/D', $id)) {
+        if (!self::allowed($permission) || !preg_match('/\A[a-f0-9]{64}\z/D', $id)) {
             throw new RuntimeException('Архив недоступен.');
         }
         $store = new AF_Config_Store($db, self::ARCHIVE, 1, static fn(array $record): array => $record);
         $record = $store->read($id, [], true);
         if ($record['source'] !== 'current' || ($record['data']['owner'] ?? '') !== $owner
-            || !is_array($record['data']['plan'] ?? null)) {
+            || !is_array($record['data']['plan'] ?? null)
+            || !hash_equals($id, hash('sha256', $owner . "\0" . self::fingerprint($record['data']['plan'])))) {
             throw new RuntimeException('Запись архива не найдена у этого владельца.');
         }
         return $record['data'];
