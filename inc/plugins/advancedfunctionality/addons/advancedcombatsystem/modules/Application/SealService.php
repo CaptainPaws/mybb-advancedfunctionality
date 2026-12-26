@@ -48,6 +48,7 @@ final class AF_ACS_SealService
                 $pin=$p['context']['abilities'][$a['actor_id']][$a['ability_key']]['source_ref']??null;
                 if($pin!==$payload['pin'])throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
                 $this->repo->verifySealDefinition($draft['session_id'],$row,$payload);
+                AF_ACS_OperationCost::assertEnergyBinding($payload['cost_plan']??[],$p['context']['state']['session_energy'][$a['actor_id']]??null);
                 $v=$p['prepared'][$i][2];unset($v['session_version'],$v['encounter_version']);ksort($v);$dependencies[]=$v;
             }
             $ordered=$p['ordered'];foreach($ordered as &$a)unset($a['scenario']);unset($a);

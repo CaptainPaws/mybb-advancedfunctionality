@@ -360,7 +360,14 @@ final class AF_ACS_BuilderService
     {
         $visible=array_unique([...array_column($scope['actors'],'id'),...array_column($scope['targets'],'id')]);$groups=[];$entities=[];
         foreach($state['entities'] as $id=>$e)if(in_array((string)$id,$visible,true)){$groups[$e['group_id']]=true;$entities[]=['entity_id'=>(string)$id,'hp'=>$e['hp'],'max_hp'=>$e['max_hp'],'life_state'=>$e['life_state']];}
-        return ['virtual_entities'=>$entities,'virtual_groups'=>array_intersect_key($state['groups'],$groups)];
+        $output=['virtual_entities'=>$entities,'virtual_groups'=>array_intersect_key($state['groups'],$groups)];
+        if (isset($state['individual_ap'])) {
+            $actors=array_fill_keys(array_column($scope['actors'],'id'),true);
+            $output['virtual_individual_ap']=array_map(static fn(array $account)=>$account['ap'],array_intersect_key($state['individual_ap'],$actors));
+            $output['virtual_energy']=array_map(static fn(array $pool)=>array_intersect_key($pool,['current'=>true,'maximum'=>true]),
+                array_intersect_key($state['session_energy']??[],$actors));
+        }
+        return $output;
     }
     public function preview(array $input):array
     {

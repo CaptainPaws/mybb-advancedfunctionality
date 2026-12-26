@@ -55,6 +55,19 @@ final class AF_ACS_OperationCost
             'amount'=>$this->amount, 'resource'=>$this->resource];
     }
 
+    public static function assertEnergyBinding(array $costPlan, ?array $current): void
+    {
+        $energy=$costPlan['energy']??null;
+        if ($energy===null) return;
+        $initial=$energy['initial']??[];
+        $fields=['sheet_id'=>true,'source_snapshot_id'=>true,'version'=>true,'maximum'=>true];
+        if ($current===null || array_intersect_key($current,$fields)!==array_intersect_key($initial,$fields)
+            || !is_int($energy['spend']??null) || $energy['spend']<1 || !is_int($initial['current']??null)
+            || $energy['spend']>$initial['current'] || $energy['remaining']!==$initial['current']-$energy['spend']) {
+            throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
+        }
+    }
+
     public static function plan(array $costs, array $definition, ?array $energy=null, bool $sessionEnergy=false): array
     {
         $records = array_map(static fn(array $cost) => self::fromCombat($cost,$sessionEnergy)->record(), $costs);

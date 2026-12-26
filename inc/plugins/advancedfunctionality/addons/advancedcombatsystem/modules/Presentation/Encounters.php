@@ -29,8 +29,10 @@ final class AF_ACS_EncountersPage
                     || $mybb->get_input('encounter_id')!==$eid) throw new RuntimeException('ACS_ACTION_DEFINITION_INVALID');
                 $record=$mybb->get_input('action_record');
                 if (strlen($record)>32768) throw new RuntimeException('ACS_REQUEST_TOO_LARGE');
-                $request=['key'=>$mybb->get_input('action_key'),'template'=>$mybb->get_input('action_template')?:null,
-                    'record'=>$record===''?null:json_decode($record,true,24,JSON_THROW_ON_ERROR),
+                $template=$mybb->get_input('action_template')?:null;
+                $record=$record===''?null:json_decode($record,true,24,JSON_THROW_ON_ERROR);
+                $request=['key'=>$mybb->get_input('action_key'),'template'=>$template,
+                    'record'=>$template===null?$record:null,'overrides'=>$template===null?[]:($record??[]),
                     'operation_key'=>$mybb->get_input('operation_key'),'expected_version'=>$mybb->get_input('expected_version'),
                     'encounter_version'=>$mybb->get_input('encounter_version')];
                 $service->actionCatalog()->createLocal($sid,$eid,$tid,$request);
