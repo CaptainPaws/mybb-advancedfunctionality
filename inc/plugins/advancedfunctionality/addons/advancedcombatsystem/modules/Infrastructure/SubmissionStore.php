@@ -99,16 +99,21 @@ final class AF_ACS_SubmissionStore extends AF_ACS_Repository
             if ($this->sql('SELECT submission_id FROM '.$this->table('submissions').' WHERE active_turn_id=? LIMIT 1', [$draft['turn_id']])['rows']) {
                 throw new RuntimeException('ACS_TURN_ALREADY_SUBMITTED');
             }
+            $gameplayPin = AF_ACS_GameplayPolicy::pin($session, $this->preparation->encounter($draft['session_id'], $draft['encounter_id'], true)
+                ?? throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE'));
+            $dependencies = json_decode($draft['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
+            AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD]);
             $seals = [];
             foreach ($this->preparation->sealRows($draft['id'], true) as $row) {
                 $payload = $this->preparation->sealPayload($row); $tape = $this->preparation->sealTape((string)$row['id']);
                 if (!hash_equals($payload['tape_hash'], hash('sha256', self::json(['schema_version'=>1,'tape'=>$tape])))) { throw new RuntimeException('ACS_SEAL_TAPE_INVALID'); }
                 $this->preparation->verifySealDefinition($draft['session_id'], $row, $payload);
+                AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD]);
                 $seals[] = ['id'=>(string)$row['id'],'sealed_hash'=>$row['sealed_hash'],'payload'=>$payload,'tape'=>$tape];
             }
             if (!$seals) { throw new RuntimeException('ACS_SEALED_SUBMISSION_REQUIRED'); }
             $snapshot = self::json(['schema_version'=>1,'draft_version'=>$draft['draft_version'],'prose'=>$draft['prose'],
-                'mechanics_json'=>$draft['mechanics_json'],'dependency_json'=>$draft['dependency_json'],'confirmation_hash'=>$draft['confirmation_hash'],'seals'=>$seals]);
+                'mechanics_json'=>$draft['mechanics_json'],'dependency_json'=>$draft['dependency_json'],'confirmation_hash'=>$draft['confirmation_hash'],'seals'=>$seals,'gameplay_pin'=>$gameplayPin]);
             $empty = self::json(['schema_version'=>1]); $now = time();
             $this->sql('INSERT INTO '.$this->table('submissions').' (submission_id,session_id,encounter_id,turn_id,draft_id,author_uid,tid,pid,active_turn_id,status,last_phase,state_version,request_hash,request_json,sealed_json,evidence_json,result_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,NULL,?,?,?,1,?,?,?,?,?,?,?)',
                 [$id,$draft['session_id'],$draft['encounter_id'],$draft['turn_id'],$draft['id'],$draft['author_uid'],$session['tid'],$draft['turn_id'],'registered','registered',$hash,$json,$snapshot,$empty,$empty,$now,$now]);

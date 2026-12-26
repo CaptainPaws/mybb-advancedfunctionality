@@ -64,6 +64,7 @@ final class AF_ACS_OperationStore extends AF_ACS_Repository
             $this->writable();$session=$this->lockSession($sid);$authorize($session);
             $old=$this->get($key);
             if ($old) {if ($old['session_id']!==$sid || $old['external_system']!=='advancedinventory' || $old['request_json']!==$json || !hash_equals($old['payload_hash'],$hash)) throw new RuntimeException('ACS_OPERATION_KEY_CONFLICT');return $old;}
+            AF_ACS_GameplayPolicy::pin($session);
             if ($session['status']!=='active') throw new RuntimeException('ACS_SESSION_TRANSITION_BLOCKED');
             $this->assertNoPendingPublication($sid);
             $this->sql('INSERT INTO '.$this->table('operations').' (operation_key,session_id,kind,external_system,external_ref,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[$key,$sid,'inventory.'.$intent['operation'],'advancedinventory',$key,$hash,'prepared',1,$json,self::json(['schema_version'=>1]),time()]);

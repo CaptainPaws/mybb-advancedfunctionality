@@ -70,11 +70,17 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
             if (($s[$field]??null)!==$d[$field]) { throw new RuntimeException('ACS_COMBAT_FROZEN_INVALID'); }
         }
         if (!is_string($s['confirmation_hash']) || !preg_match('/\A[a-f0-9]{64}\z/D',$s['confirmation_hash'])) { throw new RuntimeException('ACS_CONFIRMATION_REQUIRED'); }
+        $pin = $this->preparation->gameplayPin($row['session_id'], $row['encounter_id']);
+        $policy = $pin[AF_ACS_GameplayPolicy::FIELD];
+        AF_ACS_GameplayPolicy::assertPinned($s['gameplay_pin'] ?? [], $policy);
+        $dependencies = json_decode($d['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
+        AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $policy);
         $actions=[];$tape=[];$seals=[];
         foreach ($this->preparation->sealRows($row['draft_id'],true) as $a) {
             $payload=$this->preparation->sealPayload($a);$random=$this->preparation->sealTape((string)$a['id']);
             if (!hash_equals($payload['tape_hash'],hash('sha256',self::json(['schema_version'=>1,'tape'=>$random])))) { throw new RuntimeException('ACS_SEAL_TAPE_INVALID'); }
             $this->preparation->verifySealDefinition($row['session_id'],$a,$payload);
+            AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $policy);
             $seals[]=['id'=>(string)$a['id'],'sealed_hash'=>$a['sealed_hash'],'payload'=>$payload,'tape'=>$random];
             $actions[]=$payload['action'];$tape[]=$random;
         }
@@ -231,6 +237,8 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
     private function finish(array $row, array $f, AF_ACS_ResolverResult $resolved, array $controls, array $changes, string $fid,array $prepared,?AF_ACS_PreparedPhase $phase=null): array
     {
         $session=$f['session'][0];$encounter=$f['encounter'][0];$operation='combat:'.$row['submission_id'];$now=time();
+        $frozenSnapshot = json_decode($row['sealed_json'], true, 64, JSON_THROW_ON_ERROR);
+        $policy = AF_ACS_GameplayPolicy::version($frozenSnapshot['gameplay_pin'] ?? []);
         self::integer((string)$session['session_version'],'18446744073709551614');self::integer((string)$session['next_sequence'],'18446744073709551614');
         self::integer((string)$encounter['encounter_version'],'18446744073709551614');self::integer((string)$encounter['next_event_sequence'],'18446744073709551614');
         $event=$this->sql('INSERT INTO '.$this->table('events').' (session_id,session_sequence,encounter_id,event_sequence,operation_key,event_type,source_entity_id,actor_uid,submission_id,engine_version,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
@@ -257,7 +265,7 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         }
         $journalPlan=$resolved->serverPlan();foreach($journalPlan['actions'] as &$step){foreach($step['effect_responses']??[] as $i=>$response)$step['effect_responses'][$i]['parent_event_id']=$event;foreach($step['strikes']??[] as $j=>$strike)foreach($strike['effect_responses']??[] as $i=>$response)$step['strikes'][$j]['effect_responses'][$i]['parent_event_id']=$event;}unset($step);
         $payload=self::json(['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
-            'persistent'=>true,'submission_id'=>$row['submission_id'],'owner_receipts'=>$controls['owner_receipts']??[],'boundary_history'=>$boundaryHistory,'summary'=>$summary,'confirmation_summary'=>$controls['summary'],'plan'=>$journalPlan,
+            'persistent'=>true,'submission_id'=>$row['submission_id'],AF_ACS_GameplayPolicy::FIELD=>$policy,'owner_receipts'=>$controls['owner_receipts']??[],'boundary_history'=>$boundaryHistory,'summary'=>$summary,'confirmation_summary'=>$controls['summary'],'plan'=>$journalPlan,
             'dependency_fence_hash'=>$controls['fence_hash'],'initial'=>$resolved->serverInitial(),'final'=>$finalState,'changes'=>$changes]
             +(!empty(json_decode($f['encounter'][0]['config_json'],true)['achievement_sources'])?['achievement_context'=>['config_snapshot_id'=>(string)$f['encounter'][0]['config_snapshot_id'],'facts'=>$this->freezeLootEligibility($f['encounter'][0])]]:[]));$resultHash=hash('sha256',$payload);
         $visibility=self::json(['schema_version'=>1,'scope'=>'combat_participants']);
@@ -276,7 +284,7 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         $this->sql('UPDATE '.$this->table('sealed_actions')." SET status='published' WHERE draft_id=? AND status='sealed'",[$row['draft_id']]);
         $row=$this->phase($row,'committed',['schema_version'=>1,'pid'=>$row['pid'],'event_id'=>$event,'result_hash'=>$resultHash]);
         $messageKey=$operation.':committed';
-        $receipt=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'rng_version'=>'uniform53-v1','status'=>'COMMITTED','submission_id'=>$row['submission_id'],'session_id'=>$row['session_id'],
+        $receipt=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'rng_version'=>'uniform53-v1','status'=>'COMMITTED','submission_id'=>$row['submission_id'],'session_id'=>$row['session_id'],AF_ACS_GameplayPolicy::FIELD=>$policy,
             'turn_id'=>$row['turn_id'],'pid'=>$row['pid'],'fid'=>$fid,'post_link_id'=>$link,'event_id'=>$event,'state_version'=>$row['state_version'],
             'result_hash'=>$resultHash,'dependency_hash'=>$controls['dependency_hash'],'simulation_hash'=>$controls['simulation_hash'],
             'confirmation_hash'=>$controls['confirmation_hash'],'owner_receipts'=>$controls['owner_receipts']??[],'outbox_key'=>$messageKey];if($spawns)$receipt['spawns']=$spawns;$json=self::json($receipt);

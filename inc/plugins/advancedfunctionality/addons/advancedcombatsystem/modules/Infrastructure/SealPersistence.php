@@ -57,7 +57,12 @@ trait AF_ACS_SealPersistence
     {
         $s=$this->sql('SELECT payload_json,content_hash FROM '.$this->table('snapshots').' WHERE session_id=? AND id=?',[$sid,$row['definition_snapshot_id']])['rows'][0]??null;
         if(!$s||!hash_equals($s['content_hash'],hash('sha256',$s['payload_json']))||(string)$row['definition_snapshot_id']!==$payload['definition_snapshot_id'])throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
-        $d=json_decode($s['payload_json'],true,64,JSON_THROW_ON_ERROR)['definition']??[];
+        $snapshot = json_decode($s['payload_json'], true, 64, JSON_THROW_ON_ERROR);
+        if (($snapshot['gameplay_pin'] ?? null) !== ($payload['gameplay_pin'] ?? null)) {
+            throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');
+        }
+        AF_ACS_GameplayPolicy::executable($payload['gameplay_pin'] ?? []);
+        $d=$snapshot['definition']??[];
         if(($d['definition_version']['fingerprint']??null)!==$payload['pin']['fingerprint']||($d['definition_version']['declared_version']??null)!==$payload['pin']['version'])throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
     }
     public function turnSealedActions(string $turn):array
@@ -94,8 +99,9 @@ trait AF_ACS_SealPersistence
     public function appendSeal(array $draft,array $action,array $definition,array $pin,int $cost,string $key,int $historyIndex,array $tape):string
     {
         if(!$this->sealWriting)throw new RuntimeException('ACS_COMMAND_REQUIRED');
-        $snapshot=$this->insertSnapshot($draft['session_id'],['source_system'=>'knowledgebase','source_key'=>$action['ability_key'],'contract_id'=>'ic-acs.sealed-definition.v1','contract_version'=>'1'],['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'definition'=>$definition]);
-        $payload=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'rng_version'=>'uniform53-v1','tape_hash'=>hash('sha256',self::json(['schema_version'=>1,'tape'=>$tape])),'history_index'=>$historyIndex,'ap_cost'=>$cost,'action'=>$action,'pin'=>$pin,'definition_snapshot_id'=>$snapshot];if($tape===AF_ACS_PreparedAction::TAPE)$payload[str_starts_with($action['ability_key'],'participation:')?'no_random':'deferred']=true;$json=self::json($payload);
+        $gameplayPin = $this->gameplayPin($draft['session_id'], $draft['encounter_id']);
+        $snapshot=$this->insertSnapshot($draft['session_id'],['source_system'=>'knowledgebase','source_key'=>$action['ability_key'],'contract_id'=>'ic-acs.sealed-definition.v1','contract_version'=>'1'],['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'definition'=>$definition,'gameplay_pin'=>$gameplayPin]);
+        $payload=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'rng_version'=>'uniform53-v1','tape_hash'=>hash('sha256',self::json(['schema_version'=>1,'tape'=>$tape])),'history_index'=>$historyIndex,'ap_cost'=>$cost,'action'=>$action,'pin'=>$pin,'definition_snapshot_id'=>$snapshot,'gameplay_pin'=>$gameplayPin];if($tape===AF_ACS_PreparedAction::TAPE)$payload[str_starts_with($action['ability_key'],'participation:')?'no_random':'deferred']=true;$json=self::json($payload);
         $id=$this->sql('INSERT INTO '.$this->table('sealed_actions').' (draft_id,action_index,actor_entity_id,definition_snapshot_id,seal_operation_key,ap_cost,zero_ap_limit_key,status,sealed_hash,payload_json,created_at) VALUES (?,?,?,?,?,?,NULL,?,?,?,?)',[$draft['id'],$historyIndex,$action['actor_id'],$snapshot,$key.':action:'.$historyIndex,$cost,'sealed',hash('sha256',$json),$json,time()])['id'];
         if($tape===AF_ACS_PreparedAction::TAPE)return $id;
         $tapes=isset($tape['targets'])?$tape['targets']:[''=>$tape];

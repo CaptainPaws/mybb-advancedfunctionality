@@ -77,6 +77,7 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
     public function insertSession(string $tid, string $owner, array $config): array
     {
         $this->commandWrite();
+        $config[AF_ACS_GameplayPolicy::FIELD] = AF_ACS_GameplayPolicy::LEGACY;
         $id=$this->sql('INSERT INTO '.$this->table('sessions').' (tid,owner_uid,status,session_version,next_sequence,schema_version,config_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',[$tid,$owner,'active','1','1',1,self::json($config),time(),time()])['id'];
         $this->assign($id,$owner,'owner');return $this->session($id);
     }
@@ -158,6 +159,9 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
             $recent=$this->sql('SELECT COUNT(*) AS n FROM '.$this->table('operations').' WHERE operation_key LIKE ? AND updated_at>?',['session:'.$request['actor_uid'].':%',time()-60])['rows'][0]['n'];
             if((int)$recent>=20)throw new RuntimeException('ACS_RATE_LIMIT');
             if($session && (string)$session['session_version']!==$request['expected_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
+            if ($session && !str_starts_with($kind, 'session.') && !str_starts_with($kind, 'delegation.') && !str_starts_with($kind, 'archive.')) {
+                AF_ACS_GameplayPolicy::pin($session);
+            }
             $this->inCommand=true;
             try {$session=$apply($session);} finally {$this->inCommand=false;}
             if ($phase!==null) $phase=$phasePrefix.'audit';
