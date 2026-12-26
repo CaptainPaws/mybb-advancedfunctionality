@@ -395,4 +395,3 @@ function af_adaptivethemeframework_reserves_template(string $templateName): bool
         " WHERE template_name='{$name}' AND ({$states}) LIMIT 1", true);
     return !$result || (bool)$db->fetch_array($result);
 }
-

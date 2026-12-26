@@ -3607,18 +3607,6 @@ function af_atf_legacy_lease_transaction(callable $work): mixed
         throw new RuntimeException('ATF_TEMPLATE_TRANSACTION_UNAVAILABLE');
     }
 
-    static $checked = [];
-    $writerId = spl_object_id($writer);
-    if (!isset($checked[$writerId])) {
-        $tables = "'" . TABLE_PREFIX . "templates','" . TABLE_PREFIX . "templatesets','"
-            . TABLE_PREFIX . AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME . "'";
-        $result = $db->write_query("SELECT COUNT(*) AS verified FROM information_schema.TABLES
-            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ({$tables}) AND ENGINE='InnoDB'", true);
-        if (!$result || (int)$db->fetch_field($result, 'verified') !== 3) {
-            throw new RuntimeException('ATF_TEMPLATE_STORAGE_NOT_TRANSACTIONAL');
-        }
-        $checked[$writerId] = true;
-    }
     $autocommit = $db->write_query('SELECT @@autocommit AS enabled', true);
     // MySQL rejects SET TRANSACTION while a transaction is already active.
     if (!$autocommit || (int)$db->fetch_field($autocommit, 'enabled') !== 1
@@ -3628,6 +3616,20 @@ function af_atf_legacy_lease_transaction(callable $work): mixed
     }
 
     try {
+        $tables = [TABLE_PREFIX . 'templates', TABLE_PREFIX . 'templatesets',
+            TABLE_PREFIX . AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME];
+        sort($tables, SORT_STRING);
+        foreach ($tables as $table) {
+            if (!$db->write_query("SELECT 1 FROM {$table} LIMIT 0 FOR UPDATE", true)) {
+                throw new RuntimeException('ATF_TEMPLATE_STORAGE_UNAVAILABLE');
+            }
+        }
+        $names = "'" . implode("','", $tables) . "'";
+        $storage = $db->write_query("SELECT COUNT(*) AS verified FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ({$names}) AND ENGINE='InnoDB'", true);
+        if (!$storage || (int)$db->fetch_field($storage, 'verified') !== count($tables)) {
+            throw new RuntimeException('ATF_TEMPLATE_STORAGE_NOT_TRANSACTIONAL');
+        }
         $result = $work();
         if (!$db->write_query('COMMIT', true)) {
             throw new RuntimeException('ATF_TEMPLATE_COMMIT_UNCONFIRMED');
