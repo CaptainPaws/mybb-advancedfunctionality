@@ -134,33 +134,22 @@ CharacterSheets должен работать только через normalized
 
 ---
 
-## 4) Required helper/resolver functions
+## 4) Сопоставление исторического API с действующим контрактом
 
-Ниже список функций, которые нужно добавить/переписать (имена как целевые контракты):
+KB владеет определениями, Meta JSON, fingerprint и типизированной нормализацией. CharacterSheets владеет авторизованной проекцией и stat model, Inventory — предметами и экипировкой, CharacterWorkflow — подтверждёнными анкетами и развитием, ACS — намерениями, resolver, снимками и событиями, AFE — разрешёнными вычислительными операциями. API каталога и runtime API различаются по цели и области чтения. Для новой игровой операции ACS и CharacterSheets проверяют разрешения, доступность владельца, версии и fingerprint источника. Ранее закреплённые снимки читаются по сохранённой ревизии.
 
-1. `af_kb_resolve_entry_by_type_key_mechanic(string $type, string $key, string $mechanic='')`
-   - универсальный KB lookup по `type/key/mechanic`.
+| Историческое имя | Статус и действующий путь |
+|---|---|
+| af_kb_resolve_entry_by_type_key_mechanic | Эквивалент для действующих потребителей: af_kb_arpg_read_definition и af_kb_arpg_acs_lookup. Тип и механика проверяются при нормализации и в KnowledgeBaseAdapter. Произвольный межмеханический поиск без ACL не требуется. |
+| af_kb_arpg_assemble_meta_json | Эквивалент: af_kb_arpg_acs_source фиксирует канонический источник, конфликт проекций и fingerprint. Редактор пишет общий Meta JSON и совместимые сохранённые проекции. Повторная сборка из display-блоков не требуется. |
+| af_kb_arpg_normalize_entry | Реализовано: DTO af_kb.arpg.sheet-normalized.v1, диагностика, definition_version, optional abilityIndex. |
+| af_kb_arpg_compose_character_stats | Эквивалент размещён в af_kb_build_arpg_character_stats_from_sources и проекции CharacterSheets, включая af_cs_snapshot_apply. Второй reducer статистики не требуется. |
+| af_kb_arpg_collect_item_modifiers | Эквивалент разделён по владельцам: Inventory экспортирует состояние экипировки, af_charactersheets_arpg_collect_equipment_rule_sources собирает авторизованные источники, ACS проверяет их через EquipmentAdapter и нормализует definitions через KB. Универсальная агрегация в KB дублировала бы расчёт. |
+| af_kb_arpg_resolve_ability_rows | Эквивалент: af_kb_get_normalized_ability_profile для отображения, af_kb_arpg_normalize_entry с abilityIndex для снимков и af_advinv_export_charactersheet_abilities_state для владения. Запись анкеты использует текущий KB pipeline AdvancedThreadFields. |
+| af_kb_arpg_resolve_service_kind_entries | Эквивалент: af_kb_arpg_acs_reference разрешает типизированную ссылку по kind/key, учитывает active и диагностику, возвращает версию источника. Динамический публичный список скрытых механик не требуется. |
+| af_kb_arpg_resolve_bestiary_payload | Эквивалент: af_kb_arpg_read_definition с arpg_bestiary и KnowledgeBaseAdapter. Нормализатор проверяет боевые характеристики, сопротивления и ability pins. Выдача добычи остаётся в ACS и Inventory. |
 
-2. `af_kb_arpg_assemble_meta_json(array $kbRow): array`
-   - сборка canonical single Meta JSON из storage (`meta_json/data_json/blocks`) в единый envelope.
-
-3. `af_kb_arpg_normalize_entry(array $entryMeta): array`
-   - нормализация ARPG entry в `af_kb.arpg.sheet-normalized.v1`.
-
-4. `af_kb_arpg_compose_character_stats(array $originNorm, array $archetypeNorm, array $talentsNorm, array $itemsNorm): array`
-   - композиция базовой стат-модели CharacterSheets.
-
-5. `af_kb_arpg_collect_item_modifiers(array $itemNormList): array`
-   - агрегация item modifiers/effects в единый модификаторный слой.
-
-6. `af_kb_arpg_resolve_ability_rows(array $abilityKeys, array $context=[]): array`
-   - выборка и нормализация ability-строк для ability bar / inventory ability subtype.
-
-7. `af_kb_arpg_resolve_service_kind_entries(string $serviceKind, array $filters=[]): array`
-   - резолв hidden `arpg_mechanics` по `rules.service_kind`.
-
-8. `af_kb_arpg_resolve_bestiary_payload(string $enemyKey, array $opts=[]): array`
-   - чтение enemy payload, включая abilities/loot для бестиария.
+Действующие потребители не вызывают семь исторических имён, заменённых текущими путями. Ручная приёмка охватывает источники с несовпадающими проекциями, скрытые записи, выключенные KB/Inventory, ARPG и DnD, чтение прежнего снимка и отсутствие изменений формул. Сценарии сверяются с ACS Mechanical Properties, KB Mechanics/Formula, Intent Event и Episode Ruleset.
 
 ---
 
@@ -217,5 +206,5 @@ CharacterSheets должен работать только через normalized
 
 1. Никакого дублирования механических данных между плагинами: источник истины = KB + normalized layer.
 2. Никаких временных костылей вида «если ARPG — читаем блоки вместо rules».
-3. Все downstream-плагины читают через единый normalized contract.
+3. Механические потребители используют канонические owner-проекции для своего сценария. Публичный каталог сохраняет отдельный контракт представления.
 4. Backward compatibility достигается adapter-функциями в KB-resolver слое, а не копированием структуры в каждом плагине.

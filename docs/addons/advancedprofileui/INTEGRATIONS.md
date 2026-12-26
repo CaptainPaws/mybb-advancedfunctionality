@@ -2,6 +2,8 @@
 
 Владелец legacy member_profile/postbit_classic override/restore; ATF shell, APF/Appearance/AET/CS/KB/Inventory/Balance/Workflow/ThreadFields поставляют свои данные.
 
+Uninstall сохраняет настройки и копии исходных шаблонов. Restore возвращает исходные байты, если текущая запись точно совпадает с принадлежащим APUI шаблоном.
+
 Карта исторически обнаруженных связей (не декларация hard dependencies): [adaptivethemeframework](../adaptivethemeframework/README.md), [advancedelementtheme](../advancedelementtheme/README.md), [advancedprofilefields](../advancedprofilefields/README.md), [advancedappearance](../advancedappearance/README.md), [charactersheets](../charactersheets/README.md), [balance](../balance/README.md), [knowledgebase](../knowledgebase/README.md), [advancedinventory](../advancedinventory/README.md), [characterworkflow](../characterworkflow/README.md), [advancedthreadfields](../advancedthreadfields/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
 
 ## Детальные контракты (читать выборочно)

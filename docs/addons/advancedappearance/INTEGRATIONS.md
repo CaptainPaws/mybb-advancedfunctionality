@@ -2,6 +2,8 @@
 
 Владелец визуальных пресетов, назначений, масок, slot grants и af_aa_active. ATF/APUI/AET рендерят, APF даёт avatar, AE — font API, ASB — содержимое подписи, Shop — выдача через согласованный owner API.
 
+Legacy-коллизии назначений исправляются в ACP владельцем с сохранением исходных строк в закрытом архиве. Обычное назначение при коллизии возвращает диагностический отказ.
+
 Карта исторически обнаруженных связей (не декларация hard dependencies): [adaptivethemeframework](../adaptivethemeframework/README.md), [advancedelementtheme](../advancedelementtheme/README.md), [advancedprofilefields](../advancedprofilefields/README.md), [advancededitor](../advancededitor/README.md), [advancedshop](../advancedshop/README.md), [advancedsignaturebuilder](../advancedsignaturebuilder/README.md), [advancedprofileui](../advancedprofileui/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
 
 ## Детальные контракты (читать выборочно)
