@@ -59,15 +59,21 @@ function af_advancedcombatsystem_is_installed(): bool
     } catch (Throwable $error) { return false; }
 }
 
-/** A failed schema probe is not evidence of a fresh installation. */
-function af_advancedcombatsystem_needs_install(): bool
+/** Prepare a fresh or resumable schema before AF calls activate. */
+function af_advancedcombatsystem_prepare_enable(): bool
 {
     try {
-        return af_advancedcombatsystem_migrations()->status()['error'] === 'ACS_NOT_INSTALLED';
-    } catch (Throwable $error) {
+        $code = af_advancedcombatsystem_migrations()->status()['error'];
+    } catch (Throwable) {
         // The activation path reports connection and probe failures with their context.
-        return false;
+        return true;
     }
+
+    return match ($code) {
+        'ACS_NOT_INSTALLED' => af_advancedcombatsystem_install(),
+        'ACS_MIGRATION_INCOMPLETE' => af_advancedcombatsystem_upgrade(),
+        default => true,
+    };
 }
 
 /** Same AF/MyBB ACP authorization boundary and CSRF token; no public endpoint. */
