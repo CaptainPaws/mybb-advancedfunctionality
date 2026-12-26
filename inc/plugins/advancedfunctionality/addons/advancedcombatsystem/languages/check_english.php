@@ -77,4 +77,5 @@ return [
     'af_acs_check_publication_prose'=>'Post text',
     'af_acs_check_seal_action'=>'Seal for publication',
     'af_acs_check_open_publication'=>'Open sealed reply',
+    'af_acs_check_choose_target'=>'Choose target',
 ];

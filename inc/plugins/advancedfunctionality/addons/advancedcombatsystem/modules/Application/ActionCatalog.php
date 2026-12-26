@@ -4,6 +4,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 require_once __DIR__.'/EncounterService.php';
 require_once __DIR__.'/AudienceService.php';
+require_once __DIR__.'/CheckTargets.php';
 require_once __DIR__.'/../Presentation/CheckLabels.php';
 require_once __DIR__.'/../Domain/ActionDefinition.php';
 require_once __DIR__.'/../Infrastructure/Adapters/KnowledgeBaseAdapter.php';
@@ -71,7 +72,7 @@ final class AF_ACS_ActionCatalog
                     || ($action->mode!==AF_ACS_ExecutionMode::Gm && !$grant)) continue;
                 $items[]=['key'=>$action->reference->key,'fingerprint'=>$action->reference->fingerprint,
                     'name'=>$action->data['name'][$locale],'description'=>$action->data['description'][$locale],
-                    'category'=>$action->data['category'],'mode'=>$action->mode->value];
+                    'category'=>$action->data['category'],'target_kind'=>$action->data['target'],'mode'=>$action->mode->value];
             } catch (DomainException|RuntimeException) {
                 continue;
             }
@@ -79,7 +80,7 @@ final class AF_ACS_ActionCatalog
         return ['session_version'=>$session['session_version'],'items'=>$items];
     }
 
-    public function preview(string $sid,string $tid,?string $eid,string $actor,string $key): array
+    public function preview(string $sid,string $tid,?string $eid,string $actor,string $key,?string $targetId=null,?string $targetVersion=null): array
     {
         $visible=$this->choices($sid,$tid,$eid,$actor,$key);
         $selected=$visible['items'][0]??null;
@@ -105,10 +106,17 @@ final class AF_ACS_ActionCatalog
             AF_ACS_EventAudience::Personal=>[$entity['owner_uid']],
             default=>[],
         };
+        $targetKind=$action->data['target'];
+        $targets=(new AF_ACS_CheckTargets($this->repo,$this->access))->choices($session,$encounter,$entity,$targetKind,$gm);
+        $target=$targetKind==='self'?$actor:null;
+        foreach ($targets as $option) {
+            if ($option['id']===$targetId && $option['version']===$targetVersion) $target=$targetId;
+        }
+        if ($target===null) return ['view'=>null,'can_execute'=>false,'costs'=>[],'targets'=>$targets];
         $intent=new AF_ACS_Intent('preview:'.$actor,AF_ACS_IntentSource::Builder,'noncombat.check',$action->mode,
-            $context,$action->reference,[$actor],[]);
+            $context,$action->reference,[$target],[]);
         require_once __DIR__.'/CheckPreviewService.php';
-        $canPrepare=$action->data['target']==='self';
+        $canPrepare=true;
         $result=(new AF_ACS_CheckPreviewService($this->repo,$this->access))->episode(
             $intent,$action->check,new AF_ACS_CheckFacts($action->reference,$canPrepare),$action->data['name'],$audience,$ids,$gm);
         // Never pass the evaluator's server result or the intent through HTTP.
@@ -118,7 +126,7 @@ final class AF_ACS_ActionCatalog
         return ['view'=>$result['view'],'definition'=>$selected,'session_version'=>$visible['session_version'],
             'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>[
                 'label'=>AF_ACS_CheckLabels::text('cost_'.$cost->kind->value),'amount'=>$cost->amount,
-            ],$action->costs),'target'=>$canPrepare?$actor:null,
+            ],$action->costs),'target'=>$target,'targets'=>$targetKind==='self'?[]:$targets,
             'can_execute'=>$ready && $action->mode!==AF_ACS_ExecutionMode::Post,
             'can_seal'=>$ready && $action->mode===AF_ACS_ExecutionMode::Post && $entity['owner_uid']===$uid
                 && $grant!==null && !isset($grant['control_overlay'])];
@@ -128,6 +136,35 @@ final class AF_ACS_ActionCatalog
     {
         if (!is_string($value) || !preg_match('/\A[a-z0-9][a-z0-9_.-]{0,63}\z/D',$value)) throw new RuntimeException('ACS_ACTION_DEFINITION_INVALID');
         return $value;
+    }
+
+    public function previewTemplate(string $sid,string $eid,string $tid,string $key,string $template,array $overrides): array
+    {
+        $this->access->csrf();
+        $session=(new AF_ACS_SessionService($this->repo,$this->access))->view($sid)['session'];
+        $encounter=$this->repo->encounter($sid,$eid)??throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
+        $uid=$this->access->uid();
+        if ($session['tid']!==$tid || $encounter['status']!=='preparation'
+            || !AF_ACS_AuthorizationService::sessionGm($session,$this->repo->roles($sid,$uid),$uid)) {
+            throw new RuntimeException('ACS_GM_REQUIRED');
+        }
+        $source=$this->globalAction(self::key($template));
+        $key=self::key($key);
+        $definition=$this->templateDefinition($source,$key,$overrides);
+        $locale=AF_ACS_CheckLabels::locale();
+        return ['key'=>$key,'template'=>$template,'fingerprint'=>$source->reference->fingerprint,'overrides'=>$overrides,
+            'name'=>$definition['name'][$locale],'description'=>$definition['description'][$locale],
+            'session_version'=>$session['session_version'],'encounter_version'=>$encounter['encounter_version']];
+    }
+
+    private function templateDefinition(AF_ACS_ActionDefinition $template,string $key,array $overrides): array
+    {
+        if (!$template->data['gm_template'] || !$template->data['enabled']
+            || array_diff(array_keys($overrides),['name','description','icon','enabled','group_actor'])) {
+            throw new RuntimeException('ACS_ACTION_TEMPLATE_OVERRIDE_INVALID');
+        }
+        $data=array_replace($template->data,$overrides,['key'=>$key,'gm_template'=>false,'contexts'=>['encounter']]);
+        return (new AF_ACS_ActionDefinition($data,$template->reference->fingerprint))->data;
     }
 
     public function createLocal(string $sid, string $eid, string $tid, array $input): array
@@ -145,7 +182,10 @@ final class AF_ACS_ActionCatalog
             'encounter_version'=>AF_ACS_Repository::integer($input['encounter_version']??null),
             'key'=>self::key($input['key']??null),
             'template'=>isset($input['template'])?self::key($input['template']):null,
+            'template_fingerprint'=>$input['template_fingerprint']??null,
+            'template_confirmed'=>($input['template_confirmed']??false)===true,
             'record'=>$input['record']??null,'overrides'=>$overrides];
+        if ($request['template']===null) unset($request['template_fingerprint'],$request['template_confirmed']);
         $authorize=function (array $session) use ($sid,$tid,$uid): void {
             (new AF_ACS_EncounterService($this->repo,$this->access))->context($sid,$tid);
             if (!AF_ACS_AuthorizationService::sessionGm($session,$this->repo->roles($sid,$uid),$uid)) throw new RuntimeException('ACS_GM_REQUIRED');
@@ -155,10 +195,11 @@ final class AF_ACS_ActionCatalog
                 $encounter=$this->repo->encounter($session['id'],$eid,true)??throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
                 if ($encounter['encounter_version']!==$request['encounter_version']) throw new RuntimeException('ACS_VERSION_CONFLICT');
                 $template=$request['template']===null?null:$this->globalAction($request['template']);
-                if ($template!==null && (!$template->data['gm_template'] || !$template->data['enabled'] || $request['record']!==null)) {
+                if ($template!==null && (!$request['template_confirmed'] || $request['template_fingerprint']!==$template->reference->fingerprint
+                    || $request['record']!==null)) {
                     throw new RuntimeException('ACS_ACTION_TEMPLATE_OVERRIDE_INVALID');
                 }
-                $definition=$template===null?$request['record']:array_replace($template->data,$request['overrides']);
+                $definition=$template===null?$request['record']:$this->templateDefinition($template,$request['key'],$request['overrides']);
                 if (!is_array($definition)) throw new RuntimeException('ACS_ACTION_DEFINITION_INVALID');
                 $definition=array_replace($definition,['key'=>$request['key'],'gm_template'=>false,'contexts'=>['encounter']]);
                 if ($template===null && ($definition['check']['requirements']??[])!==[]) throw new RuntimeException('ACS_ACTION_LOCAL_REQUIREMENT_UNAVAILABLE');

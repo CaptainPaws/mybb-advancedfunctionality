@@ -103,7 +103,7 @@ trait AF_ACS_NoncombatCommitPersistence
                     $operation,'check.published',$row['author_uid'],AF_ACS_Resolver::VERSION,$id,$now])['id'];
         }
         $gameplay=(new AF_ACS_GameplayEvent($event??$operation,AF_ACS_GameplayEventKind::Check,$operation,$row['session_id'],$row['encounter_id'],
-            $row['session_id']===null?$row['tid']:null,$row['author_uid'],$row['session_id']===null?[]:[$intent['entity_id']],
+            $row['session_id']===null?$row['tid']:null,$row['author_uid'],$row['session_id']===null?[]:array_values(array_unique([$intent['entity_id'],...$intent['targets']])),
             $intent['gameplay_pin'][AF_ACS_GameplayPolicy::FIELD],$intent['state_revision'],$check,$check['owner_receipts'],
             AF_ACS_EventAudience::from($audience['audience']),$now,intentId:$intent['intent_id'],
             executorId:$row['session_id']===null?null:$intent['entity_id'],definition:new AF_ACS_ActionDefinitionRef(...$intent['definition']),

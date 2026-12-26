@@ -24,7 +24,7 @@ final class AF_ACS_EpisodeRulesPage
     }
 
     public static function render(AF_ACS_EpisodeRulesService $service, array $session, array $encounter, array $participants,
-        string $url, ?array $preview, string $notice): void
+        string $url, ?array $preview, string $notice,?array $actionPreview=null): void
     {
         echo '<section><h3>'.self::esc(self::text('heading')).'</h3>'.$notice;
         try {
@@ -43,6 +43,16 @@ final class AF_ACS_EpisodeRulesPage
             echo '<label>'.self::esc(self::text('action_template')).' <input name="action_template" maxlength="64"></label>';
             echo '<label>'.self::esc(self::text('action_record')).' <textarea name="action_record" maxlength="32768"></textarea></label>';
             echo '<button type="submit">'.self::esc(self::text('action_save')).'</button></form></details>';
+            if ($actionPreview!==null) {
+                echo '<section><h4>'.self::esc($actionPreview['name']).'</h4><p>'.self::esc($actionPreview['description']).'</p>';
+                $scopeSession=array_replace($session,['session_version'=>$actionPreview['session_version']]);
+                $scopeEncounter=array_replace($encounter,['encounter_version'=>$actionPreview['encounter_version']]);
+                AF_ACS_GmPanel::form($url,'action_definition',$scopeSession,$scopeEncounter);
+                AF_ACS_GmPanel::fields(['action_key'=>$actionPreview['key'],'action_template'=>$actionPreview['template'],
+                    'template_fingerprint'=>$actionPreview['fingerprint'],'action_record'=>json_encode($actionPreview['overrides'],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+                echo '<label><input type="checkbox" name="template_confirmed" value="1" required> '.self::esc(self::text('action_template_confirm')).'</label> '
+                    .'<button type="submit">'.self::esc(self::text('action_save')).'</button></form></section>';
+            }
         }
 
         if ($status['rules'] !== null && $participants) {

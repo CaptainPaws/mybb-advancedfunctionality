@@ -19,8 +19,8 @@ final class AF_ACS_EncountersPage
         $stage=AF_ACS_GmPanel::stage($mybb->get_input('gm_stage'),$mybb->get_input('gm_step'));
         if(!isset($tabs[$tab]))$tab='overview';
         $base='showthread.php?tid='.$tid.'&acs_session='.$sid;$notice='';$readiness=null;$commandBlocked=false;$sourceCheck=[];$registered='';
-        $rulesPreview=null;$rulesNotice='';$rulesOp=$mybb->get_input('acs_encounter_op');
-        if ($mybb->request_method==='post' && $rulesOp==='action_definition') {
+        $rulesPreview=null;$actionPreview=null;$rulesNotice='';$rulesOp=$mybb->get_input('acs_encounter_op');
+        if ($mybb->request_method==='post' && in_array($rulesOp,['action_definition','action_template_preview'],true)) {
             require_once __DIR__.'/EpisodeRules.php';
             require_once __DIR__.'/../Application/ActionCatalog.php';
             $tab='management';
@@ -34,11 +34,17 @@ final class AF_ACS_EncountersPage
                 $request=['key'=>$mybb->get_input('action_key'),'template'=>$template,
                     'record'=>$template===null?$record:null,'overrides'=>$template===null?[]:($record??[]),
                     'operation_key'=>$mybb->get_input('operation_key'),'expected_version'=>$mybb->get_input('expected_version'),
-                    'encounter_version'=>$mybb->get_input('encounter_version')];
-                $service->actionCatalog()->createLocal($sid,$eid,$tid,$request);
-                $outcome=['committed'=>true,'sid'=>$sid];
-                $notice='<p role="status">'.self::esc(AF_ACS_EpisodeRulesPage::text('action_saved')).'</p>';
-                $session=$service->context($sid,$tid);
+                    'encounter_version'=>$mybb->get_input('encounter_version'),'template_fingerprint'=>$mybb->get_input('template_fingerprint'),
+                    'template_confirmed'=>$mybb->get_input('template_confirmed')==='1'];
+                if ($rulesOp==='action_template_preview' || ($template!==null && !$request['template_confirmed'])) {
+                    if ($template===null) throw new RuntimeException('ACS_ACTION_TEMPLATE_OVERRIDE_INVALID');
+                    $actionPreview=$service->actionCatalog()->previewTemplate($sid,$eid,$tid,$request['key'],$template,$request['overrides']);
+                } else {
+                    $service->actionCatalog()->createLocal($sid,$eid,$tid,$request);
+                    $outcome=['committed'=>true,'sid'=>$sid];
+                    $notice='<p role="status">'.self::esc(AF_ACS_EpisodeRulesPage::text('action_saved')).'</p>';
+                    $session=$service->context($sid,$tid);
+                }
             } catch (Throwable) {
                 $notice='<p role="alert">'.self::esc(AF_ACS_EpisodeRulesPage::text('action_invalid')).'</p>';
             }
@@ -395,7 +401,7 @@ final class AF_ACS_EncountersPage
             if($tab==='management'&&in_array($encounter['status'],['active','paused'],true)){require_once __DIR__.'/Spatial.php';AF_ACS_SpatialPage::render($view,$url,$service->spatial());require_once __DIR__.'/Cover.php';AF_ACS_CoverPage::render($view,$url,$service->cover());}
             if($tab==='management') {
                 require_once __DIR__.'/EpisodeRules.php';
-                AF_ACS_EpisodeRulesPage::render($service->episodeRules(),$session,$encounter,$view['participants'],$url,$rulesPreview,$rulesNotice);
+                AF_ACS_EpisodeRulesPage::render($service->episodeRules(),$session,$encounter,$view['participants'],$url,$rulesPreview,$rulesNotice,$actionPreview);
                 AF_ACS_GmPanel::settings($view,$url);$sessionView=af_advancedcombatsystem_sessions()->view($sid);AF_ACS_GmPanel::transferOwner($sessionView,$url);
                 AF_ACS_GmPanel::recovery($sid,$url,$sessionView['can_audit']);
                 require_once __DIR__.'/Clock.php';AF_ACS_ClockPage::rest($view,$url,$service->clock());
