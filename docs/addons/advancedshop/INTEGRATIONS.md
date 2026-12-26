@@ -2,6 +2,8 @@
 
 Владелец каталога/заказов af_shop_orders и checkout; KB definitions, Balance currency, Inventory grants, Appearance slot grants. Не мигрировать чужую schema; absent owner блокирует checkout.
 
+Shop обновляет собственную схему при штатном включении или обновлении. Слоты выдаются через owner API AdvancedAppearance. Старый оплаченный заказ возвращается по checkout key без повторной выдачи.
+
 Карта исторически обнаруженных связей (не декларация hard dependencies): [advancedappearance](../advancedappearance/README.md), [balance](../balance/README.md), [knowledgebase](../knowledgebase/README.md), [advancedinventory](../advancedinventory/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
 
 ## Детальные контракты (читать выборочно)

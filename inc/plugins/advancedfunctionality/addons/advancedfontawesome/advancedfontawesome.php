@@ -92,6 +92,11 @@ function af_advancedfontawesome_uninstall(): bool
 {
     global $db;
 
+    if ($db->table_exists('forums') && $db->field_exists('af_fa_icon', 'forums')
+        && $db->fetch_array($db->simple_select('forums', 'fid', "af_fa_icon IS NOT NULL AND af_fa_icon<>''", ['limit' => 1]))) {
+        throw new RuntimeException('AF_UNINSTALL_RETENTION_REQUIRED: advancedfontawesome/forum_icons');
+    }
+
     if ($db->table_exists('forums') && $db->field_exists('af_fa_icon', 'forums')) {
         $db->drop_column('forums', 'af_fa_icon');
     }

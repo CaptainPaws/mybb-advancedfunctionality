@@ -741,42 +741,47 @@ function af_sut_fetch_title(string $url, int $max_redirects = 20)
     if (empty($url_components['host'])) {
         return false;
     }
-    if (empty($url_components['scheme'])) {
-        $url = 'http://'.$url;
-        $url_components = @parse_url($url);
-        if (empty($url_components['host'])) {
+    $scheme = strtolower((string)($url_components['scheme'] ?? ''));
+    if (!in_array($scheme, ['http', 'https'], true)
+        || isset($url_components['user']) || isset($url_components['pass'])) {
+        return false;
+    }
+    $port = (int)($url_components['port'] ?? ($scheme === 'https' ? 443 : 80));
+    $host = strtolower((string)$url_components['host']);
+    $literal = trim($host, '[]');
+
+    if ($port < 1 || !function_exists('get_ip_by_hostname') || !function_exists('fetch_ip_range')
+        || !function_exists('my_inet_pton') || !defined('CURLOPT_RESOLVE')) {
+        return false;
+    }
+
+    $isLiteral = filter_var($literal, FILTER_VALIDATE_IP) !== false;
+    if (!$isLiteral && !preg_match('/\A[a-z0-9.-]+\z/D', $host)) {
+        return false;
+    }
+    $addresses = $isLiteral ? [$literal] : get_ip_by_hostname($host);
+    $destinationAddress = $addresses[0] ?? '';
+    if (!filter_var($destinationAddress, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE)) {
+        return false;
+    }
+
+    $packedAddress = my_inet_pton($destinationAddress);
+    if ($packedAddress === false) {
+        return false;
+    }
+    foreach (($config['disallowed_remote_addresses'] ?? []) as $disallowedAddress) {
+        $range = fetch_ip_range($disallowedAddress);
+        if (is_array($range) && isset($range[0], $range[1])
+            && strlen($range[0]) === strlen($packedAddress)
+            && $packedAddress >= $range[0] && $packedAddress <= $range[1]) {
             return false;
-        }
-    }
-    if (empty($url_components['port'])) {
-        $url_components['port'] = (strtolower((string)$url_components['scheme']) === 'https') ? 443 : 80;
-    }
-
-    // SSRF защита
-    if (!function_exists('get_ip_by_hostname') || !function_exists('fetch_ip_range') || !function_exists('my_inet_pton')) {
-        return false;
-    }
-
-    $addresses = get_ip_by_hostname($url_components['host']);
-    if (empty($addresses[0])) {
-        return false;
-    }
-    $destination_address = $addresses[0];
-
-    if (!empty($config['disallowed_remote_addresses']) && is_array($config['disallowed_remote_addresses'])) {
-        foreach ($config['disallowed_remote_addresses'] as $disallowed_address) {
-            $ip_range = fetch_ip_range($disallowed_address);
-            $packed_address = my_inet_pton($destination_address);
-
-            if (is_array($ip_range) && isset($ip_range[0], $ip_range[1]) && $packed_address !== false) {
-                if ($packed_address >= $ip_range[0] && $packed_address <= $ip_range[1]) {
-                    return false;
-                }
-            }
         }
     }
 
     $ch = curl_init();
+    if ($ch === false) {
+        return false;
+    }
     $af_sut_data_string = '';
     $af_sut_last_content_type = '';
 
@@ -790,25 +795,30 @@ function af_sut_fetch_title(string $url, int $max_redirects = 20)
     curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 0);
     curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36');
 
-    if (function_exists('get_ca_bundle_path') && ($ca_bundle_path = get_ca_bundle_path())) {
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 1);
-        curl_setopt($ch, CURLOPT_CAINFO, $ca_bundle_path);
+    // Direct connections use the checked address. A proxy could resolve it again.
+    if (!curl_setopt($ch, CURLOPT_PROXY, '')
+        || !curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true)
+        || !curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2)) {
+        return false;
+    }
+    if (defined('CURLOPT_PROTOCOLS_STR')) {
+        $protocolsSet = curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'http,https');
     } else {
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+        $protocolsSet = curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+    }
+    if (!$protocolsSet) {
+        return false;
+    }
+    if (function_exists('get_ca_bundle_path') && ($caBundle = get_ca_bundle_path())
+        && !curl_setopt($ch, CURLOPT_CAINFO, $caBundle)) {
+        return false;
     }
 
-    // DNS pinning
-    $curl_version_info = curl_version();
-    $curl_version = $curl_version_info['version'] ?? '0';
-
-    if (version_compare(PHP_VERSION, '7.0.7', '>=') && version_compare($curl_version, '7.49', '>=')) {
-        curl_setopt($ch, 10243, [
-            $url_components['host'].':'.$url_components['port'].':'.$destination_address
-        ]);
-    } elseif (version_compare(PHP_VERSION, '5.5', '>=') && version_compare($curl_version, '7.21.3', '>=')) {
-        curl_setopt($ch, 10203, [
-            $url_components['host'].':'.$url_components['port'].':'.$destination_address
-        ]);
+    if (!$isLiteral) {
+        $pinnedAddress = str_contains($destinationAddress, ':') ? '[' . $destinationAddress . ']' : $destinationAddress;
+        if (!curl_setopt($ch, CURLOPT_RESOLVE, [$host . ':' . $port . ':' . $pinnedAddress])) {
+            return false;
+        }
     }
 
     $response = curl_exec($ch);

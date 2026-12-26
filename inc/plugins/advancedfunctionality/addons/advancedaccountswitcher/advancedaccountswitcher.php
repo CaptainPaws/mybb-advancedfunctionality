@@ -351,6 +351,8 @@ function af_advancedaccountswitcher_activate()
 
 function af_advancedaccountswitcher_deactivate()
 {
+    af_aas_remove_userlist_alias();
+
     // при деактивации — выпиливаем плейсхолдер из header_welcomeblock_member
     af_aas_tpl_remove_header_button_placeholder();
 
@@ -2081,14 +2083,15 @@ function af_aas_install_userlist_alias(bool $force = false): void
         return;
     }
 
+    if (is_link($dst)) {
+        return;
+    }
+
     // Если уже есть userlist.php и он НЕ наш — не трогаем, чтобы не снести чужой файл
-    if (file_exists($dst) && !$force) {
+    if (file_exists($dst)) {
         $dstCode = @file_get_contents($dst);
-        if ($dstCode !== false) {
-            $isOur = (strpos($dstCode, 'AF_AAS_USERLIST_ALIAS') !== false);
-            if (!$isOur) {
-                return;
-            }
+        if ($dstCode === false || strpos($dstCode, 'AF_AAS_USERLIST_ALIAS') === false) {
+            return;
         }
     }
 
@@ -2108,7 +2111,7 @@ function af_aas_remove_userlist_alias(): void
 {
     $dst = MYBB_ROOT . 'userlist.php';
 
-    if (!file_exists($dst)) {
+    if (is_link($dst) || !file_exists($dst)) {
         return;
     }
 

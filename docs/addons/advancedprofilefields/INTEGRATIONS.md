@@ -2,6 +2,8 @@
 
 Владелец системных/дополнительных полей и secondary avatar. ATF usercp_avatar shell, Gallery media, APUI/Appearance/Messenger guarded.
 
+При штатном Enable APF восстанавливает собственные патчи и очищает кэш изменённых наборов. ACP показывает остаточные и неполные маркеры. Шаблоны из активного каталога ATF не патчатся. Disable оставляет системные значения полей и secondary avatar.
+
 Карта исторически обнаруженных связей (не декларация hard dependencies): [adaptivethemeframework](../adaptivethemeframework/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
 
 ## Детальные контракты (читать выборочно)

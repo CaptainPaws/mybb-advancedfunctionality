@@ -9,7 +9,11 @@ function af_advancedshop_slot_target(int $ref): string
 
 function af_advancedshop_slot_provider(): void
 {
-    if (!function_exists('af_aa_slot_assert_purchase') || !af_aa_is_enabled() || !af_aa_personal_schema_available())
+    if (!function_exists('af_aa_slot_assert_purchase')
+        || !function_exists('af_aa_slot_grant_order_line')
+        || !function_exists('af_aa_personal_schema_available')
+        || !function_exists('af_aa_is_enabled')
+        || !af_aa_is_enabled() || !af_aa_personal_schema_available())
         throw new RuntimeException('Активируйте/обновите AdvancedAppearance.');
 }
 
@@ -156,7 +160,6 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         || !empty($mybb->usergroup['isbannedgroup'])) throw new RuntimeException('Not allowed');
     if ($requestedKey!=='' && !preg_match('/^[a-f0-9]{64}$/D',$requestedKey)) throw new RuntimeException('Invalid checkout key.');
     af_advancedshop_require_balance_runtime();
-    if (!empty($mybb->settings['af_advancedinventory_enabled'])) af_advancedshop_ensure_inventory_grant_available($uid);
     return af_advancedshop_order_transaction($uid,function()use($db,$mybb,$uid,$shop,$requestedKey){
         if ($requestedKey!=='') {
             $prior=$db->fetch_array($db->simple_select('af_shop_orders','*',"uid={$uid} AND checkout_key='".$db->escape_string($requestedKey)."' AND shop_id=".(int)$shop['shop_id'],['limit'=>1]));
@@ -164,6 +167,10 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
                 if ($prior['status']!=='paid') throw new RuntimeException('Order is no longer paid.');
                 return $prior;
             }
+        }
+        if (!af_is_addon_enabled('balance') || !function_exists('af_balance_get')
+            || !function_exists('af_balance_is_installed') || !af_balance_is_installed()) {
+            throw new RuntimeException('Balance is unavailable.');
         }
         $active=$db->fetch_array($db->simple_select(af_advancedshop_shops_table(),'*','shop_id='.(int)$shop['shop_id'].' AND enabled=1',['limit'=>1]));
         if (!$active) throw new RuntimeException('Shop is unavailable.');
