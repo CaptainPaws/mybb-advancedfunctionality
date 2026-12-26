@@ -2,6 +2,7 @@
 if (!defined('IN_MYBB')) {die('No direct access');}
 require_once __DIR__.'/../Infrastructure/ArchiveQuery.php';
 require_once __DIR__.'/EffectSummary.php';
+require_once __DIR__.'/AudienceService.php';
 require_once __DIR__.'/../Infrastructure/Adapters/SessionAccess.php';
 final class AF_ACS_ArchiveService
 {
@@ -39,6 +40,13 @@ final class AF_ACS_ArchiveService
             $visible=$native&&(string)$e['native_visible']==='1';$own=(string)$e['source_author']===$this->access->uid();
             if(!$gm&&$native&&!$visible&&!$own)return null;
             $dto['post']=['state'=>$visible?'available':'unavailable'];if($gm||$visible||$own)$dto['post']+=['pid'=>(string)$e['source_pid'],'url'=>$visible?'showthread.php?tid='.$e['source_tid'].'&pid='.$e['source_pid'].'#pid'.$e['source_pid']:null];
+        }
+        $gameplayEvent = $body['gameplay_event'] ?? null;
+        if (($gameplayEvent['event_id'] ?? null) === $dto['event_id']
+            && ($gameplayEvent['session_id'] ?? null) === (string)$e['session_id']
+            && ($gameplayEvent['encounter_id'] ?? null) === (string)$e['encounter_id']) {
+            $metadata = AF_ACS_AudienceService::eventMetadata($gameplayEvent, $this->access->uid(), $gm);
+            if ($metadata !== null) $dto['gameplay_event'] = $metadata;
         }
         if($e['round_number']!==null&&($gm||$mode!=='keep_hidden'))$dto['round']=(string)$e['round_number'];
         if($type==='combat.resolved'&&($gm||$mode!=='keep_hidden')){

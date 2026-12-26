@@ -7,7 +7,13 @@ final class AF_ACS_SafeError
     public static function from(Throwable $error,string $operation='api',?string $errorId=null):array
     {
         $candidate=$error instanceof JsonException?'ACS_DRAFT_INPUT_INVALID':($error instanceof AF_ACS_FormulaError?$error->diagnosticCode:$error->getMessage());
+        global $mybb;
+        $language = strtolower((string)(($mybb->user['language'] ?? '') ?: ($mybb->settings['bblanguage'] ?? 'english')));
         [$code,$category,$message]=match($candidate){
+            'ACS_GAMEPLAY_POLICY_UNKNOWN','ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE','ACS_GAMEPLAY_POLICY_CONFLICT' =>
+                [$candidate,'DEPENDENCY_ERROR',str_starts_with($language, 'russian')
+                    ? 'Игровая политика этого эпизода недоступна. Обратитесь к GM.'
+                    : 'The gameplay policy for this episode is unavailable. Contact the GM.'],
             'ACS_DRAFT_VERSION_CONFLICT','ACS_DRAFT_ALREADY_EXISTS'=>[$candidate,'STATE_CONFLICT','Черновик изменён в другой вкладке. Локальный текст и действия сохранены; сравните версии перед восстановлением.'],
             'ACS_OPERATION_KEY_CONFLICT'=>[$candidate,'STATE_CONFLICT','Прежний ключ связан с другим запросом. Проверьте исход сохранённой операции; новый ключ автоматически не создаётся.'],
             'ACS_DRAFT_READ_ONLY','ACS_DRAFT_TURN_UNAVAILABLE','ACS_SEAL_TURN_UNAVAILABLE','preview_turn_unavailable'=>[$candidate,'STATE_CONFLICT','Ход недоступен или изменился. Обновите состояние; текст, действия и запечатанные значения сохранены.'],

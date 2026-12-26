@@ -1,6 +1,7 @@
 <?php
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once __DIR__.'/../Domain/OwnerEffect.php';
+require_once __DIR__.'/../Domain/GameplayEvent.php';
 require_once __DIR__.'/SubmissionStore.php';
 require_once __DIR__.'/CombatCommitPersistence.php';
 require_once __DIR__.'/ItemCommitPersistence.php';
@@ -266,7 +267,17 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
             foreach(array_keys($summary) as $key)if(str_ends_with($key,'_hash'))unset($summary[$key]);
         }
         $journalPlan=$resolved->serverPlan();foreach($journalPlan['actions'] as &$step){foreach($step['effect_responses']??[] as $i=>$response)$step['effect_responses'][$i]['parent_event_id']=$event;foreach($step['strikes']??[] as $j=>$strike)foreach($strike['effect_responses']??[] as $i=>$response)$step['strikes'][$j]['effect_responses'][$i]['parent_event_id']=$event;}unset($step);
-        $payload=self::json(['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
+        $actions = AF_ACS_GameplayEvent::combatActions($event, $row, $frozenSnapshot['seals'], $journalPlan['actions']);
+        $affected = [];
+        foreach ($actions as $action) {
+            foreach ([$action['entity_id'], ...$action['targets']] as $entity) $affected[$entity] = (string)$entity;
+        }
+        $gameplayEvent = new AF_ACS_GameplayEvent($event, AF_ACS_GameplayEventKind::Action, $operation,
+            $row['session_id'], $row['encounter_id'], null, $row['author_uid'], array_values($affected), $policy,
+            ['before'=>(string)$encounter['encounter_version'], 'after'=>(string)((int)$encounter['encounter_version']+1)],
+            ['state'=>'committed','actions'=>$actions], $ownerEffects, AF_ACS_EventAudience::Gm, $now,
+            executorId: $actions[0]['entity_id']);
+        $payload=self::json(['schema_version'=>1,'gameplay_event'=>$gameplayEvent->record(),'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
             'persistent'=>true,'submission_id'=>$row['submission_id'],AF_ACS_GameplayPolicy::FIELD=>$policy,'owner_receipts'=>$controls['owner_receipts']??[],'owner_effects'=>$ownerEffects,'boundary_history'=>$boundaryHistory,'summary'=>$summary,'confirmation_summary'=>$controls['summary'],'plan'=>$journalPlan,
             'dependency_fence_hash'=>$controls['fence_hash'],'initial'=>$resolved->serverInitial(),'final'=>$finalState,'changes'=>$changes]
             +(!empty(json_decode($f['encounter'][0]['config_json'],true)['achievement_sources'])?['achievement_context'=>['config_snapshot_id'=>(string)$f['encounter'][0]['config_snapshot_id'],'facts'=>$this->freezeLootEligibility($f['encounter'][0])]]:[]));$resultHash=hash('sha256',$payload);

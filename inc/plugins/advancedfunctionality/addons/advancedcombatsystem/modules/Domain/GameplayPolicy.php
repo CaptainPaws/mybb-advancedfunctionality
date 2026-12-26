@@ -47,6 +47,14 @@ final class AF_ACS_GameplayPolicy
         ];
     }
 
+    public static function diagnostic(Throwable $error): ?string
+    {
+        return match ($error->getMessage()) {
+            'ACS_GAMEPLAY_POLICY_UNKNOWN', 'ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE', 'ACS_GAMEPLAY_POLICY_CONFLICT' => $error->getMessage(),
+            default => null,
+        };
+    }
+
     public static function assertPinned(array $stored, string $expected): void
     {
         if (self::executable($stored) !== $expected) throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');
