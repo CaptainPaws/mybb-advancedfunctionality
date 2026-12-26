@@ -1715,27 +1715,16 @@ function af_advancedinventory_api_unequip(): void
         af_advinv_writer_http(fn()=>af_advinv_writer()->unbind($ownerUid,$slot,$itemId,false));
         af_advancedinventory_json(['ok'=>true]);
     }
-    if ($slot !== '') {
-        $db->delete_query('af_advinv_equipped', 'uid=' . $ownerUid . " AND equip_slot='" . $db->escape_string($slot) . "'" . ($itemId > 0 ? ' AND item_id='.$itemId : ''));
-    } else {
-        $db->delete_query('af_advinv_equipped', 'uid=' . $ownerUid . ' AND item_id=' . (int)$mybb->get_input('item_id'));
-    }
+    af_advinv_unbind_legacy_slot($ownerUid,$slot,$itemId,false);
     af_advancedinventory_json(['ok' => true]);
 }
 
 
 function af_advinv_clear_legacy_active_appearance(int $uid, string $targetKey): void
 {
-    global $db;
-
-    $uid = (int)$uid;
-    $targetKey = af_advancedinventory_normalize_appearance_target($targetKey);
-
-    if ($uid <= 0 || $targetKey === '' || !$db->table_exists('af_aa_active')) {
-        return;
+    if (function_exists('af_aa_clear_legacy_user_activity')) {
+        af_aa_clear_legacy_user_activity($uid, af_advancedinventory_normalize_appearance_target($targetKey));
     }
-
-    $db->delete_query('af_aa_active', "entity_type='user' AND entity_id='" . $uid . "' AND target_key='" . $db->escape_string($targetKey) . "'");
 }
 
 function af_advancedinventory_api_appearance_apply(): void
@@ -1748,6 +1737,11 @@ function af_advancedinventory_api_appearance_apply(): void
     $viewerUid = (int)($mybb->user['uid'] ?? 0);
     if (!af_inv_can_manage_owner($viewerUid, $ownerUid)) {
         af_advancedinventory_json(['ok' => false, 'error' => 'forbidden'], 403);
+    }
+
+    if (!af_is_addon_enabled('advancedappearance') || !function_exists('af_aa_upsert_user_assignment')
+        || !function_exists('af_aa_inventory_assignment_storage_ready') || !af_aa_inventory_assignment_storage_ready()) {
+        af_advancedinventory_json(['ok' => false, 'error' => 'appearance_unavailable'], 409);
     }
 
     $itemId = (int)$mybb->get_input('item_id');
@@ -1781,9 +1775,7 @@ function af_advancedinventory_api_appearance_apply(): void
         af_advancedinventory_json(['ok' => false, 'error' => 'appearance_target_not_user_assignable'], 422);
     }
 
-    if (function_exists('af_aa_upsert_user_assignment')) {
-        af_aa_upsert_user_assignment($ownerUid, $targetKey, $presetId);
-    }
+    af_aa_upsert_user_assignment($ownerUid, $targetKey, $presetId);
 
     af_advinv_clear_legacy_active_appearance($ownerUid, $targetKey);
 
@@ -1810,14 +1802,17 @@ function af_advancedinventory_api_appearance_unapply(): void
         af_advancedinventory_json(['ok' => false, 'error' => 'forbidden'], 403);
     }
 
+    if (!af_is_addon_enabled('advancedappearance') || !function_exists('af_aa_delete_user_assignment')
+        || !function_exists('af_aa_inventory_assignment_storage_ready') || !af_aa_inventory_assignment_storage_ready()) {
+        af_advancedinventory_json(['ok' => false, 'error' => 'appearance_unavailable'], 409);
+    }
+
     $targetKey = af_advancedinventory_normalize_appearance_target((string)$mybb->get_input('target_key'));
     if ($targetKey === '') {
         af_advancedinventory_json(['ok' => false, 'error' => 'appearance_target_missing'], 422);
     }
 
-    if (function_exists('af_aa_delete_user_assignment')) {
-        af_aa_delete_user_assignment($ownerUid, $targetKey);
-    }
+    af_aa_delete_user_assignment($ownerUid, $targetKey);
     af_advinv_clear_legacy_active_appearance($ownerUid, $targetKey);
 
     $activeState = af_advinv_active_appearance_map($ownerUid);
@@ -1885,16 +1880,42 @@ function af_advancedinventory_api_bind_support_slot(): void
         af_advinv_writer_http(fn()=>af_advinv_writer()->bind($ownerUid,(int)$item['id'],$slotCode,true));
         af_advancedinventory_json(['ok'=>true,'slot_code'=>$slotCode]);
     }
-    $db->delete_query('af_advinv_support_slots', 'uid=' . $ownerUid . ' AND item_id=' . (int)$item['id']);
+    af_advinv_bind_legacy_support_slot($ownerUid, (int)$item['id'], $slotCode, (int)($slotConfigs[$slotCode]['sortorder'] ?? 0));
+    af_advancedinventory_json(['ok' => true, 'slot_code' => $slotCode]);
+}
+
+/** Owner storage for installations without the reservations schema. Callers authorize the actor. */
+function af_advinv_bind_legacy_support_slot(int $ownerUid, int $itemId, string $slotCode, int $sortOrder): void
+{
+    if (af_advinv_reservation_writers_enabled()) throw new RuntimeException('INV_SCHEMA_REQUIRES_WRITER');
+    global $db;
+    $db->delete_query('af_advinv_support_slots', 'uid=' . $ownerUid . ' AND item_id=' . $itemId);
     $exists = (int)$db->fetch_field($db->simple_select('af_advinv_support_slots', 'COUNT(*) c', "uid={$ownerUid} AND slot_code='" . $db->escape_string($slotCode) . "'"), 'c');
-    $row = ['item_id' => (int)$item['id'], 'sortorder' => (int)($slotConfigs[$slotCode]['sortorder'] ?? 0), 'updated_at' => TIME_NOW];
+    $row = ['item_id' => $itemId, 'sortorder' => $sortOrder, 'updated_at' => TIME_NOW];
     if ($exists > 0) {
         $db->update_query('af_advinv_support_slots', $row, "uid={$ownerUid} AND slot_code='" . $db->escape_string($slotCode) . "'");
     } else {
         $row['uid'] = $ownerUid; $row['slot_code'] = $db->escape_string($slotCode); $row['created_at'] = TIME_NOW;
         $db->insert_query('af_advinv_support_slots', $row);
     }
-    af_advancedinventory_json(['ok' => true, 'slot_code' => $slotCode]);
+}
+
+function af_advinv_unbind_legacy_slot(int $ownerUid, string $slot, int $itemId, bool $support): void
+{
+    if (af_advinv_reservation_writers_enabled()) throw new RuntimeException('INV_SCHEMA_REQUIRES_WRITER');
+    global $db;
+    $table = $support ? 'af_advinv_support_slots' : 'af_advinv_equipped';
+    $column = $support ? 'slot_code' : 'equip_slot';
+    $where = "uid={$ownerUid} AND ";
+    if ($slot === '') {
+        $where .= "item_id={$itemId}";
+    } else {
+        $where .= $column . "='" . $db->escape_string($slot) . "'";
+        if (!$support && $itemId > 0) {
+            $where .= " AND item_id={$itemId}";
+        }
+    }
+    $db->delete_query($table, $where);
 }
 
 function af_advancedinventory_api_unbind_support_slot(): void
@@ -1909,11 +1930,7 @@ function af_advancedinventory_api_unbind_support_slot(): void
         af_advinv_writer_http(fn()=>af_advinv_writer()->unbind($ownerUid,$slotCode,(int)$mybb->get_input('item_id'),true));
         af_advancedinventory_json(['ok'=>true]);
     }
-    if ($slotCode !== '') {
-        $db->delete_query('af_advinv_support_slots', 'uid=' . $ownerUid . " AND slot_code='" . $db->escape_string($slotCode) . "'");
-    } else {
-        $db->delete_query('af_advinv_support_slots', 'uid=' . $ownerUid . ' AND item_id=' . (int)$mybb->get_input('item_id'));
-    }
+    af_advinv_unbind_legacy_slot($ownerUid,$slotCode,(int)$mybb->get_input('item_id'),true);
     af_advancedinventory_json(['ok' => true]);
 }
 
@@ -2042,10 +2059,13 @@ function af_advinv_delete_owner_item_slot(int $ownerUid, array $item): void
         $activeAppearanceMap = af_advinv_active_appearance_map($ownerUid);
         $activeTarget = $targetKey !== '' ? (array)($activeAppearanceMap[$targetKey] ?? []) : [];
         $matchesActive = ($targetKey !== '' && (((int)($activeTarget['preset_id'] ?? 0) > 0 && (int)($activeTarget['preset_id'] ?? 0) === $presetId) || ((int)($activeTarget['item_id'] ?? 0) === $itemId)));
-        if ($matchesActive && function_exists('af_aa_delete_user_assignment')) {
+        if ($matchesActive) {
+            if (!af_is_addon_enabled('advancedappearance') || !function_exists('af_aa_delete_user_assignment')
+                || !function_exists('af_aa_inventory_assignment_storage_ready') || !af_aa_inventory_assignment_storage_ready()) {
+                throw new RuntimeException('INV_APPEARANCE_UNAVAILABLE');
+            }
             af_aa_delete_user_assignment($ownerUid, $targetKey);
-        } elseif ($matchesActive && $db->table_exists('af_aa_active')) {
-            $db->delete_query('af_aa_active', "entity_type='user' AND entity_id=" . $ownerUid . " AND item_id=" . $itemId);
+            af_advinv_clear_legacy_active_appearance($ownerUid, $targetKey);
         }
     }
 
@@ -3073,6 +3093,24 @@ function af_advinv_collect_meta_values(array $meta, array $paths): array
         }
     }
     return array_keys($out);
+}
+
+/** Preflight the owner storage before an external grant can charge a player. */
+function af_advinv_assert_grant_storage_ready(): void
+{
+    global $db;
+    if (!af_is_addon_enabled(AF_ADVINV_ID) || !af_advancedinventory_is_installed()) {
+        throw new RuntimeException('INV_SCHEMA_NOT_READY');
+    }
+    if (af_advinv_reservation_writers_enabled()) {
+        (new AF_ADVINV_OwnerProtocol($db))->assertStorage();
+        return;
+    }
+    foreach (['id', 'uid', 'entity', 'slot', 'subtype', 'kb_type', 'kb_key', 'title', 'icon', 'qty', 'meta_json', 'created_at', 'updated_at'] as $field) {
+        if (!$db->field_exists($field, AF_ADVINV_TABLE_ITEMS)) {
+            throw new RuntimeException('INV_SCHEMA_NOT_READY');
+        }
+    }
 }
 
 function af_inv_add_item(int $uid, array $item): int

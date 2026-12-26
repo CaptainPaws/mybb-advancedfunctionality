@@ -695,6 +695,32 @@ function af_aa_reset_runtime_assignment_cache(string $entityType, int $entityId,
     }
 }
 
+/** Readiness for Inventory's user-scoped preset assignment operations. */
+function af_aa_inventory_assignment_storage_ready(): bool
+{
+    global $db;
+    if (!$db->table_exists(AF_AA_ASSIGNMENTS_TABLE_NAME)) {
+        return false;
+    }
+    foreach (['id', 'entity_type', 'entity_id', 'target_key', 'preset_id', 'is_enabled', 'created_at', 'updated_at'] as $field) {
+        if (!$db->field_exists($field, AF_AA_ASSIGNMENTS_TABLE_NAME)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** Retire a legacy assignment only as part of an authorized user assignment change. */
+function af_aa_clear_legacy_user_activity(int $uid, string $targetKey): void
+{
+    global $db;
+    if (!af_aa_is_enabled() || $uid < 1 || $targetKey === '' || !$db->table_exists('af_aa_active')) {
+        return;
+    }
+    $db->delete_query('af_aa_active', "entity_type='user' AND entity_id={$uid} AND target_key='" .
+        $db->escape_string($targetKey) . "'");
+}
+
 function af_aa_upsert_user_assignment(int $uid, string $targetKey, int $presetId): void
 {
     global $db;

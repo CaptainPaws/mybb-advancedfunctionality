@@ -2867,16 +2867,12 @@ function af_advancedshop_ensure_inventory_grant_available(int $uid): void
     if (!af_is_addon_enabled('advancedinventory')) {
         throw new RuntimeException('Advanced Inventory отключён.');
     }
-    if (function_exists('af_inv_add_item')) {
-        return;
-    }
-
     $invBootstrap = AF_ADDONS . 'advancedinventory/advancedinventory.php';
-    if (is_file($invBootstrap)) {
+    if (!function_exists('af_inv_add_item') && is_file($invBootstrap)) {
         require_once $invBootstrap;
     }
 
-    if (!function_exists('af_inv_add_item')) {
+    if (!function_exists('af_inv_add_item') || !function_exists('af_advinv_assert_grant_storage_ready')) {
         af_advancedshop_inv_debug('checkout_grant_blocked', [
             'uid' => $uid,
             'reason' => 'af_inv_add_item_missing_after_bootstrap',
@@ -2884,6 +2880,7 @@ function af_advancedshop_ensure_inventory_grant_available(int $uid): void
         ]);
         throw new RuntimeException('Покупка недоступна: функция af_inv_add_item не найдена.');
     }
+    af_advinv_assert_grant_storage_ready();
 }
 
 function af_advancedshop_grant_legacy_inventory_bypass(int $uid, array $item): void

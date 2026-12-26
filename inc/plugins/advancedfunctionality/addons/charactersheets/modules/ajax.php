@@ -3,8 +3,6 @@ if (!defined('IN_MYBB')) {
     die('No direct access');
 }
 
-require_once __DIR__.'/../../advancedinventory/modules/WriterBoundary.php';
-
 function af_charactersheets_handle_api(): void
 {
     try {
@@ -757,6 +755,12 @@ function af_charactersheets_handle_api_impl(): void
             af_charactersheets_json_response(['success' => false, 'error' => 'Owner not found']);
         }
 
+        if (!af_is_addon_enabled('advancedinventory') || !function_exists('af_advancedinventory_is_installed')
+            || !af_advancedinventory_is_installed() || !function_exists('af_advinv_bind_legacy_support_slot')
+            || !function_exists('af_advinv_unbind_legacy_slot')) {
+            af_charactersheets_json_error('inventory_unavailable', 'AdvancedInventory is unavailable.', [], 409);
+        }
+
         $loadoutWrite=function () use ($do,$owner_uid,$sheet_id,$base,$build,$progress) {
             global $mybb;
         if ($do === 'set_active_weapon') {
@@ -814,15 +818,7 @@ function af_charactersheets_handle_api_impl(): void
                 if (af_advinv_reservation_writers_enabled()) {
                     af_advinv_writer()->bind($owner_uid,$item_id,$slotCode,true);
                 } else {
-                    global $db;
-                    $db->delete_query('af_advinv_support_slots', 'uid=' . $owner_uid . ' AND item_id=' . $item_id);
-                    $where = "uid={$owner_uid} AND slot_code='" . $db->escape_string($slotCode) . "'";
-                    $row = ['item_id'=>$item_id,'sortorder'=>(int)($slotConfigs[$slotCode]['sortorder'] ?? 0),'updated_at'=>TIME_NOW];
-                    if ($db->fetch_array($db->simple_select('af_advinv_support_slots','item_id',$where))) {
-                        $db->update_query('af_advinv_support_slots',$row,$where);
-                    } else {
-                        $db->insert_query('af_advinv_support_slots',$row + ['uid'=>$owner_uid,'slot_code'=>$db->escape_string($slotCode),'created_at'=>TIME_NOW]);
-                    }
+                    af_advinv_bind_legacy_support_slot($owner_uid, $item_id, $slotCode, (int)($slotConfigs[$slotCode]['sortorder'] ?? 0));
                 }
             }
             $allowedWeaponSlots = ['weapon_mainhand', 'weapon_offhand', 'weapon_twohand', 'weapon_melee', 'weapon_ranged'];
@@ -837,18 +833,14 @@ function af_charactersheets_handle_api_impl(): void
             if ($slot === '') {
                 af_charactersheets_json_response(['success' => false, 'error' => 'Invalid slot']);
             }
-            global $db;
             $slotCode = af_inv_map_legacy_support_slot($slot);
             $itemId = (int)$mybb->get_input('item_id');
+            $support = array_key_exists($slotCode, af_inv_support_slots());
+            $bindingSlot = $support ? $slotCode : $slot;
             if (af_advinv_reservation_writers_enabled()) {
-                $support=array_key_exists($slotCode,af_inv_support_slots());
-                af_advinv_writer()->unbind($owner_uid,$support?$slotCode:$slot,$itemId,$support);
+                af_advinv_writer()->unbind($owner_uid, $bindingSlot, $itemId, $support);
             } else {
-            if (array_key_exists($slotCode, af_inv_support_slots())) {
-                $db->delete_query('af_advinv_support_slots', 'uid=' . $owner_uid . " AND slot_code='" . $db->escape_string($slotCode) . "'");
-            } else {
-                $db->delete_query('af_advinv_equipped', 'uid=' . $owner_uid . " AND equip_slot='" . $db->escape_string($slot) . "'" . ($itemId > 0 ? ' AND item_id='.$itemId : ''));
-            }
+                af_advinv_unbind_legacy_slot($owner_uid, $bindingSlot, $itemId, $support);
             }
             $buildEquipment = (array)($build['equipment'] ?? []);
             if ((string)($buildEquipment['active_weapon_slot'] ?? '') === $slot) {
