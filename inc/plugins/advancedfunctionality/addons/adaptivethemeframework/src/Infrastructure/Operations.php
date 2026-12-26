@@ -33,6 +33,8 @@ final class Operations
             $label = $labels['atf_studio_setting_'.$key];
             af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_'.$key, $label, $label, 'yesno', '1', ++$order, true);
         }
+        af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_import', $labels['atf_studio_setting_import'],
+            $labels['atf_studio_setting_import_help'], 'yesno', '0', ++$order, true);
         if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
     }
 

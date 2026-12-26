@@ -319,10 +319,10 @@ final class ManagedFiles
         $this->removeOld($folder,$entry['file_key']);
     }
 
-    public function present(array $entry): bool
+    public function present(array $entry, string $folder): bool
     {
         try {
-            $path = $this->storage->managedPath($this->folder((int)$entry['parent_id']),$entry['file_key']);
+            $path = $this->storage->managedPath($folder,$entry['file_key']);
             return !is_link($path) && is_file($path);
         } catch (DomainException) {
             return false;

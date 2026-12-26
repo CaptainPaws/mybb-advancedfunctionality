@@ -5,6 +5,7 @@ namespace ATF\Application;
 
 use AF_Admin_Adaptivethemeframework as Admin;
 use AF_Admin_UI as UI;
+use ATF\Infrastructure\Operations;
 use ATF\Packages\ArchiveV2;
 use ATF\Packages\PackageJobs;
 use ATF\Packages\PublisherSignature;
@@ -175,7 +176,7 @@ final class PackagePanel
         $export = StudioV1::allowed('export') && StudioV1::allowed('assets');
         if (!$import && !$export && !StudioV1::allowed('security')) return;
         $selectedJob = $request->get_input('packageJob',\MyBB::INPUT_INT);
-        echo '<details id="atf-studio-portable"'.($selectedJob ? ' open' : '').'><summary>'.$t('portable_title').'</summary>';
+        echo '<details id="atf-studio-portable" open><summary>'.$t('portable_title').'</summary>';
         self::publishers($db,$form,$hidden);
         if ($export) {
             echo '<p>'.$t('portable_history_scope').'</p>';
@@ -217,6 +218,13 @@ final class PackagePanel
             echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.UI::e($lang->atf_studio_workspace_package_import).'</legend>
                 <label>'.UI::e($lang->atf_studio_workspace_package).' <input type="file" name="package" accept=".atftheme" required></label>
                 <button name="studio_action" value="portable.upload">'.UI::e($lang->atf_studio_workspace_package_inspect).'</button></fieldset></form>';
+        } elseif (StudioV1::granted('import') && !StudioV1::enabled('package_import_enabled')) {
+            echo '<p role="status">'.UI::e($lang->atf_studio_workspace_imports_blocked_flag).'</p>';
+            $group = af_find_gid(Operations::SETTINGS_GROUP);
+            if ($group > 0 && check_admin_permissions(['module'=>'config','action'=>'settings'],false)) {
+                echo '<p>'.UI::link('index.php?module=config-settings&action=change&gid='.$group,
+                    $lang->atf_studio_limits_link).'</p>';
+            }
         }
         $ops = $db->write_query("SELECT o.id,o.kind,o.state,o.progress,o.diagnostic_id,
             JSON_UNQUOTE(JSON_EXTRACT(o.journal,'$[last].code')) AS reason,r.summary

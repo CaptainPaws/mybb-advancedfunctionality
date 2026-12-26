@@ -10,6 +10,8 @@ final class Storage
     private readonly array $roots;
     private readonly ?object $db;
     private readonly int $limit;
+    private ?string $uploadsKey = null;
+    private bool $uploadsInitialized = false;
 
     public function __construct(string|object $webroot, string $private = '', string $temporary = '', string $public = '')
     {
@@ -442,10 +444,11 @@ final class Storage
         }
         $site = 'site-'.substr(hash('sha256', $this->fileKey($create)), 0, 32);
         $siteRoot = $uploads.'/atf-studio/'.$site;
-        $initialized = $this->db->fetch_array($this->query("SELECT 1 AS registered FROM {objects}
-            WHERE object_key='uploads-root-v1'"));
-        if (!$initialized && !$create && !is_dir($siteRoot)) throw new \DomainException('atf.files_new');
-        if ($initialized && $target === '' && !file_exists($siteRoot) && !is_link($siteRoot)) {
+        $this->uploadsInitialized = $this->uploadsInitialized || (bool)$this->db->fetch_array($this->query(
+            "SELECT 1 FROM {objects} WHERE object_key='uploads-root-v1'"
+        ));
+        if (!$this->uploadsInitialized && !$create && !is_dir($siteRoot)) throw new \DomainException('atf.files_new');
+        if ($this->uploadsInitialized && $target === '' && !file_exists($siteRoot) && !is_link($siteRoot)) {
             // An unmounted disk can leave the mount point writable on the system volume.
             throw new \DomainException('atf.files_root_missing');
         }
@@ -466,15 +469,17 @@ final class Storage
             }
         }
         if ($create && !is_writable($directory)) throw new \DomainException('atf.files_read_only');
-        if (!$initialized && $create) {
+        if (!$this->uploadsInitialized && $create) {
             $this->query("INSERT INTO {objects} (object_key,payload) VALUES ('uploads-root-v1','D11')
                 ON DUPLICATE KEY UPDATE object_key='uploads-root-v1'");
+            $this->uploadsInitialized = true;
         }
         return $directory;
     }
 
     private function fileKey(bool $create = true): string
     {
+        if ($this->uploadsKey !== null) return $this->uploadsKey;
         if (!$this->db || !function_exists('openssl_encrypt')) throw new \DomainException('atf.files_storage');
         $name = 'uploads-key-v1';
         $result = $this->query("SELECT HEX(payload) AS secret FROM {objects} WHERE object_key='{$name}'");
@@ -487,7 +492,7 @@ final class Storage
             $row = $this->db->fetch_array($this->query("SELECT HEX(payload) AS secret FROM {objects} WHERE object_key='{$name}'"));
         }
         if (!preg_match('/^[a-f0-9]{64}$/iD', $row['secret'] ?? '')) throw new \DomainException('atf.files_storage');
-        return hex2bin($row['secret']);
+        return $this->uploadsKey = hex2bin($row['secret']);
     }
 
     public function managedPath(string $folder, string $key): string

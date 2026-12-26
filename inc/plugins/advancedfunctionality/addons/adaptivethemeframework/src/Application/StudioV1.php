@@ -34,6 +34,10 @@ final class StudioV1
             if (!is_array(ATF_STUDIO_FLAGS)) return false;
             if (array_key_exists($key, ATF_STUDIO_FLAGS)) return ATF_STUDIO_FLAGS[$key] === true;
         }
+        if ($key === 'package_import_enabled') {
+            global $mybb;
+            return (string)($mybb->settings['af_atf_studio_import'] ?? '0') === '1';
+        }
         return in_array($key, $defaults, true);
     }
 
@@ -844,7 +848,12 @@ final class StudioV1
                             if ($mybb->get_input('workspace') !== '1') unset($data['checkpoint']);
                             $status = ($data['cancelled'] ?? true) === false ? 409 : 200;
                         } catch (\DomainException $error) {
-                            if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D', $error->getMessage())) $data = ['reason'=>$error->getMessage()];
+                            $reason = $error->getMessage();
+                            if (preg_match('/^atf\.[a-z0-9_]{1,64}$/D',$reason)) $data = ['reason'=>$reason];
+                            if (preg_match('/^atf\.invalid_default\.(palette|background|header)$/D',$reason,$role)) {
+                                $key = 'atf_studio_reason_invalid_default_'.$role[1];
+                                $data = ['reason'=>$reason,'message'=>$lang->{$key} ?? $lang->atf_studio_result_unavailable];
+                            }
                             if (str_starts_with($action,'preview.')) {
                                 require_once __DIR__.'/Diagnostics.php';
                                 Diagnostics::workspaceFault('preview',$error,
@@ -863,7 +872,7 @@ final class StudioV1
                                 $key = 'atf_studio_reason_'.substr($error->getMessage(),4);
                                 if (isset($lang->{$key})) $data['message'] = $lang->{$key};
                             }
-                            if (str_starts_with($action, 'build.')) {
+                            if (str_starts_with($action, 'build.') && !isset($data['message'])) {
                                 require_once __DIR__.'/StudioText.php';
                                 $key = 'atf_studio_reason_'.substr($error->getMessage(),4);
                                 $data['message'] = $lang->{$key} ?? StudioText::raw('build_action_failed');

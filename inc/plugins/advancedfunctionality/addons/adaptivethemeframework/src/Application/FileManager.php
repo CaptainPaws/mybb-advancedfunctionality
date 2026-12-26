@@ -151,7 +151,7 @@ final class FileManager
         echo '<h2>'.$t('files_title').'</h2><p>'.$t('files_help').'</p>';
         try {
             $files = new ManagedFiles($db);
-            $files->folder($folder);
+            $physicalFolder = $files->folder($folder);
             $folders = $files->folders();
             $entries = $files->listing($folder,$search,$sort,$page);
         } catch (DomainException $error) {
@@ -205,7 +205,7 @@ final class FileManager
                 if ((int)$entry['media_id']) {
                     $state = ($entry['operation_state'] ?? '') === 'failed' ? 'files_failed' :
                         (($entry['media_state'] ?? '') === 'review' ? 'files_review' : 'files_pending');
-                } elseif (!$isFolder && !$files->present($entry)) {
+                } elseif (!$isFolder && !$files->present($entry,$physicalFolder)) {
                     $state = 'files_missing';
                 }
                 echo '<tr><td><input type="checkbox" name="fileIds[]" value="'.$id.'" aria-label="'
