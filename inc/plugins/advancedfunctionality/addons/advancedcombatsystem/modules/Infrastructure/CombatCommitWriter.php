@@ -1,5 +1,6 @@
 <?php
 if (!defined('IN_MYBB')) { die('No direct access'); }
+require_once __DIR__.'/../Domain/OwnerEffect.php';
 require_once __DIR__.'/SubmissionStore.php';
 require_once __DIR__.'/CombatCommitPersistence.php';
 require_once __DIR__.'/ItemCommitPersistence.php';
@@ -239,6 +240,7 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         $session=$f['session'][0];$encounter=$f['encounter'][0];$operation='combat:'.$row['submission_id'];$now=time();
         $frozenSnapshot = json_decode($row['sealed_json'], true, 64, JSON_THROW_ON_ERROR);
         $policy = AF_ACS_GameplayPolicy::version($frozenSnapshot['gameplay_pin'] ?? []);
+        $ownerEffects = array_map(static fn(array $receipt) => AF_ACS_OwnerEffect::inventory($receipt)->reference(), $controls['owner_receipts'] ?? []);
         self::integer((string)$session['session_version'],'18446744073709551614');self::integer((string)$session['next_sequence'],'18446744073709551614');
         self::integer((string)$encounter['encounter_version'],'18446744073709551614');self::integer((string)$encounter['next_event_sequence'],'18446744073709551614');
         $event=$this->sql('INSERT INTO '.$this->table('events').' (session_id,session_sequence,encounter_id,event_sequence,operation_key,event_type,source_entity_id,actor_uid,submission_id,engine_version,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
@@ -265,7 +267,7 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         }
         $journalPlan=$resolved->serverPlan();foreach($journalPlan['actions'] as &$step){foreach($step['effect_responses']??[] as $i=>$response)$step['effect_responses'][$i]['parent_event_id']=$event;foreach($step['strikes']??[] as $j=>$strike)foreach($strike['effect_responses']??[] as $i=>$response)$step['strikes'][$j]['effect_responses'][$i]['parent_event_id']=$event;}unset($step);
         $payload=self::json(['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
-            'persistent'=>true,'submission_id'=>$row['submission_id'],AF_ACS_GameplayPolicy::FIELD=>$policy,'owner_receipts'=>$controls['owner_receipts']??[],'boundary_history'=>$boundaryHistory,'summary'=>$summary,'confirmation_summary'=>$controls['summary'],'plan'=>$journalPlan,
+            'persistent'=>true,'submission_id'=>$row['submission_id'],AF_ACS_GameplayPolicy::FIELD=>$policy,'owner_receipts'=>$controls['owner_receipts']??[],'owner_effects'=>$ownerEffects,'boundary_history'=>$boundaryHistory,'summary'=>$summary,'confirmation_summary'=>$controls['summary'],'plan'=>$journalPlan,
             'dependency_fence_hash'=>$controls['fence_hash'],'initial'=>$resolved->serverInitial(),'final'=>$finalState,'changes'=>$changes]
             +(!empty(json_decode($f['encounter'][0]['config_json'],true)['achievement_sources'])?['achievement_context'=>['config_snapshot_id'=>(string)$f['encounter'][0]['config_snapshot_id'],'facts'=>$this->freezeLootEligibility($f['encounter'][0])]]:[]));$resultHash=hash('sha256',$payload);
         $visibility=self::json(['schema_version'=>1,'scope'=>'combat_participants']);
@@ -287,7 +289,7 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         $receipt=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'rng_version'=>'uniform53-v1','status'=>'COMMITTED','submission_id'=>$row['submission_id'],'session_id'=>$row['session_id'],AF_ACS_GameplayPolicy::FIELD=>$policy,
             'turn_id'=>$row['turn_id'],'pid'=>$row['pid'],'fid'=>$fid,'post_link_id'=>$link,'event_id'=>$event,'state_version'=>$row['state_version'],
             'result_hash'=>$resultHash,'dependency_hash'=>$controls['dependency_hash'],'simulation_hash'=>$controls['simulation_hash'],
-            'confirmation_hash'=>$controls['confirmation_hash'],'owner_receipts'=>$controls['owner_receipts']??[],'outbox_key'=>$messageKey];if($spawns)$receipt['spawns']=$spawns;$json=self::json($receipt);
+            'confirmation_hash'=>$controls['confirmation_hash'],'owner_receipts'=>$controls['owner_receipts']??[],'owner_effects'=>$ownerEffects,'outbox_key'=>$messageKey];if($spawns)$receipt['spawns']=$spawns;$json=self::json($receipt);
         $this->sql('INSERT INTO '.$this->table('combat_receipts').' (submission_id,turn_id,pid,request_hash,sealed_hash,receipt_hash,receipt_json,created_at) VALUES (?,?,?,?,?,?,?,?)',
             [$row['submission_id'],$row['turn_id'],$row['pid'],$row['request_hash'],hash('sha256',$row['sealed_json']),hash('sha256',$json),$json,$now]);
         $this->sql('UPDATE '.$this->table('submissions').' SET result_json=? WHERE submission_id=?',[$json,$row['submission_id']]);

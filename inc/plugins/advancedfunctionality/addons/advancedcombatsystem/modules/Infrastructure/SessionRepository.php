@@ -160,7 +160,11 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
             if((int)$recent>=20)throw new RuntimeException('ACS_RATE_LIMIT');
             if($session && (string)$session['session_version']!==$request['expected_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
             if ($session && !str_starts_with($kind, 'session.') && !str_starts_with($kind, 'delegation.') && !str_starts_with($kind, 'archive.')) {
-                AF_ACS_GameplayPolicy::pin($session);
+                $encounter = isset($request['encounter_id'])
+                    ? ($this->sql('SELECT config_json, config_snapshot_id, encounter_version FROM '.$this->table('encounters')
+                        .' WHERE session_id=? AND id=? FOR UPDATE', [$id, $request['encounter_id']])['rows'][0] ?? null)
+                    : null;
+                AF_ACS_GameplayPolicy::pin($session, $encounter);
             }
             $this->inCommand=true;
             try {$session=$apply($session);} finally {$this->inCommand=false;}
