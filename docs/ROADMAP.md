@@ -34,6 +34,8 @@ ACS-FOUND-02 — IMPLEMENTED · installed NOT_VERIFIED. [Контракт и г�
 
 ACS-FOUND-03 — IMPLEMENTED · installed NOT_VERIFIED. [Правила эпизода и управляемая миграция](contracts/ACS_EPISODE_RULESET_CONTRACT.md).
 
+ACS-CHK-01 — IMPLEMENTED · installed NOT_VERIFIED. [Политика небоевых проверок](contracts/ACS_CHECK_POLICY_CONTRACT.md).
+
 ### Оставшаяся очередь ACS
 
 | ID / статус | Зависимости | Зона / критерий завершения (ручная проверка владельцем) |

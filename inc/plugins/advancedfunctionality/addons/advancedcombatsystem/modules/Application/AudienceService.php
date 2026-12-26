@@ -65,15 +65,24 @@ final class AF_ACS_AudienceService
     /** Journal callers supply current permissions from their authorized session and native context. */
     public static function eventMetadata(array $record, string $uid, bool $gm, array $groupIds = []): ?array
     {
-        $ids = $record['audience_ids'] ?? [];
-        $allowed = match ($record['audience'] ?? null) {
+        return self::permits($record['audience'] ?? null, $record['audience_ids'] ?? [], $uid, $gm, $groupIds)
+            ? AF_ACS_GameplayEvent::metadata($record) : null;
+    }
+
+    public function allows(AF_ACS_EventAudience $audience, array $ids): bool
+    {
+        return self::permits($audience->value,$ids,$this->access->uid(),$this->gm,$this->audiences['control_group']);
+    }
+
+    public static function permits(mixed $audience, mixed $ids, string $uid, bool $gm, array $groupIds = []): bool
+    {
+        return match ($audience) {
             AF_ACS_EventAudience::Public->value => true,
-            AF_ACS_EventAudience::Personal->value => in_array($uid, $ids, true),
-            AF_ACS_EventAudience::Group->value => (bool)array_intersect($ids, $groupIds),
+            AF_ACS_EventAudience::Personal->value => is_array($ids) && in_array($uid, $ids, true),
+            AF_ACS_EventAudience::Group->value => is_array($ids) && (bool)array_intersect($ids, $groupIds),
             AF_ACS_EventAudience::Gm->value => $gm,
             default => false,
         };
-        return $allowed ? AF_ACS_GameplayEvent::metadata($record) : null;
     }
 
     /** Projection only: stored receipts/results and their verification hashes remain immutable. */

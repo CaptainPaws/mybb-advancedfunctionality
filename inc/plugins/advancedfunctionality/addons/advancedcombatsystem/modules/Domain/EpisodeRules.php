@@ -43,7 +43,14 @@ final class AF_ACS_EpisodeRules
         $projection['definitions'] = $definitions;
         $projection['equipment'] = self::equipment($registration);
         $projection['specializations'] = $registration['accepted_specializations'] ?? null;
-        $projection['competencies'] = $registration['pinned_competencies']['projection']['properties'] ?? null;
+        $competencies = $registration['pinned_competencies'] ?? null;
+        $projection['competencies'] = $competencies === null ? null : [
+            'ready'=>$competencies['ready'],
+            'complete_base'=>$competencies['complete_base'] ?? false,
+            'properties'=>$competencies['projection']['properties'] ?? [],
+            'definitions'=>$competencies['definitions'] ?? [],
+            'missing'=>$competencies['missing'] ?? [],
+        ];
         return $projection;
     }
 

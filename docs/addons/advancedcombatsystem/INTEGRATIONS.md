@@ -32,3 +32,5 @@ ACS-FOUND-01 предоставляет изолированное сервер�
 [Намерения, владельческие операции, игровые события и аудитория](../../contracts/ACS_INTENT_EVENT_CONTRACT.md).
 
 [Правила эпизода и управляемая миграция](../../contracts/ACS_EPISODE_RULESET_CONTRACT.md).
+
+[Политика небоевых проверок](../../contracts/ACS_CHECK_POLICY_CONTRACT.md).
