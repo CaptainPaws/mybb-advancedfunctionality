@@ -289,6 +289,14 @@ final class Storage
         return $media['sha256'].'.'.$ext;
     }
 
+    public function publishFont(array $face): void
+    {
+        require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+        \ATF\Assets\EditorFonts::filename($face);
+        $this->promote($this->readPrivate($face['sha256'],$face['bytes']), $face['sha256'], $face['format'],
+            \ATF\Assets\EditorFonts::MAX_BYTES);
+    }
+
     private function promote(string $bytes, string $digest, string $extension, int $limit): void
     {
         if (!hash_equals(hash('sha256', $bytes), $digest)) throw new \DomainException('atf.artifact_digest');

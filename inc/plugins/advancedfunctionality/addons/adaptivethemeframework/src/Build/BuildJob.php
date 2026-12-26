@@ -133,7 +133,7 @@ final class BuildJob
                 $colors = Compatibility::palette($passport['colors'], $passport['overrides'] ?? [], $familyId);
                 $colors = Compatibility::palette($colors, [$familyId=>$selection[$revision]['palettePatch']], $familyId);
                 $resources[$revision]['colors'] = $colors;
-                if (!empty($selection[$revision]['legacyKey']) && isset($passport['legacyRecord'])) {
+                if (isset($passport['legacyRecord'])) {
                     $theme = af_atf_preset_theme($passport['legacyRecord'], true);
                     $resources[$revision]['legacyAppearance'] = $theme['tokens'];
                 }
@@ -374,7 +374,7 @@ final class BuildJob
             throw new DomainException('atf.build_inputs_missing');
         }
         [$version,$entries,$defaults,$resources,$palette,$definitions] = json_decode($bytes, true, 64, JSON_THROW_ON_ERROR);
-        if ($version !== Compiler::VERSION || !$entries) throw new DomainException('atf.build_inputs_missing');
+        if (!in_array($version, [Compiler::PUBLIC_SCOPED_CSS_VERSION, Compiler::VERSION], true) || !$entries) throw new DomainException('atf.build_inputs_missing');
         $frozen = [];
         foreach ($entries as $entry) {
             $family = Family::restore($entry['id'],$entry['revision'],$entry['editVersion'],false,$entry['config']);
@@ -400,14 +400,17 @@ final class BuildJob
             $definitions['components'][$id]['contract']['slots'] = $registered;
         }
         $definitions['inputDigest'] = $digest;
-        return [$family,$lookup,$defaults,$resources,$palette,$definitions];
+        return [$family,$lookup,$defaults,$resources,$palette,$definitions,$version];
     }
 
     public function assertCurrent(int $snapshot, string $digest): void
     {
-        if (!hash_equals($digest, hash('sha256', Compiler::canonicalJson($this->inputs($snapshot))))) {
-            throw new DomainException('atf.build_inputs_changed');
+        $inputs = $this->inputs($snapshot);
+        foreach ([Compiler::VERSION, Compiler::PUBLIC_SCOPED_CSS_VERSION] as $version) {
+            $inputs[0] = $version;
+            if (hash_equals($digest, hash('sha256', Compiler::canonicalJson($inputs)))) return;
         }
+        throw new DomainException('atf.build_inputs_changed');
     }
 
     /** Migration-only. Never mutate the protected seed or accept arbitrary system configuration. */
@@ -538,23 +541,31 @@ final class BuildJob
     {
         $snapshot = (int)$job['target'];
         $digest = $job['input_digest'];
-        [$family, $lookup, $defaults, $resources, $palette, $definitions] = $this->frozenInput($digest, $snapshot);
+        [$family, $lookup, $defaults, $resources, $palette, $definitions, $version] = $this->frozenInput($digest, $snapshot);
         if (($job['kind'] === 'compile_preview') !== !empty($definitions['previewOnly'])) {
             throw new DomainException('atf.build_kind');
         }
         if (!empty($definitions['fonts'])) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';
-            $checked = [];
-            foreach ($definitions['fonts'] as $face) {
+            $checked = $captured = [];
+            $storage = Storage::configured();
+            foreach ($definitions['fonts'] as $role=>$face) {
                 $checked[$face['id']] ??= \ATF\Assets\EditorFonts::reference($face['id'], $face['sha256']);
                 if (!hash_equals($checked[$face['id']]['sha256'], $face['sha256'])) throw new DomainException('atf.font_changed');
+                if ($version < Compiler::VERSION || !empty($definitions['previewOnly']) || !in_array($role, ['body','heading'], true)) continue;
+                if (microtime(true) >= $deadline) throw new DomainException('atf.build_deadline');
+                if (!isset($captured[$face['id']])) {
+                    [$captured[$face['id']],$bytes] = \ATF\Assets\EditorFonts::face($face['id'], $face['sha256']);
+                    $storage->archive($storage->stage($bytes, \ATF\Assets\EditorFonts::MAX_BYTES), $face['sha256']);
+                }
+                $definitions['publicFonts'][$role] = $captured[$face['id']];
             }
         }
         if (isset($definitions['systemFiles'])) {
             require_once dirname(__DIR__).'/Families/SystemProfile.php';
             \ATF\Families\SystemProfile::verify($definitions['systemFiles']);
         }
-        $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions);
+        $compiled = Compiler::compile($family, $lookup, $defaults, $resources, $palette, $definitions, $version);
         $storage = Storage::configured();
         $remaining = $limit - strlen($compiled['manifest']) - strlen($compiled['css']);
         $availability = $resources ? (new Catalog($this->db))->eligibility(array_keys($resources), true) : [];

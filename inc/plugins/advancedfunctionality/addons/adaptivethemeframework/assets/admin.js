@@ -1,9 +1,9 @@
 'use strict';
 
 const hexColor = /^#[0-9a-f]{6}$/i;
-const constructorForm = document.querySelector('[data-atf-constructor]');
-if (constructorForm) {
-  const meta = JSON.parse(constructorForm.dataset.atfConstructor);
+for (const controls of document.querySelectorAll('[data-atf-constructor]')) {
+  const constructorForm = controls.closest('form');
+  const meta = JSON.parse(controls.dataset.atfConstructor);
   const preview = constructorForm.querySelector('.atf-acp-preview');
   const advancedSection = constructorForm.querySelector('[data-atf-advanced]');
   const field = name => constructorForm.elements['atf_preset_data[' + name + ']'];

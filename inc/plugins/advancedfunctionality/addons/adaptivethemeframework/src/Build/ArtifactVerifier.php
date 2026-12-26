@@ -19,7 +19,7 @@ final class ArtifactVerifier
     {
         $manifestBytes = $this->storage->readPrivate($record['manifest_digest'], min(2097152, $budget));
         $manifest = json_decode($manifestBytes, false, 64, JSON_THROW_ON_ERROR);
-        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, 9, 10, 11, 12, 18, Compiler::VERSION], true)
+        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, 9, 10, 11, 12, 18, 19, Compiler::VERSION], true)
             || !is_string($manifest->buildHash ?? null)) {
             throw new DomainException('atf.invalid_manifest');
         }
@@ -67,6 +67,18 @@ final class ArtifactVerifier
         }
         $remaining = $budget - strlen($verified['manifest']) - strlen($verified['css']);
         $seen = [];
+        foreach ($manifest['definitions']['publicFonts'] ?? [] as $face) {
+            require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+            $file = \ATF\Assets\EditorFonts::filename($face);
+            if (isset($seen[$file])) continue;
+            if ($face['bytes'] > $remaining || ($deadline !== null && microtime(true) >= $deadline)) {
+                throw new DomainException('atf.integrity_budget');
+            }
+            $bytes = $this->storage->readPrivate($face['sha256'],$face['bytes']);
+            if (strlen($bytes) !== $face['bytes']) throw new DomainException('atf.invalid_artifact_size');
+            $remaining -= strlen($bytes);
+            $seen[$file] = true;
+        }
         foreach ($manifest['resources'] as $resource) {
             $blob = $resource['blob'] ?? null;
             if ($blob === null) continue;

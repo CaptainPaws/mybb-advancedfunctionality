@@ -140,6 +140,15 @@ final class Publication
                     $mediaFiles[$id] = $storage->publishDerivative($resource['media']);
                 }
             }
+            foreach ($manifest['definitions']['publicFonts'] ?? [] as $face) {
+                require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+                if ($controlled) {
+                    \ATF\Runtime\PublicAssets::prepare($this->db,$storage,$operation,\ATF\Assets\EditorFonts::filename($face),
+                        $storage->readPrivate($face['sha256'],$face['bytes']));
+                } else {
+                    $storage->publishFont($face);
+                }
+            }
             if ($controlled) {
                 \ATF\Runtime\PublicAssets::prepare($this->db,$storage,$operation,$record['css_digest'].'.css',$verified['css']);
             } else {

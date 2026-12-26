@@ -179,6 +179,19 @@ final class AssetManager
                         $colors[$key] = $request->get_input(str_replace('.', '_', $key));
                     }
                 }
+                $appearance = $request->get_input('atf_preset_data', \MyBB::INPUT_ARRAY);
+                if ($appearance) {
+                    $seed = self::paletteRecord($old);
+                    $appearance['name'] = $passport['name'];
+                    $record = af_atf_preset_validate($appearance, $seed, true);
+                    if ($record === null) throw new DomainException('atf.invalid_palette');
+                    $passport['legacyRecord'] = $record;
+                } elseif (isset($old['legacyRecord'])) {
+                    $passport['legacyRecord'] = $old['legacyRecord'];
+                }
+                if (isset($passport['legacyRecord'])) {
+                    $colors['color.accent'] = af_atf_preset_theme($passport['legacyRecord'], true)['main'];
+                }
                 if (!$colors) throw new DomainException('atf.invalid_palette');
                 require_once dirname(__DIR__).'/Assets/Compatibility.php';
                 $passport['colors'] = \ATF\Assets\Compatibility::palette($colors, [], 0);
@@ -635,15 +648,19 @@ final class AssetManager
                 $version = $row['revision_no'] ? 'v'.(int)$row['revision_no'] : $t('catalog_no_revision');
                 $url = Admin::url('studio', $params+$filters+['resource'=>(int)$row['id'],'inspectRevision'=>(int)$row['revision_id'],'decorRole'=>$decorRole]);
                 $select = $pick === '' ? '' : '<button type="button" data-atf-pick-revision="'.(int)$row['revision_id'].'">'.$t('asset_choose').'</button>';
+                $editUrl = $row['type'] === 'palette' && isset($passport['legacyKey'])
+                    ? Admin::libraryProviderUrl('presets', ['atf_preset'=>$passport['legacyKey']]) : $url;
+                $edit = $row['origin'] !== 'system' || $editUrl !== $url
+                    ? UI::link($editUrl, StudioText::raw('catalog_edit_resource'), true) : '';
                 if ($table) {
-                    echo '<tr><td>'.self::tagCheckbox($row).'</td><td>'.UI::link($url, $name).$select.'</td><td>'
+                    echo '<tr><td>'.self::tagCheckbox($row).'</td><td>'.UI::link($url, $name).$edit.$select.'</td><td>'
                         .$type.'</td><td>'.$state.'</td><td>'.$version.'</td></tr>';
                     continue;
                 }
                 echo '<article class="af-acp-panel atf-studio-resource-card">';
                 self::thumbnailCard($row,$passport);
                 echo '<h3>'.UI::e($name).'</h3><p>'.$type.' · '.$state.' · '.$version.'</p><div class="af-acp-actions">'
-                    .UI::link($url, StudioText::raw($row['origin'] === 'system' ? 'catalog_history' : 'catalog_edit_resource'), true)
+                    .($edit ?: UI::link($url, StudioText::raw('catalog_history'), true))
                      . $select.self::tagCheckbox($row).'</div></article>';
             }
             $providerCount = 0;
@@ -820,13 +837,14 @@ final class AssetManager
         foreach ($items as $row) {
             $label = StudioText::label($row['enabled'] ? 'library_source_active' : 'library_source_disabled');
             $type = self::typeLabel($row['kind']);
-            $link = UI::link($row['url'],$row['name']);
+            $edit = UI::link($row['url'],StudioText::raw('catalog_edit_resource'));
+            $link = UI::link($row['url'],$row['name']).$edit;
             if ($table) {
                 echo '<tr><td>'.$row['preview'].'</td><td>'.$link.'</td><td>'.$type.'</td><td>'.$label.'</td><td>'
                     .StudioText::label('library_source_record').'</td></tr>';
             } else {
                 echo '<article class="af-acp-panel atf-studio-resource-card">'.$row['preview'].'<h3>'.UI::e($row['name']).'</h3>'
-                    .'<p>'.$type.' · '.$label.'</p>'.$link.'</article>';
+                    .'<p>'.$type.' · '.$label.'</p>'.$edit.'</article>';
             }
         }
         return count($items);
@@ -1170,29 +1188,43 @@ final class AssetManager
             ? 'asset_'.$type : 'catalog_type_'.str_replace('-', '_', $type));
     }
 
+    private static function paletteRecord(array $passport): array
+    {
+        $seed = af_atf_preset_custom_seed();
+        $accent = $passport['colors']['color.accent'] ?? null;
+        if (af_atf_preset_hex($accent)) $seed['main'] = strtoupper($accent);
+        $record = $passport['legacyRecord'] ?? [];
+        foreach (['seed_main','seed_light','seed_dark'] as $field) {
+            if (af_atf_preset_hex($record[$field] ?? null)) $seed[$field] = strtoupper($record[$field]);
+        }
+        return af_atf_preset_validate($record, $seed) ?? $seed;
+    }
+
     private static function fields(string $type, array $passport, string $mediaOptions, Catalog $catalog,int $snapshot): void
     {
         $t = [StudioText::class, 'label'];
         if ($type === 'palette') {
             $colors = $passport['colors'] ?? ['color.accent'=>Resolver::core()['color.accent']['default']];
-            $basic = $advanced = '';
+            require_once dirname(__DIR__, 2).'/admin-presets.php';
+            Admin::asset('admin.css');
+            $record = self::paletteRecord($passport);
+            $advanced = '';
             foreach (Resolver::core() as $key=>$rule) {
-                if (!in_array('palette', $rule['scopes'], true)) continue;
+                if ($key === 'color.accent' || !in_array('palette', $rule['scopes'], true)) continue;
                 $label = 'atf_studio_workspace_label_'.str_replace(['.','-'],'_',$key);
                 $field = '<div data-atf-palette-color><label>'.UI::e($GLOBALS['lang']->{$label} ?? $key)
                     .' <input type="color" name="'.str_replace('.', '_', $key).'" data-default="'.$rule['default']
                     .'" value="'.UI::e(Resolver::display($colors[$key] ?? $rule['default'])).'"></label> '
                     .'<label><input type="checkbox" name="paletteOverride[]" value="'.$key.'"'
                     .(isset($colors[$key]) ? ' checked' : '').'> '.$t('palette_use_color').'</label></div>';
-                if ($key === 'color.accent') $basic .= $field;
-                else $advanced .= $field;
+                $advanced .= $field;
             }
-            echo '<div data-atf-palette-editor><input type="hidden" name="paletteSelection" value="1">'
-                .'<fieldset><legend>'.$t('palette_basic').'</legend>'.$basic.'</fieldset>'
-                .'<details><summary>'.$t('palette_advanced').'</summary>'.$advanced.'</details>'
-                .'<p>'.$t('palette_inherit_help').'</p>'
-                .'<div class="atf-palette-preview" data-atf-palette-preview><div>'.$t('recipe_content')
-                .' <span>'.$t('palette_sample_accent').'</span></div></div></div>';
+            echo '<fieldset'.\AF_ATF_Admin_Presets::appearanceAttributes($record).'><legend>'.$t('palette_basic').'</legend>'
+                .'<input type="hidden" name="paletteSelection" value="1">';
+            \AF_ATF_Admin_Presets::appearanceFields($record);
+            \AF_ATF_Admin_Presets::preview(af_atf_preset_theme($record, true));
+            echo '</fieldset><details><summary>'.$t('palette_advanced').'</summary>'.$advanced.'</details>'
+                .'<p>'.$t('palette_inherit_help').'</p>';
         } elseif (in_array($type, Catalog::MEDIA_TYPES, true)) {
             $existing = !empty($passport['media']);
             echo '<label>'.$t('asset_upload').' <select name="mediaId"'.($existing ? '' : ' required').'><option value="">'

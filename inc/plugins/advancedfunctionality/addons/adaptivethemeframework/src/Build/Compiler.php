@@ -18,11 +18,11 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 19;
+    public const VERSION = 20;
     public const PUBLIC_SCOPED_CSS_VERSION = 19;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
-        array $resources, array $palette = [], array $definitions = []): array
+        array $resources, array $palette = [], array $definitions = [], int $version = self::VERSION): array
     {
         if ($snapshot->draft) throw new DomainException('atf.build_requires_snapshot');
         $lineage = $snapshot->lineage($lookup);
@@ -73,6 +73,12 @@ final class Compiler
         $css .= Styles::rules($root, $base, $baseline, 'family', true);
         $css .= Styles::rules($root, $effective, $base, 'palette', true);
 
+        if ($version >= self::VERSION) {
+            $defaultPalette = $defaults['palette'] ?? 0;
+            $css .= self::legacyPaletteRules($scope.':not([data-atf-palette]) > body.atf-active,'
+                .$scope.'[data-atf-palette="'.$defaultPalette.'"] > body.atf-active',
+                $resources[$defaultPalette]['legacyAppearance'] ?? []);
+        }
         foreach ($definitions['selection'] ?? [] as $revision=>$entry) {
             $resource = $resources[$revision] ?? throw new DomainException('atf.build_missing_resource');
             $role = $entry['role'];
@@ -85,15 +91,7 @@ final class Compiler
                 $previous = $effective;
                 foreach ($resource['colors'] as $token=>$_) $previous['values'][$token] = null;
                 $css .= Styles::rules($selector, $choice, $previous, 'palette', true);
-                $legacy = '';
-                foreach ($resource['legacyAppearance'] ?? [] as $property=>$value) {
-                    if (!preg_match('/^--atf-[a-z0-9-]+$/D', $property) || !is_string($value)
-                        || !preg_match('/^[#a-z0-9.%(), +\/-]+$/iD', $value) || stripos($value, 'url(') !== false) {
-                        throw new DomainException('atf.invalid_palette');
-                    }
-                    $legacy .= $property.':'.$value.';';
-                }
-                if ($legacy !== '') $css .= $selector.'{'.$legacy."}\n";
+                $css .= self::legacyPaletteRules($selector, $resource['legacyAppearance'] ?? []);
                 continue;
             }
             $extension = match ($resource['media']['mime'] ?? null) {
@@ -164,11 +162,17 @@ final class Compiler
             }
             $css .= "}}\n";
         }
+        if (!$preview && !empty($definitions['publicFonts'])) {
+            require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+            require_once dirname(__DIR__).'/Runtime/PublicAssets.php';
+            $css .= \ATF\Assets\EditorFonts::publicCss($definitions['publicFonts'],$root,
+                ($definitions['delivery'] ?? null) === 'mybb');
+        }
         $css .= implode('', $custom);
         $manifest = [
             'inputDigest'=>$definitions['inputDigest'] ?? throw new DomainException('atf.build_digest_missing'),
             'capabilities'=>['previewOnly'=>$preview,'trustedJavaScript'=>false,'customCss'=>(bool)$custom],
-            'compilerVersion' => self::VERSION,
+            'compilerVersion' => $version,
             'family' => $config->portableId,
             'schemaVersion' => $config->schemaVersion,
             'revision' => $snapshot->revision,
@@ -183,6 +187,19 @@ final class Compiler
         ];
         $manifest['buildHash'] = hash('sha256', self::canonicalJson($manifest));
         return ['manifest' => self::canonicalJson($manifest), 'css' => $css, 'hash' => $manifest['buildHash']];
+    }
+
+    private static function legacyPaletteRules(string $selector, array $appearance): string
+    {
+        $legacy = '';
+        foreach ($appearance as $property=>$value) {
+            if (!preg_match('/^--atf-[a-z0-9-]+$/D', $property) || !is_string($value)
+                || !preg_match('/^[#a-z0-9.%(), +\/-]+$/iD', $value) || stripos($value, 'url(') !== false) {
+                throw new DomainException('atf.invalid_palette');
+            }
+            $legacy .= $property.':'.$value.';';
+        }
+        return $legacy === '' ? '' : $selector.'{'.$legacy."}\n";
     }
 
     private static function height(array $graph, int $id, array &$memo, array &$visiting): int
