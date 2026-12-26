@@ -198,11 +198,15 @@ final class PackagePanel
             if (StudioV1::allowed('security')) echo '<label><input type="checkbox" name="allFamilies" value="1"> '.$t('portable_all').'</label>';
             echo '<p>'.$t('portable_license').'</p>
                 <label>'.$t('portable_revisions').' <select multiple name="resourceRevisions[]" size="7">';
-            $rows = $db->write_query("SELECT v.id,v.revision_no,r.slug,r.type FROM {$p}resource_revisions v
+            require_once __DIR__.'/AssetManager.php';
+            $rows = $db->write_query("SELECT v.id,v.revision_no,r.type,
+                JSON_UNQUOTE(JSON_EXTRACT(v.passport_json,'$.name')) AS display_name FROM {$p}resource_revisions v
                 JOIN {$p}resources r ON r.id=v.resource_id WHERE v.status IN ('available','validated')
                 AND r.state NOT IN ('archived','quarantined') ORDER BY v.id DESC LIMIT 200",true);
             while ($rows && ($row=$db->fetch_array($rows))) {
-                echo '<option value="'.(int)$row['id'].'">'.UI::e($row['slug'].' · '.$row['type'].' #'.$row['revision_no']).'</option>';
+                $type = AssetManager::typeName($row['type']);
+                echo '<option value="'.(int)$row['id'].'">'.UI::e(($row['display_name'] ?: $type).' · '.$type)
+                    .' #'.(int)$row['revision_no'].'</option>';
             }
             echo '</select></label><button name="studio_action" value="portable.export">'.$t('portable_prepare').'</button></fieldset></form>';
         }

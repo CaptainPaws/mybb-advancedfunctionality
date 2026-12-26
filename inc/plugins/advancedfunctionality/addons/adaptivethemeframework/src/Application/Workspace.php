@@ -849,10 +849,7 @@ final class Workspace
             }
             require_once __DIR__.'/PackagePanel.php';
             PackagePanel::render($db,$mybb,$selected,$form,$hidden);
-            if ($selected && StudioV1::allowed('export')) {
-                if (\ATF\Infrastructure\Storage::usesDatabase()) {
-                    echo '<p role="note">'.$text('portable_legacy_files').'</p>';
-                }
+            if ($selected && StudioV1::allowed('export') && !\ATF\Infrastructure\Storage::usesDatabase()) {
                 echo $form.'>'.$hidden.'<fieldset><legend>'.$text('export').'</legend>
                     <select name="packageType" aria-label="'.$text('package').'"><option value="palette">'.$text('palette').'</option>
                     <option value="family">'.$text('family_snapshot').'</option></select>
@@ -860,15 +857,17 @@ final class Workspace
                     <label>'.$text('license').' <input name="license" required></label>
                     <label>'.$text('version').' <input name="version" value="1.0.0" required></label>
                     <button name="studio_action" value="package.palette">'.$text('package_create').'</button></fieldset></form>';
-            } else {
+            } elseif (!$selected || !StudioV1::allowed('export')) {
                 echo '<p role="note">'.$text('packages_export_blocked').'</p>';
             }
             echo '</section>';
         }
         if ($section === 'imports') {
             echo '<section id="atf-studio-imports" tabindex="-1"><h2>'.$text('imports').'</h2>';
-            if (\ATF\Infrastructure\Storage::usesDatabase()) {
-                echo '<p role="note">'.UI::e($lang->atf_studio_reason_storage_file_feature).'</p>';
+            $usesDatabase = \ATF\Infrastructure\Storage::usesDatabase();
+            if ($usesDatabase && StudioV1::allowed('import') && StudioV1::allowed('create') && StudioV1::allowed('assets')) {
+                echo '<p>'.UI::link(Admin::url('studio', $params+['manage_view'=>'packages']),
+                    StudioText::raw('portable_title')).'</p>';
             }
             if (!StudioV1::allowed('import')) echo '<p role="alert">'.$text('imports_blocked_flag').'</p>';
             if (!StudioV1::allowed('edit')) echo '<p role="alert">'.$text('imports_blocked_edit').'</p>';
@@ -900,14 +899,16 @@ final class Workspace
                         echo '<p role="note">'.$text('imports_empty').'</p>';
                     }
                 }
-                echo '<p>'.$text('imports_help').'</p>';
-                echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$text('package_import').'</legend>
-                    <label>'.$text('new_slug').' <input name="slug"></label>
-                    <label>'.$text('package_import').' <input name="package" type="file" accept=".atftheme" required></label>
-                    <button name="studio_action" value="package.inspect">'.$text('package_inspect').'</button>
-                    <label>'.$text('package_hash').' <input name="digest" maxlength="64"></label>
-                    <button name="studio_action" value="package.apply">'.($paletteTarget
-                        ? $text('apply_palette_or_copy') : $text('copy_family')).'</button></fieldset></form>';
+                if (!$usesDatabase) {
+                    echo '<p>'.$text('imports_help').'</p>';
+                    echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$text('package_import').'</legend>
+                        <label>'.$text('new_slug').' <input name="slug"></label>
+                        <label>'.$text('package_import').' <input name="package" type="file" accept=".atftheme" required></label>
+                        <button name="studio_action" value="package.inspect">'.$text('package_inspect').'</button>
+                        <label>'.$text('package_hash').' <input name="digest" maxlength="64"></label>
+                        <button name="studio_action" value="package.apply">'.($paletteTarget
+                            ? $text('apply_palette_or_copy') : $text('copy_family')).'</button></fieldset></form>';
+                }
             }
             echo '</section>';
         }

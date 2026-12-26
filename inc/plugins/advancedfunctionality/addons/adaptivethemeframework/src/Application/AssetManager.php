@@ -1065,7 +1065,7 @@ final class AssetManager
         return UI::e(self::typeName($type));
     }
 
-    private static function typeName(string $type): string
+    public static function typeName(string $type): string
     {
         return StudioText::raw(in_array($type, ['palette','background','header'], true)
             ? 'asset_'.$type : 'catalog_type_'.str_replace('-', '_', $type));
