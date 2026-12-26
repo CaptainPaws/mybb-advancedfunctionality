@@ -1,5 +1,6 @@
 <?php
 if(!defined('IN_MYBB')){die('No direct access');}
+require_once __DIR__.'/../Domain/Intent.php';
 require_once __DIR__.'/QueryService.php';
 require_once __DIR__.'/DraftService.php';
 require_once __DIR__.'/ItemActionService.php';
@@ -237,6 +238,7 @@ final class AF_ACS_BuilderService
         if(($scope['mode']??null)==='pre_round'&&count($input['actions'])!==1)throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
         if(!is_string($input['scope_token']??null)||!hash_equals($scope['scope_token'],$input['scope_token']))throw new RuntimeException('builder_version_conflict');
         $q=new AF_ACS_QueryService($this->repo,$this->access);$prepared=[];$ordered=[];$context=null;$definitions=[];$itemSpecs=[];$itemAbilities=[];$objectAbilities=[];$actionAbilities=[];$objectBehavior=[];$spatialAbilities=[];$itemVirtual=['items'=>[],'equipment'=>[]];$warnings=[];
+        $intents=[];$authorizedEntities=[];
         $rawScope=$q->builderScope($sid,$eid);$behavior=$this->repo->statusProjection($sid)['instances'];$pairs=[];foreach($this->repo->allRelations($eid) as $r){$pairs[$r['side_a']][$r['side_b']]=$r['relationship'];$pairs[$r['side_b']][$r['side_a']]=$r['relationship'];}
         foreach($input['actions'] as $actionIndex=>$action){
             $participation=null;$isParticipation=str_starts_with((string)($action['ability_key']??''),'participation:');$spatial=null;$isCover=str_starts_with((string)($action['ability_key']??''),'cover:');$isSpatial=$isCover||str_starts_with((string)($action['ability_key']??''),'spatial:');$object=null;$isObject=AF_ACS_ObjectInteraction::isAction((string)($action['ability_key']??''));$isSelfAction=false;$isSpawn=false;$isItem=AF_ACS_ItemActionService::isItem((string)($action['ability_key']??''));$item=null;
@@ -319,6 +321,18 @@ final class AF_ACS_BuilderService
             $targetVersions[]=$p['versions'];}
             $versions=$targetVersions[0];if(count($orderedTargets)>1)$versions['selected_targets_hash']=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'versions'=>$targetVersions]));
             $ordered[]=['actor_id'=>$actor,'ability_key'=>$action['ability_key'],'targets'=>$orderedTargets,'scenario'=>$input['scenario']];$prepared[]=[$actor,$orderedTargets[0],$versions];
+            if ($sealedDraft !== null) {
+                $entity = $authorizedEntities[$actor] ??= $this->repo->entity($sid, $actor);
+                $definitionType = $definitions[$actionIndex]['source']['type'] ?? (!$isItem && !$isObject && !$isSpatial ? ($dto['source']['type'] ?? null) : null) ?? 'acs.action';
+                $source = ($actionAbilities[$actionIndex] ?? $p['context']['abilities'][$actor][$action['ability_key']])['source_ref'];
+                $trusted = new AF_ACS_OperationContext($this->access->uid(), $actor, $entity['owner_uid'],
+                    $scope['can_manage'], $sid, $eid, null, $gameplayPin, $versions, ['combat.builder'],
+                    AF_ACS_AuthorizationService::controlProof($grant));
+                $intents[] = new AF_ACS_Intent(AF_ACS_Intent::draftId($sealedDraft, $actionIndex),
+                    AF_ACS_IntentSource::Builder, 'combat.action', AF_ACS_ExecutionMode::forOperation('combat.primary'),
+                    $trusted, new AF_ACS_ActionDefinitionRef($definitionType, $source['key'], $source['version'], $source['fingerprint']),
+                    $orderedTargets, $action['parameters'] ?? []);
+            }
         }
         // Repeated object keys can have different sealed owner reservations at each action index.
         $context['action_abilities']=$actionAbilities;
@@ -330,7 +344,7 @@ final class AF_ACS_BuilderService
             if($spatialSequence){$costPreview=AF_ACS_Resolver::resolve($context,$ordered);foreach($costPreview->serverPlan()['actions'] as $step)$actionCosts[]=$step['costs'];}
             else{$spatialCheck=$context['state']['spatial'];foreach($ordered as $a)foreach($a['targets'] as $target)AF_ACS_Spatial::check($spatialCheck,$a['actor_id'],$target,$context['abilities'][$a['actor_id']][$a['ability_key']]['range']??null);}
         }
-        return ['gameplay_pin'=>$gameplayPin,'action_costs'=>$actionCosts,'context'=>$context,'ordered'=>$ordered,'prepared'=>$prepared,'scope'=>$scope,'definitions'=>$definitions,'friendly_fire'=>AF_ACS_Control::friendlyFire($warnings,$prepared)];
+        return ['intents'=>$intents,'gameplay_pin'=>$gameplayPin,'action_costs'=>$actionCosts,'context'=>$context,'ordered'=>$ordered,'prepared'=>$prepared,'scope'=>$scope,'definitions'=>$definitions,'friendly_fire'=>AF_ACS_Control::friendlyFire($warnings,$prepared)];
     }
     public static function visibleState(array $state,array $scope):array
     {

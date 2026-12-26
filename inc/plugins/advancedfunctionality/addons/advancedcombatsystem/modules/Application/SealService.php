@@ -2,6 +2,7 @@
 if(!defined('IN_MYBB')){die('No direct access');}
 require_once __DIR__.'/BuilderService.php';
 require_once __DIR__.'/../Infrastructure/RandomSource.php';
+require_once __DIR__.'/../Domain/OperationCost.php';
 
 /** Preparation only: immutable attempts/tape and quota, never a combat commit. */
 final class AF_ACS_SealService
@@ -138,7 +139,9 @@ final class AF_ACS_SealService
                 // Everything above is deterministic preflight. Once drawn, all tape/quota persists even if simulation is blocked.
                 foreach(array_slice($actions,count($active)) as $i=>$a){
                     $ability=$p['context']['abilities'][$a['actor_id']][$a['ability_key']];
-                    $this->repo->appendSeal($d,$a,$definitions[$i],$ability['source_ref'],$costs[$i],$operation,$next+$i,(isset($ability['prepared_action'])||($ability['no_random']??false))?AF_ACS_PreparedAction::TAPE:($this->random??new AF_ACS_RandomSource)->action($statusIndexes[$i]));
+                    $position = count($active)+$i;
+                    $costPlan = AF_ACS_OperationCost::plan($p['action_costs'][$position] ?? $ability['costs'], $definitions[$i]);
+                    $this->repo->appendSeal($d,$a,$definitions[$i],$ability['source_ref'],$costs[$i],$operation,$next+$i,(isset($ability['prepared_action'])||($ability['no_random']??false))?AF_ACS_PreparedAction::TAPE:($this->random??new AF_ACS_RandomSource)->action($statusIndexes[$i]),$p['intents'][$position],$costPlan);
                 }
             }elseif($op==='cancel_tail'){
                 if(!$active)throw new RuntimeException('ACS_SEAL_NOTHING_TO_CANCEL');$last=end($active);$this->repo->cancelSeal((string)$last['id']);(new AF_ACS_PreparedItemService($this->repo,$this->access))->cancelSeal($d,$last);
