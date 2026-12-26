@@ -207,7 +207,7 @@ final class AF_ACS_QueryService
                 $versions[$role.'_mechanical_snapshot'] = ['id'=>$snapshot['id'], 'hash'=>$snapshot['content_hash']];
             }
         }
-        [$abilities,$choices]=$this->pinnedAbilities($sources[$actor]);
+        [$abilities,$choices]=$this->pinnedAbilities($sources[$actor],$individualPolicy);
         return ['selection'=>$selection,'versions'=>$versions,'choices'=>$choices,'context'=>['participation_visible'=>$participationVisible,'perception_actors'=>$perceptionActors,'behavior_targets'=>$behaviorTargets,'control_context'=>$controlContext,'schema_version'=>1,'state'=>$state,'stats'=>$stats,'defenses'=>$defenses,'element_catalog'=>$catalog,'turns'=>$turns,
             'encounter_status'=>$encounterStart?'ambush_ready':($preRound?'preparation':'active'),'pre_round'=>$preRound&&!$encounterStart,'start_execution'=>$encounterStart,'abilities'=>[$actor=>$abilities],'allowed_targets'=>[$actor=>[$target]],'relationships'=>$relationships,'status_immunities'=>$statusImmunities,'status_scope'=>['session_id'=>$sid,'encounter_id'=>$eid],'entity_end_boundaries'=>$endBoundaries,'reactions'=>$reactions['entries'],'reaction_turns'=>$reactionTurns,'reaction_kinds'=>$reactionKinds,'redirect_targets'=>$redirectTargets]];
     }
@@ -265,9 +265,10 @@ final class AF_ACS_QueryService
     public function builderCatalog(string $sid,string $actor,?array $encounter=null):array
     {
         if(!af_is_addon_enabled('knowledgebase'))self::fail('preview_dependency_unavailable');
-        [, $choices]=$this->pinnedAbilities($this->source($sid,$actor,$encounter));return array_values($choices);
+        $r3=$encounter!==null && AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($encounter))===AF_ACS_GameplayPolicy::R3;
+        [, $choices]=$this->pinnedAbilities($this->source($sid,$actor,$encounter),$r3);return array_values($choices);
     }
-    private function pinnedAbilities(array $source):array
+    private function pinnedAbilities(array $source,bool $r3=false):array
     {
         $abilities=[];$choices=[];
         $controlGrant=$this->repo->controllerFor((string)$source['row']['session_id'],(string)$source['row']['id'],$this->access->uid());
@@ -277,7 +278,7 @@ final class AF_ACS_QueryService
             if(!is_array($dto)||($dto['definition_version']['fingerprint']??null)!==$grant['fingerprint'])self::fail('preview_ability_pin_mismatch');
             foreach(['revision','declared_version'] as $field)if(($dto['definition_version'][$field]??null)!==($grant['definition_version'][$field]??null))self::fail('preview_ability_pin_mismatch');
             if(isset($controlGrant['control_overlay'])&&!in_array($key,$controlGrant['control_overlay']['ability_keys'],true))continue;
-            try{foreach($grant['_profiles']??[] as $inline)$this->inline($inline,$dto['data']['definition']);$abilities[$key]=self::compileAbility($dto);if(!AF_ACS_FormLayers::ability($formInstances,(string)$source['row']['id'],$key,$abilities[$key]['form_requirement']??null)){$choices[$key]=['key'=>$key,'supported'=>false,'label'=>$key,'reason'=>'ACS_FORM_REQUIREMENT_UNAVAILABLE','ap_cost'=>$abilities[$key]['costs'][0]['amount'],'costs'=>$abilities[$key]['costs'],'requirements'=>['Требуется подходящая текущая форма.']];unset($abilities[$key]);continue;}$choices[$key]=['key'=>$key,'supported'=>true,'label'=>is_string($dto['data']['definition']['name']??null)&&$dto['data']['definition']['name']!==''?mb_substr($dto['data']['definition']['name'],0,191):'Способность '.$key,'target_policy'=>$abilities[$key]['target_policy']??['kind'=>'self_only'],'ap_cost'=>$abilities[$key]['costs'][0]['amount']]+(isset($abilities[$key]['target_count'])?['target_count'=>$abilities[$key]['target_count']]:[])+(isset($abilities[$key]['spawns'])?['spawn_action'=>true,'target'=>'self']:[])+(isset($abilities[$key]['awareness_action'])?['awareness_action'=>true,'label'=>$abilities[$key]['awareness_action']['operation']==='search'?'Поиск':'Передача сведений','target'=>'self']:[]);}
+            try{foreach($grant['_profiles']??[] as $inline)$this->inline($inline,$dto['data']['definition']);$abilities[$key]=self::compileAbility($dto,$r3);if(!AF_ACS_FormLayers::ability($formInstances,(string)$source['row']['id'],$key,$abilities[$key]['form_requirement']??null)){$choices[$key]=['key'=>$key,'supported'=>false,'label'=>$key,'reason'=>'ACS_FORM_REQUIREMENT_UNAVAILABLE','ap_cost'=>$abilities[$key]['costs'][0]['amount'],'costs'=>$abilities[$key]['costs'],'requirements'=>['Требуется подходящая текущая форма.']];unset($abilities[$key]);continue;}$choices[$key]=['key'=>$key,'supported'=>true,'label'=>is_string($dto['data']['definition']['name']??null)&&$dto['data']['definition']['name']!==''?mb_substr($dto['data']['definition']['name'],0,191):'Способность '.$key,'target_policy'=>$abilities[$key]['target_policy']??['kind'=>'self_only'],'ap_cost'=>$abilities[$key]['costs'][0]['amount']]+(isset($abilities[$key]['target_count'])?['target_count'=>$abilities[$key]['target_count']]:[])+(isset($abilities[$key]['spawns'])?['spawn_action'=>true,'target'=>'self']:[])+(isset($abilities[$key]['awareness_action'])?['awareness_action'=>true,'label'=>$abilities[$key]['awareness_action']['operation']==='search'?'Поиск':'Передача сведений','target'=>'self']:[]);}
             catch(DomainException $e){$choices[$key]=['key'=>$key,'supported'=>false,'label'=>$key,'reason'=>$e instanceof AF_ACS_FormulaError?$e->diagnosticCode:$e->getMessage()];}
         }
         if(!isset($controlGrant['control_overlay']))foreach($formInstances as $row)if(isset($row['grant'])&&$row['target_entity_id']===(string)$source['row']['id']&&$row['status']==='active'&&$row['grant']['remaining_uses']>0){$key='granted:'.$row['id'];$a=AF_ACS_AbilityOperations::grantedAbility($row);if(!AF_ACS_FormLayers::ability($formInstances,(string)$source['row']['id'],$a['source_ref']['key'],$a['form_requirement']??null))continue;$abilities[$key]=$a;$choices[$key]=['key'=>$key,'supported'=>true,'label'=>'Временная способность · '.$a['source_ref']['key'],'target_policy'=>$a['target_policy'],'ap_cost'=>$a['costs'][0]['amount']];}
@@ -321,15 +322,16 @@ final class AF_ACS_QueryService
             if(!array_key_exists($field,$definition)||$definition[$field]!==$value)self::fail('preview_inline_override_unsupported');
         }
     }
-    public static function compileAbility(array $dto):array
+    public static function compileAbility(array $dto,bool $r3=false):array
     {
         require_once __DIR__.'/../Domain/Spawn.php';
         require_once __DIR__.'/../Domain/PreparedAction.php';
         if(isset($dto['temporary_grant']))return AF_ACS_AbilityOperations::grantedAbility($dto['temporary_grant']);
-        if(isset($dto['data']['definition']['copy_policy'])){AF_ACS_AbilityOperations::export($dto['data']['definition']['copy_policy']);unset($dto['data']['definition']['copy_policy']);return self::compileAbility($dto);}
+        if(isset($dto['data']['definition']['copy_policy'])){AF_ACS_AbilityOperations::export($dto['data']['definition']['copy_policy']);unset($dto['data']['definition']['copy_policy']);return self::compileAbility($dto,$r3);}
         if(isset($dto['data']['definition']['effect_operation']))return AF_ACS_AbilityOperations::compile($dto);
-        if(array_key_exists('form_requirement',$dto['data']['definition'])){$requirement=AF_ACS_FormLayers::requirement($dto['data']['definition']['form_requirement']);unset($dto['data']['definition']['form_requirement']);return self::compileAbility($dto)+['form_requirement'=>$requirement];}
+        if(array_key_exists('form_requirement',$dto['data']['definition'])){$requirement=AF_ACS_FormLayers::requirement($dto['data']['definition']['form_requirement']);unset($dto['data']['definition']['form_requirement']);return self::compileAbility($dto,$r3)+['form_requirement'=>$requirement];}
         if(isset($dto['data']['definition']['prepared_action'])) {
+            if ($r3) self::fail('ACS_PREPARED_UNSUPPORTED');
             $contract=$dto['data']['definition']['prepared_action'];unset($dto['data']['definition']['prepared_action']);
             return AF_ACS_PreparedAction::compile(self::compileAbility($dto),$contract);
         }
@@ -346,6 +348,20 @@ final class AF_ACS_QueryService
         AF_ACS_Spatial::range($d['spatial_range']??($d['range']??null));
         foreach(['cast_time','cooldown','cooldown_value','max_charges','duration','duration_value','cost_value'] as $f)if(!empty($d[$f]))self::fail('preview_ability_contract_unavailable');
         $cost=$d['action_cost']??1;if(!is_int($cost)||$cost<1)self::fail('preview_action_cost_unsupported');
+        $activationCosts=[['kind'=>'ap','amount'=>$cost]];
+        if ($r3 && isset($d['costs'])) {
+            if (!is_array($d['costs']) || !array_is_list($d['costs'])) self::fail('preview_action_cost_unsupported');
+            foreach ($d['costs'] as $index=>$row) {
+                if (($row['timing']??null)!=='use') continue;
+                if (!is_array($row) || array_diff(array_keys($row),['kind','timing','resource_key','value'])
+                    || ($row['kind']??null)!=='resource' || ($row['resource_key']??null)!=='ep'
+                    || !is_int($row['value']??null) || count($activationCosts)!==1) self::fail('preview_action_cost_unsupported');
+                $activationCosts[]=['kind'=>'ep','amount'=>AF_ACS_Numeric::integer($row['value'])];
+                unset($d['costs'][$index]);
+            }
+            $d['costs']=array_values($d['costs']);
+            $dto['data']['definition']['costs']=$d['costs'];
+        }
         $parts=[];$statuses=[];$removals=[];foreach($dto['data']['ability_profile']['effects']??[] as $effect){$p=$effect['parameters'];
             $fields=['kind','effect_type','target','targeting','value','value_mode','damage_type','damage_element','element','formula_profile','formula_ref','condition_ref','duration','duration_value','duration_unit','status_key','resource_key','stat_key','operation','hit_count','coefficient','can_crit','magic_direction_ref','notes','base_chance','polarity','trigger','probability_check','categories','limit','mass','chance','chance_scope','remove_stacks'];
             if(array_diff(array_keys($p),$fields))self::fail('preview_effect_unsupported');
@@ -390,7 +406,7 @@ final class AF_ACS_QueryService
         if(!is_string($dto['definition_version']['declared_version']??null))self::fail('preview_source_version_unavailable');
         if($d['targeting']==='multiple'){if(!is_array($d['target_count']??null)||array_diff(array_keys($d['target_count']),['min','max'])||!is_int($d['target_count']['min']??null)||!is_int($d['target_count']['max']??null)||$d['target_count']['min']<1||$d['target_count']['max']<$d['target_count']['min'])self::fail('preview_target_count_unsupported');}
         return ['supported'=>true,'source_ref'=>['key'=>$dto['source']['key'],'version'=>$dto['definition_version']['declared_version'],'fingerprint'=>$dto['definition_version']['fingerprint']],
-            'environment_policy'=>AF_ACS_Cover::policy($d['environment_policy']??null),'range'=>AF_ACS_Spatial::range($d['spatial_range']??($d['range']??null)),'target_policy'=>AF_ACS_Control::targetPolicy($d),'components'=>$parts,'costs'=>[['kind'=>'ap','amount'=>$cost]],'hit_policy'=>$policy]+(($d['targeting']??null)==='multiple'?['targeting'=>'multiple','target_count'=>$d['target_count']]:[])+($statuses?['statuses'=>$statuses]:[])+($removals?['removals'=>$removals]:[]);
+            'environment_policy'=>AF_ACS_Cover::policy($d['environment_policy']??null),'range'=>AF_ACS_Spatial::range($d['spatial_range']??($d['range']??null)),'target_policy'=>AF_ACS_Control::targetPolicy($d),'components'=>$parts,'costs'=>$activationCosts,'hit_policy'=>$policy]+(($d['targeting']??null)==='multiple'?['targeting'=>'multiple','target_count'=>$d['target_count']]:[])+($statuses?['statuses'=>$statuses]:[])+($removals?['removals'=>$removals]:[]);
     }
     public function preview(array $input):array
     {

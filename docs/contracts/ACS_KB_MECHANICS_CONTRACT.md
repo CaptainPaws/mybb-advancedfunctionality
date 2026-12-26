@@ -2275,3 +2275,5 @@ reward obligations survive. A separate `achievement_review` acknowledges the
 review without an award, deletion or owner mutation. External compensation has no
 approved clawback API in the installed contracts and remains BLOCKED with a reason;
 requesting it never calls debit/transfer/delete or generates a replacement loot roll.
+
+Тип `action_def` в `arpg_mechanics` описан в [контракте ACS](ACS_CHECK_POLICY_CONTRACT.md#определения-действий). Запись обрабатывается существующим ACP KnowledgeBase.

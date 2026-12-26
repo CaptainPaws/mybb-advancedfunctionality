@@ -211,3 +211,5 @@ Closed/archived session допускает этот scoped obligation write бе
 боя; current owner protocol такой grant не запрещает. Revoked issuer/native rights
 или недоступный owner оставляют barrier с прежними source/winner/rolls. Реальная
 передача прав recovery и proven-absence resend требуют отдельного контракта.
+
+ACS-CHK-02 использует подтверждённый резерв и потребление по IC-INV-1 только на общем транзакционном соединении. Обязательный инструмент проверяется чтением Inventory. Квитанция расхода привязана к ключу попытки. Выдача требует отдельной авторизованной границы.

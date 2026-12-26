@@ -60,7 +60,7 @@ final class AF_ACS_CheckExecutionService
         }
         $this->repo->assertNoncombatWindow($sid);
         $encounter=$eid===null?null:($this->repo->encounter($sid,$eid,true)??throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE'));
-        if ($encounter!==null && ($encounter['status']!=='preparation' || !$this->repo->participantExists($eid,$id))) {
+        if ($encounter!==null && ($encounter['status']!=='preparation' || !$this->repo->canJoinCheck($eid,$id))) {
             throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
         }
         $actionCatalog=new AF_ACS_ActionCatalog($this->repo,$this->access);

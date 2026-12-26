@@ -3,6 +3,8 @@ declare(strict_types=1);
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
 require_once __DIR__.'/EncounterService.php';
+require_once __DIR__.'/AudienceService.php';
+require_once __DIR__.'/../Presentation/CheckLabels.php';
 require_once __DIR__.'/../Domain/ActionDefinition.php';
 require_once __DIR__.'/../Infrastructure/Adapters/KnowledgeBaseAdapter.php';
 
@@ -29,6 +31,49 @@ final class AF_ACS_ActionCatalog
     {
         $pin=$this->repo->pinnedAction($encounter,$key);
         return new AF_ACS_ActionDefinition($pin['definition'],$pin['fingerprint']);
+    }
+
+    public function choices(string $sid,string $tid,?string $eid,string $actor,?string $globalKey=null): array
+    {
+        $actor=AF_ACS_Repository::integer($actor);
+        $uid=$this->access->uid();
+        $view=(new AF_ACS_SessionService($this->repo,$this->access))->view($sid);
+        $session=$view['session'];
+        $gm=AF_ACS_AuthorizationService::sessionGm($session,$this->repo->roles($sid,$uid),$uid);
+        $grant=$this->repo->controllerFor($sid,$actor,$uid);
+        $entity=$this->repo->entity($sid,$actor);
+        if ($session['tid']!==$tid || !$entity || $entity['kind']!=='character' || (!$grant && !$gm)) {
+            throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
+        }
+        $this->repo->assertEpisodeCharacterOwner($entity);
+        $encounter=$eid===null?null:$this->repo->encounter($sid,$eid);
+        if ($eid!==null && (!$encounter || !$this->repo->canJoinCheck($eid,$actor))) throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
+        $config=AF_ACS_GameplayPolicy::configuration($encounter??$session);
+        $keys=$eid===null?($globalKey===null?[]:[self::key($globalKey)]):array_keys($config[AF_ACS_EpisodeRules::FIELD]['actions']??[]);
+        $locale=AF_ACS_CheckLabels::locale();
+        $audiences=$eid===null?null:new AF_ACS_AudienceService($this->repo,$this->access,$sid,$eid);
+        $pin=AF_ACS_GameplayPolicy::pin($session,$encounter);
+        $items=[];
+        foreach ($keys as $key) {
+            try {
+                $action=$encounter===null?$this->globalAction((string)$key):$this->pinned($encounter,(string)$key);
+                $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
+                if ($audience===AF_ACS_EventAudience::Internal) continue;
+                if (!$gm && ($audience===AF_ACS_EventAudience::Gm
+                    || ($audience===AF_ACS_EventAudience::Personal && $entity['owner_uid']!==$uid)
+                    || ($audience===AF_ACS_EventAudience::Group && (!$audiences || !$audiences->allows($audience,[$entity['control_group_id']]))))) continue;
+                if (!$action->data['enabled'] || !in_array($encounter===null?'session':'encounter',$action->data['contexts'],true)
+                    || $action->check->gameplayPolicyVersion!==$pin[AF_ACS_GameplayPolicy::FIELD]
+                    || ($action->mode===AF_ACS_ExecutionMode::Gm && !$gm)
+                    || ($action->mode===AF_ACS_ExecutionMode::Immediate && !$grant)) continue;
+                $items[]=['key'=>$action->reference->key,'fingerprint'=>$action->reference->fingerprint,
+                    'name'=>$action->data['name'][$locale],'description'=>$action->data['description'][$locale],
+                    'category'=>$action->data['category'],'mode'=>$action->mode->value];
+            } catch (DomainException|RuntimeException) {
+                continue;
+            }
+        }
+        return ['session_version'=>$session['session_version'],'items'=>$items];
     }
 
     private static function key(mixed $value): string
@@ -75,7 +120,7 @@ final class AF_ACS_ActionCatalog
                 $action=new AF_ACS_ActionDefinition($definition,$fingerprint);
                 if ($action->check->audience===AF_ACS_EventAudience::Group) {
                     $member=AF_ACS_Repository::integer($definition['group_actor']??null);
-                    if (!$this->repo->participantExists($eid,$member)) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
+                    if (!$this->repo->canJoinCheck($eid,$member)) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
                 }
                 return $this->repo->pinActionDefinition($session,$encounter,$action->data,$fingerprint,$request['actor_uid'],$template?->reference);
             });

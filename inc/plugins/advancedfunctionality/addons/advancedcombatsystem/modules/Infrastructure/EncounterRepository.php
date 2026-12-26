@@ -182,6 +182,12 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
         return AF_ACS_GameplayPolicy::pin($session, $encounter);
     }
 
+    public function canJoinCheck(string $encounter,string $entity): bool
+    {
+        return (bool)$this->sql('SELECT id FROM '.$this->table('participants')
+            ." WHERE encounter_id=? AND entity_id=? AND participation='engaged' LIMIT 1",[$encounter,$entity])['rows'];
+    }
+
     public function assertNoncombatWindow(string $session): void
     {
         if ($this->sql('SELECT id FROM '.$this->table('encounters')
