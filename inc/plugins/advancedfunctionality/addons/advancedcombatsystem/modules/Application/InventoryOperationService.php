@@ -5,6 +5,8 @@ require_once __DIR__.'/../Infrastructure/SessionRepository.php';
 require_once __DIR__.'/../Infrastructure/Adapters/InventoryAdapter.php';
 require_once __DIR__.'/../Infrastructure/Adapters/SessionAccess.php';
 require_once __DIR__.'/../Domain/InventoryReceipt.php';
+require_once __DIR__.'/../Domain/OwnerEffect.php';
+require_once __DIR__.'/../Domain/Intent.php';
 
 /** Explicit standalone composition only. Critical combat costs stay in existing same-writer commit. */
 final class AF_ACS_InventoryOperationService
@@ -54,6 +56,7 @@ final class AF_ACS_InventoryOperationService
     {
         $this->access->csrf();$sid=AF_ACS_Repository::integer($sid);$this->authority($sid,$intent['actor']['uid']??0);
         if (!in_array($intent['operation']??null,['transfer','grant'],true) || AF_ADVINV_OwnerProtocol::canonical($intent['scope']??[])!==AF_ADVINV_OwnerProtocol::canonical(['system'=>'acs','context_key'=>$sid])) throw new RuntimeException('ACS_INVENTORY_OPERATION_UNSUPPORTED');
+        AF_ACS_ExecutionMode::forOperation('inventory.'.$intent['operation']);
         $owner=$this->owner();$owner->validateCommand($intent['operation'],$intent);
         $authorize=fn()=> $this->authority($sid,$intent['actor']['uid'],false);
         $row=$this->store->inventoryRegister($sid,$intent,$authorize);
@@ -64,7 +67,7 @@ final class AF_ACS_InventoryOperationService
         catch (Throwable $error) {return $this->projection($row);}
         if (!in_array($receipt['status']??null,['prepared','committed','released','rejected'],true)) return $this->projection($row);
         $this->verifyReceipt($intent,$receipt);
-        return $this->projection($this->store->inventoryTransition($row['operation_key'],$row['operation_version'],AF_ACS_InventoryReceipt::status($receipt),['schema_version'=>1,'owner_receipt'=>$receipt],$authorize));
+        return $this->projection($this->store->inventoryTransition($row['operation_key'],$row['operation_version'],AF_ACS_InventoryReceipt::status($receipt),['schema_version'=>1,'owner_receipt'=>$receipt,'owner_effect'=>AF_ACS_OwnerEffect::inventory($receipt)->reference()],$authorize));
     }
     /** Lookup only, including a proven not_found. No retry, consume, transfer, grant or release here. */
     public function recover(string $sid,string $key,string $expectedVersion): array
@@ -76,7 +79,7 @@ final class AF_ACS_InventoryOperationService
         try {$receipt=$this->owner($intent)->lookup($lookup);} catch (Throwable $error) {return $this->projection($row)+['lookup_state'=>'unavailable'];}
         if (!in_array($receipt['status']??null,['prepared','committed','released','rejected'],true)) return $this->projection($row)+['lookup_state'=>$receipt['status']??'unavailable'];
         $this->verifyReceipt($intent,$receipt);
-        $saved=$this->store->inventoryTransition($key,$row['operation_version'],AF_ACS_InventoryReceipt::status($receipt),['schema_version'=>1,'owner_receipt'=>$receipt],fn()=> $this->authority($sid,$intent['actor']['uid'],false));
+        $saved=$this->store->inventoryTransition($key,$row['operation_version'],AF_ACS_InventoryReceipt::status($receipt),['schema_version'=>1,'owner_receipt'=>$receipt,'owner_effect'=>AF_ACS_OwnerEffect::inventory($receipt)->reference()],fn()=> $this->authority($sid,$intent['actor']['uid'],false));
         return $this->projection($saved);
     }
 }

@@ -17,6 +17,7 @@ final class AF_ACS_DraftService
         $roles=array_column($this->repo->roles($sid,$uid),'role');
         if(!array_intersect($roles,['owner','gm','assistant_gm','player']))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');
         $encounter=$this->repo->encounter($sid,$eid);
+        $policy = $write && $encounter ? ['gameplay_pin'=>AF_ACS_GameplayPolicy::pin($view['session'], $encounter)] : [];
         if($turnId==='0'){
             $editable=$encounter&&$view['session']['status']==='active'&&$encounter['status']==='preparation'&&$encounter['round_number']==='0'&&$encounter['start_operation_id']===null&&!$this->repo->firstRound($eid);
             if($write&&!$editable)throw new RuntimeException('ACS_DRAFT_TURN_UNAVAILABLE');
@@ -24,7 +25,7 @@ final class AF_ACS_DraftService
             $members=$editable?$this->repo->preRoundMembers($sid,$eid):$this->repo->participants($eid,'0',201);$actors=[];
             foreach($members as $member){$id=$member['entity_id'];$e=$this->repo->entity($sid,$id);$c=$this->repo->controllerFor($sid,$id,$uid,'ordinary');if(!$c)continue;$actors[$id]=['entity_version'=>$e['entity_version'],'state_version'=>$e['state_version'],'snapshot_id'=>$e['template_snapshot_id'],'snapshot_hash'=>$e['content_hash'],'control_proof'=>AF_ACS_AuthorizationService::controlProof($c)];}
             if(!$actors)throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');
-            return ['editable'=>$editable,'actors'=>$actors,'dependencies'=>['schema_version'=>1,'scope'=>'pre_round','session_version'=>$view['session']['session_version'],'encounter_version'=>$encounter['encounter_version'],'entities'=>$actors]];
+            return ['editable'=>$editable,'actors'=>$actors,'dependencies'=>['schema_version'=>1,'scope'=>'pre_round','session_version'=>$view['session']['session_version'],'encounter_version'=>$encounter['encounter_version'],'entities'=>$actors]+$policy];
         }
         $turn=$this->repo->clockTurn($sid,$turnId);
         if(!$encounter||!$turn||$turn['encounter_id']!==$eid)throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');
@@ -39,7 +40,7 @@ final class AF_ACS_DraftService
         }
         if(!$actors)throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');
         if($write&&!$editable)throw new RuntimeException('ACS_DRAFT_TURN_UNAVAILABLE');
-        return ['editable'=>$editable,'actors'=>$actors,'dependencies'=>['schema_version'=>1,'scope'=>'draft_control','session_version'=>$view['session']['session_version'],'encounter_version'=>$encounter['encounter_version'],'round_id'=>$turn['round_id'],'turn_version'=>$turn['turn_version'],'roster_hash'=>$fp,'entities'=>$actors]];
+        return ['editable'=>$editable,'actors'=>$actors,'dependencies'=>['schema_version'=>1,'scope'=>'draft_control','session_version'=>$view['session']['session_version'],'encounter_version'=>$encounter['encounter_version'],'round_id'=>$turn['round_id'],'turn_version'=>$turn['turn_version'],'roster_hash'=>$fp,'entities'=>$actors]+$policy];
     }
     public function save(array $input):array
     {
@@ -77,7 +78,13 @@ final class AF_ACS_DraftService
         $audience=new AF_ACS_AudienceService($this->repo,$this->access,$row['session_id'],$row['encounter_id']);
         foreach($mechanics['actions']??[] as $a){if(!(new AF_ACS_SpatialService($this->repo,$this->access))->canReadAction($row['session_id'],$row['encounter_id'],$a))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');if(!(new AF_ACS_CooperationService($this->repo,$this->access))->canReadAction($row['session_id'],$row['encounter_id'],$a))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');if(!isset($context['actors'][$a['actor_id']]))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');foreach($a['targets'] as $target)if($audience->knowledge(str_starts_with($a['ability_key'],'object:')?'object':'entity',$target,$a['actor_id'])['level']!=='identified')throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');}
         $sealMeta=$dependencies['seal']??null;unset($dependencies['seal']);$prefix=[];
+        $editable = $context['editable'];
+        if ($editable) {
+            try { $context['dependencies']['gameplay_pin'] = $this->repo->gameplayPin($row['session_id'], $row['encounter_id']); }
+            catch (RuntimeException|JsonException) { $editable = false; }
+        }
+        if (!array_key_exists('gameplay_pin', $dependencies)) unset($context['dependencies']['gameplay_pin']);
         foreach($this->repo->sealRows($row['id'],true) as $sealed)$prefix[]=['id'=>(string)$sealed['id'],'action'=>$this->repo->sealPayload($sealed)['action']];
-        return ['schema_version'=>1,'draft_id'=>$row['id'],'draft_version'=>$row['draft_version'],'session_id'=>$row['session_id'],'encounter_id'=>$row['encounter_id'],'turn_id'=>$row['turn_id'],'author_uid'=>$row['author_uid'],'status'=>$row['status'],'prose'=>$row['prose'],'actions'=>$mechanics['actions'],'dependencies'=>$dependencies,'dependency_changed'=>$dependencies!==$context['dependencies'],'sealed_prefix'=>$prefix,'seal_meta'=>$sealMeta,'editable'=>$context['editable']&&in_array($row['status'],['draft','sealed'],true)&&$row['pid']===null,'saved_at'=>$row['updated_at'],'validated_for_execution'=>false];
+        return ['schema_version'=>1,'draft_id'=>$row['id'],'draft_version'=>$row['draft_version'],'session_id'=>$row['session_id'],'encounter_id'=>$row['encounter_id'],'turn_id'=>$row['turn_id'],'author_uid'=>$row['author_uid'],'status'=>$row['status'],'prose'=>$row['prose'],'actions'=>$mechanics['actions'],'dependencies'=>$dependencies,'dependency_changed'=>$dependencies!==$context['dependencies'],'sealed_prefix'=>$prefix,'seal_meta'=>$sealMeta,'editable'=>$editable&&in_array($row['status'],['draft','sealed'],true)&&$row['pid']===null,'saved_at'=>$row['updated_at'],'validated_for_execution'=>false];
     }
 }

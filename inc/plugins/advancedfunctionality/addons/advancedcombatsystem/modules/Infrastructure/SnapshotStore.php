@@ -9,7 +9,8 @@ final class AF_ACS_SnapshotStore extends AF_ACS_Repository
     {
         return $this->transactions->run(function () use ($sessionId,$source,$payload) {
             $this->writable();
-            $this->lockSession($sessionId);
+            $session = $this->lockSession($sessionId);
+            $payload['gameplay_pin'] = AF_ACS_GameplayPolicy::pin($session);
             return $this->insertSnapshot($sessionId,$source,$payload);
         });
     }
