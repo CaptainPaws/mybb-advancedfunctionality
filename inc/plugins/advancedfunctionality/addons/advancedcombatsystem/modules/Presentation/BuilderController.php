@@ -73,9 +73,21 @@ final class AF_ACS_BuilderController
             if($context['tid']!==$tid || $context['session_id']!==$sid)throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');
             if(!function_exists('af_frontend_asset_allowed')||!af_frontend_asset_allowed('advancedcombatsystem','builder',null,['has_acs_builder'=>true]))throw new RuntimeException('builder_assets_unavailable');
             require_once __DIR__.'/../Bootstrap/PublicationTestGate.php';
-            $config=['test_publication_allowed'=>AF_ACS_PublicationTestGate::allowed(),'context'=>$context,'post_key'=>$mybb->post_code,'endpoint'=>'xmlhttp.php?action=af_addon_api&addon=advancedcombatsystem'];
+            require_once __DIR__.'/CheckLabels.php';
+            $checkLabels=[];
+            foreach (['choose_action','preview_action','execute_action','check_recorded','unavailable'] as $label) {
+                $checkLabels[$label]=AF_ACS_CheckLabels::text($label);
+            }
+            $config=['check_labels'=>$checkLabels,'test_publication_allowed'=>AF_ACS_PublicationTestGate::allowed(),'context'=>$context,'post_key'=>$mybb->post_code,'endpoint'=>'xmlhttp.php?action=af_addon_api&addon=advancedcombatsystem'];
             $json=json_encode($config,JSON_THROW_ON_ERROR|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE);
             $base=self::esc(rtrim((string)($mybb->settings['bburl']??''),'/').'/inc/plugins/advancedfunctionality/addons/advancedcombatsystem/assets/');
+            $checkPanel=($context['mode']??null)==='pre_round'
+                ?'<details data-acs-noncombat><summary>'.self::esc(AF_ACS_CheckLabels::text('action_catalog')).'</summary>'
+                    .'<label>'.self::esc(AF_ACS_CheckLabels::text('action_actor')).' <select data-check-actor></select></label>'
+                    .'<label>'.self::esc(AF_ACS_CheckLabels::text('choose_action')).' <select data-check-action></select></label>'
+                    .'<button type="button" data-check-preview>'.self::esc(AF_ACS_CheckLabels::text('preview_action')).'</button>'
+                    .'<button type="button" data-check-execute disabled>'.self::esc(AF_ACS_CheckLabels::text('execute_action')).'</button>'
+                    .'<div data-check-result role="status"></div></details>':'';
             AF_ACS_Context::mark(AF_ACS_Context::INTERACTIVE);
             return af_advancedcombatsystem_runtime_script().'<link rel="stylesheet" href="'.$base.'builder.css?v=1200"><section class="af-acs-builder" aria-label="Подготовка боевого хода" data-acs-builder>
 <h3>Подготовка хода ACS</h3><p><a href="misc.php?action=acs_loot&amp;session_id='.self::esc($sid).'&amp;encounter_id='.self::esc($context['encounter_id']).'">Добыча и заявки группы</a></p>
@@ -89,7 +101,7 @@ final class AF_ACS_BuilderController
 <details open><summary>Текст и серверный черновик</summary><label>Литературный черновик (BBCode)<textarea data-field="prose" data-af-ae-skip="1" rows="5" maxlength="65536"></textarea></label><div class="acs-controls"><button type="button" data-command="save">Сохранить черновик</button><button type="button" data-command="restore">Восстановить серверный черновик</button><button type="button" data-command="refresh">Обновить сведения</button></div></details>
 <details><summary>Запечатывание и подтверждение</summary><p>Это отдельная явная операция. Запечатывание фиксирует серверные значения и расходует квоту подготовки, но не реальные AP/HP. Отмена квоту не возвращает.</p><div class="acs-controls"><button type="button" data-command="seal">Запечатать действия</button><button type="button" data-command="cancel-seal">Отменить последнее запечатанное действие</button><button type="button" data-command="seal-refresh">Пересчитать сводку на прежних бросках</button><button type="button" data-command="confirm-seal">Подтвердить сводку</button><button type="button" data-command="publish-prepared" disabled>Оплатить и опубликовать подготовку</button></div><div data-part="seal" aria-live="polite"></div><p><button type="button" data-command="compose" disabled>Продолжить в редакторе</button><button type="button" data-command="compose-quick" disabled>Использовать быстрый ответ</button> Общая публикация выключена; тестовый доступ ограничен сервером.</p></details>
 <details><summary>Условный предпросмотр</summary><label>Сценарий для последовательности<select data-field="scenario"><option value="hit">Если все попадания без крита</option><option value="crit">Если все попадания критические</option><option value="miss">Если все промахи</option></select></label><button type="button" data-command="preview">Рассчитать последовательность без бросков</button><div data-part="preview" aria-live="polite"></div></details></section>
-<div class="acs-step-controls"><button type="button" data-command="step-back">Назад</button><span data-part="step-status" aria-live="polite"></span><button type="button" data-command="step-next">Далее</button></div><noscript>Для пошагового конструктора нужен JavaScript. Никакие действия автоматически не запечатываются.</noscript><script type="application/json" data-acs-builder-config>'.$json.'</script></section><script defer src="'.$base.'builder.js?v=1200"></script>';
+'.$checkPanel.'<div class="acs-step-controls"><button type="button" data-command="step-back">Назад</button><span data-part="step-status" aria-live="polite"></span><button type="button" data-command="step-next">Далее</button></div><noscript>Для пошагового конструктора нужен JavaScript. Никакие действия автоматически не запечатываются.</noscript><script type="application/json" data-acs-builder-config>'.$json.'</script></section><script defer src="'.$base.'builder.js?v=1201"></script>';
         }catch(Throwable $e){$failure=AF_ACS_SafeError::from($e,'builder_render');return '<p class="af-acs" role="alert">'.self::esc($failure['message'].' · error_id='.$failure['error_id']).'</p>';}
     }
     private static function esc(mixed $s):string{return htmlspecialchars_uni((string)$s);}

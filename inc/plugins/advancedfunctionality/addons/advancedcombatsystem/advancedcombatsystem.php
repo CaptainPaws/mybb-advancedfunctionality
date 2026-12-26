@@ -317,6 +317,11 @@ function af_advancedcombatsystem_xmlhttp(): void
                 $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id')?:null,
                 $mybb->get_input('entity_id'),$mybb->get_input('action_key')?:null);
         }
+        elseif($op==='check_preview') {
+            $data=af_advancedcombatsystem_encounters()->actionCatalog()->preview(
+                $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id')?:null,
+                $mybb->get_input('entity_id'),$mybb->get_input('action_key'));
+        }
         elseif($op==='check_history') {
             $data=af_advancedcombatsystem_encounters()->checkExecution()->history(
                 $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('event_id'));
@@ -529,7 +534,7 @@ function af_advancedcombatsystem_session_failure(Throwable $error,?string $regis
         return ['category'=>'VALIDATION_ERROR','request_id'=>$id,'error_id'=>$id,'message'=>'Регистрация заблокирована.',
             'diagnostics'=>$diagnostics,'diagnostic_groups'=>af_acs_registration_diagnostic_groups($diagnostics)];
     }
-    if (in_array(($GLOBALS['mybb']??null)?->get_input('op'),['check_catalog','check_execute','check_history'],true)
+    if (in_array(($GLOBALS['mybb']??null)?->get_input('op'),['check_catalog','check_preview','check_execute','check_history'],true)
         && !in_array($error->getMessage(),['ACS_COMMIT_UNKNOWN','ACS_ROLLBACK_UNKNOWN','ACS_RECOVERY_REQUIRED'],true)) {
         require_once __DIR__.'/modules/Presentation/CheckLabels.php';
         $id=bin2hex(random_bytes(16));

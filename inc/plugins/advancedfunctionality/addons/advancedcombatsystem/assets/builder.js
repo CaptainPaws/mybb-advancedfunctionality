@@ -571,6 +571,76 @@
         }
       } catch (e) { status(e.message, true); }
     });
+    const checkPanel = root.querySelector('[data-acs-noncombat]');
+    if (checkPanel) {
+      const actor = checkPanel.querySelector('[data-check-actor]');
+      const action = checkPanel.querySelector('[data-check-action]');
+      const preview = checkPanel.querySelector('[data-check-preview]');
+      const execute = checkPanel.querySelector('[data-check-execute]');
+      const result = checkPanel.querySelector('[data-check-result]');
+      const labels = config.check_labels;
+      let generation = 0;
+      let prepared = null;
+      let pending = null;
+
+      function fields() {
+        return {session_id: ctx.session_id, encounter_id: ctx.encounter_id, tid: ctx.tid, entity_id: actor.value};
+      }
+      function waiting(value) {
+        actor.disabled = action.disabled = value || Boolean(pending);
+        preview.disabled = value || !action.value || Boolean(pending);
+        execute.disabled = value || (!pending && !prepared?.can_execute);
+      }
+      async function refreshChecks() {
+        const current = ++generation;
+        if (!actor.value || pending) return;
+        prepared = null;
+        action.replaceChildren(new Option(labels.choose_action, ''));
+        waiting(true);
+        try {
+          const data = await api('check_catalog', fields());
+          if (current !== generation) return;
+          for (const entry of data.items) action.add(new Option(entry.name, entry.key));
+          result.textContent = data.items.length ? '' : labels.unavailable;
+        } catch (_) {
+          if (current === generation) result.textContent = labels.unavailable;
+        } finally {
+          if (current === generation) waiting(false);
+        }
+      }
+      for (const entry of ctx.actors) actor.add(new Option(entry.name, entry.id));
+      checkPanel.addEventListener('toggle', () => { if (checkPanel.open && !pending) refreshChecks(); }, listener);
+      actor.addEventListener('change', refreshChecks, listener);
+      action.addEventListener('change', () => { prepared = null; result.textContent = ''; waiting(false); }, listener);
+      preview.addEventListener('click', async () => {
+        waiting(true);
+        try {
+          prepared = await api('check_preview', {...fields(), action_key: action.value});
+          const view = prepared.view;
+          result.textContent = [view?.title, view?.kind, view?.quality, ...(view?.requirements || []),
+            ...prepared.costs.map(cost => cost.label + ' ' + cost.amount),
+            view?.available ? '' : labels.unavailable].filter(Boolean).join(' · ');
+        } catch (_) {
+          prepared = null;
+          result.textContent = labels.unavailable;
+        } finally { waiting(false); }
+      }, listener);
+      execute.addEventListener('click', async () => {
+        if (!pending && !prepared?.can_execute) return;
+        pending ||= {...fields(), action_key: action.value, definition_fingerprint: prepared.definition.fingerprint,
+          expected_version: prepared.session_version, operation_key: crypto.randomUUID().replace(/-/g, '')};
+        waiting(true);
+        try {
+          const data = await api('check_execute', pending, true);
+          pending = prepared = null;
+          result.textContent = data.degree ? labels.check_recorded + ' · ' + data.degree : labels.check_recorded;
+        } catch (_) {
+          // An ambiguous transport outcome may only be retried with the original request.
+          result.textContent = labels.unavailable;
+        } finally { waiting(false); }
+      }, listener);
+      waiting(false);
+    }
     window.addEventListener('beforeunload', event => { if (model.dirty || model.pending || model.sealPending) { localSave(); event.preventDefault(); event.returnValue = ''; } }, listener);
     (async () => {
       try {
