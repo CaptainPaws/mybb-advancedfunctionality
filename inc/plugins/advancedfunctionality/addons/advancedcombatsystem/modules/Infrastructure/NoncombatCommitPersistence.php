@@ -39,7 +39,7 @@ trait AF_ACS_NoncombatCommitPersistence
     {
         if ($row['session_id']===null) {
             $operations=new AF_ACS_OperationStore($this->connection);
-            return (new AF_ACS_OutsideCheckService($operations,$this->preparation,$this->access))->publication($row,$seal);
+            return (new AF_ACS_OutsideCheckService($operations,$this->preparation,$this->access))->publication($row,$seal,$apply);
         }
         return $this->preparation->withPublicationCheck($row,fn(array $session)=>
             (new AF_ACS_CheckExecutionService($this->preparation,$this->access))->publication($session,$row,$seal,$apply));

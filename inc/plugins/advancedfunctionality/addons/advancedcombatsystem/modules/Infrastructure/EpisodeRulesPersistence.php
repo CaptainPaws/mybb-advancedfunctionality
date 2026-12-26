@@ -138,7 +138,8 @@ trait AF_ACS_EpisodeRulesPersistence
         $rules=&$config[AF_ACS_EpisodeRules::FIELD];
         $key=$definition['key'];
         if (count($rules['actions']??[])>=100 && !isset($rules['actions'][$key])) throw new RuntimeException('ACS_REQUEST_TOO_LARGE');
-        $payload=['schema_version'=>1,'encounter_id'=>$encounter['id'],'owner_uid'=>$owner,'definition'=>$definition,
+        $payload=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
+            'encounter_id'=>$encounter['id'],'owner_uid'=>$owner,'definition'=>$definition,
             'fingerprint'=>$fingerprint,'template'=>$source?->record()];
         $snapshot=$this->insertSnapshot($session['id'],['source_system'=>'acs','source_key'=>'action:'.$encounter['id'].':'.$key,
             'contract_id'=>'ic-acs.episode-action.v1','contract_version'=>'1'],$payload);

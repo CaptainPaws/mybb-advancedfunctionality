@@ -4,6 +4,8 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 require_once __DIR__.'/ActionCatalog.php';
 require_once __DIR__.'/CheckPreviewService.php';
+require_once __DIR__.'/CheckOwnerCosts.php';
+require_once __DIR__.'/CheckGrantService.php';
 require_once __DIR__.'/../Infrastructure/OperationStore.php';
 require_once __DIR__.'/../Infrastructure/RandomSource.php';
 
@@ -59,7 +61,7 @@ final class AF_ACS_OutsideCheckService
     }
 
     /** Revalidate the same sheet, definition and fixed sample in the Stage 4 transaction. */
-    public function publication(array $submission,array $seal): array
+    public function publication(array $submission,array $seal,bool $apply): array
     {
         $payload=$seal['payload'];$context=$payload['publication_context'];$uid=$this->access->uid();
         $tid=$submission['tid'];$topic=$this->access->thread($tid);
@@ -75,18 +77,21 @@ final class AF_ACS_OutsideCheckService
             throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
         }
         $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
+        $resources=$this->resources($action,$context['owner_uid'],$context['sheet_id']);
         $prepared=(new AF_ACS_CheckPreviewService($this->repo,$this->access))->outsideResult((int)$context['sheet_id'],$action->check,
-            new AF_ACS_CheckFacts($action->reference,true),$audience);
+            new AF_ACS_CheckFacts($action->reference,true,$resources['inventory']['facts']),$audience);
         $saved=$payload['noncombat_check'];
         if ($prepared->outcome!==AF_ACS_OutcomeKind::Eligible || $prepared->gameplayPin!==$payload['gameplay_pin']
             || $prepared->probability!==$saved['probability'] || $prepared->learnedRank!==$saved['learned_rank']
-            || $prepared->effectiveValue!==$saved['effective'] || $audience->value!==$saved['audience']) {
+            || $prepared->effectiveValue!==$saved['effective'] || $audience->value!==$saved['audience']
+            || ($saved['resources']??null)!==$resources['evidence']) {
             throw new RuntimeException('ACS_PUBLICATION_CONDITIONS_CHANGED');
         }
         $sample=$seal['tape']['check'];
         $degree=$sample===null?'success':(new AF_ACS_CheckPolicy)->classify($prepared,$sample['u']);
         if ($degree!==$saved['degree']) throw new RuntimeException('ACS_PUBLICATION_CONDITIONS_CHANGED');
-        return ['_check_evidence'=>['intent'=>$payload['intent'],'sample'=>$sample]+$saved,
+        $receipts=$apply?$this->confirmResources($resources,$uid,$tid,$payload['intent']['intent_id'],$saved['attempt_identity'],$degree):[];
+        return ['_check_evidence'=>['intent'=>$payload['intent'],'sample'=>$sample,'owner_receipts'=>$receipts]+$saved,
             '_command_result'=>['audience'=>$audience->value,'audience_ids'=>$audience===AF_ACS_EventAudience::Personal?[$uid]:[],
                 'degree'=>$degree,'succeeded'=>$saved['outcome']==='succeeded']];
     }
@@ -102,12 +107,13 @@ final class AF_ACS_OutsideCheckService
             || !in_array('outside',$action->data['contexts'],true) || $action->data['target']!=='self'
             || $action->data['category']==='combat' || $seal!==($action->mode===AF_ACS_ExecutionMode::Post)
             || ($action->mode===AF_ACS_ExecutionMode::Gm ? !$gm : (string)$owner['uid']!==$uid)
-            || $action->costs || $action->data['capabilities'] || array_filter($action->data['consequences'])) {
+            ) {
             throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
         }
         $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
         if ($audience===AF_ACS_EventAudience::Group) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
-        $facts=new AF_ACS_CheckFacts($action->reference,true);
+        $resources=$this->resources($action,(string)$owner['uid'],$sheet);
+        $facts=new AF_ACS_CheckFacts($action->reference,true,$resources['inventory']['facts']);
         $prepared=(new AF_ACS_CheckPreviewService($this->repo,$this->access))->outsideResult((int)$sheet,$action->check,$facts,$audience);
         if ($prepared->outcome!==AF_ACS_OutcomeKind::Eligible) throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
         $scope=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'tid'=>$request['tid'],'sheet'=>$sheet,'definition'=>$action->reference->record()]));
@@ -126,7 +132,8 @@ final class AF_ACS_OutsideCheckService
                 throw new RuntimeException('ACS_CHECK_ATTEMPT_ALREADY_USED');
             }
         }
-        $conditions=$action->data['retry']==='conditions_changed'?[$prepared->learnedRank,$prepared->effectiveValue]:[];
+        $conditions=$action->data['retry']==='conditions_changed'?[$prepared->learnedRank,$prepared->effectiveValue,$resources['inventory']['facts']]:[];
+        if ($conditions && !$resources['inventory']['facts']) array_pop($conditions);
         $identity=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'scope'=>$scope,'ordinal'=>$ordinal,'conditions'=>$conditions]));
         $this->operations->claimOutsideAttempt($identity,$operation);
         $sample=$action->check->kind===AF_ACS_CheckKind::Probabilistic?(new AF_ACS_RandomSource)->reaction():null;
@@ -140,14 +147,49 @@ final class AF_ACS_OutsideCheckService
         if ($seal) {
             $evidence=array_diff_key($result,['intent'=>true,'sample'=>true])+[
                 'schema_version'=>1,'audience'=>$audience->value,'probability'=>$prepared->probability,
-                'learned_rank'=>$prepared->learnedRank,'effective'=>$prepared->effectiveValue,
+                'learned_rank'=>$prepared->learnedRank,'effective'=>$prepared->effectiveValue,'resources'=>$resources['evidence'],
+                'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>$cost->record(),$action->costs),
             ];
             return $this->repo->persistNoncombatSeal(['tid'=>$request['tid'],'fid'=>$request['fid'],'sheet_id'=>$sheet],
                 $request['prose'],$intent,$action,$operation,$evidence,$sample);
         }
+        $result['owner_receipts']=$this->confirmResources($resources,(string)$owner['uid'],$request['tid'],$operation,$identity,$degree);
         $event=new AF_ACS_GameplayEvent($operation,AF_ACS_GameplayEventKind::Check,$operation,null,null,$request['tid'],$uid,[],
-            $prepared->definition->gameplayPolicyVersion,[],$result,[],$audience,time(),intentId:$operation,
+            $prepared->definition->gameplayPolicyVersion,$resources['evidence'],$result,$result['owner_receipts'],$audience,time(),intentId:$operation,
             definition:$action->reference,audienceIds:$audience===AF_ACS_EventAudience::Personal?[(string)$owner['uid']]:[]);
         return ['schema_version'=>1,'gameplay_event'=>$event->record()];
     }
+    private function resources(AF_ACS_ActionDefinition $action,string $owner,string $sheet): array
+    {
+        foreach ($action->costs as $cost) {
+            if (!in_array($cost->kind,[AF_ACS_CostKind::Item,AF_ACS_CostKind::Tool,AF_ACS_CostKind::Token],true)) {
+                throw new RuntimeException('ACS_CHECK_CAPABILITY');
+            }
+        }
+        if (array_diff($action->data['capabilities'],['inventory.consume','inventory.tool','inventory.grant','balance.debit','balance.refund'])) {
+            throw new RuntimeException('ACS_CHECK_CAPABILITY');
+        }
+        foreach ($action->data['consequences'] as $operations) foreach ($operations as $effect) {
+            if (!in_array($effect['kind'],['inventory_grant','balance_debit','balance_refund'],true)) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+        }
+        $profile=['id'=>$sheet,'owner_uid'=>$owner];$uid=$this->access->uid();
+        $ownerCosts=new AF_ACS_CheckOwnerCosts($this->repo,$this->access);
+        $inventory=$ownerCosts->inventoryPlan($action,null,$profile,$uid);
+        $balance=$ownerCosts->balancePlan($action,$profile,$uid);
+        $grantService=new AF_ACS_CheckGrantService($this->repo,$this->access);
+        $grants=$grantService->plan($action,null,$owner);
+        $evidence=['inventory'=>$inventory,'balance_owner_version'=>isset($balance['version'])?(string)$balance['version']:null,
+            'grant_plan_hash'=>$grants?hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'grants'=>$grants])):null];
+        return compact('ownerCosts','inventory','balance','grantService','grants','evidence');
+    }
+
+    private function confirmResources(array $plan,string $owner,string $tid,string $intent,string $attempt,string $degree): array
+    {
+        $receipts=$plan['ownerCosts']->confirmBalance($plan['balance']['base'],$plan['balance'],$owner,$intent,$attempt);
+        array_push($receipts,...$plan['ownerCosts']->confirmInventory($plan['inventory'],null,'',$owner,$intent));
+        array_push($receipts,...$plan['grantService']->confirm($plan['grants'][$degree]??[],$owner,'topic:'.$tid,$intent,$attempt,$degree));
+        array_push($receipts,...$plan['ownerCosts']->confirmBalance($plan['balance']['effects'][$degree]??[],$plan['balance'],$owner,$intent,$attempt));
+        return $receipts;
+    }
+
 }

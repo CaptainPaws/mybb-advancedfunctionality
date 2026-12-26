@@ -10,7 +10,7 @@ final class AF_ADVINV_PropertyOperations
     {
         $this->writer=new AF_ADVINV_WriterBoundary($link);
     }
-    public function execute(string $operation, array $r): array
+    public function execute(string $operation, array $r,bool $participating=false): array
     {
         if (!in_array($operation,['transfer','grant'],true)) throw new InvalidArgumentException('INV_INVALID_OPERATION');
         (new AF_ADVINV_OwnerProtocol($this->link,$this->access))->validateCommand($operation,$r);
@@ -23,61 +23,66 @@ final class AF_ADVINV_PropertyOperations
             $this->access->authorize($operation,$owner,['system'=>$r['scope']['system'],'context_key'=>$r['scope']['context_key']],$r['actor']['authorization_ref'],true);
         };
         $authorize();
-        try {
-            (new AF_ADVINV_OwnerProtocol($this->link,$this->access))->assertExternalBoundary();
-            return $this->writer->run($owners,function () use ($r,$operation,$p,$owner,$owners,$authorize) {
-                $w=$this->writer;$authorize();
-                $prior=$w->rows('SELECT * FROM '.$w->table('external_operations').' WHERE operation_key=? FOR UPDATE',[$r['operation_key']])[0]??null;
-                if ($prior) return $this->replay($prior,$r);
-                $before=[];foreach (array_unique($owners) as $uid) $before[$uid]=$this->version($uid);
-                $code='OK';foreach ($before as $v) if ($v>=9007199254740991) $code='VERSION_EXHAUSTED';
-                $itemId=null;$destination=null;$qty=$p['qty']??$p['normalized_item']['qty'];
-                foreach (array_unique($owners) as $uid) if (!$w->rows('SELECT uid FROM `'.TABLE_PREFIX.'users` WHERE uid=?',[$uid])) $code='OWNER_NOT_FOUND';
-                if ($operation==='transfer') {
-                    $itemId=$p['item_id'];
-                    if ($p['from_uid']===$p['to_uid']) $code='SAME_OWNER';
-                    elseif ($before[$owner]!==$p['expected_versions']['from'] || $before[$p['to_uid']]!==$p['expected_versions']['to']) $code='VERSION_CONFLICT';
-                    if ($code==='OK') {
-                        $item=$w->rows('SELECT * FROM '.$w->table('items').' WHERE id=? AND uid=?',[$itemId,$owner])[0]??null;
-                        if (!$item) $code='ITEM_NOT_OWNED';
-                        elseif ($item['entity']==='customization' || $item['kb_type']==='appearance' || str_starts_with((string)$item['kb_key'],'appearance:') || isset((json_decode((string)($item['meta_json']??''),true)??[])['appearance'])) $code='ITEM_KIND_UNSUPPORTED';
-                        elseif ($qty>(int)$item['qty'] || $qty<1) $code='INSUFFICIENT_AVAILABLE';
-                        else {
-                            $target=$this->candidate($p['to_uid'],$item,false);$ids=[$itemId];if ($target) $ids[]=(int)$target['id'];sort($ids,SORT_NUMERIC);
-                            foreach ($ids as $id) $w->rows('SELECT id FROM '.$w->table('items').' WHERE id=? FOR UPDATE',[$id]);
-                        }
-                        if ($code==='OK' && $w->rows('SELECT id FROM '.$w->table('reservations')." WHERE item_id=? AND status='active' ORDER BY id FOR UPDATE",[$itemId])) $code='ITEM_RESERVED';
-                        if ($code==='OK') {
-                            // Source/destination owners are already sorted/locked; no inverse owner acquisition.
-                            $destination=$this->insertItem($p['to_uid'],$item,$qty);
-                            if ($qty===(int)$item['qty']) {
-                                foreach (['equipped'=>'equip_slot','support_slots'=>'slot_code'] as $binding=>$slot) {
-                                    $w->rows('SELECT '.$slot.' FROM '.$w->table($binding).' WHERE uid=? AND item_id=? ORDER BY '.$slot.' FOR UPDATE',[$owner,$itemId]);
-                                    $w->query('DELETE FROM '.$w->table($binding).' WHERE uid=? AND item_id=?',[$owner,$itemId]);
-                                }
-                                $w->query('DELETE FROM '.$w->table('items').' WHERE uid=? AND id=?',[$owner,$itemId]);$w->touch($owner);
-                            }
-                            else { $w->query('UPDATE '.$w->table('items').' SET qty=qty-?,updated_at=? WHERE id=? AND uid=?',[$qty,time(),$itemId,$owner]);$w->touch($owner); }
-                        }
+        $work=function () use ($r,$operation,$p,$owner,$owners,$authorize) {
+            $w=$this->writer;$authorize();
+            $prior=$w->rows('SELECT * FROM '.$w->table('external_operations').' WHERE operation_key=? FOR UPDATE',[$r['operation_key']])[0]??null;
+            if ($prior) return $this->replay($prior,$r);
+            $before=[];foreach (array_unique($owners) as $uid) $before[$uid]=$this->version($uid);
+            $code='OK';foreach ($before as $v) if ($v>=9007199254740991) $code='VERSION_EXHAUSTED';
+            $itemId=null;$destination=null;$qty=$p['qty']??$p['normalized_item']['qty'];
+            foreach (array_unique($owners) as $uid) if (!$w->rows('SELECT uid FROM `'.TABLE_PREFIX.'users` WHERE uid=?',[$uid])) $code='OWNER_NOT_FOUND';
+            if ($operation==='transfer') {
+                $itemId=$p['item_id'];
+                if ($p['from_uid']===$p['to_uid']) $code='SAME_OWNER';
+                elseif ($before[$owner]!==$p['expected_versions']['from'] || $before[$p['to_uid']]!==$p['expected_versions']['to']) $code='VERSION_CONFLICT';
+                if ($code==='OK') {
+                    $item=$w->rows('SELECT * FROM '.$w->table('items').' WHERE id=? AND uid=?',[$itemId,$owner])[0]??null;
+                    if (!$item) $code='ITEM_NOT_OWNED';
+                    elseif ($item['entity']==='customization' || $item['kb_type']==='appearance' || str_starts_with((string)$item['kb_key'],'appearance:') || isset((json_decode((string)($item['meta_json']??''),true)??[])['appearance'])) $code='ITEM_KIND_UNSUPPORTED';
+                    elseif ($qty>(int)$item['qty'] || $qty<1) $code='INSUFFICIENT_AVAILABLE';
+                    else {
+                        $target=$this->candidate($p['to_uid'],$item,false);$ids=[$itemId];if ($target) $ids[]=(int)$target['id'];sort($ids,SORT_NUMERIC);
+                        foreach ($ids as $id) $w->rows('SELECT id FROM '.$w->table('items').' WHERE id=? FOR UPDATE',[$id]);
                     }
-                } else {
-                    $this->sourcesReady();
-                    $source=$w->rows('SELECT * FROM '.$w->table('grant_sources').' WHERE source_system=? AND source_key=? FOR UPDATE',[$p['provenance']['system'],$p['provenance']['source_key']])[0]??null;
-                    if ($source) $code='PROVENANCE_CONFLICT';
+                    if ($code==='OK' && $w->rows('SELECT id FROM '.$w->table('reservations')." WHERE item_id=? AND status='active' ORDER BY id FOR UPDATE",[$itemId])) $code='ITEM_RESERVED';
                     if ($code==='OK') {
-                        $item=$this->definition($p['normalized_item']);
-                        if ($item===null) $code='DEFINITION_CONFLICT';
-                        else { $itemId=$this->insertItem($owner,$item,$qty);$destination=$itemId; }
+                        // Source/destination owners are already sorted/locked; no inverse owner acquisition.
+                        $destination=$this->insertItem($p['to_uid'],$item,$qty);
+                        if ($qty===(int)$item['qty']) {
+                            foreach (['equipped'=>'equip_slot','support_slots'=>'slot_code'] as $binding=>$slot) {
+                                $w->rows('SELECT '.$slot.' FROM '.$w->table($binding).' WHERE uid=? AND item_id=? ORDER BY '.$slot.' FOR UPDATE',[$owner,$itemId]);
+                                $w->query('DELETE FROM '.$w->table($binding).' WHERE uid=? AND item_id=?',[$owner,$itemId]);
+                            }
+                            $w->query('DELETE FROM '.$w->table('items').' WHERE uid=? AND id=?',[$owner,$itemId]);$w->touch($owner);
+                        }
+                        else { $w->query('UPDATE '.$w->table('items').' SET qty=qty-?,updated_at=? WHERE id=? AND uid=?',[$qty,time(),$itemId,$owner]);$w->touch($owner); }
                     }
                 }
-                $versions=[];foreach ($before as $uid=>$v) $versions[]=['uid'=>$uid,'before'=>$v,'after'=>$this->version($uid)];
-                $result=['schema_version'=>1,'operation_key'=>$r['operation_key'],'operation_type'=>$operation,'payload_hash'=>$r['payload_hash'],'actor_uid'=>$r['actor']['uid'],'scope'=>$r['scope'],'status'=>$code==='OK'?'committed':'rejected','code'=>$code,'external_ref'=>$destination===null?null:(string)$destination,'item_id'=>$itemId,'destination_item_id'=>$destination,'qty'=>$qty,'version'=>$this->version($owner),'inventory_versions'=>$versions,'reservation'=>null];
-                if ($operation==='grant') $result['provenance']=$p['provenance'];
-                $result['result_hash']=hash('sha256',AF_ADVINV_OwnerProtocol::canonical($result));
-                if ($operation==='grant' && $code==='OK') $this->saveSource($p['provenance']['system'],$p['provenance']['source_key'],$owner,$r['operation_key'],$r['payload_hash'],$result);
-                $w->query('INSERT INTO '.$w->table('external_operations').' (operation_key,payload_hash,operation_type,actor_uid,context_system,context_key,owner_uid,item_id,status,external_ref,intent_json,result_json,result_hash,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[$r['operation_key'],$r['payload_hash'],$operation,$r['actor']['uid'],$r['scope']['system'],$r['scope']['context_key'],$owner,$itemId,$result['status'],$result['external_ref'],AF_ADVINV_OwnerProtocol::canonical($r),AF_ADVINV_OwnerProtocol::canonical($result),$result['result_hash'],time(),time()]);
-                return $result;
-            });
+            } else {
+                $this->sourcesReady();
+                $source=$w->rows('SELECT * FROM '.$w->table('grant_sources').' WHERE source_system=? AND source_key=? FOR UPDATE',[$p['provenance']['system'],$p['provenance']['source_key']])[0]??null;
+                if ($source) $code='PROVENANCE_CONFLICT';
+                if ($code==='OK') {
+                    $item=$this->definition($p['normalized_item']);
+                    if ($item===null) $code='DEFINITION_CONFLICT';
+                    else { $itemId=$this->insertItem($owner,$item,$qty);$destination=$itemId; }
+                }
+            }
+            $versions=[];foreach ($before as $uid=>$v) $versions[]=['uid'=>$uid,'before'=>$v,'after'=>$this->version($uid)];
+            $result=['schema_version'=>1,'operation_key'=>$r['operation_key'],'operation_type'=>$operation,'payload_hash'=>$r['payload_hash'],'actor_uid'=>$r['actor']['uid'],'scope'=>$r['scope'],'status'=>$code==='OK'?'committed':'rejected','code'=>$code,'external_ref'=>$destination===null?null:(string)$destination,'item_id'=>$itemId,'destination_item_id'=>$destination,'qty'=>$qty,'version'=>$this->version($owner),'inventory_versions'=>$versions,'reservation'=>null];
+            if ($operation==='grant') $result['provenance']=$p['provenance'];
+            $result['result_hash']=hash('sha256',AF_ADVINV_OwnerProtocol::canonical($result));
+            if ($operation==='grant' && $code==='OK') $this->saveSource($p['provenance']['system'],$p['provenance']['source_key'],$owner,$r['operation_key'],$r['payload_hash'],$result);
+            $w->query('INSERT INTO '.$w->table('external_operations').' (operation_key,payload_hash,operation_type,actor_uid,context_system,context_key,owner_uid,item_id,status,external_ref,intent_json,result_json,result_hash,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[$r['operation_key'],$r['payload_hash'],$operation,$r['actor']['uid'],$r['scope']['system'],$r['scope']['context_key'],$owner,$itemId,$result['status'],$result['external_ref'],AF_ADVINV_OwnerProtocol::canonical($r),AF_ADVINV_OwnerProtocol::canonical($result),$result['result_hash'],time(),time()]);
+            return $result;
+        };
+        if ($participating) {
+            if ($operation!=='grant' || !$this->access instanceof AF_ADVINV_ExactPropertyAccess) throw new RuntimeException('INV_GRANT_NOT_AUTHORIZED');
+            return $this->writer->participateGrant($owner,$work);
+        }
+        try {
+            (new AF_ADVINV_OwnerProtocol($this->link,$this->access))->assertExternalBoundary();
+            return $this->writer->run($owners,$work);
         } catch (mysqli_sql_exception $e) {
             if ((int)$e->getCode()===1062) {
                 $prior=$this->writer->rows('SELECT * FROM '.$this->writer->table('external_operations').' WHERE operation_key=?',[$r['operation_key']])[0]??null;
@@ -101,6 +106,12 @@ final class AF_ADVINV_PropertyOperations
     }
     private function version(int $uid): int { return (int)$this->writer->rows('SELECT inventory_version FROM '.$this->writer->table('owner_state').' WHERE uid=?',[$uid])[0]['inventory_version']; }
 
+    public function checkGrantDefinition(array $normalized): void
+    {
+        $this->sourcesReady();
+        if ($this->definition($normalized)===null) throw new RuntimeException('INV_DEFINITION_CONFLICT');
+    }
+
     private function definition(array $normalized): ?array
     {
         $w=$this->writer;$ref=$normalized['definition_ref'];
@@ -110,7 +121,9 @@ final class AF_ADVINV_PropertyOperations
         if ($engine!=='InnoDB') throw new RuntimeException('INV_KB_NOT_TRANSACTIONAL');
         $row=$w->rows('SELECT * FROM `'.TABLE_PREFIX.'af_kb_entries` WHERE BINARY type=BINARY ? AND BINARY `key`=BINARY ? ORDER BY id LIMIT 2 FOR SHARE',[$ref['type'],$ref['key']]);
         if (count($row)!==1) return null;
-        $entry=$row[0];$meta=(string)($entry['meta_json']??'');$hash=hash('sha256',$meta);
+        $entry=$row[0];
+        if ((int)($entry['active']??0)!==1) return null;
+        $meta=(string)($entry['meta_json']??'');$hash=hash('sha256',$meta);
         if ($meta!==$normalized['snapshot_json'] || !hash_equals($ref['hash'],$hash) || $ref['version']!=='sha256:'.$hash) return null;
         $profile=af_kb_get_normalized_item_profile($entry,'inventory');
         if (empty($profile['supported']) || !empty($profile['skip']) || $normalized['entity']!=='equipment' || !in_array($profile['item_kind'],['consumable','ammo'],true) || $normalized['subtype']!==$profile['item_kind']) return null;
