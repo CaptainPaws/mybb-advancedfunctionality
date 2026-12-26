@@ -511,6 +511,10 @@ class AF_Admin
                     self::flashTaskResult($lang->af_addon_disabled);
                 } catch (AF_Task_Sync_Failure $error) {
                     flash_message(htmlspecialchars_uni($lang->sprintf($lang->af_task_sync_failed, $error->getMessage())), 'error');
+                } catch (RuntimeException $error) {
+                    $diagnostic = af_read_addon_lifecycle_diagnostic($addon);
+                    flash_message(htmlspecialchars_uni($diagnostic
+                        ? af_format_addon_lifecycle_diagnostic($diagnostic) : $error->getMessage()), 'error');
                 }
             }
 
@@ -1436,11 +1440,26 @@ class AF_Admin
 
     public static function disableAddon(string $id): void
     {
+        if ($id === 'adaptivethemeframework') {
+            af_clear_addon_lifecycle_diagnostic($id);
+            $bootstrap = self::addonBootstrap($id);
+            if ($bootstrap && is_file($bootstrap)) {
+                require_once $bootstrap;
+            }
+            if (!function_exists('af_adaptivethemeframework_deactivate') || !af_adaptivethemeframework_deactivate()) {
+                throw new RuntimeException('ATF template release could not be completed.');
+            }
+        }
+
         self::$taskSyncFailure = AF_Task_Manager::failure(AF_Task_Manager::sync('deactivate', $id));
         self::ensureEnabledSetting($id, 0);
         af_rebuild_and_reload_settings();
         af_disable_theme_stylesheet_sources($id);
         af_sync_theme_stylesheets(false, $id);
+
+        if ($id === 'adaptivethemeframework') {
+            return;
+        }
 
         $bootstrap = self::addonBootstrap($id);
         if ($bootstrap && is_file($bootstrap)) {
