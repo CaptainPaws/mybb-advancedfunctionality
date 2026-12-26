@@ -960,7 +960,12 @@
             select(event.target);
         });
         document.addEventListener('click',event => {
-            if (!inspecting) return;
+            if (!inspecting || event.target.closest?.([
+                '[data-atf-preview-open-dialog]', '[data-atf-preview-close-dialog]',
+                '[data-atf-preview-play-effects]', '[data-atf-preview-pause-effects]', '[data-atf-preview-stop-effects]',
+                '.af-am-burger', '.af-am-drawer-close', '.af-am-drawer-overlay',
+                '[data-afcs-tab]', '[data-af-apui-tabs-nav] [data-tab]'
+            ].join(','))) return;
             const piece = [...document.querySelectorAll('[data-atf-frame-piece]')].reverse().find(node => {
                 const rect = node.getBoundingClientRect();
                 return event.clientX >= rect.left && event.clientX <= rect.right

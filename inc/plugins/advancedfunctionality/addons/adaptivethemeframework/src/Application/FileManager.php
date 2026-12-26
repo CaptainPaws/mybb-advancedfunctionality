@@ -6,10 +6,12 @@ namespace ATF\Application;
 use AF_Admin_Adaptivethemeframework as Admin;
 use AF_Admin_UI as UI;
 use ATF\Assets\ManagedFiles;
+use ATF\Infrastructure\QueueReadiness;
 use DomainException;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
 require_once dirname(__DIR__).'/Assets/ManagedFiles.php';
+require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
 require_once __DIR__.'/StudioText.php';
 
 final class FileManager
@@ -93,10 +95,20 @@ final class FileManager
 
     public static function errorLabel(DomainException $error): string
     {
-        return match ($error->getMessage()) {
+        global $lang;
+        $reason = $error->getMessage();
+        if (preg_match('/^atf\.(queue_[a-z_]+)$/D',$reason,$match) && isset($lang->{'atf_studio_reason_'.$match[1]})) {
+            return 'reason_'.$match[1];
+        }
+        return match ($reason) {
             'atf.files_busy','atf.files_database','atf.files_storage'=>'files_storage',
             'atf.files_used'=>'files_used', 'atf.files_name'=>'files_name',
             'atf.files_pending'=>'files_pending', 'atf.files_exists'=>'files_exists',
+            'atf.files_root_missing'=>'reason_files_root_missing', 'atf.files_root_unavailable'=>'reason_files_root_unavailable',
+            'atf.files_read_only'=>'reason_files_read_only', 'atf.files_unsafe_root'=>'reason_files_unsafe_root',
+            'atf.files_space'=>'reason_files_space', 'atf.files_integrity'=>'reason_files_integrity',
+            'atf.files_missing','atf.files_new'=>'files_missing',
+            'atf.storage_file'=>'files_derivative_missing', 'atf.storage_digest'=>'reason_files_integrity',
             default=>'files_failed',
         };
     }
@@ -139,7 +151,7 @@ final class FileManager
         echo '<h2>'.$t('files_title').'</h2><p>'.$t('files_help').'</p>';
         try {
             $files = new ManagedFiles($db);
-            $files->folder($folder);
+            $physicalFolder = $files->folder($folder);
             $folders = $files->folders();
             $entries = $files->listing($folder,$search,$sort,$page);
         } catch (DomainException $error) {
@@ -153,6 +165,8 @@ final class FileManager
             '<button type="submit" name="studio_action" value="'.$action.'">'.$t($label).'</button>';
         $canDelete = StudioV1::allowed('delete');
         $canUpload = StudioV1::mediaEnabled();
+        $queueIssues = $canUpload ? QueueReadiness::inspect($db)['issues'] : [];
+        $canUpload = $canUpload && !$queueIssues;
         $confirm = '<label><input type="checkbox" name="fileConfirm" value="1"> '.$t('files_confirm').'</label>';
         echo '<nav aria-label="'.$t('files_tree').'">'.UI::link(Admin::url('studio',$params),StudioText::raw('files_root'))
             .self::tree($folders,0,$folder,$params).'</nav>';
@@ -163,7 +177,7 @@ final class FileManager
                 .' <input type="file" name="fileUploads[]" multiple required accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"></label> '
                 .$buttons('files.upload','files_queue').'</form>';
         } else {
-            echo '<p>'.$t('asset_upload_blocked').'</p>';
+            echo '<p>'.$t($queueIssues ? self::errorLabel(new DomainException(reset($queueIssues))) : 'asset_upload_blocked').'</p>';
         }
         echo '<form method="get">';
         parse_str((string)parse_url(html_entity_decode(Admin::url('studio',$here)), PHP_URL_QUERY), $query);
@@ -191,7 +205,7 @@ final class FileManager
                 if ((int)$entry['media_id']) {
                     $state = ($entry['operation_state'] ?? '') === 'failed' ? 'files_failed' :
                         (($entry['media_state'] ?? '') === 'review' ? 'files_review' : 'files_pending');
-                } elseif (!$isFolder && !$files->present($entry)) {
+                } elseif (!$isFolder && !$files->present($entry,$physicalFolder)) {
                     $state = 'files_missing';
                 }
                 echo '<tr><td><input type="checkbox" name="fileIds[]" value="'.$id.'" aria-label="'
@@ -224,7 +238,12 @@ final class FileManager
                 if ($canDelete) echo $form.'>'.$token.$confirm.' '.$buttons('files.clean','files_clean').'</form>';
             }
         } catch (DomainException $error) {
-            if ($error->getMessage() !== 'atf.files_new') echo '<p>'.$t('files_storage').'</p>';
+            if ($error->getMessage() !== 'atf.files_new') {
+                echo '<p>'.$t(self::errorLabel($error)).'</p>';
+                if (StudioV1::allowed('security')) echo '<p>'.UI::link(Admin::url('studio',[
+                    'studio_area'=>'manage','manage_view'=>'readiness',
+                ]),StudioText::raw('diag_readiness_title')).'</p>';
+            }
         }
     }
 
@@ -242,7 +261,10 @@ final class FileManager
         if ($resource) {
             try {
                 $facts = $files->info($entry);
-                AssetManager::mediaPreview($facts,$files->preview($entry,$facts));
+                $physicalIssue = null;
+                AssetManager::mediaPreview($facts,$files->preview($entry,$facts,$physicalIssue));
+                if ($physicalIssue !== null) echo '<p role="status">'.$t(self::errorLabel($physicalIssue)).'</p>';
+                if (!$files->hasOriginal($facts)) echo '<p role="status">'.$t('files_original_missing').'</p>';
                 echo '<p>'.$t($files->used($resource) ? 'files_used' : 'files_unused').'</p>'
                     .UI::link(Admin::url('studio',['studio_area'=>'library','resource'=>$resource]+array_intersect_key($params,['snapshot'=>true])),StudioText::raw('files_catalog'));
                 echo $form.'>'.$token.$buttons('files.recover','files_recover').'</form>';

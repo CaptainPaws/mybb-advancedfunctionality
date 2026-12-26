@@ -10,6 +10,8 @@ final class Storage
     private readonly array $roots;
     private readonly ?object $db;
     private readonly int $limit;
+    private ?string $uploadsKey = null;
+    private bool $uploadsInitialized = false;
 
     public function __construct(string|object $webroot, string $private = '', string $temporary = '', string $public = '')
     {
@@ -90,15 +92,15 @@ final class Storage
         }
         $staged = $storage->roots['temporary'].'/'.$key;
         $targets = [$storage->roots['private'].'/probe-'.$key, $storage->roots['public'].'/probe-'.$key];
-        $linked = [];
+        $written = [];
         try {
             foreach ($targets as $target) {
-                if (!@link($staged,$target)) throw new \DomainException('atf.storage_functions');
-                $linked[] = $target;
+                self::commitFile($staged,$target,hash('sha256',$bytes),0600);
+                $written[] = $target;
                 if (@file_get_contents($target) !== $bytes) throw new \DomainException('atf.storage_permissions');
             }
         } finally {
-            foreach ($linked as $target) @unlink($target);
+            foreach ($written as $target) @unlink($target);
             @unlink($staged);
         }
     }
@@ -134,11 +136,6 @@ final class Storage
             }
             $roots[$key] = $path;
         }
-        $temporaryDevice = @stat($temporary)['dev'] ?? null;
-        if ($temporaryDevice === null || $temporaryDevice !== (@stat($private)['dev'] ?? null)
-            || $temporaryDevice !== (@stat($public)['dev'] ?? null)) {
-            throw new \DomainException('atf.cross_device');
-        }
         return $roots;
     }
 
@@ -147,7 +144,7 @@ final class Storage
         if (!defined('ATF_STORAGE_ROOTS') || !is_array(ATF_STORAGE_ROOTS)) {
             throw new \DomainException('atf.storage_roots');
         }
-        if (!function_exists('fsync') || !function_exists('link')) {
+        if (!function_exists('fsync') || !function_exists('rename')) {
             throw new \DomainException('atf.storage_functions');
         }
         $paths = [];
@@ -227,6 +224,16 @@ final class Storage
         return $bytes;
     }
 
+    public function hasPrivate(string $digest): bool
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D',$digest)) return false;
+        if ($this->db) {
+            return (bool)$this->db->fetch_array($this->query("SELECT 1 FROM {objects} WHERE object_key='{$digest}'"));
+        }
+        $path = $this->roots['private'].'/'.$digest;
+        return !is_link($path) && is_file($path);
+    }
+
     public function stage(string $bytes, int $limit): string
     {
         if ($bytes === '' || strlen($bytes) > min(67108864, $limit)) {
@@ -287,12 +294,10 @@ final class Storage
         if (!hash_equals(hash('sha256', $bytes), $digest)) throw new \DomainException('atf.artifact_digest');
         if ($this->db) throw new \DomainException('atf.storage_file_feature');
         $target = $this->roots['public'].'/'.$digest.'.'.$extension;
-        if (!file_exists($target)) {
+        if (!file_exists($target) && !is_link($target)) {
             $file = $this->roots['temporary'].'/'.$this->stage($bytes, $limit);
             try {
-                if (!chmod($file, 0644) || (!@link($file, $target) && !file_exists($target))) {
-                    throw new \RuntimeException('atf.artifact_promote');
-                }
+                self::commitFile($file,$target,$digest,0644);
             } finally {
                 @unlink($file);
             }
@@ -302,14 +307,135 @@ final class Storage
         }
     }
 
-    /** The file manager keeps verified bytes on uploads without relying on web server rules. */
-    public function uploadsDirectory(string $folder = '', bool $create = false): string
+    /** Flush and verify within the destination before switching the immutable filename. */
+    private static function commitFile(string $source, string $target, string $digest, int $mode): void
+    {
+        $temporary = dirname($target).'/.atf-'.bin2hex(random_bytes(16)).'.part';
+        $input = @fopen($source,'rb');
+        if (!$input) throw new \DomainException('atf.storage_file');
+        $created = false;
+        try {
+            $output = @fopen($temporary,'xb');
+            if (!$output) throw new \DomainException('atf.storage_permissions');
+            $created = true;
+            try {
+                if (!chmod($temporary,0600) || stream_copy_to_stream($input,$output) === false
+                    || !@fflush($output) || !@fsync($output)) {
+                    throw new \DomainException('atf.storage_permissions');
+                }
+            } finally {
+                fclose($output);
+            }
+            if (@hash_file('sha256',$temporary) !== $digest) throw new \DomainException('atf.storage_digest');
+            clearstatcache(true,$target);
+            if (is_link($target) || (file_exists($target) && (!is_file($target) || @hash_file('sha256',$target) !== $digest))) {
+                throw new \DomainException('atf.artifact_integrity');
+            }
+            if (!file_exists($target) && (!chmod($temporary,$mode) || !@rename($temporary,$target))) {
+                throw new \DomainException('atf.artifact_promote');
+            }
+        } finally {
+            fclose($input);
+            if ($created) @unlink($temporary);
+        }
+    }
+
+    private function uploadsBase(): string
     {
         global $mybb;
         $setting = trim((string)($mybb->settings['uploadspath'] ?? '')) ?: 'uploads';
+        clearstatcache(true);
         $uploads = realpath(str_starts_with($setting, '/') ? $setting : rtrim(MYBB_ROOT, '/').'/'.$setting);
         if (!$uploads || $uploads === '/' || !is_dir($uploads)) {
-            throw new \DomainException('atf.files_storage');
+            throw new \DomainException('atf.files_root_unavailable');
+        }
+        return $uploads;
+    }
+
+    private function uploadsIdentity(string $uploads): string
+    {
+        $stat = @stat($uploads);
+        if (!$stat) throw new \DomainException('atf.files_root_unavailable');
+        return hash('sha256', $uploads."\0".$stat['dev']."\0".$stat['ino']);
+    }
+
+    public function uploadsStatus(): array
+    {
+        try {
+            $uploads = $this->uploadsBase();
+            $target = $this->uploadsIdentity($uploads);
+            $writable = is_writable($uploads);
+        } catch (\DomainException $error) {
+            return ['ready'=>false,'writable'=>false,'reason'=>$error->getMessage(),'target'=>'','path'=>''];
+        }
+        try {
+            $directory = $this->uploadsDirectory();
+            $writable = is_writable($directory);
+            return ['ready'=>true,'writable'=>$writable,'reason'=>$writable ? '' : 'atf.files_read_only',
+                'target'=>'','path'=>$uploads];
+        } catch (\DomainException $error) {
+            $reason = $error->getMessage();
+            return ['ready'=>false,'writable'=>$writable,'reason'=>$reason,'path'=>$uploads,
+                'target'=>in_array($reason,['atf.files_new','atf.files_root_missing'],true) && $writable ? $target : ''];
+        }
+    }
+
+    /** Prepare the configured destination after the ACP operator confirms its identity. */
+    public function prepareUploads(string $target): void
+    {
+        if ($target === '') throw new \DomainException('atf.files_target_changed');
+        $this->uploadsDirectory('', true, $target);
+        $this->probeUploads();
+    }
+
+    public function probeUploads(): void
+    {
+        $key = bin2hex(random_bytes(16));
+        $bytes = random_bytes(32);
+        $digest = hash('sha256',$bytes);
+        $this->storeManaged('',$key,$digest,$bytes);
+        try {
+            $this->readManaged('',$key,$digest,32);
+        } finally {
+            $path = $this->managedPath('',$key);
+            if (!@unlink($path)) throw new \DomainException('atf.files_storage');
+        }
+    }
+
+    /** Explicit uninstall preparation. Only remove replaceable copies in this installation. */
+    public function removeManagedCopies(): array
+    {
+        $root = $this->uploadsDirectory('',true);
+        $directories = new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS);
+        $managed = new \RecursiveCallbackFilterIterator($directories, static function (\SplFileInfo $entry): bool {
+            if ($entry->isLink()) return false;
+            if ($entry->isDir()) {
+                return preg_match('/^d-[a-f0-9]{32}$/D',$entry->getFilename()) === 1
+                    && $entry->getRealPath() === $entry->getPathname() && !($entry->getPerms() & 0022);
+            }
+            return $entry->isFile() && preg_match('/^f-[a-f0-9]{32}\.atf$/D',$entry->getFilename()) === 1;
+        });
+        $files = new \RecursiveIteratorIterator($managed);
+        $files->setMaxDepth(12);
+        $removed = 0;
+        $deadline = microtime(true) + 2;
+        foreach ($files as $file) {
+            if ($removed === 200 || microtime(true) >= $deadline) return ['removed'=>$removed,'more'=>true];
+            if (!$file->isFile() || $file->isLink()) continue;
+            $folder = substr(dirname($file->getPathname()), strlen($root)+1);
+            $path = $this->uploadsDirectory($folder).'/'.$file->getFilename();
+            if (!@unlink($path)) throw new \DomainException('atf.files_storage');
+            ++$removed;
+        }
+        return ['removed'=>$removed,'more'=>false];
+    }
+
+    /** The optional target authorizes replacing an absent managed area during recovery. */
+    public function uploadsDirectory(string $folder = '', bool $create = false, string $target = ''): string
+    {
+        $uploads = $this->uploadsBase();
+        if ($target !== '' && !hash_equals($this->uploadsIdentity($uploads),$target)) {
+            throw new \DomainException('atf.files_target_changed');
         }
         $parts = $folder === '' ? [] : explode('/', $folder);
         if (count($parts) > 12) throw new \DomainException('atf.files_folder');
@@ -318,31 +444,42 @@ final class Storage
         }
         $site = 'site-'.substr(hash('sha256', $this->fileKey($create)), 0, 32);
         $siteRoot = $uploads.'/atf-studio/'.$site;
-        $initialized = $this->db->fetch_array($this->query("SELECT 1 AS registered FROM {objects}
-            WHERE object_key='uploads-root-v1'"));
-        if (!$initialized && !$create && !is_dir($siteRoot)) throw new \DomainException('atf.files_new');
-        if ($initialized && (!is_dir($siteRoot) || is_link($siteRoot))) {
+        $this->uploadsInitialized = $this->uploadsInitialized || (bool)$this->db->fetch_array($this->query(
+            "SELECT 1 FROM {objects} WHERE object_key='uploads-root-v1'"
+        ));
+        if (!$this->uploadsInitialized && !$create && !is_dir($siteRoot)) throw new \DomainException('atf.files_new');
+        if ($this->uploadsInitialized && $target === '' && !file_exists($siteRoot) && !is_link($siteRoot)) {
             // An unmounted disk can leave the mount point writable on the system volume.
-            throw new \DomainException('atf.files_storage');
+            throw new \DomainException('atf.files_root_missing');
         }
         $directory = $uploads;
         foreach (array_merge(['atf-studio',$site], $parts) as $part) {
             $directory .= '/'.$part;
-            if ($create && !file_exists($directory) && !is_link($directory)) @mkdir($directory, 0700);
             clearstatcache(true, $directory);
-            if (is_link($directory) || realpath($directory) !== $directory || !is_dir($directory)) {
-                throw new \DomainException('atf.files_storage');
+            if (!file_exists($directory) && !is_link($directory)) {
+                if (!$create) throw new \DomainException('atf.files_missing');
+                if (!@mkdir($directory, 0700) && !is_dir($directory)) {
+                    throw new \DomainException(is_writable(dirname($directory)) ? 'atf.files_storage' : 'atf.files_read_only');
+                }
+                clearstatcache(true, $directory);
+            }
+            if (is_link($directory) || realpath($directory) !== $directory || !is_dir($directory)
+                || ((int)@fileperms($directory) & 0022)) {
+                throw new \DomainException('atf.files_unsafe_root');
             }
         }
-        if (!$initialized && $create) {
+        if ($create && !is_writable($directory)) throw new \DomainException('atf.files_read_only');
+        if (!$this->uploadsInitialized && $create) {
             $this->query("INSERT INTO {objects} (object_key,payload) VALUES ('uploads-root-v1','D11')
                 ON DUPLICATE KEY UPDATE object_key='uploads-root-v1'");
+            $this->uploadsInitialized = true;
         }
         return $directory;
     }
 
     private function fileKey(bool $create = true): string
     {
+        if ($this->uploadsKey !== null) return $this->uploadsKey;
         if (!$this->db || !function_exists('openssl_encrypt')) throw new \DomainException('atf.files_storage');
         $name = 'uploads-key-v1';
         $result = $this->query("SELECT HEX(payload) AS secret FROM {objects} WHERE object_key='{$name}'");
@@ -355,7 +492,7 @@ final class Storage
             $row = $this->db->fetch_array($this->query("SELECT HEX(payload) AS secret FROM {objects} WHERE object_key='{$name}'"));
         }
         if (!preg_match('/^[a-f0-9]{64}$/iD', $row['secret'] ?? '')) throw new \DomainException('atf.files_storage');
-        return hex2bin($row['secret']);
+        return $this->uploadsKey = hex2bin($row['secret']);
     }
 
     public function managedPath(string $folder, string $key): string
@@ -376,12 +513,13 @@ final class Storage
         if ($sealed === false || strlen($tag) !== 16) throw new \DomainException('atf.files_storage');
         $envelope = $nonce.$tag.$sealed;
         $free = @disk_free_space(dirname($path));
-        if ($free !== false && $free < strlen($envelope)) throw new \DomainException('atf.files_storage');
+        if ($free !== false && $free < strlen($envelope)) throw new \DomainException('atf.files_space');
         // The registry cannot point here until the complete file has been flushed.
         $file = @fopen($path, 'xb');
         if (!$file) throw new \DomainException('atf.files_storage');
         try {
-            if (!chmod($path, 0600) || @fwrite($file, $envelope) !== strlen($envelope) || !@fsync($file)) {
+            if (!chmod($path, 0600) || @fwrite($file, $envelope) !== strlen($envelope)
+                || !@fflush($file) || !@fsync($file)) {
                 throw new \DomainException('atf.files_storage');
             }
         } catch (\Throwable $error) {
@@ -399,12 +537,13 @@ final class Storage
             throw new \DomainException('atf.files_missing');
         }
         $file = @file_get_contents($path, false, null, 0, $size + 29);
-        if (!is_string($file) || strlen($file) !== $size + 28) throw new \DomainException('atf.files_missing');
+        if (!is_string($file)) throw new \DomainException('atf.files_missing');
+        if (strlen($file) !== $size + 28) throw new \DomainException('atf.files_integrity');
         $secret = $this->fileKey();
         $bytes = openssl_decrypt(substr($file, 28), 'aes-256-gcm', $secret, OPENSSL_RAW_DATA,
             substr($file, 0, 12), substr($file, 12, 16), $digest);
         if (!is_string($bytes) || !hash_equals($digest, hash('sha256', $bytes))) {
-            throw new \DomainException('atf.files_missing');
+            throw new \DomainException('atf.files_integrity');
         }
         return $bytes;
     }
@@ -431,9 +570,10 @@ final class Storage
             if (is_file($from) && !is_link($from) && hash_file('sha256', $from) === $digest) @unlink($from);
             return;
         }
-        if (!is_file($from) || is_link($from) || hash_file('sha256', $from) !== $digest || (!@link($from, $to) && (is_link($to) || !is_file($to) || hash_file('sha256', $to) !== $digest))) {
+        if (!is_file($from) || is_link($from) || hash_file('sha256', $from) !== $digest) {
             throw new \RuntimeException('atf.archive');
         }
+        self::commitFile($from,$to,$digest,0600);
         @unlink($from);
     }
 }
