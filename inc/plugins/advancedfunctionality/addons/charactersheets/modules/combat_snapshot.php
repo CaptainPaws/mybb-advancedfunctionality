@@ -244,7 +244,8 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         foreach (['base_stats','permanent_modifiers'] as $field) if (!empty($sourceRules[$field])) af_cs_snapshot_issue($issues,'source_semantics_unverified',$kind.'.'.$field);
         if ($kind !== 'origin_variant' && !empty($sourceRules['modifiers'])) af_cs_snapshot_issue($issues,'source_semantics_unverified',$kind.'.modifiers');
         if ($kind === 'origin_variant') foreach (($sourceRules['modifiers'] ?? []) as $modifier) {
-            if (af_kb_arpg_validate_origin_variant_modifier($modifier) || !is_finite((float)($modifier['value'] ?? 0)) || !empty($modifier['condition_text'])) af_cs_snapshot_issue($issues,'modifier_unsupported',$kind.'.modifiers');
+            if (af_kb_arpg_validate_origin_variant_modifier($modifier)
+                || !in_array($modifier['mode'] ?? 'flat', ['flat', 'percent'], true) || !is_finite((float)($modifier['value'] ?? 0)) || !empty($modifier['condition_text'])) af_cs_snapshot_issue($issues,'modifier_unsupported',$kind.'.modifiers');
         }
         if (array_key_exists('status_resistance_base',$sourceRules) || array_key_exists('status_resist_base',$sourceRules)) {
             af_kb_arpg_status_resistance($sourceRules,$kind,$issues,'status_resistance_base','status_resist_base');

@@ -14030,6 +14030,10 @@ function af_kb_handle_edit(): void
         $mechanicKey = af_kb_get_type_mechanic_key($type);
 
         if ((int)$mybb->get_input('kb_delete', MyBB::INPUT_INT) === 1) {
+            if (($entry['type'] ?? '') === AF_KB_TYPE_ORIGIN_VARIANT
+                && af_kb_origin_variant_legacy_modifiers((array)af_kb_decode_json(af_kb_get_entry_data_json_for_editor($entry)))) {
+                error('Определение содержит сохранённый percent. Перед удалением используйте корректировку в ACP.');
+            }
             if ($type === AF_KB_SPECIALIZATION_TYPE || ($entry['type'] ?? null) === AF_KB_SPECIALIZATION_TYPE) {
                 error(af_kb_specialization_label('disable_instead'));
             }
