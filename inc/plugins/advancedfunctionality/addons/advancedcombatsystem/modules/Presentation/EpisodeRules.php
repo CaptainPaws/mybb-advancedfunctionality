@@ -7,7 +7,7 @@ final class AF_ACS_EpisodeRulesPage
     public static function text(string $key): string
     {
         global $mybb,$lang;
-        $key = 'af_acs_rules_'.$key;
+        $key = 'af_acs_rules_'.strtolower($key);
         if (isset($lang->{$key})) return (string)$lang->{$key};
         static $labels = null;
         if ($labels === null) {
@@ -15,7 +15,7 @@ final class AF_ACS_EpisodeRulesPage
             $file = str_starts_with($language, 'russian') ? 'russian' : 'english';
             $labels = require __DIR__.'/../../languages/'.$file.'.php';
         }
-        return $labels[$key] ?? $labels['af_acs_rules_ACS_RULESET_UNAVAILABLE'];
+        return $labels[$key] ?? $labels['af_acs_rules_acs_ruleset_unavailable'];
     }
 
     private static function esc(mixed $value): string

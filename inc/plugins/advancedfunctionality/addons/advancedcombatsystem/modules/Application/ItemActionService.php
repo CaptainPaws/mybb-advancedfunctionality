@@ -11,7 +11,7 @@ final class AF_ACS_ItemActionService
 {
     private ?array $inventory=null;
     public function __construct(private AF_ACS_EncounterRepository $repo,private AF_ACS_SessionAccess $access) {}
-    public function catalog(string $sid,string $actor): array
+    public function catalog(string $sid,string $actor,?array $encounter=null): array
     {
         global $db;
         $entity=$this->repo->itemEntity($sid,$actor);$actorUid=(int)$this->access->uid();$uid=(int)($entity['owner_uid']??0);
@@ -26,12 +26,12 @@ final class AF_ACS_ItemActionService
         foreach ($this->inventory['items'] as $item) {
             if (!in_array($item['subtype'],['weapon','consumable'],true) || $item['entity']!=='equipment' || $item['kb_type']!=='arpg_item') continue;
             $operation=$item['subtype']==='consumable'?'consume':($hasWeapon?'swap':'equip');$key='item:'.$operation.':'.$item['id'];
-            try {$this->prepare($sid,$actor,$key);$choices[]=['key'=>$key,'supported'=>true,'label'=>mb_substr(trim((string)($item['title']??''))?:$item['kb_key'],0,96).' #'.$item['id'].' · '.match($operation){'consume'=>'Использовать','swap'=>'Сменить оружие',default=>'Взять оружие'},'ap_cost'=>1,'item_action'=>true,'target'=>'self'];}
+            try {$this->prepare($sid,$actor,$key,encounter:$encounter);$choices[]=['key'=>$key,'supported'=>true,'label'=>mb_substr(trim((string)($item['title']??''))?:$item['kb_key'],0,96).' #'.$item['id'].' · '.match($operation){'consume'=>'Использовать','swap'=>'Сменить оружие',default=>'Взять оружие'},'ap_cost'=>1,'item_action'=>true,'target'=>'self'];}
             catch (RuntimeException|DomainException $e) {continue;} // Unsupported sources never become choices.
         }
         return $choices;
     }
-    public static function loadoutStats(AF_ACS_EncounterRepository $repo,string $sid,string $actor,array $registration,array $stats): array
+    public static function loadoutStats(AF_ACS_EncounterRepository $repo,string $sid,string $actor,array $registration,array $stats,bool $currentOwnership=false): array
     {
         $equipment=$repo->itemEquipment($sid,$actor);$custody=$repo->custodyRows($sid);$pins=[];
         foreach ($equipment as $row) if ($row['status']==='active') {
@@ -44,7 +44,7 @@ final class AF_ACS_ItemActionService
             $p=AF_ACS_Custody::payload($row);$version=0;foreach ($p['reservation']['inventory_versions'] as $v) if ($v['uid']===$p['owner_uid']) $version=$v['after'];
             $pins[(string)$row['inventory_item_id']]=['owner_uid'=>$p['owner_uid'],'inventory_version'=>AF_ACS_Repository::integer($version,'9007199254740991',true)];
         }
-        $repo->assertInventoryEquipment($sid,$pins);
+        $repo->assertInventoryEquipment($sid,$pins,$currentOwnership);
         return AF_ACS_Custody::stats($registration,$equipment,$custody,$actor,$stats);
     }
 
@@ -89,6 +89,7 @@ final class AF_ACS_ItemActionService
         if ($m[1]!=='consume' && $item['subtype']!=='weapon') throw new RuntimeException('ACS_ITEM_EQUIP_DENIED');
         $issues=[];$reads=[];$definition=af_cs_snapshot_definition('arpg_item',$item['kb_key'],$reads,$issues);
         if (!$definition || array_filter($issues,fn($i)=>($i['severity']??'error')==='error')) throw new RuntimeException('ACS_ITEM_DEFINITION_UNAVAILABLE');
+        $revised=$encounter!==null && AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter))!==null;
         $catalogMeta=$definition['entry']['meta_json'];
         $active=$draft?$this->repo->sealRows($draft,true):[];
         // The current owner read establishes eligibility. The selected Seal supplies its frozen mechanics.
@@ -105,7 +106,7 @@ final class AF_ACS_ItemActionService
             $definition['rules']=$retained['source_definition'];
             $definition['version']=$retained['definition_version'];
             $catalogMeta=$retained['catalog_meta_json'];
-        } elseif ($encounter !== null && AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter)) !== null) {
+        } elseif ($revised) {
             foreach ($bundle['records'] as $record) {
                 if ($record['inventory_item_id'] !== $id || $record['kb_ref']['key'] !== $item['kb_key']) continue;
                 // Existing loadout proof cannot be replaced with a different KB definition by selecting the item.
@@ -153,7 +154,7 @@ final class AF_ACS_ItemActionService
             }
             if ($equipment['slot_key']==='weapon_mainhand') {$current=$bonuses;$outgoing=(int)$equipment['inventory_item_id'];$oldReservation=$spec['reservation']??null;}
         }
-        $stats=self::loadoutStats($this->repo,$sid,$actor,$registration,$cs['characteristics']);
+        $stats=self::loadoutStats($this->repo,$sid,$actor,$registration,$cs['characteristics'],$revised);
         $spec=['schema_version'=>1,'operation'=>$m[1],'item_id'=>$id,'owner_uid'=>$uid,'qty'=>1,'item_fingerprint'=>$fingerprint,'pin'=>$pin,'subtype'=>$item['subtype'],'slot'=>'weapon_mainhand','equipment_version'=>$versions['weapon_mainhand']??0,'snapshot_id'=>(string)($pinnedSpec['snapshot_id']??$definition['entry']['id']),'bonuses'=>[],'effects'=>[],'reservation'=>$binding];
         if ($m[1]==='consume') {
             $use=$rules['item']['on_use']??null;
@@ -179,7 +180,7 @@ final class AF_ACS_ItemActionService
             if (($previous['outgoing_item_id']??null)===$outgoing && isset($previous['outgoing_reservation'])) $spec['outgoing_reservation']=$previous['outgoing_reservation'];
         }
         $dto=['definition_version'=>$definition['version'],'source_definition'=>$rules,'item_action'=>$spec];
-        if ($retained !== null || ($encounter !== null && AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter)) !== null)) $dto['catalog_meta_json']=$catalogMeta;
+        if ($retained !== null || $revised) $dto['catalog_meta_json']=$catalogMeta;
         return ['ability'=>['supported'=>true,'source_ref'=>$pin,'costs'=>[['kind'=>'ap','amount'=>1]],'item_action'=>true], 'definition'=>$dto,'spec'=>$spec,'virtual'=>$virtual,'stats'=>$stats,
             'versions'=>['control_proof'=>AF_ACS_AuthorizationService::controlProof($this->repo->controllerFor($sid,$actor,(string)$actorUid,$category)??throw new RuntimeException('ACS_DELEGATION_ACTION_DENIED')),'inventory_version'=>$read['inventory_version'],'item_fingerprint'=>$fingerprint,'equipment_versions'=>$versions,'reservation_hash'=>$binding?hash('sha256',AF_ADVINV_OwnerProtocol::canonical($binding)):null]];
     }

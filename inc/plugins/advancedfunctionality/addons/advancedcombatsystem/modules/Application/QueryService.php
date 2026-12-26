@@ -151,8 +151,9 @@ final class AF_ACS_QueryService
         $objectives=$this->repo->objectiveProjection($sid,$eid);$versions['objective_state_hash']=hash('sha256',serialize($objectives));
         $versions['object_state_hash']=hash('sha256',serialize(AF_ACS_Cover::legacyObjects($objects)));
         $subjects=$this->repo->perceptionSubjects($sid,$eid);$state=['cover'=>AF_ACS_Cover::initial($this->repo->coverProjection($sid,$eid),$objects),'spatial'=>$this->repo->spatialProjection($sid,$eid),'objectives'=>$objectives,'awareness'=>$this->repo->awarenessProjection($sid,$eid),'awareness_attempts'=>$this->repo->awarenessAttempts($sid,$eid),'perception_subjects'=>$subjects,'objects'=>$objects,'summons'=>$summons,'status_instances'=>$statusProjection['instances'],'next_status_order'=>$statusProjection['next_order'],'schema_version'=>1,'entities'=>[],'groups'=>$groups,'barriers'=>$barriers['pools'],'next_barrier_order'=>$barriers['next_order']];$stats=[];$defenses=[];$statusImmunities=[];$catalog=null;
+        $revised=AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))!==null;
         foreach($sources as $id=>$source){$id=(string)$id;$row=$source['row'];$s=$source['source'];$stat=$s['characteristics']??null;if(!is_array($stat))self::fail('preview_stats_missing');
-            require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat);
+            require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat,$revised);
             foreach(['accuracy','speed','crit_rate','crit_dmg','def'] as $name)AF_ACS_Numeric::number($stat[$name]??null);$stats[$id]=$stat;
             $statusImmunities[$id]=$s['data']['definition']['immunities']??[];
             $ref=['key'=>'entity-'.$id,'version'=>'registration-1','fingerprint'=>'sha256:'.$source['mechanical_snapshot']['content_hash']];

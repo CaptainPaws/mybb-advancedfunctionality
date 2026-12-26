@@ -231,6 +231,20 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
             $this->authorizeFacts($current,$f,$frozen['actions'],true);
             $toolInventory=$this->interactionToolInventory($current,$result);
             $controls['owner_receipts']=array_merge($this->commitItems($current,$frozen,$result,$prepared),$this->commitInteractionTools($current,$frozen,$result,$prepared,$toolInventory));
+            if (isset($frozen['snapshot']['gameplay_pin']['rules_revision'])) {
+                $used=$result->serverInitial()['entities'];$entities=self::indexed($f['entities']);$owners=[];
+                foreach ($f['equipment'] as $slot) {
+                    if ($slot['status']==='active' && isset($used[$slot['entity_id']])) {
+                        $owners[$slot['inventory_item_id']]=$entities[$slot['entity_id']]['owner_uid'];
+                    }
+                }
+                foreach ($f['custody'] as $held) {
+                    if ($held['status']==='held' && isset($used[$held['active_user_entity_id']])) {
+                        $owners[$held['inventory_item_id']]=$held['owner_uid'];
+                    }
+                }
+                $this->assertCurrentEquipmentOwners($owners,true);
+            }
             $changes=$this->project($current,$f,$turn,$result,$frozen);
             return $this->finish($current,$f,$result,$controls,$changes,$fid,$prepared,$phase);
         });

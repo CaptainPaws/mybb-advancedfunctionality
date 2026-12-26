@@ -30,7 +30,7 @@ trait AF_ACS_RoundManagementPersistence
         if(!in_array($name,['drafts','sealed_actions','submissions','effects'],true))throw new RuntimeException('ACS_UNKNOWN_TABLE');
         return $this->sql('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',[$this->prefix.'af_acs_'.$name])['rows']?'`'.$this->prefix.'af_acs_'.$name.'`':null;
     }
-    public function assertNoObligations(string $sid,string $eid,?string $turn=null,bool $readOnlyPreview=false,?string $sealedDraft=null,?string $startIntent=null,bool $allowOpenDrafts=false): void
+    public function assertNoObligations(string $sid,string $eid,?string $turn=null,bool $readOnlyPreview=false,?string $sealedDraft=null,?string $startIntent=null,bool $allowOpenDrafts=false,?string $currentRulesRevision=null): void
     {
         $exclude='';$operationArgs=[$sid,$eid];
         if($startIntent!==null){
@@ -46,7 +46,17 @@ trait AF_ACS_RoundManagementPersistence
             $scope='encounter_id=?'.($turn===null?'':' AND turn_id=?');$args=$turn===null?[$eid]:[$eid,$turn];
             $parallel=$readOnlyPreview && $turn!==null && $this->parallelControlPlans($sid,$eid,$turn);
             $otherDraft=$sealedDraft===null?'':' AND id<>'.self::integer($sealedDraft);
-            if(!$parallel && $drafts && $this->sql('SELECT id FROM '.$drafts.' WHERE '.$scope.$otherDraft." AND status NOT IN ('published','cancelled')".(($readOnlyPreview || $allowOpenDrafts)?" AND (status<>'draft' OR confirmation_hash IS NOT NULL OR pid IS NOT NULL)":"")." LIMIT 1",$args)['rows'])throw new RuntimeException('ACS_ROUND_OBLIGATIONS_BLOCKED');
+            $draftGuard='';
+            $draftArgs=$args;
+            if ($readOnlyPreview || $allowOpenDrafts || $currentRulesRevision!==null) {
+                $draftGuard=" AND (status<>'draft' OR confirmation_hash IS NOT NULL OR pid IS NOT NULL";
+                if ($currentRulesRevision!==null && !$readOnlyPreview && !$allowOpenDrafts) {
+                    $draftGuard.=" OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(dependency_json,'$.gameplay_pin.rules_revision')),'')=?";
+                    $draftArgs[]=$currentRulesRevision;
+                }
+                $draftGuard.=')';
+            }
+            if(!$parallel && $drafts && $this->sql('SELECT id FROM '.$drafts.' WHERE '.$scope.$otherDraft." AND status NOT IN ('published','cancelled')".$draftGuard." LIMIT 1",$draftArgs)['rows'])throw new RuntimeException('ACS_ROUND_OBLIGATIONS_BLOCKED');
             if($sealed && !$drafts)throw new RuntimeException('ACS_ROUND_OBLIGATIONS_BLOCKED');
             if(!$parallel && $sealed && $this->sql('SELECT a.id FROM '.$sealed.' a JOIN '.$drafts.' d ON d.id=a.draft_id WHERE d.encounter_id=?'.($turn===null?'':' AND d.turn_id=?')." AND a.status NOT IN ('published','cancelled','consumed')".($sealedDraft===null?'':' AND d.id<>'.self::integer($sealedDraft))." LIMIT 1",$args)['rows'])throw new RuntimeException('ACS_ROUND_OBLIGATIONS_BLOCKED');
             // Speculation cannot hide another plan's owner-managed item reservation.
@@ -160,8 +170,10 @@ trait AF_ACS_RoundManagementPersistence
 
     public function nextRound(array $session,array $encounter,array $oldRound,array $sources,string $actor,int $now): array
     {
-        AF_ACS_GameplayPolicy::pin($session, $encounter);
-        $this->commandWrite();$this->assertNoObligations($session['id'],$encounter['id']);
+        $pin=AF_ACS_GameplayPolicy::pin($session, $encounter);
+        $this->commandWrite();
+        $revision=$pin['rules_revision']??null;
+        $this->assertNoObligations($session['id'],$encounter['id'],currentRulesRevision:(int)$revision>1 ? $revision : null);
         $entityIds = $this->assertRoundTurnsComplete($session['id'], $oldRound['id']);
         if($encounter['status']!=='active' || $oldRound['status']!=='open' || (string)$oldRound['round_number']!==$encounter['round_number'])throw new RuntimeException('ACS_ROUND_STATE_CONFLICT');
         $endStatuses=$this->processStatusBoundary($session,$encounter,'round_end',$oldRound['id'],$actor,null,$entityIds);

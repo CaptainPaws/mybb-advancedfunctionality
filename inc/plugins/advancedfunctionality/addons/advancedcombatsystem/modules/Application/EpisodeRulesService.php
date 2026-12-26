@@ -63,8 +63,8 @@ final class AF_ACS_EpisodeRulesService
         $before = AF_ACS_EpisodeRules::mechanics($stored['registration']);
         $after = AF_ACS_EpisodeRules::mechanics($registration);
         // Use CharacterSheets owner projections and the existing ACS loadout calculation for actual totals.
-        $oldStats = AF_ACS_ItemActionService::loadoutStats($this->repo, $session['id'], $id, $stored['registration'], $before['characteristics']);
-        $newStats = AF_ACS_ItemActionService::loadoutStats($this->repo, $session['id'], $id, $registration, $after['characteristics']);
+        $oldStats = AF_ACS_ItemActionService::loadoutStats($this->repo, $session['id'], $id, $stored['registration'], $before['characteristics'],true);
+        $newStats = AF_ACS_ItemActionService::loadoutStats($this->repo, $session['id'], $id, $registration, $after['characteristics'],true);
         $definitionChanges = [];
         foreach (array_unique(array_merge(array_keys($before['definitions']), array_keys($after['definitions']))) as $key) {
             $old = $before['definitions'][$key] ?? null;
@@ -187,10 +187,11 @@ final class AF_ACS_EpisodeRulesService
     public static function reason(Throwable $error): string
     {
         return match ($error->getMessage()) {
+            'ACS_RULESET_INPUT_INVALID','ACS_INVALID_INTEGER','ACS_INTEGER_RANGE','ACS_CSRF_REQUIRED','ACS_POST_REQUIRED' => 'ACS_RULESET_INPUT_INVALID',
             'ACS_PENDING_TURNS_REMAIN','ACS_CLOCK_BOUNDARY_STATE','ACS_ROUND_STATE_CONFLICT' => 'ACS_RULESET_BOUNDARY',
             'ACS_PUBLICATION_UNRESOLVED','ACS_ROUND_OBLIGATIONS_BLOCKED','ACS_INVENTORY_RECOVERY_REQUIRED' => 'ACS_RULESET_OBLIGATIONS',
             'ACS_RULESET_BOUNDARY','ACS_RULESET_LEGACY','ACS_RULESET_OBLIGATIONS','ACS_RULESET_CAPABILITY','ACS_RULESET_INCOMPATIBLE',
-            'ACS_RULESET_CONFLICT','ACS_RULESET_INPUT_INVALID','ACS_RULESET_SOURCE_UNAVAILABLE','ACS_VERSION_CONFLICT',
+            'ACS_RULESET_CONFLICT','ACS_RULESET_SOURCE_UNAVAILABLE','ACS_VERSION_CONFLICT',
             'ACS_GAMEPLAY_POLICY_UNKNOWN','ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE','ACS_GM_REQUIRED' => $error->getMessage(),
             default => 'ACS_RULESET_UNAVAILABLE',
         };

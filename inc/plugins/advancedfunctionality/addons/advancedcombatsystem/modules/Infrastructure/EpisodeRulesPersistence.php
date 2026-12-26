@@ -115,8 +115,23 @@ trait AF_ACS_EpisodeRulesPersistence
 
     public function rulesHistory(string $sid, string $eid): array
     {
-        return $this->sql('SELECT e.id,e.created_at,o.result_json FROM '.$this->table('events').' e JOIN '.$this->table('operations')
+        $rows=$this->sql('SELECT e.id,e.created_at,d.payload_json,d.visibility_json,d.content_hash,o.result_json FROM '
+            .$this->table('events').' e JOIN '.$this->table('event_details').' d ON d.event_id=e.id JOIN '.$this->table('operations')
             ." o ON o.operation_key=e.operation_key AND o.session_id=e.session_id AND o.encounter_id=e.encounter_id AND o.status='committed'"
             ." WHERE e.session_id=? AND e.encounter_id=? AND e.event_type='encounter.rules_migrate' ORDER BY e.id DESC LIMIT 20", [$sid,$eid])['rows'];
+        foreach ($rows as &$row) {
+            if (!hash_equals($row['content_hash'],hash('sha256',$row['payload_json']."\n".$row['visibility_json']))) {
+                throw new RuntimeException('ACS_RULESET_UNAVAILABLE');
+            }
+            $record=json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR)['gameplay_event']??[];
+            $summary=json_decode($row['result_json'],true,64,JSON_THROW_ON_ERROR);
+            if (($record['event_id']??null)!==(string)$row['id'] || ($summary['event_id']??null)!==(string)$row['id']
+                || ($record['rules_revision']??null)!==($summary['rules_revision']??null)) {
+                throw new RuntimeException('ACS_RULESET_UNAVAILABLE');
+            }
+            $row=array_intersect_key($row,['id'=>true,'created_at'=>true,'result_json'=>true]);
+        }
+        unset($row);
+        return $rows;
     }
 }
