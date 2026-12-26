@@ -540,13 +540,35 @@ final class AF_ACS_Effects
     }
     private static function state(array $state): array
     {
-        self::fields($state,['schema_version','entities','groups','barriers','next_barrier_order','status_instances','next_status_order','summons','objects','objectives','spatial','cover','awareness','awareness_attempts','perception_subjects','form_equipment','effect_response_scope','effect_response_resources','participants']);
+        self::fields($state,['schema_version','entities','groups','barriers','next_barrier_order','status_instances','next_status_order','summons','objects','objectives','spatial','cover','awareness','awareness_attempts','perception_subjects','form_equipment','effect_response_scope','effect_response_resources','participants','individual_ap','session_energy']);
         if(($state['schema_version']??null)!==1)self::fail('effects_schema_invalid');
         foreach(['entities','groups','barriers'] as $field)if(!is_array($state[$field]??null))self::fail('effects_schema_invalid');
         foreach($state['participants']??[] as $id=>$p){
             if(array_diff(array_keys($p),['participation','version','side_id','group_id'])||!in_array($p['participation']??null,['engaged','surrendered','escaped','withdrawn','captured','despawned'],true)||!is_int($p['version']??null)||$p['version']<1||$p['version']>9007199254740991)self::fail('ACS_PARTICIPATION_STATE_CONFLICT');self::id((string)$id);self::id($p['group_id']);self::id($p['side_id']);
         }
         foreach($state['groups'] as $id=>$group){self::id($id);if(!is_array($group))self::fail('effects_schema_invalid');self::fields($group,['ap','version']);self::resource($group['ap']??null);if(self::integer($group['version']??null)<1)self::fail('effects_version_invalid');}
+        if (array_key_exists('individual_ap',$state)) {
+            if (!is_array($state['individual_ap'])) self::fail('effects_schema_invalid');
+            foreach ($state['individual_ap'] as $id=>$account) {
+                if (!isset($state['entities'][$id]) || !is_array($account)) self::fail('effects_schema_invalid');
+                self::fields($account,['ap','version']);
+                self::resource($account['ap']??null);
+                if (self::integer($account['version']??null)<1) self::fail('effects_version_invalid');
+            }
+        }
+        if (array_key_exists('session_energy',$state)) {
+            if (!is_array($state['session_energy'])) self::fail('effects_schema_invalid');
+            $owners=[];
+            foreach ($state['session_energy'] as $id=>$energy) {
+                if (!isset($state['entities'][$id]) || !is_array($energy)) self::fail('effects_schema_invalid');
+                self::fields($energy,['sheet_id','source_snapshot_id','current','maximum','version','calculation']);
+                $owner=self::id($energy['sheet_id']??null);
+                self::id($energy['source_snapshot_id']??null);
+                self::resource(['current'=>$energy['current']??null,'maximum'=>$energy['maximum']??null]);
+                if (isset($owners[$owner]) || self::integer($energy['version']??null)<1) self::fail('effects_resource_invalid');
+                $owners[$owner]=true;
+            }
+        }
         foreach($state['entities'] as $id=>$e){
             self::id($id);if(!is_array($e))self::fail('effects_schema_invalid');
             self::fields($e,['hp','max_hp','life_state','recovery_blocked','group_id','resources','source_ref','version']);self::ref($e['source_ref']??null);
@@ -611,8 +633,25 @@ final class AF_ACS_Effects
                 if($amount>$e['hp']||(!$sacrifice&&$e['hp']-$amount<1))self::fail('effects_cost_unaffordable');
                 self::hp($e,$e['hp']-$amount,$actor,$signals);
             } elseif($kind==='ap'){
-                if(array_key_exists('resource',$cost))self::fail('effects_cost_invalid');$g=&$v['groups'][$e['group_id']];
-                if($amount>$g['ap']['current'])self::fail('effects_cost_unaffordable');$g['ap']['current']-=$amount;if($amount)self::bump($g);unset($g);
+                if(array_key_exists('resource',$cost))self::fail('effects_cost_invalid');
+                if (isset($v['individual_ap'])) {
+                    if (!isset($v['individual_ap'][$actor])) self::fail('effects_cost_unaffordable');
+                    $account=&$v['individual_ap'][$actor];
+                } else {
+                    $account=&$v['groups'][$e['group_id']];
+                }
+                if($amount>$account['ap']['current'])self::fail('effects_cost_unaffordable');
+                $account['ap']['current']-=$amount;
+                if($amount)self::bump($account);
+                unset($account);
+            } elseif($kind==='ep' || ($kind==='resource' && ($cost['resource']??null)==='ep' && isset($v['session_energy']))) {
+                if (!isset($v['session_energy'][$actor])) self::fail('effects_resource_invalid');
+                $pool=&$v['session_energy'][$actor];
+                if ($amount>$pool['current']) self::fail('effects_cost_unaffordable');
+                $pool['current']-=$amount;
+                if ($amount) self::bump($pool);
+                unset($pool);
+                $kind='ep';
             } elseif($kind==='resource'){
                 $key=$cost['resource']??null;if(!is_string($key)||!isset($e['resources'][$key]))self::fail('effects_resource_invalid');
                 if($amount>$e['resources'][$key]['current'])self::fail('effects_cost_unaffordable');$e['resources'][$key]['current']-=$amount;if($amount)self::bump($e);
@@ -693,6 +732,33 @@ final class AF_ACS_Effects
                     }
                     $events[]=['type'=>'strike_budget','entity_id'=>$id,'integer_budget'=>$d['integer_budget']];
                 }
+            } elseif ($kind==='set_equipped_ep') {
+                self::fields($op,['kind','entity_id','calculation']);
+                $id=self::id($op['entity_id']??null);
+                $calculation=$op['calculation']??null;
+                if (!isset($v['session_energy'][$id]) || !is_array($calculation) || ($calculation['status']??null)!=='ready') {
+                    self::fail('effects_resource_invalid');
+                }
+                $pool=&$v['session_energy'][$id];
+                $maximum=self::integer($calculation['ep_max']??null);
+                $events[]=['type'=>'maximum_ep_changed','entity_id'=>$id,'before'=>$pool['maximum'],'after'=>$maximum];
+                $pool['maximum']=$maximum;
+                $pool['current']=min($pool['current'],$maximum);
+                $pool['calculation']=$calculation;
+                self::bump($pool);
+                unset($pool);
+            } elseif ($kind==='recover_ep') {
+                self::fields($op,['kind','entity_id','amount','source_ref']);
+                self::ref($op['source_ref']??null);
+                $id=self::id($op['entity_id']??null);
+                $amount=self::integer($op['amount']??null);
+                if (!isset($v['session_energy'][$id])) self::fail('effects_resource_invalid');
+                $pool=&$v['session_energy'][$id];
+                $restored=min($amount,$pool['maximum']-$pool['current']);
+                $pool['current']+=$restored;
+                if ($restored) self::bump($pool);
+                unset($pool);
+                $events[]=['type'=>'energy_restored','entity_id'=>$id,'amount'=>$restored,'source_ref'=>$op['source_ref']];
             } elseif($kind==='heal'||$kind==='set_max_hp'){
                 self::fields($op,['kind','entity_id','amount']);$id=self::id($op['entity_id']??null);$amount=self::integer($op['amount']??null);
                 if(!isset($v['entities'][$id]))self::fail('effects_entity_missing');$e=&$v['entities'][$id];

@@ -6840,7 +6840,7 @@ function af_kb_arpg_public_entity_kinds(): array
 
 function af_kb_arpg_service_entity_kinds(): array
 {
-    return ['mechanic_profile', 'resource_def', 'status_def', 'modifier_template', 'formula_def', 'formula_profile', 'weapon_type', 'trigger_template', 'condition_template', 'scaling_table', 'combat_template', 'snippet'];
+    return ['mechanic_profile', 'resource_def', 'status_def', 'modifier_template', 'formula_def', 'formula_profile', 'weapon_type', 'trigger_template', 'condition_template', 'scaling_table', 'combat_template', 'action_def', 'snippet'];
 }
 
 function af_kb_arpg_damage_type_values(): array
@@ -7246,6 +7246,15 @@ function af_kb_validate_arpg_service_entity(string $entityKind, array $payload, 
     }
     if (!is_array($payload['rules']['entries'] ?? null)) {
         $errors[] = 'ARPG service entry requires rules.entries[] array.';
+    }
+    if ($entityKind === 'action_def') {
+        $entries = $payload['rules']['entries'] ?? [];
+        $entry = is_array($entries) ? ($entries[0] ?? null) : null;
+        if (!is_array($entry) || count($entries) !== 1 || ($entry['schema'] ?? null) !== 'af_kb.arpg.mechanic.v1'
+            || ($entry['key'] ?? null) !== ($entry['action']['key'] ?? null)
+            || ($entry['version'] ?? null) !== ($entry['action']['version'] ?? null)) {
+            $errors[] = 'entries: action definition requires one explicit, matching key and version.';
+        }
     }
     if ($entityKind === 'mechanic_profile') {
         foreach (['stats_registry', 'damage_type_registry', 'targeting_registry', 'resource_ops_registry', 'modifier_modes_registry', 'talent_rank_registry', 'item_rarity_registry', 'bestiary_rank_registry'] as $registryKey) {
@@ -8099,6 +8108,7 @@ function af_kb_arpg_mechanics_contract(): array
             'condition_template' => ['predicate' => 'predicate'],
             'modifier_template' => ['modifier' => 'math_modifier'],
             'scaling_table' => ['input' => 'token', 'unit' => 'token', 'rows' => 'scaling_rows', 'interpolation' => 'token', 'out_of_range' => 'token', 'formula_refs' => 'formula_ref[]'],
+            'action_def' => ['action' => 'acs_action'],
             'combat_template' => ['phases' => 'token[]', 'limits' => 'counts', 'formula_refs' => 'formula_ref[]'],
             'resource_def' => ['resource_key' => 'token', 'unit' => 'token'],
         ],
@@ -8113,6 +8123,15 @@ function af_kb_arpg_mechanics_contract(): array
 function af_kb_arpg_mechanics_value_errors($value, string $type, string $path, array &$errors, int $depth = 0): void
 {
     if ($depth > 12) { $errors[] = $path . ': structure depth exceeded'; return; }
+    if ($type === 'acs_action') {
+        require_once AF_ADDONS.'advancedcombatsystem/modules/Domain/ActionDefinition.php';
+        try {
+            new AF_ACS_ActionDefinition(is_array($value)?$value:[],af_kb_arpg_acs_fingerprint($value));
+        } catch (RuntimeException|DomainException|TypeError) {
+            $errors[] = $path . ': invalid ACS action definition';
+        }
+        return;
+    }
     if (str_ends_with($type, '?')) {
         if ($value === null) return;
         $type = substr($type, 0, -1);

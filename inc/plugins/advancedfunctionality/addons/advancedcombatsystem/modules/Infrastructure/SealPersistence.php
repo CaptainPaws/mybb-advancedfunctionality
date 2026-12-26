@@ -84,6 +84,13 @@ trait AF_ACS_SealPersistence
     {
         $n=$this->sql('SELECT COALESCE(SUM(a.ap_cost),0) AS n FROM '.$this->table('sealed_actions').' a JOIN '.$this->table('drafts').' d ON d.id=a.draft_id WHERE d.turn_id=?',[$turn])['rows'][0]['n'];return (int)self::integer((string)$n,'2147483647',true);
     }
+    public function individualSealQuota(string $turn): array
+    {
+        $rows=$this->sql('SELECT a.actor_entity_id,SUM(a.ap_cost) AS ap_cost FROM '.$this->table('sealed_actions')
+            .' a JOIN '.$this->table('drafts').' d ON d.id=a.draft_id WHERE d.turn_id=? GROUP BY a.actor_entity_id',[$turn])['rows'];
+        return array_column($rows,'ap_cost','actor_entity_id');
+    }
+
     /** All mutations are enclosed in the existing ACS transaction/lock, without combat events. */
     public function sealCommand(array $request,callable $authorize,callable $apply):array
     {

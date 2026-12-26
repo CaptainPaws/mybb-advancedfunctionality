@@ -63,6 +63,54 @@ final class AF_ACS_ItemActionService
     {
         return (int)($spec['owner_uid']??$actor)===$actor?'ordinary':(($spec['operation']??'swap')==='consume'?'item_consume':'equipment_change');
     }
+    private static function weaponEnergy(array $cs, array $equipment, array $held, string $actor, int $id, array $pin, array $version, array $rules): ?array
+    {
+        $energy=$cs['energy']??null;
+        if ($energy===null) {
+            if (self::energyModifiers($rules)) throw new RuntimeException('ACS_ENERGY_SOURCE_UNAVAILABLE');
+            return null;
+        }
+        if (AF_ACS_SessionEnergy::maximum($cs)['status']!=='ready') throw new RuntimeException('ACS_ENERGY_SOURCE_UNAVAILABLE');
+        foreach ($held as $row) if ((string)$row['active_user_entity_id']===$actor) throw new RuntimeException('ACS_ENERGY_CUSTODY_UNAVAILABLE');
+        $modifiers=[];
+        foreach ($energy['modifiers'] as $modifier) {
+            if ($modifier['kind']==='equipment') {
+                if (str_starts_with($modifier['slot'],'weapon_')) continue;
+                $entry=$equipment[$modifier['slot']]??null;
+                if (!$entry || 'inventory:'.$entry['item_id']!==$modifier['id']) throw new RuntimeException('ACS_ENERGY_LOADOUT_UNAVAILABLE');
+            }
+            $modifiers[]=$modifier;
+        }
+        foreach (self::energyModifiers($rules) as $index=>$modifier) {
+            $modifiers[]=['kind'=>'equipment','id'=>'inventory:'.$id,'key'=>$pin['key'],'version'=>$version,
+                'slot'=>'weapon_mainhand','modifier_index'=>$index,'source_path'=>'math_modifiers.'.$index,'definition'=>$modifier];
+        }
+        $energy['ep_max']=af_charactersheets_finalize_max_ep($energy,$modifiers);
+        $energy['modifiers']=$modifiers;
+        return $energy;
+    }
+
+    private static function statItemRules(array $rules, bool $energyPolicy): array
+    {
+        if ($energyPolicy && isset($rules['math_modifiers'])) {
+            $rules['math_modifiers']=array_filter($rules['math_modifiers'],static fn(array $row)=>($row['stat_key']??null)!=='ep');
+        }
+        return $rules;
+    }
+
+    private static function energyModifiers(array $rules): array
+    {
+        $rows=[];
+        foreach ($rules['math_modifiers']??[] as $index=>$modifier) {
+            if (($modifier['stat_key']??null)!=='ep') continue;
+            if (af_kb_arpg_math_modifier_errors($modifier) || ($modifier['condition_ref']??null)!==null) {
+                throw new RuntimeException('ACS_ENERGY_MODIFIER_UNAVAILABLE');
+            }
+            $rows[$index]=$modifier;
+        }
+        return $rows;
+    }
+
     public function prepare(string $sid,string $actor,string $key,?string $draft=null,int $index=0,?array $encounter=null): array
     {
         global $db;$this->repo->assertInventorySettled($sid);
@@ -89,7 +137,11 @@ final class AF_ACS_ItemActionService
         if ($m[1]!=='consume' && $item['subtype']!=='weapon') throw new RuntimeException('ACS_ITEM_EQUIP_DENIED');
         $issues=[];$reads=[];$definition=af_cs_snapshot_definition('arpg_item',$item['kb_key'],$reads,$issues);
         if (!$definition || array_filter($issues,fn($i)=>($i['severity']??'error')==='error')) throw new RuntimeException('ACS_ITEM_DEFINITION_UNAVAILABLE');
-        $revised=$encounter!==null && AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter))!==null;
+        $config=AF_ACS_GameplayPolicy::configuration($encounter??$this->repo->session($sid));
+        $revised=$encounter!==null && AF_ACS_EpisodeRules::fromConfiguration($config)!==null;
+        $energyPolicy=AF_ACS_GameplayPolicy::version($config)===AF_ACS_GameplayPolicy::R3;
+        if ($energyPolicy && $m[1]==='consume') throw new RuntimeException('ACS_ITEM_CONSUMABLE_QUOTA_UNAVAILABLE');
+        if ($energyPolicy && !$encounter) throw new RuntimeException('ACS_ENERGY_LOADOUT_UNAVAILABLE');
         $catalogMeta=$definition['entry']['meta_json'];
         $active=$draft?$this->repo->sealRows($draft,true):[];
         // The current owner read establishes eligibility. The selected Seal supplies its frozen mechanics.
@@ -144,7 +196,7 @@ final class AF_ACS_ItemActionService
             $versions[$equipment['slot_key']]=(int)$equipment['equipment_version'];
             if ($equipment['status']!=='active') continue;
             $record=json_decode($equipment['payload_json'],true,64,JSON_THROW_ON_ERROR);$spec=$record['item']??null;
-            $bonuses=$equipment['slot_key']==='weapon_mainhand'?($spec['bonuses']??AF_ACS_Items::bonuses($record['mechanical_properties']??[])):[];
+            $bonuses=$equipment['slot_key']==='weapon_mainhand'?($spec['bonuses']??AF_ACS_Items::bonuses(self::statItemRules($record['mechanical_properties']??[],$energyPolicy))):[];
             $virtual['equipment'][$actor][$equipment['slot_key']]=['item_id'=>(int)$equipment['inventory_item_id'],'bonuses'=>$bonuses];
             $versions[$equipment['slot_key']]=(int)$equipment['equipment_version'];
             if ($equipment['slot_key']==='weapon_mainhand' && $spec!==null) {
@@ -171,7 +223,10 @@ final class AF_ACS_ItemActionService
                 if (!$found) throw new RuntimeException('ACS_ITEM_DEPENDENCY_CONFLICT');
                 $spec['outgoing_item_id']=$outgoing;$spec['outgoing_reservation']=$oldReservation;
             }
-            $spec['bonuses']=AF_ACS_Items::bonuses($rules);
+            $spec['bonuses']=AF_ACS_Items::bonuses(self::statItemRules($rules,$energyPolicy));
+            if ($energyPolicy && ($energy=self::weaponEnergy($cs,$virtual['equipment'][$actor],$held,$actor,$id,$pin,$definition['version'],$rules))!==null) {
+                $spec['energy']=$energy;
+            }
             foreach ($cs['source_breakdown'] as $trace) if (isset($spec['bonuses'][$trace['stat_key']??'']) && isset($trace['before'],$trace['after']) && (($trace['operation']??null)!=='flat' || abs(($trace['after']-$trace['before'])-$trace['value'])>1e-9)) throw new RuntimeException('ACS_ITEM_MODIFIER_PROVENANCE_BLOCKED');
         }
         if ($available+$own<1) throw new RuntimeException('ACS_ITEM_INSUFFICIENT_QTY');

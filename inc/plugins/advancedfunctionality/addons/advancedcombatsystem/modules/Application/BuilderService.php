@@ -314,6 +314,9 @@ final class AF_ACS_BuilderService
             }
             if(($p['choices'][$action['ability_key']]['supported']??false)!==true){$reason=$p['choices'][$action['ability_key']]['reason']??'';throw new RuntimeException(is_string($reason)&&preg_match('/\A(?:ACS_[A-Z_]+|[a-z][a-z0-9_]{1,95})\z/D',$reason)?$reason:'builder_parameters_unsupported');}
             if($context===null)$context=$p['context'];else foreach(['entities','groups'] as $f)$context['state'][$f]=array_replace($context['state'][$f],$p['context']['state'][$f]);
+            foreach (['individual_ap','session_energy'] as $field) {
+                if (isset($p['context']['state'][$field])) $context['state'][$field]=array_replace($context['state'][$field]??[],$p['context']['state'][$field]);
+            }
             if(isset($p['context']['state']['participants']))$context['state']['participants']=array_replace($context['state']['participants']??[],$p['context']['state']['participants']);
             $context['participation_visible']=array_replace($context['participation_visible']??[],$p['context']['participation_visible']??[]);
             if(isset($p['context']['state']['effect_response_resources']))$context['state']['effect_response_resources']=array_replace($context['state']['effect_response_resources']??[],$p['context']['state']['effect_response_resources']);
@@ -357,7 +360,14 @@ final class AF_ACS_BuilderService
     {
         $visible=array_unique([...array_column($scope['actors'],'id'),...array_column($scope['targets'],'id')]);$groups=[];$entities=[];
         foreach($state['entities'] as $id=>$e)if(in_array((string)$id,$visible,true)){$groups[$e['group_id']]=true;$entities[]=['entity_id'=>(string)$id,'hp'=>$e['hp'],'max_hp'=>$e['max_hp'],'life_state'=>$e['life_state']];}
-        return ['virtual_entities'=>$entities,'virtual_groups'=>array_intersect_key($state['groups'],$groups)];
+        $output=['virtual_entities'=>$entities,'virtual_groups'=>array_intersect_key($state['groups'],$groups)];
+        if (isset($state['individual_ap'])) {
+            $actors=array_fill_keys(array_column($scope['actors'],'id'),true);
+            $output['virtual_individual_ap']=array_map(static fn(array $account)=>$account['ap'],array_intersect_key($state['individual_ap'],$actors));
+            $output['virtual_energy']=array_map(static fn(array $pool)=>array_intersect_key($pool,['current'=>true,'maximum'=>true]),
+                array_intersect_key($state['session_energy']??[],$actors));
+        }
+        return $output;
     }
     public function preview(array $input):array
     {

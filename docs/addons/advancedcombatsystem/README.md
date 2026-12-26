@@ -18,3 +18,5 @@ ACS-FOUND-01 предоставляет изолированное сервер�
 [Правила эпизода и управляемая миграция](../../contracts/ACS_EPISODE_RULESET_CONTRACT.md).
 
 [Политика небоевых проверок](../../contracts/ACS_CHECK_POLICY_CONTRACT.md).
+
+Исходники ACS-GAMEPLAY-CORE-01 описаны в [roadmap расширения](../../design/acs/ACS_EXTENSION_ROADMAP.md#acs-gameplay-core-01). Установленная приёмка остаётся NOT_VERIFIED.

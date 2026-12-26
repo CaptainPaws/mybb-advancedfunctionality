@@ -1,6 +1,8 @@
 <?php
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
+require_once __DIR__.'/../../Domain/SessionEnergy.php';
+
 /** Validation only: uses the KB registry, never recalculates a CS total. */
 final class AF_ACS_CapabilityValidator
 {
@@ -137,6 +139,10 @@ final class AF_ACS_CapabilityValidator
             'status_resistance_mapping'=>array_key_exists('status_resistance',$snapshot['characteristics'] ?? []) && !$statsIssues] as $id=>$ready) {
             $capabilities[$id] = self::row($id,$ready,'selected_character',$ready ? [] : $all);
         }
+        $energy=AF_ACS_SessionEnergy::maximum($snapshot);
+        $energyIssues=[];
+        if ($error || $energy['status']!=='ready') self::issue($energyIssues,$error?'energy_source_invalid':'energy_'.$energy['status'],'energy.ep_max');
+        $capabilities['session_energy']=self::row('session_energy',!$energyIssues,'selected_character',$energyIssues);
         return ['ready'=>($snapshot['ready'] ?? false) && !$error,'diagnostics'=>$all,'capabilities'=>$capabilities];
     }
 }

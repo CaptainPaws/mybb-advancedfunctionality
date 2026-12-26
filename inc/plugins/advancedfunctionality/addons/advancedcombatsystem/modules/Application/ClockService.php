@@ -30,6 +30,11 @@ final class AF_ACS_ClockService
         $ready=$individual&&$individual['start_done']==='1'&&$individual['end_done']==='0'&&$this->repository->boundary(AF_ACS_Clock::entityStart($individual['id']),$sid)&&$entity['life_state']==='active'&&AF_ACS_Effects::ordinaryActionAllowed(['summons'=>$summons,'status_instances'=>$this->repository->statusProjection($sid)['instances']],$entityId);
         $budget=(int)AF_ACS_Repository::integer((string)$turn['ap_budget'],'2147483647',true);$spent=(int)AF_ACS_Repository::integer((string)$turn['ap_spent'],'2147483647',true);$commit=(int)AF_ACS_Repository::integer((string)$turn['pre_round_ap_commitment'],'2147483647',true);
         $remaining=AF_ACS_Clock::availableAP($budget,$spent,$commit);
+        if (AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($turn))!==null) {
+            $personal=$this->repository->individualAP($turn['round_id'],$entityId);
+            $budget=$personal['ap']['maximum']??0;
+            $remaining=$personal['ap']['current']??0;
+        }
         return ['turn_id'=>$turnId,'turn_version'=>$turn['turn_version'],'control_group_id'=>$turn['control_group_id'],'maximum'=>$budget,'available'=>$remaining,'affordable'=>$ready&&$cost<=$remaining,'actions_ready'=>$ready];
     }
     public function overview(string $sid,?string $eid=null): array

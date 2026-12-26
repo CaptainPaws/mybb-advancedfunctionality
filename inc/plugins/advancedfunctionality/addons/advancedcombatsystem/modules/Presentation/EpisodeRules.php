@@ -36,6 +36,15 @@ final class AF_ACS_EpisodeRulesPage
         echo '<p>'.self::esc(self::text('revision')).' · '.self::esc($status['rules']['revision'] ?? self::text('historical')).'</p>';
         echo '<p>'.self::esc(self::text('configuration')).' · #'.self::esc($status['configuration']).'</p>';
         echo '<p>'.self::esc(self::text($status['reason'] ?? 'available')).'</p>';
+        if ($status['reason']===null) {
+            echo '<details><summary>'.self::esc(self::text('action_heading')).'</summary>';
+            AF_ACS_GmPanel::form($url,'action_definition',$session,$encounter);
+            echo '<label>'.self::esc(self::text('action_key')).' <input name="action_key" maxlength="64" required></label>';
+            echo '<label>'.self::esc(self::text('action_template')).' <input name="action_template" maxlength="64"></label>';
+            echo '<label>'.self::esc(self::text('action_record')).' <textarea name="action_record" maxlength="32768"></textarea></label>';
+            echo '<button type="submit">'.self::esc(self::text('action_save')).'</button></form></details>';
+        }
+
         if ($status['rules'] !== null && $participants) {
             AF_ACS_GmPanel::form($url,'rules_preview',$session,$encounter);
             echo '<label>'.self::esc(self::text('participant')).' <select name="entity_id">';

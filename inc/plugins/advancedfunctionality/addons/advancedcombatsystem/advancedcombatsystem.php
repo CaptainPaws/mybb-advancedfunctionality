@@ -312,6 +312,23 @@ function af_advancedcombatsystem_xmlhttp(): void
                 $data=$custody->command(substr($op,8),$input);
             }
         }
+        elseif($op==='check_catalog') {
+            $data=af_advancedcombatsystem_encounters()->actionCatalog()->choices(
+                $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id')?:null,
+                $mybb->get_input('entity_id'),$mybb->get_input('action_key')?:null);
+        }
+        elseif($op==='check_history') {
+            $data=af_advancedcombatsystem_encounters()->checkExecution()->history(
+                $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('event_id'));
+        }
+        elseif($op==='check_execute') {
+            $input=[];
+            foreach (['operation_key','action_key','expected_version','entity_id','definition_fingerprint','retry_event_id'] as $field) {
+                $input[$field]=$mybb->get_input($field);
+            }
+            $data=af_advancedcombatsystem_encounters()->checkExecution()->command(
+                $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id')?:null,$input);
+        }
         elseif($op==='item_equip') {
             require_once __DIR__.'/modules/Application/ItemActionService.php';
             $input=[];foreach(['session_id','entity_id','ability_key','expected_version','operation_key'] as $field)$input[$field]=$mybb->get_input($field);
@@ -511,6 +528,13 @@ function af_advancedcombatsystem_session_failure(Throwable $error,?string $regis
         $diagnostics=AF_ACS_CapabilityValidator::safeDiagnostics($error->diagnostics);
         return ['category'=>'VALIDATION_ERROR','request_id'=>$id,'error_id'=>$id,'message'=>'Регистрация заблокирована.',
             'diagnostics'=>$diagnostics,'diagnostic_groups'=>af_acs_registration_diagnostic_groups($diagnostics)];
+    }
+    if (in_array(($GLOBALS['mybb']??null)?->get_input('op'),['check_catalog','check_execute','check_history'],true)
+        && !in_array($error->getMessage(),['ACS_COMMIT_UNKNOWN','ACS_ROLLBACK_UNKNOWN','ACS_RECOVERY_REQUIRED'],true)) {
+        require_once __DIR__.'/modules/Presentation/CheckLabels.php';
+        $id=bin2hex(random_bytes(16));
+        return ['category'=>'VALIDATION_ERROR','request_id'=>$id,'error_id'=>$id,
+            'message'=>AF_ACS_CheckLabels::text('unavailable')];
     }
     $category=match($error->getMessage()) {
         'ACS_CUSTODY_VERSION_CONFLICT','ACS_CUSTODY_ALREADY_HELD','ACS_CUSTODY_NOT_HELD','ACS_CUSTODY_SLOT_CONFLICT','ACS_CUSTODY_ITEM_UNAVAILABLE','ACS_CUSTODY_SOURCE_CHANGED','ACS_CUSTODY_RESERVATION_CONFLICT','ACS_CUSTODY_OBLIGATIONS_BLOCKED','ACS_CUSTODY_SESSION_UNAVAILABLE','ACS_CUSTODY_ENTITY_UNAVAILABLE','ACS_ROUND_STATE_CONFLICT','ACS_ROUND_OBLIGATIONS_BLOCKED','ACS_OBLIGATIONS_SCHEMA_UNVERIFIED','ACS_PENDING_TURNS_REMAIN','ACS_FORFEIT_EXCEPTION_UNAVAILABLE','ACS_CLOCK_BOUNDARY_STATE','ACS_CLOCK_DEPENDENCY_BLOCKED','ACS_COMBAT_RESET_REQUIRED','ACS_COOLDOWN_SOURCE_UNAVAILABLE','ACS_COOLDOWN_UNCONFIRMED','ACS_RESOURCE_STATE_CONFLICT','ACS_REST_COMBAT_ACTIVE','ACS_REST_LIMIT','ACS_REST_WINDOW_UNAVAILABLE','ACS_REST_POLICY_UNAVAILABLE','ACS_AP_STATE_INVALID','ACS_FIRST_ROUND_EXISTS','ACS_ROSTER_BLOCKED','ACS_ROSTER_INVALID','ACS_TURN_STATE_INVALID','ACS_ENCOUNTER_TRANSITION_BLOCKED','ACS_PARTICIPANT_EXISTS','ACS_PARTICIPANT_UNAVAILABLE','ACS_SIDE_HAS_PARTICIPANTS','ACS_SIDE_NAME_DUPLICATE','ACS_ENTITY_UNAVAILABLE','ACS_CONTROL_INVALID','ACS_SNAPSHOT_INVALID','ACS_ENTITY_ALREADY_REGISTERED','ACS_DEFINITION_VERSION_CONFLICT','ACS_VERSION_CONFLICT','ACS_OPERATION_KEY_CONFLICT','ACS_SESSION_OBLIGATIONS_BLOCKED','ACS_SESSION_TRANSITION_BLOCKED','ACS_PUBLICATION_UNRESOLVED','ACS_END_STATE_CONFLICT','ACS_END_OUTCOME_DENIED','ACS_END_CONTINUATION_DENIED','ACS_TERMINATION_RECOVERY_REQUIRED','ACS_TERMINATION_PREPARATIONS_PENDING','ACS_TERMINATION_RESOLUTION_EXISTS'=>'STATE_CONFLICT',

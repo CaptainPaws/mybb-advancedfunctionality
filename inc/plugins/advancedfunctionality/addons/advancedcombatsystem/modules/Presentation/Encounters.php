@@ -20,7 +20,29 @@ final class AF_ACS_EncountersPage
         if(!isset($tabs[$tab]))$tab='overview';
         $base='showthread.php?tid='.$tid.'&acs_session='.$sid;$notice='';$readiness=null;$commandBlocked=false;$sourceCheck=[];$registered='';
         $rulesPreview=null;$rulesNotice='';$rulesOp=$mybb->get_input('acs_encounter_op');
-        if ($mybb->request_method==='post' && in_array($rulesOp,['rules_preview','rules_confirm'],true)) {
+        if ($mybb->request_method==='post' && $rulesOp==='action_definition') {
+            require_once __DIR__.'/EpisodeRules.php';
+            require_once __DIR__.'/../Application/ActionCatalog.php';
+            $tab='management';
+            try {
+                if ($mybb->get_input('session_id')!==$sid || $mybb->get_input('tid')!==$tid || $eid===''
+                    || $mybb->get_input('encounter_id')!==$eid) throw new RuntimeException('ACS_ACTION_DEFINITION_INVALID');
+                $record=$mybb->get_input('action_record');
+                if (strlen($record)>32768) throw new RuntimeException('ACS_REQUEST_TOO_LARGE');
+                $template=$mybb->get_input('action_template')?:null;
+                $record=$record===''?null:json_decode($record,true,24,JSON_THROW_ON_ERROR);
+                $request=['key'=>$mybb->get_input('action_key'),'template'=>$template,
+                    'record'=>$template===null?$record:null,'overrides'=>$template===null?[]:($record??[]),
+                    'operation_key'=>$mybb->get_input('operation_key'),'expected_version'=>$mybb->get_input('expected_version'),
+                    'encounter_version'=>$mybb->get_input('encounter_version')];
+                $service->actionCatalog()->createLocal($sid,$eid,$tid,$request);
+                $outcome=['committed'=>true,'sid'=>$sid];
+                $notice='<p role="status">'.self::esc(AF_ACS_EpisodeRulesPage::text('action_saved')).'</p>';
+                $session=$service->context($sid,$tid);
+            } catch (Throwable) {
+                $notice='<p role="alert">'.self::esc(AF_ACS_EpisodeRulesPage::text('action_invalid')).'</p>';
+            }
+        } elseif ($mybb->request_method==='post' && in_array($rulesOp,['rules_preview','rules_confirm'],true)) {
             require_once __DIR__.'/EpisodeRules.php';
             $tab='management';
             try {
@@ -68,7 +90,7 @@ final class AF_ACS_EncountersPage
                 // The posted session may not redirect a command to another thread/scope.
                 if($mybb->get_input('session_id')!==$sid || $mybb->get_input('tid')!==$tid)throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
                 if($eid!=='' && $mybb->get_input('encounter_id')!=='' && $mybb->get_input('encounter_id')!==$eid)throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
-                foreach(['session_id','expected_version','encounter_id','encounter_version','operation_key','reason','name','side_a','side_b','relationship','entity_id','side_id','uid','tid','mode','uids','assignment_version','visibility_scope','participant_version','participant_id','acs_confirm','presence_template','relation_version','round_id','entity_turn_id','control_group_id','confirm_full','confirm','deadline_mode','seconds','turn_id','turn_version','effect_order','kind','source_key','initial_hp','preparation_fingerprint','owner_uid','role','resolution_id','outcome','termination_reason'] as $field)$input[$field]=$mybb->get_input($field);
+                foreach(['session_id','expected_version','encounter_id','encounter_version','operation_key','reason','name','side_a','side_b','relationship','entity_id','side_id','uid','tid','mode','uids','assignment_version','visibility_scope','participant_version','participant_id','acs_confirm','presence_template','relation_version','round_id','entity_turn_id','control_group_id','confirm_full','confirm','deadline_mode','seconds','turn_id','turn_version','effect_order','kind','source_key','initial_hp','preparation_fingerprint','owner_uid','role','resolution_id','outcome','termination_reason','character_ap_budget'] as $field)$input[$field]=$mybb->get_input($field);
                 if (array_key_exists('side_accent',$_POST)) $input['side_accent']=$_POST['side_accent'];
                 if ($op==='side_accent') $input['side_version']=$mybb->get_input('side_version');
                 $committed=['committed'=>true,'sid'=>$sid];

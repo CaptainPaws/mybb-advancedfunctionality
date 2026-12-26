@@ -140,6 +140,11 @@ final class AF_ACS_GmPanel
             if ($session['status']==='active') {
                 self::form($url,'create',$session);
                 echo '<label>Название столкновения <input name="name" maxlength="191" required value="'.self::esc($mybb->get_input('name')).'"></label>';
+                if (AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($session))===AF_ACS_GameplayPolicy::R3) {
+                    require_once __DIR__.'/EpisodeRules.php';
+                    echo '<label>'.self::esc(AF_ACS_EpisodeRulesPage::text('character_ap_budget'))
+                        .' <input type="number" name="character_ap_budget" min="0" max="2147483647" value="3"></label>';
+                }
                 self::submit('Создать столкновение');
             } else {
                 echo '<p>Создание доступно в активной сессии.</p>';
