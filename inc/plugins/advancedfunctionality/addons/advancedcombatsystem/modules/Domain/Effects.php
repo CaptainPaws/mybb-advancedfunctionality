@@ -635,6 +635,11 @@ final class AF_ACS_Effects
             } elseif($kind==='ap'){
                 if(array_key_exists('resource',$cost))self::fail('effects_cost_invalid');
                 if (isset($v['individual_ap'])) {
+                    if (!isset($v['individual_ap'][$actor]) && $amount===0) {
+                        $events[]=['type'=>'cost_paid','entity_id'=>$actor,'kind'=>'ap','resource'=>null,'amount'=>0,'is_damage'=>false];
+                        unset($e);
+                        continue;
+                    }
                     if (!isset($v['individual_ap'][$actor])) self::fail('effects_cost_unaffordable');
                     $account=&$v['individual_ap'][$actor];
                 } else {

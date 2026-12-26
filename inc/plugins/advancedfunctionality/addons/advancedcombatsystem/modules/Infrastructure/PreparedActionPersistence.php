@@ -30,7 +30,13 @@ trait AF_ACS_PreparedActionPersistence
         if (isset($payload['intent']) && ($payload['intent']['type'] ?? null) !== 'encounter.prepared_register') {
             throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
         }
-        if (($preRound?AF_ACS_Clock::availableAP($this->preRoundBudget($session['id'],$group),0,$this->preRoundCommitments($session['id'],$encounter['id'])['totals'][$group]??0):AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment']))<$cost) throw new RuntimeException('effects_cost_unaffordable');
+        $r3=$pin[AF_ACS_GameplayPolicy::FIELD]===AF_ACS_GameplayPolicy::R3;
+        $commitments=$preRound?$this->preRoundCommitments($session['id'],$encounter['id']):[];
+        $account=$r3?($preRound?$this->preRoundIndividualAP($encounter,$entity,$commitments):$this->individualAP($turn['round_id'],$entity['id'])):null;
+        $available=$r3?($account['ap']['current']??0):($preRound
+            ?AF_ACS_Clock::availableAP($this->preRoundBudget($session['id'],$group),0,$commitments['totals'][$group]??0)
+            :AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment']));
+        if ($available<$cost) throw new RuntimeException('effects_cost_unaffordable');
         require_once __DIR__.'/../Application/PreparedItemService.php';
         $itemResult=(new AF_ACS_PreparedItemService($this,new AF_ACS_SessionAccess))->consume($draft,$seal);
         $fixed=['schema_version'=>1]+$contract+['ability_pin'=>$payload['pin'],'definition_snapshot_id'=>(string)$seal['definition_snapshot_id'],'target_policy'=>$ability['target_policy'],'target_entity_id'=>$action['targets'][0],
@@ -44,7 +50,13 @@ trait AF_ACS_PreparedActionPersistence
         $preparedRow=null;foreach($this->preparedRows($session['id'],$encounter['id'],$entity['id']) as $r)if($r['id']===$id)$preparedRow=$r;
         $permits=(new AF_ACS_PreparedItemService($this,new AF_ACS_SessionAccess))->bindOwnerObligations($preparedRow);
         if($permits){$fixed['owner_obligations']=$permits;$json=self::json($fixed);$this->sql('UPDATE '.$this->table('prepared_actions').' SET contract_json=?,contract_hash=? WHERE id=?',[$json,hash('sha256',$json),$id]);}
-        if (!$preRound&&$this->sql('UPDATE '.$this->table('turns').' SET ap_spent=ap_spent+?,turn_version=turn_version+1 WHERE id=? AND turn_version=? AND status=?',[$cost,$turn['id'],$turn['turn_version'],'pending'])['affected']!==1) throw new RuntimeException('ACS_VERSION_CONFLICT');
+        if ($r3 && !$preRound) {
+            $remaining=$account;
+            $remaining['ap']['current']-=$cost;
+            ++$remaining['version'];
+            $this->spendIndividualAP($turn['round_id'],$entity['id'],$account,$remaining);
+        }
+        if (!$r3&&!$preRound&&$this->sql('UPDATE '.$this->table('turns').' SET ap_spent=ap_spent+?,turn_version=turn_version+1 WHERE id=? AND turn_version=? AND status=?',[$cost,$turn['id'],$turn['turn_version'],'pending'])['affected']!==1) throw new RuntimeException('ACS_VERSION_CONFLICT');
         foreach($contract['additional_costs'] as $extra)if($extra['kind']==='resource'&&$extra['timing']==='on_prepare') {
             $resource=null;foreach($this->entityResources($entity['id']) as $r)if($r['resource_key']===$extra['key'])$resource=$r;
             if(!$resource || (float)$resource['current_value']<$extra['amount'])throw new RuntimeException('effects_cost_unaffordable');

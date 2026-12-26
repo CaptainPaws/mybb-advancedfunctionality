@@ -201,7 +201,6 @@ trait AF_ACS_ClockPersistence
         foreach($confirmed['rows'] as $c)if((string)$c['applied_round_id']!==$roundId)throw new RuntimeException('ACS_PRE_ROUND_INTEGRITY');
         $encounter=$this->encounter($sid,$eid);
         $characterBudget=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter));
-        if ($characterBudget !== null && $confirmed['rows']) throw new RuntimeException('ACS_CLOCK_DEPENDENCY_BLOCKED');
         $considered=[];$after='0';$count=0;$entityIds=[];
         do {
             $turns=$this->roundTurns($roundId,$after);
@@ -219,9 +218,12 @@ trait AF_ACS_ClockPersistence
                     if(!$entity || json_decode($entity['layers_json'],true)!==['schema_version'=>1,'layers'=>[]])throw new RuntimeException('ACS_CLOCK_DEPENDENCY_BLOCKED');
                     if ($characterBudget !== null) {
                         $budget=AF_ACS_IndividualAP::openingBudget($characterBudget,$entity['kind']);
+                        $spent=$confirmed['by_entity'][$individual['entity_id']]??0;
+                        if ($budget === null && $spent>0) throw new RuntimeException('ACS_PRE_ROUND_OVERCOMMIT');
                         if ($budget !== null) {
+                            AF_ACS_Clock::availableAP($budget,$spent);
                             $this->sql('INSERT INTO '.$this->table('individual_ap')
-                                .' (round_id,entity_id,ap_budget,ap_spent,ap_version) VALUES (?,?,?,0,1)',[$roundId,$individual['entity_id'],$budget]);
+                                .' (round_id,entity_id,ap_budget,ap_spent,ap_version) VALUES (?,?,?,?,1)',[$roundId,$individual['entity_id'],$budget,$spent]);
                             $considered[$individual['entity_id']]=$budget;
                         }
                     }
@@ -236,7 +238,7 @@ trait AF_ACS_ClockPersistence
         if(!$count)throw new RuntimeException('ACS_ROSTER_INVALID');
         $statuses=$this->processStatusBoundary($this->session($sid),$this->encounter($sid,$eid),'round_start',$roundId,$actor,null,$entityIds);
         $this->recordBoundary($key,'clock.ap_refresh',$sid,$eid,$actor,['round_id'=>$roundId],['round_id'=>$roundId,'initial_budget'=>$characterBudget===null?3:null,'pre_round_ap_commitments'=>$confirmed['totals'],'turn_count'=>(string)$count,'statuses'=>$statuses,'parent_encounter_sequence'=>$sequence]
-            +($characterBudget===null?[]:['individual_budgets'=>$considered]));
+            +($characterBudget===null?[]:['individual_budgets'=>$considered,'individual_commitments'=>$confirmed['by_entity']??[]]));
         return $this->boundary($key,$sid);
     }
     /** A pre-005 roster already initialized AP: acknowledge its confirmed event, never refill. */

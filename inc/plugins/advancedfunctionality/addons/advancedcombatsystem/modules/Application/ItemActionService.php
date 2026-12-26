@@ -26,7 +26,7 @@ final class AF_ACS_ItemActionService
         foreach ($this->inventory['items'] as $item) {
             if (!in_array($item['subtype'],['weapon','consumable'],true) || $item['entity']!=='equipment' || $item['kb_type']!=='arpg_item') continue;
             $operation=$item['subtype']==='consumable'?'consume':($hasWeapon?'swap':'equip');$key='item:'.$operation.':'.$item['id'];
-            try {$this->prepare($sid,$actor,$key,encounter:$encounter);$choices[]=['key'=>$key,'supported'=>true,'label'=>mb_substr(trim((string)($item['title']??''))?:$item['kb_key'],0,96).' #'.$item['id'].' · '.match($operation){'consume'=>'Использовать','swap'=>'Сменить оружие',default=>'Взять оружие'},'ap_cost'=>1,'item_action'=>true,'target'=>'self'];}
+            try {$prepared=$this->prepare($sid,$actor,$key,encounter:$encounter);$choices[]=['key'=>$key,'supported'=>true,'label'=>mb_substr(trim((string)($item['title']??''))?:$item['kb_key'],0,96).' #'.$item['id'].' · '.match($operation){'consume'=>'Использовать','swap'=>'Сменить оружие',default=>'Взять оружие'},'ap_cost'=>$prepared['ability']['costs'][0]['amount'],'item_action'=>true,'target'=>'self'];}
             catch (RuntimeException|DomainException $e) {continue;} // Unsupported sources never become choices.
         }
         return $choices;
@@ -140,7 +140,7 @@ final class AF_ACS_ItemActionService
         $config=AF_ACS_GameplayPolicy::configuration($encounter??$this->repo->session($sid));
         $revised=$encounter!==null && AF_ACS_EpisodeRules::fromConfiguration($config)!==null;
         $energyPolicy=AF_ACS_GameplayPolicy::version($config)===AF_ACS_GameplayPolicy::R3;
-        if ($energyPolicy && $m[1]==='consume') throw new RuntimeException('ACS_ITEM_CONSUMABLE_QUOTA_UNAVAILABLE');
+
         if ($energyPolicy && !$encounter) throw new RuntimeException('ACS_ENERGY_LOADOUT_UNAVAILABLE');
         $catalogMeta=$definition['entry']['meta_json'];
         $active=$draft?$this->repo->sealRows($draft,true):[];
@@ -236,7 +236,8 @@ final class AF_ACS_ItemActionService
         }
         $dto=['definition_version'=>$definition['version'],'source_definition'=>$rules,'item_action'=>$spec];
         if ($retained !== null || $revised) $dto['catalog_meta_json']=$catalogMeta;
-        return ['ability'=>['supported'=>true,'source_ref'=>$pin,'costs'=>[['kind'=>'ap','amount'=>1]],'item_action'=>true], 'definition'=>$dto,'spec'=>$spec,'virtual'=>$virtual,'stats'=>$stats,
+        $ap=$energyPolicy && $m[1]==='consume'?0:1;
+        return ['ability'=>['supported'=>true,'source_ref'=>$pin,'costs'=>[['kind'=>'ap','amount'=>$ap]],'item_action'=>true], 'definition'=>$dto,'spec'=>$spec,'virtual'=>$virtual,'stats'=>$stats,
             'versions'=>['control_proof'=>AF_ACS_AuthorizationService::controlProof($this->repo->controllerFor($sid,$actor,(string)$actorUid,$category)??throw new RuntimeException('ACS_DELEGATION_ACTION_DENIED')),'inventory_version'=>$read['inventory_version'],'item_fingerprint'=>$fingerprint,'equipment_versions'=>$versions,'reservation_hash'=>$binding?hash('sha256',AF_ADVINV_OwnerProtocol::canonical($binding)):null]];
     }
     public function equipFree(array $input): array
