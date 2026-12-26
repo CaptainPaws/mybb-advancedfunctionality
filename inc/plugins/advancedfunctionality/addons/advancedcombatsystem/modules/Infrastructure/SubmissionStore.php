@@ -74,7 +74,7 @@ final class AF_ACS_SubmissionStore extends AF_ACS_Repository
             $this->writable();
             $draft = $this->preparation->draft($request['draft_id'], $request['author_uid']);
             if (!$draft) { throw new RuntimeException('ACS_DRAFT_UNAVAILABLE'); }
-            $session = $this->lockSession($draft['session_id']);
+            $session = $draft['session_id']===null?null:$this->lockSession($draft['session_id']);
             $draft = $this->preparation->draft($request['draft_id'], $request['author_uid']);
             $authorize($draft);
             if ($issue) {
@@ -91,36 +91,44 @@ final class AF_ACS_SubmissionStore extends AF_ACS_Repository
                 if (!hash_equals($old['request_hash'], $hash)) { throw new RuntimeException('ACS_SUBMISSION_CONFLICT'); }
                 return $old;
             }
-            if ($draft['draft_version'] !== $request['expected_draft_version'] || $draft['status'] !== 'sealed'
+            $noncombat=$draft['turn_id']===null;
+            if ($draft['draft_version'] !== $request['expected_draft_version'] || $draft['status'] !== ($noncombat?'noncombat_sealed':'sealed')
                 || $draft['pid'] !== null || $draft['confirmation_hash'] === null
                 || !hash_equals($draft['confirmation_hash'], $request['confirmation_hash'])) { throw new RuntimeException('ACS_SEALED_SUBMISSION_REQUIRED'); }
-            if ($this->sql('SELECT submission_id FROM '.$this->table('submissions')." WHERE session_id=? AND status NOT IN ('committed','rejected') LIMIT 1", [$draft['session_id']])['rows']) {
-                throw new RuntimeException('ACS_PUBLICATION_UNRESOLVED');
-            }
-            if ($this->sql('SELECT submission_id FROM '.$this->table('submissions').' WHERE active_turn_id=? LIMIT 1', [$draft['turn_id']])['rows']) {
-                throw new RuntimeException('ACS_TURN_ALREADY_SUBMITTED');
-            }
-            $gameplayPin = AF_ACS_GameplayPolicy::pin($session, $this->preparation->encounter($draft['session_id'], $draft['encounter_id'], true)
-                ?? throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE'));
-            $dependencies = json_decode($draft['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
-            AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id'], $gameplayPin['rules_revision'] ?? null);
-            $seals = [];
-            foreach ($this->preparation->sealRows($draft['id'], true) as $row) {
-                $payload = $this->preparation->sealPayload($row); $tape = $this->preparation->sealTape((string)$row['id']);
-                if (!hash_equals($payload['tape_hash'], hash('sha256', self::json(['schema_version'=>1,'tape'=>$tape])))) { throw new RuntimeException('ACS_SEAL_TAPE_INVALID'); }
-                $this->preparation->verifySealDefinition($draft['session_id'], $row, $payload);
-                AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id'], $gameplayPin['rules_revision'] ?? null);
-                if (isset($payload['intent']) && ($payload['intent']['execution_mode'] ?? null) !== AF_ACS_ExecutionMode::Post->value) {
-                    throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
+            $tid=$noncombat?$draft['publication_context']['tid']:(string)$session['tid'];
+            $pending=$this->sql('SELECT submission_id FROM '.$this->table('submissions')
+                ." WHERE ".($session===null?'session_id IS NULL AND tid=?':'session_id=?')." AND status NOT IN ('committed','rejected') LIMIT 1",
+                [$session===null?$tid:$draft['session_id']])['rows'];
+            if ($pending) throw new RuntimeException('ACS_PUBLICATION_UNRESOLVED');
+            if ($noncombat) {
+                $seals=[$this->preparation->noncombatPublicationSeal($draft)];
+                $gameplayPin=$seals[0]['payload']['gameplay_pin'];
+            } else {
+                if ($this->sql('SELECT submission_id FROM '.$this->table('submissions').' WHERE active_turn_id=? LIMIT 1', [$draft['turn_id']])['rows']) {
+                    throw new RuntimeException('ACS_TURN_ALREADY_SUBMITTED');
                 }
-                $seals[] = ['id'=>(string)$row['id'],'sealed_hash'=>$row['sealed_hash'],'payload'=>$payload,'tape'=>$tape];
+                $gameplayPin = AF_ACS_GameplayPolicy::pin($session, $this->preparation->encounter($draft['session_id'], $draft['encounter_id'], true)
+                    ?? throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE'));
+                $dependencies = json_decode($draft['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
+                AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id'], $gameplayPin['rules_revision'] ?? null);
+                $seals = [];
+                foreach ($this->preparation->sealRows($draft['id'], true) as $row) {
+                    $payload = $this->preparation->sealPayload($row); $tape = $this->preparation->sealTape((string)$row['id']);
+                    if (!hash_equals($payload['tape_hash'], hash('sha256', self::json(['schema_version'=>1,'tape'=>$tape])))) { throw new RuntimeException('ACS_SEAL_TAPE_INVALID'); }
+                    $this->preparation->verifySealDefinition($draft['session_id'], $row, $payload);
+                    AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id'], $gameplayPin['rules_revision'] ?? null);
+                    if (isset($payload['intent']) && ($payload['intent']['execution_mode'] ?? null) !== AF_ACS_ExecutionMode::Post->value) {
+                        throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
+                    }
+                    $seals[] = ['id'=>(string)$row['id'],'sealed_hash'=>$row['sealed_hash'],'payload'=>$payload,'tape'=>$tape];
+                }
+                if (!$seals) { throw new RuntimeException('ACS_SEALED_SUBMISSION_REQUIRED'); }
             }
-            if (!$seals) { throw new RuntimeException('ACS_SEALED_SUBMISSION_REQUIRED'); }
             $snapshot = self::json(['schema_version'=>1,'draft_version'=>$draft['draft_version'],'prose'=>$draft['prose'],
                 'mechanics_json'=>$draft['mechanics_json'],'dependency_json'=>$draft['dependency_json'],'confirmation_hash'=>$draft['confirmation_hash'],'seals'=>$seals,'gameplay_pin'=>$gameplayPin]);
             $empty = self::json(['schema_version'=>1]); $now = time();
             $this->sql('INSERT INTO '.$this->table('submissions').' (submission_id,session_id,encounter_id,turn_id,draft_id,author_uid,tid,pid,active_turn_id,status,last_phase,state_version,request_hash,request_json,sealed_json,evidence_json,result_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,NULL,?,?,?,1,?,?,?,?,?,?,?)',
-                [$id,$draft['session_id'],$draft['encounter_id'],$draft['turn_id'],$draft['id'],$draft['author_uid'],$session['tid'],$draft['turn_id'],'registered','registered',$hash,$json,$snapshot,$empty,$empty,$now,$now]);
+                [$id,$draft['session_id'],$draft['encounter_id'],$draft['turn_id'],$draft['id'],$draft['author_uid'],$tid,$draft['turn_id'],'registered','registered',$hash,$json,$snapshot,$empty,$empty,$now,$now]);
             // Freeze prose/actions together; rejected-before-post can explicitly release this draft.
             if ($this->sql('UPDATE '.$this->table('drafts')." SET status='publishing',draft_version=draft_version+1,updated_at=? WHERE id=? AND draft_version=?", [$now,$draft['id'],$draft['draft_version']])['affected'] !== 1) { throw new RuntimeException('ACS_DRAFT_VERSION_CONFLICT'); }
             $this->audit($this->submission($id), null, 'registered', $draft['author_uid'], 'intent_registered', ['schema_version'=>1]);
@@ -141,7 +149,8 @@ final class AF_ACS_SubmissionStore extends AF_ACS_Repository
         return $this->transactions->run(function () use ($id, $version, $authorize, $choose, $actor, $allowSame) {
             $this->writable(); $row = $this->submission($id);
             if (!$row) { throw new RuntimeException('ACS_SUBMISSION_NOT_FOUND'); }
-            $this->lockSession($row['session_id']); $row = $this->submission($id);
+            if ($row['session_id']!==null) $this->lockSession($row['session_id']);
+            $row = $this->submission($id);
             $authorize($row);
             if ($row['state_version'] !== $version) { throw new RuntimeException('ACS_VERSION_CONFLICT'); }
             [$to, $reason, $evidence, $pid] = $choose($row);
@@ -156,7 +165,7 @@ final class AF_ACS_SubmissionStore extends AF_ACS_Repository
             if ($to === 'rejected') {
                 // Only a proven pre-POSTING refusal can reach this method's rejection branch.
                 $this->sql('UPDATE '.$this->table('submissions').' SET active_turn_id=NULL WHERE submission_id=?', [$id]);
-                $this->sql('UPDATE '.$this->table('drafts')." SET status='sealed',draft_version=draft_version+1,updated_at=? WHERE id=? AND status='publishing'", [time(),$row['draft_id']]);
+                $this->sql('UPDATE '.$this->table('drafts')." SET status=?,draft_version=draft_version+1,updated_at=? WHERE id=? AND status='publishing'", [$row['turn_id']===null?'noncombat_sealed':'sealed',time(),$row['draft_id']]);
             }
             $updated = $this->submission($id);
             $this->audit($updated, $row['status'], $to, $actor ?? $row['author_uid'], $reason, $evidence);

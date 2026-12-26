@@ -1,32 +1,40 @@
 <?php
 if(!defined('IN_MYBB')){die('No direct access');}
 require_once __DIR__.'/../Domain/PreparedAction.php';
+require_once __DIR__.'/../Domain/ActionDefinition.php';
+require_once __DIR__.'/../Domain/Effects.php';
 
 /** Immutable seal payloads/rolls; only cancellation status and draft projections are mutable. */
 trait AF_ACS_SealPersistence
 {
-    /** Use the existing Draft, Snapshot, Seal and roll tables for a noncombat publication intent. */
-    public function persistNoncombatSeal(array $session,array $encounter,string $prose,AF_ACS_Intent $intent,
+    /** A turnless publication retains one server result in the standard Stage 4 draft and Seal. */
+    public function persistNoncombatSeal(array $scope,string $prose,AF_ACS_Intent $intent,
         AF_ACS_ActionDefinition $action,string $operation,array $check,?array $sample): array
     {
-        $this->commandWrite();
-        $sid=$session['id'];$eid=$encounter['id'];$context=$intent->context;
+        $this->transactions->assertInternalBoundary();
+        $context=$intent->context;
+        $sid=$context->sessionId;
+        $eid=$context->encounterId;
+        $scope+=['session_id'=>$sid,'encounter_id'=>$eid,'author_uid'=>$context->uid,'owner_uid'=>$context->ownerUid];
         $tape=['rng_version'=>'uniform53-v1','check'=>$sample];
-        $definition=['schema_version'=>1,'definition'=>$action->data,'reference'=>$action->reference->record(),'gameplay_pin'=>$context->gameplayPin];
+        $definition=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
+            'definition'=>$action->data,'reference'=>$action->reference->record(),'gameplay_pin'=>$context->gameplayPin];
         $snapshot=$this->insertSnapshot($sid,['source_system'=>'acs','source_key'=>$action->reference->key,
             'contract_id'=>'ic-acs.noncombat-sealed-definition.v1','contract_version'=>'1'],$definition);
         $choice=['actor_id'=>$context->entityId,'ability_key'=>$action->reference->key,'targets'=>$intent->targets];
         $mechanics=self::json(['schema_version'=>1,'mode'=>'noncombat','actions'=>[$choice]]);
-        $dependencies=self::json(['schema_version'=>1,'gameplay_pin'=>$context->gameplayPin,'state_revision'=>$context->stateRevision]);
+        $dependency=['schema_version'=>1,'gameplay_pin'=>$context->gameplayPin,'state_revision'=>$context->stateRevision,'publication_context'=>$scope];
         $payload=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
             'rng_version'=>'uniform53-v1','tape_hash'=>hash('sha256',self::json(['schema_version'=>1,'tape'=>$tape])),
             'history_index'=>0,'ap_cost'=>0,'action'=>$choice,'pin'=>$action->reference->record(),'gameplay_pin'=>$context->gameplayPin,
-            'definition_snapshot_id'=>$snapshot,'intent'=>$intent->record($operation),'noncombat_check'=>$check];
+            'definition_snapshot_id'=>$snapshot,'intent'=>$intent->record($operation),'noncombat_check'=>$check,'publication_context'=>$scope];
         $encoded=self::json($payload);
         $hash=hash('sha256',$encoded);
-        $confirmation=hash('sha256',self::json(['schema_version'=>1,'seal_hash'=>$hash,'prose'=>$prose]));
+        $controls=['dependency_hash'=>hash('sha256',self::json($dependency)),'simulation_hash'=>$hash];
+        $dependencies=self::json($dependency+['seal'=>$controls]);
+        $confirmation=hash('sha256',self::json(['schema_version'=>1,'seal_hash'=>$hash,'dependency_hash'=>$controls['dependency_hash'],'prose'=>$prose]));
         $draft=$this->sql('INSERT INTO '.$this->table('drafts')
-            .' (encounter_id,turn_id,author_uid,status,draft_version,mechanics_json,prose,dependency_json,confirmation_hash,pid,updated_at) VALUES (?,0,?,?,1,?,?,?,?,NULL,?)',
+            .' (encounter_id,turn_id,author_uid,status,draft_version,mechanics_json,prose,dependency_json,confirmation_hash,pid,updated_at) VALUES (?,NULL,?,?,1,?,?,?,?,NULL,?)',
             [$eid,$context->uid,'noncombat_sealed',$mechanics,$prose,$dependencies,$confirmation,time()])['id'];
         $seal=$this->sql('INSERT INTO '.$this->table('sealed_actions')
             .' (draft_id,action_index,actor_entity_id,definition_snapshot_id,seal_operation_key,ap_cost,zero_ap_limit_key,status,sealed_hash,payload_json,created_at) VALUES (?,0,?,?,?,0,NULL,?,?,?,?)',
@@ -36,8 +44,57 @@ trait AF_ACS_SealPersistence
                 .' (session_id,sealed_action_id,causal_key,check_kind,roll_index,rng_version,value_json,created_at) VALUES (?,?,?,?,0,?,?,?)',
                 [$sid,$seal,'sealed-action:'.$seal,'check','uniform53-v1',self::json(['schema_version'=>1]+$sample),time()]);
         }
-        $session['_command_result']=['encounter_id'=>$eid,'draft_id'=>$draft,'draft_version'=>'1','confirmation_hash'=>$confirmation,'status'=>'sealed'];
-        return $session;
+        return ['schema_version'=>1,'encounter_id'=>$eid,'draft_id'=>$draft,'draft_version'=>'1','confirmation_hash'=>$confirmation,'status'=>'sealed'];
+    }
+
+    public function noncombatPublicationSeal(array $draft): array
+    {
+        $rows=$this->sealRows($draft['id'],true);
+        if ($draft['turn_id']!==null || count($rows)!==1) throw new RuntimeException('ACS_SEALED_SUBMISSION_REQUIRED');
+        $row=$rows[0];
+        $payload=$this->sealPayload($row);
+        $scope=$draft['publication_context'];
+        $dependency=json_decode($draft['dependency_json'],true,64,JSON_THROW_ON_ERROR);
+        $controls=$dependency['seal']??[];
+        unset($dependency['seal']);
+        $hash=hash('sha256',self::json($dependency));
+        if (($payload['publication_context']??null)!==$scope || $controls!==['dependency_hash'=>$hash,'simulation_hash'=>$row['sealed_hash']]
+            || ($payload['intent']['execution_mode']??null)!==AF_ACS_ExecutionMode::Post->value
+            || ($payload['intent']['intent_id']??null)!==$row['seal_operation_key']
+            || !hash_equals($draft['confirmation_hash']??'',hash('sha256',self::json(['schema_version'=>1,'seal_hash'=>$row['sealed_hash'],
+                'dependency_hash'=>$hash,'prose'=>$draft['prose']])))) {
+            throw new RuntimeException('ACS_SEAL_HASH_INVALID');
+        }
+        $snapshot=$this->sql('SELECT payload_json,content_hash,contract_id FROM '.$this->table('snapshots').' WHERE id=? AND session_id <=> ?',
+            [$row['definition_snapshot_id'],$scope['session_id']])['rows'][0]??null;
+        if (!$snapshot || $snapshot['contract_id']!=='ic-acs.noncombat-sealed-definition.v1'
+            || !hash_equals($snapshot['content_hash'],hash('sha256',$snapshot['payload_json']))) throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
+        $definition=json_decode($snapshot['payload_json'],true,64,JSON_THROW_ON_ERROR);
+        if ($definition['reference']!==$payload['pin'] || $definition['gameplay_pin']!==$payload['gameplay_pin']) {
+            throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
+        }
+        $rolls=$this->sql('SELECT session_id,causal_key,check_kind,roll_index,rng_version,value_json FROM '.$this->table('rolls').' WHERE sealed_action_id=?',
+            [(string)$row['id']])['rows'];
+        $action=new AF_ACS_ActionDefinition($definition['definition'],$payload['pin']['fingerprint']);
+        $sample=null;
+        if ($action->check->kind===AF_ACS_CheckKind::Probabilistic) {
+            $roll=$rolls[0]??[];
+            if (count($rolls)!==1 || ($roll['causal_key']??null)!=='sealed-action:'.$row['id']
+                || ($roll['session_id']===null?null:(string)$roll['session_id'])!==$scope['session_id']
+                || $roll['check_kind']!=='check' || (int)$roll['roll_index']!==0 || $roll['rng_version']!=='uniform53-v1') {
+                throw new RuntimeException('ACS_SEAL_TAPE_INVALID');
+            }
+            $value=json_decode($roll['value_json'],true,16,JSON_THROW_ON_ERROR);
+            $sample=['sample_n'=>$value['sample_n']??null,'u'=>$value['u']??null];
+            AF_ACS_Effects::statusSample($sample);
+        } elseif ($rolls) {
+            throw new RuntimeException('ACS_SEAL_TAPE_INVALID');
+        }
+        $tape=['rng_version'=>'uniform53-v1','check'=>$sample];
+        if (!hash_equals($payload['tape_hash'],hash('sha256',self::json(['schema_version'=>1,'tape'=>$tape])))) {
+            throw new RuntimeException('ACS_SEAL_TAPE_INVALID');
+        }
+        return ['id'=>(string)$row['id'],'sealed_hash'=>$row['sealed_hash'],'payload'=>$payload,'tape'=>$tape,'definition'=>$definition['definition']];
     }
 
     public function sealRows(string $draft,bool $active=false):array

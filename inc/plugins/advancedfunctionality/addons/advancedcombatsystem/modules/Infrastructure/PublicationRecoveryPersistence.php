@@ -7,6 +7,14 @@ trait AF_ACS_PublicationRecoveryPersistence
     private function recoveryActor(array $row, bool $gm, bool $lock = false): string
     {
         $uid=self::integer((string)(int)($GLOBALS['mybb']->user['uid']??0),'4294967295');
+        if ($row['session_id']===null) {
+            $access=new AF_ACS_SessionAccess;
+            $topic=$access->thread($row['tid']);
+            if (($gm || $uid!==$row['author_uid']) && !($access->canCreate() && is_moderator((int)$topic['fid'],'caneditposts',(int)$uid))) {
+                throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED');
+            }
+            return $uid;
+        }
         $roles=array_column($this->sql('SELECT role FROM '.$this->table('session_roles').' WHERE session_id=? AND uid=? AND (expires_at IS NULL OR expires_at>?)'.($lock?' FOR UPDATE':''),[$row['session_id'],$uid,time()])['rows'],'role');
         if (!$roles || (($gm || $uid!==$row['author_uid']) && !array_intersect($roles,['owner','gm']))) {
             throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED');
@@ -89,7 +97,7 @@ trait AF_ACS_PublicationRecoveryPersistence
                 $e['proof']='native_dispatch_not_started';
                 return ['rejected','gm_recovery_reject_unsent',$e,null];
             }
-            if($this->session($r['session_id'])['status']!=='active')throw new RuntimeException('ACS_SESSION_TRANSITION_BLOCKED');
+            if($r['session_id']!==null && $this->session($r['session_id'])['status']!=='active')throw new RuntimeException('ACS_SESSION_TRANSITION_BLOCKED');
             $post=$this->knownPostState($r);
             if (!in_array($post['state'],['confirmed','moderation_pending'],true)) { throw new RuntimeException('ACS_RECOVERY_POST_NOT_PROVEN'); }
             $e+=['pid'=>$post['pid'],'fid'=>$post['fid'],'visible'=>$post['visible'],'proof'=>'durable_native_confirmation'];

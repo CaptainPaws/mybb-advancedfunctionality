@@ -24,7 +24,12 @@ final class AF_ACS_RecoveryService
         $this->store->assertMybbBoundary($this->database);
         $uid=$this->access->uid();
         $row=$this->store->submission($id)??throw new RuntimeException('ACS_SUBMISSION_NOT_FOUND');
-        $this->access->thread($row['tid']);
+        $topic=$this->access->thread($row['tid']);
+        if ($row['session_id']===null) {
+            $gm=$this->access->canCreate() && is_moderator((int)$topic['fid'],'caneditposts',(int)$uid);
+            if (!$gm && ($gmOnly || $uid!==$row['author_uid'])) throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED');
+            return [$row,$gm,$uid];
+        }
         $roles=array_column($this->preparation->roles($row['session_id'],$uid),'role');
         $gm=(bool)array_intersect($roles,['owner','gm']);
         if (!$roles || (!$gm && ($gmOnly || $uid!==$row['author_uid']))) { throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED'); }
@@ -33,14 +38,16 @@ final class AF_ACS_RecoveryService
 
     private function projection(array $row, bool $gm, ?array $receipt): array
     {
-        if($receipt!==null)$receipt=(new AF_ACS_AudienceService($this->preparation,$this->access,$row['session_id'],$row['encounter_id']))->receipt($receipt);
+        if ($receipt!==null && $row['turn_id']===null) unset($receipt['owner_receipts']);
+        elseif($receipt!==null)$receipt=(new AF_ACS_AudienceService($this->preparation,$this->access,$row['session_id'],$row['encounter_id']))->receipt($receipt);
         $post=$this->store->recoveryPost($row['submission_id']);
+        $active=$row['session_id']===null || $this->preparation->session($row['session_id'])['status']==='active';
         $result=['schema_version'=>1,'submission_id'=>$row['submission_id'],'status'=>$receipt?'COMMITTED':strtoupper($row['status']),
             'last_phase'=>$row['last_phase'],'state_version'=>$row['state_version'],'pid'=>$row['pid'],
             'mechanics_confirmed'=>$receipt!==null,'receipt'=>$receipt,'post'=>$post,
-            'requires_master'=>$row['status']==='recovery_required','can_resume_as_author'=>$this->preparation->session($row['session_id'])['status']==='active' && $row['status']==='post_confirmed' && $post['state']==='confirmed' && $row['author_uid']===$this->access->uid(),
+            'requires_master'=>$row['status']==='recovery_required','can_resume_as_author'=>$active && $row['status']==='post_confirmed' && $post['state']==='confirmed' && $row['author_uid']===$this->access->uid(),
             'available_commands'=>[]];
-        if ($receipt === null && !in_array($row['status'], ['committed', 'rejected'], true)) {
+        if ($row['turn_id']!==null && $receipt === null && !in_array($row['status'], ['committed', 'rejected'], true)) {
             try {
                 $pin=$this->preparation->gameplayPin($row['session_id'], $row['encounter_id']);
                 $frozen=json_decode($row['sealed_json'],true,64,JSON_THROW_ON_ERROR);
@@ -65,7 +72,7 @@ final class AF_ACS_RecoveryService
             $result['candidates']=array_values($result['candidates']);
             if ($row['status']==='recovery_required') {
                 $result['available_commands'][]='hold';
-                if (!isset($result['gameplay_policy_status']) && $this->preparation->session($row['session_id'])['status']==='active' && in_array($post['state'],['confirmed','moderation_pending'],true)) { $result['available_commands'][]='resume_known_post'; }
+                if (!isset($result['gameplay_policy_status']) && $active && in_array($post['state'],['confirmed','moderation_pending'],true)) { $result['available_commands'][]='resume_known_post'; }
                 if ($row['pid']===null && in_array($row['last_phase'],['registered','validating'],true)) { $result['available_commands'][]='reject_unsent'; }
             }
         }
@@ -88,7 +95,7 @@ final class AF_ACS_RecoveryService
     {
         $this->access->csrf();[$row,$gm,$uid]=$this->context($id);
         if ($receipt=$this->writer->receiptForRecovery($id)) { return $this->inspect($id); }
-        if($this->preparation->session($row['session_id'])['status']!=='active')return $this->inspect($id);
+        if($row['session_id']!==null && $this->preparation->session($row['session_id'])['status']!=='active')return $this->inspect($id);
         if ($row['state_version']!==AF_ACS_Repository::integer($expectedStateVersion)) { throw new RuntimeException('ACS_VERSION_CONFLICT'); }
         if (in_array($row['status'],['rejected','registered','validating','recovery_required'],true)) { return $this->inspect($id); }
         $post=$this->store->recoveryPost($id);

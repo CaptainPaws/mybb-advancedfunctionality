@@ -578,6 +578,8 @@
       const preview = checkPanel.querySelector('[data-check-preview]');
       const execute = checkPanel.querySelector('[data-check-execute]');
       const result = checkPanel.querySelector('[data-check-result]');
+      const prose = checkPanel.querySelector('[data-check-prose]');
+      const proseLabel = checkPanel.querySelector('[data-check-prose-label]');
       const labels = config.check_labels;
       let generation = 0;
       let prepared = null;
@@ -589,7 +591,10 @@
       function waiting(value) {
         actor.disabled = action.disabled = value || Boolean(pending);
         preview.disabled = value || !action.value || Boolean(pending);
-        execute.disabled = value || (!pending && !prepared?.can_execute);
+        proseLabel.hidden = !prepared?.can_seal && pending?.op !== 'check_seal';
+        prose.disabled = value || Boolean(pending);
+        execute.textContent = proseLabel.hidden ? labels.execute_action : labels.seal_action;
+        execute.disabled = value || (!pending && !prepared?.can_execute && !(prepared?.can_seal && prose.value.trim()));
       }
       async function refreshChecks() {
         const current = ++generation;
@@ -625,15 +630,27 @@
           result.textContent = labels.unavailable;
         } finally { waiting(false); }
       }, listener);
+      prose.addEventListener('input', () => waiting(false), listener);
       execute.addEventListener('click', async () => {
-        if (!pending && !prepared?.can_execute) return;
+        if (!pending && !prepared?.can_execute && !(prepared?.can_seal && prose.value.trim())) return;
         pending ||= {...fields(), action_key: action.value, definition_fingerprint: prepared.definition.fingerprint,
-          expected_version: prepared.session_version, operation_key: crypto.randomUUID().replace(/-/g, '')};
+          expected_version: prepared.session_version, operation_key: crypto.randomUUID().replace(/-/g, ''),
+          ...(prepared.can_seal ? {op:'check_seal',prose:prose.value} : {op:'check_execute'})};
         waiting(true);
         try {
-          const data = await api('check_execute', pending, true);
+          const {op, ...request} = pending;
+          const data = await api(op, request, true);
           pending = prepared = null;
           result.textContent = data.degree ? labels.check_recorded + ' · ' + data.degree : labels.check_recorded;
+          if (data.draft_id) {
+            const link = node('a', labels.open_publication);
+            const url = new URL('newreply.php', document.baseURI);
+            url.searchParams.set('tid', ctx.tid);
+            url.searchParams.set('acs_draft', data.draft_id);
+            link.href = url.href;
+            result.replaceChildren(link);
+            prose.value = '';
+          }
         } catch (_) {
           // An ambiguous transport outcome may only be retried with the original request.
           result.textContent = labels.unavailable;

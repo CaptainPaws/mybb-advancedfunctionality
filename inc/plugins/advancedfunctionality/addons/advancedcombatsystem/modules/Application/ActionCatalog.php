@@ -113,12 +113,15 @@ final class AF_ACS_ActionCatalog
             $intent,$action->check,new AF_ACS_CheckFacts($action->reference,$canPrepare),$action->data['name'],$audience,$ids,$gm);
         // Never pass the evaluator's server result or the intent through HTTP.
         if ($result['view']===null) return ['view'=>null,'can_execute'=>false,'costs'=>[]];
+        $ready=$canPrepare && ($result['view']['available']??false) && $session['status']==='active'
+            && ($encounter===null || $encounter['status']==='preparation');
         return ['view'=>$result['view'],'definition'=>$selected,'session_version'=>$visible['session_version'],
             'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>[
                 'label'=>AF_ACS_CheckLabels::text('cost_'.$cost->kind->value),'amount'=>$cost->amount,
             ],$action->costs),'target'=>$canPrepare?$actor:null,
-            'can_execute'=>$canPrepare && ($result['view']['available']??false) && $action->mode!==AF_ACS_ExecutionMode::Post
-                && $session['status']==='active' && ($encounter===null || $encounter['status']==='preparation')];
+            'can_execute'=>$ready && $action->mode!==AF_ACS_ExecutionMode::Post,
+            'can_seal'=>$ready && $action->mode===AF_ACS_ExecutionMode::Post && $entity['owner_uid']===$uid
+                && $grant!==null && !isset($grant['control_overlay'])];
     }
 
     private static function key(mixed $value): string

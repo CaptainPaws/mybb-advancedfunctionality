@@ -74,4 +74,7 @@ return [
     'af_acs_check_acp_category_technical'=>'Технические',
     'af_acs_check_acp_category_crafting'=>'Ремесленные',
     'af_acs_check_acp_category_environment'=>'Окружение',
+    'af_acs_check_publication_prose'=>'Текст сообщения',
+    'af_acs_check_seal_action'=>'Запечатать для публикации',
+    'af_acs_check_open_publication'=>'Открыть запечатанный ответ',
 ];

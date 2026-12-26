@@ -31,7 +31,7 @@
     const quick = /quick.?reply/i.test(form.id || '') || !!form.querySelector('#quick_reply_submit');
     const root=node('fieldset');root.className='af-acs-publication';root.append(node('legend','Режим сообщения'));
     const mode=node('select');mode.name='acs_mode';
-    [['narrative','Литературный пост'],['combat','Боевой пост']].forEach(([v,t])=>{const o=node('option',t);o.value=v;mode.append(o);});mode.value='combat';
+    [['narrative','Литературный пост'],['combat',config.noncombat?'Пост с игровой проверкой':'Боевой пост']].forEach(([v,t])=>{const o=node('option',t);o.value=v;mode.append(o);});mode.value='combat';
     const label=node('label','Режим ');label.append(mode);root.append(label);
     const explanation=node('p');root.append(explanation);
     const autosave=node('p');autosave.setAttribute('role','status');autosave.setAttribute('aria-live','polite');root.append(autosave);
@@ -44,10 +44,12 @@
     const report=message=>{status.textContent=message;};
     const button=(value,fn)=>{const b=node('button',value);b.type='button';b.addEventListener('click',()=>Promise.resolve().then(fn).catch(e=>report(e.message)));return b;};
     const localButton=button('Восстановить локальный литературный текст (до 24 часов)',()=>bridge?.restoreLocal());root.append(localButton);
-    const prepareButton=button('Подготовить отправку подтверждённого хода',prepare);
+    const prepareButton=button(config.noncombat?'Подготовить отправку подтверждённой проверки':'Подготовить отправку подтверждённого хода',prepare);
     const statusButton=button('Проверить прежнюю операцию',checkStatus);recovery.append(statusButton);
     const retryPrepare=button('Повторить прежнюю подготовку',prepare);
-    const returnDraft=button('Вернуться к черновику после подтверждённого отказа',()=>{if(!rejectedVerified || busy)return;const sid=bridge?.state().session_id || draft?.session_id;if(!sid)return;if(!window.confirm('Вернуться к серверному черновику? Запечатанные броски сохранятся. Новая отправка потребует отдельной подготовки и подтверждения.'))return;try{sessionStorage.removeItem(key());}catch(_){}window.location.assign('showthread.php?tid='+encodeURIComponent(config.tid)+'&acs_builder='+encodeURIComponent(sid));});
+    const returnDraft=button('Вернуться к черновику после подтверждённого отказа',()=>{if(!rejectedVerified || busy)return;const sid=bridge?.state().session_id || draft?.session_id;if(!sid && !config.noncombat)return;if(!window.confirm('Вернуться к серверному черновику? Запечатанные броски сохранятся. Новая отправка потребует отдельной подготовки и подтверждения.'))return;try{sessionStorage.removeItem(key());}catch(_){}window.location.assign(config.noncombat
+      ? config.endpoint+'?tid='+encodeURIComponent(config.tid)+'&acs_draft='+encodeURIComponent(draftId)
+      : 'showthread.php?tid='+encodeURIComponent(config.tid)+'&acs_builder='+encodeURIComponent(sid));});
     const ack=node('input');ack.type='checkbox';const ackLabel=node('label',' Подтверждаю отправку этого текста с запечатанной сводкой');ackLabel.prepend(ack);
     combat.append(details,status,summary,prepareButton,retryPrepare,ackLabel,recovery,returnDraft);root.append(combat);
     // Reparent existing nodes, never create or destroy an editor or form. Collapse only hides the same Builder.
@@ -78,7 +80,7 @@
       if(bridge)bridge.freeze(frozen);
       const combatMode=mode.value==='combat';combat.hidden=!combatMode;
       explanation.textContent=combatMode ? (config.can_publish?'Действия и литературный текст войдут в одно сообщение. До COMMITTED расходы не применены.':'Конструктор и черновик доступны. Боевая публикация заблокирована действующими capability gates.') : 'Обычный AdvancedEditor и правила MyBB. ACS-механика и состояние хода не изменяются. Боевой черновик сохранён отдельно.';
-      prepareButton.disabled=busy || !config.can_publish || !state?.ready || state.pending || ['error','conflict'].includes(state.saveState) || !state.confirmed || state.blocked || !!model.submission || !!model.pendingPrepare;
+      prepareButton.disabled=busy || !config.can_publish || (config.noncombat?!ready:(!state?.ready || state.pending || ['error','conflict'].includes(state.saveState) || !state.confirmed || state.blocked)) || !!model.submission || !!model.pendingPrepare;
       returnDraft.hidden=!rejectedVerified;returnDraft.disabled=busy;
       retryPrepare.hidden=!model.pendingPrepare;retryPrepare.disabled=busy || !config.can_publish;
       statusButton.disabled=busy || !config.can_publish || (!model.submission && !draftId);
@@ -123,13 +125,15 @@
       for(const name of ['attachmentaid','attachmentact'])if(form.elements.namedItem(name)?.value)throw new Error('Операции с вложениями не поддерживаются в боевом режиме.');
     }
     async function prepare() {
-      if(busy || model.submission || !bridge || !config.can_publish)return;noAttachments();
+      if(busy || model.submission || (!bridge && !config.noncombat) || !config.can_publish)return;noAttachments();
       // Set the lock synchronously before the first await: repeated clicks cannot register a second request.
       busy=true;ack.checked=false;report('Сохранение текста и проверка подтверждённой сводки…');
       try {
         if(!model.pendingPrepare){
-          await bridge.revalidate();
-          bridge.prose(read());await bridge.save();draftId=bridge.state().id;refresh();
+          if (bridge) {
+            await bridge.revalidate();
+            bridge.prose(read());await bridge.save();draftId=bridge.state().id;refresh();
+          }
           draft=await request('compose',{acs_draft_id:draftId},'GET');
           if(draft.operation){operation(draft.operation);return;}
           if(!draft.confirmed)throw new Error('Подтвердите актуальную сводку в конструкторе. Новые броски не выполнялись.');
@@ -154,7 +158,7 @@
       if(read()!==frozenProse)throw new Error('Текст зарегистрированной отправки отличается. Сохраните новый текст отдельно и проверьте прежнюю операцию; новый пост не отправлен.');
       noAttachments();
       busy=true;refresh();
-      try{if(!uncertain())await bridge.revalidate();}catch(e){busy=false;refresh();throw e;}
+      try{if(bridge && !uncertain())await bridge.revalidate();}catch(e){busy=false;refresh();throw e;}
       persist();refresh();report('Отправка выполняется… Ожидается подтверждение сервером.');
       try {
         existingEditor(ta)?.updateOriginal?.();const body=new URLSearchParams();for(const [name,value] of new FormData(form))if(typeof value==='string')body.append(name,value);
@@ -185,12 +189,12 @@
     }
     async function loadCompose(){
       const requestedId=draftId,requestedScope=scope;
-      try{const data=await request('compose',{acs_draft_id:requestedId},'GET');if(draftId!==requestedId || scope!==requestedScope)return;draft=data;ready=!!draft.confirmed;showSummary(draft.summary);
+      try{const data=await request('compose',{acs_draft_id:requestedId},'GET');if(draftId!==requestedId || scope!==requestedScope)return;draft=data;ready=!!draft.confirmed;if(config.noncombat && !read())write(text(draft.prose));showSummary(draft.summary);
         if(draft.operation){if(!frozenProse)frozenProse=text(draft.prose);operation(draft.operation);}else if(model.submission)await checkStatus();else report(ready?'Сводка подтверждена. Текст остаётся редактируемым до регистрации отправки.':'Соберите действия, сохраните, запечатайте и явно подтвердите сводку.');
       }catch(e){report(e.message);}finally{refresh();}
     }
-    if(builder){details.append(builder);builder.addEventListener('acs:builder-ready',connect);builder.addEventListener('acs:builder-state',()=>{if(connected){ack.checked=false;refresh();}});connect();}
-    else{details.hidden=true;restoreJournal();if(config.can_publish && draftId)loadCompose();else{mode.value='narrative';report('Конструктор недоступен в текущем состоянии. Сохраните текст и вернитесь к теме.');}}
+    if(builder && !config.noncombat){details.append(builder);builder.addEventListener('acs:builder-ready',connect);builder.addEventListener('acs:builder-state',()=>{if(connected){ack.checked=false;refresh();}});connect();}
+    else{builder=null;details.hidden=true;restoreJournal();if(config.can_publish && draftId)loadCompose();else{mode.value='narrative';report('Конструктор недоступен в текущем состоянии. Сохраните текст и вернитесь к теме.');}}
     document.addEventListener('af:editor-ready',event=>{if(event.detail?.textarea===ta){bindEditor();refresh();}});
     ta.addEventListener('input',changed);ta.addEventListener('compositionstart',()=>{if(builder)builder.dispatchEvent(new Event('acs:compositionstart'));});ta.addEventListener('compositionend',()=>{if(builder)builder.dispatchEvent(new Event('acs:compositionend'));changed();});
     // Fallback for an editor initialized by another deferred script; no polling, init or remount.
