@@ -1438,11 +1438,8 @@ class AF_Admin
         require_once $bootstrap;
 
         if ($id === 'advancedcombatsystem') {
-            // ACS owns separate, resumable install and non-destructive activate.
-            // Other addons retain their existing lifecycle contract.
-            if (af_advancedcombatsystem_needs_install()) {
-                af_advancedcombatsystem_install();
-            }
+            // ACS prepares its schema before the separate activation check.
+            if (!af_advancedcombatsystem_prepare_enable()) { return false; }
             if (af_advancedcombatsystem_activate() !== true) { return false; }
         } elseif ($id === 'advancedinventory') {
             $stage = 'is_installed';
