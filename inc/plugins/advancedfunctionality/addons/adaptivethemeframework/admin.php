@@ -208,11 +208,11 @@ class AF_Admin_Adaptivethemeframework
             return;
         }
         $sections = [
-            'general' => ['Общие', 'Геометрия страниц и доступность редактора стиля.', 'process'],
-            'presets' => ['Цветовые пресеты', 'Палитры форума и предпросмотр компонентов.', 'platform'],
-            'backgrounds' => ['Фоновые изображения', 'Текущая коллекция пользовательских фонов.', 'filesystem'],
-            'diagnostics' => ['Диагностика', 'Состояние реестров оформления и кеша настроек.', 'diagnostics'],
-            'forums' => ['Оформление форумов', 'Изображения и эффекты карточек форумов.', 'overview'],
+            'general' => [$lang->atf_acp_general, $lang->atf_acp_general_hint, 'process'],
+            'presets' => [$lang->atf_acp_presets, $lang->atf_acp_presets_hint, 'platform'],
+            'backgrounds' => [$lang->atf_acp_backgrounds, $lang->atf_acp_backgrounds_hint, 'filesystem'],
+            'diagnostics' => [$lang->atf_acp_diagnostics, $lang->atf_acp_diagnostics_hint, 'diagnostics'],
+            'forums' => [$lang->atf_acp_forums, $lang->atf_acp_forums_hint, 'overview'],
             'families' => [af_atf_header_lang('visual_family_preview_tab'), af_atf_header_lang('visual_family_preview_hint'), 'platform'],
         ];
         require_once __DIR__.'/src/Application/StudioV1.php';
@@ -244,7 +244,7 @@ class AF_Admin_Adaptivethemeframework
         }
         AF_Admin_UI::stylesheet();
         self::asset('admin.css');
-        echo '<div class="af-acp-root atf-acp"><nav class="af-acp-tabs" aria-label="Настройки Adaptive Theme Framework">';
+        echo '<div class="af-acp-root atf-acp"><nav class="af-acp-tabs" aria-label="'.AF_Admin_UI::e($lang->atf_acp_navigation).'">';
         foreach ($sections as $id => [$label, , $icon]) {
             if ($id !== $tab && isset($sections['studio'])) {
                 if (in_array($id, ['families','studio_diagnostics'], true)) continue;
@@ -270,7 +270,9 @@ class AF_Admin_Adaptivethemeframework
             case 'studio_diagnostics':
                 self::asset('studio-workspace.css');
                 require_once __DIR__.'/src/Application/Diagnostics.php';
+                echo '<div class="atf-studio-hub atf-studio-management">';
                 \ATF\Application\Diagnostics::render($db, $mybb);
+                echo '</div>';
                 break;
             case 'studio_fonts':
                 self::studioLink('fonts');

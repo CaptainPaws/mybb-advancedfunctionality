@@ -350,7 +350,9 @@ let afAtfComposition;
     workspace.querySelector('[data-forward]').disabled = busy || blocked || (pendingIndex === pending.length - 1 && (dirty() || cursor === history.length));
     workspace.querySelector('[data-atf-save]').disabled = busy || blocked || (!dirty() && !localEditor());
     if (blocked || busy) return;
-    output.value = dirty() || localEditor() ? labels.dirty : labels.saved;
+    const changed = dirty() || localEditor();
+    output.dataset.state = changed ? 'dirty' : 'saved';
+    output.value = changed ? labels.dirty : labels.saved;
     afAtfTechDetails(output, null);
   }
   function change(field, color = false) {
@@ -630,6 +632,8 @@ let afAtfComposition;
     const submitted = controls(editor).map(field => [field,valueOf(field)]);
     busy = true;
     schedule();
+    editor.setAttribute('aria-busy', 'true');
+    output.dataset.state = 'saving';
     output.value = labels.saving;
     afAtfTechDetails(output, null);
     let retry = false, committed = false;
@@ -698,11 +702,14 @@ let afAtfComposition;
       }
     } finally {
       busy = false;
+      editor.removeAttribute('aria-busy');
+      delete output.dataset.state;
       const message = output.value;
       const tech = output.nextElementSibling;
       const techShown = tech?.hasAttribute('data-atf-tech') && !tech.hidden;
       schedule();
       if (!retry) {
+        output.dataset.state = 'attention';
         output.value = message;
         if (techShown) tech.hidden = false;
       }

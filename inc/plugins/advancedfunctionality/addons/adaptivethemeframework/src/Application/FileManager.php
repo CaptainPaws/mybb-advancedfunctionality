@@ -136,7 +136,7 @@ final class FileManager
         $sort = $request->get_input('fileSort');
         $search = $request->get_input('fileSearch');
         $page = max(1,min(10000,$request->get_input('filePage',\MyBB::INPUT_INT)));
-        echo '<h3>'.$t('files_title').'</h3><p>'.$t('files_help').'</p>';
+        echo '<h2>'.$t('files_title').'</h2><p>'.$t('files_help').'</p>';
         try {
             $files = new ManagedFiles($db);
             $files->folder($folder);
@@ -176,30 +176,36 @@ final class FileManager
             echo '<option value="'.$option.'"'.($sort === $option ? ' selected' : '').'>'.$t('files_sort_'.$option).'</option>';
         }
         echo '</select></label> <button>'.$t('files_filter').'</button></form>';
-        echo $form.'>'.$token.'<table class="tborder"><thead><tr><th>'.$t('files_select').'</th><th>'.$t('files_name_field')
-            .'</th><th>'.$t('files_size').'</th><th>'.$t('files_type').'</th><th>'.$t('files_status').'</th></tr></thead><tbody>';
-        foreach (array_slice($entries,0,50) as $entry) {
-            $id = (int)$entry['id'];
-            $isFolder = $entry['kind'] === 'folder';
-            $link = $isFolder ? $params+['fileFolder'=>$id] : $here+['fileEntry'=>$id];
-            $state = 'files_ready';
-            if ((int)$entry['media_id']) {
-                $state = ($entry['operation_state'] ?? '') === 'failed' ? 'files_failed' :
-                    (($entry['media_state'] ?? '') === 'review' ? 'files_review' : 'files_pending');
-            } elseif (!$isFolder && !$files->present($entry)) {
-                $state = 'files_missing';
-            }
-            echo '<tr><td><input type="checkbox" name="fileIds[]" value="'.$id.'" aria-label="'
-                .UI::e($entry['name']).'"></td><td>'.UI::link(Admin::url('studio',$link),$entry['name']).' ';
-            if ($isFolder) echo UI::link(Admin::url('studio',$here+['fileEntry'=>$id]), StudioText::raw('files_rename'));
-            echo '</td><td>'.UI::e((string)($entry['bytes'] ?? '—')).'</td><td>'
-                .($isFolder ? $t('files_folder') : UI::e($entry['mime'] ?? '—')).'</td><td>'.$t($state).'</td></tr>';
+        if (!$entries) {
+            echo '<p data-atf-empty role="status">'.$t($search === '' ? 'files_empty_folder' : 'files_empty_search').'</p>';
         }
-        echo '</tbody></table><label>'.$t('files_bulk').' <select name="fileOperation"><option value="move">'.$t('files_move')
-            .'</option><option value="copy">'.$t('files_copy').'</option>'
-            .($canDelete ? '<option value="delete">'.$t('files_delete').'</option>' : '').'</select></label> '
-            .'<label>'.$t('files_target').' <select name="fileTarget"><option value="0">'.$t('files_root').'</option>'
-            .self::options($folders).'</select></label> '.($canDelete ? $confirm : '').' '.$buttons('files.bulk','files_apply').'</form>';
+        if ($entries) {
+            echo $form.'>'.$token.'<div class="atf-studio-table-scroll" role="region" tabindex="0" aria-label="'
+                .$t('files_title').'"><table class="tborder"><thead><tr><th>'.$t('files_select').'</th><th>'.$t('files_name_field')
+            .'</th><th>'.$t('files_size').'</th><th>'.$t('files_type').'</th><th>'.$t('files_status').'</th></tr></thead><tbody>';
+            foreach (array_slice($entries,0,50) as $entry) {
+                $id = (int)$entry['id'];
+                $isFolder = $entry['kind'] === 'folder';
+                $link = $isFolder ? $params+['fileFolder'=>$id] : $here+['fileEntry'=>$id];
+                $state = 'files_ready';
+                if ((int)$entry['media_id']) {
+                    $state = ($entry['operation_state'] ?? '') === 'failed' ? 'files_failed' :
+                        (($entry['media_state'] ?? '') === 'review' ? 'files_review' : 'files_pending');
+                } elseif (!$isFolder && !$files->present($entry)) {
+                    $state = 'files_missing';
+                }
+                echo '<tr><td><input type="checkbox" name="fileIds[]" value="'.$id.'" aria-label="'
+                    .UI::e($entry['name']).'"></td><td>'.UI::link(Admin::url('studio',$link),$entry['name']).' ';
+                if ($isFolder) echo UI::link(Admin::url('studio',$here+['fileEntry'=>$id]), StudioText::raw('files_rename'));
+                echo '</td><td>'.UI::e((string)($entry['bytes'] ?? '—')).'</td><td>'
+                    .($isFolder ? $t('files_folder') : UI::e($entry['mime'] ?? '—')).'</td><td>'.$t($state).'</td></tr>';
+            }
+            echo '</tbody></table></div><label>'.$t('files_bulk').' <select name="fileOperation"><option value="move">'.$t('files_move')
+                .'</option><option value="copy">'.$t('files_copy').'</option>'
+                .($canDelete ? '<option value="delete">'.$t('files_delete').'</option>' : '').'</select></label> '
+                .'<label>'.$t('files_target').' <select name="fileTarget"><option value="0">'.$t('files_root').'</option>'
+                .self::options($folders).'</select></label> '.($canDelete ? $confirm : '').' '.$buttons('files.bulk','files_apply').'</form>';
+        }
         $paging = $here+['fileSearch'=>$search,'fileSort'=>$sort];
         if ($page > 1) echo UI::link(Admin::url('studio',$paging+['filePage'=>$page-1]), StudioText::raw('files_prev'));
         if (count($entries)>50) echo UI::link(Admin::url('studio',$paging+['filePage'=>$page+1]), StudioText::raw('files_next'));

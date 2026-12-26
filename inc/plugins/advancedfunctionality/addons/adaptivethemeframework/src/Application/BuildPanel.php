@@ -115,7 +115,7 @@ final class BuildPanel
                 echo '<button name="studio_action" value="build.retry">'.$t('build_retry').'</button>';
             }
             if ($row['state'] === 'done' && $hash !== '') {
-                echo '<code>'.$hash.'</code> ';
+                echo '<details><summary>'.$t('catalog_technical').'</summary><code>'.UI::e($hash).'</code></details>';
                 if ($preview) echo '<p>'.$t('build_private').'</p>';
                 if ($requested === $id && StudioV1::allowed('preview')) {
                     require_once dirname(__DIR__).'/Build/ArtifactVerifier.php';
@@ -221,7 +221,8 @@ final class BuildPanel
                             $reviewedPreview = true;
                             echo '<iframe sandbox="" title="'.$t('build_iframe').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe>';
                         }
-                        if (StudioV1::allowed('css')) echo '<pre>'.UI::e($verified['css']).'</pre>';
+                        if (StudioV1::allowed('css')) echo '<details><summary>'.$t('build_css_source')
+                            .'</summary><pre>'.UI::e($verified['css']).'</pre></details>';
                     } catch (\Throwable $error) {
                         if ($error instanceof \DomainException && $error->getMessage() === 'atf.frame_sprite_changed') {
                             echo '<p role="alert">'.$t('build_sprite').'</p>';

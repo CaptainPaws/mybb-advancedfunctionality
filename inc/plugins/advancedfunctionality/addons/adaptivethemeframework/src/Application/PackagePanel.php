@@ -165,6 +165,7 @@ final class PackagePanel
     public static function render(object $db,object $request,?array $selected,string $form,string $hidden): void
     {
         if (!$db->table_exists('af_atf_package_results') || !defined('ATF_CATALOG_SCHEMA_ENABLED') || ATF_CATALOG_SCHEMA_ENABLED !== true) return;
+        global $lang;
         $t = [StudioText::class,'label'];
         $p = TABLE_PREFIX.'af_atf_';
         $actor = (int)$request->user['uid'];
@@ -176,19 +177,19 @@ final class PackagePanel
         self::publishers($db,$form,$hidden);
         if ($export) {
             echo '<p>'.$t('portable_history_scope').'</p>';
-            echo $form.'>'.$hidden.'<fieldset><legend>'.$t('export').'</legend><label>'.$t('package')
+            echo $form.'>'.$hidden.'<fieldset><legend>'.UI::e($lang->atf_studio_workspace_export).'</legend><label>'.UI::e($lang->atf_studio_workspace_package)
                 .' <select name="packageType">';
             foreach (ArchiveV2::TYPES as $type) {
-                echo '<option value="'.$type.'"'.($type === 'family' && $selected ? ' selected' : '').'>'.UI::e(ucfirst($type)).'</option>';
+                echo '<option value="'.$type.'"'.($type === 'family' && $selected ? ' selected' : '').'>'.$t('package_type_'.$type).'</option>';
             }
-            if (StudioV1::allowed('security')) echo '<option value="backup">'.$t('backup').'</option>';
+            if (StudioV1::allowed('security')) echo '<option value="backup">'.UI::e($lang->atf_studio_workspace_backup).'</option>';
             echo '</select></label>
-                <label>'.$t('portable_mode').' <select name="packageMode"><option value="standalone">Standalone</option>
-                <option value="linked">Linked</option></select></label>
-                <label>'.$t('name').' <input name="packageName" maxlength="191" value="'.UI::e($selected['name'] ?? '').'" required></label>
-                <label>'.$t('author').' <input name="author" maxlength="191" required></label>
-                <label>'.$t('license').' <input name="license" maxlength="191" required></label>
-                <label>'.$t('version').' <input name="version" value="1.0.0" required></label>
+                <label>'.$t('portable_mode').' <select name="packageMode"><option value="standalone">'.$t('package_mode_standalone').'</option>
+                <option value="linked">'.$t('package_mode_linked').'</option></select></label>
+                <label>'.UI::e($lang->atf_studio_workspace_name).' <input name="packageName" maxlength="191" value="'.UI::e($selected['name'] ?? '').'" required></label>
+                <label>'.UI::e($lang->atf_studio_workspace_author).' <input name="author" maxlength="191" required></label>
+                <label>'.UI::e($lang->atf_studio_workspace_license).' <input name="license" maxlength="191" required></label>
+                <label>'.UI::e($lang->atf_studio_workspace_version).' <input name="version" value="1.0.0" required></label>
                 <label>'.$t('portable_id').' <input name="packageId" maxlength="36"></label>';
             if (StudioV1::allowed('security') && PublisherSignature::available()) echo
                 '<label><input type="checkbox" name="signPackage" value="1"> '.$t('portable_sign').'</label>';
@@ -206,9 +207,9 @@ final class PackagePanel
             echo '</select></label><button name="studio_action" value="portable.export">'.$t('portable_prepare').'</button></fieldset></form>';
         }
         if ($import) {
-            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$t('package_import').'</legend>
-                <label>'.$t('package').' <input type="file" name="package" accept=".atftheme" required></label>
-                <button name="studio_action" value="portable.upload">'.$t('package_inspect').'</button></fieldset></form>';
+            echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.UI::e($lang->atf_studio_workspace_package_import).'</legend>
+                <label>'.UI::e($lang->atf_studio_workspace_package).' <input type="file" name="package" accept=".atftheme" required></label>
+                <button name="studio_action" value="portable.upload">'.UI::e($lang->atf_studio_workspace_package_inspect).'</button></fieldset></form>';
         }
         $ops = $db->write_query("SELECT o.id,o.kind,o.state,o.progress,o.diagnostic_id,
             JSON_UNQUOTE(JSON_EXTRACT(o.journal,'$[last].code')) AS reason,r.summary
@@ -217,9 +218,14 @@ final class PackagePanel
             ORDER BY (o.id={$selectedJob}) DESC,o.id DESC LIMIT 35",true);
         while ($ops && ($op=$db->fetch_array($ops))) {
             $id = (int)$op['id'];
-            echo '<details'.($id === $selectedJob ? ' open' : '').'><summary>'.UI::e($op['kind'].' #'.$id.' · ')
-                .StudioText::state($op['state']).' · '.(int)$op['progress'].'%</summary>';
-            if ($op['reason']) echo '<p role="status">'.UI::e(StudioText::raw(str_replace('atf.','',$op['reason'])).' · '.$op['diagnostic_id']).'</p>';
+            echo '<details'.($id === $selectedJob ? ' open' : '').'><summary>'.StudioText::job($op['kind']).' #'.$id.' · '
+                .UI::e(StudioText::state($op['state'])).' · '.(int)$op['progress'].'%</summary>';
+            if ($op['reason']) {
+                $reason = 'atf_studio_reason_'.str_replace('atf.','',$op['reason']);
+                echo '<p role="status">'.UI::e($lang->{$reason} ?? $lang->atf_studio_result_unavailable)
+                    .'</p><details><summary>'.$t('catalog_technical').'</summary><p>'
+                    .UI::e($op['reason'].' · '.$op['diagnostic_id']).'</p></details>';
+            }
             $summary = $op['state'] === 'done' ? json_decode($op['summary'] ?? '{}',true,64,JSON_THROW_ON_ERROR) : [];
             if ($summary && $op['kind'] === 'package_export' && $export) {
                 echo '<p>'.UI::e($summary['name'].' · '.$summary['version'].' · '.$summary['license'].' · '.$summary['bytes'].' B').'</p>';
@@ -298,11 +304,12 @@ final class PackagePanel
             echo '<details><summary>'.UI::e($entry['kind'].' / '.$entry['section'].' / '.$entry['key']).'</summary>';
             if ($entry['error'] !== '') echo '<p>'.$t('library_asset').'</p>';
             else echo '<label><input type="checkbox" name="restoreRows[]" value="'.UI::e($id).'"> '.$t('portable_restore_choice').'</label>';
+            echo '<details><summary>'.$t('catalog_technical').'</summary>';
             foreach (['existing'=>'portable_local','next'=>'portable_base'] as $field=>$label) {
                 echo '<p>'.$t($label).'</p><pre>'.UI::e(json_encode($entry[$field],
                     JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)).'</pre>';
             }
-            echo '</details>';
+            echo '</details></details>';
         }
         if (!$plan['diff']) echo '<p>'.$t('portable_library_unchanged').'</p>';
         else echo '<label><input type="checkbox" required name="confirmed" value="1"> '.$t('portable_confirm').'</label>
@@ -336,14 +343,15 @@ final class PackagePanel
 
     private static function publishers(object $db,string $form,string $hidden): void
     {
+        global $lang;
         if (!StudioV1::allowed('security') || !$db->table_exists('af_atf_package_publishers')) return;
         $t = [StudioText::class,'label'];
         echo '<details><summary>'.$t('portable_publishers').'</summary>';
         if (!PublisherSignature::available()) echo '<p>'.$t('package_sodium').'</p>';
         echo $form.'>'.$hidden.'<input type="hidden" name="publisherDecision" value="record">
             <label>'.$t('portable_public_key').' <input name="publisherKey" required pattern="[a-fA-F0-9]{64}"></label>
-            <label>'.$t('name').' <input name="publisherName" required maxlength="120"></label>
-            <button name="studio_action" value="portable.publisher">'.$t('save').'</button></form>';
+            <label>'.UI::e($lang->atf_studio_workspace_name).' <input name="publisherName" required maxlength="120"></label>
+            <button name="studio_action" value="portable.publisher">'.UI::e($lang->atf_studio_workspace_save).'</button></form>';
         $p = TABLE_PREFIX.'af_atf_package_publishers';
         $rows = $db->write_query("SELECT public_key,label,trusted FROM {$p} ORDER BY label,public_key LIMIT 200",true);
         while ($rows && ($row=$db->fetch_array($rows))) {
@@ -413,6 +421,7 @@ final class PackagePanel
 
     private static function plan(object $db,array $summary,string $form,string $hidden,int $id,?array $merge = null): void
     {
+        global $lang;
         $t = [StudioText::class,'label'];
         $meta = $summary['manifest'];
         $plan = $summary['plan'];
@@ -420,7 +429,7 @@ final class PackagePanel
         $signature = PublisherSignature::status($db,$meta,in_array($summary['signature'],['valid','trusted_publisher','unknown_publisher'],true)
             ? 'valid' : $summary['signature']);
         echo '<p>'.$t('portable_signature').' · '.$t('portable_'.$signature).'</p>';
-        if (!empty($plan['backup'])) echo '<p>'.$t('backup').' · '
+        if (!empty($plan['backup'])) echo '<p>'.UI::e($lang->atf_studio_workspace_backup).' · '
             .UI::e(implode(', ',$plan['backup']['libraries'])).' · '.(int)$plan['backup']['imports'].'</p>';
         echo '<ul>';
         foreach ($plan['resources'] as $ref=>$item) {
@@ -435,7 +444,7 @@ final class PackagePanel
         }
         echo $form.'>'.$hidden.'<input type="hidden" name="packageJob" value="'.$id.'">
             <input type="hidden" name="planHash" value="'.UI::e($summary['planHash']).'">
-            <label>'.$t('new_slug').' <input name="slug" maxlength="96"></label>
+            <label>'.UI::e($lang->atf_studio_workspace_new_slug).' <input name="slug" maxlength="96"></label>
             <label>'.$t('portable_strategy').' <select name="resourceStrategy">';
         foreach (['reuse','copy','revision'] as $strategy) echo '<option value="'.$strategy.'">'.$t('portable_'.$strategy).'</option>';
         echo '</select></label>';
@@ -472,10 +481,11 @@ final class PackagePanel
             echo '<input type="hidden" name="updateOf" value="'.(int)$merge['updateOf'].'">
                 <input type="hidden" name="mergeHash" value="'.UI::e($merge['hash']).'">';
             foreach ($merge['conflicts'] as $conflictId=>$entry) {
-                echo '<fieldset><legend>'.UI::e($entry['field']).'</legend><select required name="mergeSide['.UI::e($conflictId).']">
+                echo '<fieldset><legend>'.UI::e($entry['field']).'</legend><label>'.$t('portable_merge_choice')
+                    .' <select required name="mergeSide['.UI::e($conflictId).']">
                     <option value="">—</option>';
                 foreach (['base','local','incoming'] as $side) echo '<option value="'.$side.'">'.$t('portable_'.$side).'</option>';
-                echo '</select>';
+                echo '</select></label><details><summary>'.$t('catalog_technical').'</summary>';
                 foreach (['base','local','incoming'] as $side) {
                     echo '<p>'.$t('portable_'.$side).'</p>';
                     if (array_slice($entry['path'],-2) === ['extensions','javascript']) {
@@ -494,7 +504,7 @@ final class PackagePanel
                             JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)).'</pre>';
                     }
                 }
-                echo '</fieldset>';
+                echo '</details></fieldset>';
             }
         }
         echo '<label><input type="checkbox" required name="confirmed" value="1"> '.$t('portable_confirm').'</label>

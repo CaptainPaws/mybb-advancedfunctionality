@@ -26,7 +26,7 @@ final class Workspace
     {
         global $lang;
         $name = 'atf_studio_workspace_'.$key;
-        return (string)$lang->{$name};
+        return (string)($lang->{$name} ?? $lang->{'atf_studio_panel_'.$key} ?? '');
     }
 
     private static function defaults(object $db, array $selected, object $data, string $form, string $hidden, array $matrix): void
@@ -169,12 +169,12 @@ final class Workspace
         $selected = $schemaReady && $requested ? (FamilyCatalog::rows($db, $requested)[$requested] ?? null) : null;
         $context = $selected ? ['snapshot'=>$requested] : [];
         echo '<nav class="atf-studio-destinations af-acp-panel" aria-label="'.UI::e($lang->atf_studio_title).'">';
-        foreach (['families','library','manage'] as $destination) {
+        foreach (['families'=>'platform','library'=>'filesystem','manage'=>'process'] as $destination=>$icon) {
             $url = $destination === 'families' ? Admin::url('studio')
                 : Admin::url('studio', ['studio_area'=>$destination] + $context);
             echo '<a href="'.UI::e($url).'"'.($area === $destination ? ' aria-current="page"' : '').'>'
-                .'<strong>'.UI::e((string)$lang->{'atf_studio_catalog_'.$destination}).'</strong>'
-                .'<span>'.UI::e((string)$lang->{'atf_studio_catalog_'.$destination.'_hint'}).'</span></a>';
+                .UI::icon($icon).'<div><strong>'.UI::e((string)$lang->{'atf_studio_catalog_'.$destination}).'</strong>'
+                .'<span>'.UI::e((string)$lang->{'atf_studio_catalog_'.$destination.'_hint'}).'</span></div></a>';
         }
         echo '</nav>';
         if ($area === 'families' && !$selected) {
@@ -196,7 +196,7 @@ final class Workspace
             $pick = $mybb->get_input('pickType');
             if ($pick !== '') $base['pickType'] = $pick;
             echo UI::tab(Admin::url('studio', $base), StudioText::raw('asset_all'), 'overview',
-                $libraryView !== 'files' && !isset(AssetManager::GROUPS[$activeGroup]));
+                !in_array($libraryView, ['files','svg_studio'], true) && !isset(AssetManager::GROUPS[$activeGroup]));
             if ($pick === '') foreach (AssetManager::GROUPS as $id=>[$label,$icon]) {
                 echo UI::tab(Admin::url('studio', $base + ['resource_group'=>$id]), StudioText::raw($label), $icon,
                     $activeGroup === $id);
@@ -237,7 +237,8 @@ final class Workspace
                 .UI::e($selected['name']).'</p>';
         }
         if ($area === 'library') {
-            echo '<section id="atf-studio-resources"><h2>'.UI::e($lang->atf_studio_catalog_library).'</h2>';
+            echo '<section id="atf-studio-resources" class="atf-studio-screen">';
+            if (!in_array($libraryView, ['files','svg_studio'], true)) echo '<h2>'.UI::e($lang->atf_studio_catalog_library).'</h2>';
             if (StudioV1::allowed('assets') && defined('ATF_CATALOG_SCHEMA_ENABLED') && ATF_CATALOG_SCHEMA_ENABLED === true) {
                 require_once __DIR__.'/AssetManager.php';
                 if ($libraryView === 'svg_studio') {
@@ -310,26 +311,30 @@ final class Workspace
         $advanced = (bool)$editable;
         $expert = StudioV1::allowed('templates') || StudioV1::allowed('css');
         $trusted = StudioV1::granted('javascript');
-        echo '<header class="atf-studio-topbar af-acp-panel">'.UI::link(Admin::url('studio'), $lang->atf_studio_catalog_families);
-        echo '<span>'.UI::e($selected['name'].' · '.$selected['state'].' · #'.$selected['revision_no']).'</span>';
-        echo '<nav aria-label="'.$text('workspace_mode').'"><button type="button" data-atf-mode="easy" aria-pressed="true">'.$text('mode_easy').'</button>'
+        echo '<header class="atf-studio-topbar af-acp-panel"><div class="atf-studio-toolbar atf-studio-context">'
+            .UI::link(Admin::url('studio'), $lang->atf_studio_catalog_families);
+        $state = 'atf_studio_catalog_'.$selected['state'];
+        echo '<div class="atf-studio-identity"><h2>'.UI::e($selected['name']).'</h2>'
+            .UI::badge($lang->{$state} ?? $text('revisions')).' <span>#'.(int)$selected['revision_no'].'</span></div></div>';
+        echo '<div class="atf-studio-toolbar"><nav aria-label="'.$text('workspace_mode').'"><button type="button" data-atf-mode="easy" aria-pressed="true">'.$text('mode_easy').'</button>'
             .'<button type="button" data-atf-mode="advanced" aria-pressed="false"'.($advanced ? '' : ' disabled aria-describedby="atf-advanced-reason"').'>'.$text('mode_advanced').'</button>'
             .'<button type="button" data-atf-mode="expert" aria-pressed="false"'.($expert ? '' : ' disabled aria-describedby="atf-expert-reason"').'>'.$text('mode_expert_label').'</button></nav>';
         if ($editable) {
             echo '<button type="button" data-back disabled>'.$text('undo').'</button>'
                 .'<button type="button" data-forward disabled>'.$text('redo').'</button>'
-                .'<button type="submit" form="atf-studio-global" data-atf-save>'.$text('save').'</button>'
+                .'<button type="submit" form="atf-studio-global" class="af-acp-primary" data-atf-save>'.$text('save').'</button>'
                 .'<output form="atf-studio-global" data-atf-save-status aria-live="polite">'.$text('saved').'</output>';
         }
         $management = ['studio_area'=>'manage', 'snapshot'=>(int)$selected['id']];
-        echo UI::link(Admin::url('studio', $management+['manage_view'=>'builds']), $text('build'))
+        echo '</div><nav class="atf-studio-toolbar" aria-label="'.UI::e($lang->atf_studio_catalog_manage).'">'.UI::link(Admin::url('studio', $management+['manage_view'=>'builds']), $text('build'))
             .UI::link(Admin::url('studio', $management+['manage_view'=>'publication']), $text('manage_publication'))
-            .UI::link(Admin::url('studio', $management+['manage_view'=>'history']), $text('revisions'));
+            .UI::link(Admin::url('studio', $management+['manage_view'=>'history']), $text('revisions')).'</nav>';
         if ($editable && $view) {
-            echo $form.'>'.$hidden.'<label>'.$text('name').' <input name="name" maxlength="191" value="'
+            echo '<details class="atf-studio-rename"><summary>'.StudioText::label('family_details').'</summary>'
+                .$form.'>'.$hidden.'<label>'.$text('name').' <input name="name" maxlength="191" value="'
                 .UI::e($view['config']->name).'" required></label> <label>'.$text('workspace_description')
                 .' <textarea name="description" maxlength="4096">'.UI::e($view['config']->compatibility->description ?? '')
-                .'</textarea></label> <button name="studio_action" value="families.rename">'.$text('save').'</button></form>';
+                .'</textarea></label> <button name="studio_action" value="families.rename">'.$text('save').'</button></form></details>';
         }
         echo '</header>';
         echo '<nav class="atf-studio-nav" aria-label="'.$text('workspace_sections').'"><div class="atf-studio-tree">';
@@ -364,7 +369,7 @@ final class Workspace
         if (StudioV1::allowed('assets')) {
             $library = ['studio_area'=>'library','snapshot'=>(int)$selected['id']];
             echo UI::link(Admin::url('studio',$library),$lang->atf_studio_catalog_library);
-            echo '<details><summary>'.$text('workspace_tools').'</summary><ul>';
+            echo '<details><summary>'.StudioText::label('workspace_library_tools').'</summary><ul>';
             foreach (['svg_studio'=>'svg_studio','files'=>'files_title'] as $key=>$label) {
                 echo '<li>'.UI::link(Admin::url('studio',$library+['library_view'=>$key]),StudioText::raw($label)).'</li>';
             }
@@ -384,7 +389,7 @@ final class Workspace
             echo '</section>';
         } else {
             echo '<p role="note">'.$text(StudioV1::granted('preview')
-                ? 'workspace_preview_disabled' : 'workspace_mode_permission').'</p>';
+                ? 'workspace_preview_disabled' : 'mode_permission').'</p>';
         }
         if ($expert) {
             echo '<section id="atf-studio-expert" data-atf-area="expert" data-atf-workspace-mode="expert" tabindex="-1">'
@@ -402,7 +407,8 @@ final class Workspace
                 ['snapshot'=>(int)$selected['id']]);
             echo '</section>';
         }
-        echo '</main><aside class="atf-studio-inspector" aria-label="'.$text('workspace_inspector').'">';
+        echo '</main><aside class="atf-studio-inspector" aria-labelledby="atf-studio-inspector-title"><h3 id="atf-studio-inspector-title">'
+            .$text('workspace_inspector').'</h3>';
             if (StudioV1::allowed('preview')) {
                 require_once __DIR__.'/RecipeEditor.php';
                 $labels = RecipeEditor::labels();
@@ -427,7 +433,7 @@ final class Workspace
                     .$readonly.'</p>';
             }
             echo '<p role="note">'.$text(!$selected ? 'workspace_no_selection'
-                : (!StudioV1::allowed('edit') ? (StudioV1::granted('edit') ? 'workspace_mode_families' : 'workspace_mode_permission')
+                : (!StudioV1::allowed('edit') ? (StudioV1::granted('edit') ? 'mode_families' : 'mode_permission')
                     : 'workspace_readonly_revision')).'</p>';
         } else {
         echo '<p data-atf-inspector-empty data-empty="'.$text('workspace_inspector_empty')
@@ -535,7 +541,7 @@ final class Workspace
                 ['snapshot'=>(int)$selected['id'],'component'=>$component]) && isset($view['config']->components->$component->visual)) {
                 echo $form.' data-atf-component-recovery>'.$hidden.'<input type="hidden" name="visualComponent" value="'.UI::e($component).'">'
                     .'<input type="hidden" name="resetComponent" value="1"><button name="studio_action" value="families.visual">'
-                    .$text('workspace_reset_component').'</button></form>';
+                    .$text('reset_component').'</button></form>';
             }
             if (!empty((array)($view['resolved']->components->$component->layout ?? []))) {
                 echo '<details data-atf-workspace-mode="expert"><summary>'.StudioText::label('visual_legacy').'</summary>';
@@ -588,7 +594,7 @@ final class Workspace
                 .UI::link(Admin::url('forums'), StudioText::raw('forum_shared_settings')).'</p></section>';
         }
         echo '<section id="atf-studio-recipes" data-atf-area="recipes" tabindex="-1" data-atf-recipe-labels="'.UI::e(json_encode(
-            RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'">';
+            RecipeEditor::labels(), JSON_THROW_ON_ERROR)).'"><h2>'.$text('workspace_recipes').'</h2>';
         self::editorPanel('recipes',static fn()=>RecipeEditor::render($data,$form,$hidden,$matrix,$assetCatalog,
             $mybb->get_input('width',\MyBB::INPUT_INT),(int)$selected['id'],$mybb->get_input('decorateRevision',\MyBB::INPUT_INT)),
             ['snapshot'=>(int)$selected['id']]);
@@ -608,17 +614,16 @@ final class Workspace
             ['snapshot'=>(int)$selected['id']]);
         }
         echo '</div>';
+        if (!$queue['issues'] && $advanced && $expert) return;
         echo '<footer class="atf-studio-statusbar af-acp-panel">';
-        echo '<span>'.($selected ? UI::e($selected['name'].' · '.$selected['state'].' · v'.$selected['revision_no'])
-            : $text('workspace_no_selection')).'</span>';
         if ($queue['issues']) {
             echo '<span>'.UI::e($lang->atf_studio_queue_blocked).$diagnostics.'</span>';
         }
         if (!$advanced) echo '<span id="atf-advanced-reason">'.($selected['state'] !== 'draft'
-            ? $text('workspace_mode_readonly') : (StudioV1::granted('edit') ? $text('workspace_mode_families')
-                : $text('workspace_mode_permission'))).'</span>';
+            ? $text('workspace_mode_readonly') : (StudioV1::granted('edit') ? $text('mode_families')
+                : $text('mode_permission'))).'</span>';
         if (!$expert) echo '<span id="atf-expert-reason">'.(StudioV1::granted('templates') || StudioV1::granted('css')
-            ? $text('workspace_mode_expert') : $text('workspace_expert_permissions')).'</span>';
+            ? $text('mode_expert') : $text('workspace_expert_permissions')).'</span>';
         echo '</footer>';
     }
 
@@ -630,6 +635,8 @@ final class Workspace
         $p = TABLE_PREFIX;
         $sections = ['readiness'=>'manage_readiness','migration'=>'migration','backups'=>'backup','builds'=>'build',
             'publication'=>'manage_publication','packages'=>'portable_title','imports'=>'imports','history'=>'revisions','audit'=>'manage_audit'];
+        $icons = ['readiness'=>'diagnostics','migration'=>'maintenance','backups'=>'copy','builds'=>'process',
+            'publication'=>'check','packages'=>'installation','imports'=>'filesystem','history'=>'overview','audit'=>'security'];
         if (!isset($sections[$section])) $section = 'readiness';
         $params = ['studio_area'=>'manage'];
         if ($selected) $params['snapshot'] = (int)$selected['id'];
@@ -637,7 +644,7 @@ final class Workspace
             .UI::e($lang->atf_studio_catalog_manage).'">';
         foreach ($sections as $id=>$label) {
             echo UI::tab(Admin::url('studio', $params+['manage_view'=>$id]), html_entity_decode($text($label), ENT_QUOTES, 'UTF-8'),
-                'platform', $section === $id);
+                $icons[$id], $section === $id);
         }
         echo '</nav>';
         if (in_array($section,['readiness','audit'],true)) {
@@ -645,7 +652,7 @@ final class Workspace
                 require_once __DIR__.'/Diagnostics.php';
                 Diagnostics::render($db,$mybb,$section);
             } else {
-                echo '<p role="note">'.$text('workspace_mode_permission').'</p>';
+                echo '<p role="note">'.$text('mode_permission').'</p>';
             }
             echo '</main>';
             return;
@@ -704,7 +711,7 @@ final class Workspace
             }
             echo '</section>';
         }
-        if ($section === 'migration' && !StudioV1::allowed('security')) echo '<p role="note">'.$text('workspace_mode_permission').'</p>';
+        if ($section === 'migration' && !StudioV1::allowed('security')) echo '<p role="note">'.$text('mode_permission').'</p>';
         if ($section === 'migration' && StudioV1::allowed('security')) {
             echo '<section id="atf-studio-migration" tabindex="-1"><details open><summary>'.$text('migration').'</summary>';
             echo '<div class="atf-migration-wizard" data-atf-migration="'.UI::e(Admin::url('studio_v1',
@@ -792,7 +799,7 @@ final class Workspace
         if ($selected && in_array($section,['builds','publication'],true)) {
             require_once __DIR__.'/BuildPanel.php';
             echo '<section id="atf-studio-builds" class="atf-studio-builds" tabindex="-1">'
-                .'<h2>'.$text('build').'</h2>';
+                .'<h2>'.$text($section === 'publication' ? 'manage_publication' : 'build').'</h2>';
             if ($editable && $section === 'builds') {
                 echo $form.'>'.$hidden.'<button name="studio_action" value="build.checkpoint">'.$text('portable_checkpoint').'</button></form>';
             }
@@ -896,7 +903,7 @@ final class Workspace
                 echo '<p>'.$text('imports_help').'</p>';
                 echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$text('package_import').'</legend>
                     <label>'.$text('new_slug').' <input name="slug"></label>
-                    <input name="package" type="file" accept=".atftheme" required>
+                    <label>'.$text('package_import').' <input name="package" type="file" accept=".atftheme" required></label>
                     <button name="studio_action" value="package.inspect">'.$text('package_inspect').'</button>
                     <label>'.$text('package_hash').' <input name="digest" maxlength="64"></label>
                     <button name="studio_action" value="package.apply">'.($paletteTarget
