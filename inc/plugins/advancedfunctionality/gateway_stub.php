@@ -67,7 +67,7 @@ if (!function_exists('af_gateway_xmlhttp_router')) {
 
         foreach ($addons as $meta) {
             $id = (string)($meta['id'] ?? '');
-            if ($id === '') {
+            if ($id === '' || !empty($meta['xmlhttp_addon_api'])) {
                 continue;
             }
             if (!af_is_addon_enabled($id)) {

@@ -32,6 +32,11 @@ final class AF_Admin_Addon_Purge
         $escape = [AF_Owner_Maintenance::class, 'esc'];
         echo '<h2>Purge · ' . $escape($owner) . '</h2>';
         try {
+            $archive = $mybb->get_input('archive_id');
+            if ($archive !== '') {
+                echo AF_Owner_Maintenance::preview(AF_Owner_Maintenance::readArchive('purge_' . $owner, $archive));
+                return;
+            }
             $backup = trim($mybb->get_input('backup_reference'));
             if ($mybb->get_input('purge_step') === 'apply') {
                 AF_Owner_Maintenance::checkPost();
@@ -39,9 +44,10 @@ final class AF_Admin_Addon_Purge
                     || $backup === '' || strlen($backup) > 160) {
                     throw new RuntimeException('Требуются точное имя аддона и подтверждение пригодной резервной копии.');
                 }
-                $receipt = self::apply($owner, $backup, $mybb->get_input('plan_fingerprint'));
+                $receipt = AF_Owner_Maintenance::lifecycle($owner, static fn(): string =>
+                    self::apply($owner, $backup, $mybb->get_input('plan_fingerprint')));
                 log_admin_action('af_owner_purge', $owner, $receipt);
-                echo '<p role="status">Подтверждено удаление показанной партии. Архив ' . $escape($receipt) . '.</p>';
+                echo '<p role="status">Подтверждено удаление показанной партии. <a href="' . $escape($url . '&archive_id=' . $receipt) . '">Закрытый архив</a>.</p>';
             }
             $plan = self::plan($owner, false);
             echo '<p>' . $escape(self::TARGETS[$owner][2]) . '. В категории ' . (int)$plan['total'] .
@@ -87,6 +93,7 @@ final class AF_Admin_Addon_Purge
             'advancedprofileui' => ['addons' => ['adaptivethemeframework'], 'lock' => ['templates']],
             'fakeonline' => ['sources' => [
                 'tasks' => "file IN ('af_fakeonline','task_af_fakeonline') AND locked<>0",
+                'sessions' => "useragent LIKE 'AF FakeOnline/%'",
             ]],
             default => [],
         };

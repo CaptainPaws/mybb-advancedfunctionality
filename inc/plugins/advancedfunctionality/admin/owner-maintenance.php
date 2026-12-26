@@ -65,6 +65,28 @@ final class AF_Owner_Maintenance
         return $rows;
     }
 
+    /** Serialize owner preparation with actions that require the owner to remain disabled. */
+    public static function lifecycle(string $owner, callable $operation): mixed
+    {
+        global $db;
+        if (!(($db->write_link ?? null) instanceof mysqli)) {
+            return $operation(); // This driver cannot run transactional Purge.
+        }
+        $database = (string)(self::rows('SELECT DATABASE() AS name')[0]['name'] ?? '');
+        if ($database === '') {
+            throw new RuntimeException('Не подтверждена активная БД владельца.');
+        }
+        $lock = 'af_lifecycle_' . sha1($database . ':' . TABLE_PREFIX . ':' . $owner);
+        if ((int)(self::rows("SELECT GET_LOCK('{$lock}',0) AS acquired")[0]['acquired'] ?? 0) !== 1) {
+            throw new RuntimeException('Другая операция владельца уже выполняется.');
+        }
+        try {
+            return $operation();
+        } finally {
+            self::query("SELECT RELEASE_LOCK('{$lock}')");
+        }
+    }
+
     public static function transaction(array $tables, callable $apply): mixed
     {
         global $db;
@@ -109,6 +131,21 @@ final class AF_Owner_Maintenance
             throw new RuntimeException('Исходная копия уже существует или её запись не подтверждена.');
         }
         return $id;
+    }
+
+    public static function readArchive(string $owner, string $id): array
+    {
+        global $db;
+        if (!self::allowed() || !preg_match('/\A[a-f0-9]{64}\z/D', $id)) {
+            throw new RuntimeException('Архив недоступен.');
+        }
+        $store = new AF_Config_Store($db, self::ARCHIVE, 1, static fn(array $record): array => $record);
+        $record = $store->read($id, [], true);
+        if ($record['source'] !== 'current' || ($record['data']['owner'] ?? '') !== $owner
+            || !is_array($record['data']['plan'] ?? null)) {
+            throw new RuntimeException('Запись архива не найдена у этого владельца.');
+        }
+        return $record['data'];
     }
 
     public static function esc(string $value): string

@@ -523,15 +523,17 @@ class AF_Admin
                     flash_message('Сначала отключите аддон. Требуются права владельца в ACP.', 'error');
                 } else {
                     try {
-                        $bootstrap = self::addonBootstrap($addon);
-                        if (!$bootstrap || !is_file($bootstrap)) {
-                            throw new RuntimeException('Исходники аддона недоступны.');
-                        }
-                        require_once $bootstrap;
-                        $uninstall = 'af_' . $addon . '_uninstall';
-                        if (!function_exists($uninstall) || $uninstall() === false) {
-                            throw new RuntimeException('Удаление инфраструктуры не подтверждено.');
-                        }
+                        AF_Owner_Maintenance::lifecycle($addon, static function () use ($addon): void {
+                            $bootstrap = self::addonBootstrap($addon);
+                            if (!$bootstrap || !is_file($bootstrap)) {
+                                throw new RuntimeException('Исходники аддона недоступны.');
+                            }
+                            require_once $bootstrap;
+                            $uninstall = 'af_' . $addon . '_uninstall';
+                            if (!function_exists($uninstall) || $uninstall() === false) {
+                                throw new RuntimeException('Удаление инфраструктуры не подтверждено.');
+                            }
+                        });
                         log_admin_action('af_addon_uninstall', $addon);
                         flash_message('Воспроизводимая инфраструктура удалена. Данные аддона сохранены.', 'success');
                     } catch (Throwable $error) {
@@ -1385,6 +1387,16 @@ class AF_Admin
 
     public static function enableAddon(string $id): bool
     {
+        if (defined('IN_ADMINCP') && IN_ADMINCP) {
+            require_once AF_ADMIN . 'addon-purge.php';
+            if (AF_Admin_Addon_Purge::supports($id)) {
+                return AF_Owner_Maintenance::lifecycle($id, static function () use ($id): bool {
+                    $stage = 'load_addon';
+                    return self::enableAddonInternal($id, $stage);
+                });
+            }
+        }
+
         $stage = 'load_addon';
         if ($id !== 'advancedinventory') return self::enableAddonInternal($id, $stage);
 
