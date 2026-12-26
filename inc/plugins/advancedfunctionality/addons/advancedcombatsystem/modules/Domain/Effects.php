@@ -540,13 +540,22 @@ final class AF_ACS_Effects
     }
     private static function state(array $state): array
     {
-        self::fields($state,['schema_version','entities','groups','barriers','next_barrier_order','status_instances','next_status_order','summons','objects','objectives','spatial','cover','awareness','awareness_attempts','perception_subjects','form_equipment','effect_response_scope','effect_response_resources','participants']);
+        self::fields($state,['schema_version','entities','groups','barriers','next_barrier_order','status_instances','next_status_order','summons','objects','objectives','spatial','cover','awareness','awareness_attempts','perception_subjects','form_equipment','effect_response_scope','effect_response_resources','participants','individual_ap']);
         if(($state['schema_version']??null)!==1)self::fail('effects_schema_invalid');
         foreach(['entities','groups','barriers'] as $field)if(!is_array($state[$field]??null))self::fail('effects_schema_invalid');
         foreach($state['participants']??[] as $id=>$p){
             if(array_diff(array_keys($p),['participation','version','side_id','group_id'])||!in_array($p['participation']??null,['engaged','surrendered','escaped','withdrawn','captured','despawned'],true)||!is_int($p['version']??null)||$p['version']<1||$p['version']>9007199254740991)self::fail('ACS_PARTICIPATION_STATE_CONFLICT');self::id((string)$id);self::id($p['group_id']);self::id($p['side_id']);
         }
         foreach($state['groups'] as $id=>$group){self::id($id);if(!is_array($group))self::fail('effects_schema_invalid');self::fields($group,['ap','version']);self::resource($group['ap']??null);if(self::integer($group['version']??null)<1)self::fail('effects_version_invalid');}
+        if (array_key_exists('individual_ap',$state)) {
+            if (!is_array($state['individual_ap'])) self::fail('effects_schema_invalid');
+            foreach ($state['individual_ap'] as $id=>$account) {
+                if (!isset($state['entities'][$id]) || !is_array($account)) self::fail('effects_schema_invalid');
+                self::fields($account,['ap','version']);
+                self::resource($account['ap']??null);
+                if (self::integer($account['version']??null)<1) self::fail('effects_version_invalid');
+            }
+        }
         foreach($state['entities'] as $id=>$e){
             self::id($id);if(!is_array($e))self::fail('effects_schema_invalid');
             self::fields($e,['hp','max_hp','life_state','recovery_blocked','group_id','resources','source_ref','version']);self::ref($e['source_ref']??null);
@@ -611,8 +620,17 @@ final class AF_ACS_Effects
                 if($amount>$e['hp']||(!$sacrifice&&$e['hp']-$amount<1))self::fail('effects_cost_unaffordable');
                 self::hp($e,$e['hp']-$amount,$actor,$signals);
             } elseif($kind==='ap'){
-                if(array_key_exists('resource',$cost))self::fail('effects_cost_invalid');$g=&$v['groups'][$e['group_id']];
-                if($amount>$g['ap']['current'])self::fail('effects_cost_unaffordable');$g['ap']['current']-=$amount;if($amount)self::bump($g);unset($g);
+                if(array_key_exists('resource',$cost))self::fail('effects_cost_invalid');
+                if (isset($v['individual_ap'])) {
+                    if (!isset($v['individual_ap'][$actor])) self::fail('effects_cost_unaffordable');
+                    $account=&$v['individual_ap'][$actor];
+                } else {
+                    $account=&$v['groups'][$e['group_id']];
+                }
+                if($amount>$account['ap']['current'])self::fail('effects_cost_unaffordable');
+                $account['ap']['current']-=$amount;
+                if($amount)self::bump($account);
+                unset($account);
             } elseif($kind==='resource'){
                 $key=$cost['resource']??null;if(!is_string($key)||!isset($e['resources'][$key]))self::fail('effects_resource_invalid');
                 if($amount>$e['resources'][$key]['current'])self::fail('effects_cost_unaffordable');$e['resources'][$key]['current']-=$amount;if($amount)self::bump($e);

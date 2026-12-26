@@ -89,6 +89,9 @@ final class AF_ACS_QueryService
             $m=AF_ACS_Environment::definition($object['definition']);$row=$this->repo->entity($sid,$object['source_entity_id']);
             if(($m['passive']||$m['triggers'])&&$row&&$row['control_group_id']===$sources[$actor]['row']['control_group_id'])$sources[$object['source_entity_id']]=$this->source($sid,$object['source_entity_id'],$view['encounter']);
         }
+        $individualPolicy=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))!==null;
+        if ($individualPolicy && $preRound) self::fail('ACS_CLOCK_DEPENDENCY_BLOCKED');
+        $individualAP=[];
         foreach($preRound?[]:$this->repo->allRoundTurns($round['id']) as $turn){
             foreach($sources as $id=>$source){$id=(string)$id;if($source['row']['control_group_id']!==$turn['control_group_id'])continue;
                 $r=json_decode($turn['roster_json'],true,32,JSON_THROW_ON_ERROR);$fp=$r['fingerprint']??null;unset($r['fingerprint']);
@@ -98,6 +101,7 @@ final class AF_ACS_QueryService
                 if(!$member||$member['content_hash']!==$source['row']['content_hash']||$member['template_snapshot_id']!==$source['row']['template_snapshot_id'])self::fail('preview_roster_invalid');
                 $individual=null;foreach($this->repo->individualTurns([$turn['id']]) as $x)if($x['entity_id']===$id)$individual=$x;
                 if(!$individual){if(in_array($id,[$actor,$target],true))self::fail('preview_turn_unavailable');continue;}
+                if ($individualPolicy && ($account=$this->repo->individualAP($round['id'],$id))!==null) $individualAP[$id]=$account;
                 $reactionTurns[$id]=['id'=>$individual['id'],'used'=>(int)$individual['reaction_used'],'version'=>(int)$individual['entity_turn_version']];$reactionKinds[$id]=$source['row']['kind'];
                 $turns[$id]=['id'=>$turn['id'],'status'=>$turn['status'],'group_id'=>$turn['control_group_id'],'started'=>(string)$individual['start_done']==='1'&&(string)$individual['end_done']==='0'];
                 $available=AF_ACS_Clock::availableAP(self::int($turn['ap_budget']),self::int($turn['ap_spent']),self::int($turn['pre_round_ap_commitment']));
@@ -151,6 +155,12 @@ final class AF_ACS_QueryService
         $objectives=$this->repo->objectiveProjection($sid,$eid);$versions['objective_state_hash']=hash('sha256',serialize($objectives));
         $versions['object_state_hash']=hash('sha256',serialize(AF_ACS_Cover::legacyObjects($objects)));
         $subjects=$this->repo->perceptionSubjects($sid,$eid);$state=['cover'=>AF_ACS_Cover::initial($this->repo->coverProjection($sid,$eid),$objects),'spatial'=>$this->repo->spatialProjection($sid,$eid),'objectives'=>$objectives,'awareness'=>$this->repo->awarenessProjection($sid,$eid),'awareness_attempts'=>$this->repo->awarenessAttempts($sid,$eid),'perception_subjects'=>$subjects,'objects'=>$objects,'summons'=>$summons,'status_instances'=>$statusProjection['instances'],'next_status_order'=>$statusProjection['next_order'],'schema_version'=>1,'entities'=>[],'groups'=>$groups,'barriers'=>$barriers['pools'],'next_barrier_order'=>$barriers['next_order']];$stats=[];$defenses=[];$statusImmunities=[];$catalog=null;
+        if ($individualPolicy) {
+            $state['individual_ap']=$individualAP;
+            foreach ([$actor=>'actor_', $target=>($target===$actor?'actor_':'target_')] as $id=>$prefix) {
+                $versions[$prefix.'individual_ap_version']=(string)($individualAP[$id]['version']??0);
+            }
+        }
         $revised=AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))!==null;
         foreach($sources as $id=>$source){$id=(string)$id;$row=$source['row'];$s=$source['source'];$stat=$s['characteristics']??null;if(!is_array($stat))self::fail('preview_stats_missing');
             require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat,$revised);

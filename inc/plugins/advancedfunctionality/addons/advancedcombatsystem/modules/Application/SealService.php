@@ -119,7 +119,17 @@ final class AF_ACS_SealService
                 foreach(array_slice($actions,count($active)) as $a)if($a['ability_key']==='participation:surrender'){
                     foreach($this->repo->turnSealedActions($d['turn_id']) as $past)if((string)$past['actor_entity_id']===$a['actor_id']&&(json_decode($past['payload_json'],true)['action']['ability_key']??null)==='participation:surrender')throw new RuntimeException('ACS_SURRENDER_SEAL_LIMIT');
                 }
-                if($used+$cost>$p['scope']['turn']['ap'])throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
+                $individual=$p['context']['state']['individual_ap']??null;
+                if ($individual===null) {
+                    if($used+$cost>$p['scope']['turn']['ap'])throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
+                } else {
+                    $quota=$this->repo->individualSealQuota($d['turn_id']);
+                    foreach(array_slice($actions,count($active)) as $index=>$a) {
+                        $actor=$a['actor_id'];
+                        $quota[$actor]=(int)($quota[$actor]??0)+$costs[$index];
+                        if ($quota[$actor]>($individual[$actor]['ap']['current']??0)) throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
+                    }
+                }
                 $history=$this->repo->sealRows($d['id']);if(count($history)+count($actions)-count($active)>200)throw new RuntimeException('ACS_SEAL_HISTORY_LIMIT');$next=$history?(int)end($history)['action_index']+1:0;
                 $query=new AF_ACS_QueryService($this->repo,$this->access);$definitions=[];$statusIndexes=[];
                 $encounter=$this->repo->encounter($d['session_id'],$d['encounter_id']);

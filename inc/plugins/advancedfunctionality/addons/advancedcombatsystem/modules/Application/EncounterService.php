@@ -396,7 +396,12 @@ final class AF_ACS_EncounterService
             $this->authorize($sid,true);$request['presence_template']=(string)$input['presence_template'];
             $presence=(new AF_ACS_KnowledgeBaseAdapter)->readDefinition('arpg_mechanics',$request['presence_template'],(int)$this->access->uid());AF_ACS_Spawn::presencePolicy($presence);
         }
-        if($op==='create')$request['name']=self::text($input['name']??null,191);
+        if($op==='create') {
+            $request['name']=self::text($input['name']??null,191);
+            if (isset($input['character_ap_budget']) && $input['character_ap_budget']!=='') {
+                $request['character_ap_budget']=(int)AF_ACS_Repository::integer($input['character_ap_budget'],'2147483647',true);
+            }
+        }
         else {
             $request['encounter_id']=AF_ACS_Repository::integer($input['encounter_id']??null);
             $request['encounter_version']=AF_ACS_Repository::integer($input['encounter_version']??null,'18446744073709551614');
@@ -459,7 +464,7 @@ final class AF_ACS_EncounterService
             function($session)use($sid,$request,$op){$this->authorize($sid,true,$request['tid']??null);if(in_array($op,['side_rename','side_accent','side_delete','participant_remove','end_conditions_set','outcome_confirm','outcome_continue','terminate','participation_set','release','rejoin_encounter'],true)&&!AF_ACS_AuthorizationService::sessionGm($session,$this->repository->roles($sid,$this->access->uid()),$this->access->uid()))throw new RuntimeException('ACS_GM_REQUIRED');},
             function($session)use($sid,$request,$op,$presence,$confirmed,$lifecycleCommand,&$phase) {
                 $phase=$lifecycleCommand?'lifecycle_encounter':'participant_encounter';
-                if($op==='create')return $this->repository->createEncounter($session,$request['name'],['schema_version'=>1,'defaults_version'=>'acs-preparation-1','visibility'=>'hidden']+($presence?['presence_policy'=>$presence]:[]));
+                if($op==='create')return $this->repository->createEncounter($session,$request['name'],['schema_version'=>1,'defaults_version'=>'acs-preparation-1','visibility'=>'hidden']+($presence?['presence_policy'=>$presence]:[])+array_intersect_key($request,['character_ap_budget'=>true]));
                 $encounter=$this->repository->encounter($sid,$request['encounter_id'],true);
                 if(!$encounter)throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
                 if ($op==='terminate') {

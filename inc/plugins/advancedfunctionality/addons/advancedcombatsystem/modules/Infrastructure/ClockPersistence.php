@@ -1,6 +1,8 @@
 <?php
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
+require_once __DIR__.'/../Domain/IndividualAP.php';
+
 /** Shared existing transaction/append-only ledger, not a second database or clock scheduler. */
 trait AF_ACS_ClockPersistence
 {
@@ -18,7 +20,7 @@ trait AF_ACS_ClockPersistence
     }
     public function clockTurn(string $sid,string $id): ?array
     {
-        $r=$this->sql('SELECT t.*,r.encounter_id,r.round_number,r.status AS round_status,e.status AS encounter_status,e.round_number AS current_round,g.owner_uid,g.kind AS group_kind FROM '.$this->table('turns').' t JOIN '.$this->table('rounds').' r ON r.id=t.round_id JOIN '.$this->table('encounters').' e ON e.id=r.encounter_id AND e.session_id=? JOIN '.$this->table('control_groups').' g ON g.id=t.control_group_id AND g.session_id=e.session_id WHERE t.id=?',[$sid,$id])['rows'][0]??null;
+        $r=$this->sql('SELECT t.*,r.encounter_id,r.round_number,r.status AS round_status,e.status AS encounter_status,e.round_number AS current_round,e.config_json AS config_json,g.owner_uid,g.kind AS group_kind FROM '.$this->table('turns').' t JOIN '.$this->table('rounds').' r ON r.id=t.round_id JOIN '.$this->table('encounters').' e ON e.id=r.encounter_id AND e.session_id=? JOIN '.$this->table('control_groups').' g ON g.id=t.control_group_id AND g.session_id=e.session_id WHERE t.id=?',[$sid,$id])['rows'][0]??null;
         if($r)foreach(['id','round_id','encounter_id','round_number','current_round','control_group_id','owner_uid','turn_version'] as $field)if($r[$field]!==null)$r[$field]=(string)$r[$field];return $r;
     }
     public function clockEntityTurn(string $sid,string $id): ?array
@@ -176,7 +178,10 @@ trait AF_ACS_ClockPersistence
         if(!$round || (string)$round['encounter_id']!==$eid || $round['status']!=='open')throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');
         $confirmed=(string)$round['round_number']==='1'?$this->preRoundCommitments($sid,$eid):['rows'=>[],'totals'=>[]];
         foreach($confirmed['rows'] as $c)if((string)$c['applied_round_id']!==$roundId)throw new RuntimeException('ACS_PRE_ROUND_INTEGRITY');
-        $after='0';$count=0;$entityIds=[];
+        $encounter=$this->encounter($sid,$eid);
+        $characterBudget=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter));
+        if ($characterBudget !== null && $confirmed['rows']) throw new RuntimeException('ACS_CLOCK_DEPENDENCY_BLOCKED');
+        $considered=[];$after='0';$count=0;$entityIds=[];
         do {
             $turns=$this->roundTurns($roundId,$after);
             foreach($turns as $turn) {
@@ -191,15 +196,26 @@ trait AF_ACS_ClockPersistence
                     if($individual['start_done']!=='0' || $individual['end_done']!=='0')throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');
                     $entity=$this->entity($sid,$individual['entity_id']);
                     if(!$entity || json_decode($entity['layers_json'],true)!==['schema_version'=>1,'layers'=>[]])throw new RuntimeException('ACS_CLOCK_DEPENDENCY_BLOCKED');
+                    if ($characterBudget !== null) {
+                        $budget=AF_ACS_IndividualAP::openingBudget($characterBudget,$entity['kind']);
+                        if ($budget !== null) {
+                            $this->sql('INSERT INTO '.$this->table('individual_ap')
+                                .' (round_id,entity_id,ap_budget,ap_spent,ap_version) VALUES (?,?,?,0,1)',[$roundId,$individual['entity_id'],$budget]);
+                            $considered[$individual['entity_id']]=$budget;
+                        }
+                    }
                 }
-                self::integer($turn['turn_version'],'18446744073709551614');
-                if($this->sql('UPDATE '.$this->table('turns').' SET ap_budget=3,turn_version=turn_version+1 WHERE id=? AND turn_version=?',[$turn['id'],$turn['turn_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
+                if ($characterBudget === null) {
+                    self::integer($turn['turn_version'],'18446744073709551614');
+                    if($this->sql('UPDATE '.$this->table('turns').' SET ap_budget=3,turn_version=turn_version+1 WHERE id=? AND turn_version=?',[$turn['id'],$turn['turn_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
+                }
                 $after=$turn['id'];++$count;
             }
         }while(count($turns)===100);
         if(!$count)throw new RuntimeException('ACS_ROSTER_INVALID');
         $statuses=$this->processStatusBoundary($this->session($sid),$this->encounter($sid,$eid),'round_start',$roundId,$actor,null,$entityIds);
-        $this->recordBoundary($key,'clock.ap_refresh',$sid,$eid,$actor,['round_id'=>$roundId],['round_id'=>$roundId,'initial_budget'=>3,'pre_round_ap_commitments'=>$confirmed['totals'],'turn_count'=>(string)$count,'statuses'=>$statuses,'parent_encounter_sequence'=>$sequence]);
+        $this->recordBoundary($key,'clock.ap_refresh',$sid,$eid,$actor,['round_id'=>$roundId],['round_id'=>$roundId,'initial_budget'=>$characterBudget===null?3:null,'pre_round_ap_commitments'=>$confirmed['totals'],'turn_count'=>(string)$count,'statuses'=>$statuses,'parent_encounter_sequence'=>$sequence]
+            +($characterBudget===null?[]:['individual_budgets'=>$considered]));
         return $this->boundary($key,$sid);
     }
     /** A pre-005 roster already initialized AP: acknowledge its confirmed event, never refill. */

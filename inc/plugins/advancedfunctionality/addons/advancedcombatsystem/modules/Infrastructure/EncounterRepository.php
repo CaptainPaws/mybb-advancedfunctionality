@@ -239,6 +239,9 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
         $this->commandWrite();$sid=$session['id'];
         $config=$defaults+['title'=>$title,AF_ACS_EpisodeRules::FIELD=>AF_ACS_EpisodeRules::initial()];
         $config[AF_ACS_GameplayPolicy::FIELD] = AF_ACS_GameplayPolicy::pin($session)[AF_ACS_GameplayPolicy::FIELD];
+        $budget=AF_ACS_IndividualAP::fromConfiguration($config);
+        if ($budget !== null) $config['character_ap_budget']=$budget;
+        elseif (array_key_exists('character_ap_budget',$config)) throw new RuntimeException('ACS_AP_STATE_INVALID');
         $snapshot=$this->insertSnapshot($sid,['source_system'=>'acs','source_key'=>'encounter-defaults','contract_id'=>'ic-acs.encounter-config.v1','contract_version'=>'1'],['schema_version'=>1,'numeric_policy'=>'binary64-half_up-v1','engine_version'=>'acs-encounters-1','config'=>$config,
             'encounter_version'=>'1',AF_ACS_GameplayPolicy::FIELD=>$config[AF_ACS_GameplayPolicy::FIELD]]);
         $id=$this->sql('INSERT INTO '.$this->table('encounters').' (session_id,status,encounter_version,next_event_sequence,round_number,start_operation_id,visibility,config_snapshot_id,config_json,paused_from,created_at,completed_at) VALUES (?,?,?,?,0,NULL,?,?,?,NULL,?,NULL)',[$sid,'preparation',1,1,$defaults['visibility'],$snapshot,self::json($config),time()])['id'];
@@ -451,7 +454,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
             }
             $payload=['schema_version'=>1,'contract_id'=>'IC-ACS.round-roster.v1','clock_version'=>AF_ACS_Clock::VERSION,'numeric_policy'=>'binary64-half_up-v1',
                 'round_id'=>$round,'round_number'=>$number,'control_group_id'=>(string)$group,'group_version'=>$members[0]['group_version'],
-                'initial_ap'=>3,'pre_round_ap_commitment'=>$commitments['totals'][(string)$group]??0,'waiting_policy'=>'next_round','members'=>$frozen];
+                'initial_ap'=>AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter))===null?3:0,'pre_round_ap_commitment'=>$commitments['totals'][(string)$group]??0,'waiting_policy'=>'next_round','members'=>$frozen];
             $payload['fingerprint']=hash('sha256',self::json($payload));$json=self::json($payload);$rosters[$group]=$json;
             $turn=$this->sql('INSERT INTO '.$this->table('turns').' (round_id,control_group_id,status,ap_budget,ap_spent,seal_quota_spent,pre_round_ap_commitment,turn_version,deadline_at,remaining_deadline_seconds,closed_by_submission,roster_json) VALUES (?,?,?,0,0,0,?,1,NULL,NULL,NULL,?)',[$round,(string)$group,'pending',$commitments['totals'][(string)$group]??0,$json])['id'];
             foreach($members as $member)$this->sql('INSERT INTO '.$this->table('entity_turns').' (turn_id,entity_id,start_done,end_done,reaction_used,entity_turn_version) VALUES (?,?,0,0,0,1)',[$turn,$member['entity_id']]);
