@@ -35,8 +35,12 @@ final class Operations
         }
         af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_import', $labels['atf_studio_setting_import'],
             $labels['atf_studio_setting_import_help'], 'yesno', '0', ++$order, true);
-        af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_auto_accept_media', $labels['atf_studio_setting_auto_accept_media'],
-            $labels['atf_studio_setting_auto_accept_media_help'], 'yesno', '0', ++$order, true);
+        // A running ACP process can still have the previous manifest in its PHP cache during an update.
+        af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_auto_accept_media',
+            $labels['atf_studio_setting_auto_accept_media'] ?? 'Automatic media acceptance',
+            $labels['atf_studio_setting_auto_accept_media_help']
+                ?? 'Automatically add verified media uploaded by admins with the Studio resource and security permissions.',
+            'yesno', '0', ++$order, true);
         if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
     }
 
