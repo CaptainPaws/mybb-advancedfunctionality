@@ -17,7 +17,7 @@ final class StudioText
     public static function raw(string $key): string
     {
         global $lang;
-        $field = 'atf_studio_panel_'.$key;
+        $field = str_starts_with($key,'reason_') ? 'atf_studio_'.$key : 'atf_studio_panel_'.$key;
         return (string)($lang->{$field} ?? $key);
     }
 

@@ -309,6 +309,22 @@ function af_advancedalertsandmentions_is_installed(): bool
     return $db->table_exists(AF_AAM_TABLE_ALERTS) && $db->table_exists(AF_AAM_TABLE_TYPES);
 }
 
+function af_advancedalertsandmentions_upgrade(): void
+{
+    global $db;
+
+    // MyBB can insert users while this addon is disabled. Missing preferences use owner defaults.
+    $fields = array_column($db->show_fields_from('users'), null, 'Field');
+    $preferences = ['af_aam_disabled_types' => 'TEXT', 'af_aam_prefs' => 'MEDIUMTEXT'];
+    foreach ($preferences as $column => $type) {
+        if (!isset($fields[$column])) {
+            $db->add_column('users', $column, $type.' NULL');
+        } elseif (strtoupper((string)($fields[$column]['Null'] ?? '')) === 'NO') {
+            $db->modify_column('users', $column, $type, 'drop');
+        }
+    }
+}
+
 function af_advancedalertsandmentions_install(): void
 {
     global $db, $lang;
@@ -393,13 +409,7 @@ function af_advancedalertsandmentions_install(): void
         }
     }
 
-    // колонка в users для отключённых типов
-    if (!$db->field_exists('af_aam_disabled_types', 'users')) {
-        $db->add_column('users', 'af_aam_disabled_types', "TEXT NOT NULL");
-    }
-    if (!$db->field_exists('af_aam_prefs', 'users')) {
-        $db->add_column('users', 'af_aam_prefs', "MEDIUMTEXT NOT NULL");
-    }
+    af_advancedalertsandmentions_upgrade();
 
     // группа настроек AF: AAM
     $groupPrimary = 'af_' . AF_AAM_ID;

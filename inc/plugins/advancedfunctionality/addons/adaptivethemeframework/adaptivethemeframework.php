@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.41');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.42');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -3135,7 +3135,9 @@ function af_atf_studio_install_schema(): bool
     \ATF\Infrastructure\Operations::registerSettings();
     require_once __DIR__.'/src/Infrastructure/Storage.php';
     try {
-        \ATF\Infrastructure\Storage::install($db);
+        if (\ATF\Infrastructure\Storage::install($db) && \ATF\Infrastructure\Storage::usesDatabase()) {
+            \ATF\Infrastructure\Storage::configured()->uploadsDirectory('', true);
+        }
     } catch (\Throwable $error) {
         // Storage-independent editing remains available on constrained hosts.
         error_log('[ATF] studio_storage '.$error::class);

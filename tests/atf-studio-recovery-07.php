@@ -126,7 +126,9 @@ use ATF\Components\Layout;
 use ATF\Components\VisualContract;
 
 if (($argv[1] ?? '') === 'trusted-authoring') {
-    define('ATF_STUDIO_FLAGS', ['expert_mode_enabled'=>false,'trusted_authoring_enabled'=>true]);
+    define('ATF_STUDIO_FLAGS', ['expert_mode_enabled'=>false,'trusted_authoring_enabled'=>true,'package_import_enabled'=>false]);
+    $mybb->settings['af_atf_studio_import'] = '1';
+    verify(!StudioV1::enabled('package_import_enabled'), 'ACP setting overrode an explicit deployment import shutdown');
     $GLOBALS['studioModePermissions'] = ['atf_studio_edit'=>1,'atf_studio_css'=>1,'atf_studio_templates'=>1];
     verify(!StudioV1::allowed('javascript'), 'Trusted source authoring cannot use safe Expert permissions');
     $GLOBALS['studioModePermissions']['atf_studio_javascript'] = 1;
@@ -141,6 +143,10 @@ if (($argv[1] ?? '') === 'trusted-authoring') {
 $GLOBALS['studioModePermissions'] = ['atf_studio_css'=>1,'atf_studio_templates'=>1,'atf_studio_javascript'=>1];
 verify(StudioV1::allowed('css') && StudioV1::allowed('templates'), 'Safe Expert is available with the matching grants and default deployment flags');
 verify(!StudioV1::allowed('javascript'), 'Trusted authoring is off by default');
+verify(!StudioV1::enabled('package_import_enabled'), 'Package import must start disabled');
+$mybb->settings['af_atf_studio_import'] = '1';
+verify(StudioV1::enabled('package_import_enabled') && !StudioV1::allowed('import'), 'Enabling import must preserve ACP grants');
+unset($mybb->settings['af_atf_studio_import']);
 unset($GLOBALS['studioModePermissions']);
 
 verify(!isset(VisualContract::catalog()[VisualContract::MENU_RAIL]), 'Fixture must start before AdvancedMenu loads');
