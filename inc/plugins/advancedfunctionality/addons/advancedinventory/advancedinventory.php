@@ -1775,6 +1775,11 @@ function af_advancedinventory_api_appearance_apply(): void
         af_advancedinventory_json(['ok' => false, 'error' => 'appearance_target_not_user_assignable'], 422);
     }
 
+    try {
+        af_aa_assert_legacy_user_activity_unambiguous($ownerUid, [$targetKey]);
+    } catch (RuntimeException) {
+        af_advancedinventory_json(['ok' => false, 'error' => 'appearance_legacy_review_required'], 409);
+    }
     af_aa_upsert_user_assignment($ownerUid, $targetKey, $presetId);
 
     af_advinv_clear_legacy_active_appearance($ownerUid, $targetKey);
@@ -1812,6 +1817,11 @@ function af_advancedinventory_api_appearance_unapply(): void
         af_advancedinventory_json(['ok' => false, 'error' => 'appearance_target_missing'], 422);
     }
 
+    try {
+        af_aa_assert_legacy_user_activity_unambiguous($ownerUid, [$targetKey]);
+    } catch (RuntimeException) {
+        af_advancedinventory_json(['ok' => false, 'error' => 'appearance_legacy_review_required'], 409);
+    }
     af_aa_delete_user_assignment($ownerUid, $targetKey);
     af_advinv_clear_legacy_active_appearance($ownerUid, $targetKey);
 

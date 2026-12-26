@@ -712,6 +712,22 @@ function af_aa_inventory_assignment_storage_ready(): bool
     return true;
 }
 
+/** An ordinary assignment must not silently choose between conflicting legacy rows. */
+function af_aa_assert_legacy_user_activity_unambiguous(int $uid, array $targets): void
+{
+    global $db;
+    if ($uid < 1 || !$targets || !$db->table_exists('af_aa_active')) {
+        return;
+    }
+    $keys = implode(',', array_map(static fn(string $key): string => "'" . $db->escape_string($key) . "'", $targets));
+    $query = $db->write_query('SELECT target_key FROM ' . TABLE_PREFIX . "af_aa_active
+        WHERE entity_type='user' AND entity_id={$uid} AND target_key IN ({$keys})
+        GROUP BY target_key HAVING COUNT(*)>1 LIMIT 1", true);
+    if (!$query || $db->fetch_array($query)) {
+        throw new RuntimeException('AA_LEGACY_ACTIVITY_REVIEW_REQUIRED');
+    }
+}
+
 /** Retire a legacy assignment only as part of an authorized user assignment change. */
 function af_aa_clear_legacy_user_activity(int $uid, string $targetKey): void
 {

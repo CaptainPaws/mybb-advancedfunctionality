@@ -1314,8 +1314,11 @@ class AF_Admin
 
     public static function findAdminController(string $slug): ?array
     {
+        global $mybb;
+        $maintenanceRoute = ($slug === 'advancedinventory' && $mybb->get_input('do') === 'legacy_repair')
+            || ($slug === 'advancedappearance' && $mybb->get_input('section') === 'legacy_repair');
         foreach (self::discoverAddons() as $meta) {
-            if (!self::isAddonEnabled($meta['id']) && $meta['id'] !== 'advancedcombatsystem') continue;
+            if (!$maintenanceRoute && !self::isAddonEnabled($meta['id']) && $meta['id'] !== 'advancedcombatsystem') continue;
             if (!empty($meta['admin']['slug']) && $meta['admin']['slug'] === $slug) {
                 $path  = $meta['path'].($meta['admin']['controller'] ?? '');
                 $klass = 'AF_Admin_'.preg_replace('~[^A-Za-z0-9]+~', '', ucfirst($slug));
