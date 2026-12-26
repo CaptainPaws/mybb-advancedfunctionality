@@ -605,11 +605,24 @@ function af_advancedshop_currency_label(string $slug): string
 function af_advancedshop_init(): void
 {
     global $plugins;
-    af_advancedshop_ensure_slots_schema();
-    af_advancedshop_ensure_appearance_active_schema();
     $plugins->add_hook('global_start', 'af_advancedshop_register_routes', 10);
     $plugins->add_hook('misc_start', 'af_advancedshop_misc_router', 10);
     $plugins->add_hook('pre_output_page', 'af_advancedshop_pre_output', 10);
+}
+
+/** Read-only gate for older shops which have yet to run their owner upgrade. */
+function af_advancedshop_slots_schema_ready(): bool
+{
+    global $db;
+    if (!$db->table_exists('af_shop_slots')) {
+        return false;
+    }
+    foreach (['kb_type', 'kb_key', 'source_type', 'source_ref_id', 'currency'] as $field) {
+        if (!$db->field_exists($field, 'af_shop_slots')) {
+            return false;
+        }
+    }
+    return true;
 }
 
 function af_advancedshop_ensure_slots_schema(): void
@@ -658,51 +671,6 @@ function af_advancedshop_ensure_slots_schema(): void
         WHERE s.kb_key='' OR s.kb_type=''
         "
     );
-}
-
-function af_advancedshop_ensure_appearance_active_schema(): void
-{
-    global $db;
-
-    if (!$db->table_exists('af_aa_active')) {
-        $db->write_query("CREATE TABLE " . TABLE_PREFIX . "af_aa_active (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            entity_type VARCHAR(50) NOT NULL,
-            entity_id INT UNSIGNED NOT NULL,
-            target_key VARCHAR(100) NOT NULL,
-            item_id INT UNSIGNED NOT NULL,
-            is_enabled TINYINT(1) NOT NULL DEFAULT 1,
-            applied_at INT UNSIGNED NOT NULL DEFAULT 0,
-            UNIQUE KEY uniq_entity_target (entity_type, entity_id, target_key),
-            KEY idx_item (item_id),
-            KEY idx_entity (entity_type, entity_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        return;
-    }
-
-    $idxRes = $db->query("SHOW INDEX FROM " . TABLE_PREFIX . "af_aa_active WHERE Key_name='uniq_entity_target'");
-    $hasUnique = false;
-    while ($idx = $db->fetch_array($idxRes)) {
-        if (!empty($idx['Key_name'])) {
-            $hasUnique = true;
-            break;
-        }
-    }
-
-    if (!$hasUnique) {
-        $dupRes = $db->query("SELECT entity_type, entity_id, target_key, MAX(id) AS keep_id
-            FROM " . TABLE_PREFIX . "af_aa_active
-            GROUP BY entity_type, entity_id, target_key
-            HAVING COUNT(*) > 1");
-        while ($dup = $db->fetch_array($dupRes)) {
-            $db->write_query("DELETE FROM " . TABLE_PREFIX . "af_aa_active
-                WHERE entity_type='" . $db->escape_string((string)$dup['entity_type']) . "'
-                  AND entity_id=" . (int)$dup['entity_id'] . "
-                  AND target_key='" . $db->escape_string((string)$dup['target_key']) . "'
-                  AND id<>" . (int)$dup['keep_id']);
-        }
-        $db->write_query("ALTER TABLE " . TABLE_PREFIX . "af_aa_active ADD UNIQUE KEY uniq_entity_target (entity_type, entity_id, target_key)");
-    }
 }
 
 function af_advancedshop_register_routes(): void
@@ -1060,7 +1028,6 @@ function af_advancedshop_install(): void
 
     af_advancedshop_templates_install_or_update();
     af_advancedshop_ensure_slots_schema();
-    af_advancedshop_ensure_appearance_active_schema();
     af_advancedshop_slot_install_schema();
     if (!af_advancedshop_alias_sync('shop')) {
         af_advancedshop_alias_sync_notice_on_failure('shop');
@@ -1099,7 +1066,6 @@ function af_advancedshop_activate(): void
     );
     af_advancedshop_ensure_shops_schema();
     af_advancedshop_ensure_slots_schema();
-    af_advancedshop_ensure_appearance_active_schema();
     af_advancedshop_slot_install_schema();
     af_advancedshop_write_inventory_schema_snapshot();
     af_advancedshop_templates_install_or_update();
@@ -1263,6 +1229,13 @@ function af_advancedshop_dispatch(string $action): void
     }
     if (in_array($action, ['shop_manage_slots', 'shop_manage_categories'], true) && strtolower($mybb->request_method) === 'post') {
         af_advancedshop_assert_post_key();
+    }
+
+    if (!af_advancedshop_slots_schema_ready()) {
+        if (in_array($action, $apiActions, true)) {
+            af_advancedshop_json_err('Shop storage needs an update.', 503, ['code' => 'SHOP_SCHEMA_NOT_READY']);
+        }
+        error('Shop storage needs an update.');
     }
 
     try {
@@ -2891,6 +2864,9 @@ function af_advancedshop_grant_inventory_item_locked(int $uid, array $item, int 
 
 function af_advancedshop_ensure_inventory_grant_available(int $uid): void
 {
+    if (!af_is_addon_enabled('advancedinventory')) {
+        throw new RuntimeException('Advanced Inventory отключён.');
+    }
     if (function_exists('af_inv_add_item')) {
         return;
     }
@@ -4349,6 +4325,10 @@ function af_advancedshop_render_shop_manage_page(): void
 
     if (!af_advancedshop_can_manage()) {
         error_no_permission();
+    }
+
+    if (!af_advancedshop_slots_schema_ready()) {
+        error('Shop storage needs an update.');
     }
 
     $shopCode = trim((string)$mybb->get_input('shop'));

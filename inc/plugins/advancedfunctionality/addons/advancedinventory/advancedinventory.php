@@ -22,9 +22,6 @@ af_advancedinventory_init();
 function af_advancedinventory_init(): void
 {
     global $plugins;
-    if (!defined('IN_ADMINCP') && af_is_addon_enabled('advancedinventory')) {
-        af_advinv_run_customization_subtype_migration();
-    }
     $plugins->add_hook('global_start', 'af_advancedinventory_register_routes', 10);
     $plugins->add_hook('misc_start', 'af_advancedinventory_misc_router', 10);
 }
@@ -100,6 +97,7 @@ function af_advancedinventory_install(): void
 function af_advancedinventory_activate(): void
 {
     require_once __DIR__.'/modules/ActivationPreflight.php';
+    af_advinv_run_customization_subtype_migration();
     $blocker = af_advinv_activation_blocker();
     if ($blocker !== null) throw new RuntimeException($blocker);
 
@@ -1369,6 +1367,8 @@ function af_advinv_entity_filters_upgrade_schema(): void
         }
     }
 
+    af_advinv_normalize_legacy_customization_filter_codes();
+
     foreach (af_advinv_default_entity_filters() as $row) {
         $entityRaw = (string)$row['entity'];
         $codeRaw = (string)$row['code'];
@@ -1392,7 +1392,6 @@ function af_advinv_entity_filters_upgrade_schema(): void
         ], $payload));
     }
 
-    af_advinv_normalize_legacy_customization_filter_codes();
 }
 
 function af_advinv_normalize_legacy_customization_filter_codes(): void
@@ -1413,7 +1412,8 @@ function af_advinv_normalize_legacy_customization_filter_codes(): void
 
         $canonicalCount = (int)$db->fetch_field($db->simple_select(AF_ADVINV_TABLE_ENTITY_FILTERS, 'COUNT(*) AS c', "entity='customization' AND code='" . $canonicalCodeSql . "'", ['limit' => 1]), 'c');
         if ($canonicalCount > 0) {
-            $db->delete_query(AF_ADVINV_TABLE_ENTITY_FILTERS, "entity='customization' AND code='" . $legacyCodeSql . "'");
+            // Both filters can contain administrator configuration. Leave the
+            // collision for owner review; the activation preflight reports it.
             continue;
         }
 
