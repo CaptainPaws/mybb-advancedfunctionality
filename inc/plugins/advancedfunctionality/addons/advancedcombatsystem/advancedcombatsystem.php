@@ -215,6 +215,13 @@ function af_advancedcombatsystem_session_settings(): void
         'af_acs_archive_cursor_key' => ['Ключ курсоров архива', 'Серверный секрет. Смена инвалидирует прежние курсоры.', 'text', null, 3],
         'af_acs_archive_export_groups' => ['Расширенный экспорт ACS', 'Требуются права session GM и native доступ. Пусто — запрещено.', 'text', '', 4],
     ];
+    require_once __DIR__.'/modules/Application/StartingCompetencies.php';
+    $language = (require __DIR__.'/manifest.php')['lang'];
+    $locale = ($GLOBALS['lang']->language ?? '') === 'russian' ? 'russian' : 'english';
+    foreach ([AF_ACS_StartingCompetencyPolicy::LIMIT, AF_ACS_StartingCompetencyPolicy::RANKS,
+        AF_ACS_StartingCompetencyPolicy::CUTOFF, AF_ACS_StartingCompetencyPolicy::MODE] as $order => $name) {
+        $definitions[$name] = [$language[$locale]['admin'][$name], $language[$locale]['admin'][$name.'_help'], 'text', '', 5+$order];
+    }
     foreach ($definitions as $name => [$title, $description, $type, $default, $order]) {
         $found = $db->simple_select('settings', 'sid', "name='".$db->escape_string($name)."'", ['limit'=>1]);
         if ($db->fetch_field($found, 'sid')) { continue; }

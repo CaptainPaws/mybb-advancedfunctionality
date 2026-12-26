@@ -46,7 +46,9 @@ function af_charactersheets_require_modules(array $modules): void
         'calculator' => ['attributes', 'experience', 'sheets_crud'],
         'render' => ['calculator', 'postbit'],
         'combat_snapshot' => ['permissions', 'metadata', 'arpg_stats', 'experience'],
-        'competencies' => ['combat_snapshot'],
+        'competencies' => ['combat_snapshot', 'starting_competencies'],
+        'starting_competencies' => ['combat_snapshot', 'frontend'],
+        'specializations' => ['starting_competencies'],
         'ajax' => ['render'],
         'acp_skills' => ['attributes', 'bootstrap'],
     ];
@@ -212,7 +214,8 @@ function af_charactersheets_misc_start(): void
     global $mybb;
 
     $action = strtolower((string)$mybb->get_input('action'));
-    $legacyRoutes = ['af_charactersheet', 'af_charactersheets', 'af_charactersheet_api', 'cs_modal_profile', 'cs_modal_application'];
+    $legacyRoutes = ['af_charactersheet', 'af_charactersheets', 'af_charactersheet_api', 'cs_modal_profile',
+        'cs_modal_application', 'af_cwf_legacy_competencies_review'];
 
     if (in_array($action, $legacyRoutes, true)) {
         af_charactersheets_require_route_modules();

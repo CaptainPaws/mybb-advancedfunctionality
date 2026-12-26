@@ -95,6 +95,8 @@ ACS-EXT-00.1 фиксирует целевую архитектуру общег
 
 **ACS-FOUND-01 — IMPLEMENTED на уровне исходников, installed NOT_VERIFIED.** [Изолированный механический контракт и ручные сценарии](contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md). Допуск к действующему боевому пути остаётся в очереди ручной приёмки.
 
+**ACS-CMP-02 — IMPLEMENTED · installed NOT_VERIFIED.** Первоначальный выбор сохраняется через принятие анкеты. Однократная бесплатная выдача старому персонажу использует типизированную операцию CharacterWorkflow с режимом подтверждения, историей и административной корректировкой. [Контракт и ручная приёмка](contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-cmp-02--стартовые-компетенции).
+
 ## AdvancedPets — постоянная коллекция
 
 [Спецификация](addons/advancedpets/README.md) · [Интеграции](addons/advancedpets/INTEGRATIONS.md) · [Roadmap](addons/advancedpets/ROADMAP.md). Самостоятельная очередь по R3-D05 / PET-01. Обычные бои ACS продолжаются независимо от коллекции.
