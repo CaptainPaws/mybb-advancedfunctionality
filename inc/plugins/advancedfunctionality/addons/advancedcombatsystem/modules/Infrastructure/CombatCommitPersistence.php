@@ -14,6 +14,8 @@ trait AF_ACS_CombatCommitPersistence
         $f=['session'=>$one('sessions','id',$sid),'encounter'=>$one('encounters','id',$eid),'draft'=>$one('drafts','id',$draft)];
         $f['rounds']=$this->sql('SELECT * FROM '.$this->table('rounds').' WHERE encounter_id=? ORDER BY id'.$suffix,[$eid])['rows'];
         if ($f['encounter'] && AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($f['encounter'][0]))!==null) {
+            $f['session_energy']=$this->sql('SELECT * FROM '.$this->table('session_energy')
+                .' WHERE session_id=? AND gameplay_policy=? ORDER BY owner_sheet_id'.$suffix,[$sid,AF_ACS_GameplayPolicy::R3])['rows'];
             $f['individual_ap']=$this->sql('SELECT a.* FROM '.$this->table('individual_ap')
                 .' a JOIN '.$this->table('turns').' t ON t.round_id=a.round_id WHERE t.id=? ORDER BY a.entity_id'.$suffix,[$row['turn_id']])['rows'];
         }
@@ -176,6 +178,7 @@ trait AF_ACS_CombatCommitPersistence
         $group=(string)$turn['control_group_id'];$ap=$before['groups'][$group]['ap']['current']-$after['groups'][$group]['ap']['current'];
         if ($ap<0 || $ap>AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment'])) { throw new RuntimeException('ACS_AP_STATE_INVALID'); }
         foreach ($after['groups'] as $id=>$state) { if ((string)$id!==$group && $state!==$before['groups'][$id]) { throw new RuntimeException('ACS_COMBAT_GROUP_WRITER_UNSUPPORTED'); } }
+        $energy=$this->persistEnergyChanges($row['session_id'],$before['session_energy']??[],$after['session_energy']??[]);
         $participation=$this->persistParticipation($before['participants']??[],$after['participants']??[],$row['encounter_id']);
         $reactionVersions=$this->projectReactions($f,$result);
         $individualSpent=[];
@@ -225,6 +228,6 @@ trait AF_ACS_CombatCommitPersistence
         $cover=$this->persistCover($row['session_id'],$row['encounter_id'],$before,$after);
         $objects=$this->persistObjects($row['session_id'],$row['encounter_id'],$before['objects']??[],$after['objects']??[]);
         $awareness=$this->persistAwareness($row['session_id'],$row['encounter_id'],$before['awareness']??[],$after['awareness']??[],$before['awareness_attempts']??[],$after['awareness_attempts']??[]);
-        return ['participation'=>$participation,'cover'=>$cover,'spatial'=>$spatial,'awareness'=>$awareness,'objects'=>$objects,'summons'=>$summons,'entities'=>$changes,'ap_spent'=>$ap,'entity_turns_closed'=>$closed,'statuses'=>$statuses,'barriers'=>$barriers]+(isset($before['individual_ap'])?['individual_ap_spent'=>$individualSpent]:[])+($retired?[$retirementKey=>$retired]:[]);
+        return ['participation'=>$participation,'cover'=>$cover,'spatial'=>$spatial,'awareness'=>$awareness,'objects'=>$objects,'summons'=>$summons,'entities'=>$changes,'ap_spent'=>$ap,'entity_turns_closed'=>$closed,'statuses'=>$statuses,'barriers'=>$barriers]+(isset($before['individual_ap'])?['individual_ap_spent'=>$individualSpent]:[])+(isset($before['session_energy'])?['session_energy_changes'=>$energy]:[])+($retired?[$retirementKey=>$retired]:[]);
     }
 }

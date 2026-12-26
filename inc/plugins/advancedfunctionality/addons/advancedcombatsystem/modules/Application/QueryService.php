@@ -157,12 +157,18 @@ final class AF_ACS_QueryService
         $subjects=$this->repo->perceptionSubjects($sid,$eid);$state=['cover'=>AF_ACS_Cover::initial($this->repo->coverProjection($sid,$eid),$objects),'spatial'=>$this->repo->spatialProjection($sid,$eid),'objectives'=>$objectives,'awareness'=>$this->repo->awarenessProjection($sid,$eid),'awareness_attempts'=>$this->repo->awarenessAttempts($sid,$eid),'perception_subjects'=>$subjects,'objects'=>$objects,'summons'=>$summons,'status_instances'=>$statusProjection['instances'],'next_status_order'=>$statusProjection['next_order'],'schema_version'=>1,'entities'=>[],'groups'=>$groups,'barriers'=>$barriers['pools'],'next_barrier_order'=>$barriers['next_order']];$stats=[];$defenses=[];$statusImmunities=[];$catalog=null;
         if ($individualPolicy) {
             $state['individual_ap']=$individualAP;
+            $state['session_energy']=[];
             foreach ([$actor=>'actor_', $target=>($target===$actor?'actor_':'target_')] as $id=>$prefix) {
                 $versions[$prefix.'individual_ap_version']=(string)($individualAP[$id]['version']??0);
             }
         }
         $revised=AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))!==null;
         foreach($sources as $id=>$source){$id=(string)$id;$row=$source['row'];$s=$source['source'];$stat=$s['characteristics']??null;if(!is_array($stat))self::fail('preview_stats_missing');
+            if ($individualPolicy && ($energy=$this->repo->characterEnergy($sid,$row))!==null) {
+                $state['session_energy'][$id]=$energy;
+                if ($id===$actor) $versions['actor_energy_version']=(string)$energy['version'];
+                if ($id===$target) $versions['target_energy_version']=(string)$energy['version'];
+            }
             require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat,$revised);
             foreach(['accuracy','speed','crit_rate','crit_dmg','def'] as $name)AF_ACS_Numeric::number($stat[$name]??null);$stats[$id]=$stat;
             $statusImmunities[$id]=$s['data']['definition']['immunities']??[];

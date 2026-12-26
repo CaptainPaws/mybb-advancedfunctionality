@@ -22,6 +22,35 @@ trait AF_ACS_SessionEnergyPersistence
         return ['energy_status'=>'ready','energy'=>$this->sessionEnergy($session['id'],$sheet,$policy,true)];
     }
 
+    public function characterEnergy(string $session, array $entity): ?array
+    {
+        if ($entity['kind']!=='character' || $entity['sheet_id']===null) return null;
+        $sheet=self::integer((string)$entity['sheet_id']);
+        $energy=$this->sessionEnergy($session,$sheet,AF_ACS_GameplayPolicy::R3);
+        return $energy===null?null:['sheet_id'=>$sheet]+$energy;
+    }
+
+    protected function persistEnergyChanges(string $session, array $before, array $after): array
+    {
+        if (array_keys($before)!==array_keys($after)) throw new RuntimeException('ACS_RESOURCE_STATE_CONFLICT');
+        $changes=[];
+        foreach ($after as $entity=>$balance) {
+            $old=$before[$entity];
+            if ($balance===$old) continue;
+            if ($old['sheet_id']!==$balance['sheet_id'] || $balance['version']<=$old['version']
+                || $old['source_snapshot_id']!==$balance['source_snapshot_id'] || $old['maximum']!==$balance['maximum']
+                || $balance['current']<0 || $balance['current']>$balance['maximum']) {
+                throw new RuntimeException('ACS_RESOURCE_STATE_CONFLICT');
+            }
+            if ($this->sql('UPDATE '.$this->table('session_energy')
+                .' SET current_ep=?,pool_version=? WHERE session_id=? AND owner_sheet_id=? AND gameplay_policy=? AND pool_version=? AND current_ep=? AND maximum_ep=? AND source_snapshot_id=?',
+                [$balance['current'],$balance['version'],$session,$old['sheet_id'],AF_ACS_GameplayPolicy::R3,$old['version'],
+                    $old['current'],$old['maximum'],$old['source_snapshot_id']])['affected']!==1) throw new RuntimeException('ACS_VERSION_CONFLICT');
+            $changes[]=['entity_id'=>(string)$entity,'before'=>$old,'after'=>$balance];
+        }
+        return $changes;
+    }
+
     public function sessionEnergy(string $session, string $sheet, string $policy, bool $lock=false): ?array
     {
         if ($policy!==AF_ACS_GameplayPolicy::R3) return null;

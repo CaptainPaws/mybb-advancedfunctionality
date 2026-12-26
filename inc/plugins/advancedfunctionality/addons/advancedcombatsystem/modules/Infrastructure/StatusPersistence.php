@@ -28,7 +28,10 @@ trait AF_ACS_StatusPersistence
         $state=['spatial'=>$this->spatialProjection($session['id'],$encounter['id']),'cover'=>AF_ACS_Cover::initial($this->coverProjection($session['id'],$encounter['id']),$objects),'objectives'=>$this->objectiveProjection($session['id'],$encounter['id']),'awareness'=>$this->awarenessProjection($session['id'],$encounter['id']),'awareness_attempts'=>$this->awarenessAttempts($session['id'],$encounter['id']),'perception_subjects'=>$this->perceptionSubjects($session['id'],$encounter['id']),'objects'=>$objects,'summons'=>$summons,'schema_version'=>1,'entities'=>[],'groups'=>[],'barriers'=>$barriers['pools'],'next_barrier_order'=>$barriers['next_order'],'status_instances'=>$projection['instances'],'next_status_order'=>$projection['next_order']];
         $individualPolicy=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter))!==null;
         $round=$this->currentRound($encounter);
-        if ($individualPolicy) $state['individual_ap']=[];
+        if ($individualPolicy) {
+            $state['individual_ap']=[];
+            $state['session_energy']=[];
+        }
         $defenses=[];$catalog=['by_target'=>[]];$resources=[];$needed=[];$groupTurns=[];
         foreach($barriers['pools'] as $pool)foreach(array_unique([$pool['source_entity_id'],...$pool['targets']]) as $poolEntity)$needed[$poolEntity]=true;
         foreach($projection['instances'] as $effect)if($effect['status']==='active'&&$effect['encounter_id']===$encounter['id']&&isset($effect['spec']['mechanical_parameters']['transform']))$needed[$effect['target_entity_id']]=true;
@@ -62,6 +65,7 @@ trait AF_ACS_StatusPersistence
                 && $groupTurns[$gid] && $groupTurns[$gid]['status']==='pending') {
                 $state['individual_ap'][$target]=$account;
             }
+            if ($individualPolicy && ($energy=$this->characterEnergy($session['id'],$row))!==null) $state['session_energy'][$target]=$energy;
             $loaded=$this->statusResources($target,$row);$resources[$target]=$loaded['rows'];if($defs=AF_ACS_EffectResponses::resourceDefinitions($loaded['rows']))$state['effect_response_resources'][$target]=$defs;$state['entities'][$target]['resources']=$loaded['values'];
             $res=[];foreach($source['resistances']??[] as $key=>$r)$res[$key]=['scope'=>'elemental','unit'=>'RES','value'=>$r['value']];
             foreach(['weaknesses','math_modifiers'] as $field)if(!empty($source['data']['definition'][$field]))throw new RuntimeException('ACS_STATUS_TARGET_UNSUPPORTED');
@@ -98,6 +102,7 @@ trait AF_ACS_StatusPersistence
             if($this->sql('UPDATE '.$this->table('turns').' SET ap_spent=ap_spent+?,turn_version=? WHERE id=? AND turn_version=? AND status=?',[$spent,$g['version'],$turn['id'],$turn['turn_version'],'pending'])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
             $groupChanges[]=['turn_id'=>$turn['id'],'before'=>$old,'after'=>$g];
         }
+        $energyChanges=$this->persistEnergyChanges($session['id'],$state['session_energy']??[],$after['session_energy']??[]);
         $statuses=$this->persistStatusInstances($session['id'],$state['status_instances'],$after['status_instances'],[]);$trace=$result->serverTrace();
         foreach($trace['tick_keys'] as $key){
             if($this->boundary($key,$session['id']))throw new RuntimeException('ACS_STATUS_BOUNDARY_RECEIPT_CONFLICT');
@@ -110,7 +115,7 @@ trait AF_ACS_StatusPersistence
         $objectiveChanges=$this->persistObjectives($session['id'],$encounter['id'],$state['objectives'],$after['objectives']);
         $knowledgeChanges=$this->persistAwareness($session['id'],$encounter['id'],$state['awareness'],$after['awareness'],$state['awareness_attempts'],$after['awareness_attempts']);
         return ['cover'=>$coverChanges,'spatial'=>$spatialChanges,'objectives'=>$objectiveChanges,'awareness'=>$knowledgeChanges,'objects'=>$objectChanges,'summons'=>$summonChanges,'trace'=>$trace,'entities'=>$changes,'groups'=>$groupChanges,'statuses'=>$statuses,'barriers'=>$poolChanges]
-            +($individualPolicy?['individual_ap_spent'=>$individualChanges]:[]);
+            +($individualPolicy?['individual_ap_spent'=>$individualChanges,'session_energy_changes'=>$energyChanges]:[]);
     }
     /** Server-persisted source priority; expected session/encounter CAS is owned by command(). */
     public function setUpkeepOrder(array $session,array $encounter,array $individual,array $ids):array
