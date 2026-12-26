@@ -540,11 +540,13 @@ class AF_Admin
             }
         }
 
-        if ($view === 'adaptivethemeframework' && $mybb->get_input('atf_tab') === 'studio_v1') {
+        $atfTab = $mybb->get_input('atf_tab');
+        if ($view === 'adaptivethemeframework' && in_array($atfTab,['studio_v1','studio_package_download'],true)) {
             $ctrl = self::findAdminController($view);
             if ($ctrl && is_file($ctrl['path'])) {
                 if (!empty($ctrl['bootstrap']) && is_file($ctrl['bootstrap'])) require_once $ctrl['bootstrap'];
                 require_once $ctrl['path'];
+                if ($atfTab === 'studio_package_download') AF_Admin_Adaptivethemeframework::studioPackageDownload();
                 AF_Admin_Adaptivethemeframework::studioResponse();
             }
         }

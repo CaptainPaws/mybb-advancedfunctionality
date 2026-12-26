@@ -366,6 +366,15 @@ foreach ([['forum:12'=>'forum:41'],['category:7'=>'forum:41','forum:12'=>'forum:
 }
 \ATF\Packages\PackageImport::mapForums($incoming,$plan,['category:7'=>'category:40','forum:12'=>'forum:41']);
 verify(array_keys((array)$styled->defaults->forumVisual) === ['category:40','forum:41'], 'Forum imports kept source installation IDs');
+$skipped = json_decode($original,false,64,JSON_THROW_ON_ERROR);
+\ATF\Packages\PackageImport::mapForums($skipped,$plan,['category:7'=>'skip','forum:12'=>'forum:41']);
+verify(array_keys((array)$skipped->families->entry->config->defaults->forumVisual) === ['forum:41'],
+    'Explicitly skipped category appearance survived the import');
+foreach (['russian','english'] as $locale) {
+    $labels = (require $atf.'manifest.php')['lang'][$locale]['admin'];
+    verify(!empty($labels['atf_studio_panel_portable_family_history'])
+        && !empty($labels['atf_studio_reason_package_forum_mapping']), 'Missing package labels for '.$locale);
+}
 // Preview may isolate a legacy component fault. The compiler still rejects it.
 VisualContract::registerStudio();
 $registered = VisualContract::catalog();

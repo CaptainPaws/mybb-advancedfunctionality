@@ -174,20 +174,34 @@ class AF_Admin_Adaptivethemeframework
         return $feedback;
     }
 
+    public static function studioPackageDownload(): never
+    {
+        global $mybb, $lang, $db;
+        $GLOBALS['af_disable_pre_output'] = true;
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        if ($mybb->request_method !== 'get') {
+            header('Allow: GET');
+            http_response_code(405);
+            exit;
+        }
+        self::languages();
+        require_once __DIR__.'/src/Application/StudioV1.php';
+        require_once __DIR__.'/src/Application/PackagePanel.php';
+        try {
+            \ATF\Application\PackagePanel::download($db,$mybb);
+        } catch (Throwable $error) {
+            http_response_code($error instanceof DomainException ? 404 : 503);
+            header('Content-Type: text/plain; charset=UTF-8');
+            echo $lang->atf_studio_result_unavailable;
+        }
+        exit;
+    }
+
     public static function dispatch(string $action = ''): void
     {
         global $mybb, $lang, $db;
         self::languages();
-        if ($mybb->get_input('atf_tab') === 'studio_package_download') {
-            require_once __DIR__.'/src/Application/StudioV1.php';
-            require_once __DIR__.'/src/Application/PackagePanel.php';
-            try {
-                \ATF\Application\PackagePanel::download($db,$mybb);
-            } catch (Throwable $error) {
-                echo AF_Admin_UI::e($lang->atf_studio_result_unavailable);
-            }
-            return;
-        }
         if ($mybb->get_input('atf_tab') === 'studio_media') {
             self::feedback();
             require_once __DIR__.'/src/Application/StudioV1.php';

@@ -104,7 +104,8 @@ final class PackagePanel
             }
             $updateOf = $request->get_input('updateOf',\MyBB::INPUT_INT);
             PackageJobs::info($db,$updateOf,$actor,'package_install');
-            return PackageJobs::schedule($db,'package_compare',$actor,compact('inspection','updateOf'));
+            $forumMap = $request->get_input('forumMap',\MyBB::INPUT_ARRAY);
+            return PackageJobs::schedule($db,'package_compare',$actor,compact('inspection','updateOf','forumMap'));
         }
         if ($action === 'portable.install') {
             $id = $request->get_input('packageJob',\MyBB::INPUT_INT);
@@ -152,12 +153,13 @@ final class PackagePanel
         $revision = $request->get_input('revision',\MyBB::INPUT_INT);
         $expected = $request->get_input('expectedVersion',\MyBB::INPUT_INT);
         $all = $request->get_input('allFamilies') === '1';
+        $history = $type === 'family' && $request->get_input('withHistory') === '1';
         $id = $request->get_input('packageId');
         if ($id === '' && (!$source || !in_array($type,['family','backup','extension'],true) || ($type === 'extension' && $resources))) {
             $id = \ATF\Packages\PortableGraph::uuid();
         }
         return PackageJobs::schedule($db,'package_prepare_export',$actor,
-            compact('type','mode','resources','css','scripts','source','revision','expected','all','id','sign')
+            compact('type','mode','resources','css','scripts','source','revision','expected','all','history','id','sign')
             + ['name'=>$request->get_input('packageName'),'author'=>$request->get_input('author'),
                 'license'=>$request->get_input('license'),'version'=>$request->get_input('version')]);
     }
@@ -195,6 +197,7 @@ final class PackagePanel
                 '<label><input type="checkbox" name="signPackage" value="1"> '.$t('portable_sign').'</label>';
             if (StudioV1::allowed('css')) echo '<label><input type="checkbox" name="withCss" value="1"> CSS</label>';
             if (StudioV1::allowed('javascript')) echo '<label><input type="checkbox" name="withScripts" value="1"> JavaScript</label>';
+            if ($selected) echo '<label><input type="checkbox" name="withHistory" value="1"> '.$t('portable_family_history').'</label>';
             if (StudioV1::allowed('security')) echo '<label><input type="checkbox" name="allFamilies" value="1"> '.$t('portable_all').'</label>';
             echo '<p>'.$t('portable_license').'</p>
                 <label>'.$t('portable_revisions').' <select multiple name="resourceRevisions[]" size="7">';
@@ -405,7 +408,7 @@ final class PackagePanel
 
     private static function compareForm(object $db,array $summary,string $form,string $hidden,int $id,int $actor): void
     {
-        if ($summary['manifest']['type'] !== 'family') return;
+        if ($summary['manifest']['type'] !== 'family' || $summary['plan']['missing'] || $summary['plan']['addons']['required']) return;
         $p = TABLE_PREFIX.'af_atf_';
         $uuid = $db->escape_string($summary['manifest']['id']);
         $rows = $db->write_query("SELECT o.id,JSON_UNQUOTE(JSON_EXTRACT(r.summary,'$.manifest.version')) AS version
@@ -419,8 +422,9 @@ final class PackagePanel
         if ($options === '') return;
         $t = [StudioText::class,'label'];
         echo $form.'>'.$hidden.'<input type="hidden" name="packageJob" value="'.$id.'">
-            <label>'.$t('portable_prior').' <select name="updateOf">'.$options.'</select></label>
-            <button name="studio_action" value="portable.compare">'.$t('portable_compare').'</button></form>';
+            <label>'.$t('portable_prior').' <select name="updateOf">'.$options.'</select></label>';
+        self::forumMapping($summary['plan']['forums'] ?? []);
+        echo '<button name="studio_action" value="portable.compare">'.$t('portable_compare').'</button></form>';
     }
 
     private static function plan(object $db,array $summary,string $form,string $hidden,int $id,?array $merge = null): void
@@ -452,20 +456,7 @@ final class PackagePanel
             <label>'.$t('portable_strategy').' <select name="resourceStrategy">';
         foreach (['reuse','copy','revision'] as $strategy) echo '<option value="'.$strategy.'">'.$t('portable_'.$strategy).'</option>';
         echo '</select></label>';
-        if (!empty($plan['forums']['source'])) {
-            echo '<fieldset><legend>'.$t('portable_forum_mapping').'</legend><p>'.$t('portable_forum_mapping_help').'</p>';
-            foreach ($plan['forums']['source'] as $key=>$label) {
-                echo '<label>'.UI::e($label).' <select required name="forumMap['.UI::e($key).']">'
-                    .'<option value="">'.$t('portable_forum_choose').'</option><option value="skip">'.$t('portable_forum_skip').'</option>';
-                foreach ($plan['forums']['destination'] as $target=>$path) {
-                    if (strstr($key,':',true) === strstr($target,':',true)) {
-                        echo '<option value="'.UI::e($target).'">'.UI::e($path).'</option>';
-                    }
-                }
-                echo '</select></label>';
-            }
-            echo '</fieldset>';
-        }
+        self::forumMapping($plan['forums'] ?? [],$merge ? ($merge['forumMap'] ?? []) : null);
         $conflicts = [];
         foreach ($plan['resources'] as $ref=>$node) {
             if (!$node['bundled'] || !$node['target']) continue;
@@ -485,7 +476,15 @@ final class PackagePanel
             echo '<input type="hidden" name="updateOf" value="'.(int)$merge['updateOf'].'">
                 <input type="hidden" name="mergeHash" value="'.UI::e($merge['hash']).'">';
             foreach ($merge['conflicts'] as $conflictId=>$entry) {
-                echo '<fieldset><legend>'.UI::e($entry['field']).'</legend><label>'.$t('portable_merge_choice')
+                $path = $entry['path'];
+                $field = $entry['field'];
+                if (array_slice($path,1,2) === ['defaults','forumVisual']) {
+                    $target = $path[3] ?? '';
+                    $field = $plan['forums']['destination'][$target] ?? StudioText::raw('portable_forum_mapping');
+                    $property = isset($path[4]) ? ($lang->{'atf_studio_panel_policy_'.$path[4]} ?? '') : '';
+                    if ($property !== '') $field .= ' · '.$property;
+                }
+                echo '<fieldset><legend>'.UI::e($field).'</legend><label>'.$t('portable_merge_choice')
                     .' <select required name="mergeSide['.UI::e($conflictId).']">
                     <option value="">—</option>';
                 foreach (['base','local','incoming'] as $side) echo '<option value="'.$side.'">'.$t('portable_'.$side).'</option>';
@@ -515,6 +514,32 @@ final class PackagePanel
             <button name="studio_action" value="portable.install">'.$t('portable_install').'</button></form>';
     }
 
+    private static function forumMapping(array $forums, ?array $confirmed = null): void
+    {
+        if (!empty($forums['source'])) {
+            $t = [StudioText::class,'label'];
+            echo '<fieldset><legend>'.$t('portable_forum_mapping').'</legend><p>'.$t('portable_forum_mapping_help').'</p>';
+            foreach ($forums['source'] as $key=>$label) {
+                if ($confirmed !== null) {
+                    $target = $confirmed[$key] ?? '';
+                    echo '<p>'.UI::e($label).' → '.($target === 'skip' ? $t('portable_forum_skip')
+                        : UI::e($forums['destination'][$target] ?? '')).'</p>'
+                        .'<input type="hidden" name="forumMap['.UI::e($key).']" value="'.UI::e($target).'">';
+                    continue;
+                }
+                echo '<label>'.UI::e($label).' <select required name="forumMap['.UI::e($key).']">'
+                    .'<option value="">'.$t('portable_forum_choose').'</option><option value="skip">'.$t('portable_forum_skip').'</option>';
+                foreach ($forums['destination'] as $target=>$path) {
+                    if (strstr($key,':',true) === strstr($target,':',true)) {
+                        echo '<option value="'.UI::e($target).'">'.UI::e($path).'</option>';
+                    }
+                }
+                echo '</select></label>';
+            }
+            echo '</fieldset>';
+        }
+    }
+
     public static function download(object $db,object $request): void
     {
         if (!StudioV1::allowed('export') || !StudioV1::allowed('assets')) throw new DomainException('atf.package_metadata');
@@ -527,8 +552,8 @@ final class PackagePanel
             throw new DomainException('atf.package_metadata');
         }
         $bytes = \ATF\Infrastructure\Storage::configured()->readPrivate($row['result_digest'],16777216);
-        // AF has already opened the ACP output wrapper. Attribute output stays escaped and user initiated.
-        echo '<a download="atf-'.$id.'.atftheme" href="data:application/zip;base64,'.UI::e(base64_encode($bytes)).'">'
-            .StudioText::label('portable_download').'</a>';
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="atf-'.$id.'.atftheme"');
+        echo $bytes;
     }
 }

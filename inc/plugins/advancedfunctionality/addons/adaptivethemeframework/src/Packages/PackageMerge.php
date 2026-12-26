@@ -52,11 +52,18 @@ final class PackageMerge
             || !version_compare($manifest['version'],$old['version'],'>') || !$installed['drafts']) {
             throw new DomainException('atf.package_merge_scope');
         }
+        // Read the confirmed choices from the original installation, including older v2 imports.
+        $previousRequest = json_decode($storage->readPrivate($prior['input_digest'],262144),true,64,JSON_THROW_ON_ERROR);
+        $previousMapping = $previousRequest['forumMap'] ?? [];
+        $previousSources = [];
+        foreach ($base->families as $entry) $previousSources += (array)($entry->forumLabels ?? []);
+        $previousTargets = array_fill_keys(array_values($previousMapping),true);
+        PackageImport::mapForums($base,['source'=>$previousSources,'destination'=>$previousTargets],$previousMapping);
         $incoming = [];
         foreach ($payload->families as $entry) {
             $uuid = $entry->config->portableId;
-            if (isset($incoming[$uuid])) throw new DomainException('atf.package_merge_scope');
-            $incoming[$uuid] = $entry;
+            $current = $incoming[$uuid] ?? null;
+            if (!$current || self::leafOrder($entry) > self::leafOrder($current)) $incoming[$uuid] = $entry;
         }
         $conflicts = $versions = $selected = $localParents = [];
         $choices = $commit ? ($request['mergeSide'] ?? []) : [];
@@ -106,6 +113,13 @@ final class PackageMerge
                 $localRefs[$ref] = $resource;
                 return $ref;
             });
+            foreach ((array)($oldEntry->config->defaults->fonts ?? []) as $role=>$font) {
+                $current = $local->defaults->fonts->$role ?? null;
+                if ($current && isset($font->portableFont) && ($current->sha256 ?? null) === $font->sha256
+                    && ($current->id ?? null) === \AF_LocalFonts::id($font->portableFont->name)) {
+                    $local->defaults->fonts->$role = $font;
+                }
+            }
             $identity = $target->config ?? $oldEntry->config;
             foreach (array_filter([$oldEntry->config,$local,$target->config ?? null]) as $config) {
                 $config->id = $identity->id;
@@ -120,7 +134,7 @@ final class PackageMerge
             ];
             elseif ($target !== null) unset($payload->families->{$target->ref});
         }
-        $hash = hash('sha256',Compiler::canonicalJson([$versions,$localParents,$conflicts,$manifest['entries']]));
+        $hash = hash('sha256',Compiler::canonicalJson([$versions,$localParents,$conflicts,$manifest['entries'],$request['forumMap'] ?? []]));
         if ($commit) {
             if (!hash_equals($hash,$request['mergeHash'] ?? '') || array_diff_key($conflicts,$choices)
                 || array_diff_key($choices,$conflicts) || array_diff($choices,['base','local','incoming'])) {
@@ -132,6 +146,11 @@ final class PackageMerge
             }
         }
         return compact('conflicts','hash','localRefs','localParents') + ($commit ? ['previousFiles'=>$previousFiles] : []);
+    }
+
+    private static function leafOrder(object $entry): array
+    {
+        return [(int)($entry->state === 'draft'),(int)substr(strrchr($entry->ref,'@'),1)];
     }
 
     private static function retainParents(?object $pin, object $payload, object $base, array $localParents): void
