@@ -604,4 +604,4 @@ SVG Studio поставлен в COMPLETE-06. В COMPLETE-07 добавлены 
 | 17 | 02, 13-PACKAGES, 14–15 |
 | 18 | 16 |
 
-COMPLETE-15 сводит доказательства по gates 1–17. COMPLETE-16 фиксирует итоговые результаты по всем 18. Для Trusted JS используются собственные доказательства D-09 и отдельное решение владельца.
+COMPLETE-15 сводит доказательства по gates 1–17. Для ATF 0.49.42 с AdvancedMenu 1.0.5 и Advanced Alerts and Mentions 1.1.4 результаты D11 и COMPLETE-16 приведены в [журнале реализации](ATF_IMPLEMENTATION_PROGRESS.md#complete-16--матрица-итоговой-поставки). Статус поставки — `OWNER_ACCEPTANCE_PENDING`. Порядок итоговой проверки на WARP приведён в [плане приёмки](ATF_MANUAL_ACCEPTANCE_PLAN.md#24-итоговая-приёмка-studio-completion). Для Trusted JavaScript используются доказательства D-09 и отдельное решение владельца.
