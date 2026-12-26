@@ -16,13 +16,34 @@ trait AF_ACS_ItemPersistence
     {
         return $this->sql('SELECT e.*,s.payload_json,s.content_hash,st.stats_json FROM '.$this->table('entities').' e JOIN '.$this->table('snapshots').' s ON s.id=e.template_snapshot_id AND s.session_id=e.session_id JOIN '.$this->table('entity_states').' st ON st.entity_id=e.id WHERE e.session_id=? AND e.id=?',[$sid,$actor])['rows'][0]??throw new RuntimeException('ACS_ITEM_SOURCE_UNAVAILABLE');
     }
+    public function assertFreeEquipmentWindow(string $sid,string $actor,bool $r3): void
+    {
+        $states=$r3?"'preparation','active','paused','ambush_ready','pending_resolution'":"'active','paused'";
+        $engaged=$this->sql('SELECT p.id FROM '.$this->table('participants').' p JOIN '.$this->table('encounters')
+            ." e ON e.id=p.encounter_id WHERE e.session_id=? AND p.entity_id=? AND p.participation='engaged' AND e.status IN (".$states.') LIMIT 1',[$sid,$actor])['rows'];
+        if ($engaged) throw new RuntimeException('ACS_ITEM_FREE_EQUIP_IN_COMBAT');
+    }
+
     public function freeItemEquipment(array $session,string $actor,array $spec): array
     {
         $this->commandWrite();
-        $engaged=$this->sql('SELECT p.id FROM '.$this->table('participants').' p JOIN '.$this->table('encounters')." e ON e.id=p.encounter_id WHERE e.session_id=? AND p.entity_id=? AND p.participation='engaged' AND e.status IN ('active','paused')",[$session['id'],$actor])['rows'];
-        if ($engaged) throw new RuntimeException('ACS_ITEM_FREE_EQUIP_IN_COMBAT');
-        $this->projectItemEquipment($session['id'],[$actor=>[$spec['slot']=>['spec'=>$spec]]]);
-        $session['_command_result']=['entity_id'=>$actor,'item_id'=>$spec['item_id'],'ap_cost'=>0,'reservation'=>$spec['reservation']['reservation']['id']];return $session;
+        $sid=$session['id'];
+        $r3=AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($session))===AF_ACS_GameplayPolicy::R3;
+        $this->assertFreeEquipmentWindow($sid,$actor,$r3);
+        $energyChanges=[];
+        if ($r3 && isset($spec['energy'])) {
+            $entity=$this->entity($sid,$actor)??throw new RuntimeException('ACS_ENTITY_UNAVAILABLE');
+            $energy=$this->characterEnergy($sid,$entity)??throw new RuntimeException('ACS_ENERGY_UNAVAILABLE');
+            $calculation=$spec['energy'];
+            $maximum=AF_ACS_Numeric::integer($calculation['ep_max']??null);
+            $next=array_replace($energy,['maximum'=>$maximum,'current'=>min($energy['current'],$maximum),
+                'version'=>$energy['version']+1,'calculation'=>$calculation]);
+            $energyChanges=$this->persistEnergyChanges($sid,[$actor=>$energy],[$actor=>$next]);
+        }
+        $this->projectItemEquipment($sid,[$actor=>[$spec['slot']=>['spec'=>$spec]]]);
+        $session['_command_result']=['entity_id'=>$actor,'item_id'=>$spec['item_id'],'ap_cost'=>0,'reservation'=>$spec['reservation']['reservation']['id']]
+            +($energyChanges?['energy_changes'=>$energyChanges]:[]);
+        return $session;
     }
     protected function projectItemEquipment(string $sid,array $changes): void
     {

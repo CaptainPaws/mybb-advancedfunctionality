@@ -141,7 +141,7 @@ final class AF_ACS_ItemActionService
         $revised=$encounter!==null && AF_ACS_EpisodeRules::fromConfiguration($config)!==null;
         $energyPolicy=AF_ACS_GameplayPolicy::version($config)===AF_ACS_GameplayPolicy::R3;
 
-        if ($energyPolicy && !$encounter) throw new RuntimeException('ACS_ENERGY_LOADOUT_UNAVAILABLE');
+        if ($energyPolicy && !$encounter) $this->repo->assertFreeEquipmentWindow($sid,$actor,true);
         $catalogMeta=$definition['entry']['meta_json'];
         $active=$draft?$this->repo->sealRows($draft,true):[];
         // The current owner read establishes eligibility. The selected Seal supplies its frozen mechanics.
