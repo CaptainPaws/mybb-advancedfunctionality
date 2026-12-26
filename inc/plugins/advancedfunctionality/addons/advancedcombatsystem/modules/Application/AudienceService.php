@@ -85,6 +85,38 @@ final class AF_ACS_AudienceService
         };
     }
 
+    /** The receipt proves commit. Outcome is separately projected through the live audience. */
+    public static function publishedCheck(array $receipt,string $uid,bool $gm,?self $encounter=null): ?array
+    {
+        $check=$receipt['check']??null;
+        if (!is_array($check)) return null;
+        $audience=AF_ACS_EventAudience::tryFrom($check['audience']??'');
+        $ids=$check['audience_ids']??[];
+        $allowed=$audience===AF_ACS_EventAudience::Group?$encounter?->allows($audience,$ids)
+            :self::permits($audience?->value,$ids,$uid,$gm);
+        return $allowed?array_intersect_key($check,['degree'=>true,'outcome'=>true,'retry_operation_key'=>true]):null;
+    }
+
+    public static function turnlessReceipt(array $receipt,array $row,AF_ACS_EncounterRepository $repo,AF_ACS_SessionAccess $access): array
+    {
+        $uid=$access->uid();
+        $gm=false;$audience=null;
+        if ($row['session_id']!==null) {
+            $session=$repo->session($row['session_id']);
+            $gm=$session && AF_ACS_AuthorizationService::sessionGm($session,$repo->roles($row['session_id'],$uid),$uid);
+            if (($receipt['check']['audience']??null)===AF_ACS_EventAudience::Group->value && $row['encounter_id']!==null) {
+                $audience=new self($repo,$access,$row['session_id'],$row['encounter_id']);
+            }
+        } else {
+            $topic=$access->thread($row['tid']);
+            $gm=$access->canCreate() && is_moderator((int)$topic['fid'],'caneditposts',(int)$uid);
+        }
+        $check=self::publishedCheck($receipt,$uid,$gm,$audience);
+        unset($receipt['owner_receipts'],$receipt['check']);
+        if ($check!==null) $receipt['check']=$check;
+        return $receipt;
+    }
+
     /** Projection only: stored receipts/results and their verification hashes remain immutable. */
     public function receipt(array $receipt):array
     {

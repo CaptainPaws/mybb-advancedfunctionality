@@ -6,7 +6,19 @@ require_once __DIR__.'/LifecycleFailure.php';
 
 final class AF_ACS_Migrations extends AF_ACS_Repository
 {
-    public const VERSION = '032_outside_operations';
+    public const VERSION = '033_turnless_publication';
+    private const NULLABLE_UPGRADES = [
+        '032_outside_operations'=>['operations'=>['session_id']],
+        '033_turnless_publication'=>[
+            'drafts'=>['encounter_id', 'turn_id'],
+            'submissions'=>['session_id', 'encounter_id', 'turn_id'],
+            'post_links'=>['session_id', 'encounter_id', 'turn_id'],
+            'combat_results'=>['turn_id', 'event_id'],
+            'combat_receipts'=>['turn_id'],
+            'snapshots'=>['session_id'],
+            'rolls'=>['session_id'],
+        ],
+    ];
 
     /** Stable migration versions and step identities, in execution order. */
     private const STEPS = [
@@ -42,6 +54,7 @@ final class AF_ACS_Migrations extends AF_ACS_Repository
         '030_individual_ap' => ['individual_ap'],
         '031_session_energy' => ['session_energy'],
         '032_outside_operations' => ['operations'],
+        '033_turnless_publication' => ['drafts', 'submissions', 'post_links', 'combat_results', 'combat_receipts', 'snapshots', 'rolls'],
     ];
 
     private function registry(?string &$version = null, ?string &$object = null): array
@@ -55,8 +68,9 @@ final class AF_ACS_Migrations extends AF_ACS_Repository
             if (array_keys($tables) !== $steps) { throw new RuntimeException('ACS_MIGRATION_STEP_CONTRACT_MISMATCH'); }
             $schema = [];
             foreach ($tables as $object => $ddl) {
-                if ($version==='032_outside_operations') {
-                    if ($ddl!=='ALTER TABLE `{prefix}af_acs_operations` MODIFY COLUMN session_id bigint unsigned NULL') {
+                $nullable=self::NULLABLE_UPGRADES[$version][$object]??null;
+                if ($nullable!==null) {
+                    if ($ddl!==self::nullableDdl($object,$nullable)) {
                         throw new RuntimeException('ACS_MIGRATION_DECLARATION_UNSUPPORTED');
                     }
                 } else {
@@ -320,11 +334,23 @@ final class AF_ACS_Migrations extends AF_ACS_Repository
         return AF_ACS_TransactionManager::databaseSettings($this->connection, fn() => $this->inspectStatus());
     }
 
-    private static function outsideOperationSchema(array $schema): array
+    private static function nullableDdl(string $name,array $columns): string
     {
-        foreach ($schema[0] as &$column) if ($column['name']==='session_id') $column['nullable']=true;
+        return 'ALTER TABLE `{prefix}af_acs_'.$name.'` '.implode(', ',array_map(
+            static fn(string $column): string=>'MODIFY COLUMN '.$column.' bigint unsigned NULL',$columns));
+    }
+
+    private static function nullableSchema(array $schema,array $columns): array
+    {
+        foreach ($schema[0] as &$column) if (in_array($column['name'],$columns,true)) $column['nullable']=true;
         unset($column);
         return $schema;
+    }
+
+    private static function nullableColumns(array $metadata,string $name,array $columns): array
+    {
+        $actual=array_column($metadata[$name]['columns']??[],null,'COLUMN_NAME');
+        return array_values(array_filter($columns,static fn(string $column): bool=>($actual[$column]['IS_NULLABLE']??null)==='YES'));
     }
 
     private function inspectStatus(?array $registry = null): array
@@ -375,11 +401,13 @@ final class AF_ACS_Migrations extends AF_ACS_Repository
                         throw new RuntimeException('ACS_MIGRATION_OBJECT_UNJOURNALED');
                     }
                     if ($name !== 'schema_migrations' && (isset($metadata[$name]) || $step < (int)($row['step'] ?? 0))) {
-                        if ($name==='operations' && isset($rows['032_outside_operations'])) {
-                            $outside=$rows['032_outside_operations'];
-                            $column=array_column($metadata[$name]['columns']??[],null,'COLUMN_NAME')['session_id']??[];
-                            if ((int)$outside['step']===1 || ($column['IS_NULLABLE']??null)==='YES') {
-                                $schema=self::outsideOperationSchema($schema);
+                        foreach (self::NULLABLE_UPGRADES as $upgrade=>$objects) {
+                            if (!isset($rows[$upgrade],$objects[$name])) continue;
+                            $columns=$objects[$name];
+                            $position=array_search($name,array_keys($objects),true);
+                            $applied=(int)$rows[$upgrade]['step'];
+                            if ($position<$applied || ($position===$applied && self::nullableColumns($metadata,$name,$columns)===$columns)) {
+                                $schema=self::nullableSchema($schema,$columns);
                             }
                         }
                         $this->verify($name, $schema, $metadata);
@@ -517,19 +545,26 @@ final class AF_ACS_Migrations extends AF_ACS_Repository
                         $this->sql('UPDATE '.$this->table('schema_migrations').' SET status=?,error_id=NULL,updated_at=? WHERE version=?', ['running', time(), $version]);
                     }
                     foreach ($migration['tables'] as $name => $ddl) {
-                        if ($version==='032_outside_operations') {
+                        $nullable=self::NULLABLE_UPGRADES[$version][$name]??null;
+                        if ($nullable!==null) {
                             $metadata=$this->metadata($name);
-                            $column=array_column($metadata[$name]['columns']??[],null,'COLUMN_NAME')['session_id']??[];
-                            if (($column['IS_NULLABLE']??null)==='NO' && $step>=(int)($old['step']??0)) {
+                            if (self::nullableColumns($metadata,$name,$nullable)!==$nullable && $step>=(int)($old['step']??0)) {
                                 $this->sql(str_replace('{prefix}',$this->prefix,$ddl));
                             }
-                            $this->verify($name,self::outsideOperationSchema($first['schema']['operations']));
-                        } elseif (!$this->exists($name)) {
-                            // A recorded completed step must never lose its table.
-                            if ($old && $step < (int)$old['step']) { throw new RuntimeException('ACS_MIGRATION_OBJECT_LOST'); }
-                            $this->sql(str_replace('{prefix}', $this->prefix, $ddl));
+                            foreach ($registry as $source) {
+                                if (isset($source['schema'][$name])) {
+                                    $this->verify($name,self::nullableSchema($source['schema'][$name],$nullable));
+                                    break;
+                                }
+                            }
+                        } else {
+                            if (!$this->exists($name)) {
+                                // A recorded completed step must never lose its table.
+                                if ($old && $step < (int)$old['step']) { throw new RuntimeException('ACS_MIGRATION_OBJECT_LOST'); }
+                                $this->sql(str_replace('{prefix}', $this->prefix, $ddl));
+                            }
+                            $this->verify($name, $migration['schema'][$name]);
                         }
-                        if ($version!=='032_outside_operations') $this->verify($name, $migration['schema'][$name]);
                         ++$step;
                         $this->sql('UPDATE '.$this->table('schema_migrations').' SET step=?,updated_at=? WHERE version=?', [$step, time(), $version]);
                     }

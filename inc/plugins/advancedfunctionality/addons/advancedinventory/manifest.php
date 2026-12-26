@@ -41,6 +41,9 @@ return [
                 'af_advancedinventory_empty' => 'Инвентарь пуст.',
                 'af_advancedinventory_error_disabled' => 'Инвентарь отключён',
                 'af_advancedinventory_error_denied' => 'Недостаточно прав для просмотра.',
+                'af_advancedinventory_error_fragment' => 'Не удалось загрузить раздел инвентаря.',
+                'af_advancedinventory_error_talent_missing' => 'Сведения о таланте недоступны.',
+                'af_advancedinventory_talent_view' => 'Владение талантами',
             ],
             'admin' => [
                 'af_advancedinventory_group' => 'AF: Инвентарь',
@@ -61,6 +64,9 @@ return [
                 'af_advancedinventory_empty' => 'Inventory is empty.',
                 'af_advancedinventory_error_disabled' => 'Inventory is disabled',
                 'af_advancedinventory_error_denied' => 'Not allowed to view this inventory.',
+                'af_advancedinventory_error_fragment' => 'Unable to load inventory content.',
+                'af_advancedinventory_error_talent_missing' => 'Talent details are unavailable.',
+                'af_advancedinventory_talent_view' => 'Owned talents',
             ],
             'admin' => [
                 'af_advancedinventory_group' => 'AF: Inventory',

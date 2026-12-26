@@ -81,6 +81,20 @@ final class AF_ADVINV_WriterBoundary
         }
     }
 
+    /** Same InnoDB owner row as standalone writers. The parent owns COMMIT and releases the row locks. */
+    public function participateGrant(int $uid,callable $work): mixed
+    {
+        if (!class_exists('AF_ACS_TransactionManager',false)) throw new RuntimeException('INV_WRITER_BOUNDARY_REQUIRED');
+        AF_ACS_TransactionManager::assertOwnedConnection($this->link);
+        $id=spl_object_id($this->link);
+        if ($uid<1 || isset(self::$transactions[$id])) throw new RuntimeException('INV_WRITER_BOUNDARY_REQUIRED');
+        $this->query('INSERT INTO '.$this->table('owner_state').' (uid,inventory_version) VALUES (?,1) ON DUPLICATE KEY UPDATE uid=uid',[$uid]);
+        $this->rows('SELECT uid FROM '.$this->table('owner_state').' WHERE uid=? FOR UPDATE',[$uid]);
+        self::$transactions[$id]=[$uid];
+        try { return $work($this); }
+        finally { unset(self::$transactions[$id]); }
+    }
+
     public function item(int $uid, int $itemId): array
     {
         $row = $this->rows('SELECT * FROM '.$this->table('items').' WHERE id=? AND uid=? FOR UPDATE',[$itemId,$uid])[0] ?? null;

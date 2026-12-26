@@ -107,6 +107,11 @@ final class AF_ACS_CombatCard
     }
     public static function render(array $card):string
     {
+        if (($card['publication_kind']??null)==='noncombat') {
+            require_once __DIR__.'/CheckLabels.php';
+            $label=AF_ACS_CheckLabels::text(($card['check']['outcome']??null)==='succeeded'?'published_success':'published_failure');
+            return '<aside class="af-acs-card">'.self::esc($label).'</aside>';
+        }
         $full=$card['mechanics_confirmed'] && $card['details']!==null;
         $header='ACS · '.$card['label'];
         if($full){$outcomes=[];foreach($card['details'] as $a)foreach($a['strikes'] as $s)$outcomes[self::outcome($s['outcome'])]=true;

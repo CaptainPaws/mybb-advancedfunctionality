@@ -29,7 +29,7 @@ final class AF_ACS_PublishService
         $row=$this->store->submission($id)??throw new RuntimeException('ACS_SUBMISSION_NOT_FOUND');
         if ($row['author_uid']!==$this->access->uid()) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
         $this->access->thread($row['tid']);
-        if (!$this->preparation->roles($row['session_id'],$row['author_uid'])) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
+        if ($row['session_id']!==null && !$this->preparation->roles($row['session_id'],$row['author_uid'])) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
         return $row;
     }
 
@@ -51,9 +51,10 @@ final class AF_ACS_PublishService
         $uid=$this->access->uid();
         $draft=$this->preparation->draft(AF_ACS_Repository::integer($request['draft_id']??null),$uid)??throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');
         foreach($this->preparation->sealRows($draft['id'],true) as $seal)if(($this->preparation->sealPayload($seal)['deferred']??false)===true)throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
-        $session=$this->preparation->session($draft['session_id'])??throw new RuntimeException('ACS_SESSION_UNAVAILABLE');
-        $this->access->draftThread($session['tid']);
-        if (!$this->preparation->roles($draft['session_id'],$uid)) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
+        $tid=$draft['turn_id']===null?$draft['publication_context']['tid']
+            :($this->preparation->session($draft['session_id'])['tid']??throw new RuntimeException('ACS_SESSION_UNAVAILABLE'));
+        $this->access->draftThread((string)$tid);
+        if ($draft['session_id']!==null && !$this->preparation->roles($draft['session_id'],$uid)) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
         $row=$this->store->issue(['schema_version'=>1,'author_uid'=>$uid]+$request,function(array $current) use ($draft,$uid): void {
             if($current['status']==='sealed')foreach(json_decode($current['mechanics_json'],true,32,JSON_THROW_ON_ERROR)['actions'] as $action){
                 $category=AF_ACS_ItemActionService::isItem($action['ability_key'])?(str_starts_with($action['ability_key'],'item:consume:')?'item_consume':'equipment_change'):'ordinary';
@@ -68,7 +69,8 @@ final class AF_ACS_PublishService
 
     private function projection(array $row, ?array $receipt = null, string $code = '', array $errors = []): array
     {
-        if($receipt!==null)$receipt=(new AF_ACS_AudienceService($this->preparation,$this->access,$row['session_id'],$row['encounter_id']))->receipt($receipt);
+        if ($receipt!==null && $row['turn_id']===null) $receipt=AF_ACS_AudienceService::turnlessReceipt($receipt,$row,$this->preparation,$this->access);
+        elseif($receipt!==null)$receipt=(new AF_ACS_AudienceService($this->preparation,$this->access,$row['session_id'],$row['encounter_id']))->receipt($receipt);
         return ['schema_version'=>1,'submission_id'=>$row['submission_id'],'status'=>$receipt?'COMMITTED':strtoupper($row['status']),
             'state_version'=>$row['state_version'],'pid'=>$row['pid'],'mechanics_confirmed'=>$receipt!==null,
             'receipt'=>$receipt,'code'=>$code,'validation_errors'=>$errors];
@@ -94,7 +96,11 @@ final class AF_ACS_PublishService
                 } catch (Throwable $error) {
                     // Only the version we actually checked can be rejected before native dispatch.
                     $row=$this->store->rejectBeforePosting($id,$row['state_version'],'prepublication_validation_failed',$this->authorization($row));
-                    return $this->projection($row,null,AF_ACS_GameplayPolicy::diagnostic($error) ?? 'ACS_PUBLICATION_VALIDATION_FAILED');
+                    return $this->projection($row,null,AF_ACS_GameplayPolicy::diagnostic($error) ?? match($error->getMessage()) {
+                        'ACS_PUBLICATION_CONDITIONS_CHANGED','ACS_PUBLICATION_CONTEXT_MISMATCH','ACS_CHECK_DEFINITION_STALE',
+                        'ACS_CHECK_CAPABILITY','ACS_CHECK_CONTEXT_UNAVAILABLE','ACS_CHECK_ACCESS_DENIED'=>$error->getMessage(),
+                        default=>'ACS_PUBLICATION_VALIDATION_FAILED',
+                    });
                 }
                 if ($row['status']==='registered') {
                     $row=$this->store->validating($id,$row['state_version'],$this->authorization($row));

@@ -237,13 +237,13 @@ class AF_ACS_Repository
     }
 
     /** Caller must own the session transaction; insert-only, no historical mutator. */
-    protected function insertSnapshot(string $sessionId, array $source, array $payload): string
+    protected function insertSnapshot(?string $sessionId, array $source, array $payload): string
     {
         $json = self::json($payload);
         // Arithmetic/engine identifiers are explicit, never inferred on reload.
         self::text($payload['numeric_policy'] ?? '', 64);
         self::text($payload['engine_version'] ?? '', 64);
-        $values = [self::integer($sessionId), self::key($source['source_system'] ?? '', 32), self::text($source['source_key'] ?? '', 191), self::key($source['contract_id'] ?? '', 96), self::text($source['contract_version'] ?? '', 64), $payload['schema_version'], hash('sha256', $json), $json, time()];
+        $values = [$sessionId===null?null:self::integer($sessionId), self::key($source['source_system'] ?? '', 32), self::text($source['source_key'] ?? '', 191), self::key($source['contract_id'] ?? '', 96), self::text($source['contract_version'] ?? '', 64), $payload['schema_version'], hash('sha256', $json), $json, time()];
         return $this->sql('INSERT INTO '.$this->table('snapshots').' (session_id,source_system,source_key,contract_id,contract_version,schema_version,content_hash,payload_json,created_at) VALUES (?,?,?,?,?,?,?,?,?)', $values)['id'];
     }
 

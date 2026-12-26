@@ -66,6 +66,7 @@ function af_apui_profile_inventory_entity_url(int $uid, string $entity, string $
 {
     global $mybb;
 
+    if ((int)($mybb->settings['af_advancedinventory_enabled'] ?? 1)!==1) return '';
     if ($uid <= 0 || !function_exists('af_advancedinventory_url')
         || !function_exists('af_advinv_get_entities') || !function_exists('af_inv_user_can_view')) {
         return '';
@@ -83,6 +84,9 @@ function af_apui_profile_inventory_entity_url(int $uid, string $entity, string $
 
     $params = ['uid' => $uid, 'entity' => $entity];
     if ($subfilter !== '') {
+        if (function_exists('af_advinv_talent_view') && af_advinv_talent_view($entity,$subfilter)) {
+            return af_advancedinventory_url('entity',$params+['sub'=>$subfilter],false);
+        }
         if (!function_exists('af_advinv_get_ui_subfilters')) {
             return '';
         }
@@ -190,7 +194,8 @@ function af_apui_get_profile_quick_link_items(array $context): array
                 $item['modal_url'] = af_apui_append_query_arg($item['url'], 'embed', '1');
             } elseif (in_array($item['key'], ['application','arsenal','talents','resources','pets'], true) && !isset($registered[$key])) {
                 $item['modal_kind'] = 'fragment';
-                $item['modal_url'] = 'member.php?action=profile&uid='.$uid.'&af_profile_tab=quick&af_profile_quick='.rawurlencode($item['key']);
+                $item['modal_url'] = rtrim((string)($GLOBALS['mybb']->settings['bburl'] ?? ''), '/').'/member.php?'
+                    .http_build_query(['action'=>'profile','uid'=>$uid,'af_profile_tab'=>'quick','af_profile_quick'=>$item['key']],'','&',PHP_QUERY_RFC3986);
             }
         }
         $items[] = $item;
@@ -370,10 +375,10 @@ function af_apui_profile_quick_content(int $uid, string $key): array
         $entity = ['arsenal'=>'equipment','talents'=>'abilities','resources'=>'resources','pets'=>'pets'][$key];
         if (af_apui_profile_inventory_entity_url($uid, $entity, $key === 'talents' ? 'talent' : '') === '') return [404, ['error'=>'Раздел недоступен.']];
         if ($key === 'arsenal' && function_exists('af_advancedinventory_build_equipment_fragment')) $html = af_advancedinventory_build_equipment_fragment($uid);
-        elseif (function_exists('af_advinv_render_entity_tab')) {
+        elseif (function_exists('af_advinv_render_entity_tab') && function_exists('af_advancedinventory_wrap_entity_panel')) {
             $mode = in_array($entity, ['equipment','abilities'], true) && function_exists('af_advinv_resolve_owner_sheet_mode') ? af_advinv_resolve_owner_sheet_mode($uid, '') : '';
-            $sub = function_exists('af_advinv_resolve_active_subfilter') ? af_advinv_resolve_active_subfilter($entity, $key === 'talents' ? 'talent' : '', $uid, $mode) : '';
-            $html = af_advinv_render_entity_tab($entity, $uid, $sub, 1, true, '', $mode);
+            $sub=$key==='talents'?'talent':(function_exists('af_advinv_resolve_active_subfilter')?af_advinv_resolve_active_subfilter($entity,'',$uid,$mode):'');
+            $html = af_advancedinventory_wrap_entity_panel(af_advinv_render_entity_tab($entity,$uid,$sub,1,true,'',$mode),$uid,$entity,$sub,1,'',$mode);
         }
         if (function_exists('af_advancedinventory_append_embedded_assets')) af_advancedinventory_append_embedded_assets($assets, true);
     } else return [400, ['error'=>'Неизвестный раздел.']];

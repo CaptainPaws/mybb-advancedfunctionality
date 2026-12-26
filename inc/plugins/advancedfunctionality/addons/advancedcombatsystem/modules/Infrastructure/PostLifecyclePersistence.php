@@ -16,7 +16,8 @@ trait AF_ACS_PostLifecyclePersistence
         self::key($event,64);$this->transactions->assertExternalBoundary();
         return $this->transactions->run(function()use($id,$event,$invalidate):array {
             $this->writable();$row=$this->submission($id)??throw new RuntimeException('ACS_SUBMISSION_NOT_FOUND');
-            $this->lockSession($row['session_id']);$row=$this->submission($id);
+            if ($row['session_id']!==null) $this->lockSession($row['session_id']);
+            $row=$this->submission($id);
             if ($row['pid']===null) { throw new RuntimeException('ACS_POST_CONFIRMATION_DENIED'); }
             $post=$this->knownPostState($row);
             $e=json_decode($row['evidence_json'],true,32,JSON_THROW_ON_ERROR);

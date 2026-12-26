@@ -474,6 +474,10 @@ final class AF_ACS_Testpack
             if ($type === 'arpg_bestiary') unset($template['ability_keys']); // Compared by key and pin above.
             [$expected,$errors] = self::validate($type,$template);
             if ($errors) throw new RuntimeException('ACS_TESTPACK_KB_INVALID:'.$key);
+            $legacyElixirText='Товар для проверки покупки и хранения. Боевое восстановление ресурса не поддерживается.';
+            $repairElixir=$allowEp && $key==='acs_test_energy_elixir' && empty($old['item']['on_use']['effects'])
+                && $row['short_ru']===$legacyElixirText && $row['body_ru']===$legacyElixirText;
+            if ($repairElixir) $new['item']['on_use']=$expected['rules']['item']['on_use'];
             foreach (array_unique(array_merge(array_keys($old),array_keys($expected['rules']))) as $field) {
                 if ($field !== 'ability_keys' && af_kb_arpg_acs_fingerprint($new[$field] ?? null)
                     !== af_kb_arpg_acs_fingerprint($expected['rules'][$field] ?? null)) {
@@ -481,6 +485,7 @@ final class AF_ACS_Testpack
                 }
             }
             foreach (['title_ru'=>'title','short_ru'=>'description','body_ru'=>'description'] as $column=>$field) {
+                if ($repairElixir && $column!=='title_ru') continue;
                 if ($row[$column] !== $entry[$field]) $item['manual'][$column] = ['stored'=>$row[$column],'template'=>$entry[$field]];
             }
             if ($type === 'arpg_ability' && af_kb_arpg_acs_fingerprint($meta->ability_catalog ?? null)
@@ -508,6 +513,10 @@ final class AF_ACS_Testpack
                 $blockData->rules = self::patchJson($blockData->rules,$old,$new);
                 $item['writes'] = ['data'=>$data,'meta'=>$meta,'block'=>$blockData,'block_id'=>(int)$block['id'],
                     'expected'=>af_kb_arpg_acs_fingerprint([$row['data_json'],$row['meta_json'],$block['data_json']])];
+                if ($repairElixir) {
+                    $item['writes']['description']=$entry['description'];
+                    $item['changes']['description']=['before'=>$legacyElixirText,'after'=>$entry['description']];
+                }
                 if ($type === 'arpg_ability') {
                     $version = ['revision'=>$row['revision'] ?? $old['revision'] ?? null,
                         'declared_version'=>$old['version'] ?? null,'fingerprint'=>$source['fingerprint']];
@@ -569,8 +578,13 @@ final class AF_ACS_Testpack
                 if (!$item['writes']) continue;
                 $write = $item['writes'];
                 $quote = static fn(object $value): string => "'".$db->escape_string(json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION))."'";
+                $description='';
+                if (isset($write['description'])) {
+                    $text="'".$db->escape_string($write['description'])."'";
+                    $description=',short_ru='.$text.',body_ru='.$text;
+                }
                 self::query('UPDATE `'.TABLE_PREFIX.'af_kb_entries` SET data_json='.$quote($write['data'])
-                    .',meta_json='.$quote($write['meta']).',updated_at='.TIME_NOW.' WHERE id='.$item['id']);
+                    .',meta_json='.$quote($write['meta']).$description.',updated_at='.TIME_NOW.' WHERE id='.$item['id']);
                 self::query('UPDATE `'.TABLE_PREFIX.'af_kb_blocks` SET data_json='.$quote($write['block']).' WHERE id='.$write['block_id']);
                 self::insert('af_kb_log',['uid'=>$uid,'action'=>'update','type'=>$item['type'],'key'=>$key,
                     'diff_json'=>json_encode(['provenance'=>self::LEDGER_TYPE,'repair'=>'ACS-TESTPACK-02',
@@ -672,6 +686,7 @@ final class AF_ACS_Testpack
             $row = af_kb_arpg_acs_lookup($type,$key);
             $codes = [];
             $slotProblem = '';
+            $source=[];
             if (!$row || (int)$row['id'] !== (int)($ledger['kb'][$key] ?? 0) || empty($row['active'])) {
                 $codes[] = 'provenance_object_missing_replaced_or_disabled';
             } else {
@@ -742,7 +757,10 @@ final class AF_ACS_Testpack
                     $codes[] = self::safeCode($error);
                 }
             }
-            if ($key === 'acs_test_energy_elixir') $slotProblem .= ' · Боевое применение: WAITING_FOR_R3_EP_RESOURCE';
+            if ($key === 'acs_test_energy_elixir') {
+                $effect=$source['rules']['item']['on_use']['effects']??[];
+                $slotProblem .= $effect===[['op'=>'add_ep','value'=>30]]?' · +30 EP · Revision 3':' · Определение +30 EP требует обновления';
+            }
             if ($type === 'arpg_item') {
                 $slotId = (int)($ledger['slots'][$key] ?? 0);
                 $kbId = (int)($ledger['kb'][$key] ?? 0);

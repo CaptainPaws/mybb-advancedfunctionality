@@ -15,6 +15,7 @@ final class AF_ACS_PublicationStatusQuery extends AF_ACS_Repository
         if (!$found) { return null; }
         $store=new AF_ACS_SubmissionStore($this->connection);$row=$store->submission($found['submission_id']);
         $access->thread($row['tid']);
+        if ($row['turn_id']===null) return null; // Combat card DTO contains turn-specific data.
         $roles=$this->sql('SELECT role FROM '.$this->table('session_roles').' WHERE session_id=? AND uid=? AND (expires_at IS NULL OR expires_at>?)',[$row['session_id'],$uid,time()])['rows'];
         if (!$roles) { throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED'); }
         $post=$this->sql('SELECT visible FROM `'.$this->prefix.'posts` WHERE pid=?',[$pid])['rows'][0]??null;

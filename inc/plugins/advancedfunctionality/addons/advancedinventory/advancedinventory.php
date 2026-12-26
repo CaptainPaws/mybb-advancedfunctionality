@@ -593,6 +593,20 @@ function af_advancedinventory_build_equipment_fragment(int $ownerUid, string $sh
         . '<div class="af-inv-tab-content"><div id="af-inv-panel">' . $content . '</div></div></div>';
 }
 
+/** Container for owner-authorized entity panels used by standalone pages and profile fragments. */
+function af_advancedinventory_wrap_entity_panel(string $content,int $ownerUid,string $entity,string $sub,int $page,string $search,string $mode): string
+{
+    global $lang;
+    if ($content==='') return '';
+    $base=af_advancedinventory_url('entity',['uid'=>$ownerUid,'mode'=>$mode]);
+    $first=af_advancedinventory_url('entity',['uid'=>$ownerUid,'entity'=>$entity,'sub'=>$sub,'page'=>$page,'search'=>$search,'mode'=>$mode,'ajax'=>1]);
+    return '<div class="af-inv-page af-aa-context af-aa-context--inventory" data-owner="'.$ownerUid
+        .'" data-default-tab="'.htmlspecialchars_uni($entity).'" data-entity-base="'.htmlspecialchars_uni($base)
+        .'" data-first-url="'.htmlspecialchars_uni($first).'" data-fragment-error="'
+        .htmlspecialchars_uni((string)($lang->af_advancedinventory_error_fragment ?? 'Unable to load inventory content.'))
+        .'"><div class="af-inv-tab-content"><div class="af-inv-panel" data-af-inv-panel>'.$content.'</div></div></div>';
+}
+
 function af_advancedinventory_render_abilities(): void
 {
     global $mybb, $headerinclude, $templates, $lang, $db;
@@ -1125,6 +1139,16 @@ function af_advinv_get_ui_subfilters(string $entity, int $ownerUid = 0, string $
     return $filters;
 }
 
+/** Explicit display of owned talents uses the installed filter and no equipment controls. */
+function af_advinv_talent_view(string $entity,string $subtype): bool
+{
+    if ($entity!=='abilities' || $subtype!=='talent') return false;
+    foreach (af_advinv_get_entity_filters('abilities') as $filter) {
+        if (($filter['code']??null)==='talent') return true;
+    }
+    return false;
+}
+
 function af_advinv_resolve_active_subfilter(string $entity, string $subtype, int $ownerUid = 0, string $sheetMode = ''): string
 {
     $entity = af_advancedinventory_normalize_entity($entity);
@@ -1557,7 +1581,11 @@ function af_advancedinventory_log_schema_columns(): void
 
 function af_advancedinventory_render_tab(): void
 {
-    global $mybb, $headerinclude, $templates;
+    global $mybb, $headerinclude, $templates, $lang;
+
+    if ((int)($mybb->settings['af_advancedinventory_enabled'] ?? 1) !== 1) {
+        error((string)($lang->af_advancedinventory_error_disabled ?? 'Inventory is disabled'));
+    }
 
     $viewerUid = (int)($mybb->user['uid'] ?? 0);
     $ownerUid = (int)$mybb->get_input('uid');
@@ -1585,18 +1613,22 @@ function af_advancedinventory_render_tab(): void
     $sheetMode = in_array($tab, ['equipment', 'abilities'], true)
         ? af_advinv_resolve_owner_sheet_mode($ownerUid, $requestedMode)
         : '';
-    $sub = af_advinv_resolve_active_subfilter($tab, (string)$mybb->get_input('sub'), $ownerUid, $sheetMode);
+    $requestedSub=(string)$mybb->get_input('sub');
+    $sub=af_advinv_talent_view($tab,$requestedSub)?'talent':af_advinv_resolve_active_subfilter($tab,$requestedSub,$ownerUid,$sheetMode);
     $pageNum = max(1, (int)$mybb->get_input('page'));
     $search = trim((string)$mybb->get_input('search'));
     $fragment = (int)$mybb->get_input('ajax') === 1 || (int)$mybb->get_input('fragment') === 1;
 
     $af_inv_frame_content = af_advinv_render_entity_tab($tab, $ownerUid, $sub, $pageNum, true, $search, $sheetMode);
     if ($fragment) {
+        header('Content-Type: text/html; charset=UTF-8');
+        header('Cache-Control: private, no-store');
         echo $af_inv_frame_content;
         exit;
     }
 
-    af_advancedinventory_append_runtime_assets($headerinclude, false);
+    $af_inv_frame_content=af_advancedinventory_wrap_entity_panel($af_inv_frame_content,$ownerUid,$tab,$sub,$pageNum,$search,$sheetMode);
+    af_advancedinventory_append_runtime_assets($headerinclude, true);
 
     $af_inv_frame_title = htmlspecialchars_uni((string)($tabs[$tab] ?? $tab));
     $tpl = $templates->get('advancedinventory_entity_frame', 1, 0);
@@ -2601,7 +2633,7 @@ function af_advinv_build_appearance_response_item(array $item, array $activeStat
 
 function af_advinv_enrich_items_from_kb(array $items): array
 {
-    global $db;
+    global $db, $lang;
 
     if (!$items) {
         return $items;
@@ -2622,7 +2654,7 @@ function af_advinv_enrich_items_from_kb(array $items): array
             $title = trim((string)($item['title'] ?? ''));
             $icon = trim((string)($item['icon'] ?? ''));
             $kbKey = trim((string)($item['kb_key'] ?? ''));
-            $isAbility = af_advinv_is_spell_kb_type((string)($item['kb_type'] ?? ''));
+            $isAbility = af_advinv_is_ability_like_kb_type((string)($item['kb_type'] ?? ''));
             if ($kbKey === '' || (!$isAbility && $title !== '' && $icon !== '')) {
                 continue;
             }
@@ -2652,6 +2684,11 @@ function af_advinv_enrich_items_from_kb(array $items): array
             }
 
             if ($whereOr) {
+                $textColumns=[];
+                foreach (['short_ru','short_en','body_ru','body_en'] as $column) {
+                    $textColumns[]=($db->field_exists($column,$kbTablePlain)?$column:"''").' AS '.$column;
+                }
+                $active=$db->field_exists('active',$kbTablePlain)?' AND active=1':'';
                 $q = $db->query(
                     "SELECT "
                     . $typeExpr . " AS kb_type, "
@@ -2659,9 +2696,9 @@ function af_advinv_enrich_items_from_kb(array $items): array
                     . $titleRuExpr . " AS title_ru, "
                     . $titleEnExpr . " AS title_en, "
                     . $titleExpr . " AS title_plain, "
-                    . $metaExpr . " AS meta_json
+                    . $metaExpr . " AS meta_json, ".implode(", ",$textColumns)."
                     FROM " . $kbTableSql . "
-                    WHERE " . implode(' OR ', $whereOr)
+                    WHERE (" . implode(' OR ', $whereOr).")".$active
                 );
 
                 while ($row = $db->fetch_array($q)) {
@@ -2677,6 +2714,8 @@ function af_advinv_enrich_items_from_kb(array $items): array
                     $kbKey = trim((string)($row['kb_key'] ?? ''));
 
                     $kbMap[$kbType . '||' . $kbKey] = [
+                        'short'=>function_exists('af_kb_pick_text')?af_kb_pick_text($row,'short'):'',
+                        'body'=>function_exists('af_kb_pick_text')?af_kb_pick_text($row,'body'):'',
                         'title' => $t,
                         'icon'  => af_advinv_kb_extract_icon((string)($row['meta_json'] ?? '')),
                         'meta' => af_advinv_decode_meta_json((string)($row['meta_json'] ?? '')),
@@ -2701,11 +2740,18 @@ function af_advinv_enrich_items_from_kb(array $items): array
             if (trim((string)($item['icon'] ?? '')) === '' && $fromKb['icon'] !== '') {
                 $item['icon'] = $fromKb['icon'];
             }
-            if (!empty($fromKb['meta']) && is_array($fromKb['meta']) && af_advinv_is_ability_like_kb_type($kbType)) {
-                $item = array_merge($item, af_advinv_extract_ability_fields($fromKb['meta']));
+            if (af_advinv_is_ability_like_kb_type($kbType)) {
+                $meta=$fromKb['meta'];
+                $meta['kb_type']=$kbType;
+                $meta['short']??=$fromKb['short'];
+                $meta['description']??=$fromKb['body'];
+                $item=array_merge($item,af_advinv_extract_ability_fields($meta));
             }
         } elseif ($kbKey !== '' && trim((string)($item['title'] ?? '')) === '') {
             $item['title'] = $kbKey;
+        }
+        if (!$fromKb && $kbType==='arpg_talent') {
+            $item['ability_description']=(string)($lang->af_advancedinventory_error_talent_missing ?? 'Talent details are unavailable.');
         }
 
         $meta = af_advinv_decode_meta_json((string)($item['meta_json'] ?? ''));
@@ -3326,7 +3372,9 @@ function af_inv_get_items(int $uid, array $filters = []): array
         $sheetMode = af_advinv_resolve_owner_sheet_mode($uid);
     }
     $activeSubtype = af_advinv_resolve_active_subfilter($entityFilter, (string)($filters['subtype'] ?? 'all'), $uid, $sheetMode);
-    if ($activeSubtype !== 'all') {
+    if (!empty($filters['_owned_talent_view']) && $entityFilter==='abilities') {
+        $where[]="subtype='talent' AND kb_type='arpg_talent'";
+    } elseif ($activeSubtype !== 'all') {
         $where[] = "subtype='" . $db->escape_string($activeSubtype) . "'";
     } elseif ($entityFilter !== '' && !empty($filters['arpg_ui_only']) && $sheetMode === 'arpg') {
         $hiddenSubtypes = af_advinv_arpg_hidden_inventory_subtypes($entityFilter);
@@ -4122,12 +4170,13 @@ function af_advinv_render_entity_tab(string $entity, int $ownerUid, string $sub,
 
 function af_advinv_render_entity_generic(string $entity, int $ownerUid, string $sub, int $page, bool $ajax, string $search = '', string $sheetMode = ''): string
 {
-    global $mybb;
+    global $mybb, $lang;
     $entity = af_advancedinventory_normalize_entity($entity);
     if ($sheetMode === '' && in_array($entity, ['equipment', 'abilities'], true)) {
         $sheetMode = af_advinv_resolve_owner_sheet_mode($ownerUid);
     }
-    $sub = af_advinv_resolve_active_subfilter($entity, $sub, $ownerUid, $sheetMode);
+    $talentView=af_advinv_talent_view($entity,$sub);
+    if (!$talentView) $sub=af_advinv_resolve_active_subfilter($entity,$sub,$ownerUid,$sheetMode);
     $arpgRestrictedUi = strtolower(trim($sheetMode)) === 'arpg'
         && (bool)af_advinv_arpg_hidden_inventory_subtypes($entity);
 
@@ -4138,12 +4187,13 @@ function af_advinv_render_entity_generic(string $entity, int $ownerUid, string $
         'search' => $search,
         'sheet_mode' => $sheetMode,
         'arpg_ui_only' => $arpgRestrictedUi,
+        '_owned_talent_view'=>$talentView,
     ];
 
     $data = af_inv_get_items($ownerUid, array_merge($filters, ['enrich' => true]));
     $items = (array)($data['items'] ?? []);
-    $canManage = af_advancedinventory_user_can_manage();
-    $canEditOwner = af_inv_can_manage_owner((int)($mybb->user['uid'] ?? 0), $ownerUid);
+    $canManage = !$talentView && af_advancedinventory_user_can_manage();
+    $canEditOwner = !$talentView && af_inv_can_manage_owner((int)($mybb->user['uid'] ?? 0), $ownerUid);
     $equipped = $entity === 'equipment' ? af_inv_get_equipped($ownerUid) : [];
     $wallet = af_advinv_wallet_payload($ownerUid);
 
@@ -4154,6 +4204,12 @@ function af_advinv_render_entity_generic(string $entity, int $ownerUid, string $
         af_advancedinventory_subfilters($entity, $ownerUid, $sheetMode),
         $sheetMode
     );
+
+    if ($entity==='abilities' && $sheetMode==='arpg' && af_advinv_talent_view($entity,'talent')) {
+        $url=af_advancedinventory_url('entity',['uid'=>$ownerUid,'entity'=>$entity,'sub'=>'talent','mode'=>$sheetMode,'ajax'=>1]);
+        $filterButtons.='<a class="af-inv-subfilter'.($talentView?' is-active':'').'" href="'.htmlspecialchars_uni($url).'">'
+            .htmlspecialchars_uni((string)($lang->af_advancedinventory_talent_view ?? 'Owned talents')).'</a>';
+    }
 
     $selectedItemId = !empty($items) ? (int)($items[0]['id'] ?? 0) : 0;
     $hiddenPostKey = htmlspecialchars_uni((string)$mybb->post_code);

@@ -15,16 +15,10 @@ final class AF_ACS_OperationStore extends AF_ACS_Repository
         $hash=hash('sha256',$json);
         return $this->transactions->run(function () use ($key,$request,$execute,$json,$hash): array {
             $this->writable();
-            if ($this->sql('SELECT id FROM '.$this->table('sessions').' WHERE tid=? LIMIT 1',[$request['tid']])['rows']) {
-                throw new RuntimeException('ACS_CHECK_CONTEXT_UNAVAILABLE');
-            }
-            $sheet=$this->sql('SELECT id,uid,tid FROM `'.$this->prefix.'af_cs_sheets` WHERE id=? FOR SHARE',[$request['sheet_id']])['rows'][0]??null;
-            if (!$sheet || (!($request['gm_authorized']??false) && (string)$sheet['uid']!==$request['actor_uid'])) {
-                throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
-            }
+            $sheet=$this->outsideCheckSheet($request);
             $old=$this->get($key);
             if ($old) {
-                if ($old['session_id']!==null || $old['kind']!=='check.outside' || !hash_equals($old['payload_hash'],$hash)) {
+                if ($old['session_id']!==null || $old['kind']!==($request['publication']??false?'check.outside_seal':'check.outside') || !hash_equals($old['payload_hash'],$hash)) {
                     throw new RuntimeException('ACS_OPERATION_KEY_CONFLICT');
                 }
                 if ($old['status']!=='committed') throw new RuntimeException('ACS_RECOVERY_REQUIRED');
@@ -35,10 +29,28 @@ final class AF_ACS_OperationStore extends AF_ACS_Repository
             if ((int)$recent>=20) throw new RuntimeException('ACS_RATE_LIMIT');
             $result=$execute($sheet);
             $this->sql('INSERT INTO '.$this->table('operations')
-                ." (operation_key,session_id,kind,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,NULL,'check.outside',?,'committed',1,?,?,?)",
-                [$key,$hash,$json,self::json($result),time()]);
+                . " (operation_key,session_id,kind,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,NULL,?,?,'committed',1,?,?,?)",
+                [$key,($request['publication']??false)?'check.outside_seal':'check.outside',$hash,$json,self::json($result),time()]);
             return $result;
         });
+    }
+
+    public function previewOutsideCheck(array $request,callable $preview): array
+    {
+        return $this->transactions->run(fn()=>$preview($this->outsideCheckSheet($request)));
+    }
+
+    public function outsideCheckSheet(array $request): array
+    {
+        $this->transactions->assertInternalBoundary();
+        if ($this->sql('SELECT id FROM '.$this->table('sessions').' WHERE tid=? LIMIT 1',[$request['tid']])['rows']) {
+            throw new RuntimeException('ACS_CHECK_CONTEXT_UNAVAILABLE');
+        }
+        $sheet=$this->sql('SELECT id,uid,tid FROM `'.$this->prefix.'af_cs_sheets` WHERE id=? FOR SHARE',[$request['sheet_id']])['rows'][0]??null;
+        if (!$sheet || (!($request['gm_authorized']??false) && (string)$sheet['uid']!==$request['actor_uid'])) {
+            throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
+        }
+        return $sheet;
     }
 
     public function claimOutsideAttempt(string $identity,string $operation): void

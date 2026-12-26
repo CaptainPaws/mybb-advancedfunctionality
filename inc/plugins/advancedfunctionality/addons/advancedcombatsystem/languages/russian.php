@@ -35,6 +35,7 @@ return [
     'af_acs_rules_action_template'=>'Ключ шаблона KnowledgeBase',
     'af_acs_rules_action_record'=>'Типизированное определение в JSON',
     'af_acs_rules_action_save'=>'Сохранить действие',
+    'af_acs_rules_action_template_confirm'=>'Подтвердить этот шаблон KnowledgeBase для эпизода',
     'af_acs_rules_action_saved'=>'Определение действия сохранено.',
     'af_acs_rules_action_invalid'=>'Сохранить определение действия не удалось.',
     'af_acs_rules_character_ap_budget'=>'Очки действий на персонажа',
