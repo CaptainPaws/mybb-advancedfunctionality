@@ -1557,7 +1557,8 @@ function af_advancedpostcounter_pages_install(): void
 
         if (file_exists($dst)) {
             $dstCode = @file_get_contents($dst);
-            if ($dstCode === false || strpos($dstCode, $signature) === false) {
+            if ($dstCode === false || (strpos($dstCode, $signature) === false
+                && !($signature === 'AF_APC_PAGE_ALIAS' && strpos($dstCode, 'AF_APC_POSTSACTIVITY_ALIAS') !== false))) {
                 continue;
             }
             if ($dstCode !== false && hash('sha256', $dstCode) === hash('sha256', $srcCode)) {
@@ -1591,7 +1592,8 @@ function af_advancedpostcounter_pages_uninstall(): void
         }
 
         $code = @file_get_contents($dst);
-        if ($code === false || strpos($code, $signature) === false) {
+        if ($code === false || (strpos($code, $signature) === false
+            && !($signature === 'AF_APC_PAGE_ALIAS' && strpos($code, 'AF_APC_POSTSACTIVITY_ALIAS') !== false))) {
             continue;
         }
 
@@ -1798,7 +1800,7 @@ function af_apc_build_snapshot_payload(int $uid, int $total, int $week, int $mon
     $labelPlain = 'Постов:';
     $labelHtml = '<span class="af-apc-label-text">' . htmlspecialchars_uni($labelPlain) . '</span>';
 
-    $settingLabelHtml = af_apc_sanitize_label_html((string)($mybb->settings['af_advancedpostcounter_postbit_label_html'] ?? ''), 200);
+    $settingLabelHtml = af_apc_sanitize_label_html((string)($mybb->settings['af_advancedpostcounter_postbit_label_html'] ?? ''), 1200);
     if ($settingLabelHtml !== '') {
         $labelHtml = $settingLabelHtml;
     }
@@ -3134,18 +3136,17 @@ function af_apc_install_postsactivity_alias(bool $force = false): void
         return;
     }
 
-    if (file_exists($dst) && !$force) {
-        $dstCode = @file_get_contents($dst);
-        if ($dstCode !== false && strpos($dstCode, 'AF_APC_POSTSACTIVITY_ALIAS') === false) {
-            // Не наш файл — не трогаем
-            return;
-        }
+    if (is_link($dst)) {
+        return;
     }
 
-    // Если наш и одинаковый — не пишем
     if (file_exists($dst)) {
         $dstCode = @file_get_contents($dst);
-        if ($dstCode !== false && hash('sha256', $dstCode) === hash('sha256', $srcCode)) {
+        if ($dstCode === false || (strpos($dstCode, 'AF_APC_PAGE_ALIAS') === false
+            && strpos($dstCode, 'AF_APC_POSTSACTIVITY_ALIAS') === false)) {
+            return;
+        }
+        if (!$force && $dstCode === $srcCode) {
             return;
         }
     }

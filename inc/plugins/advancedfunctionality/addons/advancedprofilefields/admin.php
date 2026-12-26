@@ -117,7 +117,8 @@ if (!class_exists('AF_Admin_Advancedprofilefields')) {
             echo '<div style="margin: 12px 0; padding: 10px; border-left: 4px solid #888;">'
                 . '<strong>Статус патча:</strong> '
                 . 'Шаблоны с патчами: ' . $patchStatus['patched']
-                . '. Шаблоны с доступными изменениями: ' . $patchStatus['pending'] . '.'
+                . '. Шаблоны с доступными изменениями: ' . $patchStatus['pending']
+                . '. Шаблоны с неполными маркерами: ' . $patchStatus['marker_conflicts'] . '.'
                 . '</div>';
 
             // ✅ КНОПКИ ЧЕРЕЗ POST (как канонично для действий в ACP)

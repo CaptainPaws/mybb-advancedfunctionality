@@ -194,7 +194,6 @@ function advancedfunctionality_deactivate()
     af_write_cache('needs_refresh', '1');
 }
 
-/** MyBB 1.8.41 ignores lifecycle return values and otherwise flashes success. */
 /** Stop an unapproved destructive uninstall while owner storage contains rows. */
 function af_require_empty_addon_storage(string $addonId, array $tables): void
 {
@@ -206,6 +205,7 @@ function af_require_empty_addon_storage(string $addonId, array $tables): void
     }
 }
 
+/** MyBB 1.8.41 ignores lifecycle return values and otherwise flashes success. */
 function af_finish_core_task_operation(string $operation): void
 {
     global $plugins;
@@ -1406,8 +1406,18 @@ class AF_Admin
             $fn = 'af_'.$id.'_install';
             if (function_exists($fn)) {
                 af_clear_addon_lifecycle_diagnostic($id);
-                if ($fn() === false) {
-                    af_store_addon_lifecycle_diagnostic($id, 'enable', 'install', new RuntimeException('install returned false'));
+                try {
+                    $installed = $fn();
+                } catch (Throwable $error) {
+                    if (!af_read_addon_lifecycle_diagnostic($id)) {
+                        af_store_addon_lifecycle_diagnostic($id, 'enable', 'install', $error);
+                    }
+                    throw $error;
+                }
+                if ($installed === false) {
+                    if (!af_read_addon_lifecycle_diagnostic($id)) {
+                        af_store_addon_lifecycle_diagnostic($id, 'enable', 'install', new RuntimeException('install returned false'));
+                    }
                     return false;
                 }
             }
@@ -2545,6 +2555,7 @@ $plugins->add_hook('postbit_pm', 'advancedfunctionality_apf_postbit_provider', 2
 
 // XMLHTTP роутинг (аналог MyAlerts)
 $plugins->add_hook('xmlhttp', 'af_xmlhttp_router', -1);
+$plugins->add_hook('admin_config_settings_change', 'af_filter_postcounter_label_setting');
 $plugins->add_hook('admin_style_themes_edit_stylesheet_simple_commit', 'af_theme_stylesheet_acp_resign', 100);
 $plugins->add_hook('admin_style_themes_edit_stylesheet_advanced_commit', 'af_theme_stylesheet_acp_resign', 100);
 
@@ -3224,6 +3235,29 @@ function af_should_skip_preoutput(): bool
     return defined('AF_NO_PRE_OUTPUT') && AF_NO_PRE_OUTPUT;
 }
 
+
+/** Filter the PostCounter label before MyBB persists it. */
+function af_filter_postcounter_label_setting(): void
+{
+    global $mybb;
+    $name = 'af_advancedpostcounter_postbit_label_html';
+    if ($mybb->request_method !== 'post' || !is_array($mybb->input['upsetting'] ?? null)
+        || !array_key_exists($name, $mybb->input['upsetting'])) {
+        return;
+    }
+    $input = $mybb->input['upsetting'][$name];
+    $bootstrap = af_get_addon_bootstrap_path('advancedpostcounter');
+    if (!is_string($input) || !$bootstrap || !is_file($bootstrap)) {
+        unset($mybb->input['upsetting'][$name]);
+        return;
+    }
+    require_once $bootstrap;
+    if (function_exists('af_apc_sanitize_label_html')) {
+        $mybb->input['upsetting'][$name] = af_apc_sanitize_label_html($input);
+    } else {
+        unset($mybb->input['upsetting'][$name]);
+    }
+}
 
 function af_discover_addons(bool $refresh = false): array
 {

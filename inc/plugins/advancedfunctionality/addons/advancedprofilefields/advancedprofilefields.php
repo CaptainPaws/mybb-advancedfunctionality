@@ -298,8 +298,13 @@ function af_advancedprofilefields_uninstall(): void
     // На всякий — откатим патчи, если остались
     af_apf_apply_template_patches(false);
 
-    // remove addon templates
-    $db->delete_query('templates', "title LIKE 'af_apf_%'");
+    // The bundle owns the default rows. Theme overrides and edited defaults remain.
+    foreach (af_apf_addon_template_sources() as $name => $html) {
+        $title = $db->escape_string($name);
+        $escaped = $db->escape_string($html);
+        $db->delete_query('templates', "title='{$title}' AND sid=-1 AND BINARY template='{$escaped}'");
+    }
+    af_apf_purge_templates_cache([-1]);
 
     // remove settings
     $db->delete_query('settings', "name LIKE 'af_".AF_APF_ID."_%'");
@@ -338,17 +343,15 @@ function af_advancedprofilefields_deactivate(): void
 
 /* -------------------- TEMPLATE IMPORT (addon templates) -------------------- */
 
-function af_apf_templates_install_or_update(): void
+function af_apf_addon_template_sources(): array
 {
-    global $db;
-
     if (!is_file(AF_APF_TPL_FILE)) {
-        return;
+        return [];
     }
 
     $raw = @file_get_contents(AF_APF_TPL_FILE);
     if ($raw === false || $raw === '') {
-        return;
+        return [];
     }
 
     // Формат:
@@ -356,19 +359,30 @@ function af_apf_templates_install_or_update(): void
     // ...html...
     $parts = preg_split('~<!--\s*TEMPLATE:\s*([a-zA-Z0-9_\-]+)\s*-->~', $raw, -1, PREG_SPLIT_DELIM_CAPTURE);
     if (!is_array($parts) || count($parts) < 3) {
-        return;
+        return [];
+    }
+
+    $templates = [];
+    for ($i = 1; $i < count($parts); $i += 2) {
+        $name = trim((string)$parts[$i]);
+        $template = (string)$parts[$i + 1];
+        if (str_starts_with($name, 'af_apf_') && $template !== '') {
+            $templates[$name] = $template;
+        }
+    }
+    return $templates;
+}
+
+function af_apf_templates_install_or_update(): void
+{
+    global $db;
+    $templates = af_apf_addon_template_sources();
+    if (!$templates) {
+        throw new RuntimeException('APF_TEMPLATE_BUNDLE_UNAVAILABLE');
     }
 
     $changed = false;
-    // parts: [0]=до первого, [1]=name, [2]=content, [3]=name, [4]=content...
-    for ($i = 1; $i < count($parts); $i += 2) {
-        $name = trim((string)$parts[$i]);
-        $tpl  = (string)$parts[$i + 1];
-
-        if ($name === '' || $tpl === '') {
-            continue;
-        }
-
+    foreach ($templates as $name => $tpl) {
         $title = $db->escape_string($name);
         $existing = $db->simple_select('templates', 'tid,template', "title='{$title}' AND sid='-1'", ['limit' => 1]);
         $current = $db->fetch_array($existing);
@@ -484,19 +498,11 @@ function af_apf_process_template_patches(bool $enable, bool $write): array
            ========================= */
         'member_profile_customfields_field' => [
             'enable' => [
-                ['~(?:<span[^>]*class="af-apf-name"[^>]*>\s*)+\{\$customfield\[\'name\'\]\}(?:\s*</span>\s*)+~is',
-                    '{$customfield[\'name\']}',
-                    -1
-                ],
-                ['~(?:<span[^>]*class="af-apf-value[^"]*"[^>]*>\s*)+\{\$customfield\[\'value\'\]\}(?:\s*</span>\s*)+~is',
-                    '{$customfield[\'value\']}',
-                    -1
-                ],
-                ['~\{\$customfield\[\'name\'\]\}~i',
+                ['~(?<!<span class="af-apf-name">)\{\$customfield\[\'name\'\]\}~i',
                     '<span class="af-apf-name">{$customfield[\'name\']}</span>',
                     1
                 ],
-                ['~\{\$customfield\[\'value\'\]\}~i',
+                ['~(?<!<span class="af-apf-value scaleimages">)\{\$customfield\[\'value\'\]\}~i',
                     '<span class="af-apf-value scaleimages">{$customfield[\'value\']}</span>',
                     1
                 ],
@@ -764,6 +770,7 @@ function af_apf_process_template_patches(bool $enable, bool $write): array
     $touchedSids = [];
     $patched = 0;
     $pending = 0;
+    $markerConflicts = 0;
     $atfSeeds = [];
     if (function_exists('af_is_addon_enabled') && af_is_addon_enabled('adaptivethemeframework')) {
         require_once dirname(__DIR__) . '/adaptivethemeframework/ownership.php';
@@ -788,6 +795,14 @@ function af_apf_process_template_patches(bool $enable, bool $write): array
                 continue;
             }
 
+            if (($title === 'postbit' || $title === 'postbit_classic') && str_contains($tpl, 'af_apf_profile_btn')) {
+                [$unwrapped] = af_apf_apply_rules_to_template($tpl, $def['disable']);
+                if (str_contains($unwrapped, 'af_apf_profile_btn')) {
+                    $markerConflicts++;
+                    continue;
+                }
+            }
+
             [$newTpl] = af_apf_apply_rules_to_template($tpl, $def[$enable ? 'enable' : 'disable']);
             if (!$write) {
                 [$unpatched] = af_apf_apply_rules_to_template($tpl, $def['disable']);
@@ -803,7 +818,7 @@ function af_apf_process_template_patches(bool $enable, bool $write): array
     if ($touchedSids !== []) {
         af_apf_purge_templates_cache($touchedSids);
     }
-    return ['patched' => $patched, 'pending' => $pending];
+    return ['patched' => $patched, 'pending' => $pending, 'marker_conflicts' => $markerConflicts];
 }
 
 function af_apf_apply_template_patches(bool $enable): void
