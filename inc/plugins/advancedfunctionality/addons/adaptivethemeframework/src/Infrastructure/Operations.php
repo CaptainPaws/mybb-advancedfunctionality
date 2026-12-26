@@ -33,9 +33,11 @@ final class Operations
             $label = $labels['atf_studio_setting_'.$key];
             af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_'.$key, $label, $label, 'yesno', '1', ++$order, true);
         }
-        af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_import', $labels['atf_studio_setting_import'],
-            $labels['atf_studio_setting_import_help'], 'yesno', '0', ++$order, true);
-        // A running ACP process can still have the previous manifest in its PHP cache during an update.
+        // A running ACP process can still have a previous manifest in its PHP cache during an update.
+        af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_import',
+            $labels['atf_studio_setting_import'] ?? 'Studio package import',
+            $labels['atf_studio_setting_import_help'] ?? 'Allow authorized administrators to upload packages for validation and import.',
+            'yesno', '0', ++$order, true);
         af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_auto_accept_media',
             $labels['atf_studio_setting_auto_accept_media'] ?? 'Automatic media acceptance',
             $labels['atf_studio_setting_auto_accept_media_help']
