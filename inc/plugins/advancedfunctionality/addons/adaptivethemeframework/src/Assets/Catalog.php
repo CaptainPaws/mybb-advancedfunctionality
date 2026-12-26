@@ -511,7 +511,8 @@ final class Catalog
                     || in_array($source['state'], ['archived','quarantined'], true)
                     || ($slug === null && $source['origin'] === 'system')) throw new DomainException('atf.protected_resource');
                 $passport = json_decode($source['passport_json'], true, 64, JSON_THROW_ON_ERROR);
-                if (isset($passport['packagedPath']) || isset($passport['legacyKey'])) throw new DomainException('atf.protected_resource');
+                if (isset($passport['packagedPath']) || (isset($passport['legacyKey'])
+                    && ($slug === null || $source['type'] !== 'palette'))) throw new DomainException('atf.protected_resource');
                 $derivative = $passport['media'] ?? null;
                 if ($source['blob_hash'] !== null && (!is_array($derivative)
                     || !hash_equals($source['blob_hash'], $derivative['sha256'] ?? '') || !$this->eligible($revision,true))) {
@@ -526,6 +527,7 @@ final class Catalog
                     $uuid = vsprintf('%s%s-%s-%s-%s-%s%s%s',str_split(bin2hex($bytes),4));
                     $resource = $this->create($uuid,$slug,$source['type'],'adaptivethemeframework');
                     $expected = 0;
+                    unset($passport['legacyKey'], $passport['sourceDigest'], $passport['legacyEnabled'], $passport['migrationStatus']);
                     $passport['copiedFrom'] = ['revisionId'=>$revision,'digest'=>$source['digest']];
                 } else {
                     $passport['tags'] = array_values(array_unique(array_merge($passport['tags'],$tags)));

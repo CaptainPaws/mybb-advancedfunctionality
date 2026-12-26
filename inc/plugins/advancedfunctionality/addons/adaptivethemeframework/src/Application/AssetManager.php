@@ -1150,7 +1150,7 @@ final class AssetManager
                 <button name="studio_action" value="collection.remove">'.$t('catalog_uncollect').'</button></form>';
         }
         if ($row['revision_id']
-            && !isset($passport['packagedPath']) && !isset($passport['legacyKey'])
+            && !isset($passport['packagedPath']) && ($type === 'palette' || !isset($passport['legacyKey']))
             && !in_array($type,['css','javascript'], true) && ($type !== 'template' || StudioV1::allowed('templates'))
             && !in_array($row['status'],['archived','quarantined'], true)) {
             echo $form.'>'.$token.'<input type="hidden" name="revisionId" value="'.(int)$row['revision_id'].'">
