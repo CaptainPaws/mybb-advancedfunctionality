@@ -54,7 +54,13 @@ class AF_Admin_Advancedinventory
         $view = trim((string)$mybb->get_input('do'));
         if ($view === 'legacy_repair') {
             require_once __DIR__ . '/modules/LegacyFilterRepair.php';
-            return AF_ADVINV_LegacyFilterRepair::render(self::baseUrl('legacy_repair'));
+            return '<p><a href="' . htmlspecialchars_uni(self::baseUrl('legacy_item_repair')) . '">Подтипы и источники импорта</a> '
+                . '<a href="' . htmlspecialchars_uni(self::baseUrl('acs_schema')) . '">Подготовка схемы</a></p>'
+                . AF_ADVINV_LegacyFilterRepair::render(self::baseUrl('legacy_repair'));
+        }
+        if ($view === 'legacy_item_repair') {
+            require_once __DIR__ . '/modules/LegacyItemRepair.php';
+            return AF_ADVINV_LegacyItemRepair::render(self::baseUrl('legacy_item_repair'));
         }
         if ($view === 'acs_schema') {
             require_once __DIR__.'/modules/OwnerSchemaAdmin.php';

@@ -124,6 +124,11 @@ final class AF_KB_OriginVariantRepair
         global $db;
         $suffix = $lock ? ' FOR UPDATE' : '';
         $entry = self::entry($id, $suffix);
+        $issues = [];
+        af_kb_arpg_acs_source($entry, $issues);
+        if ($issues) {
+            throw new RuntimeException('Канонический источник определения не подтверждён.');
+        }
         $meta = json_decode($entry['meta_json'], false, 64, JSON_THROW_ON_ERROR);
         $data = json_decode($entry['data_json'], false, 64, JSON_THROW_ON_ERROR);
         if (!isset($meta->rules) || !is_object($meta->rules) || !is_object($data)) {

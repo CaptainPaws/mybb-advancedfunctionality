@@ -1362,7 +1362,7 @@ class AF_Admin
     public static function findAdminController(string $slug): ?array
     {
         global $mybb;
-        $maintenanceRoute = ($slug === 'advancedinventory' && $mybb->get_input('do') === 'legacy_repair')
+        $maintenanceRoute = ($slug === 'advancedinventory' && in_array($mybb->get_input('do'), ['legacy_repair', 'legacy_item_repair', 'acs_schema'], true))
             || ($slug === 'advancedappearance' && $mybb->get_input('section') === 'legacy_repair');
         foreach (self::discoverAddons() as $meta) {
             if (!$maintenanceRoute && !self::isAddonEnabled($meta['id']) && $meta['id'] !== 'advancedcombatsystem') continue;
