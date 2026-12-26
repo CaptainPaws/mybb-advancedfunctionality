@@ -1819,24 +1819,74 @@ function af_apc_build_snapshot_payload(int $uid, int $total, int $week, int $mon
 
 function af_apc_sanitize_label_html(string $value, int $maxLen = 200): string
 {
-    $value = trim($value);
+    $limit = max(1, $maxLen);
+    $value = trim(function_exists('mb_strcut') ? mb_strcut($value, 0, $limit, 'UTF-8') : substr($value, 0, $limit));
     if ($value === '') {
         return '';
     }
 
-    $value = substr($value, 0, max(1, $maxLen));
-    $value = preg_replace('~<\s*script\b~iu', '', $value);
-    $value = preg_replace('~on(?:error|load)\s*=~iu', '', $value);
-    $value = preg_replace('~javascript\s*:\s*~iu', '', $value);
+    // Each post uses the same configured label. Parse it only once per request.
+    static $lastInput = null;
+    static $lastOutput = '';
+    if ($value === $lastInput) {
+        return $lastOutput;
+    }
 
-    return trim((string)$value);
+    $lastInput = $value;
+    if (!class_exists(DOMDocument::class)) {
+        return $lastOutput = htmlspecialchars(strip_tags($value), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    $document = new DOMDocument();
+    if (!$document->loadHTML('<meta charset="UTF-8"><body>' . $value,
+        LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+        return $lastOutput = '';
+    }
+
+    $allowed = ['span', 'i', 'b', 'strong', 'em', 'small', 'sub', 'sup', 'br'];
+    $discard = ['script', 'style', 'template', 'iframe', 'object', 'svg', 'math'];
+    $render = static function (DOMNode $parent) use (&$render, $allowed, $discard): string {
+        $html = '';
+        foreach ($parent->childNodes as $node) {
+            if ($node instanceof DOMText) {
+                $html .= htmlspecialchars($node->data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                continue;
+            }
+            if (!$node instanceof DOMElement || in_array($node->tagName, $discard, true)) {
+                continue;
+            }
+            $tag = $node->tagName;
+            if (!in_array($tag, $allowed, true)) {
+                $html .= $render($node);
+                continue;
+            }
+            $attributes = '';
+            foreach (['class', 'title', 'aria-hidden', 'aria-label'] as $attribute) {
+                if ($node->hasAttribute($attribute)) {
+                    $attributes .= ' ' . $attribute . '="' .
+                        htmlspecialchars($node->getAttribute($attribute), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+                }
+            }
+            $html .= '<' . $tag . $attributes . '>';
+            if ($tag !== 'br') {
+                $html .= $render($node) . '</' . $tag . '>';
+            }
+        }
+        return $html;
+    };
+
+    $body = $document->getElementsByTagName('body')->item(0);
+    return $lastOutput = $body === null ? '' : trim($render($body));
 }
 
 function af_apc_render_postbit_html(array $snapshot): string
 {
     $uid = (int)($snapshot['uid'] ?? 0);
     $tooltip = htmlspecialchars_uni((string)($snapshot['tooltip'] ?? ''));
-    $labelHtml = (string)($snapshot['label_html'] ?? '<span class="af-apc-label-text">Постов:</span>');
+    $labelHtml = af_apc_sanitize_label_html((string)($snapshot['label_html'] ?? ''), 1200);
+    if ($labelHtml === '') {
+        $labelHtml = '<span class="af-apc-label-text">Постов:</span>';
+    }
     $totalFormatted = htmlspecialchars_uni((string)($snapshot['total_formatted'] ?? '0'));
 
     return '<div class="af-apc" data-af-apc="1" data-uid="' . $uid . '" title="' . $tooltip . '" data-af-title="' . $tooltip . '">'
