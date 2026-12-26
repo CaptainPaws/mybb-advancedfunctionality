@@ -20,7 +20,6 @@ return [
     ],
     'frontend' => [
         'mode' => 'contextual',
-        'routes' => [['script'=>'apstudio.php']],
         'response_rules' => [
             ['has_apui_output' => true],
         ],

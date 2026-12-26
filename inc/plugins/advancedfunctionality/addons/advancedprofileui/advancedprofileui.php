@@ -62,6 +62,8 @@ function af_advancedprofileui_uninstall(): void
 {
     global $db;
 
+    af_require_empty_addon_storage(AF_APUI_ID, [AF_APUI_BACKUP_TABLE_NAME]);
+
     af_apui_restore_overrides();
 
     if ($db->table_exists(AF_APUI_BACKUP_TABLE_NAME)) {
