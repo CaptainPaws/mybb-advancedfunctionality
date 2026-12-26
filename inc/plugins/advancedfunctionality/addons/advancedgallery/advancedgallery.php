@@ -567,6 +567,11 @@ function af_advancedgallery_uninstall(): bool
 {
     global $db;
 
+    af_require_empty_addon_storage(AF_AG_ID, [
+        'af_gallery_media', 'af_gallery_album_media', 'af_gallery_albums', 'af_gallery_logs',
+        'af_gallery_external_media', 'af_gallery_provider_secrets', 'af_gallery_audits', 'af_gallery_cleanup_jobs',
+    ]);
+
     foreach (['af_gallery_external_media','af_gallery_provider_secrets','af_gallery_audits','af_gallery_cleanup_jobs'] as $table) {
         if ($db->table_exists($table)) $db->drop_table($table);
     }

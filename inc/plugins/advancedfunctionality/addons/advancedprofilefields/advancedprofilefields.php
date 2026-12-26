@@ -293,6 +293,8 @@ function af_advancedprofilefields_uninstall(): void
 {
     global $db;
 
+    af_require_empty_addon_storage(AF_APF_ID, [AF_APF_VALUES_TABLE]);
+
     // На всякий — откатим патчи, если остались
     af_apf_apply_template_patches(false);
 

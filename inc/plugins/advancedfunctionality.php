@@ -195,6 +195,17 @@ function advancedfunctionality_deactivate()
 }
 
 /** MyBB 1.8.41 ignores lifecycle return values and otherwise flashes success. */
+/** Stop an unapproved destructive uninstall while owner storage contains rows. */
+function af_require_empty_addon_storage(string $addonId, array $tables): void
+{
+    global $db;
+    foreach ($tables as $table) {
+        if ($db->table_exists($table) && $db->fetch_array($db->simple_select($table, '*', '', ['limit' => 1]))) {
+            throw new RuntimeException('AF_UNINSTALL_RETENTION_REQUIRED: ' . $addonId . '/' . $table);
+        }
+    }
+}
+
 function af_finish_core_task_operation(string $operation): void
 {
     global $plugins;

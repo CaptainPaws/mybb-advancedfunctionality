@@ -105,6 +105,8 @@ function af_advancedappearance_uninstall(): void
 {
     global $db;
 
+    af_require_empty_addon_storage(AF_AA_ID, [AF_AA_PRESETS_TABLE_NAME, AF_AA_ASSIGNMENTS_TABLE_NAME, 'af_aa_slot_grants', 'af_aa_active']);
+
     af_aa_remove_page_aliases();
     af_aa_remove_front_templates();
 

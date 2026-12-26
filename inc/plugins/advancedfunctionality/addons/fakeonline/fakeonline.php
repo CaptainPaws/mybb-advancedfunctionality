@@ -87,8 +87,15 @@ function af_fakeonline_is_installed(): bool
 
 function af_fakeonline_uninstall(): void
 {
-    AF_Task_Manager::requireSync('uninstall', 'fakeonline');
     global $db;
+    af_require_empty_addon_storage(AF_FAKEONLINE_ID, ['af_fakeonline_state']);
+    $group = (int)$db->fetch_field($db->simple_select('settinggroups', 'gid', "name='af_fakeonline'", ['limit' => 1]), 'gid');
+    if ($group && $db->fetch_array($db->simple_select('settings', 'sid',
+        "gid={$group} AND name<>'af_fakeonline_enabled'", ['limit' => 1]))) {
+        throw new RuntimeException('AF_UNINSTALL_RETENTION_REQUIRED: fakeonline/settings');
+    }
+
+    AF_Task_Manager::requireSync('uninstall', 'fakeonline');
 
     // Удаляем настройки
     af_fakeonline_remove_settings();
