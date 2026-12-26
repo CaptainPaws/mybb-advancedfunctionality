@@ -31,10 +31,22 @@ trait AF_ACS_PreparedStartPersistence
     {
         $this->startAccess=$access;$sid=$request['session_id'];$eid=$request['encounter_id'];$rows=$this->startCandidates($sid,$eid);
         if(!$rows)return ['schema_version'=>1,'entries'=>[],'trigger_event_id'=>null];
-        $this->preRoundCommitments($sid,$eid);$session=$this->session($sid);$enc=$this->encounter($sid,$eid);$key=$request['start_operation_id'].':causal';$entries=[];
+        $this->preRoundCommitments($sid,$eid);$session=$this->session($sid);$enc=$this->encounter($sid,$eid);$key=$request['start_operation_id'].':causal';$entries=[];$epAvailable=[];
         // All descriptors and dependency inspections pass before generating any samples.
         foreach($rows as $row){$row['armed']=['originating_uid'=>$row['originating_uid'],'source_event_id'=>$row['source_event_id'],'policy'=>$row['start_policy'],'start_operation_id'=>$request['start_operation_id']];$inspection=$this->causalInspection($row,[]);
-            if($inspection['has_reactions'])throw new RuntimeException('ACS_AMBUSH_REACTIONS_UNSUPPORTED');$entries[]=['row'=>$row,'dependency_hash'=>self::startDependencyHash($inspection)];}
+            if ($inspection['has_reactions']) throw new RuntimeException('ACS_AMBUSH_REACTIONS_UNSUPPORTED');
+            $state=$inspection['context']['state'];
+            if (isset($state['session_energy'])) {
+                $actor=$row['entity_id'];$ability=$inspection['ordered'][0]['ability_key'];
+                foreach ($inspection['context']['abilities'][$actor][$ability]['costs'] as $cost) {
+                    if (($cost['resource']??null)!=='ep') continue;
+                    $owner=AF_ACS_SessionEnergy::poolOwner($state,$actor)??throw new RuntimeException('ACS_ENERGY_UNAVAILABLE');
+                    $epAvailable[$owner]??=$state['session_energy'][$owner]['current'];
+                    if ($cost['amount']>$epAvailable[$owner]) throw new RuntimeException('effects_cost_unaffordable');
+                    $epAvailable[$owner]-=$cost['amount'];
+                }
+            }
+            $entries[]=['row'=>$row,'dependency_hash'=>self::startDependencyHash($inspection)];}
         $event=$this->sql('INSERT INTO '.$this->table('events').' (session_id,session_sequence,encounter_id,event_sequence,operation_key,event_type,actor_uid,engine_version,created_at) VALUES (?,?,?,?,?,?,?,?,?)',[$sid,$session['next_sequence'],$eid,$enc['next_event_sequence'],$key,'encounter.start_sealed',$request['actor_uid'],AF_ACS_Resolver::VERSION,time()])['id'];$manifest=[];
         foreach($entries as $entry){$r=$entry['row'];$contract=json_decode($r['contract_json'],true,64,JSON_THROW_ON_ERROR);$identity='prepared:'.$r['id'].':trigger:'.$event;$data=['schema_version'=>1,'identity'=>$identity,'start_operation_id'=>$request['start_operation_id'],'trigger_event_id'=>$event,'prepared_action_id'=>$r['id'],'prepared_source_sealed_action_id'=>$r['source_sealed_action_id'],'source_event_id'=>$r['source_event_id'],'entity_id'=>$r['entity_id'],'target_entity_id'=>$contract['target_entity_id'],'ability_pin'=>$contract['ability_pin'],'definition_snapshot_id'=>$contract['definition_snapshot_id'],'source_sealed_hash'=>$contract['source_sealed_hash'],'prepared_version'=>$r['prepared_version'],'contract_hash'=>$r['contract_hash'],'originating_uid'=>$r['originating_uid'],'registered_order'=>$r['registered_order'],'policy'=>$r['start_policy'],'dependency_hash'=>$entry['dependency_hash'],'tape'=>($random??new AF_ACS_RandomSource)->action()];
             foreach(['hit','crit'] as $kind)$this->sql('INSERT INTO '.$this->table('rolls').' (session_id,sealed_action_id,causal_key,check_kind,roll_index,rng_version,value_json,created_at) VALUES (?,NULL,?,?,0,?,?,?)',[$sid,$identity,$kind,'uniform53-v1',self::json(['schema_version'=>1]+$data['tape'][$kind]),time()]);
@@ -89,24 +101,40 @@ trait AF_ACS_PreparedStartPersistence
             $samples=$this->sql('SELECT check_kind,roll_index,rng_version,value_json FROM '.$this->table('rolls').' WHERE session_id=? AND causal_key=? ORDER BY check_kind',[$sid,$a['identity']])['rows'];$checks=[];foreach($samples as $sample){$v=json_decode($sample['value_json'],true,8,JSON_THROW_ON_ERROR);if($sample['rng_version']!=='uniform53-v1'||(int)$sample['roll_index']!==0||($v['schema_version']??null)!==1)throw new RuntimeException('ACS_SEAL_TAPE_INVALID');$checks[$sample['check_kind']]=['sample_n'=>$v['sample_n'],'u'=>$v['u']];}
             if(count($checks)!==2||($checks['hit']??null)!==$a['tape']['hit']||($checks['crit']??null)!==$a['tape']['crit'])throw new RuntimeException('ACS_SEAL_TAPE_INVALID');
             $inspection=$this->causalInspection($r,[]);if($a['entity_id']!==$r['entity_id']||$inspection['ordered'][0]['targets']!==[$a['target_entity_id']]||$a['ability_pin']!==$inspection['contract']['ability_pin']||$a['definition_snapshot_id']!==$inspection['contract']['definition_snapshot_id']||$a['source_sealed_hash']!==$inspection['contract']['source_sealed_hash'])throw new RuntimeException('ACS_SEAL_TAPE_INVALID');if(self::startDependencyHash($inspection)!==$a['dependency_hash'])throw new RuntimeException('ACS_AMBUSH_DEPENDENCY_CONFLICT');if($inspection['has_reactions'])throw new RuntimeException('ACS_AMBUSH_REACTIONS_UNSUPPORTED');$contexts[]=$inspection;
-            if($state===null)$state=$inspection['context']['state'];else foreach(['entities','groups','form_equipment'] as $field)$state[$field]=($state[$field]??[])+($inspection['context']['state'][$field]??[]);
+            $candidateState=$inspection['context']['state'];
+            if ($state===null) {
+                $state=$candidateState;
+            } else {
+                foreach (['entities','groups','form_equipment','individual_ap','session_energy'] as $field) {
+                    if (!isset($candidateState[$field])) continue;
+                    foreach (array_intersect_key($candidateState[$field],$state[$field]??[]) as $source=>$value) {
+                        if ($state[$field][$source]!==$value) throw new RuntimeException('ACS_AMBUSH_DEPENDENCY_CONFLICT');
+                    }
+                    $state[$field]=($state[$field]??[])+$candidateState[$field];
+                }
+            }
             $nodes['event:'.$saved['trigger_event_id']]['children'][]=$a['identity'];$nodes[$a['identity']]=['children'=>[]];
         }unset($r);
         $initial=$state;foreach($state['entities'] as $id=>$unused){$facts['entity_states'][]=$this->sql('SELECT * FROM '.$this->table('entity_states').' WHERE entity_id=?',[(string)$id])['rows'][0];array_push($facts['resources'],...$this->entityResources((string)$id));}
         $traces=[];
         foreach($rows as $i=>$r){$a=$entries[$i];$graph=AF_ACS_CausalGraph::order($nodes,['event:'.$saved['trigger_event_id']],$a['policy']['limits']['max_depth']);$child=$contexts[$i]['context'];$child['state']=$state;
             $target=$contexts[$i]['ordered'][0]['targets'][0];if(($state['entities'][$target]['life_state']??'dead')!=='active')throw new RuntimeException('ACS_PREPARED_TARGET_UNAVAILABLE');
-            $resolved=AF_ACS_Resolver::resolve($child,$contexts[$i]['ordered'],[$a['tape']],'seal');if($resolved->serverState()['groups']!==$initial['groups'])throw new RuntimeException('ACS_PREPARED_AP_CONFLICT');
+            $resolved=AF_ACS_Resolver::resolve($child,$contexts[$i]['ordered'],[$a['tape']],'seal');if ($resolved->serverState()['groups']!==$initial['groups']
+                || ($resolved->serverState()['individual_ap']??null)!==($initial['individual_ap']??null)) {
+                throw new RuntimeException('ACS_PREPARED_AP_CONFLICT');
+            }
             $receipts=(new AF_ACS_PreparedItemService($this,$access))->consumeTrigger($r,$a['trigger_event_id']);$this->causalInspection($r,[]);
             $state=$resolved->serverState();$reveal=$this->revealPrepared($r,['attacker'=>$r['entity_id']],$state);
             $traces[]=$a+['outcome'=>'executed','terminal_state'=>'executed','mechanics_confirmed'=>true,'costs'=>$resolved->serverPlan()['actions'][0]['costs'],'owner_receipts'=>$receipts,'causal_trace'=>$graph,'resolver_plan'=>$resolved->serverPlan(),'reveal'=>$reveal];
         }
         // One final projection for the shared virtual state, before the first real roster.
         $deltas=$this->projectEntityStateDeltas($facts,$initial,$state);
+        $energy=$this->persistEnergyChanges($sid,$initial['session_energy']??[],$state['session_energy']??[]);
         $this->persistStatusInstances($sid,$initial['status_instances'],$state['status_instances'],[]);$this->persistBarriers($sid,$eid,$initial['barriers'],$state['barriers'],[]);
         $this->persistSummons($sid,$eid,$initial['summons'],$state['summons'],$request['actor_uid']);$this->persistObjects($sid,$eid,$initial['objects'],$state['objects']);$this->persistSpatial($sid,$eid,$initial['spatial'],$state['spatial']);$this->persistCover($sid,$eid,$initial,$state);
         $this->persistAwareness($sid,$eid,$initial['awareness'],$state['awareness'],$initial['awareness_attempts'],$state['awareness_attempts']);
         foreach($traces as &$trace){$trace['mechanical_deltas']=$deltas;
+            if ($energy) $trace['session_energy_changes']=$energy;
             if($this->sql('UPDATE '.$this->table('prepared_actions')." SET status='executed',prepared_version=prepared_version+1,terminal_boundary=? WHERE id=? AND prepared_version=? AND status='active'",['event:'.$trace['trigger_event_id'],$trace['prepared_action_id'],$trace['prepared_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
             $terminal=$this->sql('SELECT prepared_version,cost_state FROM '.$this->table('prepared_actions').' WHERE id=?',[$trace['prepared_action_id']])['rows'][0];$trace['terminal_prepared_version']=(string)$terminal['prepared_version'];$trace['terminal_cost_state']=$terminal['cost_state'];
             if($this->sql('UPDATE '.$this->table('prepared_executions')." SET status='executed',result_json=? WHERE id=? AND status='armed'",[self::json($trace),$trace['execution_id']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');

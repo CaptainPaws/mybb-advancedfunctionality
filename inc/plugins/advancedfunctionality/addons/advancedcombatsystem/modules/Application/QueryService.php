@@ -90,7 +90,6 @@ final class AF_ACS_QueryService
             if(($m['passive']||$m['triggers'])&&$row&&$row['control_group_id']===$sources[$actor]['row']['control_group_id'])$sources[$object['source_entity_id']]=$this->source($sid,$object['source_entity_id'],$view['encounter']);
         }
         $individualPolicy=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))!==null;
-        if ($individualPolicy && $encounterStart) self::fail('ACS_AMBUSH_EXECUTION_BLOCKED');
         $individualAP=[];
         foreach($preRound?[]:$this->repo->allRoundTurns($round['id']) as $turn){
             foreach($sources as $id=>$source){$id=(string)$id;if($source['row']['control_group_id']!==$turn['control_group_id'])continue;
@@ -120,12 +119,13 @@ final class AF_ACS_QueryService
         if($preRound){
             $members=$encounterStart?array_column($selection['members'],null,'entity_id'):$this->repo->preRoundMembers($sid,$eid);$commitments=$this->repo->preRoundCommitments($sid,$eid);
             foreach($sources as $id=>$source){
-                if(!isset($members[$id]))self::fail('preview_target_forbidden');$row=$source['row'];$g=$row['control_group_id'];$budget=$this->repo->preRoundBudget($sid,$g);
+                if(!isset($members[$id]))self::fail('preview_target_forbidden');$row=$source['row'];$g=$row['control_group_id'];
                 if ($individualPolicy) {
                     $account=$this->repo->preRoundIndividualAP($view['encounter'],$row,$commitments);
                     if ($account!==null) $individualAP[$id]=$account;
                     $groups[$g]=['ap'=>['current'=>0,'maximum'=>0],'version'=>1];
                 } else {
+                    $budget=$this->repo->preRoundBudget($sid,$g);
                     $groups[$g]=['ap'=>['current'=>AF_ACS_Clock::availableAP($budget,0,$commitments['totals'][$g]??0),'maximum'=>$budget],'version'=>1];
                 }
                 // Admission is not an EntityTurn: no turn ID or start boundary exists.
