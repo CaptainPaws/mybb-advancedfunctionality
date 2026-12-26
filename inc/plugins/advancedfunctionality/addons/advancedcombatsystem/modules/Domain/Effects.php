@@ -650,8 +650,10 @@ final class AF_ACS_Effects
                 if($amount)self::bump($account);
                 unset($account);
             } elseif($kind==='ep' || ($kind==='resource' && ($cost['resource']??null)==='ep' && isset($v['session_energy']))) {
-                if (!isset($v['session_energy'][$actor])) self::fail('effects_resource_invalid');
-                $pool=&$v['session_energy'][$actor];
+                require_once __DIR__.'/SessionEnergy.php';
+                $owner=AF_ACS_SessionEnergy::poolOwner($v,$actor);
+                if ($owner===null) self::fail('effects_resource_invalid');
+                $pool=&$v['session_energy'][$owner];
                 if ($amount>$pool['current']) self::fail('effects_cost_unaffordable');
                 $pool['current']-=$amount;
                 if ($amount) self::bump($pool);

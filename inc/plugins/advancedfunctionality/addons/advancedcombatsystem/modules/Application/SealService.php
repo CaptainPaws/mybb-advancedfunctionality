@@ -48,7 +48,8 @@ final class AF_ACS_SealService
                 $pin=$p['context']['abilities'][$a['actor_id']][$a['ability_key']]['source_ref']??null;
                 if($pin!==$payload['pin'])throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
                 $this->repo->verifySealDefinition($draft['session_id'],$row,$payload);
-                AF_ACS_OperationCost::assertEnergyBinding($payload['cost_plan']??[],$p['context']['state']['session_energy'][$a['actor_id']]??null);
+                $owner=AF_ACS_SessionEnergy::poolOwner($p['context']['state'],$a['actor_id']);
+                AF_ACS_OperationCost::assertEnergyBinding($payload['cost_plan']??[],$p['context']['state']['session_energy'][$owner]??null);
                 $v=$p['prepared'][$i][2];unset($v['session_version'],$v['encounter_version']);ksort($v);$dependencies[]=$v;
             }
             $ordered=$p['ordered'];foreach($ordered as &$a)unset($a['scenario']);unset($a);
@@ -121,9 +122,10 @@ final class AF_ACS_SealService
                         $actor=$action['actor_id'];
                         $plan=$p['action_costs'][$position]??($p['context']['action_abilities'][$position]
                             ??$p['context']['abilities'][$actor][$action['ability_key']])['costs'];
-                        $energyAtAction[$position]=$energy[$actor]??null;
+                        $owner=AF_ACS_SessionEnergy::poolOwner($p['context']['state'],$actor);
+                        $energyAtAction[$position]=$owner===null?null:$energy[$owner];
                         $energyPlan=AF_ACS_OperationCost::plan($plan,[],$energyAtAction[$position],true);
-                        if (isset($energyPlan['energy'])) $energy[$actor]['current']=$energyPlan['energy']['remaining'];
+                        if (isset($energyPlan['energy'])) $energy[$owner]['current']=$energyPlan['energy']['remaining'];
                         if (isset($active[$position])
                             && ($this->repo->sealPayload($active[$position])['cost_plan']['energy']??null)!==($energyPlan['energy']??null)) {
                             throw new RuntimeException('ACS_SEAL_PIN_CHANGED');

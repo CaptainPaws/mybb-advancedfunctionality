@@ -37,11 +37,24 @@ trait AF_ACS_PreparedActionPersistence
             ?AF_ACS_Clock::availableAP($this->preRoundBudget($session['id'],$group),0,$commitments['totals'][$group]??0)
             :AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment']));
         if ($available<$cost) throw new RuntimeException('effects_cost_unaffordable');
+        $epCosts=$r3?array_values(array_filter($contract['additional_costs'],static fn(array $cost)=>$cost['kind']==='resource'&&$cost['key']==='ep')):[];
+        $energy=$epCosts?$this->characterEnergy($session['id'],$entity):null;
+        if ($epCosts && $energy===null) throw new RuntimeException('ACS_ENERGY_UNAVAILABLE');
+        AF_ACS_OperationCost::assertEnergyBinding($payload['cost_plan']??[],$energy);
+        $epPrepare=0;
+        foreach ($epCosts as $extra) if ($extra['timing']==='on_prepare') $epPrepare+=$extra['amount'];
+        if ($epPrepare>($energy['current']??0) || ($epPrepare>0 && ($payload['cost_plan']['energy']['spend']??null)!==$epPrepare)) {
+            throw new RuntimeException('effects_cost_unaffordable');
+        }
         require_once __DIR__.'/../Application/PreparedItemService.php';
         $itemResult=(new AF_ACS_PreparedItemService($this,new AF_ACS_SessionAccess))->consume($draft,$seal);
         $fixed=['schema_version'=>1]+$contract+['ability_pin'=>$payload['pin'],'definition_snapshot_id'=>(string)$seal['definition_snapshot_id'],'target_policy'=>$ability['target_policy'],'target_entity_id'=>$action['targets'][0],
             'item_inventory_version'=>$itemResult['inventory_version'],'item_bindings'=>$itemResult['bindings'],'owner_receipts'=>$itemResult['receipts'],'dependency_references'=>$dependencies,'source_sealed_hash'=>$seal['sealed_hash'],'paid_costs'=>[['kind'=>'ap','amount'=>$cost,'timing'=>'on_prepare','state'=>'paid']],
             'additional_cost_states'=>array_map(static fn($c)=>$c+['state'=>$c['timing']==='on_prepare'?'paid':'pending'],$contract['additional_costs'])];
+        if ($energy!==null) {
+            $fixed['energy_obligation']=['owner_sheet_id'=>$energy['sheet_id'],'source_snapshot_id'=>$energy['source_snapshot_id'],
+                'source_version'=>$energy['version'],'sealed_action_id'=>(string)$seal['id'],'costs'=>$epCosts];
+        }
         if($preRound)$fixed['pre_round_scope']=['schema'=>'ic-acs.pre-round-scope.v1','encounter_id'=>$encounter['id']];
         $json=self::json($fixed);
         $id=$this->sql('INSERT INTO '.$this->table('prepared_actions').' (session_id,encounter_id,entity_id,control_group_id,owner_uid,source_sealed_action_id,source_entity_turn_id,status,prepared_version,expires_boundary,cost_state,contract_hash,contract_json) VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?)',
@@ -57,7 +70,13 @@ trait AF_ACS_PreparedActionPersistence
             $this->spendIndividualAP($turn['round_id'],$entity['id'],$account,$remaining);
         }
         if (!$r3&&!$preRound&&$this->sql('UPDATE '.$this->table('turns').' SET ap_spent=ap_spent+?,turn_version=turn_version+1 WHERE id=? AND turn_version=? AND status=?',[$cost,$turn['id'],$turn['turn_version'],'pending'])['affected']!==1) throw new RuntimeException('ACS_VERSION_CONFLICT');
-        foreach($contract['additional_costs'] as $extra)if($extra['kind']==='resource'&&$extra['timing']==='on_prepare') {
+        if ($epPrepare>0) {
+            $remaining=$energy;
+            $remaining['current']-=$epPrepare;
+            ++$remaining['version'];
+            $this->persistEnergyChanges($session['id'],[$entity['id']=>$energy],[$entity['id']=>$remaining]);
+        }
+        foreach($contract['additional_costs'] as $extra)if($extra['kind']==='resource'&&$extra['timing']==='on_prepare'&&(!$r3||$extra['key']!=='ep')) {
             $resource=null;foreach($this->entityResources($entity['id']) as $r)if($r['resource_key']===$extra['key'])$resource=$r;
             if(!$resource || (float)$resource['current_value']<$extra['amount'])throw new RuntimeException('effects_cost_unaffordable');
             self::integer((string)$resource['resource_version'],'18446744073709551614');

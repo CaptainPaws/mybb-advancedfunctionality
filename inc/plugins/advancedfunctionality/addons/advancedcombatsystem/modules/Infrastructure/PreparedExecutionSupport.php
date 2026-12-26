@@ -20,6 +20,15 @@ trait AF_ACS_PreparedExecutionSupport
         if($ability['source_ref']!==$p['ability_pin']||($ability['prepared_action'][isset($candidate['armed']['start_operation_id'])?'start_execution':'execution']??null)!==$candidate['armed']['policy'])throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
         unset($ability['prepared_action']);$ability['costs']=[];
         foreach($p['additional_costs'] as $cost)if($cost['kind']==='resource'&&$cost['timing']==='on_trigger')$ability['costs'][]=['kind'=>'resource','resource'=>$cost['key'],'amount'=>$cost['amount']];
+        if (isset($inspection['context']['state']['session_energy'])) {
+            $binding=$p['energy_obligation']??null;
+            foreach ($ability['costs'] as $cost) if ($cost['resource']==='ep') {
+                $owner=AF_ACS_SessionEnergy::poolOwner($inspection['context']['state'],$actor);
+                $balance=$inspection['context']['state']['session_energy'][$owner]??null;
+                if ($binding===null || $balance===null || $binding['owner_sheet_id']!==$balance['sheet_id']
+                    || $binding['sealed_action_id']!==(string)$seal['id']) throw new RuntimeException('ACS_ENERGY_UNAVAILABLE');
+            }
+        }
         $context=$inspection['context'];$context['abilities']=[$actor=>[$key=>$ability]];$context['reactions']=[];$context['entity_end_boundaries']=[];
         $context['prepared_execution']=['actor_id'=>$actor,'ability_key'=>$key,'targets'=>[$p['target_entity_id']],'policy'=>$candidate['armed']['policy']];
         $ordered=[['actor_id'=>$actor,'ability_key'=>$key,'targets'=>[$p['target_entity_id']]]];
