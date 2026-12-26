@@ -76,3 +76,7 @@ FOUND-03 получает ссылку на эффективный конфиг 
 При R3 подтверждённое состояние зависимого призыва связывает его расход с уже существующим пулом персонажа-источника. Связь действует при живом активном источнике и совпадении группы управления. Независимый призыв, потерявший связь участник и питомец без подтверждённой владельческой привязки ресурс не получают.
 
 Стоимость `on_prepare` сверяется с Seal и списывается в той же транзакции, которая подтверждает подготовку. Её квитанция хранит исходную версию и снимок пула. Цена `on_trigger` относится к причинной операции; Resolver списывает её из текущего виртуального остатка того же владельца, а Writer фиксирует результат вместе с родительской операцией. Потеря авторизации или пула блокирует соответствующий путь. Повтор и отмена не создают новое начисление.
+
+### Balance in confirmed noncombat checks
+
+In-session checks accept a definition-pinned token cost in Balance minor units and apply the pinned degree's `balance_debit` or `balance_refund` effects after ACS and Inventory effects. A refund uses `key=check_cost` and is bounded by the check's base debit. Costs, possible effects, ownership and the locked Balance revision are validated before sampling. ACS, Inventory and Balance participate on the same authoritative connection. The gameplay event records the stable effect keys and owner receipts with the intent, pinned definition, sampled degree and audience. Publication Seal and the restricted outside-session route do not make Balance writes.

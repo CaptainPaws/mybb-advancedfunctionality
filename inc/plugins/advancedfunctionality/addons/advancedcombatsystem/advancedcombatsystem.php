@@ -252,8 +252,10 @@ function af_advancedcombatsystem_xmlhttp(): void
     if($mybb->get_input('op')==='combat_preview'){require_once __DIR__.'/modules/Presentation/BuilderController.php';AF_ACS_BuilderController::dispatch();}
     try {
         if(empty($mybb->user['uid']))throw new RuntimeException('ACS_LOGIN_REQUIRED');
-        if((int)($_SERVER['CONTENT_LENGTH']??0)>16384)throw new RuntimeException('ACS_REQUEST_TOO_LARGE');
-        $service=af_advancedcombatsystem_sessions();$op=$mybb->get_input('op');
+        $op=$mybb->get_input('op');
+        $requestLimit=$op==='check_seal'?212992:16384;
+        if((int)($_SERVER['CONTENT_LENGTH']??0)>$requestLimit)throw new RuntimeException('ACS_REQUEST_TOO_LARGE');
+        $service=af_advancedcombatsystem_sessions();
         if($op==='list')$data=$service->list($mybb->get_input('after')?:'0');
         elseif($op==='get')$data=$service->view($mybb->get_input('session_id'),true);
         elseif(str_starts_with($op,'round_manage_')) {

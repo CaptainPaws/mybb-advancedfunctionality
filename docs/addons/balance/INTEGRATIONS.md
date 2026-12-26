@@ -20,3 +20,7 @@ Balance принимает `debit`, `refund` и `lookupToken` для `ability_to
 Дебет фиксирует только доступную сумму. Возврат ссылается на подтверждённый дебет той же валюты и того же владельца. Суммарный возврат ограничен размером исходного дебета под блокировкой строки владельца. Повтор совпадающего ключа возвращает квитанцию. Коллизия ключа или подтверждённого источника с другими параметрами отклоняется. После неизвестного commit вызывающая сторона делает lookup по исходному запросу и сохраняет карантин до проверки.
 
 Миграция не нужна при установленном контракте Balance external operations. Новые игровые потребители должны подключить авторитетный источник подтверждения и восстановление для своей операции. Проценты возврата покупок, уровни и цены каталогов определяются соответствующими механиками.
+
+### ACS check costs and consequences
+
+An authorized in-session ACS check can spend `ability_tokens` and apply a pinned `balance_debit` or `balance_refund` consequence. Amounts are in Balance minor units. A refund with `key=check_cost` refers to that check's debit, with cumulative refunds capped at the original amount. Token operations participate in the existing ACS transaction on the same authoritative connection. Balance locks the recipient's row, validates its version, and returns an immutable ledger receipt. The check retains the receipt and its operation identity in the gameplay event. Standalone integrations use the owner proof and lookup contract above.

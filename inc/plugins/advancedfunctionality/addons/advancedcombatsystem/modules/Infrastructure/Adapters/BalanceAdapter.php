@@ -24,7 +24,23 @@ final class AF_ACS_BalanceRewardAuthority implements AF_BALANCE_RewardAuthority
         return $r['authority'];
     }
 }
-/** Standalone owner calls only. There is no fallback to af_balance_add[_exp]. */
+/** Exact token obligation built in a locked, authenticated check command. */
+final class AF_ACS_ConfirmedCheckTokenAuthority implements AF_BALANCE_TokenAuthority
+{
+    public function __construct(private array $expected,private string $confirmation) {}
+
+    public function authorizeToken(array $intent): array
+    {
+        $uid=(int)(new AF_ACS_SessionAccess)->uid();
+        if ($intent['actor_uid']!==$uid || $intent['uid']!==$uid
+            || AF_BALANCE_RewardCredit::json($intent)!==AF_BALANCE_RewardCredit::json($this->expected)) {
+            throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
+        }
+        return $intent+['authority_ref'=>'acs.confirmed-check','confirmation_ref'=>$this->confirmation];
+    }
+}
+
+/** Balance owner boundary for standalone rewards and participating check effects. */
 class AF_ACS_BalanceAdapter
 {
     protected mysqli $link;
@@ -57,6 +73,20 @@ class AF_ACS_BalanceAdapter
         $r=(new AF_ACS_EncounterRepository($this->link))->rewardIntentEvidence($sid,$id);
         return $this->owner($sid,$id)->lookup($r['operation_key']);
     }
+    public function checkTokenBalance(int $uid): array
+    {
+        if (!af_is_addon_enabled('balance') || $uid!==(int)$this->access->uid()) throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
+        return (new AF_BALANCE_RewardCredit($this->link))->tokenBalanceForAcs($uid);
+    }
+
+    public function participateCheckTokens(array $intent,string $confirmation): array
+    {
+        if (!af_is_addon_enabled('balance')) throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
+        $owner=new AF_BALANCE_RewardCredit($this->link,tokenAuthority:new AF_ACS_ConfirmedCheckTokenAuthority($intent,$confirmation));
+        $receipt=$owner->participateTokens($intent);
+        return AF_ACS_OwnerEffect::balanceToken($receipt)->reference()+['receipt'=>$receipt];
+    }
+
     /** The caller supplies a code-owned proof reader for an already authorized obligation. */
     public function tokenOperation(array $intent,AF_BALANCE_TokenAuthority $authority,bool $lookupOnly=false): array
     {

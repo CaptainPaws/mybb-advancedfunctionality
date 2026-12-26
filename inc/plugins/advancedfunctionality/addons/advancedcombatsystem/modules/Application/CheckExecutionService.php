@@ -38,7 +38,8 @@ final class AF_ACS_CheckExecutionService
             'definition_fingerprint'=>$version,'action_key'=>$actionKey,'entity_id'=>$entityId]
             +(!empty($input['retry_event_id'])?['retry_event_id'=>AF_ACS_Repository::integer($input['retry_event_id'])]:[]);
         if ($seal) {
-            if ($eid===null || !is_string($input['prose']??null) || trim($input['prose'])==='' || strlen($input['prose'])>65536) {
+            if ($eid===null || !is_string($input['prose']??null) || trim($input['prose'])==='' || strlen($input['prose'])>65536
+                || !mb_check_encoding($input['prose'],'UTF-8') || str_contains($input['prose'],"\0")) {
                 throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
             }
             $request['prose']=$input['prose'];
@@ -120,6 +121,7 @@ final class AF_ACS_CheckExecutionService
             throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
         }
         $inventory=$this->inventoryPlan($action,$sid,$entity,$uid);
+        $balance=$this->balancePlan($action,$entity,$uid);
         $resourceState=($costs || array_filter($effects))?$this->repo->checkResourceState($session,$entity):null;
         if ($resourceState!==null) {
             foreach ($effects+['success'=>[],'failure'=>[]] as $operations) {
@@ -150,7 +152,8 @@ final class AF_ACS_CheckExecutionService
                     'degree'=>$degree,'outcome'=>$succeeded?'succeeded':'failed','audience'=>$audience->value,'audience_ids'=>$audienceIds,
                     'policy_version'=>$policy->version,'probability'=>$prepared->probability,'consequences'=>$action->data['consequences'][$degree]??[]],$sample);
         }
-        $receipts=$this->confirmInventory($inventory,$sid,$id,$uid,$operation);
+        $receipts=$this->confirmBalance($balance['base'],$balance,$uid,$operation,$identity);
+        $receipts=array_merge($receipts,$this->confirmInventory($inventory,$sid,$id,$uid,$operation));
         $changes=[];$applied=[];
         if ($resourceState!==null) {
             $simulation=AF_ACS_Effects::simulate($resourceState,['actor_id'=>$id,'costs'=>$costs,'effects'=>$effects[$degree]??[]]);
@@ -160,6 +163,7 @@ final class AF_ACS_CheckExecutionService
         if (!empty($disclosures[$degree])) {
             $changes['awareness']=$this->repo->checkDisclosure($session,$encounter,$entity,$audience,$disclosures[$degree]);
         }
+        $receipts=array_merge($receipts,$this->confirmBalance($balance['effects'][$degree]??[],$balance,$uid,$operation,$identity));
         $session['_check_evidence']=['intent'=>$intent->record($operation),'definition'=>$action->data,'attempt_identity'=>$identity,'attempt_scope'=>$attemptScope,'attempt_ordinal'=>$ordinal,
             'check_policy'=>$prepared->definition->policyVersion,'sample'=>$sample,'probability'=>$prepared->probability,'degree'=>$degree,
             'outcome'=>$succeeded?AF_ACS_OutcomeKind::Succeeded->value:AF_ACS_OutcomeKind::Failed->value,'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>$cost->record(),$action->costs),
@@ -249,16 +253,88 @@ final class AF_ACS_CheckExecutionService
         return $receipts;
     }
 
+    private function balancePlan(AF_ACS_ActionDefinition $action,array $entity,string $uid): array
+    {
+        $base=0;
+        foreach ($action->costs as $cost) {
+            if ($cost->kind!==AF_ACS_CostKind::Token) continue;
+            if (!in_array($cost->resource,[null,'ability_tokens'],true) || $cost->amount>PHP_INT_MAX-$base) {
+                throw new RuntimeException('ACS_CHECK_CAPABILITY');
+            }
+            $base+=$cost->amount;
+        }
+        $plan=['base'=>$base===0?[]:[['operation'=>'debit','amount'=>$base,'ordinal'=>'cost']],'effects'=>[]];
+        foreach ($action->data['consequences'] as $degree=>$operations) {
+            $refund=0;
+            foreach ($operations as $index=>$effect) {
+                if (!in_array($effect['kind'],['balance_debit','balance_refund'],true)) {
+                    if (!empty($plan['effects'][$degree])) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+                    continue;
+                }
+                $kind=$effect['kind']==='balance_debit'?'debit':'refund';
+                $amount=$effect['amount']??null;
+                if (!is_int($amount) || $amount<1 || isset($effect['level'])
+                    || ($kind==='refund' && (($effect['key']??null)!=='check_cost' || $amount>$base-$refund))
+                    || ($kind==='debit' && !in_array($effect['key']??null,[null,'ability_tokens'],true))) {
+                    throw new RuntimeException('ACS_CHECK_CAPABILITY');
+                }
+                if ($kind==='refund') $refund+=$amount;
+                $plan['effects'][$degree][]=['operation'=>$kind,'amount'=>$amount,'ordinal'=>$degree.':'.$index];
+            }
+        }
+        if (!$plan['base'] && !$plan['effects']) {
+            foreach (['balance.debit','balance.refund'] as $capability) {
+                if (in_array($capability,$action->data['capabilities'],true)) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+            }
+            return $plan;
+        }
+        if ($entity['owner_uid']!==$uid || !af_is_addon_enabled('balance')) throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
+        global $db;
+        require_once __DIR__.'/../Infrastructure/Adapters/BalanceAdapter.php';
+        $this->repo->assertReadConnection($db);
+        $adapter=new AF_ACS_BalanceAdapter($db,$this->access);
+        $state=$adapter->checkTokenBalance((int)$uid);
+        foreach ($plan['effects']+['success'=>[],'failure'=>[]] as $operations) {
+            $remaining=$state['balance'];
+            $version=$state['version'];
+            foreach (array_merge($plan['base'],$operations) as $step) {
+                $amount=$step['amount'];
+                if ($version===PHP_INT_MAX || ($step['operation']==='debit' ? $remaining<$amount : $remaining>PHP_INT_MAX-$amount)) {
+                    throw new RuntimeException('ACS_CHECK_CAPABILITY');
+                }
+                $remaining+=$step['operation']==='debit'?-$amount:$amount;
+                ++$version;
+            }
+        }
+        return $plan+['adapter'=>$adapter,'version'=>$state['version']];
+    }
+
+    private function confirmBalance(array $steps,array &$plan,string $uid,string $operation,string $confirmation): array
+    {
+        $receipts=[];
+        $source='acs:check:'.hash('sha256',$operation);
+        foreach ($steps as $step) {
+            $key=$source.':'.$step['ordinal'];
+            $intent=['operation_key'=>$key,'operation'=>$step['operation'],'actor_uid'=>(int)$uid,'uid'=>(int)$uid,
+                'kind'=>'ability_tokens','amount_minor'=>$step['amount'],'source_ref'=>$key,
+                'expected_version'=>$plan['version'],'debit_key'=>$step['operation']==='refund'?$source.':cost':null];
+            $receipt=$plan['adapter']->participateCheckTokens($intent,$confirmation);
+            if (($receipt['receipt']['status']??null)!=='committed') throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
+            $plan['version']=$receipt['receipt']['owner_version'];
+            $receipts[]=$receipt;
+        }
+        return $receipts;
+    }
+
     private function resourceOperations(AF_ACS_ActionDefinition $action,string $entity,array $pin): array
     {
         $r3=$pin[AF_ACS_GameplayPolicy::FIELD]===AF_ACS_GameplayPolicy::R3;
         foreach ($action->data['capabilities'] as $capability) {
-            if (!in_array($capability,['acs.health','inventory.consume','inventory.tool'],true) && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+            if (!in_array($capability,['acs.health','inventory.consume','inventory.tool','balance.debit','balance.refund'],true) && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
         }
         $costs=[];
         foreach ($action->costs as $cost) {
-            if (in_array($cost->kind,[AF_ACS_CostKind::Item,AF_ACS_CostKind::Tool],true)) continue;
-            if ($cost->kind===AF_ACS_CostKind::Token) throw new RuntimeException('ACS_BALANCE_DEBIT_UNAVAILABLE');
+            if (in_array($cost->kind,[AF_ACS_CostKind::Item,AF_ACS_CostKind::Tool,AF_ACS_CostKind::Token],true)) continue;
             if (!$r3 || $cost->kind!==AF_ACS_CostKind::Ep || $cost->resource!==null) throw new RuntimeException('ACS_CHECK_CAPABILITY');
             $costs[]=['kind'=>'ep','amount'=>$cost->amount];
         }
@@ -270,7 +346,7 @@ final class AF_ACS_CheckExecutionService
                     $disclosures[$degree][]=$operation;
                     continue;
                 }
-                if (in_array($operation['kind'],['balance_debit','balance_refund'],true)) throw new RuntimeException('ACS_BALANCE_DEBIT_UNAVAILABLE');
+                if (in_array($operation['kind'],['balance_debit','balance_refund'],true)) continue;
                 if (!empty($disclosures[$degree]) || !is_int($operation['amount']??null) || isset($operation['key'])
                     || !($operation['kind']==='heal' || ($r3 && $operation['kind']==='recover_ep'))) {
                     throw new RuntimeException('ACS_CHECK_CAPABILITY');

@@ -181,6 +181,22 @@ final class AF_BALANCE_RewardCredit
         return $this->mutate($intent,$proof,'acs.token:'.$intent['operation'].':'.$intent['source_ref']);
     }
 
+    /** Join the already owned MyBB/InnoDB transaction used by a confirmed ACS command. */
+    public function participateTokens(array $intent): array
+    {
+        AF_ACS_TransactionManager::assertOwnedConnection($this->link);
+        $intent=$this->tokenIntent($intent);
+        return $this->mutate($intent,$this->authorizeToken($intent),'acs.token:'.$intent['operation'].':'.$intent['source_ref'],true);
+    }
+
+    public function tokenBalanceForAcs(int $uid): array
+    {
+        AF_ACS_TransactionManager::assertOwnedConnection($this->link);
+        $this->assertStorage();
+        $balance=$this->row('SELECT ability_tokens,owner_version FROM '.$this->table(''). ' WHERE uid=? FOR UPDATE',[$uid]);
+        return ['balance'=>(int)($balance['ability_tokens']??0),'version'=>(int)($balance['owner_version']??1)];
+    }
+
     /** Lookup never performs an owner mutation, including for a missing receipt. */
     public function lookupToken(array $intent): array
     {
@@ -196,14 +212,14 @@ final class AF_BALANCE_RewardCredit
 
     private function assertRefund(array $intent): void
     {
-        $debit=$this->row('SELECT * FROM '.$this->table('_external_operations').' WHERE operation_key=?',[$intent['debit_key']]);
+        $debit=$this->row('SELECT * FROM '.$this->table('_external_operations').' WHERE operation_key=? FOR UPDATE',[$intent['debit_key']]);
         $receipt=$debit?$this->receipt($debit):null;
         if (($receipt['operation']??null)!=='debit' || $receipt['uid']!==$intent['uid'] || $receipt['kind']!==$intent['kind']) {
             throw new RuntimeException('BALANCE_REFUND_SOURCE_INVALID');
         }
         // The recipient balance row serializes refunds with every token mutation.
         $total=$this->row('SELECT COALESCE(SUM(amount_scaled),0) AS refunded FROM '.$this->table('_external_operations')
-            ." WHERE uid=? AND kind=? AND status='committed' AND JSON_UNQUOTE(JSON_EXTRACT(authority_json,'$.debit_key'))=?",
+            ." WHERE uid=? AND kind=? AND status='committed' AND JSON_UNQUOTE(JSON_EXTRACT(authority_json,'$.debit_key'))=? FOR UPDATE",
             [$intent['uid'],$intent['kind'],$intent['debit_key']]);
         if ((int)$total['refunded']>$receipt['amount_minor'] || $intent['amount_minor']>$receipt['amount_minor']-(int)$total['refunded']) {
             throw new RuntimeException('BALANCE_REFUND_LIMIT');
@@ -257,7 +273,7 @@ final class AF_BALANCE_RewardCredit
         return $this->mutate($intent,$this->authorized($intent),'acs.reward:'.$source_ref);
     }
 
-    private function mutate(array $intent,array $authority,string $scope): array
+    private function mutate(array $intent,array $authority,string $scope,bool $participating=false): array
     {
         ['operation_key'=>$operation_key,'uid'=>$uid,'kind'=>$kind,'amount_minor'=>$amount_minor,'source_ref'=>$source_ref,
             'expected_version'=>$expected_version]=$intent;
@@ -265,11 +281,14 @@ final class AF_BALANCE_RewardCredit
         $authorityJson=self::json($authority);
         $hash=hash('sha256',self::json($intent+['authority_hash'=>hash('sha256',$authorityJson)]));
         $sourceHash=hash('sha256',$scope);
-        $this->assertStorage(); $this->standalone();
+        $this->assertStorage();
+        if (!$participating) $this->standalone();
         $started=$committing=false;
         try {
-            if (!$this->link->begin_transaction()) throw new RuntimeException('BALANCE_BEGIN_FAILED');
-            $started=true;
+            if (!$participating) {
+                if (!$this->link->begin_transaction()) throw new RuntimeException('BALANCE_BEGIN_FAILED');
+                $started=true;
+            }
             // Immutable operation claim precedes the delta. Duplicate INSERT waits
             // for the original COMMIT/ROLLBACK, including different recipients.
             $exists=$this->row('SELECT * FROM '.$this->table('_external_operations').' WHERE operation_key=?',[$operation_key]);
@@ -282,7 +301,8 @@ final class AF_BALANCE_RewardCredit
             if (!$existing || !hash_equals($existing['payload_hash'],$hash)) throw new RuntimeException('BALANCE_INTENT_CONFLICT');
             if ($existing['status'] !== 'pending') {
                 $result=$this->receipt($existing);
-                $this->link->rollback(); $started=false;
+                if ($started) $this->link->rollback();
+                $started=false;
                 return $result;
             }
             $this->query('INSERT INTO '.$this->table('')." (uid,exp,credits,ability_tokens,updated_at) VALUES (?,0,0,0,?) ON DUPLICATE KEY UPDATE uid=uid",[$uid,time()]);
@@ -307,8 +327,10 @@ final class AF_BALANCE_RewardCredit
             $result=$intent + ['payload_hash'=>$hash,'status'=>'committed','balance_before'=>$old,'balance_after'=>$new,'owner_version'=>$version,'tx_id'=>$tx,'authority_hash'=>hash('sha256',$authorityJson)];
             $json=self::json($result); $resultHash=hash('sha256',$json);
             $this->query('UPDATE '.$this->table('_external_operations')." SET status='committed',result_json=?,result_hash=?,updated_at=? WHERE operation_key=? AND status='pending'",[$json,$resultHash,time(),$operation_key]);
-            $committing=true;
-            if (!$this->link->commit()) throw new RuntimeException('BALANCE_COMMIT_UNKNOWN');
+            if (!$participating) {
+                $committing=true;
+                if (!$this->link->commit()) throw new RuntimeException('BALANCE_COMMIT_UNKNOWN');
+            }
             return json_decode($json,true,512,JSON_THROW_ON_ERROR) + ['result_hash'=>$resultHash];
         } catch (Throwable $e) {
             if ($committing) return ['status'=>'recovery_required','operation_key'=>$operation_key,'payload_hash'=>$hash,'reason'=>'commit_unknown'];
