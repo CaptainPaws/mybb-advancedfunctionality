@@ -32,6 +32,9 @@ function af_advancedwanted_init(): void {
     // same hook dispatch; no separate cron is needed.
     af_wanted_normalize_expired_reservations();
 }
+function af_advancedwanted_deactivate(): void {
+    af_wanted_remove_page_alias();
+}
 function af_advancedwanted_uninstall(): void {
     global $db;
     $db->delete_query('settings', "name LIKE 'af_wanted_%'");
@@ -42,7 +45,7 @@ function af_advancedwanted_uninstall(): void {
 function af_wanted_ensure_page_alias(): bool {
     $source=__DIR__.'/assets/wanted.php';
     $target=MYBB_ROOT.'wanted.php';
-    if (!is_file($source)) return false;
+    if (is_link($target) || !is_file($source)) return false;
     if (is_file($target)) {
         $existing=(string)@file_get_contents($target);
         if (strpos($existing,AF_WANTED_PAGE_ALIAS_SIGNATURE)===false) return false;
@@ -54,7 +57,7 @@ function af_wanted_ensure_page_alias(): bool {
 }
 function af_wanted_remove_page_alias(): void {
     $target=MYBB_ROOT.'wanted.php';
-    if (!is_file($target)) return;
+    if (is_link($target) || !is_file($target)) return;
     $existing=(string)@file_get_contents($target);
     if (strpos($existing,AF_WANTED_PAGE_ALIAS_SIGNATURE)!==false) @unlink($target);
 }

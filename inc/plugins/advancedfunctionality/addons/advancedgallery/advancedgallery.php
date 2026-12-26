@@ -649,6 +649,7 @@ function af_advancedgallery_upgrade(): bool
 
 function af_advancedgallery_deactivate(): bool
 {
+    af_ag_sync_alias(false);
     return true;
 }
 
@@ -828,7 +829,7 @@ function af_ag_sync_alias(bool $install): void
     $src = AF_AG_ASSETS . 'gallery.php';
     $dst = MYBB_ROOT . 'gallery.php';
 
-    if (!is_file($src)) {
+    if (is_link($dst) || ($install && !is_file($src))) {
         return;
     }
 

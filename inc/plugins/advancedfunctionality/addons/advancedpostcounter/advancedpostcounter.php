@@ -62,6 +62,11 @@ function af_advancedpostcounter_cleanup_legacy_profile_placeholders(): void
     }
 }
 
+function af_advancedpostcounter_deactivate(): void
+{
+    af_advancedpostcounter_pages_uninstall();
+}
+
 function af_advancedpostcounter_uninstall(): void
 {
     global $db;
@@ -1541,7 +1546,7 @@ function af_advancedpostcounter_pages_install(): void
         $dst = (string)$alias['dst'];
         $signature = (string)$alias['signature'];
 
-        if (!file_exists($src)) {
+        if (is_link($dst) || !file_exists($src)) {
             continue;
         }
 
@@ -1552,7 +1557,7 @@ function af_advancedpostcounter_pages_install(): void
 
         if (file_exists($dst)) {
             $dstCode = @file_get_contents($dst);
-            if ($dstCode !== false && strpos($dstCode, $signature) === false) {
+            if ($dstCode === false || strpos($dstCode, $signature) === false) {
                 continue;
             }
             if ($dstCode !== false && hash('sha256', $dstCode) === hash('sha256', $srcCode)) {
@@ -1581,7 +1586,7 @@ function af_advancedpostcounter_pages_uninstall(): void
         $dst = (string)$alias['dst'];
         $signature = (string)$alias['signature'];
 
-        if (!file_exists($dst)) {
+        if (is_link($dst) || !file_exists($dst)) {
             continue;
         }
 

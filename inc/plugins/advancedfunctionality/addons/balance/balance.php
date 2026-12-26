@@ -16,7 +16,7 @@ const AF_BALANCE_PAGE_ALIAS_FILE = 'balancemanage.php';
 function af_balance_is_installed(): bool { global $db; return $db->table_exists(AF_BALANCE_TABLE); }
 function af_balance_install(): void { af_balance_ensure_schema(); af_balance_ensure_settings(); af_balance_templates_install_or_update(); af_balance_ensure_page_alias(); if (function_exists('rebuild_settings')) rebuild_settings(); }
 function af_balance_activate(): bool { af_balance_ensure_schema(); af_balance_ensure_settings(); af_balance_templates_install_or_update(); af_balance_ensure_page_alias(); af_balance_migrate_from_charactersheets(); af_balance_migrate_credits_scale(); af_balance_migrate_level_settings_from_charactersheets(); return true; }
-function af_balance_deactivate(): bool { return true; }
+function af_balance_deactivate(): bool { af_balance_remove_page_alias_if_owned(); return true; }
 function af_balance_uninstall(): void { af_balance_remove_page_alias_if_owned(); }
 
 function af_balance_alias_asset_path(): string
@@ -31,7 +31,7 @@ function af_balance_alias_root_path(): string
 
 function af_balance_is_our_alias_file(string $path): bool
 {
-    if (!is_file($path) || !is_readable($path)) {
+    if (is_link($path) || !is_file($path) || !is_readable($path)) {
         return false;
     }
 
@@ -59,7 +59,7 @@ function af_balance_ensure_page_alias(): void
         return;
     }
 
-    if (is_file($rootPath) && !af_balance_is_our_alias_file($rootPath)) {
+    if (is_link($rootPath) || (file_exists($rootPath) && !af_balance_is_our_alias_file($rootPath))) {
         af_balance_notice_alias_conflict();
         return;
     }

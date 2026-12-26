@@ -66,6 +66,11 @@ function af_advancedposteravatar_install()
     af_apa_templates_apply(true);
 }
 
+function af_advancedposteravatar_deactivate(): void
+{
+    af_apa_templates_apply(false);
+}
+
 function af_advancedposteravatar_uninstall()
 {
     global $db;

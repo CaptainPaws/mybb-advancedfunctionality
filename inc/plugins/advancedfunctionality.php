@@ -1393,7 +1393,13 @@ class AF_Admin
             }
         } else {
             $fn = 'af_'.$id.'_install';
-            if (function_exists($fn)) { $fn(); }
+            if (function_exists($fn)) {
+                af_clear_addon_lifecycle_diagnostic($id);
+                if ($fn() === false) {
+                    af_store_addon_lifecycle_diagnostic($id, 'enable', 'install', new RuntimeException('install returned false'));
+                    return false;
+                }
+            }
         }
         $stage = 'task_sync';
         self::$taskSyncFailure = AF_Task_Manager::failure(AF_Task_Manager::sync('enable', $id, true));

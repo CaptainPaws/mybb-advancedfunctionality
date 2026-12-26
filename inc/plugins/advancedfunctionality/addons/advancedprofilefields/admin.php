@@ -106,7 +106,7 @@ if (!class_exists('AF_Admin_Advancedprofilefields')) {
             // ---------- PAGE CONTENT (без output_header/footer) ----------
             echo '<h2 style="margin: 0 0 10px 0;">AdvancedProfileFields</h2>';
 
-            $isPatched = function_exists('af_apf_is_patched') ? af_apf_is_patched() : false;
+            $patchStatus = af_apf_process_template_patches(true, false);
 
 
             echo '<div class="page_description">'
@@ -116,7 +116,8 @@ if (!class_exists('AF_Admin_Advancedprofilefields')) {
 
             echo '<div style="margin: 12px 0; padding: 10px; border-left: 4px solid #888;">'
                 . '<strong>Статус патча:</strong> '
-                . ($isPatched ? '<span style="color:#0a0;">включён</span>' : '<span style="color:#a00;">не применён</span>')
+                . 'Шаблоны с патчами: ' . $patchStatus['patched']
+                . '. Шаблоны с доступными изменениями: ' . $patchStatus['pending'] . '.'
                 . '</div>';
 
             // ✅ КНОПКИ ЧЕРЕЗ POST (как канонично для действий в ACP)
