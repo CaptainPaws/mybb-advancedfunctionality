@@ -36,7 +36,7 @@ trait AF_ACS_SealPersistence
                 .' (session_id,sealed_action_id,causal_key,check_kind,roll_index,rng_version,value_json,created_at) VALUES (?,?,?,?,0,?,?,?)',
                 [$sid,$seal,'sealed-action:'.$seal,'check','uniform53-v1',self::json(['schema_version'=>1]+$sample),time()]);
         }
-        $session['_command_result']=['draft_id'=>$draft,'draft_version'=>'1','confirmation_hash'=>$confirmation,'status'=>'sealed'];
+        $session['_command_result']=['encounter_id'=>$eid,'draft_id'=>$draft,'draft_version'=>'1','confirmation_hash'=>$confirmation,'status'=>'sealed'];
         return $session;
     }
 

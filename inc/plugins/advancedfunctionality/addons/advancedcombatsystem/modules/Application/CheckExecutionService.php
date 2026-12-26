@@ -65,7 +65,7 @@ final class AF_ACS_CheckExecutionService
                     audienceIds:$session['_command_result']['audience_ids'],rulesRevision:$intent['gameplay_pin']['rules_revision']??null))->record();
                 return $session;
             });
-        return $seal?array_intersect_key($result,['draft_id'=>true,'draft_version'=>true,'confirmation_hash'=>true,'status'=>true])
+        return $seal?array_intersect_key($result,['draft_id'=>true,'draft_version'=>true,'confirmation_hash'=>true,'status'=>true,'session_version'=>true])
             :$this->project($result,$uid);
     }
 
@@ -109,10 +109,6 @@ final class AF_ACS_CheckExecutionService
             $audienceIds=[$group];
             $subject='group:'.$group;
         }
-        $context=new AF_ACS_OperationContext($uid,$id,$entity['owner_uid'],$gm,$sid,$eid,null,$pin,$revision,[],
-            $grant?AF_ACS_AuthorizationService::controlProof($grant):'gm');
-        $intent=new AF_ACS_Intent($operation,$gm && $action->mode===AF_ACS_ExecutionMode::Gm?AF_ACS_IntentSource::Gm:AF_ACS_IntentSource::Player,
-            'noncombat.check',$action->mode,$context,$action->reference,[$id],[]);
         [$costs,$effects,$disclosures]=$this->resourceOperations($action,$id,$pin);
         if ($disclosures && ($encounter===null || !in_array($audience,[AF_ACS_EventAudience::Personal,AF_ACS_EventAudience::Group],true))) {
             throw new RuntimeException('ACS_CHECK_CAPABILITY');
@@ -122,6 +118,11 @@ final class AF_ACS_CheckExecutionService
         }
         $inventory=$this->inventoryPlan($action,$sid,$entity,$uid);
         $balance=$this->balancePlan($action,$entity,$uid);
+        if (isset($balance['version'])) $revision['balance_owner_version']=(string)$balance['version'];
+        $context=new AF_ACS_OperationContext($uid,$id,$entity['owner_uid'],$gm,$sid,$eid,null,$pin,$revision,[],
+            $grant?AF_ACS_AuthorizationService::controlProof($grant):'gm');
+        $intent=new AF_ACS_Intent($operation,$gm && $action->mode===AF_ACS_ExecutionMode::Gm?AF_ACS_IntentSource::Gm:AF_ACS_IntentSource::Player,
+            'noncombat.check',$action->mode,$context,$action->reference,[$id],[]);
         $resourceState=($costs || array_filter($effects))?$this->repo->checkResourceState($session,$entity):null;
         if ($resourceState!==null) {
             foreach ($effects+['success'=>[],'failure'=>[]] as $operations) {
@@ -321,6 +322,7 @@ final class AF_ACS_CheckExecutionService
             $receipt=$plan['adapter']->participateCheckTokens($intent,$confirmation);
             if (($receipt['receipt']['status']??null)!=='committed') throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
             $plan['version']=$receipt['receipt']['owner_version'];
+            unset($receipt['receipt']);
             $receipts[]=$receipt;
         }
         return $receipts;
