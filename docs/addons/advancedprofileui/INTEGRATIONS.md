@@ -13,3 +13,5 @@ Uninstall сохраняет настройки и копии исходных �
 - [CONTEXTUAL_PROFILE_ADDONS_MIGRATION.md](../../design/frontend/CONTEXTUAL_PROFILE_ADDONS_MIGRATION.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+Purge проверяет текущий MyBB шаблон по tid, sid и title и блокирует неподтверждённый ATF lease. Для конфликтного шаблона сохраните исходный архив и используйте диагностику восстановления владельца.

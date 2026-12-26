@@ -35,21 +35,41 @@ return [
 
     // AF core сам синхронизирует языки по этим ключам (как у вас принято)
     'lang' => [
-        'front' => [
-            'af_advancededitor_name'        => 'Advanced Editor',
-            'af_advancededitor_description' => 'Единый расширенный редактор (SCEditor) + кастомный тулбар + BB-паки.',
+        'russian' => [
+            'front' => [
+                'af_advancededitor_name'        => 'Advanced Editor',
+                'af_advancededitor_description' => 'Единый расширенный редактор (SCEditor) + кастомный тулбар + BB-паки.',
+            ],
+            'admin' => [
+                'af_advancededitor_group'       => 'Advanced Editor',
+                'af_advancededitor_group_desc'  => 'Настройка расширенного редактора, кнопок и тулбара.',
+                'af_advancededitor_enabled'     => 'Включить Advanced Editor',
+                'af_advancededitor_enabled_desc'=> 'Если выключено — аддон не вмешивается в редактор.',
+                'af_advancededitor_wysiwyg_mode'         => 'WYSIWYG Mode / Режим визуального редактора',
+                'af_advancededitor_wysiwyg_mode_full'    => 'Full WYSIWYG / Полный визуальный режим (рендер всех BBCode)',
+                'af_advancededitor_wysiwyg_mode_partial' => 'Partial WYSIWYG / Частичный режим (сложные BBCode остаются текстом)',
+                'af_advancededitor_help_tab' => 'Подсказка по форматированию',
+                'af_advancededitor_help_title' => 'Заголовок подсказки',
+                'af_advancededitor_help_content' => 'Контент подсказки',
+            ],
         ],
-        'admin' => [
-            'af_advancededitor_group'       => 'Advanced Editor',
-            'af_advancededitor_group_desc'  => 'Настройка расширенного редактора, кнопок и тулбара.',
-            'af_advancededitor_enabled'     => 'Включить Advanced Editor',
-            'af_advancededitor_enabled_desc'=> 'Если выключено — аддон не вмешивается в редактор.',
-            'af_advancededitor_wysiwyg_mode'         => 'WYSIWYG Mode / Режим визуального редактора',
-            'af_advancededitor_wysiwyg_mode_full'    => 'Full WYSIWYG / Полный визуальный режим (рендер всех BBCode)',
-            'af_advancededitor_wysiwyg_mode_partial' => 'Partial WYSIWYG / Частичный режим (сложные BBCode остаются текстом)',
-            'af_advancededitor_help_tab' => 'Подсказка по форматированию',
-            'af_advancededitor_help_title' => 'Заголовок подсказки',
-            'af_advancededitor_help_content' => 'Контент подсказки',
+        'english' => [
+            'front' => [
+                'af_advancededitor_name'        => 'Advanced Editor',
+                'af_advancededitor_description' => 'Unified SCEditor with a custom toolbar and BBCode packs.',
+            ],
+            'admin' => [
+                'af_advancededitor_group'       => 'Advanced Editor',
+                'af_advancededitor_group_desc'  => 'Configure the editor, toolbar and BBCode packs.',
+                'af_advancededitor_enabled'     => 'Enable Advanced Editor',
+                'af_advancededitor_enabled_desc'=> 'When disabled, the addon leaves the editor untouched.',
+                'af_advancededitor_wysiwyg_mode'         => 'WYSIWYG mode',
+                'af_advancededitor_wysiwyg_mode_full'    => 'Full WYSIWYG (render all BBCodes)',
+                'af_advancededitor_wysiwyg_mode_partial' => 'Partial WYSIWYG (leave complex BBCodes as text)',
+                'af_advancededitor_help_tab' => 'Formatting help',
+                'af_advancededitor_help_title' => 'Help heading',
+                'af_advancededitor_help_content' => 'Help content',
+            ],
         ],
     ],
 

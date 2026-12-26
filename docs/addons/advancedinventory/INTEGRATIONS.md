@@ -4,6 +4,8 @@
 
 В ACP есть предпросмотр коллизий фильтров, известных подтипов и диагностика старых источников импорта. Legacy repair не меняет активные резервы и receipts ACS.
 
+Современная квитанция Shop связывается по order ID + line; проверяются идентификаторы и хэши payload/результата. Отсутствие квитанции направляет на сверку с Shop и Balance. Повторная выдача из сверки недоступна.
+
 Миграция подтипов и фильтров выполняется при штатном включении владельца. Сосуществующие legacy и canonical фильтры сохраняются при конфликте. CharacterSheets пишет состояние экипировки через Inventory, применение оформлений использует Appearance.
 
 Карта исторически обнаруженных связей (не декларация hard dependencies): [advancedappearance](../advancedappearance/README.md), [advancedshop](../advancedshop/README.md), [charactersheets](../charactersheets/README.md), [knowledgebase](../knowledgebase/README.md), [characterworkflow](../characterworkflow/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.

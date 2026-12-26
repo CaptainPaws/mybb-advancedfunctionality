@@ -77,15 +77,29 @@ return [
     ],
 
     'lang' => [
-        'front' => [
-            'name'        => 'JS Bundle',
-            'description' => 'Подключает JS-файлы из assets аддона в headerinclude после {$stylesheets}.',
+        'russian' => [
+            'front' => [
+                'name'        => 'JS Bundle',
+                'description' => 'Подключает JS-файлы из assets аддона в headerinclude после {$stylesheets}.',
+            ],
+            'admin' => [
+                'group'        => 'JS Bundle',
+                'group_desc'   => 'Автоподключение JS из папки assets в headerinclude.',
+                'enabled'      => 'Включить JS Bundle',
+                'enabled_desc' => 'Если включено — аддон синхронизирует блок скриптов в шаблоне headerinclude.',
+            ],
         ],
-        'admin' => [
-            'group'        => 'JS Bundle',
-            'group_desc'   => 'Автоподключение JS из папки assets в headerinclude.',
-            'enabled'      => 'Включить JS Bundle',
-            'enabled_desc' => 'Если включено — аддон синхронизирует блок скриптов в шаблоне headerinclude.',
+        'english' => [
+            'front' => [
+                'name'        => 'JS Bundle',
+                'description' => 'Adds addon JavaScript assets to headerinclude after {$stylesheets}.',
+            ],
+            'admin' => [
+                'group'        => 'JS Bundle',
+                'group_desc'   => 'Automatically loads JavaScript assets in headerinclude.',
+                'enabled'      => 'Enable JS Bundle',
+                'enabled_desc' => 'When enabled, the addon synchronizes the scripts block in headerinclude.',
+            ],
         ],
     ],
 ];

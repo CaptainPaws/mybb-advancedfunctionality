@@ -42,15 +42,29 @@ return [
 
     // Ядро AF подхватит и сгенерирует языки по этим ключам.
     'lang' => [
-        'front' => [
-            'af_advancedprofilefields_name'        => 'AdvancedProfileFields',
-            'af_advancedprofilefields_description' => 'CSS-классы для доп. полей профиля, постов и тем.',
+        'russian' => [
+            'front' => [
+                'af_advancedprofilefields_name'        => 'AdvancedProfileFields',
+                'af_advancedprofilefields_description' => 'CSS-классы для доп. полей профиля, постов и тем.',
+            ],
+            'admin' => [
+                'af_advancedprofilefields_group'       => 'AdvancedProfileFields',
+                'af_advancedprofilefields_group_desc'  => 'Настройки и обслуживание аддона AdvancedProfileFields.',
+                'af_advancedprofilefields_enabled'      => 'Включить AdvancedProfileFields',
+                'af_advancedprofilefields_enabled_desc' => 'Добавляет CSS-классы к дополнительным полям профиля (customfields) и к строкам "Сообщений/Тем".',
+            ],
         ],
-        'admin' => [
-            'af_advancedprofilefields_group'       => 'AdvancedProfileFields',
-            'af_advancedprofilefields_group_desc'  => 'Настройки и обслуживание аддона AdvancedProfileFields.',
-            'af_advancedprofilefields_enabled'      => 'Включить AdvancedProfileFields',
-            'af_advancedprofilefields_enabled_desc' => 'Добавляет CSS-классы к дополнительным полям профиля (customfields) и к строкам "Сообщений/Тем".',
+        'english' => [
+            'front' => [
+                'af_advancedprofilefields_name'        => 'AdvancedProfileFields',
+                'af_advancedprofilefields_description' => 'CSS classes for custom profile fields, posts and threads.',
+            ],
+            'admin' => [
+                'af_advancedprofilefields_group'       => 'AdvancedProfileFields',
+                'af_advancedprofilefields_group_desc'  => 'Configure and maintain AdvancedProfileFields.',
+                'af_advancedprofilefields_enabled'      => 'Enable AdvancedProfileFields',
+                'af_advancedprofilefields_enabled_desc' => 'Adds CSS classes to custom profile fields and Posts and Threads rows.',
+            ],
         ],
     ],
 ];
