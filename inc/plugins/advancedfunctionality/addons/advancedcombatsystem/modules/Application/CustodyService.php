@@ -45,7 +45,7 @@ final class AF_ACS_CustodyService
         $r=['schema_version'=>1,'operation'=>$operation,'operation_key'=>$key,'actor'=>['uid'=>(int)$this->access->uid(),'authorization_ref'=>'acs-custody:'.$sid],'scope'=>['system'=>'acs','context_key'=>$sid],'payload'=>$payload];
         $r['payload_hash']=AF_ADVINV_OwnerProtocol::payloadHash($r);return $r;
     }
-    private function capture(string $sid,array $item,array $rows,int $owner): array
+    private function capture(string $sid,array $item,array $rows,int $owner,bool $r3): array
     {
         if ((int)$item['qty']!==1) throw new RuntimeException('ACS_CUSTODY_STACK_UNSUPPORTED');
         if ($item['entity']!=='equipment' || $item['kb_type']!=='arpg_item' || !function_exists('af_advinv_resolve_appearance_item') || !empty(af_advinv_resolve_appearance_item($item)['is_visual_item'])) throw new RuntimeException('ACS_CUSTODY_ITEM_UNSUPPORTED');
@@ -60,7 +60,18 @@ final class AF_ACS_CustodyService
                 if (($p['owner_uid']??null)!==$owner || ($p['inventory_item_id']??null)!==(int)$item['id'] || ($p['instance_fingerprint']??null)!==AF_ACS_Equipment::fingerprint($item)) throw new RuntimeException('ACS_CUSTODY_SOURCE_CHANGED');
                 $pin=$p['kb_ref'];
             }
-            $candidate=['item_id'=>(int)$item['id'],'owner_uid'=>$owner,'kind'=>$item['subtype'],'slot'=>$row['slot_key'],'snapshot_id'=>(string)$row['item_snapshot_id'],'snapshot_hash'=>$row['content_hash'],'pin'=>$pin,'bonuses'=>AF_ACS_Custody::bonuses($row)];
+            $candidate=['item_id'=>(int)$item['id'],'owner_uid'=>$owner,'kind'=>$item['subtype'],'slot'=>$row['slot_key'],'snapshot_id'=>(string)$row['item_snapshot_id'],'snapshot_hash'=>$row['content_hash'],'pin'=>$pin,'bonuses'=>AF_ACS_Custody::bonuses($row,$r3)];
+            if ($r3) {
+                $itemRef='inventory:'.$item['id'];
+                if ($spec!==null) {
+                    $mods=$spec['energy']['modifiers']??[];
+                    $candidate['energy_modifiers']=array_values(array_filter($mods,
+                        static fn(array $mod): bool=>$mod['kind']==='equipment' && $mod['id']===$itemRef && $mod['slot']===$row['slot_key']));
+                } else {
+                    $candidate['energy_modifiers']=AF_ACS_SessionEnergy::equipmentModifiers($p['mechanical_properties']??[],
+                        (int)$item['id'],$row['slot_key'],$pin['key'],$pin['version']);
+                }
+            }
             if ($chosen && ($candidate['slot']!==$chosen['slot'] || $candidate['bonuses']!==$chosen['bonuses'])) throw new RuntimeException('ACS_CUSTODY_SOURCE_CHANGED');
             $chosen=$candidate;
         }
@@ -81,6 +92,7 @@ final class AF_ACS_CustodyService
                 if ((string)($before['custody_version']??0)!==$r['expected_custody_version']) throw new RuntimeException('ACS_CUSTODY_VERSION_CONFLICT');
                 if ($before) AF_ACS_Custody::payload($before);
                 $this->recipient($sid,$r['custodian_entity_id']);$affected=[];
+                $r3=AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($session))===AF_ACS_GameplayPolicy::R3;
                 $link=$this->database instanceof mysqli?$this->database:$this->database->write_link;
                 $policy=new AF_ACS_CustodyInventoryAccess($link,$sid,(int)$this->access->uid());$reader=new AF_ADVINV_InventoryRead($this->database,$policy);$ownerApi=new AF_ADVINV_OwnerProtocol($link,$policy);
                 if ($operation==='confiscate') {
@@ -91,7 +103,7 @@ final class AF_ACS_CustodyService
                     $reader->fence($owner,(int)$this->access->uid());$data=$reader->read($owner,(int)$this->access->uid())->serverData();$item=null;
                     foreach ($data['items'] as $candidate) if ((string)$candidate['id']===$r['inventory_item_id']) $item=$candidate;
                     if (!$item) throw new RuntimeException('ACS_CUSTODY_ITEM_UNAVAILABLE');
-                    $rows=$this->repo->custodyEquipment($sid,$r['inventory_item_id']);$captured=$this->capture($sid,$item,$rows,$owner);
+                    $rows=$this->repo->custodyEquipment($sid,$r['inventory_item_id']);$captured=$this->capture($sid,$item,$rows,$owner,$r3);
                     $active=array_values(array_filter($data['reservations'],fn($v)=>(string)$v['item_id']===$r['inventory_item_id']));
                     if (count($active)>1) throw new RuntimeException('ACS_CUSTODY_RESERVATION_CONFLICT');
                     if ($active) {
@@ -127,7 +139,11 @@ final class AF_ACS_CustodyService
                 foreach ($this->repo->custodyEquipment($sid,$r['inventory_item_id']) as $eq) $affected[]=(string)$eq['entity_id'];
                 foreach (array_unique(array_filter($affected)) as $actor) {
                     $entity=$this->repo->itemEntity($sid,$actor);if (!hash_equals($entity['content_hash'],hash('sha256',$entity['payload_json']))) throw new RuntimeException('ACS_CUSTODY_INTEGRITY');$registration=json_decode($entity['payload_json'],true,64,JSON_THROW_ON_ERROR);
-                    AF_ACS_Custody::stats($registration,$this->repo->itemEquipment($sid,$actor),$this->repo->custodyRows($sid),$actor,$registration['source_snapshot']['characteristics']);
+                    AF_ACS_Custody::stats($registration,$this->repo->itemEquipment($sid,$actor),$this->repo->custodyRows($sid),$actor,$registration['source_snapshot']['characteristics'],$r3);
+                    if ($r3) {
+                        $changes=$this->repo->changeCustodyEnergy($session,$actor,$registration,$p['item'],$p['active_user_entity_id']===$actor);
+                        if ($changes) $saved['_command_result']['energy_changes']=array_merge($saved['_command_result']['energy_changes']??[],$changes);
+                    }
                 }
                 return $saved;
             });

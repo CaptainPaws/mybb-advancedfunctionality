@@ -16,8 +16,20 @@ trait AF_ACS_DraftPersistence
     }
     public function draft(string $id,string $uid): ?array
     {
-        $row=$this->sql('SELECT d.*,e.session_id FROM '.$this->table('drafts').' d JOIN '.$this->table('encounters').' e ON e.id=d.encounter_id WHERE d.id=? AND d.author_uid=?',[self::integer($id),$uid])['rows'][0]??null;
-        if($row)foreach(['id','session_id','encounter_id','turn_id','author_uid','draft_version','updated_at'] as $f)$row[$f]=(string)$row[$f];
+        $row=$this->sql('SELECT d.*,e.session_id FROM '.$this->table('drafts').' d LEFT JOIN '.$this->table('encounters').' e ON e.id=d.encounter_id WHERE d.id=? AND d.author_uid=?',[self::integer($id),$uid])['rows'][0]??null;
+        if ($row===null) return null;
+        foreach (['id','session_id','encounter_id','turn_id','author_uid','draft_version','updated_at'] as $field) {
+            if ($row[$field]!==null) $row[$field]=(string)$row[$field];
+        }
+        if ($row['turn_id']===null) {
+            $context=json_decode($row['dependency_json'],true,32,JSON_THROW_ON_ERROR)['publication_context']??null;
+            if (!is_array($context) || $context['encounter_id']!==$row['encounter_id']
+                || ($row['encounter_id']!==null && $context['session_id']!==$row['session_id'])) {
+                throw new RuntimeException('ACS_PUBLICATION_CONTEXT_MISMATCH');
+            }
+            $row['session_id']=$context['session_id'];
+            $row['publication_context']=$context;
+        }
         return $row;
     }
 

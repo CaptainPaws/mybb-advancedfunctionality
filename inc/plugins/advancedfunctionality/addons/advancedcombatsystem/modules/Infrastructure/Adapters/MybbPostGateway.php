@@ -32,6 +32,11 @@ final class AF_ACS_MybbPostGateway
 
     private function allowedTurn(array $row): void
     {
+        if ($row['turn_id']===null) {
+            // The same Writer checks the pinned check after native validation hooks, before POSTING.
+            (new AF_ACS_CombatCommitWriter($this->database,$this->access))->validatePublication($row['submission_id'],$row['state_version']);
+            return;
+        }
         $draft=(new AF_ACS_DraftService($this->preparation,$this->access))->restore($row['draft_id']);
         $turn=$this->preparation->clockTurn($row['session_id'],$row['turn_id']);
         if ($draft['status'] !== 'publishing' || $draft['session_id'] !== $row['session_id'] || $draft['turn_id'] !== $row['turn_id']
@@ -105,7 +110,7 @@ final class AF_ACS_MybbPostGateway
             }
             if ($row['state_version'] !== $context->submission['state_version']) { throw new RuntimeException('ACS_VERSION_CONFLICT'); }
             if ($row['status'] !== 'validating') { throw new RuntimeException('ACS_MYBB_VALIDATING_REQUIRED'); }
-            $this->allowedTurn($row);
+            if ($row['turn_id']!==null) $this->allowedTurn($row);
             $runtime=new AF_ACS_MybbNativeReply($this->database,fn()=>$this->boundary());
             $runtime->bootstrap(); $topic=$runtime->preflight($row,$this->access);
             return $runtime->request($context,$topic,function () use ($context,$runtime,$topic,&$row,&$phase,&$dispatch,&$handler): AF_ACS_MybbPostResult {

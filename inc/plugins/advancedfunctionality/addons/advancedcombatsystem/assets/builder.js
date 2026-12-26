@@ -576,26 +576,40 @@
       const actor = checkPanel.querySelector('[data-check-actor]');
       const action = checkPanel.querySelector('[data-check-action]');
       const preview = checkPanel.querySelector('[data-check-preview]');
+      const target = checkPanel.querySelector('[data-check-target]');
+      const targetLabel = checkPanel.querySelector('[data-check-target-label]');
       const execute = checkPanel.querySelector('[data-check-execute]');
       const result = checkPanel.querySelector('[data-check-result]');
+      const prose = checkPanel.querySelector('[data-check-prose]');
+      const proseLabel = checkPanel.querySelector('[data-check-prose-label]');
       const labels = config.check_labels;
       let generation = 0;
       let prepared = null;
       let pending = null;
 
       function fields() {
-        return {session_id: ctx.session_id, encounter_id: ctx.encounter_id, tid: ctx.tid, entity_id: actor.value};
+        const fields = {session_id: ctx.session_id, encounter_id: ctx.encounter_id, tid: ctx.tid, entity_id: actor.value};
+        if (!targetLabel.hidden && target.value) {
+          fields.target_id = target.value;
+          fields.target_version = target.selectedOptions[0].dataset.version;
+        }
+        return fields;
       }
       function waiting(value) {
-        actor.disabled = action.disabled = value || Boolean(pending);
+        actor.disabled = action.disabled = target.disabled = value || Boolean(pending);
         preview.disabled = value || !action.value || Boolean(pending);
-        execute.disabled = value || (!pending && !prepared?.can_execute);
+        proseLabel.hidden = !prepared?.can_seal && pending?.op !== 'check_seal';
+        prose.disabled = value || Boolean(pending);
+        execute.textContent = proseLabel.hidden ? labels.execute_action : labels.seal_action;
+        execute.disabled = value || (!pending && !prepared?.can_execute && !(prepared?.can_seal && prose.value.trim()));
       }
       async function refreshChecks() {
         const current = ++generation;
         if (!actor.value || pending) return;
         prepared = null;
         action.replaceChildren(new Option(labels.choose_action, ''));
+        targetLabel.hidden = true;
+        target.replaceChildren();
         waiting(true);
         try {
           const data = await api('check_catalog', fields());
@@ -611,11 +625,29 @@
       for (const entry of ctx.actors) actor.add(new Option(entry.name, entry.id));
       checkPanel.addEventListener('toggle', () => { if (checkPanel.open && !pending) refreshChecks(); }, listener);
       actor.addEventListener('change', refreshChecks, listener);
-      action.addEventListener('change', () => { prepared = null; result.textContent = ''; waiting(false); }, listener);
+      action.addEventListener('change', () => {
+        prepared = null; targetLabel.hidden = true; target.replaceChildren(); result.textContent = ''; waiting(false);
+      }, listener);
+      target.addEventListener('change', () => { prepared = null; result.textContent = ''; waiting(false); }, listener);
       preview.addEventListener('click', async () => {
         waiting(true);
         try {
-          prepared = await api('check_preview', {...fields(), action_key: action.value});
+          const requested = fields();
+          prepared = await api('check_preview', {...requested, action_key: action.value});
+          if (prepared.targets?.length) {
+            target.replaceChildren(new Option(labels.choose_target, ''));
+            for (const option of prepared.targets) {
+              const item = new Option(option.name, option.id);
+              item.dataset.version = option.version;
+              target.add(item);
+              if (option.id === requested.target_id && option.version === requested.target_version) target.value = option.id;
+            }
+            targetLabel.hidden = false;
+            if (!prepared.view) {
+              result.textContent = labels.choose_target;
+              return;
+            }
+          }
           const view = prepared.view;
           result.textContent = [view?.title, view?.kind, view?.quality, ...(view?.requirements || []),
             ...prepared.costs.map(cost => cost.label + ' ' + cost.amount),
@@ -625,15 +657,27 @@
           result.textContent = labels.unavailable;
         } finally { waiting(false); }
       }, listener);
+      prose.addEventListener('input', () => waiting(false), listener);
       execute.addEventListener('click', async () => {
-        if (!pending && !prepared?.can_execute) return;
+        if (!pending && !prepared?.can_execute && !(prepared?.can_seal && prose.value.trim())) return;
         pending ||= {...fields(), action_key: action.value, definition_fingerprint: prepared.definition.fingerprint,
-          expected_version: prepared.session_version, operation_key: crypto.randomUUID().replace(/-/g, '')};
+          expected_version: prepared.session_version, operation_key: crypto.randomUUID().replace(/-/g, ''),
+          ...(prepared.can_seal ? {op:'check_seal',prose:prose.value} : {op:'check_execute'})};
         waiting(true);
         try {
-          const data = await api('check_execute', pending, true);
+          const {op, ...request} = pending;
+          const data = await api(op, request, true);
           pending = prepared = null;
           result.textContent = data.degree ? labels.check_recorded + ' · ' + data.degree : labels.check_recorded;
+          if (data.draft_id) {
+            const link = node('a', labels.open_publication);
+            const url = new URL('newreply.php', document.baseURI);
+            url.searchParams.set('tid', ctx.tid);
+            url.searchParams.set('acs_draft', data.draft_id);
+            link.href = url.href;
+            result.replaceChildren(link);
+            prose.value = '';
+          }
         } catch (_) {
           // An ambiguous transport outcome may only be retried with the original request.
           result.textContent = labels.unavailable;

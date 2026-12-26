@@ -29,12 +29,14 @@ trait AF_ACS_TerminalReceiptPersistence
             || !hash_equals($r['request_hash'],$r['submission_hash']) || $r['submission_sealed']!==$row['sealed_json']
             || !hash_equals($r['sealed_hash'],hash('sha256',$row['sealed_json']))
             || !hash_equals($r['receipt_hash'],hash('sha256',$r['receipt_json']))) { throw new RuntimeException('ACS_COMBAT_RECEIPT_INVALID'); }
+        $turn=static fn(mixed $value): ?string=>$value===null?null:(string)$value;
         $receipt=json_decode($r['receipt_json'],true,32,JSON_THROW_ON_ERROR);
         if (($receipt['schema_version']??null)!==1 || ($receipt['status']??null)!=='COMMITTED'
             || ($receipt['submission_id']??null)!==$row['submission_id'] || (string)$r['pid']!==(string)$r['linked_pid']
-            || (string)$r['turn_id']!==$row['turn_id'] || (string)$r['linked_turn']!==$row['turn_id'] || $r['terminal_result']!==$r['receipt_json']
-            || (string)$r['post_pid']!==(string)$r['pid'] || (string)$r['post_turn']!==$row['turn_id']
-            || (string)$r['link_id']!==($receipt['post_link_id']??null) || (string)$r['result_event']!==($receipt['event_id']??null)
+            || $turn($r['turn_id'])!==$row['turn_id'] || $turn($r['linked_turn'])!==$row['turn_id'] || $r['terminal_result']!==$r['receipt_json']
+            || (string)$r['post_pid']!==(string)$r['pid'] || $turn($r['post_turn'])!==$row['turn_id']
+            || (string)$r['link_id']!==($receipt['post_link_id']??null) || $turn($r['result_event'])!==($receipt['event_id']??null)
+            || ($row['turn_id']===null && ($receipt['publication_kind']??null)!=='noncombat')
             || ($receipt['result_hash']??null)!==$r['mechanical_hash'] || $r['mechanical_hash']!==$r['actual_result_hash']) { throw new RuntimeException('ACS_COMBAT_RECEIPT_INVALID'); }
         return $receipt;
     }

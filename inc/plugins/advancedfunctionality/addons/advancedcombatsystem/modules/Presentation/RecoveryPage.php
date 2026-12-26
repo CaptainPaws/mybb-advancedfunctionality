@@ -63,24 +63,50 @@ final class AF_ACS_RecoveryPage
         foreach($page['items'] as $r)$html.='<li><a href="'.self::esc(self::url($sid,$r['submission_id'],$base)).'">Отправка '.self::esc(substr($r['submission_id'],0,8)).'</a> · '.self::esc($r['status']).' · последняя фаза '.self::esc($r['last_phase']).' · PID '.self::esc($r['pid']??'не подтверждён').'</li>';
         if(!$page['items'])$html.='<li>Незавершённых отправок нет.</li>';$html.='</ul>';
         if($page['next_after']!==null)$html.='<p><a href="'.self::esc(self::url($sid,'',$base).'&after='.$page['next_after']).'">Следующие отправки</a></p>';
-        if($view){
-            $html.='<h3>Выбранная отправка</h3><dl>';
-            foreach(['Состояние'=>$view['status'],'Последняя фаза'=>$view['last_phase'],'Версия'=>$view['state_version'],'Подтверждённый PID'=>$view['pid']??'нет','Состояние сообщения'=>$view['post']['state']] as $k=>$v)$html.='<dt>'.self::esc($k).'</dt><dd>'.self::esc($v).'</dd>';
-            $html.='</dl>';
-            foreach($view['candidates']??[] as $c)$html.='<p>Кандидат PID '.self::esc($c['pid']).' — только наблюдение, не доказанная связь.</p>';
-            $html.='<details><summary>Причины и аудит</summary><ul>';
-            foreach($view['audit']??[] as $a){$e=json_decode($a['evidence_json'],true,32,JSON_THROW_ON_ERROR);$html.='<li>Версия '.self::esc($a['state_version']).' · '.self::esc($a['reason']).' · UID '.self::esc($a['actor_uid']).(isset($e['reason'])?' · '.self::esc($e['reason']):'').'</li>';}
-            $html.='</ul></details>';
-            $commands=$view['available_commands']??[];
-            if(!in_array($view['status'],['RECOVERY_REQUIRED','COMMITTED','REJECTED'],true))$commands=['quarantine'];
-            $labels=['quarantine'=>'Передать на ручную проверку и заблокировать продолжение','hold'=>'Оставить заблокированной с пояснением','resume_known_post'=>'Восстановить подтверждение известного поста','reject_unsent'=>'Отклонить доказанно неотправленную операцию'];
-            if($commands){
-                $html.='<form method="post" action="'.self::esc(self::url($sid,$id,$base)).'">';
-                foreach(['action'=>'acs_recovery','session_id'=>$sid,'submission_id'=>$id,'tid'=>$page['tid'],'expected_state_version'=>$view['state_version'],'my_post_key'=>$mybb->post_code] as $k=>$v)$html.='<input type="hidden" name="'.$k.'" value="'.self::esc($v).'">';
-                $html.='<label>Решение <select name="strategy">';foreach($commands as $cmd)if(isset($labels[$cmd]))$html.='<option value="'.$cmd.'">'.$labels[$cmd].'</option>';
-                $html.='</select></label>'.AF_ACS_GmIntent::checkbox('recovery').'<label>Причина <textarea name="reason" rows="3" maxlength="1024" required data-af-ae-skip="1"></textarea></label><button type="submit">Записать решение</button></form><p>Подтверждение известного поста не применяет бой: автор проходит отдельную проверку writer. Ввести новый PID или изменить броски здесь нельзя.</p>';
-            }else{$html.='<p>Терминальная история не редактируется. Исправления механики требуют отдельного подтверждённого события.</p>';}
-        }
+        if ($view) $html.=self::selected($sid,$id,$page['tid'],$view,$base);
         return $html.AF_ACS_InventoryObligations::render($inventoryPage,$mybb->post_code,$inventoryNotice,$lookupKey,$base).'</section>';
     }
+    public static function renderOutside(string $id): string
+    {
+        global $db,$mybb;
+        require_once __DIR__.'/../Application/RecoveryService.php';
+        $access=new AF_ACS_SessionAccess;
+        $store=new AF_ACS_SubmissionStore($db);
+        $row=$store->submission($id)??throw new RuntimeException('ACS_SUBMISSION_NOT_FOUND');
+        $thread=$access->thread($row['tid']);
+        if ($row['session_id']!==null || $row['turn_id']!==null || !$access->canCreate()
+            || !is_moderator((int)$thread['fid'],'caneditposts',(int)$access->uid())) throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED');
+        $service=new AF_ACS_RecoveryService($db,$access);
+        if ($mybb->request_method==='post' && $mybb->get_input('strategy')!=='') {
+            if ($mybb->get_input('tid')!==$row['tid']) throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED');
+            AF_ACS_GmIntent::requireConfirmation('recovery');
+            $strategy=$mybb->get_input('strategy');$version=$mybb->get_input('expected_state_version');$reason=$mybb->get_input('reason');
+            if ($strategy==='quarantine') $service->requestReview($id,$version,$reason);
+            else $service->resolve($id,$version,$strategy,$reason);
+        }
+        return '<section class="af-acs-recovery">'.self::selected('',$id,$row['tid'],$service->inspect($id),'misc.php?action=acs_recovery').'</section>';
+    }
+
+    private static function selected(string $sid,string $id,string $tid,array $view,?string $base): string
+    {
+        global $mybb;
+        $html='<h3>Выбранная отправка</h3><dl>';
+        foreach(['Состояние'=>$view['status'],'Последняя фаза'=>$view['last_phase'],'Версия'=>$view['state_version'],'Подтверждённый PID'=>$view['pid']??'нет','Состояние сообщения'=>$view['post']['state']] as $k=>$v)$html.='<dt>'.self::esc($k).'</dt><dd>'.self::esc($v).'</dd>';
+        $html.='</dl>';
+        foreach($view['candidates']??[] as $c)$html.='<p>Кандидат PID '.self::esc($c['pid']).' — только наблюдение, не доказанная связь.</p>';
+        $html.='<details><summary>Причины и аудит</summary><ul>';
+        foreach($view['audit']??[] as $a){$e=json_decode($a['evidence_json'],true,32,JSON_THROW_ON_ERROR);$html.='<li>Версия '.self::esc($a['state_version']).' · '.self::esc($a['reason']).' · UID '.self::esc($a['actor_uid']).(isset($e['reason'])?' · '.self::esc($e['reason']):'').'</li>';}
+        $html.='</ul></details>';
+        $commands=$view['available_commands']??[];
+        if(!in_array($view['status'],['RECOVERY_REQUIRED','COMMITTED','REJECTED'],true))$commands=['quarantine'];
+        $labels=['quarantine'=>'Передать на ручную проверку и заблокировать продолжение','hold'=>'Оставить заблокированной с пояснением','resume_known_post'=>'Восстановить подтверждение известного поста','reject_unsent'=>'Отклонить доказанно неотправленную операцию'];
+        if($commands){
+            $html.='<form method="post" action="'.self::esc(self::url($sid,$id,$base)).'">';
+            foreach(['action'=>'acs_recovery','session_id'=>$sid,'submission_id'=>$id,'tid'=>$tid,'expected_state_version'=>$view['state_version'],'my_post_key'=>$mybb->post_code] as $k=>$v)$html.='<input type="hidden" name="'.$k.'" value="'.self::esc($v).'">';
+            $html.='<label>Решение <select name="strategy">';foreach($commands as $cmd)if(isset($labels[$cmd]))$html.='<option value="'.$cmd.'">'.$labels[$cmd].'</option>';
+            $html.='</select></label>'.AF_ACS_GmIntent::checkbox('recovery').'<label>Причина <textarea name="reason" rows="3" maxlength="1024" required data-af-ae-skip="1"></textarea></label><button type="submit">Записать решение</button></form><p>Подтверждение известного поста не применяет бой: автор проходит отдельную проверку writer. Ввести новый PID или изменить броски здесь нельзя.</p>';
+        }else{$html.='<p>Терминальная история не редактируется. Исправления механики требуют отдельного подтверждённого события.</p>';}
+        return $html;
+    }
+
 }

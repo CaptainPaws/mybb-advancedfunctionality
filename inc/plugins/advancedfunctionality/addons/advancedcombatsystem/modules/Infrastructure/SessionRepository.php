@@ -12,6 +12,21 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
         $this->transactions->assertInternalBoundary();$old=$this->inCommand;$this->inCommand=true;try{return $apply();}finally{$this->inCommand=$old;}
     }
     protected function commandWrite(): void {if(!$this->inCommand)throw new RuntimeException('ACS_COMMAND_REQUIRED');}
+    /** The Stage 4 writer owns the transaction and the locked journal row. */
+    public function withPublicationCheck(array $submission,callable $check): array
+    {
+        $this->transactions->assertInternalBoundary();
+        if ($this->inCommand || $submission['turn_id']!==null || $submission['session_id']===null
+            || !in_array($submission['status'],['registered','validating','moderation_pending','committing'],true)) {
+            throw new RuntimeException('ACS_COMMAND_REQUIRED');
+        }
+        $session=$this->sessionRow($this->lockSession($submission['session_id']));
+        if ($session['tid']!==$submission['tid']) throw new RuntimeException('ACS_PUBLICATION_CONTEXT_MISMATCH');
+        $this->inCommand=true;
+        try { return $check($session); }
+        finally { $this->inCommand=false; }
+    }
+
     private function sessionRow(array $row): array
     {
         if((string)$row['schema_version']!=='1')throw new RuntimeException('ACS_SESSION_SCHEMA_UNSUPPORTED');
@@ -145,6 +160,10 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
             }
             if ($kind === 'session.create') {
                 $this->assertEpisodeCombat($request['tid']);
+                if ($this->sql('SELECT submission_id FROM '.$this->table('submissions')
+                    ." WHERE tid=? AND session_id IS NULL AND status NOT IN ('committed','rejected') LIMIT 1",[$request['tid']])['rows']) {
+                    throw new RuntimeException('ACS_PUBLICATION_UNRESOLVED');
+                }
                 if ($this->episodeMode($request['tid']) === null && function_exists('af_atf_acs_forum_enabled')) {
                     $thread = $this->sql('SELECT fid FROM `'.$this->prefix.'threads` WHERE tid=?', [$request['tid']])['rows'][0] ?? null;
                     if ($thread && af_atf_acs_forum_enabled((int)$thread['fid']) && !$this->hasTopicSession($request['tid'])

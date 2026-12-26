@@ -15,11 +15,14 @@ require_once __DIR__.'/EndConditionPersistence.php';
 require_once __DIR__.'/ParticipationPersistence.php';
 require_once __DIR__.'/../Application/BuilderService.php';
 
+require_once __DIR__.'/NoncombatCommitPersistence.php';
+
 /** Transactional combat-publication writer. Never calls a native post writer. */
 final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
 {
     use AF_ACS_EndConditionPersistence, AF_ACS_ParticipationPersistence;
     use AF_ACS_PreparedExecutionPersistence, AF_ACS_InteractionToolPersistence, AF_ACS_ItemCommitPersistence, AF_ACS_CombatCommitPersistence, AF_ACS_TerminalReceiptPersistence, AF_ACS_StatusPersistence, AF_ACS_ReactionPersistence, AF_ACS_BarrierPersistence;
+    use AF_ACS_NoncombatCommitPersistence;
     private array $spatialKeys=[],$coverKeys=[];
     private AF_ACS_SubmissionStore $submissions;
     private AF_ACS_EncounterRepository $preparation;
@@ -39,7 +42,7 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         if ($this->access->uid()!==$row['author_uid']) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
         // Native permission functions run outside the ACS lock/transaction.
         $this->access->thread($row['tid']);
-        if (!$this->preparation->roles($row['session_id'],$row['author_uid'])) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
+        if ($row['session_id']!==null && !$this->preparation->roles($row['session_id'],$row['author_uid'])) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
         return $row;
     }
 
@@ -52,6 +55,10 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         $this->transactions->assertExternalBoundary();
         $row=$this->submissions->submission($id)??throw new RuntimeException('ACS_SUBMISSION_NOT_FOUND');
         $uid=$this->access->uid();$this->access->thread($row['tid']);
+        if ($row['session_id']===null) {
+            if ($uid!==$row['author_uid'] && !$this->outsidePublicationModerator($row['tid'])) throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED');
+            return $this->terminal($row);
+        }
         $roles=array_column($this->preparation->roles($row['session_id'],$uid),'role');
         if (!$roles || ($uid!==$row['author_uid'] && !array_intersect($roles,['owner','gm']))) {
             throw new RuntimeException('ACS_RECOVERY_PERMISSION_DENIED');
@@ -154,6 +161,7 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
             throw new RuntimeException('ACS_VERSION_CONFLICT');
         }
         $this->access->draftThread($row['tid']);
+        if ($row['turn_id']===null) return $this->validateTurnlessPublication($row);
         $this->spatialKeys=[];$this->coverKeys=[];$before=$this->facts($row);$frozen=$this->frozen($row);
         $this->authorizeFacts($row,$before,$frozen['actions']);
         $builder=new AF_ACS_BuilderService($this->preparation,$this->access);
@@ -197,7 +205,9 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         $version=self::integer($expectedStateVersion,'18446744073709551613');
         if ($row['status']!=='post_confirmed' || $row['pid']===null || $row['state_version']!==$version) { throw new RuntimeException('ACS_COMBAT_POST_NOT_CONFIRMED'); }
         $this->access->draftThread($row['tid']);
-        $topic=$this->access->thread($row['tid']);$fid=self::integer((string)($topic['fid']??''),'4294967295');
+        $topic=$this->access->thread($row['tid']);
+        if ($row['turn_id']===null) return $this->commitTurnlessPublication($row,$topic);
+        $fid=self::integer((string)($topic['fid']??''),'4294967295');
         $frozen=$this->frozen($row);$this->armPreparedCausal($row,$frozen);$row=$this->own($id);if($old=$this->terminal($row))return $old;
         $this->spatialKeys=[];$this->coverKeys=[];$before=$this->facts($row);
         $builder=new AF_ACS_BuilderService($this->preparation,$this->access);$scope=$builder->context($row['session_id'],$row['encounter_id'],$row['turn_id']);

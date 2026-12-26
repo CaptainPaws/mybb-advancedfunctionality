@@ -19,6 +19,19 @@ final class AF_ACS_SessionEnergy
         return $owner;
     }
 
+    public static function equipmentModifiers(array $rules,int $item,string $slot,string $key,array $version): array
+    {
+        $results=[];
+        foreach ($rules['math_modifiers']??[] as $index=>$modifier) {
+            if (($modifier['stat_key']??null)!=='ep') continue;
+            if (!function_exists('af_kb_arpg_math_modifier_errors') || af_kb_arpg_math_modifier_errors($modifier)
+                || ($modifier['condition_ref']??null)!==null) throw new RuntimeException('ACS_ENERGY_MODIFIER_UNAVAILABLE');
+            $results[]=['kind'=>'equipment','id'=>'inventory:'.$item,'key'=>$key,'version'=>$version,'slot'=>$slot,
+                'modifier_index'=>$index,'source_path'=>'math_modifiers.'.$index,'definition'=>$modifier];
+        }
+        return $results;
+    }
+
     /** Accept the CharacterSheets value and preserve its provenance in the registration snapshot. */
     public static function maximum(array $character): array
     {

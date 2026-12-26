@@ -114,11 +114,13 @@ final class AF_ACS_TestpackDefinitions
             if ($inventorySlot !== '') $item['equip'] = ['slot'=>$inventorySlot,'stackable'=>false];
             if (isset($row[7])) {
                 $item['on_use'] = ['effects'=>[['op'=>'add_hp','value'=>$row[7]]]];
+            } elseif ($key==='energy_elixir') {
+                $item['on_use']=['effects'=>[['op'=>'add_ep','value'=>30]]];
             }
             $modifiers = [];
             foreach ($bonuses as $stat => $value) $modifiers[] = ['stat_key'=>$stat,'mode'=>'flat','value'=>$value];
             $description = match ($key) {
-                'energy_elixir'=>'Товар для проверки покупки и хранения. Боевое восстановление ресурса не поддерживается.',
+                'energy_elixir'=>'Восстанавливает до 30 EP общего пула. Применяется по правилам расходников ACS Revision 3.',
                 'ember_blade'=>'Двуручный меч. +5 Accuracy и +1 DEF; урон задаётся выбранной способностью.',
                 'training_bow'=>'Дальнобойное оружие. +3 Accuracy; урон задаётся выбранной способностью.',
                 default=>isset($row[7]) ? 'Восстанавливает до '.$row[7].' HP за 1 AP по правилам потребления ACS.' : 'Предмет для сравнения характеристик до и после экипировки.',

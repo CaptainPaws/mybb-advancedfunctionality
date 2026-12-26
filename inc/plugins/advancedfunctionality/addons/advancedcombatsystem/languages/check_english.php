@@ -74,4 +74,10 @@ return [
     'af_acs_check_acp_category_technical'=>'Technical',
     'af_acs_check_acp_category_crafting'=>'Crafting',
     'af_acs_check_acp_category_environment'=>'Environment',
+    'af_acs_check_publication_prose'=>'Post text',
+    'af_acs_check_seal_action'=>'Seal for publication',
+    'af_acs_check_open_publication'=>'Open sealed reply',
+    'af_acs_check_choose_target'=>'Choose target',
+    'af_acs_check_published_success'=>'ACS · Check succeeded',
+    'af_acs_check_published_failure'=>'ACS · Check failed',
 ];

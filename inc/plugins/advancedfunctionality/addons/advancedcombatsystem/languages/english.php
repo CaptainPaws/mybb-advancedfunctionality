@@ -35,6 +35,7 @@ return [
     'af_acs_rules_action_template'=>'KnowledgeBase template key',
     'af_acs_rules_action_record'=>'Typed action JSON',
     'af_acs_rules_action_save'=>'Save action',
+    'af_acs_rules_action_template_confirm'=>'Confirm this KnowledgeBase template for the encounter',
     'af_acs_rules_action_saved'=>'Action definition saved.',
     'af_acs_rules_action_invalid'=>'The action definition could not be saved.',
     'af_acs_rules_character_ap_budget'=>'Action points per character',

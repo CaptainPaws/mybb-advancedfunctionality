@@ -65,6 +65,23 @@ final class AF_ADVINV_OwnerProtocol
         require_once __DIR__.'/PropertyOperations.php';
         return (new AF_ADVINV_PropertyOperations($this->db,$this->access))->execute($operation,$request);
     }
+    public function participateGrant(array $request): AF_ADVINV_ProvisionalOwnerResult
+    {
+        $this->requireTransaction();
+        if (!$this->access instanceof AF_ADVINV_ExactPropertyAccess) throw new RuntimeException('INV_GRANT_NOT_AUTHORIZED');
+        $this->schema();
+        require_once __DIR__.'/PropertyOperations.php';
+        return new AF_ADVINV_ProvisionalOwnerResult((new AF_ADVINV_PropertyOperations($this->db,$this->access))->execute('grant',$request,true));
+    }
+
+    /** Owner readiness and definition check before any permanent consequence. */
+    public function checkGrantDefinition(array $normalized): void
+    {
+        $this->requireTransaction();
+        $this->schema();
+        require_once __DIR__.'/PropertyOperations.php';
+        (new AF_ADVINV_PropertyOperations($this->db,$this->access))->checkGrantDefinition($normalized);
+    }
     public function reserve(array $request): array { return $this->execute('reserve', $request); }
     public function consume(array $request): array { return $this->execute('consume', $request); }
     public function release(array $request): array { return $this->execute('release', $request); }

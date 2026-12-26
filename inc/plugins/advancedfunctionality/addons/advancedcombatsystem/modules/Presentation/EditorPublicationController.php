@@ -47,7 +47,7 @@ final class AF_ACS_EditorPublicationController
         if (!defined('THIS_SCRIPT') || !in_array(THIS_SCRIPT,['newreply.php','showthread.php'],true)
             || ($mybb->get_input('acs_draft')==='' && $mybb->get_input('acs_builder')==='') || str_contains($page,'data-acs-publication-config')) { return; }
         if (!function_exists('af_frontend_asset_allowed') || !af_frontend_asset_allowed('advancedcombatsystem','publication',null,['has_acs_publication'=>true])) { return; }
-        $builderHtml='';$authorized=false;$draftId=$mybb->get_input('acs_draft');
+        $builderHtml='';$authorized=false;$noncombat=false;$draftId=$mybb->get_input('acs_draft');
         if($draftId!=='' && !str_contains($page,'data-acs-builder>')) {
             try {
                 global $db;
@@ -55,13 +55,19 @@ final class AF_ACS_EditorPublicationController
                 $repo=new AF_ACS_EncounterRepository($db);$access=new AF_ACS_SessionAccess;
                 $draft=$repo->draft(AF_ACS_Repository::integer($draftId),$access->uid());
                 if(!$draft) return;
-                $view=(new AF_ACS_SessionService($repo,$access))->view($draft['session_id']);
-                if($view['session']['tid']!==$mybb->get_input('tid')) return;
-                $authorized=true;
-                if(in_array($draft['status'],['draft','sealed'],true)) {
-                    $context=(new AF_ACS_BuilderService($repo,$access))->context($draft['session_id'],$draft['encounter_id'],$draft['turn_id']);
-                    if((string)$context['draft_id']!==$draftId) return;
-                    $builderHtml=AF_ACS_BuilderController::renderBuilder($draft['session_id'],$view['session']['tid'],null,$context);
+                if ($draft['turn_id']===null) {
+                    $tid=$draft['publication_context']['tid'];
+                    if ($tid!==$mybb->get_input('tid') || (string)$access->thread($tid)['fid']!==$draft['publication_context']['fid']) return;
+                    $authorized=$noncombat=true;
+                } else {
+                    $view=(new AF_ACS_SessionService($repo,$access))->view($draft['session_id']);
+                    if($view['session']['tid']!==$mybb->get_input('tid')) return;
+                    $authorized=true;
+                    if(in_array($draft['status'],['draft','sealed'],true)) {
+                        $context=(new AF_ACS_BuilderService($repo,$access))->context($draft['session_id'],$draft['encounter_id'],$draft['turn_id']);
+                        if((string)$context['draft_id']!==$draftId) return;
+                        $builderHtml=AF_ACS_BuilderController::renderBuilder($draft['session_id'],$view['session']['tid'],null,$context);
+                    }
                 }
             } catch(Throwable $error) {
                 if(!$authorized) return;
@@ -71,10 +77,10 @@ final class AF_ACS_EditorPublicationController
         if($draftId==='' && !str_contains($page,'data-acs-builder>')) return;
         if(!headers_sent())header('Cache-Control: private, no-store');
         $config=['author_uid'=>(string)(int)$mybb->user['uid'],'draft_id'=>$draftId,'tid'=>$mybb->get_input('tid'),'endpoint'=>'newreply.php',
-            'can_publish'=>AF_ACS_PublicationTestGate::allowed(),'post_key'=>$mybb->post_code];
+            'noncombat'=>$noncombat,'can_publish'=>AF_ACS_PublicationTestGate::allowed(),'post_key'=>$mybb->post_code];
         $json=json_encode($config,JSON_THROW_ON_ERROR|JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE);
         $base=htmlspecialchars_uni(rtrim((string)$mybb->settings['bburl'],'/').'/inc/plugins/advancedfunctionality/addons/advancedcombatsystem/assets/');
-        $html=$builderHtml.'<link rel="stylesheet" href="'.$base.'publication.css?v=1113"><script type="application/json" data-acs-publication-config>'.$json.'</script><script defer src="'.$base.'publication.js?v=1132"></script>';
+        $html=$builderHtml.'<link rel="stylesheet" href="'.$base.'publication.css?v=1113"><script type="application/json" data-acs-publication-config>'.$json.'</script><script defer src="'.$base.'publication.js?v=1134"></script>';
         $pos=strripos($page,'</body>');$page=$pos===false?$page.$html:substr_replace($page,$html,$pos,0);
     }
 }

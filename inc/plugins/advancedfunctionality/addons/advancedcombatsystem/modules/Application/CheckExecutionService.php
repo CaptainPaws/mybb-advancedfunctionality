@@ -4,6 +4,10 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 require_once __DIR__.'/ActionCatalog.php';
 require_once __DIR__.'/CheckPreviewService.php';
+require_once __DIR__.'/CheckGrantService.php';
+require_once __DIR__.'/CheckOwnerCosts.php';
+require_once __DIR__.'/CheckTargets.php';
+require_once __DIR__.'/CheckStatusService.php';
 require_once __DIR__.'/../Infrastructure/RandomSource.php';
 
 final class AF_ACS_CheckExecutionService
@@ -15,7 +19,7 @@ final class AF_ACS_CheckExecutionService
         return $this->dispatch($sid,$tid,$eid,$input,false);
     }
 
-    public function seal(string $sid,string $tid,string $eid,array $input): array
+    public function seal(string $sid,string $tid,?string $eid,array $input): array
     {
         return $this->dispatch($sid,$tid,$eid,$input,true);
     }
@@ -37,12 +41,23 @@ final class AF_ACS_CheckExecutionService
             'expected_version'=>AF_ACS_Repository::integer($input['expected_version']??null),
             'definition_fingerprint'=>$version,'action_key'=>$actionKey,'entity_id'=>$entityId]
             +(!empty($input['retry_event_id'])?['retry_event_id'=>AF_ACS_Repository::integer($input['retry_event_id'])]:[]);
+        if (!empty($input['target_id'])) {
+            $request['target_id']=AF_ACS_Repository::integer($input['target_id']);
+            $version=$input['target_version']??null;
+            if (!is_string($version) || !preg_match('/\A[1-9][0-9]{0,19}(?::[1-9][0-9]{0,19}:[1-9][0-9]{0,19})?\z/D',$version)) {
+                throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
+            }
+            $request['target_version']=$version;
+        }
         if ($seal) {
-            if ($eid===null || !is_string($input['prose']??null) || trim($input['prose'])==='' || strlen($input['prose'])>65536
+            if (!is_string($input['prose']??null) || trim($input['prose'])==='' || strlen($input['prose'])>65536
                 || !mb_check_encoding($input['prose'],'UTF-8') || str_contains($input['prose'],"\0")) {
                 throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
             }
-            $request['prose']=$input['prose'];
+            $this->access->draftThread($tid);
+            $topic=$this->access->thread($tid);
+            $request['prose']=str_replace(["\r\n","\r"],"\n",$input['prose']);
+            $request['publication_fid']=(string)$topic['fid'];
         }
         $operation='session:'.$uid.($seal?':check-seal:':':check:').$key;
         $result=$this->repo->command($operation,$seal?'check.sealed':'check.execute',$request,
@@ -57,7 +72,7 @@ final class AF_ACS_CheckExecutionService
                 $evidence=$session['_check_evidence'];
                 $intent=$evidence['intent'];
                 $session['_gameplay_event']=(new AF_ACS_GameplayEvent($event,AF_ACS_GameplayEventKind::Check,$operation,
-                    $session['id'],$intent['encounter_id'],null,$intent['initiator_uid'],[$intent['entity_id']],
+                    $session['id'],$intent['encounter_id'],null,$intent['initiator_uid'],array_values(array_unique([$intent['entity_id'],...$intent['targets']])),
                     $intent['gameplay_pin'][AF_ACS_GameplayPolicy::FIELD],$intent['state_revision'],$evidence,$evidence['owner_receipts'],
                     AF_ACS_EventAudience::from($session['_command_result']['audience']),time(),
                     intentId:$intent['intent_id'],executorId:$intent['entity_id'],
@@ -69,7 +84,24 @@ final class AF_ACS_CheckExecutionService
             :$this->project($result,$uid);
     }
 
-    private function execute(array $session,array $request,string $operation,bool $seal=false): array
+    public function publication(array $session,array $submission,array $retained,bool $apply): array
+    {
+        $uid=$this->access->uid();
+        $payload=$retained['payload'];
+        $context=$payload['publication_context'];
+        if ($uid!==$submission['author_uid'] || $context['author_uid']!==$uid || $context['tid']!==$submission['tid']
+            || $context['session_id']!==$session['id'] || $context['encounter_id']!==$submission['encounter_id']) {
+            throw new RuntimeException('ACS_PUBLICATION_CONTEXT_MISMATCH');
+        }
+        return $this->execute($session,[
+            'actor_uid'=>$uid,'encounter_id'=>$submission['encounter_id'],'entity_id'=>$payload['intent']['entity_id'],
+            'action_key'=>$payload['pin']['key'],'definition_fingerprint'=>$payload['pin']['fingerprint'],
+            'publication_fid'=>$context['fid'],'target_id'=>$payload['intent']['targets'][0],
+            'target_version'=>$payload['intent']['state_revision']['target_revision']??null,
+        ],$payload['intent']['intent_id'],false,$retained,$apply);
+    }
+
+    private function execute(array $session,array $request,string $operation,bool $seal=false,?array $retained=null,bool $apply=true): array
     {
         $sid=$session['id'];$eid=$request['encounter_id'];$uid=$request['actor_uid'];$id=$request['entity_id'];
         if ($session['status']!=='active' || ($this->repo->episodeMode($session['tid'])['mode']??null)==='normal'
@@ -85,7 +117,7 @@ final class AF_ACS_CheckExecutionService
         $action=$encounter===null?$actionCatalog->globalAction($request['action_key']):$actionCatalog->pinned($encounter,$request['action_key']);
         if ($action->reference->fingerprint!==$request['definition_fingerprint']
             || !$action->data['enabled'] || !in_array($encounter===null?'session':'encounter',$action->data['contexts'],true)
-            || $action->data['target']!=='self' || $seal!==($action->mode===AF_ACS_ExecutionMode::Post)) {
+            || ($seal || $retained!==null)!==($action->mode===AF_ACS_ExecutionMode::Post)) {
             throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
         }
         $gm=AF_ACS_AuthorizationService::sessionGm($session,$this->repo->roles($sid,$uid),$uid);
@@ -96,9 +128,24 @@ final class AF_ACS_CheckExecutionService
         $entity=$this->repo->entity($sid,$id);
         if (!$entity || $entity['kind']!=='character' || $entity['life_state']!=='active') throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
         $this->repo->assertEpisodeCharacterOwner($entity,true);
+        $target=(new AF_ACS_CheckTargets($this->repo,$this->access))->select($session,$encounter,$entity,$action->data['target'],$gm,
+            $request['target_id']??null,$request['target_version']??null);
         $pin=AF_ACS_GameplayPolicy::pin($session,$encounter);
         $revision=array_intersect_key($entity,['entity_version'=>true,'state_version'=>true]);
-        $eventScope=$seal||$encounter===null?[]:$this->repo->sequenceCheckEvent($session,$encounter);
+        if ($action->data['target']!=='self') $revision['target_revision']=$target['revision'];
+        $publicationScope=null;
+        if ($seal || $retained!==null) {
+            $this->access->draftThread($session['tid']);
+            $topic=$this->access->thread($session['tid']);
+            if ((string)$topic['fid']!==$request['publication_fid'] || $entity['owner_uid']!==$uid
+                || $grant===null || isset($grant['control_overlay'])) {
+                throw new RuntimeException('ACS_PUBLICATION_CONTEXT_MISMATCH');
+            }
+            $publicationScope=['tid'=>$session['tid'],'fid'=>(string)$topic['fid'],'sheet_id'=>$entity['sheet_id']];
+            if ($retained!==null && array_intersect_key($retained['payload']['publication_context'],$publicationScope)!==$publicationScope) {
+                throw new RuntimeException('ACS_PUBLICATION_CONTEXT_MISMATCH');
+            }
+        }
         $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
         $audienceIds=$audience===AF_ACS_EventAudience::Personal?[$entity['owner_uid']]:[];
         $subject='entity:'.$id;
@@ -109,21 +156,30 @@ final class AF_ACS_CheckExecutionService
             $audienceIds=[$group];
             $subject='group:'.$group;
         }
-        [$costs,$effects,$disclosures]=$this->resourceOperations($action,$id,$pin);
+        $statuses=(new AF_ACS_CheckStatusService($this->repo))->plan($session,$encounter,$entity,$action,$pin);
+        $statusHash=$statuses?hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'statuses'=>$statuses])):null;
+        [$costs,$effects,$disclosures]=$this->resourceOperations($action,$target,$pin,$statuses);
         if ($disclosures && ($encounter===null || !in_array($audience,[AF_ACS_EventAudience::Personal,AF_ACS_EventAudience::Group],true))) {
             throw new RuntimeException('ACS_CHECK_CAPABILITY');
         }
         if ($disclosures && $audience===AF_ACS_EventAudience::Personal && ($grant===null || isset($grant['control_overlay']))) {
             throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
         }
-        $inventory=$this->inventoryPlan($action,$sid,$entity,$uid);
-        $balance=$this->balancePlan($action,$entity,$uid);
+        $ownerCosts=new AF_ACS_CheckOwnerCosts($this->repo,$this->access);
+        $inventory=$ownerCosts->inventoryPlan($action,$sid,$entity,$uid);
+        $balance=$ownerCosts->balancePlan($action,$entity,$uid);
+        $grants=new AF_ACS_CheckGrantService($this->repo,$this->access);
+        $grantPlan=$grants->plan($action,$encounter,$entity['owner_uid']);
+        $grantHash=$grantPlan?hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'grants'=>$grantPlan])):null;
         if (isset($balance['version'])) $revision['balance_owner_version']=(string)$balance['version'];
+        if (isset($inventory['version'])) $revision['inventory_owner_version']=$inventory['version'];
         $context=new AF_ACS_OperationContext($uid,$id,$entity['owner_uid'],$gm,$sid,$eid,null,$pin,$revision,[],
             $grant?AF_ACS_AuthorizationService::controlProof($grant):'gm');
         $intent=new AF_ACS_Intent($operation,$gm && $action->mode===AF_ACS_ExecutionMode::Gm?AF_ACS_IntentSource::Gm:AF_ACS_IntentSource::Player,
-            'noncombat.check',$action->mode,$context,$action->reference,[$id],[]);
-        $resourceState=($costs || array_filter($effects))?$this->repo->checkResourceState($session,$entity):null;
+            'noncombat.check',$action->mode,$context,$action->reference,[$target['id']],[]);
+        $affected=[$id=>$entity];
+        if (isset($target['entity'])) $affected[$target['id']]=$target['entity'];
+        $resourceState=($costs || array_filter($effects))?$this->repo->checkResourceState($session,$affected,$target['object']??null,(bool)$statuses):null;
         if ($resourceState!==null) {
             foreach ($effects+['success'=>[],'failure'=>[]] as $operations) {
                 AF_ACS_Effects::simulate($resourceState,['actor_id'=>$id,'costs'=>$costs,'effects'=>$operations]);
@@ -138,33 +194,60 @@ final class AF_ACS_CheckExecutionService
         $conditions=$action->data['retry']==='conditions_changed'
             ? [$competence?->learnedRank->value,$competence?->effective,$inventory['facts'],$revision['group_version']??null,$revision['participant_version']??null]
             : [];
-        $attemptScope=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'session'=>$sid,'encounter'=>$eid,'subject'=>$subject,'action'=>$action->reference->record()]));
-        $ordinal=$this->attemptOrdinal($request,$action,$attemptScope,$gm);
-        $identity=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'scope'=>$attemptScope,'conditions'=>$conditions,'ordinal'=>$ordinal]));
-        $this->repo->claimCheckAttempt($session,$encounter,$uid,$identity,$operation);
-        $sample=$action->check->kind===AF_ACS_CheckKind::Probabilistic?(new AF_ACS_RandomSource)->reaction():null;
+        $scope=['schema_version'=>1,'session'=>$sid,'encounter'=>$eid,'subject'=>$subject,'action'=>$action->reference->record()];
+        if ($action->data['target']!=='self') $scope['target']=$target['id'];
+        $attemptScope=hash('sha256',AF_ACS_Repository::json($scope));
+        if ($retained===null) {
+            $ordinal=$this->attemptOrdinal($request,$action,$attemptScope,$gm);
+            $identity=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'scope'=>$attemptScope,'conditions'=>$conditions,'ordinal'=>$ordinal]));
+            $this->repo->claimCheckAttempt($session,$encounter,$uid,$identity,$operation);
+            $sample=$action->check->kind===AF_ACS_CheckKind::Probabilistic?(new AF_ACS_RandomSource)->reaction():null;
+        } else {
+            $saved=$retained['payload']['noncombat_check'];
+            $ordinal=$saved['attempt_ordinal'];
+            $identity=$saved['attempt_identity'];
+            $sample=$retained['tape']['check'];
+            if ($saved['attempt_scope']!==$attemptScope || $retained['definition']!==$action->data
+                || $retained['payload']['gameplay_pin']!==$pin || $saved['source_state']!==$revision
+                || $saved['facts']!==$inventory['facts'] || $saved['policy_version']!==$policy->version
+                || $saved['probability']!==$prepared->probability || $saved['audience']!==$audience->value
+                || $saved['audience_ids']!==$audienceIds
+                || ($saved['status_plan_hash']??null)!==$statusHash || ($saved['grant_plan_hash']??null)!==$grantHash || $saved['control_proof']!==$context->controlProof || $saved['inventory_plan']!==$inventory['consume']
+                || $saved['resource_hash']!==($resourceState===null?null:hash('sha256',AF_ACS_Repository::json($resourceState)))) {
+                throw new RuntimeException('ACS_PUBLICATION_CONDITIONS_CHANGED');
+            }
+        }
         $degree=$sample===null?'success':$policy->classify($prepared,$sample['u']);
         $outcomes=array_column($action->check->degrees,'outcome','key');
         $succeeded=($outcomes[$degree]??$degree)==='success';
         if ($seal) {
-            return $this->repo->persistNoncombatSeal($session,$encounter,$request['prose'],$intent,$action,$operation,
+            $session['_command_result']=$this->repo->persistNoncombatSeal($publicationScope,$request['prose'],$intent,$action,$operation,
                 ['schema_version'=>1,'attempt_identity'=>$identity,'attempt_scope'=>$attemptScope,'attempt_ordinal'=>$ordinal,
-                    'source_state'=>$revision,'facts'=>$inventory['facts'],'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>$cost->record(),$action->costs),
+                    'source_state'=>$revision,'facts'=>$inventory['facts'],'grant_plan_hash'=>$grantHash,'status_plan_hash'=>$statusHash,'control_proof'=>$context->controlProof,
+                    'inventory_plan'=>$inventory['consume'],'resource_hash'=>$resourceState===null?null:hash('sha256',AF_ACS_Repository::json($resourceState)),
+                    'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>$cost->record(),$action->costs),
                     'degree'=>$degree,'outcome'=>$succeeded?'succeeded':'failed','audience'=>$audience->value,'audience_ids'=>$audienceIds,
                     'policy_version'=>$policy->version,'probability'=>$prepared->probability,'consequences'=>$action->data['consequences'][$degree]??[]],$sample);
+            return $session;
         }
-        $receipts=$this->confirmBalance($balance['base'],$balance,$uid,$operation,$identity);
-        $receipts=array_merge($receipts,$this->confirmInventory($inventory,$sid,$id,$uid,$operation));
+        if ($retained!==null && ($saved['degree']!==$degree || $saved['outcome']!==($succeeded?'succeeded':'failed'))) {
+            throw new RuntimeException('ACS_PUBLICATION_CONDITIONS_CHANGED');
+        }
+        if (!$apply) return $session;
+        $eventScope=$encounter===null?[]:$this->repo->sequenceCheckEvent($session,$encounter);
+        $receipts=$ownerCosts->confirmBalance($balance['base'],$balance,$uid,$operation,$identity);
+        $receipts=array_merge($receipts,$ownerCosts->confirmInventory($inventory,$sid,$id,$uid,$operation));
         $changes=[];$applied=[];
         if ($resourceState!==null) {
             $simulation=AF_ACS_Effects::simulate($resourceState,['actor_id'=>$id,'costs'=>$costs,'effects'=>$effects[$degree]??[]]);
-            $changes=$this->repo->confirmCheckResources($session,$entity,$simulation);
+            $changes=$this->repo->confirmCheckResources($session,$encounter,$affected,$simulation,$statuses[$degree]??[]);
             $applied=$simulation->serverTrace()['events'];
         }
         if (!empty($disclosures[$degree])) {
             $changes['awareness']=$this->repo->checkDisclosure($session,$encounter,$entity,$audience,$disclosures[$degree]);
         }
-        $receipts=array_merge($receipts,$this->confirmBalance($balance['effects'][$degree]??[],$balance,$uid,$operation,$identity));
+        $receipts=array_merge($receipts,$grants->confirm($grantPlan[$degree]??[],$uid,$sid,$operation,$identity,$degree));
+        $receipts=array_merge($receipts,$ownerCosts->confirmBalance($balance['effects'][$degree]??[],$balance,$uid,$operation,$identity));
         $session['_check_evidence']=['intent'=>$intent->record($operation),'definition'=>$action->data,'attempt_identity'=>$identity,'attempt_scope'=>$attemptScope,'attempt_ordinal'=>$ordinal,
             'check_policy'=>$prepared->definition->policyVersion,'sample'=>$sample,'probability'=>$prepared->probability,'degree'=>$degree,
             'outcome'=>$succeeded?AF_ACS_OutcomeKind::Succeeded->value:AF_ACS_OutcomeKind::Failed->value,'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>$cost->record(),$action->costs),
@@ -191,148 +274,11 @@ final class AF_ACS_CheckExecutionService
         return $next;
     }
 
-    private function inventoryPlan(AF_ACS_ActionDefinition $action,string $sid,array $entity,string $uid): array
-    {
-        $requirements=array_filter($action->costs,static fn(AF_ACS_OperationCost $cost)=>$cost->owner==='advancedinventory');
-        if (!$requirements) return ['facts'=>[],'consume'=>[]];
-        global $db;
-        if (!af_is_addon_enabled('advancedinventory') || $entity['owner_uid']!==$uid) throw new RuntimeException('ACS_CHECK_CAPABILITY');
-        require_once __DIR__.'/ItemActionService.php';
-        $this->repo->assertReadConnection($db);
-        $this->repo->assertInventorySettled($sid);
-        $owner=(int)$uid;
-        $reader=AF_ACS_ItemActionService::reader($db,$owner,$sid,$entity['id'],'ordinary');
-        $reader->fence($owner,$owner);
-        $inventory=$reader->read($owner,$owner)->serverData();
-        $reserved=[];
-        foreach ($inventory['reservations'] as $reservation) {
-            $id=(int)$reservation['item_id'];
-            $reserved[$id]=($reserved[$id]??0)+(int)$reservation['remaining_qty'];
-        }
-        $available=[];
-        foreach ($inventory['items'] as $item) {
-            if (($item['kb_type']??null)!=='arpg_item') continue;
-            $available[$item['kb_key']][]=$item;
-        }
-        $plan=['facts'=>[],'consume'=>[]];
-        foreach ($requirements as $cost) {
-            $matches=$available[$cost->resource]??[];
-            if (count($matches)!==1 || $cost->amount>2147483647) throw new RuntimeException('ACS_CHECK_CAPABILITY');
-            $item=$matches[0];
-            $free=(int)$item['qty']-($reserved[(int)$item['id']]??0);
-            if ($cost->kind===AF_ACS_CostKind::Tool) {
-                if ($free<$cost->amount) throw new RuntimeException('ACS_CHECK_CAPABILITY');
-                $plan['facts'][$cost->resource]=true;
-            } else {
-                if (($item['entity']??null)!=='equipment' || ($item['subtype']??null)!=='consumable') throw new RuntimeException('ACS_CHECK_CAPABILITY');
-                $id=(int)$item['id'];
-                $count=($plan['consume'][$id]['qty']??0)+$cost->amount;
-                if ($count>$free || $count>2147483647) throw new RuntimeException('ACS_CHECK_CAPABILITY');
-                $plan['consume'][$id]=['item_id'=>$id,'qty'=>$count,'operation'=>'consume'];
-            }
-        }
-        return $plan;
-    }
-
-    private function confirmInventory(array $plan,string $sid,string $actor,string $uid,string $operation): array
-    {
-        if (!$plan['consume']) return [];
-        global $db;
-        $items=new AF_ACS_ItemActionService($this->repo,$this->access);
-        $adapter=AF_ACS_InventoryAdapter::forCombat($db,(int)$uid);
-        $receipts=[];
-        foreach ($plan['consume'] as $item) {
-            $key='acs:check:'.hash('sha256',$operation.':'.$item['item_id']);
-            $reserve=$items->reserve($item,$sid,$actor,$key.':reserve');
-            $ref=$reserve['reservation'];
-            $request=AF_ACS_ItemActionService::request('consume',$key.':consume',$sid,$actor,(int)$uid,
-                ['reservation_id'=>$ref['id'],'qty'=>$item['qty'],'expected_version'=>$ref['version']]);
-            $receipt=$adapter->participate('consume',$request)->serverReceipt();
-            if ($receipt['status']!=='committed') throw new RuntimeException('ACS_ITEM_CONSUME_REJECTED');
-            $receipts[]=$receipt;
-        }
-        return $receipts;
-    }
-
-    private function balancePlan(AF_ACS_ActionDefinition $action,array $entity,string $uid): array
-    {
-        $base=0;
-        foreach ($action->costs as $cost) {
-            if ($cost->kind!==AF_ACS_CostKind::Token) continue;
-            if (!in_array($cost->resource,[null,'ability_tokens'],true) || $cost->amount>PHP_INT_MAX-$base) {
-                throw new RuntimeException('ACS_CHECK_CAPABILITY');
-            }
-            $base+=$cost->amount;
-        }
-        $plan=['base'=>$base===0?[]:[['operation'=>'debit','amount'=>$base,'ordinal'=>'cost']],'effects'=>[]];
-        foreach ($action->data['consequences'] as $degree=>$operations) {
-            $refund=0;
-            foreach ($operations as $index=>$effect) {
-                if (!in_array($effect['kind'],['balance_debit','balance_refund'],true)) {
-                    if (!empty($plan['effects'][$degree])) throw new RuntimeException('ACS_CHECK_CAPABILITY');
-                    continue;
-                }
-                $kind=$effect['kind']==='balance_debit'?'debit':'refund';
-                $amount=$effect['amount']??null;
-                if (!is_int($amount) || $amount<1 || isset($effect['level'])
-                    || ($kind==='refund' && (($effect['key']??null)!=='check_cost' || $amount>$base-$refund))
-                    || ($kind==='debit' && !in_array($effect['key']??null,[null,'ability_tokens'],true))) {
-                    throw new RuntimeException('ACS_CHECK_CAPABILITY');
-                }
-                if ($kind==='refund') $refund+=$amount;
-                $plan['effects'][$degree][]=['operation'=>$kind,'amount'=>$amount,'ordinal'=>$degree.':'.$index];
-            }
-        }
-        if (!$plan['base'] && !$plan['effects']) {
-            foreach (['balance.debit','balance.refund'] as $capability) {
-                if (in_array($capability,$action->data['capabilities'],true)) throw new RuntimeException('ACS_CHECK_CAPABILITY');
-            }
-            return $plan;
-        }
-        if ($entity['owner_uid']!==$uid || !af_is_addon_enabled('balance')) throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
-        global $db;
-        require_once __DIR__.'/../Infrastructure/Adapters/BalanceAdapter.php';
-        $this->repo->assertReadConnection($db);
-        $adapter=new AF_ACS_BalanceAdapter($db,$this->access);
-        $state=$adapter->checkTokenBalance((int)$uid);
-        foreach ($plan['effects']+['success'=>[],'failure'=>[]] as $operations) {
-            $remaining=$state['balance'];
-            $version=$state['version'];
-            foreach (array_merge($plan['base'],$operations) as $step) {
-                $amount=$step['amount'];
-                if ($version===PHP_INT_MAX || ($step['operation']==='debit' ? $remaining<$amount : $remaining>PHP_INT_MAX-$amount)) {
-                    throw new RuntimeException('ACS_CHECK_CAPABILITY');
-                }
-                $remaining+=$step['operation']==='debit'?-$amount:$amount;
-                ++$version;
-            }
-        }
-        return $plan+['adapter'=>$adapter,'version'=>$state['version']];
-    }
-
-    private function confirmBalance(array $steps,array &$plan,string $uid,string $operation,string $confirmation): array
-    {
-        $receipts=[];
-        $source='acs:check:'.hash('sha256',$operation);
-        foreach ($steps as $step) {
-            $key=$source.':'.$step['ordinal'];
-            $intent=['operation_key'=>$key,'operation'=>$step['operation'],'actor_uid'=>(int)$uid,'uid'=>(int)$uid,
-                'kind'=>'ability_tokens','amount_minor'=>$step['amount'],'source_ref'=>$key,
-                'expected_version'=>$plan['version'],'debit_key'=>$step['operation']==='refund'?$source.':cost':null];
-            $receipt=$plan['adapter']->participateCheckTokens($intent,$confirmation);
-            if (($receipt['receipt']['status']??null)!=='committed') throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
-            $plan['version']=$receipt['receipt']['owner_version'];
-            unset($receipt['receipt']);
-            $receipts[]=$receipt;
-        }
-        return $receipts;
-    }
-
-    private function resourceOperations(AF_ACS_ActionDefinition $action,string $entity,array $pin): array
+    private function resourceOperations(AF_ACS_ActionDefinition $action,array $target,array $pin,array $statuses): array
     {
         $r3=$pin[AF_ACS_GameplayPolicy::FIELD]===AF_ACS_GameplayPolicy::R3;
         foreach ($action->data['capabilities'] as $capability) {
-            if (!in_array($capability,['acs.health','inventory.consume','inventory.tool','balance.debit','balance.refund'],true) && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+            if (!in_array($capability,['acs.health','acs.object','acs.status','inventory.consume','inventory.tool','inventory.grant','balance.debit','balance.refund'],true) && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
         }
         $costs=[];
         foreach ($action->costs as $cost) {
@@ -343,17 +289,28 @@ final class AF_ACS_CheckExecutionService
         $effects=[];$disclosures=[];
         foreach ($action->data['consequences'] as $degree=>$operations) {
             $effects[$degree]=[];
-            foreach ($operations as $operation) {
+            foreach ($operations as $index=>$operation) {
+                if ($operation['kind']==='status' && isset($statuses[$degree][$index]) && empty($disclosures[$degree])) {
+                    $effects[$degree][]=$statuses[$degree][$index]['operation'];
+                    continue;
+                }
                 if ($operation['kind']==='reveal') {
+                    if ($action->data['target']!=='self') throw new RuntimeException('ACS_CHECK_CAPABILITY');
                     $disclosures[$degree][]=$operation;
                     continue;
                 }
-                if (in_array($operation['kind'],['balance_debit','balance_refund'],true)) continue;
-                if (!empty($disclosures[$degree]) || !is_int($operation['amount']??null) || isset($operation['key'])
+                if (in_array($operation['kind'],['balance_debit','balance_refund','inventory_grant'],true)) continue;
+                if ($operation['kind']==='object' && isset($target['object']) && !isset($operation['amount'])
+                    && in_array($operation['key']??null,['activate','deactivate'],true) && empty($disclosures[$degree])) {
+                    $effects[$degree][]=['kind'=>'object_operation','entity_id'=>$target['id'],
+                        'operation'=>$operation['key'],'expected_version'=>(int)$target['revision']];
+                    continue;
+                }
+                if (!isset($target['entity']) || !empty($disclosures[$degree]) || !is_int($operation['amount']??null) || isset($operation['key'])
                     || !($operation['kind']==='heal' || ($r3 && $operation['kind']==='recover_ep'))) {
                     throw new RuntimeException('ACS_CHECK_CAPABILITY');
                 }
-                $effect=['kind'=>$operation['kind'],'entity_id'=>$entity,'amount'=>$operation['amount']];
+                $effect=['kind'=>$operation['kind'],'entity_id'=>$target['id'],'amount'=>$operation['amount']];
                 if ($operation['kind']==='recover_ep') {
                     $effect['source_ref']=array_intersect_key($action->reference->record(),['key'=>true,'version'=>true,'fingerprint'=>true]);
                 }
@@ -373,7 +330,7 @@ final class AF_ACS_CheckExecutionService
         $record=$stored['record'];
         $operation=$stored['operation'];
         $gm=AF_ACS_AuthorizationService::sessionGm($view['session'],$this->repo->roles($sid,$uid),$uid);
-        if ($gm && $record["audience"]!==AF_ACS_EventAudience::Internal->value) {
+        if ($gm && $record['audience']===AF_ACS_EventAudience::Gm->value) {
             return ['event_id'=>$eventId]+array_intersect_key($record['result'],['probability'=>true,'sample'=>true,'outcome'=>true,'degree'=>true]);
         }
         return $this->project($operation,$uid);
@@ -382,7 +339,7 @@ final class AF_ACS_CheckExecutionService
     private function readCheckEvent(string $sid,string $eventId): ?array
     {
         $event=$this->repo->event(AF_ACS_Repository::integer($eventId));
-        if (!$event || (string)$event['session_id']!==$sid || $event['event_type']!=='check.execute'
+        if (!$event || (string)$event['session_id']!==$sid || !in_array($event['event_type'],['check.execute','check.published'],true)
             || !hash_equals($event['content_hash'],hash('sha256',$event['payload_json']."\n".$event['visibility_json']))) return null;
         $record=json_decode($event['payload_json'],true,64,JSON_THROW_ON_ERROR)['gameplay_event']??null;
         if (!is_array($record) || ($record['event_id']??null)!==$eventId) return null;
