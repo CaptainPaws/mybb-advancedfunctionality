@@ -109,6 +109,18 @@ class AF_ACS_Repository
         }
     }
 
+    /** Current sheet ownership is an authority check, independent of the retained build. */
+    public function assertEpisodeCharacterOwner(array $entity, bool $lock = false): void
+    {
+        if ($entity['kind'] !== 'character') return;
+        if (!af_is_addon_enabled('charactersheets')) throw new RuntimeException('ACS_RULESET_CAPABILITY');
+        $sheet=$this->sql('SELECT uid FROM `'.$this->prefix.'af_cs_sheets` WHERE id=?'.($lock ? ' FOR SHARE' : ''),
+            [self::integer($entity['sheet_id'])])['rows'][0]??null;
+        if (!$sheet || (string)$sheet['uid']!==(string)$entity['owner_uid']) {
+            throw new RuntimeException('ACS_COMBAT_CONTROL_DENIED');
+        }
+    }
+
     /** Item actions are fenced per session; unrelated non-item mechanics do not acquire an Inventory dependency. */
     public function assertInventorySettled(string $sid,?array $items=null): void
     {
@@ -118,10 +130,26 @@ class AF_ACS_Repository
         if ($this->sql('SELECT operation_key FROM '.$this->table('operations')." WHERE external_system='advancedinventory' ".($items===null?' AND session_id=?':'')." AND status IN ('prepared','recovery_required')".$filter.' LIMIT 1',$args)['rows']) throw new RuntimeException('ACS_INVENTORY_RECOVERY_REQUIRED');
     }
 
+    public function assertCurrentEquipmentOwners(array $owners, bool $lock = false): void
+    {
+        if (!$owners) return;
+        if (!af_is_addon_enabled('advancedinventory')) throw new RuntimeException('ACS_INVENTORY_UNAVAILABLE');
+        ksort($owners,SORT_STRING);
+        $ids=array_keys($owners);
+        $owned=array_column($this->sql('SELECT id,uid,qty FROM `'.$this->prefix.'af_advinv_items` WHERE id IN ('
+            .implode(',',array_fill(0,count($ids),'?')).') ORDER BY id'.($lock?' FOR SHARE':''),$ids)['rows'],null,'id');
+        foreach ($owners as $id=>$owner) {
+            if (!isset($owned[$id]) || (string)$owned[$id]['uid']!==(string)$owner || (int)$owned[$id]['qty']<1) {
+                throw new RuntimeException('ACS_ITEM_DEPENDENCY_CONFLICT');
+            }
+        }
+    }
+
     /** A new owner-verified pin after a partial transfer is valid; an older kit is not. */
-    public function assertInventoryEquipment(string $sid,array $pins): void
+    public function assertInventoryEquipment(string $sid,array $pins,bool $currentOwnership=false): void
     {
         $ids=array_map('strval',array_keys($pins));$this->assertInventorySettled($sid,$ids);if (!$ids) return;
+        if ($currentOwnership) $this->assertCurrentEquipmentOwners(array_map(static fn(array $pin)=>$pin['owner_uid'],$pins));
         require_once __DIR__.'/../Domain/InventoryReceipt.php';
         $rows=$this->sql('SELECT request_json,payload_hash,result_json FROM '.$this->table('operations')." WHERE external_system='advancedinventory' AND kind='inventory.transfer' AND status='committed' AND JSON_UNQUOTE(JSON_EXTRACT(request_json,'$.payload.item_id')) IN (".implode(',',array_fill(0,count($ids),'?')).') ORDER BY operation_key',$ids)['rows'];
         foreach ($rows as $row) {

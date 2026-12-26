@@ -175,6 +175,36 @@ final class AF_ACS_EntityService
             'source_fingerprint'=>$fingerprint,'preparation_fingerprint'=>$preparationFingerprint,'snapshot'=>$snapshot,'stats'=>$stats,'hp'=>$current,'hp_max'=>$hpMax,
             'resources'=>['hp'=>['current'=>$current,'maximum'=>$hpMax,'is_integer'=>true]],'name'=>$name];
     }
+    /** Owner-authorized external build for encounter admission or explicit GM revision. */
+    public function episodeSource(array $entity, bool $lockInventory): array
+    {
+        $kind = $entity['kind'];
+        if (!in_array($kind, ['character','npc','monster'], true)) throw new RuntimeException('ACS_RULESET_CAPABILITY');
+        $definition = json_decode($entity['definition_json'], true, 32, JSON_THROW_ON_ERROR);
+        $registration = $this->prepare((string)$entity['session_id'], [
+            'kind'=>$kind,
+            'source_key'=>$kind === 'character' ? (string)$entity['sheet_id'] : ($definition['source']['source_key'] ?? ''),
+            // An episode refresh only takes the mechanical input. Its HP is never projected into runtime state.
+            'initial_hp'=>'0',
+        ], $lockInventory);
+        if ((string)$registration['owner_uid'] !== (string)$entity['owner_uid'] || (string)$registration['sheet_id'] !== (string)$entity['sheet_id']
+            || $registration['hp_max'] !== $entity['hp_max']) {
+            throw new RuntimeException('ACS_RULESET_INCOMPATIBLE');
+        }
+        $snapshot = $registration['snapshot'];
+        $snapshot['initial_resources'] = json_decode($entity['payload_json'], true, 64, JSON_THROW_ON_ERROR)['initial_resources'];
+        if ($kind === 'character') {
+            $specializations = $this->source->acceptedSpecializations($snapshot['source_snapshot']);
+            if ($specializations !== null) $snapshot['accepted_specializations'] = $specializations;
+        }
+        return $snapshot;
+    }
+
+    public function episodeCompetencies(int $sheetId, array $specializations): ?array
+    {
+        return $this->source->episodeCompetencies($sheetId, $specializations);
+    }
+
     private const CHARACTER_SOURCE_ERRORS = [
         'ACS_CHARACTER_SOURCE_UNAVAILABLE','ACS_CHARACTER_TOPIC_UNAVAILABLE',
         'ACS_CHARACTER_ACCEPT_LINK_INVALID','ACS_CHARACTER_DEFINITION_UNAVAILABLE',

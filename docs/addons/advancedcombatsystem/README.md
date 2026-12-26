@@ -14,3 +14,5 @@ ACS владеет боевым состоянием, round/AP/HP, snapshots, se
 ACS-FOUND-01 предоставляет изолированное серверное чтение механических свойств с происхождением вкладов. Клиентские и боевые вызовы используют существующие контракты. [Механические свойства персонажа](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md).
 
 [ACS-FOUND-02 и закрепление игровой политики](../../contracts/ACS_INTENT_EVENT_CONTRACT.md).
+
+[Правила эпизода и управляемая миграция](../../contracts/ACS_EPISODE_RULESET_CONTRACT.md).

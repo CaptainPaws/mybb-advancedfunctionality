@@ -272,6 +272,8 @@ CharacterSheets строит временную базу предпросмот�
 
 [Потребитель версий источников в подготовке ACS](ACS_INTENT_EVENT_CONTRACT.md).
 
+[Правила эпизода и управляемая миграция](ACS_EPISODE_RULESET_CONTRACT.md).
+
 ## ACS-CMP-02 — Стартовые компетенции
 
 **ACS-CMP-02 — IMPLEMENTED · installed NOT_VERIFIED**

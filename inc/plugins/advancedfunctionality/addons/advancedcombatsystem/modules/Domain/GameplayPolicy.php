@@ -1,6 +1,8 @@
 <?php
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
+require_once __DIR__.'/EpisodeRules.php';
+
 final class AF_ACS_GameplayPolicy
 {
     public const LEGACY = 'acs.gameplay.legacy.v1';
@@ -36,7 +38,8 @@ final class AF_ACS_GameplayPolicy
     public static function pin(array $session, ?array $encounter = null): array
     {
         $version = self::executable(self::configuration($session));
-        if ($encounter !== null && self::executable(self::configuration($encounter)) !== $version) {
+        $config = $encounter === null ? [] : self::configuration($encounter);
+        if ($encounter !== null && self::executable($config) !== $version) {
             throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');
         }
         return [
@@ -44,19 +47,23 @@ final class AF_ACS_GameplayPolicy
             'config_snapshot_id' => $encounter === null ? null : (string)$encounter['config_snapshot_id'],
             'session_version' => (string)$session['session_version'],
             'encounter_version' => $encounter === null ? null : (string)$encounter['encounter_version'],
-        ];
+        ] + (($rules = AF_ACS_EpisodeRules::fromConfiguration($config)) === null ? [] : [
+            'rules_revision'=>$rules['revision'], 'session_id'=>(string)$encounter['session_id'], 'encounter_id'=>(string)$encounter['id'],
+            'source_set_hash'=>hash('sha256', json_encode($rules['sources'], JSON_THROW_ON_ERROR)),
+        ]);
     }
 
     public static function diagnostic(Throwable $error): ?string
     {
         return match ($error->getMessage()) {
-            'ACS_GAMEPLAY_POLICY_UNKNOWN', 'ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE', 'ACS_GAMEPLAY_POLICY_CONFLICT' => $error->getMessage(),
+            'ACS_GAMEPLAY_POLICY_UNKNOWN', 'ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE', 'ACS_GAMEPLAY_POLICY_CONFLICT', 'ACS_RULESET_CONFLICT', 'ACS_RULESET_SOURCE_UNAVAILABLE', 'ACS_RULESET_UNAVAILABLE' => $error->getMessage(),
             default => null,
         };
     }
 
-    public static function assertPinned(array $stored, string $expected, ?string $configSnapshotId = null): void
+    public static function assertPinned(array $stored, string $expected, ?string $configSnapshotId = null, ?string $rulesRevision = null): void
     {
+        if (($stored['rules_revision'] ?? null) !== $rulesRevision) throw new RuntimeException('ACS_RULESET_CONFLICT');
         if (self::executable($stored) !== $expected
             || ($configSnapshotId !== null && isset($stored['config_snapshot_id']) && $stored['config_snapshot_id'] !== $configSnapshotId)) {
             throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');

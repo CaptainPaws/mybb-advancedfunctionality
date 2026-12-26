@@ -26,7 +26,7 @@ enum AF_ACS_ExecutionMode: string
     {
         return match ($operation) {
             'combat.primary' => self::Post,
-            'encounter.ambush_start' => self::Gm,
+            'encounter.ambush_start', 'encounter.rules_migrate' => self::Gm,
             'inventory.transfer', 'inventory.grant' => self::Immediate,
             default => throw new RuntimeException('ACS_INTENT_MODE_UNAVAILABLE'),
         };

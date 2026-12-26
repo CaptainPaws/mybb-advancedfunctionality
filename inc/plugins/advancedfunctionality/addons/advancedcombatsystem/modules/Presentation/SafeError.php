@@ -40,6 +40,12 @@ final class AF_ACS_SafeError
             'ACS_DRAFT_INPUT_INVALID','ACS_REQUEST_TOO_LARGE','builder_input_invalid','preview_input_invalid','ACS_VERSIONS_INPUT_INVALID','ACS_RATE_LIMIT'=>[$candidate,'VALIDATION_ERROR','Запрос не прошёл проверку формата или лимита. Исправьте ввод; сохранённые данные не удаляются.'],
             default=>['ACS_REQUEST_UNAVAILABLE','INTERNAL_ERROR','Не удалось подтвердить результат запроса. Текст и действия сохранены. Проверьте прежнюю операцию и передайте error_id GM.'],
         };
+        if (str_starts_with($candidate,'ACS_RULESET_')) {
+            require_once __DIR__.'/EpisodeRules.php';
+            $code = AF_ACS_EpisodeRulesService::reason($error);
+            $category = $code === 'ACS_RULESET_CONFLICT' ? 'STATE_CONFLICT' : 'DEPENDENCY_ERROR';
+            $message = AF_ACS_EpisodeRulesPage::text($code);
+        }
         if ($operation === 'acp_sessions') {
             [$code, $category] = match ($candidate) {
                 'ACS_INVALID_INTEGER', 'ACS_INTEGER_RANGE', 'ACS_INVALID_KEY' => [$candidate, 'VALIDATION_ERROR'],

@@ -21,6 +21,11 @@ final class AF_ACS_SealService
     {
         $scope=$this->scope($draft);
         if(!(($scope['encounter_status']==='active'&&$scope['turn']['status']==='pending')||(($scope['mode']??null)==='pre_round'&&$scope['encounter_status']==='preparation')))throw new RuntimeException('ACS_SEAL_TURN_UNAVAILABLE');
+        $pin = $this->repo->gameplayPin($draft['session_id'], $draft['encounter_id']);
+        $dependencies = json_decode($draft['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
+        if (($dependencies['gameplay_pin']['rules_revision'] ?? null) !== ($pin['rules_revision'] ?? null)) {
+            throw new RuntimeException('ACS_RULESET_CONFLICT');
+        }
         return (new AF_ACS_BuilderService($this->repo,$this->access))->prepare(['session_id'=>$draft['session_id'],'encounter_id'=>$draft['encounter_id'],'turn_id'=>$draft['turn_id'],'scope_token'=>$scope['scope_token'],'actions'=>$actions,'scenario'=>'hit'],$draft['id']);
     }
     private function actions(array $draft):array{return json_decode($draft['mechanics_json'],true,32,JSON_THROW_ON_ERROR)['actions'];}
@@ -117,8 +122,9 @@ final class AF_ACS_SealService
                 if($used+$cost>$p['scope']['turn']['ap'])throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
                 $history=$this->repo->sealRows($d['id']);if(count($history)+count($actions)-count($active)>200)throw new RuntimeException('ACS_SEAL_HISTORY_LIMIT');$next=$history?(int)end($history)['action_index']+1:0;
                 $query=new AF_ACS_QueryService($this->repo,$this->access);$definitions=[];$statusIndexes=[];
+                $encounter=$this->repo->encounter($d['session_id'],$d['encounter_id']);
                 foreach(array_slice($actions,count($active)) as $a){
-                    $position=count($active)+count($definitions);$definitions[]=$p['definitions'][$position]??$query->sealDefinition($d['session_id'],$a['actor_id'],$a['ability_key']);
+                    $position=count($active)+count($definitions);$definitions[]=$p['definitions'][$position]??$query->sealDefinition($d['session_id'],$a['actor_id'],$a['ability_key'],$encounter);
                     $indexes=[];foreach($a['targets'] as $target)$indexes[$target]=(AF_ACS_ObjectInteraction::isAction($a['ability_key'])||str_starts_with($a['ability_key'],'spatial:')||str_starts_with($a['ability_key'],'cover:')||str_starts_with($a['ability_key'],'participation:')||isset($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['spatial_effect']))?[]:AF_ACS_Resolver::statusRollIndexes($p['context'],$a['actor_id'],$target,$p['context']['abilities'][$a['actor_id']][$a['ability_key']]);$statusIndexes[]=count($a['targets'])===1?array_values($indexes)[0]:$indexes;
                 }
                 $items=new AF_ACS_ItemActionService($this->repo,$this->access);$protected=[];

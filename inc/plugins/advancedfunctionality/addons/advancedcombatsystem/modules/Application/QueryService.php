@@ -11,10 +11,11 @@ final class AF_ACS_QueryService
     public function __construct(private AF_ACS_EncounterRepository $repo,private AF_ACS_SessionAccess $access){}
     private static function fail(string $code):never{throw new AF_ACS_FormulaError($code,'preview');}
     private static function int(mixed $n):int{return (int)AF_ACS_Repository::integer((string)$n,'9007199254740991',true);}
-    private function source(string $sid,string $id):array
+    private function source(string $sid,string $id,?array $encounter=null):array
     {
         $e=$this->repo->entity($sid,$id);if(!$e||!hash_equals($e['content_hash'],hash('sha256',$e['payload_json'])))self::fail('preview_source_invalid');
-        $p=AF_ACS_Repository::registrationView(json_decode($e['payload_json'],true,64,JSON_THROW_ON_ERROR));$s=$p['source_snapshot']??null;
+        $selected = $this->repo->episodeRegistration($e, $encounter);
+        $p=$selected['registration'];$s=$p['source_snapshot']??null;
         if(($p['contract_id']??null)!=='IC-ACS.entity-registration.v1'||($p['schema_version']??null)!==1||($p['contract_version']??null)!=='1'||($p['engine_version']??null)!=='acs-registration-1'||($p['numeric_policy']??null)!==AF_ACS_Numeric::POLICY||!is_array($s)||($s['ready']??null)!==true||($p['equipment_policy']??null)!=='already_included_do_not_reapply')self::fail('preview_source_invalid');
         if(!in_array($e['kind'],['character','pet','npc','monster','summon'],true))self::fail('preview_source_invalid');
         if($e['kind']==='character'&&(($s['contract_id']??null)!=='IC-CS.combat-preparation.v1'||(string)($s['identity']['sheet_id']??'')!==(string)$e['sheet_id']))self::fail('preview_source_invalid');
@@ -24,7 +25,10 @@ final class AF_ACS_QueryService
         if(in_array($e['kind'],['npc','monster'],true)&&($e['owner_uid']!==null||$e['group_owner']!==null||$e['group_kind']!=='independent'))self::fail('preview_source_invalid');
         if($e['kind']==='character'&&!af_is_addon_enabled('charactersheets'))self::fail('preview_dependency_unavailable');
         $actual=json_decode($e['stats_json'],true,32,JSON_THROW_ON_ERROR);
-        if($actual!==['schema_version'=>1,'values'=>$s['characteristics']??null])self::fail('preview_stats_layer_unavailable');
+        $baseline = $selected['id'] === $e['template_snapshot_id']
+            ? $s
+            : AF_ACS_Repository::registrationView(json_decode($e['payload_json'], true, 64, JSON_THROW_ON_ERROR))['source_snapshot'];
+        if($actual!==['schema_version'=>1,'values'=>$baseline['characteristics']??null])self::fail('preview_stats_layer_unavailable');
         $layers=json_decode($e['layers_json'],true,32,JSON_THROW_ON_ERROR);
         if($layers!==['schema_version'=>1,'layers'=>[]])self::fail('preview_effect_contract_unavailable');
         $rules=$s['data']['definition']??[];
@@ -34,7 +38,7 @@ final class AF_ACS_QueryService
             ||!in_array($scope['scope']??null,['status_key','status_type'],true)||!is_string($scope['key']??null)||$scope['key']==='')self::fail('status_immunity_scope_unsupported');
         foreach(['weaknesses','passive_effects','triggers','reflection','lifesteal','math_modifiers'] as $field)if(!empty($rules[$field]))self::fail('preview_effect_contract_unavailable');
         $resources=$this->repo->statusResources($id,$e);
-        return ['row'=>$e,'registration'=>$p,'source'=>$s,'resources'=>$resources];
+        return ['row'=>$e,'registration'=>$p,'source'=>$s,'resources'=>$resources,'mechanical_snapshot'=>$selected];
     }
     public function select(string $sid,string $eid,bool $encounterStart=false,bool $participation=false):array
     {
@@ -74,16 +78,16 @@ final class AF_ACS_QueryService
         $reactions=$this->repo->reactionProjection($sid,$eid);$barriers=$this->repo->barrierProjection($sid,$eid);
         $objects=$this->repo->objectProjection($sid,$eid);
         $summons=$this->repo->summonProjection($sid,$eid);
-        $sources=[$actor=>$this->source($sid,$actor),$target=>$this->source($sid,$target)];if($sources[$actor]['row']['life_state']!=='active')self::fail('preview_actor_unavailable');$turns=[];$groups=[];$reactionTurns=[];$reactionKinds=[];$versions=['session_version'=>$view['session']['session_version'],'encounter_version'=>$view['encounter']['encounter_version'],'round_version'=>$preRound?null:(string)$round['round_version']];
+        $sources=[$actor=>$this->source($sid,$actor,$view['encounter']),$target=>$this->source($sid,$target,$view['encounter'])];if($sources[$actor]['row']['life_state']!=='active')self::fail('preview_actor_unavailable');$turns=[];$groups=[];$reactionTurns=[];$reactionKinds=[];$versions=['session_version'=>$view['session']['session_version'],'encounter_version'=>$view['encounter']['encounter_version'],'round_version'=>$preRound?null:(string)$round['round_version']];
         if($barriers['pools']||array_filter($reactions['entries'],static fn($e)=>isset($e['spec']['selection']))){
             $needed=[];foreach($barriers['pools'] as $pool)array_push($needed,$pool['source_entity_id'],...$pool['targets']);foreach($reactions['entries'] as $reaction)array_push($needed,$reaction['entity_id'],...$reaction['protected_targets']);
-            foreach($selection['members'] as $m){$id=$m['entity_id'];if(isset($sources[$id])||!in_array($id,$needed,true))continue;$sources[$id]=$this->source($sid,$id);}
+            foreach($selection['members'] as $m){$id=$m['entity_id'];if(isset($sources[$id])||!in_array($id,$needed,true))continue;$sources[$id]=$this->source($sid,$id,$view['encounter']);}
         }
         if($participation)foreach($selection['members'] as $m)if(($pursuit||$m['control_group_id']===$sources[$actor]['row']['control_group_id'])&&$m['participation']!=='despawned'&&!isset($sources[$m['entity_id']]))$sources[$m['entity_id']]=$this->source($sid,$m['entity_id']);
-        foreach($summons as $summon)if($summon['status']==='active'&&(isset($sources[$summon['source_entity_id']])||isset($sources[$summon['entity_id']])))foreach([$summon['entity_id'],$summon['source_entity_id']] as $needed)if(!isset($sources[$needed]))$sources[$needed]=$this->source($sid,$needed);
+        foreach($summons as $summon)if($summon['status']==='active'&&(isset($sources[$summon['source_entity_id']])||isset($sources[$summon['entity_id']])))foreach([$summon['entity_id'],$summon['source_entity_id']] as $needed)if(!isset($sources[$needed]))$sources[$needed]=$this->source($sid,$needed,$view['encounter']);
         foreach($objects as $object)if($object['status']==='active'&&!isset($sources[$object['source_entity_id']])){
             $m=AF_ACS_Environment::definition($object['definition']);$row=$this->repo->entity($sid,$object['source_entity_id']);
-            if(($m['passive']||$m['triggers'])&&$row&&$row['control_group_id']===$sources[$actor]['row']['control_group_id'])$sources[$object['source_entity_id']]=$this->source($sid,$object['source_entity_id']);
+            if(($m['passive']||$m['triggers'])&&$row&&$row['control_group_id']===$sources[$actor]['row']['control_group_id'])$sources[$object['source_entity_id']]=$this->source($sid,$object['source_entity_id'],$view['encounter']);
         }
         foreach($preRound?[]:$this->repo->allRoundTurns($round['id']) as $turn){
             foreach($sources as $id=>$source){$id=(string)$id;if($source['row']['control_group_id']!==$turn['control_group_id'])continue;
@@ -147,17 +151,18 @@ final class AF_ACS_QueryService
         $objectives=$this->repo->objectiveProjection($sid,$eid);$versions['objective_state_hash']=hash('sha256',serialize($objectives));
         $versions['object_state_hash']=hash('sha256',serialize(AF_ACS_Cover::legacyObjects($objects)));
         $subjects=$this->repo->perceptionSubjects($sid,$eid);$state=['cover'=>AF_ACS_Cover::initial($this->repo->coverProjection($sid,$eid),$objects),'spatial'=>$this->repo->spatialProjection($sid,$eid),'objectives'=>$objectives,'awareness'=>$this->repo->awarenessProjection($sid,$eid),'awareness_attempts'=>$this->repo->awarenessAttempts($sid,$eid),'perception_subjects'=>$subjects,'objects'=>$objects,'summons'=>$summons,'status_instances'=>$statusProjection['instances'],'next_status_order'=>$statusProjection['next_order'],'schema_version'=>1,'entities'=>[],'groups'=>$groups,'barriers'=>$barriers['pools'],'next_barrier_order'=>$barriers['next_order']];$stats=[];$defenses=[];$statusImmunities=[];$catalog=null;
+        $revised=AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))!==null;
         foreach($sources as $id=>$source){$id=(string)$id;$row=$source['row'];$s=$source['source'];$stat=$s['characteristics']??null;if(!is_array($stat))self::fail('preview_stats_missing');
-            require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat);
+            require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat,$revised);
             foreach(['accuracy','speed','crit_rate','crit_dmg','def'] as $name)AF_ACS_Numeric::number($stat[$name]??null);$stats[$id]=$stat;
             $statusImmunities[$id]=$s['data']['definition']['immunities']??[];
-            $ref=['key'=>'entity-'.$id,'version'=>'registration-1','fingerprint'=>'sha256:'.$row['content_hash']];
+            $ref=['key'=>'entity-'.$id,'version'=>'registration-1','fingerprint'=>'sha256:'.$source['mechanical_snapshot']['content_hash']];
             if(!isset($state['groups'][$row['control_group_id']]))$state['groups'][$row['control_group_id']]=['ap'=>['current'=>0,'maximum'=>0],'version'=>1];
             $state['entities'][$id]=['hp'=>self::int($row['hp']),'max_hp'=>self::int($row['hp_max']),'life_state'=>$row['life_state'],'recovery_blocked'=>false,'group_id'=>$row['control_group_id'],'resources'=>$source['resources']['values'],'source_ref'=>$ref,'version'=>self::int($row['state_version'])];
             if($responseDefs=AF_ACS_EffectResponses::resourceDefinitions($source['resources']['rows']))$state['effect_response_resources'][$id]=$responseDefs;
             $res=[];foreach($s['resistances']??[] as $key=>$r)$res[$key]=['scope'=>'elemental','unit'=>'RES','value'=>$r['value']];
             $defenses[$id]=['def'=>$stat['def'],'resistances'=>$res,'immunities'=>[],'vulnerabilities'=>[]];
-            if(in_array($s['contract_id']??null,['IC-CS.combat-preparation.v1','IC-KB.read.v1'],true)&&(($s['element_registry_version']??null)==='primary-elements-17-v1'||($s['capabilities']['canonical_elements_17']['readiness']??null)==='READY'))$catalog=AF_ACS_Damage::retainedCatalog($row['payload_json'],$row['content_hash']);
+            if(in_array($s['contract_id']??null,['IC-CS.combat-preparation.v1','IC-KB.read.v1'],true)&&(($s['element_registry_version']??null)==='primary-elements-17-v1'||($s['capabilities']['canonical_elements_17']['readiness']??null)==='READY'))$catalog=AF_ACS_Damage::retainedCatalog($source['mechanical_snapshot']['payload_json'],$source['mechanical_snapshot']['content_hash']);
             foreach($this->repo->allCooldowns($sid,$id) as $cd)if((int)$cd['remaining_turns']>0)self::fail('preview_cooldown_contract_unavailable');
         }
         $relationships=[];$redirectTargets=[];$members=array_column($selection['members'],null,'entity_id');$relations=[];foreach($this->repo->allRelations($eid) as $rel){$relations[$rel['side_a'].':'.$rel['side_b']]=$rel['relationship'];$relations[$rel['side_b'].':'.$rel['side_a']]=$rel['relationship'];}
@@ -179,6 +184,13 @@ final class AF_ACS_QueryService
             $participationVisible[$id]=$participationAudience->canTarget($id,$actor);
             $proof[$id]=[$m['participant_version'],$sources[$id]['row']['entity_version'],$sources[$id]['row']['state_version'],$sources[$id]['row']['content_hash'],$sources[$id]['resources']['fingerprint']];
         }$versions['participation_dependencies']=hash('sha256',serialize($proof));}
+        if ($rules = AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))) {
+            $versions['rules_revision'] = $rules['revision'];
+            foreach (['actor'=>$actor,'target'=>$target] as $role=>$id) {
+                $snapshot = $sources[$id]['mechanical_snapshot'];
+                $versions[$role.'_mechanical_snapshot'] = ['id'=>$snapshot['id'], 'hash'=>$snapshot['content_hash']];
+            }
+        }
         [$abilities,$choices]=$this->pinnedAbilities($sources[$actor]);
         return ['selection'=>$selection,'versions'=>$versions,'choices'=>$choices,'context'=>['participation_visible'=>$participationVisible,'perception_actors'=>$perceptionActors,'behavior_targets'=>$behaviorTargets,'control_context'=>$controlContext,'schema_version'=>1,'state'=>$state,'stats'=>$stats,'defenses'=>$defenses,'element_catalog'=>$catalog,'turns'=>$turns,
             'encounter_status'=>$encounterStart?'ambush_ready':($preRound?'preparation':'active'),'pre_round'=>$preRound&&!$encounterStart,'start_execution'=>$encounterStart,'abilities'=>[$actor=>$abilities],'allowed_targets'=>[$actor=>[$target]],'relationships'=>$relationships,'status_immunities'=>$statusImmunities,'status_scope'=>['session_id'=>$sid,'encounter_id'=>$eid],'entity_end_boundaries'=>$endBoundaries,'reactions'=>$reactions['entries'],'reaction_turns'=>$reactionTurns,'reaction_kinds'=>$reactionKinds,'redirect_targets'=>$redirectTargets]];
@@ -207,16 +219,16 @@ final class AF_ACS_QueryService
         return ['session'=>$view['session'],'encounter'=>$encounter,'round'=>$round,'pre_round'=>$preRound,'actors'=>$actors,'targets'=>$targets,'gm'=>$gm,'known_subjects'=>$audience->notices(),'audience_stamp'=>$audience->stamp()];
     }
     /** Internal pinned owner data, only after the coordinator has prepared/authorized selectors. */
-    public function sealDefinition(string $sid,string $actor,string $key):array
+    public function sealDefinition(string $sid,string $actor,string $key,?array $encounter=null):array
     {
-        $source=$this->source($sid,$actor);if(preg_match('/\Agranted:([1-9][0-9]*)\z/D',$key,$m)){$row=$this->repo->statusProjection($sid)['instances'][$m[1]]??null;if(!$row||$row['target_entity_id']!==$actor)self::fail('ACS_SEAL_PIN_CHANGED');AF_ACS_AbilityOperations::grantedAbility($row);return $row['grant']['binding']['definition']+['temporary_grant'=>$row];}return $source['registration']['pinned_abilities'][$key]??throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
+        $source=$this->source($sid,$actor,$encounter);if(preg_match('/\Agranted:([1-9][0-9]*)\z/D',$key,$m)){$row=$this->repo->statusProjection($sid)['instances'][$m[1]]??null;if(!$row||$row['target_entity_id']!==$actor)self::fail('ACS_SEAL_PIN_CHANGED');AF_ACS_AbilityOperations::grantedAbility($row);return $row['grant']['binding']['definition']+['temporary_grant'=>$row];}return $source['registration']['pinned_abilities'][$key]??throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
     }
     /** Internal selection binding, after Builder has admitted both selectors. Never a public lookup. */
     public function bindCopy(string $sid,string $eid,string $actor,string $target,array $ability,array $context):array
     {
         $op=$ability['effect_operation'];if($op['kind']!=='copy_ability')return $ability;
         $audience=new AF_ACS_AudienceService($this->repo,$this->access,$sid,$eid);if($audience->knowledge('entity',$target,$actor)['level']!=='identified')self::fail('ACS_COPY_SOURCE_HIDDEN');
-        $s=$this->source($sid,$target);$key=$op['ability_key'];$direct=$this->grants($s['source'])[$key]??null;$dto=$s['registration']['pinned_abilities'][$key]??null;
+        $s=$this->source($sid,$target,$this->repo->encounter($sid,$eid));$key=$op['ability_key'];$direct=$this->grants($s['source'])[$key]??null;$dto=$s['registration']['pinned_abilities'][$key]??null;
         if(!$direct||!is_array($dto)||($dto['definition_version']['fingerprint']??null)!==$direct['fingerprint'])self::fail('ACS_COPY_SOURCE_UNAVAILABLE');
         foreach(['revision','declared_version'] as $field)if(($dto['definition_version'][$field]??null)!==($direct['definition_version'][$field]??null))self::fail('ACS_COPY_SOURCE_UNAVAILABLE');
         $overlay=AF_ACS_Control::overlay($context['state']['status_instances'],$target,$eid);if($overlay!==null&&!in_array($key,$overlay['spec']['mechanical_parameters']['control_effect']['ability_keys'],true))self::fail('ACS_COPY_SOURCE_UNAVAILABLE');
@@ -228,16 +240,16 @@ final class AF_ACS_QueryService
         $ability['copy_binding']=['source_entity_id'=>$target,'recipient_entity_id'=>$actor,'definition'=>$dto,'ability'=>$a,'stats'=>AF_ACS_Resolver::interactionActorStats($context,$target)];return $ability;
     }
     /** Cached dependencies are not grants. Registration requires an exact direct owner ability ref. */
-    public function reactionGrant(string $sid,string $entity,array $pin):void
+    public function reactionGrant(string $sid,string $entity,array $pin,?array $encounter=null):void
     {
-        $source=$this->source($sid,$entity);$grant=$this->grants($source['source'])[$pin['key']]??null;$dto=$source['registration']['pinned_abilities'][$pin['key']]??null;
+        $source=$this->source($sid,$entity,$encounter);$grant=$this->grants($source['source'])[$pin['key']]??null;$dto=$source['registration']['pinned_abilities'][$pin['key']]??null;
         if(!$grant||!is_array($dto)||$grant['fingerprint']!==$pin['fingerprint']||($dto['definition_version']['fingerprint']??null)!==$pin['fingerprint']||($dto['definition_version']['declared_version']??null)!==$pin['version'])throw new RuntimeException('ACS_REACTION_GRANT_REQUIRED');
         foreach($grant['_profiles']??[] as $inline)$this->inline($inline,$dto['data']['definition']);
     }
-    public function builderCatalog(string $sid,string $actor):array
+    public function builderCatalog(string $sid,string $actor,?array $encounter=null):array
     {
         if(!af_is_addon_enabled('knowledgebase'))self::fail('preview_dependency_unavailable');
-        [, $choices]=$this->pinnedAbilities($this->source($sid,$actor));return array_values($choices);
+        [, $choices]=$this->pinnedAbilities($this->source($sid,$actor,$encounter));return array_values($choices);
     }
     private function pinnedAbilities(array $source):array
     {

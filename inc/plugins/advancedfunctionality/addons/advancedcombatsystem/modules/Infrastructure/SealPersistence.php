@@ -64,7 +64,7 @@ trait AF_ACS_SealPersistence
         $policy = AF_ACS_GameplayPolicy::executable($payload['gameplay_pin'] ?? []);
         if (isset($payload['intent'])) {
             $intent = $payload['intent'];
-            AF_ACS_GameplayPolicy::assertPinned($intent['gameplay_pin'] ?? [], $policy);
+            AF_ACS_GameplayPolicy::assertPinned($intent['gameplay_pin'] ?? [], $policy, rulesRevision:$payload['gameplay_pin']['rules_revision'] ?? null);
             if (($intent['schema_version'] ?? null) !== 1 || $intent['session_id'] !== $sid
                 || $intent['attempt_key'] !== $row['seal_operation_key']
                 || $intent['entity_id'] !== $payload['action']['actor_id']

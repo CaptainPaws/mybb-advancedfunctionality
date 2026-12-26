@@ -79,12 +79,11 @@ final class AF_ACS_DraftService
         foreach($mechanics['actions']??[] as $a){if(!(new AF_ACS_SpatialService($this->repo,$this->access))->canReadAction($row['session_id'],$row['encounter_id'],$a))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');if(!(new AF_ACS_CooperationService($this->repo,$this->access))->canReadAction($row['session_id'],$row['encounter_id'],$a))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');if(!isset($context['actors'][$a['actor_id']]))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');foreach($a['targets'] as $target)if($audience->knowledge(str_starts_with($a['ability_key'],'object:')?'object':'entity',$target,$a['actor_id'])['level']!=='identified')throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');}
         $sealMeta=$dependencies['seal']??null;unset($dependencies['seal']);$prefix=[];
         $editable = $context['editable'];
-        if ($editable) {
-            try { $context['dependencies']['gameplay_pin'] = $this->repo->gameplayPin($row['session_id'], $row['encounter_id']); }
-            catch (RuntimeException|JsonException) { $editable = false; }
-        }
+        try { $context['dependencies']['gameplay_pin'] = $this->repo->gameplayPin($row['session_id'], $row['encounter_id']); }
+        catch (RuntimeException|JsonException) { $editable = false; }
         if (!array_key_exists('gameplay_pin', $dependencies)) unset($context['dependencies']['gameplay_pin']);
         foreach($this->repo->sealRows($row['id'],true) as $sealed)$prefix[]=['id'=>(string)$sealed['id'],'action'=>$this->repo->sealPayload($sealed)['action']];
-        return ['schema_version'=>1,'draft_id'=>$row['id'],'draft_version'=>$row['draft_version'],'session_id'=>$row['session_id'],'encounter_id'=>$row['encounter_id'],'turn_id'=>$row['turn_id'],'author_uid'=>$row['author_uid'],'status'=>$row['status'],'prose'=>$row['prose'],'actions'=>$mechanics['actions'],'dependencies'=>$dependencies,'dependency_changed'=>$dependencies!==$context['dependencies'],'sealed_prefix'=>$prefix,'seal_meta'=>$sealMeta,'editable'=>$editable&&in_array($row['status'],['draft','sealed'],true)&&$row['pid']===null,'saved_at'=>$row['updated_at'],'validated_for_execution'=>false];
+        return ['schema_version'=>1,'draft_id'=>$row['id'],'draft_version'=>$row['draft_version'],'session_id'=>$row['session_id'],'encounter_id'=>$row['encounter_id'],'turn_id'=>$row['turn_id'],'author_uid'=>$row['author_uid'],'status'=>$row['status'],'prose'=>$row['prose'],'actions'=>$mechanics['actions'],'dependencies'=>$dependencies,'dependency_changed'=>$dependencies!==$context['dependencies'],
+            'rules_revision_changed'=>($dependencies['gameplay_pin']['rules_revision']??null)!==($context['dependencies']['gameplay_pin']['rules_revision']??null),'sealed_prefix'=>$prefix,'seal_meta'=>$sealMeta,'editable'=>$editable&&in_array($row['status'],['draft','sealed'],true)&&$row['pid']===null,'saved_at'=>$row['updated_at'],'validated_for_execution'=>false];
     }
 }

@@ -103,13 +103,13 @@ final class AF_ACS_SubmissionStore extends AF_ACS_Repository
             $gameplayPin = AF_ACS_GameplayPolicy::pin($session, $this->preparation->encounter($draft['session_id'], $draft['encounter_id'], true)
                 ?? throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE'));
             $dependencies = json_decode($draft['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
-            AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id']);
+            AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id'], $gameplayPin['rules_revision'] ?? null);
             $seals = [];
             foreach ($this->preparation->sealRows($draft['id'], true) as $row) {
                 $payload = $this->preparation->sealPayload($row); $tape = $this->preparation->sealTape((string)$row['id']);
                 if (!hash_equals($payload['tape_hash'], hash('sha256', self::json(['schema_version'=>1,'tape'=>$tape])))) { throw new RuntimeException('ACS_SEAL_TAPE_INVALID'); }
                 $this->preparation->verifySealDefinition($draft['session_id'], $row, $payload);
-                AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id']);
+                AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id'], $gameplayPin['rules_revision'] ?? null);
                 if (isset($payload['intent']) && ($payload['intent']['execution_mode'] ?? null) !== AF_ACS_ExecutionMode::Post->value) {
                     throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
                 }
