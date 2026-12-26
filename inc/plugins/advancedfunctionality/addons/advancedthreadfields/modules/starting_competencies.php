@@ -31,7 +31,11 @@ function af_atf_cmp_stored(int $tid): string
 
 function af_atf_cmp_decode(string $raw): ?array
 {
-    $record = json_decode($raw, true);
+    return af_atf_cmp_read_record(json_decode($raw, true));
+}
+
+function af_atf_cmp_read_record(mixed $record): ?array
+{
     if (!is_array($record) || ($record['contract'] ?? null) !== AF_ACS_StartingCompetencies::CONTRACT
         || !af_kb_specialization_key($record['class'] ?? null)
         || !af_kb_specialization_pin_valid($record['class_version'] ?? null)
@@ -49,20 +53,23 @@ function af_atf_cmp_decode(string $raw): ?array
     return $record;
 }
 
-function af_atf_cmp_context(string $class): array
+function af_atf_cmp_context(string $class, ?AF_ACS_StartingCompetencyPolicy $policy = null): array
 {
     global $mybb;
     static $catalog;
     static $byClass = [];
-    if (isset($byClass[$class])) return $byClass[$class];
-    $policy = AF_ACS_StartingCompetencyPolicy::fromSettings($mybb->settings);
+    $cache = $policy === null;
+    if ($cache && isset($byClass[$class])) return $byClass[$class];
+    $policy ??= AF_ACS_StartingCompetencyPolicy::fromSettings($mybb->settings);
     $definition = af_kb_specialization_key($class) ? af_kb_specialization_owner_definition('arpg_archetype',$class,false) : null;
     $rules = $definition['rules']['starting_competencies'] ?? null;
     $active = !$policy->valid || $policy->limit !== null || array_key_exists('starting_competencies', $definition['rules'] ?? []);
     $catalog = $active ? ($catalog ??= af_kb_read_competencies()) : $catalog;
-    return $byClass[$class] = ['policy'=>$policy,'class'=>$class,'definition'=>$definition,
+    $context = ['policy'=>$policy,'class'=>$class,'definition'=>$definition,
         'rules'=>is_array($rules) ? $rules : [], 'active'=>$active,
         'catalog'=>$active ? $catalog['definitions'] : [], 'catalog_error'=>$active ? $catalog['error'] : null];
+    if ($cache) $byClass[$class] = $context;
+    return $context;
 }
 
 function af_atf_cmp_token(array $row, int $fieldId, array $policy): string

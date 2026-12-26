@@ -36,7 +36,7 @@ final class AF_ACS_AcpSections
         ][$policy]??'Точный серверный контракт; дополнительные guards не отменяются.';
     }
     private const STARTING_SETTINGS = [AF_ACS_StartingCompetencyPolicy::LIMIT,
-        AF_ACS_StartingCompetencyPolicy::RANKS, AF_ACS_StartingCompetencyPolicy::CUTOFF];
+        AF_ACS_StartingCompetencyPolicy::RANKS, AF_ACS_StartingCompetencyPolicy::CUTOFF, AF_ACS_StartingCompetencyPolicy::MODE];
     private const EDITABLE_SETTINGS = ['af_acs_session_gm_groups', 'af_acs_default_member_role',
         'af_acs_archive_export_groups', ...self::STARTING_SETTINGS];
 
@@ -97,7 +97,8 @@ final class AF_ACS_AcpSections
             if (!is_string($mybb->input[$name] ?? null)) throw new RuntimeException('ACS_STARTING_COMPETENCY_SETTINGS_INVALID');
             $starting[$name] = trim($mybb->input[$name]);
         }
-        if (!AF_ACS_StartingCompetencyPolicy::fromSettings($starting)->valid) {
+        if (!AF_ACS_StartingCompetencyPolicy::fromSettings($starting)->valid
+            || ($starting[AF_ACS_StartingCompetencyPolicy::MODE] !== '' && AF_ACS_StartingCompetencyPolicy::confirmationMode($starting) === null)) {
             throw new RuntimeException('ACS_STARTING_COMPETENCY_SETTINGS_INVALID');
         }
         $values += $starting;
@@ -159,7 +160,17 @@ final class AF_ACS_AcpSections
         }
         foreach (self::STARTING_SETTINGS as $name) {
             $table->construct_cell('<label for="'.$name.'">'.self::esc($lang->{$name}).'</label>');
-            $table->construct_cell('<input type="text" id="'.$name.'" name="'.$name.'" value="'.self::esc($rows[$name]['value']).'">');
+            $value = $rows[$name]['value'];
+            if ($name === AF_ACS_StartingCompetencyPolicy::MODE) {
+                $control = '<select id="'.$name.'" name="'.$name.'">';
+                foreach ([''=>'off','auto'=>'auto','manual'=>'manual'] as $option=>$label) {
+                    $control .= '<option value="'.$option.'"'.($value === $option ? ' selected' : '').'>'
+                        .self::esc($lang->{'af_acs_starting_competency_mode_'.$label}).'</option>';
+                }
+                $table->construct_cell($control.'</select>');
+            } else {
+                $table->construct_cell('<input type="text" id="'.$name.'" name="'.$name.'" value="'.self::esc($value).'">');
+            }
             $table->construct_cell(self::esc($lang->{$name.'_help'}));
             $table->construct_row();
         }

@@ -77,9 +77,9 @@ function af_cs_read_competencies(int $sheetId, int $actorUid, array $keys, array
         foreach ($data['provenance']['learned_rank.'.$key] ?? [] as $contribution) {
             if (!$contribution['applicable'] && $contribution['exclusion_reason'] !== 'rank_not_selected') continue;
             $label = match ($contribution['source_id']) {
-                'starting-competencies:general'=>'general',
-                'starting-competencies:class'=>'class',
-                'starting-competencies:grant'=>'grant',
+                'starting-competencies:general','legacy-starting-competencies:general'=>'general',
+                'starting-competencies:class','legacy-starting-competencies:class'=>'class',
+                'starting-competencies:grant','legacy-starting-competencies:grant'=>'grant',
                 default=>($contribution['source_type'] === 'specialization' ? 'specialization' : 'previous'),
             };
             $labels[$label] = af_atf_cmp_label($label);

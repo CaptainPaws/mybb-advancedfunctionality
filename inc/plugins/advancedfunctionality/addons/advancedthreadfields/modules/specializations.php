@@ -323,9 +323,8 @@ function af_atf_spec_endpoint(): void
     if ($legacySheet > 0) {
         if (!function_exists('af_charactersheets_require_modules')) $deny();
         af_charactersheets_require_modules(['starting_competencies']);
-        $response = af_cs_legacy_starting_preview($legacySheet,$mybb->get_input('starting'));
-        if ($response === null) $deny();
-        af_atf_json_response($response);
+        require_once AF_ADDONS.'characterworkflow/modules/legacy_competencies_frontend.php';
+        af_cwf_cmp_preview_request($legacySheet);
     }
     $fid = $mybb->get_input('fid', MyBB::INPUT_INT);
     $tid = $mybb->get_input('tid', MyBB::INPUT_INT);
@@ -504,7 +503,7 @@ function af_atf_spec_present_preview(?array $base, array $result): array
             if (!$row['applicable'] && $row['exclusion_reason'] !== 'rank_not_selected') continue;
             $group = match ($row['source_type']) {
                 'starting_choice'=>'general',
-                'archetype'=>$row['source_id'] === 'starting-competencies:class' ? 'class' : 'grant',
+                'archetype'=>in_array($row['source_id'], ['starting-competencies:class','legacy-starting-competencies:class'], true) ? 'class' : 'grant',
                 'specialization'=>'specialization', default=>null,
             };
             if ($group !== null) $sources[$group] = af_atf_cmp_label($group);

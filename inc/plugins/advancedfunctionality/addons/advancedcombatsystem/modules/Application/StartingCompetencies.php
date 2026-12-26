@@ -8,6 +8,7 @@ final class AF_ACS_StartingCompetencyPolicy
 {
     public const LIMIT = 'af_acs_starting_competency_limit';
     public const RANKS = 'af_acs_starting_competency_ranks';
+    public const MODE = 'af_acs_starting_competency_mode';
     public const CUTOFF = 'af_acs_starting_competency_cutoff';
 
     public function __construct(
@@ -43,6 +44,12 @@ final class AF_ACS_StartingCompetencyPolicy
         ksort($ranks, SORT_NUMERIC);
         return new self($limit, array_values($ranks),
             ($limitText === '' || $limit !== null) && ($cutoffText === '' || ($cutoff ?? 0) > 0), $cutoff);
+    }
+
+    public static function confirmationMode(array $settings): ?string
+    {
+        $mode = $settings[self::MODE] ?? null;
+        return in_array($mode, ['auto','manual'], true) ? $mode : null;
     }
 
     public function version(): array
@@ -110,7 +117,8 @@ final class AF_ACS_StartingCompetencies
     }
 
     /** Construct sources from canonical server records for draft or accepted projection. */
-    public static function sources(array $record, ?int $sheetId, ?string $ownerRef = null): array
+    public static function sources(array $record, ?int $sheetId, ?string $ownerRef = null,
+        string $prefix = 'starting-competencies'): array
     {
         $groups = ['grant'=>$record['grants'], 'general'=>[], 'class'=>[]];
         foreach ($record['items'] as $item) $groups[$item['group']][] = $item;
@@ -119,7 +127,7 @@ final class AF_ACS_StartingCompetencies
             if (!$rows) continue;
             $source = new AF_ACS_MechanicalSource(
                 $group === 'general' ? AF_ACS_MechanicalSourceKind::StartingChoice : AF_ACS_MechanicalSourceKind::Archetype,
-                'starting-competencies:'.$group,
+                $prefix.':'.$group,
                 $group === 'general' ? $record['policy'] : $record['class_version'],
                 conditions:['policy'=>$record['policy'], 'class'=>$record['class'], 'class_version'=>$record['class_version']],
             );

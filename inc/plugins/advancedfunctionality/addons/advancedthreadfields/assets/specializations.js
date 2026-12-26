@@ -21,6 +21,9 @@
     const specWrapper = fieldWrapper(specRoot);
     const token = form.elements.namedItem('my_post_key');
     const legacySheet = root.dataset.legacySheet;
+    const workflow = labels.workflow;
+    const correction = root.dataset.correction === '1';
+    let saving = false;
     const controls = id => [...form.querySelectorAll('[name="af_tf[' + id + ']"]')];
     let selected = input ? JSON.parse(input.value) : [];
     let competencies = cmpInput ? JSON.parse(cmpInput.value) : [];
@@ -259,6 +262,82 @@
         restoreCompetencyFocus = undefined;
     }
 
+    function renderConfirmation(confirmation) {
+        if (!workflow) return;
+        if (!confirmation) {
+            if (!lastData?.starting?.error && !lastData?.error) preview.append(element('p', workflow.selection_required));
+            return;
+        }
+        const panel = element('section');
+        panel.className = 'af-spec-card';
+        Object.keys(confirmation.remaining).forEach(group => {
+            const remaining = confirmation.remaining[group];
+            const used = confirmation.used[group];
+            if (used + remaining > 0) panel.append(element('p', cmpLabels[group] + ' · '
+                + labels.count.replace('{count}', used).replace('{limit}', used + remaining)
+                + ' · ' + workflow.remaining.replace('{count}', remaining)));
+        });
+        if (!correction && Object.values(confirmation.remaining).some(count => count > 0)) {
+            panel.append(element('p', workflow.quota_loss));
+        }
+        let reason;
+        if (correction) {
+            reason = element('textarea');
+            reason.maxLength = 500;
+            reason.rows = 3;
+            const label = element('label', workflow.reason);
+            label.append(reason);
+            panel.append(label);
+        }
+        const acknowledge = element('input');
+        acknowledge.type = 'checkbox';
+        const consent = element('label');
+        consent.append(acknowledge, correction ? workflow.acknowledge_correction : workflow.acknowledge);
+        const commit = button(confirmation.mode === 'manual' ? workflow.send
+            : correction ? workflow.correct : workflow.confirm, async () => {
+            if (saving || !acknowledge.checked || (reason && !reason.value.trim())) return;
+            saving = true;
+            form.querySelectorAll('input:not([type="hidden"]),textarea,button').forEach(control => {
+                if (!control.disabled) {
+                    control.disabled = true;
+                    control.dataset.cwfDisabled = '1';
+                }
+            });
+            status.textContent = workflow.sending;
+            try {
+                const body = new URLSearchParams({
+                    tid: root.dataset.tid, my_post_key: token?.value || '', starting: cmpInput.value,
+                    workflow_action: correction ? 'correct' : 'submit', revision: confirmation.revision,
+                    acknowledgement: '1', permit: confirmation.permit, reason: reason?.value || '',
+                });
+                const response = await fetch(root.dataset.write, {method:'POST', body, credentials:'same-origin'});
+                const result = await response.json();
+                if (!response.ok) {
+                    status.textContent = result.error || labels.network;
+                    status.append(' ', button(labels.retry, refresh));
+                    return;
+                }
+                status.textContent = result.message;
+                location.reload();
+            } catch {
+                status.textContent = labels.network;
+                status.append(' ', button(labels.retry, refresh));
+            } finally {
+                saving = false;
+                for (const control of form.querySelectorAll('[data-cwf-disabled]')) {
+                    delete control.dataset.cwfDisabled;
+                    control.disabled = false;
+                }
+            }
+        });
+        const update = () => { commit.disabled = !acknowledge.checked || !!reason && !reason.value.trim(); };
+        acknowledge.addEventListener('change', update);
+        reason?.addEventListener('input', update);
+        update();
+        panel.append(consent, commit);
+        preview.append(panel);
+    }
+
     function render(data) {
         lastData = data;
         const current = new Map(data.items.map(item => [item.id, item]));
@@ -317,6 +396,7 @@
         review.replaceChildren(element('h3', labels.review));
         renderPreview(data.preview, preview, labels.preview);
         renderPreview(data.preview, review, labels.preview);
+        renderConfirmation(data.confirmation);
         if (data.error || data.starting?.error) review.append(element('p', data.error || data.starting.error));
         if (data.comparison) {
             const section = element('div');
@@ -344,6 +424,7 @@
     }
 
     function refresh() {
+        if (saving) return;
         clearTimeout(timer);
         request?.abort();
         const version = ++revision;
@@ -360,6 +441,7 @@
             if (input) body.set(input.name, input.value);
             if (cmpInput) body.set(cmpInput.name, cmpInput.value);
             if (legacySheet) body.set('legacy_sheet', legacySheet);
+            if (correction) body.set('correction', '1');
             Object.keys(roles).forEach(id => {
                 const field = controls(id).find(control => !control.disabled && (control.type !== 'radio' || control.checked));
                 if (field) body.set(field.name, field.value);

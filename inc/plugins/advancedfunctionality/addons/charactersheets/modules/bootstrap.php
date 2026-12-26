@@ -286,6 +286,12 @@ function af_charactersheets_dispatch(): void
         return;
     }
 
+    if ($action === 'af_cwf_legacy_competencies_review') {
+        af_charactersheets_require_modules(['starting_competencies']);
+        require_once AF_ADDONS.'characterworkflow/modules/legacy_competencies_frontend.php';
+        af_cwf_cmp_review_route();
+    }
+
     if ($action === 'af_charactersheets_accept') {
         af_charactersheets_handle_accept_action();
         return;
@@ -512,6 +518,7 @@ function af_charactersheets_misc_start_impl(): void
         'af_charactersheet_api',
         'cs_modal_profile',
         'cs_modal_application',
+        'af_cwf_legacy_competencies_review',
     ];
 
     if (in_array($action, $legacyRoutes, true)) {

@@ -219,7 +219,7 @@ function af_advancedcombatsystem_session_settings(): void
     $language = (require __DIR__.'/manifest.php')['lang'];
     $locale = ($GLOBALS['lang']->language ?? '') === 'russian' ? 'russian' : 'english';
     foreach ([AF_ACS_StartingCompetencyPolicy::LIMIT, AF_ACS_StartingCompetencyPolicy::RANKS,
-        AF_ACS_StartingCompetencyPolicy::CUTOFF] as $order => $name) {
+        AF_ACS_StartingCompetencyPolicy::CUTOFF, AF_ACS_StartingCompetencyPolicy::MODE] as $order => $name) {
         $definitions[$name] = [$language[$locale]['admin'][$name], $language[$locale]['admin'][$name.'_help'], 'text', '', 5+$order];
     }
     foreach ($definitions as $name => [$title, $description, $type, $default, $order]) {

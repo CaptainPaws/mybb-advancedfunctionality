@@ -3,59 +3,35 @@ declare(strict_types=1);
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
 require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
+require_once AF_ADDONS.'characterworkflow/modules/legacy_competencies.php';
 
 /** The caller has verified access to the sheet and its source application. */
 function af_cs_starting_competency_sources(int $tid, int $sheetId, ?string $classKey = null): array
 {
     if (!af_is_addon_enabled('advancedthreadfields') || empty(af_charactersheets_get_accept_row($tid)['accepted'])) return [];
     $raw = af_atf_cmp_stored($tid);
-    if ($raw === '') return [];
-    $record = af_atf_cmp_decode($raw);
-    if ($record === null || ($classKey !== null && $classKey !== $record['class'])) {
-        throw new AF_ACS_FormulaError('starting_competency_record_invalid','competence');
+    $sources = [];
+    if ($raw !== '') {
+        $record = af_atf_cmp_decode($raw);
+        if ($record === null || ($classKey !== null && $classKey !== $record['class'])) {
+            throw new AF_ACS_FormulaError('starting_competency_record_invalid','competence');
+        }
+        $sources = AF_ACS_StartingCompetencies::sources($record,$sheetId,'accepted-application:'.$tid);
     }
-    return AF_ACS_StartingCompetencies::sources($record, $sheetId, 'accepted-application:'.$tid);
+    try {
+        return [...$sources,...AF_CWF_LegacyCompetencies::sources($tid,$sheetId)];
+    } catch (RuntimeException $error) {
+        throw new AF_ACS_FormulaError('legacy_starting_operation_unavailable','competence');
+    }
 }
 
-/** Read-only eligibility. No account or sheet recreation can mint a second application identity. */
-function af_cs_legacy_starting_status(array $sheet): string
+/** The workflow verified the owning character and the authenticated viewer before entering this read. */
+function af_cs_legacy_starting_context(array $sheet, ?AF_ACS_StartingCompetencyPolicy $historicalPolicy = null): ?array
 {
-    global $mybb;
-    $uid = (int)($mybb->user['uid'] ?? 0);
-    $tid = (int)($sheet['tid'] ?? 0);
-    if ($tid < 1 || $uid < 1 || $uid !== (int)$sheet['uid'] || !af_atf_spec_boot()) return 'undetermined';
-
-    $policy = AF_ACS_StartingCompetencyPolicy::fromSettings($mybb->settings);
-    if (!$policy->valid || $policy->cutoff === null) return 'undetermined';
-    $thread = af_cs_snapshot_source_thread($sheet,$uid);
-    $accepted = af_charactersheets_get_accept_row($tid);
-    if (!$thread || empty($accepted['accepted']) || $uid !== (int)$thread['uid']
-        || $uid !== (int)($accepted['uid'] ?? 0)) return 'undetermined';
-    if (af_atf_cmp_stored($tid) !== '') return 'application_selection';
-    $acceptedAt = (int)($accepted['accepted_at'] ?? 0);
-    if ($acceptedAt <= 0) return 'undetermined';
-    if ($acceptedAt >= $policy->cutoff) return 'ineligible';
-
-    $workflow = af_cwf_get_row($tid);
-    if (!in_array($workflow['state'] ?? '', ['approved','accepted','transferred'], true)) return 'undetermined';
-    $workflowAcceptedAt = (int)($workflow['accepted_at'] ?? 0);
-    if ($workflowAcceptedAt > 0 && $workflowAcceptedAt !== $acceptedAt) return 'undetermined';
-    // CharacterWorkflow currently authorizes application acceptance. It has no approved grant action for an accepted character.
-    return 'approval_contract_required';
-}
-
-/** Read-only preview for a previously accepted application. The route has already verified CSRF. */
-function af_cs_legacy_starting_preview(int $sheetId, string $raw): ?array
-{
-    global $db, $mybb;
-    if (!$db->table_exists(AF_CS_SHEETS_TABLE)) return null;
-    $sheet = $db->fetch_array($db->simple_select(AF_CS_SHEETS_TABLE,'*','id='.$sheetId,['limit'=>1]));
-    if (!$sheet || af_cs_legacy_starting_status($sheet) !== 'approval_contract_required') return null;
-
-    $uid = (int)$mybb->user['uid'];
-    $snapshot = AF_ACS_MechanicalSnapshot::read($sheetId,$uid);
-    $unavailable = ['limit'=>0,'items'=>[],'error'=>af_atf_cmp_label('configuration')];
-    if (empty($snapshot['ready'])) return $unavailable;
+    if (!af_is_addon_enabled('advancedinventory')) return null;
+    $phase = null;
+    $snapshot = af_cs_snapshot_read($sheet,['mechanical_projection'=>AF_ACS_MechanicalResult::VERSION],null,$phase);
+    if (empty($snapshot['ready'])) return null;
     $class = null;
     foreach ($snapshot['sources'] as $definition) {
         if (($definition['type'] ?? null) === 'arpg_archetype') {
@@ -63,41 +39,51 @@ function af_cs_legacy_starting_preview(int $sheetId, string $raw): ?array
             break;
         }
     }
-    if ($class === null) return $unavailable;
+    if ($class === null) return null;
 
     $specRaw = af_atf_spec_stored((int)$sheet['tid']);
     $saved = $specRaw === '' ? ['class'=>$class['key'],'items'=>[]] : af_atf_spec_decode($specRaw);
-    if (!$saved || $saved['class'] !== $class['key']) return $unavailable;
+    if (!$saved || $saved['class'] !== $class['key']) return null;
     $service = new AF_ACS_SpecializationService();
     $specs = $service->validate(new AF_ACS_SpecializationContext($class['key'],
         (int)$snapshot['stat_provenance']['level']['value'], [], $class['version']), $saved['items']);
-    if (!$specs->ready()) return $unavailable;
+    if (!$specs->ready()) return null;
     $mechanics = new AF_ACS_MechanicalPropertiesService();
     $baseline = $mechanics->readSnapshot($snapshot,$specs->inputs,$specs->policies);
-    if (!$baseline->jsonSerialize()['ready']) return $unavailable;
+    if (!$baseline->jsonSerialize()['ready']) return null;
     $learned = [];
     $base = $baseline->serverData()['properties'];
     foreach ($base as $key=>$value) {
         if (str_starts_with($key,'learned_rank.') && $value['value'] > 0) $learned[substr($key,13)] = AF_ACS_CompetenceRank::from($value['value']);
     }
 
-    $context = af_atf_cmp_context($class['key']);
-    $health = af_atf_cmp_validate($context,[],learned:$learned);
-    $handles = $health->error === null ? af_atf_cmp_handles($context,-$sheetId) : [];
-    $tokens = af_atf_spec_tokens($raw);
-    $items = $tokens === null ? null : af_atf_cmp_selection($tokens,$handles);
-    $result = $health->error !== null ? $health : ($items === null ? new AF_ACS_StartingCompetencyResult('stale')
-        : af_atf_cmp_validate($context,$items,learned:$learned));
-    $starting = af_atf_cmp_public($context,$handles,$result->error,$learned);
+    $context = af_atf_cmp_context($class['key'],$historicalPolicy);
+    if (!isset($context['definition']['definition_version'])
+        || !af_kb_specialization_same_pin($class['version'],$context['definition']['definition_version'])) return null;
+    return ['snapshot'=>$snapshot,'specializations'=>$specs,'catalog_context'=>$context,'base'=>$base,'learned'=>$learned];
+}
+
+/** Project only public descriptions and resolved ranks after the owner evaluator validated the proposal. */
+function af_cs_legacy_starting_public(array $context, array $handles, AF_ACS_StartingCompetencyResult $result): array
+{
+    $catalog = $context['catalog_context'];
+    $base = $context['base'];
+    $learned = $context['learned'];
+    $starting = af_atf_cmp_public($catalog,$handles,$result->error,$learned);
     $starting['previous'] = af_atf_spec_public_grants($base)['competencies'];
-    $preview = null;
-    if ($result->error === null) {
-        $inputs = af_atf_cmp_inputs($result->record,$context['catalog']);
-        $candidate = $mechanics->readSnapshot($snapshot,[...$specs->inputs,...$inputs],$specs->policies);
-        if ($candidate->jsonSerialize()['ready']) $preview = af_atf_spec_present_preview($base,$candidate->serverData());
-        else $starting['error'] = af_atf_cmp_label('configuration');
-    }
+    $candidate = $result->record === null ? null : af_cs_legacy_starting_result($context,$result->record);
+    $preview = $candidate === null ? null : af_atf_spec_present_preview($base,$candidate);
+    if ($result->record !== null && $candidate === null) $starting['error'] = af_atf_cmp_label('configuration');
     return ['limit'=>0,'items'=>[], 'starting'=>$starting, 'preview'=>$preview];
+}
+
+function af_cs_legacy_starting_result(array $context, array $record): ?array
+{
+    $specs = $context['specializations'];
+    $inputs = af_atf_cmp_inputs($record,$context['catalog_context']['catalog']);
+    $candidate = (new AF_ACS_MechanicalPropertiesService())->readSnapshot($context['snapshot'],
+        [...$specs->inputs,...$inputs],$specs->policies);
+    return $candidate->jsonSerialize()['ready'] ? $candidate->serverData() : null;
 }
 
 function af_cs_starting_competencies_html(array $sheet): string
@@ -107,31 +93,66 @@ function af_cs_starting_competencies_html(array $sheet): string
         || (int)($mybb->user['uid'] ?? 0) !== (int)$sheet['uid']) return '';
 
     $tid = (int)$sheet['tid'];
-    if (af_atf_cmp_stored($tid) !== '' && !empty(af_charactersheets_get_accept_row($tid)['accepted'])) {
-        $projection = af_charactersheets_read_competencies((int)$sheet['id'], (int)$mybb->user['uid'])->jsonSerialize();
-        if (af_atf_spec_stored($tid) !== '') {
-            $combined = af_charactersheets_preview_specializations((int)$sheet['id'], (int)$mybb->user['uid']);
-            if ($combined->jsonSerialize()['ready']) {
-                $data = $combined->serverData()['mechanics'];
-                $public = af_atf_spec_present_preview(null,$data)['competencies'];
-                $projection = ['ready'=>true,'competencies'=>array_map(static fn(array $row): array =>
-                    $row + ['learned_rank'=>$row['rank']],$public)];
+    $status = '';
+    $operation = null;
+    $available = false;
+    $original = af_atf_cmp_stored($tid) !== '' && !empty(af_charactersheets_get_accept_row($tid)['accepted']);
+    if (!$original && AF_CWF_LegacyCompetencies::enabled()) {
+        try {
+            $policy = AF_ACS_StartingCompetencyPolicy::fromSettings($mybb->settings);
+            $ready = AF_CWF_CharacterOperationStore::ready();
+            if ($ready || $policy->cutoff !== null) {
+                $subject = AF_CWF_LegacyCompetencies::subject($tid,false);
+                if ($subject) {
+                    if ($ready) $operation = AF_CWF_LegacyCompetencies::read($tid);
+                    $status = $operation?->state->value ?? '';
+                    if ($operation?->action === AF_CWF_CharacterOperationAction::Correct) $status = 'corrected';
+                    if ($status !== 'completed' && $status !== 'corrected' && $status !== 'pending'
+                        && AF_CWF_LegacyCompetencies::eligible($subject,$policy)) {
+                        $available = $ready && AF_CWF_LegacyCompetencies::mode() !== null;
+                        if (!$available && $status === '') $status = 'operation_configuration';
+                        if ($available && $status === '') $status = 'available';
+                    }
+                }
             }
+        } catch (Throwable $error) {
+            $status = 'operation_recovery_required';
         }
-        if (!$projection['ready'] || !$projection['competencies']) return '';
-        $html = '<section class="af-cs-arpg-panel"><h2>'.htmlspecialchars_uni(af_atf_cmp_label('title')).'</h2><ul>';
-        foreach ($projection['competencies'] as $item) {
-            $summary = [$item['title'],$item['category'],$item['learned_rank'],...($item['sources'] ?? [])];
-            $html .= '<li><strong>'.htmlspecialchars_uni(implode(' · ', $summary)).'</strong><p>'
-                .htmlspecialchars_uni($item['description']).'</p></li>';
-        }
-        return $html.'</ul></section>';
     }
-    if (af_cs_legacy_starting_status($sheet) !== 'approval_contract_required') return '';
-    $form = '<form><input type="hidden" name="my_post_key" value="'.htmlspecialchars_uni($mybb->post_code).'">'
-        .af_atf_cmp_controls(af_atf_spec_form_attributes(0,0,0,af_atf_cmp_form_labels())
-            .' data-legacy-sheet="'.(int)$sheet['id'].'"', 'starting', []).'</form>';
-    return '<section class="af-cs-arpg-panel">'.af_atf_spec_asset_tags().'<details><summary>'
-        .htmlspecialchars_uni(af_atf_cmp_label('title')).'</summary><p>'
-        .htmlspecialchars_uni(af_atf_cmp_label('legacy_pending')).'</p>'.$form.'</details></section>';
+
+    if (!$original && $status === '') return '';
+    $html = '<section class="af-cs-arpg-panel"><h2>'.htmlspecialchars_uni(af_atf_cmp_label('title')).'</h2>';
+    if ($status !== '') {
+        require_once AF_ADDONS.'characterworkflow/modules/legacy_competencies_frontend.php';
+        $html .= '<p role="status">'.htmlspecialchars_uni(af_cwf_cmp_label($status)).'</p>';
+    }
+    if ($original || $operation?->state === AF_CWF_CharacterOperationState::Completed) {
+        return $html.af_cs_starting_competencies_summary($sheet,(int)$mybb->user['uid']).'</section>';
+    }
+    if ($available) {
+        $html .= af_cwf_cmp_picker((int)$sheet['id'],$tid);
+    }
+    return $html.'</section>';
+}
+
+function af_cs_starting_competencies_summary(array $sheet, int $uid): string
+{
+    $projection = null;
+    if (af_atf_spec_stored((int)$sheet['tid']) !== '') {
+        $combined = af_charactersheets_preview_specializations((int)$sheet['id'],$uid);
+        if ($combined->jsonSerialize()['ready']) {
+            $public = af_atf_spec_present_preview(null,$combined->serverData()['mechanics'])['competencies'];
+            $projection = ['ready'=>true,'competencies'=>array_map(static fn(array $row): array =>
+                $row + ['learned_rank'=>$row['rank']],$public)];
+        }
+    }
+    $projection ??= af_charactersheets_read_competencies((int)$sheet['id'],$uid)->jsonSerialize();
+    if (!$projection['ready'] || !$projection['competencies']) return '';
+    $html = '<ul>';
+    foreach ($projection['competencies'] as $item) {
+        $summary = [$item['title'],$item['category'],$item['learned_rank'],...($item['sources'] ?? [])];
+        $html .= '<li><strong>'.htmlspecialchars_uni(implode(' · ', $summary)).'</strong><p>'
+            .htmlspecialchars_uni($item['description']).'</p></li>';
+    }
+    return $html.'</ul>';
 }
