@@ -188,6 +188,17 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
             ." WHERE encounter_id=? AND entity_id=? AND participation='engaged' LIMIT 1",[$encounter,$entity])['rows'];
     }
 
+    public function checkGroupRevision(string $sid,string $encounter,string $actor,string $group): array
+    {
+        $this->commandWrite();
+        $row=$this->sql('SELECT p.participant_version,g.group_version FROM '.$this->table('participants')
+            .' p JOIN '.$this->table('entities').' e ON e.id=p.entity_id JOIN '.$this->table('control_groups')
+            ." g ON g.id=e.control_group_id AND g.session_id=e.session_id WHERE p.encounter_id=? AND p.entity_id=? AND p.participation='engaged' AND g.id=? AND e.session_id=? FOR UPDATE",
+            [$encounter,$actor,$group,$sid])['rows'][0]??null;
+        if (!$row) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
+        return ['group_version'=>(string)$row['group_version'],'participant_version'=>(string)$row['participant_version']];
+    }
+
     public function assertNoncombatWindow(string $session): void
     {
         if ($this->sql('SELECT id FROM '.$this->table('encounters')

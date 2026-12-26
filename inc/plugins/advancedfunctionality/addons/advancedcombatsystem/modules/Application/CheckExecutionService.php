@@ -98,19 +98,20 @@ final class AF_ACS_CheckExecutionService
         $pin=AF_ACS_GameplayPolicy::pin($session,$encounter);
         $revision=array_intersect_key($entity,['entity_version'=>true,'state_version'=>true]);
         $eventScope=$seal||$encounter===null?[]:$this->repo->sequenceCheckEvent($session,$encounter);
-        $context=new AF_ACS_OperationContext($uid,$id,$entity['owner_uid'],$gm,$sid,$eid,null,$pin,$revision,[],
-            $grant?AF_ACS_AuthorizationService::controlProof($grant):'gm');
-        $intent=new AF_ACS_Intent($operation,$gm && $action->mode===AF_ACS_ExecutionMode::Gm?AF_ACS_IntentSource::Gm:AF_ACS_IntentSource::Player,
-            'noncombat.check',$action->mode,$context,$action->reference,[$id],[]);
         $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
         $audienceIds=$audience===AF_ACS_EventAudience::Personal?[$entity['owner_uid']]:[];
         $subject='entity:'.$id;
         if ($audience===AF_ACS_EventAudience::Group) {
             if ($encounter===null || (!$gm && (!$grant || isset($grant['control_overlay'])))) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
             $group=AF_ACS_Cooperation::checkGroup($entity,$action->data,$id);
+            $revision+=$this->repo->checkGroupRevision($sid,$eid,$id,$group);
             $audienceIds=[$group];
             $subject='group:'.$group;
         }
+        $context=new AF_ACS_OperationContext($uid,$id,$entity['owner_uid'],$gm,$sid,$eid,null,$pin,$revision,[],
+            $grant?AF_ACS_AuthorizationService::controlProof($grant):'gm');
+        $intent=new AF_ACS_Intent($operation,$gm && $action->mode===AF_ACS_ExecutionMode::Gm?AF_ACS_IntentSource::Gm:AF_ACS_IntentSource::Player,
+            'noncombat.check',$action->mode,$context,$action->reference,[$id],[]);
         [$costs,$effects,$disclosures]=$this->resourceOperations($action,$id,$pin);
         if ($disclosures && ($encounter===null || !in_array($audience,[AF_ACS_EventAudience::Personal,AF_ACS_EventAudience::Group],true))) {
             throw new RuntimeException('ACS_CHECK_CAPABILITY');
@@ -132,7 +133,7 @@ final class AF_ACS_CheckExecutionService
         if ($prepared->outcome!==AF_ACS_OutcomeKind::Eligible) throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
 
         $conditions=$action->data['retry']==='conditions_changed'
-            ? [$competence?->learnedRank->value,$competence?->effective,$inventory['facts']]
+            ? [$competence?->learnedRank->value,$competence?->effective,$inventory['facts'],$revision['group_version']??null,$revision['participant_version']??null]
             : [];
         $attemptScope=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'session'=>$sid,'encounter'=>$eid,'subject'=>$subject,'action'=>$action->reference->record()]));
         $ordinal=$this->attemptOrdinal($request,$action,$attemptScope,$gm);

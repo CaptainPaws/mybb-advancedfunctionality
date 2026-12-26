@@ -60,13 +60,15 @@ final class AF_ACS_ActionCatalog
                 $action=$encounter===null?$this->globalAction((string)$key):$this->pinned($encounter,(string)$key);
                 $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
                 if ($audience===AF_ACS_EventAudience::Internal) continue;
+                if ($audience===AF_ACS_EventAudience::Group && (($action->data['group_actor']??null)!==$actor
+                    || (!$gm && (!$grant || isset($grant['control_overlay']))))) continue;
                 if (!$gm && ($audience===AF_ACS_EventAudience::Gm
                     || ($audience===AF_ACS_EventAudience::Personal && $entity['owner_uid']!==$uid)
                     || ($audience===AF_ACS_EventAudience::Group && (!$audiences || !$audiences->allows($audience,[$entity['control_group_id']]))))) continue;
                 if (!$action->data['enabled'] || !in_array($encounter===null?'session':'encounter',$action->data['contexts'],true)
                     || $action->check->gameplayPolicyVersion!==$pin[AF_ACS_GameplayPolicy::FIELD]
                     || ($action->mode===AF_ACS_ExecutionMode::Gm && !$gm)
-                    || ($action->mode===AF_ACS_ExecutionMode::Immediate && !$grant)) continue;
+                    || ($action->mode!==AF_ACS_ExecutionMode::Gm && !$grant)) continue;
                 $items[]=['key'=>$action->reference->key,'fingerprint'=>$action->reference->fingerprint,
                     'name'=>$action->data['name'][$locale],'description'=>$action->data['description'][$locale],
                     'category'=>$action->data['category'],'mode'=>$action->mode->value];
@@ -110,6 +112,7 @@ final class AF_ACS_ActionCatalog
         $result=(new AF_ACS_CheckPreviewService($this->repo,$this->access))->episode(
             $intent,$action->check,new AF_ACS_CheckFacts($action->reference,$canPrepare),$action->data['name'],$audience,$ids,$gm);
         // Never pass the evaluator's server result or the intent through HTTP.
+        if ($result['view']===null) return ['view'=>null,'can_execute'=>false,'costs'=>[]];
         return ['view'=>$result['view'],'definition'=>$selected,'session_version'=>$visible['session_version'],
             'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>[
                 'label'=>AF_ACS_CheckLabels::text('cost_'.$cost->kind->value),'amount'=>$cost->amount,
