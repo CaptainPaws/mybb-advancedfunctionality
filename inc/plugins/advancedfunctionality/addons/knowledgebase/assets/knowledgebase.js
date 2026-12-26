@@ -1639,7 +1639,7 @@
             var fieldCell = visualControls.fieldCell;
             var createSection = visualControls.createSection;
             var renderVisualMechanics = visualControls.renderMechanics;
-            function renderSeededArrayEditor(container, title, key, columns, seedDefs) {
+            function renderSeededArrayEditor(container, title, key, columns, seedDefs, isReadOnly) {
                 var wrap = createSection(container, title);
                 var list = document.createElement('div');
                 var controls = document.createElement('div');
@@ -1679,6 +1679,11 @@
                 function updateEmpty() { empty.hidden = arr.length !== 0; }
                 function appendRow(row) {
                     var card = document.createElement('div'); card.className='af-kb-block-item';
+                    if (isReadOnly && isReadOnly(row)) {
+                        card.textContent = 'Сохранённый percent · изменение доступно в ACP: ' + JSON.stringify(row);
+                        list.appendChild(card);
+                        return;
+                    }
                     if (!row || typeof row !== 'object' || Array.isArray(row)) {
                         card.textContent='Сохранённое значение: ' + String(row);
                     } else {
@@ -2038,7 +2043,9 @@
                         { key: 'notes', label: 'Notes', default: '' }
                     ], [
                         { key: 'add', label: 'Добавить модификатор', seed: { stat_key: modifierStatOptions.length ? modifierStatOptions[0].value : '', mode: modifierOperations[0] || 'flat', value: 0, notes: '' } }
-                    ]);
+                    ], function (row) {
+                        return row && typeof row.mode === 'string' && row.mode.trim() === 'percent';
+                    });
                 }
 
                 if (entityType === 'archetype') {
