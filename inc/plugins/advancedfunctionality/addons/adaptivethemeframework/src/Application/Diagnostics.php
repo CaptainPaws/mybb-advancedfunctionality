@@ -127,6 +127,11 @@ final class Diagnostics
                 .'<button name="studio_action" value="studio.'.$action.'">'.$t($label).'</button></form>';
         };
         $recheck = UI::link(self::url(), StudioText::raw('diag_recheck'));
+        $snapshotId = $mybb->get_input('snapshot', \MyBB::INPUT_INT);
+        $publication = $snapshotId > 0
+            ? UI::link(Admin::url('studio', ['studio_area'=>'manage','manage_view'=>'publication','snapshot'=>$snapshotId]),
+                $lang->atf_studio_workspace_manage_publication)
+            : UI::link(Admin::url('studio'), $lang->atf_studio_catalog_families);
         $workerActions = (isset($queue['issues']['file']) || isset($queue['issues']['registration']))
             ? $repair('task', 'diag_task_repair') : $tasks;
         $editorReason = !$schema ? $t('diag_studio_schema')
@@ -151,9 +156,11 @@ final class Diagnostics
                     default => $recheck,
                 }],
             ['trusted_preview', $trusted['available'], $trusted['available'] ? $t('expert_preview_isolated') : $t('diag_optional_origin'),
-                $t('diag_trusted_continues'), UI::link(self::url().'#atf-studio-trust-status', StudioText::raw('expert_trust'))],
+                $t('diag_trusted_continues'), $schema
+                    ? UI::link('#atf-studio-trust-status', StudioText::raw('expert_trust')) : $recheck],
             ['production', $checks['runtime']['production'], $t($checks['runtime']['production']
-                ? 'diag_production_help' : 'diag_production_configuration'), $t('diag_production_continues'), $recheck],
+                ? 'diag_production_help' : 'diag_production_configuration'), $t('diag_production_continues'),
+                $schema ? $publication : $recheck],
         ];
         echo '<h2>'.$t('diag_readiness_title').'</h2><div class="atf-studio-diagnostics-grid">';
         foreach ($items as [$id,$ready,$hint,$continues,$action]) {
