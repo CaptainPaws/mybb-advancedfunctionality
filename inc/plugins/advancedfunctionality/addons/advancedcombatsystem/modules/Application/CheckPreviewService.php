@@ -25,8 +25,18 @@ final class AF_ACS_CheckPreviewService
             return ['view'=>null];
         }
         if (!AF_ACS_AudienceService::permits($audience->value, [$uid], $uid, false)) return ['view'=>null];
+        $result=$this->outsideResult($sheetId,$check,$facts,$audience,$sources,$policies,$conditions,$scopes,$configuration);
+        return $this->reply($result,$labels,false);
+    }
+
+    /** Trusted server presentation/execution boundary. The caller verifies scope and audience first. */
+    public function outsideResult(int $sheetId, AF_ACS_CheckDefinition $check, AF_ACS_CheckFacts $facts, AF_ACS_EventAudience $audience,
+        array $sources=[],array $policies=[],array $conditions=[],array $scopes=[],?array $configuration=null): AF_ACS_CheckResult
+    {
+        self::capability(true);
+        $uid=$this->access->uid();
         $pin = [AF_ACS_GameplayPolicy::FIELD=>AF_ACS_GameplayPolicy::LEGACY];
-        $result = $this->guard($check,$audience,$pin,[],function() use ($sheetId,$check,$facts,$uid,$sources,$policies,$conditions,$scopes,$configuration,$audience,$pin) {
+        return $this->guard($check,$audience,$pin,[],function() use ($sheetId,$check,$facts,$uid,$sources,$policies,$conditions,$scopes,$configuration,$audience,$pin) {
             require_once AF_ADDONS.'charactersheets/charactersheets.php';
             $owner = af_charactersheets_read_competencies($sheetId,(int)$uid,
                 $check->competencyKey === null ? [] : [$check->competencyKey],$sources,$policies,$conditions,$scopes);
@@ -40,7 +50,6 @@ final class AF_ACS_CheckPreviewService
             $competence = $check->competencyKey === null ? null : self::competence($check,$data);
             return AF_ACS_CheckPolicy::fromConfiguration($configuration)->preview($check,$facts,$competence,$audience,$pin);
         });
-        return $this->reply($result,$labels,false);
     }
 
     /**

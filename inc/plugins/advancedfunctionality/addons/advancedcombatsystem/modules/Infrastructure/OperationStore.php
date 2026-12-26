@@ -7,6 +7,51 @@ require_once __DIR__.'/RewardOperations.php';
 final class AF_ACS_OperationStore extends AF_ACS_Repository
 {
     use AF_ACS_RewardOperations;
+    /** A topic and a real sheet replace the session scope, under the existing ACS writer lock. */
+    public function outsideCheck(string $key,array $request,callable $execute): array
+    {
+        $key=self::key($key);
+        $json=self::json($request);
+        $hash=hash('sha256',$json);
+        return $this->transactions->run(function () use ($key,$request,$execute,$json,$hash): array {
+            $this->writable();
+            if ($this->sql('SELECT id FROM '.$this->table('sessions').' WHERE tid=? LIMIT 1',[$request['tid']])['rows']) {
+                throw new RuntimeException('ACS_CHECK_CONTEXT_UNAVAILABLE');
+            }
+            $sheet=$this->sql('SELECT id,uid,tid FROM `'.$this->prefix.'af_cs_sheets` WHERE id=? FOR SHARE',[$request['sheet_id']])['rows'][0]??null;
+            if (!$sheet || (!($request['gm_authorized']??false) && (string)$sheet['uid']!==$request['actor_uid'])) {
+                throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
+            }
+            $old=$this->get($key);
+            if ($old) {
+                if ($old['session_id']!==null || $old['kind']!=='check.outside' || !hash_equals($old['payload_hash'],$hash)) {
+                    throw new RuntimeException('ACS_OPERATION_KEY_CONFLICT');
+                }
+                if ($old['status']!=='committed') throw new RuntimeException('ACS_RECOVERY_REQUIRED');
+                return json_decode($old['result_json'],true,64,JSON_THROW_ON_ERROR);
+            }
+            $recent=$this->sql('SELECT COUNT(*) AS n FROM '.$this->table('operations').' WHERE operation_key LIKE ? AND updated_at>?',
+                ['outside:'.$request['actor_uid'].':%',time()-60])['rows'][0]['n'];
+            if ((int)$recent>=20) throw new RuntimeException('ACS_RATE_LIMIT');
+            $result=$execute($sheet);
+            $this->sql('INSERT INTO '.$this->table('operations')
+                ." (operation_key,session_id,kind,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,NULL,'check.outside',?,'committed',1,?,?,?)",
+                [$key,$hash,$json,self::json($result),time()]);
+            return $result;
+        });
+    }
+
+    public function claimOutsideAttempt(string $identity,string $operation): void
+    {
+        $this->transactions->assertInternalBoundary();
+        $key=self::key('outside-attempt:'.$identity);
+        if ($this->get($key)) throw new RuntimeException('ACS_CHECK_ATTEMPT_ALREADY_USED');
+        $record=self::json(['schema_version'=>1,'operation_key'=>$operation]);
+        $this->sql('INSERT INTO '.$this->table('operations')
+            ." (operation_key,session_id,kind,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,NULL,'check.outside_attempt',?,'committed',1,?,?,?)",
+            [$key,hash('sha256',$record),$record,$record,time()]);
+    }
+
     /** Register/lookup only. This API never executes an external side effect. */
     public function register(string $key, string $sessionId, string $kind, array $request): array
     {
