@@ -25,7 +25,10 @@ trait AF_ACS_CheckResourcePersistence
                 'recovery_blocked'=>false,'group_id'=>$group,'resources'=>$resources['values'],
                 'source_ref'=>['key'=>'entity-'.$id,'version'=>'registration-1','fingerprint'=>'sha256:'.$entity['content_hash']],
                 'version'=>(int)self::integer($entity['state_version'],'9007199254740991')];
-            if ($r3 && ($energy=$this->characterEnergy($session['id'],$entity))!==null) $state['session_energy'][$id]=$energy;
+            if ($r3 && ($energy=$this->characterEnergy($session['id'],$entity))!==null) {
+                $this->assertEnergyEquipmentOwners($session['id'],$id);
+                $state['session_energy'][$id]=$energy;
+            }
         }
         if ($object!==null) $state['objects']=[$object['entity_id']=>$object];
         if ($withStatuses) {

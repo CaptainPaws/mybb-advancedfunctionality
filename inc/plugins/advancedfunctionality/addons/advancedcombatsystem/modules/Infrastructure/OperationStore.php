@@ -35,6 +35,11 @@ final class AF_ACS_OperationStore extends AF_ACS_Repository
         });
     }
 
+    public function previewOutsideCheck(array $request,callable $preview): array
+    {
+        return $this->transactions->run(fn()=>$preview($this->outsideCheckSheet($request)));
+    }
+
     public function outsideCheckSheet(array $request): array
     {
         $this->transactions->assertInternalBoundary();

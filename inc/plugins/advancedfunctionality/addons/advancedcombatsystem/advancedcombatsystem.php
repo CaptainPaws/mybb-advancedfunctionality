@@ -314,14 +314,15 @@ function af_advancedcombatsystem_xmlhttp(): void
                 $data=$custody->command(substr($op,8),$input);
             }
         }
-        elseif(in_array($op,['check_outside_execute','check_outside_seal'],true)) {
+        elseif(in_array($op,['check_outside_execute','check_outside_seal','check_outside_preview'],true)) {
             require_once __DIR__.'/modules/Application/OutsideCheckService.php';
             $database=$GLOBALS['db'];
             $input=[];
             foreach (['tid','sheet_id','action_key','operation_key','definition_fingerprint','retry_operation_key','prose'] as $field) {
                 $input[$field]=$mybb->get_input($field);
             }
-            $data=(new AF_ACS_OutsideCheckService(new AF_ACS_OperationStore($database),new AF_ACS_EncounterRepository($database),new AF_ACS_SessionAccess))->execute($input,$op==='check_outside_seal');
+            $outside=new AF_ACS_OutsideCheckService(new AF_ACS_OperationStore($database),new AF_ACS_EncounterRepository($database),new AF_ACS_SessionAccess);
+            $data=$op==='check_outside_preview'?$outside->preview($input):$outside->execute($input,$op==='check_outside_seal');
         }
         elseif($op==='check_catalog') {
             $data=af_advancedcombatsystem_encounters()->actionCatalog()->choices(
@@ -553,7 +554,7 @@ function af_advancedcombatsystem_session_failure(Throwable $error,?string $regis
         return ['category'=>'VALIDATION_ERROR','request_id'=>$id,'error_id'=>$id,'message'=>'Регистрация заблокирована.',
             'diagnostics'=>$diagnostics,'diagnostic_groups'=>af_acs_registration_diagnostic_groups($diagnostics)];
     }
-    if (in_array(($GLOBALS['mybb']??null)?->get_input('op'),['check_catalog','check_preview','check_seal','check_execute','check_history','check_outside_execute','check_outside_seal'],true)
+    if (in_array(($GLOBALS['mybb']??null)?->get_input('op'),['check_catalog','check_preview','check_seal','check_execute','check_history','check_outside_execute','check_outside_seal','check_outside_preview'],true)
         && !in_array($error->getMessage(),['ACS_COMMIT_UNKNOWN','ACS_ROLLBACK_UNKNOWN','ACS_RECOVERY_REQUIRED'],true)) {
         require_once __DIR__.'/modules/Presentation/CheckLabels.php';
         $id=bin2hex(random_bytes(16));
@@ -646,7 +647,10 @@ function af_advancedcombatsystem_recovery_page(): void
     global $mybb;
     require_once __DIR__.'/modules/Presentation/RecoveryPage.php';
     require_once __DIR__.'/modules/Presentation/ThreadComponents.php';
-    try {$body=AF_ACS_RecoveryPage::render($mybb->get_input('session_id'));}
+    try {
+        $sid=$mybb->get_input('session_id');
+        $body=$sid===''?AF_ACS_RecoveryPage::renderOutside($mybb->get_input('submission_id')):AF_ACS_RecoveryPage::render($sid);
+    }
     catch(Throwable $error){http_response_code(403);$body='<p role="alert">Восстановление недоступно. Нужны текущие права мастера этой сессии и доступ к теме.</p>';}
     require_once __DIR__.'/modules/Presentation/StandalonePage.php';
     add_breadcrumb('Сессии ACS','misc.php?action=acs_sessions');

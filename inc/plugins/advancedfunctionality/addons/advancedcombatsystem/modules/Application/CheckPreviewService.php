@@ -191,7 +191,7 @@ final class AF_ACS_CheckPreviewService
             gameplayPin:$pin,stateRevision:$revision);
     }
 
-    private function reply(AF_ACS_CheckResult $result, array $labels, bool $inspect): array
+    public function reply(AF_ACS_CheckResult $result, array $labels, bool $inspect): array
     {
         if ($result->reason === 'ACS_CHECK_ACCESS_DENIED') return ['view'=>null];
         $check = $result->definition;

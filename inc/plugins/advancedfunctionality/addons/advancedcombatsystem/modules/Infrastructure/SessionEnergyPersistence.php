@@ -30,6 +30,22 @@ trait AF_ACS_SessionEnergyPersistence
         return $energy===null?null:['sheet_id'=>$sheet]+$energy;
     }
 
+    protected function assertEnergyEquipmentOwners(string $sid,string $actor): void
+    {
+        $owners=[];
+        foreach ($this->itemEquipment($sid,$actor) as $row) {
+            if ($row['status']!=='active') continue;
+            if (!hash_equals($row['content_hash'],hash('sha256',$row['payload_json']))) throw new RuntimeException('ACS_ENERGY_LOADOUT_UNAVAILABLE');
+            $payload=json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR);
+            $owners[(string)$row['inventory_item_id']]=$payload['item']['owner_uid']??$payload['owner_uid']??throw new RuntimeException('ACS_ENERGY_LOADOUT_UNAVAILABLE');
+        }
+        foreach ($this->custodyRows($sid) as $row) if ($row['status']==='held' && (string)$row['active_user_entity_id']===$actor) {
+            $payload=AF_ACS_Custody::payload($row);
+            $owners[(string)$row['inventory_item_id']]=$payload['owner_uid'];
+        }
+        $this->assertCurrentEquipmentOwners($owners,true);
+    }
+
     /** A custody transition changes only the contribution of its proven item. */
     public function changeCustodyEnergy(array $session,string $actor,array $registration,array $item,bool $using): array
     {

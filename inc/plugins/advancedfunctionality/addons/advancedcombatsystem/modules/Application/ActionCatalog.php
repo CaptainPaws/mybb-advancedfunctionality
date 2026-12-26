@@ -116,12 +116,19 @@ final class AF_ACS_ActionCatalog
         $intent=new AF_ACS_Intent('preview:'.$actor,AF_ACS_IntentSource::Builder,'noncombat.check',$action->mode,
             $context,$action->reference,[$target],[]);
         require_once __DIR__.'/CheckPreviewService.php';
-        $canPrepare=true;
+        require_once __DIR__.'/CheckOwnerCosts.php';
+        try {
+            $this->repo->assertNoncombatWindow($sid);
+            $costs=(new AF_ACS_CheckOwnerCosts($this->repo,$this->access))->inventoryPlan($action,$sid,$entity,$uid,false);
+        } catch (RuntimeException|DomainException) {
+            return ['view'=>['title'=>$selected['name'],'available'=>false,'reason'=>AF_ACS_CheckLabels::text('unavailable')],
+                'can_execute'=>false,'costs'=>[],'targets'=>$targetKind==='self'?[]:$targets];
+        }
         $result=(new AF_ACS_CheckPreviewService($this->repo,$this->access))->episode(
-            $intent,$action->check,new AF_ACS_CheckFacts($action->reference,$canPrepare),$action->data['name'],$audience,$ids,$gm);
+            $intent,$action->check,new AF_ACS_CheckFacts($action->reference,true,$costs['facts']),$action->data['name'],$audience,$ids,$gm);
         // Never pass the evaluator's server result or the intent through HTTP.
         if ($result['view']===null) return ['view'=>null,'can_execute'=>false,'costs'=>[]];
-        $ready=$canPrepare && ($result['view']['available']??false) && $session['status']==='active'
+        $ready=($result['view']['available']??false) && $session['status']==='active'
             && ($encounter===null || $encounter['status']==='preparation');
         return ['view'=>$result['view'],'definition'=>$selected,'session_version'=>$visible['session_version'],
             'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>[

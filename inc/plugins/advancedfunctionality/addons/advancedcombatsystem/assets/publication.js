@@ -112,7 +112,15 @@
       if(data.status==='COMMITTED' && data.mechanics_confirmed!==true)throw new Error('Сервер не подтвердил боевую фиксацию. Проверяйте прежнюю операцию.');
       rejectedVerified=data.status==='REJECTED';model.prepared(data);persist();report(states[data.status] || 'Публикация обрабатывается. Проверяйте прежнюю операцию.');refresh();
       if(data.pid && ['COMMITTED','MODERATION_PENDING'].includes(data.status)){const a=node('a',' Открыть сообщение');a.href='showthread.php?tid='+encodeURIComponent(config.tid)+'&pid='+encodeURIComponent(data.pid)+'#pid'+encodeURIComponent(data.pid);status.append(a);}
-      if(data.status==='RECOVERY_REQUIRED'){recovery.hidden=false;recovery.focus({preventScroll:true});}
+      if(data.status==='RECOVERY_REQUIRED'){
+        if (data.recovery_url) {
+          const link=node('a',' Открыть восстановление ACS');
+          link.href=data.recovery_url;
+          status.append(link);
+        }
+        recovery.hidden=false;
+        recovery.focus({preventScroll:true});
+      }
     }
     async function request(op,values={},method='POST') {
       const body=new URLSearchParams(values);body.set('acs_mode','combat');body.set('acs_operation',op);body.set('tid',config.tid);if(method==='POST')body.set('my_post_key',config.post_key);

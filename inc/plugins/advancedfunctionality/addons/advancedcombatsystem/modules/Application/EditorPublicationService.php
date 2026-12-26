@@ -38,9 +38,13 @@ final class AF_ACS_EditorPublicationService extends AF_ACS_Repository
     }
     public function status(string $id,string $tid): array
     {
-        $this->ownedSubmission($id,$tid);
+        $row=$this->ownedSubmission($id,$tid);
         $data=(new AF_ACS_RecoveryService($this->database,$this->access))->inspect($id);
-        return array_intersect_key($data,array_flip(['schema_version','submission_id','status','state_version','pid','mechanics_confirmed','receipt']));
+        $view=array_intersect_key($data,array_flip(['schema_version','submission_id','status','state_version','pid','mechanics_confirmed','receipt']));
+        if ($row['turn_id']===null && $data['status']==='RECOVERY_REQUIRED') {
+            $view['recovery_url']='misc.php?'.http_build_query(['action'=>'acs_recovery','session_id'=>$row['session_id']??'','submission_id'=>$id],'','&',PHP_QUERY_RFC3986);
+        }
+        return $view;
     }
     public function compose(string $id,string $tid): array
     {

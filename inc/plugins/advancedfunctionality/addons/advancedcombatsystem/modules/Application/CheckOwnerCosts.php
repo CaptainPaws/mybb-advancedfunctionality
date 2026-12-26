@@ -7,7 +7,7 @@ final class AF_ACS_CheckOwnerCosts
 {
     public function __construct(private AF_ACS_EncounterRepository $repo,private AF_ACS_SessionAccess $access) {}
 
-    public function inventoryPlan(AF_ACS_ActionDefinition $action,?string $sid,array $entity,string $uid): array
+    public function inventoryPlan(AF_ACS_ActionDefinition $action,?string $sid,array $entity,string $uid,bool $fence=true): array
     {
         $requirements=array_filter($action->costs,static fn(AF_ACS_OperationCost $cost)=>$cost->owner==='advancedinventory');
         if (!$requirements) return ['facts'=>[],'consume'=>[]];
@@ -18,7 +18,7 @@ final class AF_ACS_CheckOwnerCosts
         $owner=(int)$uid;
         if ($sid===null) {
             $reader=new AF_ADVINV_InventoryRead($db);
-            $reader->fenceForAcsRegistration($owner,$owner);
+            if ($fence) $reader->fenceForAcsRegistration($owner,$owner);
         } else {
             $this->repo->assertInventorySettled($sid);
             $reader=AF_ACS_ItemActionService::reader($db,$owner,$sid,$entity['id'],'ordinary');
@@ -28,7 +28,7 @@ final class AF_ACS_CheckOwnerCosts
                 (new AF_ACS_CombatInventoryAccess($link,$owner))->verifySelection($owner,$sid,$entity['id']);
                 break;
             }
-            $reader->fence($owner,$owner);
+            if ($fence) $reader->fence($owner,$owner);
         }
         $inventory=$reader->read($owner,$owner)->serverData();
         $reserved=[];

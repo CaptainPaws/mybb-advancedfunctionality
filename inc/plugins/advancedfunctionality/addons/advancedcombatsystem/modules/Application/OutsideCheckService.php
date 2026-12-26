@@ -14,9 +14,8 @@ final class AF_ACS_OutsideCheckService
     public function __construct(private AF_ACS_OperationStore $operations,private AF_ACS_EncounterRepository $repo,
         private AF_ACS_SessionAccess $access) {}
 
-    public function execute(array $input,bool $seal=false): array
+    private function context(array $input): array
     {
-        $this->access->csrf();
         $uid=$this->access->uid();
         $tid=AF_ACS_Repository::integer($input['tid']??null,'4294967295');
         $sheet=AF_ACS_Repository::integer($input['sheet_id']??null,'9007199254740991');
@@ -25,22 +24,55 @@ final class AF_ACS_OutsideCheckService
         $fid=(int)$thread['fid'];
         if (!function_exists('af_atf_acs_forum_enabled') || !af_atf_acs_forum_enabled($fid)
             || (int)$thread['visible']!==1 || $this->repo->hasTopicSession($tid)) throw new RuntimeException('ACS_CHECK_CONTEXT_UNAVAILABLE');
+        if (!af_is_addon_enabled('charactersheets') || !af_is_addon_enabled('advancedcombatsystem') || !empty($GLOBALS['af_acs_deactivated'])) {
+            throw new RuntimeException('ACS_CHECK_CAPABILITY');
+        }
         $actionKey=$input['action_key']??'';
+        if (!is_string($actionKey) || !preg_match('/\A[a-z0-9][a-z0-9_.-]{0,63}\z/D',$actionKey)) {
+            throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
+        }
+        $gm=$this->access->canCreate() && is_moderator($fid,'caneditposts',(int)$uid);
+        return ['schema_version'=>1,'tid'=>$tid,'sheet_id'=>$sheet,'actor_uid'=>$uid,'gm_authorized'=>$gm,
+            'action_key'=>$actionKey,'fid'=>(string)$fid];
+    }
+
+    public function preview(array $input): array
+    {
+        $request=$this->context($input);
+        return $this->operations->previewOutsideCheck($request,function (array $owner) use ($request): array {
+            $action=(new AF_ACS_ActionCatalog($this->repo,$this->access))->globalAction($request['action_key']);
+            $prepared=$this->prepare($request,$owner,$action,false);
+            $audience=$prepared['audience'];
+            if (!AF_ACS_AudienceService::permits($audience->value,[(string)$owner['uid']],$request['actor_uid'],$request['gm_authorized'])) return ['view'=>null];
+            return $prepared['preview']->reply($prepared['result'],$action->data['name'],false)+[
+                'definition'=>$action->reference->record(),'mode'=>$action->mode->value,
+                'costs'=>array_map(static fn(AF_ACS_OperationCost $cost): array=>[
+                    'label'=>AF_ACS_CheckLabels::text('cost_'.$cost->kind->value),'amount'=>$cost->amount
+                ],$action->costs),
+            ];
+        });
+    }
+
+    public function execute(array $input,bool $seal=false): array
+    {
+        $this->access->csrf();
+        $request=$this->context($input);
+        $uid=$request['actor_uid'];
+        $request['gm_authorized']=$gm=!$seal && $request['gm_authorized'];
+        // Preserve the exact request envelope of existing immediate operations.
+        $fid=$request['fid'];unset($request['fid']);
         $nonce=$input['operation_key']??'';
         if (!is_string($nonce) || !preg_match('/\A[a-z0-9][a-z0-9_.-]{15,95}\z/D',$nonce)
-            || !is_string($actionKey) || !preg_match('/\A[a-z0-9][a-z0-9_.-]{0,63}\z/D',$actionKey)
             || !AF_ACS_CapabilityValidator::fingerprint($input['definition_fingerprint']??null)) {
             throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
         }
-        $gm=!$seal && $this->access->canCreate() && is_moderator($fid,'caneditposts',(int)$uid);
         $operation='outside:'.$uid.':check:'.$nonce;
-        $request=['schema_version'=>1,'tid'=>$tid,'sheet_id'=>$sheet,'actor_uid'=>$uid,'gm_authorized'=>$gm,
-            'action_key'=>$actionKey,'definition_fingerprint'=>$input['definition_fingerprint']];
+        $request['definition_fingerprint']=$input['definition_fingerprint'];
         if ($seal) {
             $prose=$input['prose']??null;
             if (!is_string($prose) || trim($prose)==='' || strlen($prose)>65536
                 || !mb_check_encoding($prose,'UTF-8') || str_contains($prose,"\0")) throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
-            $request+=['publication'=>true,'fid'=>(string)$fid,'prose'=>str_replace(["\r\n","\r"],"\n",$prose)];
+            $request+=['publication'=>true,'fid'=>$fid,'prose'=>str_replace(["\r\n","\r"],"\n",$prose)];
         }
         if (!empty($input['retry_operation_key'])) {
             $retry=$input['retry_operation_key'];
@@ -48,9 +80,6 @@ final class AF_ACS_OutsideCheckService
                 throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
             }
             $request['retry_operation_key']=$retry;
-        }
-        if (!af_is_addon_enabled('charactersheets') || !af_is_addon_enabled('advancedcombatsystem') || !empty($GLOBALS['af_acs_deactivated'])) {
-            throw new RuntimeException('ACS_CHECK_CAPABILITY');
         }
         $result=$this->operations->outsideCheck($operation,$request,
             fn(array $owner)=>$this->resolve($operation,$request,$owner));
@@ -103,18 +132,11 @@ final class AF_ACS_OutsideCheckService
         $gm=$request['gm_authorized'];
         $sheet=$request['sheet_id'];
         $seal=$request['publication']??false;
-        if ($action->reference->fingerprint!==$request['definition_fingerprint'] || !$action->data['enabled']
-            || !in_array('outside',$action->data['contexts'],true) || $action->data['target']!=='self'
-            || $action->data['category']==='combat' || $seal!==($action->mode===AF_ACS_ExecutionMode::Post)
-            || ($action->mode===AF_ACS_ExecutionMode::Gm ? !$gm : (string)$owner['uid']!==$uid)
-            ) {
+        if ($action->reference->fingerprint!==$request['definition_fingerprint'] || $seal!==($action->mode===AF_ACS_ExecutionMode::Post)) {
             throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
         }
-        $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
-        if ($audience===AF_ACS_EventAudience::Group) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
-        $resources=$this->resources($action,(string)$owner['uid'],$sheet);
-        $facts=new AF_ACS_CheckFacts($action->reference,true,$resources['inventory']['facts']);
-        $prepared=(new AF_ACS_CheckPreviewService($this->repo,$this->access))->outsideResult((int)$sheet,$action->check,$facts,$audience);
+        $evaluation=$this->prepare($request,$owner,$action,true);
+        $audience=$evaluation['audience'];$resources=$evaluation['resources'];$prepared=$evaluation['result'];
         if ($prepared->outcome!==AF_ACS_OutcomeKind::Eligible) throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
         $scope=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'tid'=>$request['tid'],'sheet'=>$sheet,'definition'=>$action->reference->record()]));
         $ordinal=1;
@@ -162,7 +184,24 @@ final class AF_ACS_OutsideCheckService
             definition:$action->reference,audienceIds:$audience===AF_ACS_EventAudience::Personal?[(string)$owner['uid']]:[]);
         return ['schema_version'=>1,'gameplay_event'=>$event->record()];
     }
-    private function resources(AF_ACS_ActionDefinition $action,string $owner,string $sheet): array
+    private function prepare(array $request,array $owner,AF_ACS_ActionDefinition $action,bool $fence): array
+    {
+        $uid=$request['actor_uid'];$sheet=$request['sheet_id'];
+        if (!$action->data['enabled'] || !in_array('outside',$action->data['contexts'],true) || $action->data['target']!=='self'
+            || $action->data['category']==='combat'
+            || ($action->mode===AF_ACS_ExecutionMode::Gm ? !$request['gm_authorized'] : (string)$owner['uid']!==$uid)) {
+            throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
+        }
+        $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
+        if ($audience===AF_ACS_EventAudience::Group) throw new RuntimeException('ACS_CHECK_GROUP_UNAVAILABLE');
+        $resources=$this->resources($action,(string)$owner['uid'],$sheet,$fence);
+        $preview=new AF_ACS_CheckPreviewService($this->repo,$this->access);
+        $result=$preview->outsideResult((int)$sheet,$action->check,
+            new AF_ACS_CheckFacts($action->reference,true,$resources['inventory']['facts']),$audience);
+        return compact('resources','audience','preview','result');
+    }
+
+    private function resources(AF_ACS_ActionDefinition $action,string $owner,string $sheet,bool $fence=true): array
     {
         foreach ($action->costs as $cost) {
             if (!in_array($cost->kind,[AF_ACS_CostKind::Item,AF_ACS_CostKind::Tool,AF_ACS_CostKind::Token],true)) {
@@ -177,7 +216,7 @@ final class AF_ACS_OutsideCheckService
         }
         $profile=['id'=>$sheet,'owner_uid'=>$owner];$uid=$this->access->uid();
         $ownerCosts=new AF_ACS_CheckOwnerCosts($this->repo,$this->access);
-        $inventory=$ownerCosts->inventoryPlan($action,null,$profile,$uid);
+        $inventory=$ownerCosts->inventoryPlan($action,null,$profile,$uid,$fence);
         $balance=$ownerCosts->balancePlan($action,$profile,$uid);
         $grantService=new AF_ACS_CheckGrantService($this->repo,$this->access);
         $grants=$grantService->plan($action,null,$owner);
