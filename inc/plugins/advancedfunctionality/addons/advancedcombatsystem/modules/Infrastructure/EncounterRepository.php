@@ -11,6 +11,7 @@ require_once __DIR__.'/SealPersistence.php';
 require_once __DIR__.'/RoundManagementPersistence.php';
 require_once __DIR__.'/EpisodeRulesPersistence.php';
 require_once __DIR__.'/StatusPersistence.php';
+require_once __DIR__.'/CheckResourcePersistence.php';
 require_once __DIR__.'/ReactionPersistence.php';
 require_once __DIR__.'/BarrierPersistence.php';
 require_once __DIR__.'/ItemPersistence.php';
@@ -46,6 +47,8 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     use AF_ACS_SealPersistence, AF_ACS_PreparedActionPersistence, AF_ACS_PreparedItemPersistence;
     use AF_ACS_RoundManagementPersistence, AF_ACS_AmbushStartPersistence, AF_ACS_PreRoundPersistence, AF_ACS_PreparedStartPersistence;
     /** Request-local, read-only panel instance only; command repositories never opt in. */
+    use AF_ACS_CheckResourcePersistence;
+
     private ?array $threadPanelReads=null;
     public function cacheThreadPanelReads(string $sid): void
     {
@@ -179,6 +182,20 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
         return AF_ACS_GameplayPolicy::pin($session, $encounter);
     }
 
+    public function canJoinCheck(string $encounter,string $entity): bool
+    {
+        return (bool)$this->sql('SELECT id FROM '.$this->table('participants')
+            ." WHERE encounter_id=? AND entity_id=? AND participation='engaged' LIMIT 1",[$encounter,$entity])['rows'];
+    }
+
+    public function assertNoncombatWindow(string $session): void
+    {
+        if ($this->sql('SELECT id FROM '.$this->table('encounters')
+            ." WHERE session_id=? AND status IN ('active','paused','ambush_ready','pending_resolution') LIMIT 1",[$session])['rows']) {
+            throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
+        }
+    }
+
     public function configSnapshot(string $sid,string $id): ?array
     {
         return $this->sql('SELECT payload_json,content_hash FROM '.$this->table('snapshots').' WHERE session_id=? AND id=?',[$sid,$id])['rows'][0]??null;
@@ -232,13 +249,16 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     public function events(string $sid,string $eid,string $after='0'): array
     {
         // Only confirmed operations, metadata only. Raw event_details/snapshots are not a viewer DTO.
-        return array_map(fn($r)=>$this->ids($r,['id','event_sequence','actor_uid','created_at']),$this->sql('SELECT e.id,e.event_sequence,e.event_type,e.actor_uid,e.created_at FROM '.$this->table('events').' e JOIN '.$this->table('operations')." o ON o.operation_key=e.operation_key AND o.session_id=e.session_id AND o.encounter_id=e.encounter_id AND o.status='committed' WHERE e.session_id=? AND e.encounter_id=? AND e.id>? ORDER BY e.id LIMIT 100",[$sid,$eid,self::integer($after,zero:true)])['rows']);
+        return array_map(fn($r)=>$this->ids($r,['id','event_sequence','actor_uid','created_at']),$this->sql('SELECT e.id,e.event_sequence,e.event_type,e.actor_uid,e.created_at FROM '.$this->table('events').' e JOIN '.$this->table('operations')." o ON o.operation_key=e.operation_key AND o.session_id=e.session_id AND o.encounter_id=e.encounter_id AND o.status='committed' WHERE e.session_id=? AND e.encounter_id=? AND e.id>? AND e.event_type<>'check.execute' ORDER BY e.id LIMIT 100",[$sid,$eid,self::integer($after,zero:true)])['rows']);
     }
     public function createEncounter(array $session,string $title,array $defaults): array
     {
         $this->commandWrite();$sid=$session['id'];
         $config=$defaults+['title'=>$title,AF_ACS_EpisodeRules::FIELD=>AF_ACS_EpisodeRules::initial()];
         $config[AF_ACS_GameplayPolicy::FIELD] = AF_ACS_GameplayPolicy::pin($session)[AF_ACS_GameplayPolicy::FIELD];
+        $budget=AF_ACS_IndividualAP::fromConfiguration($config);
+        if ($budget !== null) $config['character_ap_budget']=$budget;
+        elseif (array_key_exists('character_ap_budget',$config)) throw new RuntimeException('ACS_AP_STATE_INVALID');
         $snapshot=$this->insertSnapshot($sid,['source_system'=>'acs','source_key'=>'encounter-defaults','contract_id'=>'ic-acs.encounter-config.v1','contract_version'=>'1'],['schema_version'=>1,'numeric_policy'=>'binary64-half_up-v1','engine_version'=>'acs-encounters-1','config'=>$config,
             'encounter_version'=>'1',AF_ACS_GameplayPolicy::FIELD=>$config[AF_ACS_GameplayPolicy::FIELD]]);
         $id=$this->sql('INSERT INTO '.$this->table('encounters').' (session_id,status,encounter_version,next_event_sequence,round_number,start_operation_id,visibility,config_snapshot_id,config_json,paused_from,created_at,completed_at) VALUES (?,?,?,?,0,NULL,?,?,?,NULL,?,NULL)',[$sid,'preparation',1,1,$defaults['visibility'],$snapshot,self::json($config),time()])['id'];
@@ -451,7 +471,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
             }
             $payload=['schema_version'=>1,'contract_id'=>'IC-ACS.round-roster.v1','clock_version'=>AF_ACS_Clock::VERSION,'numeric_policy'=>'binary64-half_up-v1',
                 'round_id'=>$round,'round_number'=>$number,'control_group_id'=>(string)$group,'group_version'=>$members[0]['group_version'],
-                'initial_ap'=>3,'pre_round_ap_commitment'=>$commitments['totals'][(string)$group]??0,'waiting_policy'=>'next_round','members'=>$frozen];
+                'initial_ap'=>AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter))===null?3:0,'pre_round_ap_commitment'=>$commitments['totals'][(string)$group]??0,'waiting_policy'=>'next_round','members'=>$frozen];
             $payload['fingerprint']=hash('sha256',self::json($payload));$json=self::json($payload);$rosters[$group]=$json;
             $turn=$this->sql('INSERT INTO '.$this->table('turns').' (round_id,control_group_id,status,ap_budget,ap_spent,seal_quota_spent,pre_round_ap_commitment,turn_version,deadline_at,remaining_deadline_seconds,closed_by_submission,roster_json) VALUES (?,?,?,0,0,0,?,1,NULL,NULL,NULL,?)',[$round,(string)$group,'pending',$commitments['totals'][(string)$group]??0,$json])['id'];
             foreach($members as $member)$this->sql('INSERT INTO '.$this->table('entity_turns').' (turn_id,entity_id,start_done,end_done,reaction_used,entity_turn_version) VALUES (?,?,0,0,0,1)',[$turn,$member['entity_id']]);

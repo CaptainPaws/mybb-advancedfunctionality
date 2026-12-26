@@ -52,6 +52,30 @@ trait AF_ACS_AwarenessPersistence
             $this->sql('INSERT INTO '.$this->table('operations').' (operation_key,session_id,encounter_id,kind,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,?,?,?,?,?,1,?,?,?)',[$operation,$sid,$eid,'awareness.check',hash('sha256',$payload),'committed',$payload,$payload,time()]);
         }return $changes;
     }
+    /** A confirmed check uses the existing knowledge write, with the attempt recorded by its parent event. */
+    public function checkDisclosure(array $session,array $encounter,array $entity,AF_ACS_EventAudience $audience,array $operations): array
+    {
+        $this->commandWrite();
+        $sid=$session['id'];$eid=$encounter['id'];
+        $subjects=$this->perceptionSubjects($sid,$eid);
+        $source=$subjects['entity:'.$entity['id']]['source']??null;
+        if (!$source || !in_array($audience,[AF_ACS_EventAudience::Personal,AF_ACS_EventAudience::Group],true)) {
+            throw new RuntimeException('ACS_CHECK_CAPABILITY');
+        }
+        $kind=$audience===AF_ACS_EventAudience::Group?'control_group':'actor';
+        $before=$this->awarenessProjection($sid,$eid);
+        $state=['awareness'=>$before];
+        foreach ($operations as $operation) {
+            foreach ($subjects as $subject) {
+                $perception=$subject['perception'];
+                if ($subject['kind']!=='object' || $perception===null || !in_array($operation['key'],$perception['tags'],true)) continue;
+                $level=$operation['level'];
+                AF_ACS_Awareness::disclose($state,$subject,$source,$kind,$level,$perception['disclosure'][$level]);
+            }
+        }
+        return $this->persistAwareness($sid,$eid,$before,$state['awareness']);
+    }
+
     public function changeAwareness(array $session,array $encounter,array $request):array
     {
         $this->commandWrite();$sid=$session['id'];$eid=$encounter['id'];$key=AF_ACS_Awareness::key($request['subject_kind'],$request['subject_id'],$request['audience_kind'],$request['audience_id']);$before=$this->awarenessProjection($sid,$eid);$old=$before[$key]??null;

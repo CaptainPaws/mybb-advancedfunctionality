@@ -897,51 +897,58 @@ function af_charactersheets_calculate_max_ep(array $sources, array $characterRul
     // Reuse the pure numeric and formula contract without bootstrapping ACS.
     require_once AF_ADDONS . 'advancedcombatsystem/modules/Domain/Formula.php';
     try {
-        $origin = $result['base']['origin']['value'] ?? 0;
-        $archetype = $result['base']['archetype']['value'] ?? 0;
         if ($custom) {
-            $result['formula'] = af_charactersheets_evaluate_ep_formula(
-                $characterRules['ep_formula'], ['origin_base_ep' => $origin, 'archetype_base_ep' => $archetype]
-            );
-            $base = $result['formula']['value'];
-        } else {
-            $base = AF_ACS_Numeric::operation('add', $origin, $archetype);
+            $result['formula'] = af_charactersheets_evaluate_ep_formula($characterRules['ep_formula'], [
+                'origin_base_ep' => $result['base']['origin']['value'] ?? 0,
+                'archetype_base_ep' => $result['base']['archetype']['value'] ?? 0,
+            ]);
         }
-
-        // R3 defines one static additive stage. Keep KB phase metadata and
-        // use priority and stable source identity for deterministic sums.
-        usort($result['modifiers'], static fn(array $a, array $b): int =>
-            ($a['definition']['priority'] <=> $b['definition']['priority'])
-            ?: strcmp($a['id'], $b['id']) ?: ($a['modifier_index'] <=> $b['modifier_index']));
-        $flat = 0;
-        $percent = 0;
-        $min = 0;
-        $max = AF_ACS_Numeric::MAX_INTEGER;
-        foreach ($result['modifiers'] as $row) {
-            $definition = $row['definition'];
-            AF_ACS_Numeric::number($definition['priority']);
-            if ($definition['operation'] === 'add_flat') {
-                $flat = AF_ACS_Numeric::operation('add', $flat, $definition['value']);
-                foreach (['min_value', 'max_value'] as $bound) {
-                    if (isset($definition[$bound]) && floor((float)$definition[$bound]) != $definition[$bound]) {
-                        throw new DomainException('ACS_NUMERIC_BOUNDS_INVALID');
-                    }
-                }
-                $min = max($min, $definition['min_value'] ?? $min);
-                $max = min($max, $definition['max_value'] ?? $max);
-            } else {
-                $percent = AF_ACS_Numeric::operation('add', $percent, $definition['value']);
-            }
-        }
-        $subtotal = AF_ACS_Numeric::operation('add', $base, $flat);
-        $factor = AF_ACS_Numeric::operation('add', 1, AF_ACS_Numeric::operation('divide', $percent, 100));
-        $raw = AF_ACS_Numeric::operation('multiply', $subtotal, $factor);
-        $result['ep_max'] = AF_ACS_Numeric::terminal($raw, 'half_up', 'integer', $min, $max)->clamped;
+        $result['ep_max'] = af_charactersheets_finalize_max_ep($result, $result['modifiers']);
         $result['status'] = 'ready';
     } catch (DomainException $error) {
         $result['blockers'][] = ['code' => $error->getMessage()];
     }
     return $result;
+}
+
+/** Finalize the retained EP base plus verified modifier rows through the same CharacterSheets policy. */
+function af_charactersheets_finalize_max_ep(array $energy, array &$modifiers): int
+{
+    $base = match ($energy['contract_version'] ?? null) {
+        'cs-arpg-max-ep-base.v1' => AF_ACS_Numeric::operation('add', $energy['base']['origin']['value'] ?? 0,
+            $energy['base']['archetype']['value'] ?? 0),
+        'cs-arpg-max-ep-b2.v1' => AF_ACS_Numeric::number($energy['formula']['value'] ?? null),
+        default => throw new DomainException('ep_formula_pin_unresolved'),
+    };
+    // R3 defines one static additive stage. Keep KB phase metadata and
+    // use priority and stable source identity for deterministic sums.
+    usort($modifiers, static fn(array $a, array $b): int =>
+        ($a['definition']['priority'] <=> $b['definition']['priority'])
+        ?: strcmp($a['id'], $b['id']) ?: ($a['modifier_index'] <=> $b['modifier_index']));
+    $flat = 0;
+    $percent = 0;
+    $min = 0;
+    $max = AF_ACS_Numeric::MAX_INTEGER;
+    foreach ($modifiers as $row) {
+        $definition = $row['definition'];
+        AF_ACS_Numeric::number($definition['priority']);
+        if ($definition['operation'] === 'add_flat') {
+            $flat = AF_ACS_Numeric::operation('add', $flat, $definition['value']);
+            foreach (['min_value', 'max_value'] as $bound) {
+                if (isset($definition[$bound]) && floor((float)$definition[$bound]) != $definition[$bound]) {
+                    throw new DomainException('ACS_NUMERIC_BOUNDS_INVALID');
+                }
+            }
+            $min = max($min, $definition['min_value'] ?? $min);
+            $max = min($max, $definition['max_value'] ?? $max);
+        } else {
+            $percent = AF_ACS_Numeric::operation('add', $percent, $definition['value']);
+        }
+    }
+    $subtotal = AF_ACS_Numeric::operation('add', $base, $flat);
+    $factor = AF_ACS_Numeric::operation('add', 1, AF_ACS_Numeric::operation('divide', $percent, 100));
+    $raw = AF_ACS_Numeric::operation('multiply', $subtotal, $factor);
+    return AF_ACS_Numeric::terminal($raw, 'half_up', 'integer', $min, $max)->clamped;
 }
 
 /** An explicitly pinned B2 formula replaces the base stage, then equipment applies once. */

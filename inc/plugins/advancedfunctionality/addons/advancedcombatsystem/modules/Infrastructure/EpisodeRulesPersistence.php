@@ -113,6 +113,52 @@ trait AF_ACS_EpisodeRulesPersistence
         return $session;
     }
 
+    public function pinnedAction(array $encounter, string $key, bool $allowMissing=false): ?array
+    {
+        $config=$this->rulesConfiguration($encounter);
+        $ref=$config[AF_ACS_EpisodeRules::FIELD]['actions'][$key]??null;
+        if ($ref===null && $allowMissing) return null;
+        if ($ref===null) throw new RuntimeException('ACS_ACTION_DEFINITION_UNAVAILABLE');
+        $snapshot=$this->configSnapshot($encounter['session_id'],$ref['snapshot_id']);
+        if (!$snapshot || !hash_equals($ref['content_hash'],hash('sha256',$snapshot['payload_json']))) {
+            throw new RuntimeException('ACS_ACTION_DEFINITION_UNAVAILABLE');
+        }
+        $record=json_decode($snapshot['payload_json'],true,64,JSON_THROW_ON_ERROR);
+        if (($record['encounter_id']??null)!==$encounter['id'] || ($record['definition']['key']??null)!==$key) {
+            throw new RuntimeException('ACS_ACTION_DEFINITION_UNAVAILABLE');
+        }
+        return $record;
+    }
+
+    public function pinActionDefinition(array $session,array $encounter,array $definition,string $fingerprint,string $owner,?AF_ACS_ActionDefinitionRef $source): array
+    {
+        $this->commandWrite();
+        $this->assertRulesMigrationBoundary($session,$encounter);
+        $config=$this->rulesConfiguration($encounter);
+        $rules=&$config[AF_ACS_EpisodeRules::FIELD];
+        $key=$definition['key'];
+        if (count($rules['actions']??[])>=100 && !isset($rules['actions'][$key])) throw new RuntimeException('ACS_REQUEST_TOO_LARGE');
+        $payload=['schema_version'=>1,'encounter_id'=>$encounter['id'],'owner_uid'=>$owner,'definition'=>$definition,
+            'fingerprint'=>$fingerprint,'template'=>$source?->record()];
+        $snapshot=$this->insertSnapshot($session['id'],['source_system'=>'acs','source_key'=>'action:'.$encounter['id'].':'.$key,
+            'contract_id'=>'ic-acs.episode-action.v1','contract_version'=>'1'],$payload);
+        $rules['actions'][$key]=['snapshot_id'=>$snapshot,'content_hash'=>hash('sha256',self::json($payload))];
+        $rules['previous_snapshot_id']=$encounter['config_snapshot_id'];
+        $rules['revision']=(string)(1+(int)self::integer($rules['revision'],'2147483646'));
+        $configSnapshot=$this->insertSnapshot($session['id'],['source_system'=>'acs','source_key'=>'encounter:'.$encounter['id'].':rules',
+            'contract_id'=>'ic-acs.encounter-config.v1','contract_version'=>'1'],
+            ['schema_version'=>1,'numeric_policy'=>'binary64-half_up-v1','engine_version'=>'acs-encounters-1','config'=>$config]);
+        if ($this->sql('UPDATE '.$this->table('encounters')
+            .' SET config_json=?,config_snapshot_id=?,encounter_version=encounter_version+1,next_event_sequence=next_event_sequence+1'
+            .' WHERE id=? AND session_id=? AND encounter_version=? AND config_snapshot_id=?',
+            [self::json($config),$configSnapshot,$encounter['id'],$session['id'],$encounter['encounter_version'],$encounter['config_snapshot_id']])['affected']!==1) {
+            throw new RuntimeException('ACS_VERSION_CONFLICT');
+        }
+        $session['_command_result']=['encounter_id'=>$encounter['id'],'encounter_sequence'=>$encounter['next_event_sequence'],
+            'snapshot_id'=>$snapshot,'definition_key'=>$key,'definition_version'=>$definition['version'],'rules_revision'=>$rules['revision']];
+        return $session;
+    }
+
     public function rulesHistory(string $sid, string $eid): array
     {
         $rows=$this->sql('SELECT e.id,e.created_at,d.payload_json,d.visibility_json,d.content_hash,o.result_json FROM '

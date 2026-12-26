@@ -30,4 +30,12 @@ return [
     'af_acs_rules_acs_gameplay_policy_runtime_unavailable'=>'Выполнение этой игровой политики недоступно.',
     'af_acs_rules_acs_version_conflict'=>'Столкновение изменилось. Откройте предпросмотр заново.',
     'af_acs_rules_acs_gm_required'=>'Управлять правилами может только GM этой сессии.',
+    'af_acs_rules_action_heading'=>'Действие эпизода',
+    'af_acs_rules_action_key'=>'Ключ действия',
+    'af_acs_rules_action_template'=>'Ключ шаблона KnowledgeBase',
+    'af_acs_rules_action_record'=>'Типизированное определение в JSON',
+    'af_acs_rules_action_save'=>'Сохранить действие',
+    'af_acs_rules_action_saved'=>'Определение действия сохранено.',
+    'af_acs_rules_action_invalid'=>'Сохранить определение действия не удалось.',
+    'af_acs_rules_character_ap_budget'=>'Очки действий на персонажа',
 ];

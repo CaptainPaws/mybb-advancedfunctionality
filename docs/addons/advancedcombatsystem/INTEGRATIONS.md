@@ -34,3 +34,5 @@ ACS-FOUND-01 предоставляет изолированное сервер�
 [Правила эпизода и управляемая миграция](../../contracts/ACS_EPISODE_RULESET_CONTRACT.md).
 
 [Политика небоевых проверок](../../contracts/ACS_CHECK_POLICY_CONTRACT.md).
+
+Экономика AP/EP и небоевые проверки используют [закрепление эпизода](../../contracts/ACS_EPISODE_RULESET_CONTRACT.md#индивидуальный-ap-r3), [контракт проверок](../../contracts/ACS_CHECK_POLICY_CONTRACT.md#подтверждение-попытки) и [подтверждение последствий](../../contracts/ACS_INTENT_EVENT_CONTRACT.md#последствия-небоевой-проверки).

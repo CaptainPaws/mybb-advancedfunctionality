@@ -92,3 +92,5 @@ ACS-R3-02.1 реализует закрепление и проверку сов
 ## Основания
 
 Действующие правила тиков, очищения и барьеров опираются на S1.1–S1.16, D1.7–D1.13 и A1.17–A1.26. Участие и исход — на A1.27–A1.33, разделы ACS-10.1.1/10.1.2 контракта KB и [ACS-GM-10](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_GM_10_EARLY_ENCOUNTER_TERMINATION.md). Пространство и призывы — на A1.81–A1.86 и разделы spatial, cover и awareness. Разрывы между этими правилами и целевой моделью отслеживаются в [ACS-R3-00.1](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/design/acs/ACS_R3_GAP_ANALYSIS.md).
+
+Регистр поддержки [ACS-GAMEPLAY-CORE-01](ACS_EXTENSION_ROADMAP.md#acs-gameplay-core-01) уточняет границы реализованных исходников. Нормативные решения R3 и отложенная ручная приёмка сохраняются.

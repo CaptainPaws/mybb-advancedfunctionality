@@ -13,6 +13,12 @@ trait AF_ACS_CombatCommitPersistence
         $one=fn($name,$column,$value)=>$this->sql('SELECT * FROM '.$this->table($name).' WHERE '.$column.'=?'.$suffix,[$value])['rows'];
         $f=['session'=>$one('sessions','id',$sid),'encounter'=>$one('encounters','id',$eid),'draft'=>$one('drafts','id',$draft)];
         $f['rounds']=$this->sql('SELECT * FROM '.$this->table('rounds').' WHERE encounter_id=? ORDER BY id'.$suffix,[$eid])['rows'];
+        if ($f['encounter'] && AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($f['encounter'][0]))!==null) {
+            $f['session_energy']=$this->sql('SELECT * FROM '.$this->table('session_energy')
+                .' WHERE session_id=? AND gameplay_policy=? ORDER BY owner_sheet_id'.$suffix,[$sid,AF_ACS_GameplayPolicy::R3])['rows'];
+            $f['individual_ap']=$this->sql('SELECT a.* FROM '.$this->table('individual_ap')
+                .' a JOIN '.$this->table('turns').' t ON t.round_id=a.round_id WHERE t.id=? ORDER BY a.entity_id'.$suffix,[$row['turn_id']])['rows'];
+        }
         $f['turns']=$this->sql('SELECT t.* FROM '.$this->table('turns').' t JOIN '.$this->table('rounds').' r ON r.id=t.round_id WHERE r.encounter_id=? ORDER BY t.id'.$suffix,[$eid])['rows'];
         $f['individuals']=$this->sql('SELECT x.* FROM '.$this->table('entity_turns').' x JOIN '.$this->table('turns').' t ON t.id=x.turn_id JOIN '.$this->table('rounds').' r ON r.id=t.round_id WHERE r.encounter_id=? ORDER BY x.id'.$suffix,[$eid])['rows'];
         foreach (['entities','control_groups','controllers','session_roles','delegations'] as $name) {
@@ -172,12 +178,18 @@ trait AF_ACS_CombatCommitPersistence
         $group=(string)$turn['control_group_id'];$ap=$before['groups'][$group]['ap']['current']-$after['groups'][$group]['ap']['current'];
         if ($ap<0 || $ap>AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment'])) { throw new RuntimeException('ACS_AP_STATE_INVALID'); }
         foreach ($after['groups'] as $id=>$state) { if ((string)$id!==$group && $state!==$before['groups'][$id]) { throw new RuntimeException('ACS_COMBAT_GROUP_WRITER_UNSUPPORTED'); } }
+        $energy=$this->persistEnergyChanges($row['session_id'],$before['session_energy']??[],$after['session_energy']??[]);
         $participation=$this->persistParticipation($before['participants']??[],$after['participants']??[],$row['encounter_id']);
         $reactionVersions=$this->projectReactions($f,$result);
+        $individualSpent=[];
         $boundaries=self::indexed($f['boundaries'],'operation_key');$closed=[];
         foreach ($f['individuals'] as $individual) {
             if(isset($reactionVersions[(string)$individual['id']]))$individual['entity_turn_version']=$reactionVersions[(string)$individual['id']];
             if ((string)$individual['turn_id']!==$row['turn_id']) { continue; }
+            $entity=(string)$individual['entity_id'];
+            if (isset($before['individual_ap'][$entity]) && $before['individual_ap'][$entity]!==($after['individual_ap'][$entity]??null)) {
+                $individualSpent[$entity]=$this->spendIndividualAP((string)$turn['round_id'],$entity,$before['individual_ap'][$entity],$after['individual_ap'][$entity]);
+            }
             $id=(string)$individual['id'];$start=AF_ACS_Clock::entityStart($id);$end=AF_ACS_Clock::entityEnd($id);
             if ((string)$individual['end_done']!=='0' || isset($boundaries[$end])) { throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE'); }
             $startMissing=(string)$individual['start_done']==='0';
@@ -197,6 +209,11 @@ trait AF_ACS_CombatCommitPersistence
             $this->operation($row,$end,'clock.entity_end',['entity_turn_id'=>$id],['entity_turn_id'=>$id]+($endTrace?['statuses'=>$endTrace]:[]));$closed[]=$id;
         }
         if (!$closed) { throw new RuntimeException('ACS_ROSTER_INVALID'); }
+        foreach ($after['individual_ap']??[] as $entity=>$account) {
+            if ($account!==($before['individual_ap'][$entity]??null) && !isset($individualSpent[$entity])) {
+                throw new RuntimeException('ACS_AP_STATE_INVALID');
+            }
+        }
         self::integer((string)$turn['turn_version'],'18446744073709551614');
         if ($this->sql('UPDATE '.$this->table('turns')." SET ap_spent=ap_spent+?,status='resolved',closed_by_submission=?,deadline_at=NULL,remaining_deadline_seconds=NULL,turn_version=turn_version+1 WHERE id=? AND turn_version=? AND status='pending'",
             [$ap,$row['submission_id'],$row['turn_id'],$turn['turn_version']])['affected']!==1) { throw new RuntimeException('ACS_VERSION_CONFLICT'); }
@@ -211,6 +228,6 @@ trait AF_ACS_CombatCommitPersistence
         $cover=$this->persistCover($row['session_id'],$row['encounter_id'],$before,$after);
         $objects=$this->persistObjects($row['session_id'],$row['encounter_id'],$before['objects']??[],$after['objects']??[]);
         $awareness=$this->persistAwareness($row['session_id'],$row['encounter_id'],$before['awareness']??[],$after['awareness']??[],$before['awareness_attempts']??[],$after['awareness_attempts']??[]);
-        return ['participation'=>$participation,'cover'=>$cover,'spatial'=>$spatial,'awareness'=>$awareness,'objects'=>$objects,'summons'=>$summons,'entities'=>$changes,'ap_spent'=>$ap,'entity_turns_closed'=>$closed,'statuses'=>$statuses,'barriers'=>$barriers]+($retired?[$retirementKey=>$retired]:[]);
+        return ['participation'=>$participation,'cover'=>$cover,'spatial'=>$spatial,'awareness'=>$awareness,'objects'=>$objects,'summons'=>$summons,'entities'=>$changes,'ap_spent'=>$ap,'entity_turns_closed'=>$closed,'statuses'=>$statuses,'barriers'=>$barriers]+(isset($before['individual_ap'])?['individual_ap_spent'=>$individualSpent]:[])+(isset($before['session_energy'])?['session_energy_changes'=>$energy]:[])+($retired?[$retirementKey=>$retired]:[]);
     }
 }

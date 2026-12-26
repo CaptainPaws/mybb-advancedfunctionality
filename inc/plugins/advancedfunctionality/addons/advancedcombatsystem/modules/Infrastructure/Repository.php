@@ -11,12 +11,14 @@ require_once __DIR__.'/CoverPersistence.php';
 require_once __DIR__.'/AwarenessPersistence.php';
 require_once __DIR__.'/SpawnPersistence.php';
 require_once __DIR__.'/EpisodeModePersistence.php';
+require_once __DIR__.'/IndividualAPPersistence.php';
+require_once __DIR__.'/SessionEnergyPersistence.php';
 
 /** Internal persistence API. No endpoint; authorization belongs to callers. */
 class AF_ACS_Repository
 {
     use AF_ACS_CoverPersistence, AF_ACS_SpatialPersistence, AF_ACS_CooperationPersistence, AF_ACS_SummonPersistence, AF_ACS_ObjectPersistence, AF_ACS_AwarenessPersistence, AF_ACS_SpawnPersistence;
-    use AF_ACS_EpisodeModePersistence;
+    use AF_ACS_EpisodeModePersistence, AF_ACS_IndividualAPPersistence, AF_ACS_SessionEnergyPersistence;
     protected mysqli $connection;
     protected AF_ACS_TransactionManager $transactions;
     protected string $prefix;
@@ -54,7 +56,7 @@ class AF_ACS_Repository
 
     protected function table(string $name): string
     {
-        if (!in_array($name, ['statistics', 'statistics_consumers', 'statistics_receipts', 'archive_policies', 'achievement_progress', 'achievement_events', 'correction_reviews', 'rewards', 'loot_claims', 'loot_pools', 'loot_entries', 'encounter_resolutions', 'pre_round_commitments', 'prepared_actions', 'prepared_executions', 'schema_migrations', 'sessions', 'session_roles', 'snapshots', 'operations', 'events', 'event_details', 'diagnostics', 'control_groups', 'entities', 'entity_states', 'resources', 'controllers', 'encounters', 'sides', 'side_relationships', 'participants', 'rounds', 'turns', 'entity_turns', 'cooldowns', 'drafts', 'sealed_actions', 'rolls', 'submissions', 'publication_audit', 'post_links', 'combat_results', 'combat_receipts', 'outbox', 'effects', 'reactions', 'barrier_pools', 'barrier_targets', 'equipment', 'custody', 'delegations', 'objects', 'awareness', 'objectives', 'contributions', 'cover_assignments', 'zones', 'zone_connections', 'positions', 'engagements'], true)) {
+        if (!in_array($name, ['session_energy', 'individual_ap', 'statistics', 'statistics_consumers', 'statistics_receipts', 'archive_policies', 'achievement_progress', 'achievement_events', 'correction_reviews', 'rewards', 'loot_claims', 'loot_pools', 'loot_entries', 'encounter_resolutions', 'pre_round_commitments', 'prepared_actions', 'prepared_executions', 'schema_migrations', 'sessions', 'session_roles', 'snapshots', 'operations', 'events', 'event_details', 'diagnostics', 'control_groups', 'entities', 'entity_states', 'resources', 'controllers', 'encounters', 'sides', 'side_relationships', 'participants', 'rounds', 'turns', 'entity_turns', 'cooldowns', 'drafts', 'sealed_actions', 'rolls', 'submissions', 'publication_audit', 'post_links', 'combat_results', 'combat_receipts', 'outbox', 'effects', 'reactions', 'barrier_pools', 'barrier_targets', 'equipment', 'custody', 'delegations', 'objects', 'awareness', 'objectives', 'contributions', 'cover_assignments', 'zones', 'zone_connections', 'positions', 'engagements'], true)) {
             throw new RuntimeException('ACS_UNKNOWN_TABLE');
         }
         return '`'.$this->prefix.'af_acs_'.$name.'`';

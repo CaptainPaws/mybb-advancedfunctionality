@@ -42,10 +42,10 @@ ACS-CHK-01 — IMPLEMENTED · installed NOT_VERIFIED. [Политика небо
 |---|---|---|
 | ACS-R3-EQUIPMENT-01-MANUAL AWAITING_MANUAL_ACCEPTANCE | R3-EQUIPMENT-01 реализована | Владелец проверяет два кольца + амулет одновременно, независимые EP-вклады, снятие и CAS замены, legacy позиции/резерв ACS. Не повторять реализацию сетки. |
 | ACS-R3-02.1 IMPLEMENTED · installed NOT_VERIFIED | 01.5 | ACS Domain/Application/Infrastructure: pin policy R3 на сессии/encounter/snapshot/Seal/receipt, fail closed unknown version; legacy active/history сохранить. Проверка новой и старой сессий. |
-| ACS-R3-02.2 PENDING | 02.1 | Clock/round/roster: 3 AP на персонажа с GM config; 1 AP постоянного питомца; однократный refresh, остаток сгорает, attack/equipment 1 AP, pause/skip/rejoin без refill. |
-| ACS-R3-02.3 PENDING | 02.1, 01.5 | CS adapter→EntityService/CapabilityValidator/persistence: pin energy.ep_max и provenance, current ep отдельно в ACS; полный EP однократно в начале новой сессии, остаток между боями, recovery и повторный вход без пополнения; old snapshot без EP не ноль; неверный источник блокирует EP путь. |
-| ACS-R3-02.4 PENDING | 02.1–02.3 | Resolver/Seal/Publish/Recovery: единый EP pool, typed costs/effects, virtual preview, durable commit only, insufficient blocks, miss оплачивается, retry без повторного расхода; no auto regen. |
-| ACS-R3-02.5 PENDING | 02.4, Equipment 01 | Inventory/equipment: пересчитать эффективный max из подтверждённого комплекта, clamp current при уменьшении, увеличение не лечит, сумка не даёт вклад; один active weapon, кольца независимы; sealed history неизменна. |
+| ACS-R3-02.2 PARTIAL · installed NOT_VERIFIED | 02.1 | Clock/round/roster: 3 AP на персонажа с GM config; 1 AP постоянного питомца; однократный refresh, остаток сгорает, attack/equipment 1 AP, pause/skip/rejoin без refill. |
+| ACS-R3-02.3 PARTIAL · installed NOT_VERIFIED | 02.1, 01.5 | CS adapter→EntityService/CapabilityValidator/persistence: pin energy.ep_max и provenance, current ep отдельно в ACS; полный EP однократно в начале новой сессии, остаток между боями, recovery и повторный вход без пополнения; old snapshot без EP не ноль; неверный источник блокирует EP путь. |
+| ACS-R3-02.4 PARTIAL · installed NOT_VERIFIED | 02.1–02.3 | Resolver/Seal/Publish/Recovery: единый EP pool, typed costs/effects, virtual preview, durable commit only, insufficient blocks, miss оплачивается, retry без повторного расхода; no auto regen. |
+| ACS-R3-02.5 PARTIAL · installed NOT_VERIFIED | 02.4, Equipment 01 | Inventory/equipment: пересчитать эффективный max из подтверждённого комплекта, clamp current при уменьшении, увеличение не лечит, сумка не даёт вклад; один active weapon, кольца независимы; sealed history неизменна. |
 | ACS-R3-03.1 PENDING | 02.2, 02.4 | Items/Inventory owner: 0 AP, 5 применений на control group/round, reservation+receipt; шестой блок, выполненный неэффективный расход оплачивается, replay без дубля; +30 EP эликсир общий typed effect. |
 | ACS-R3-03.2 PENDING | 02.4, 03.1 | Clock/Session: два short rests на группу/сессию, 25% HP/EP half_up, pool хозяина один раз; GM full rest, квоту не обновляет; вне active/paused/preparing, no dead revive/terminated reward, receipt. |
 | ACS-R3-04.1 PENDING | 02.1, 03.1 | KB/Effects: единый canonical status identity разных источников, version/provenance/scope, stack cap/refresh=max, one tick/decrement, cleanse/dispel, legacy совместимость. |
@@ -102,6 +102,8 @@ ACS-EXT-00.1 фиксирует целевую архитектуру общег
 **ACS-FOUND-01 — IMPLEMENTED на уровне исходников, installed NOT_VERIFIED.** [Изолированный механический контракт и ручные сценарии](contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md). Допуск к действующему боевому пути остаётся в очереди ручной приёмки.
 
 **ACS-CMP-02 — IMPLEMENTED · installed NOT_VERIFIED.** Первоначальный выбор сохраняется через принятие анкеты. Однократная бесплатная выдача старому персонажу использует типизированную операцию CharacterWorkflow с режимом подтверждения, историей и административной корректировкой. [Контракт и ручная приёмка](contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-cmp-02--стартовые-компетенции).
+
+Исходники ACS-GAMEPLAY-CORE-01 добавляют базовую экономику AP/EP, закрепляемые определения действий и исполнитель поддерживаемых небоевых сценариев. Статусы и открытые границы перечислены в [дорожной карте расширения](design/acs/ACS_EXTENSION_ROADMAP.md#acs-gameplay-core-01). Проверка на установленном форуме отложена. Допуск R3 и публикационные gates сохраняются.
 
 ## AdvancedPets — постоянная коллекция
 
