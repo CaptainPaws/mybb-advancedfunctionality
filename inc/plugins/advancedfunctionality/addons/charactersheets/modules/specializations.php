@@ -62,6 +62,21 @@ function af_cs_preview_specializations(int $sheetId, int $actorUid, ?array $sele
             $selection = $record['items'];
         }
     }
+    try {
+        $sources = af_cs_starting_competency_sources((int)$snapshot['identity']['tid'], $sheetId, $class['key']);
+        if ($sources) {
+            $keys = [];
+            foreach ($sources as $source) {
+                foreach ($source->contributions as $contribution) $keys[] = $contribution->key;
+            }
+            $catalog = af_kb_read_competencies($keys, true);
+            if ($catalog['error'] !== null) return $blocked([['code'=>$catalog['error'],'path'=>'competence']]);
+            $diagnostics = array_column($catalog['diagnostics'],'code','key');
+            foreach ($sources as $source) $ownerInputs[] = $source->mechanicalInput($catalog['definitions'],$diagnostics);
+        }
+    } catch (AF_ACS_FormulaError $error) {
+        return $blocked([$error->diagnostic()]);
+    }
     $mechanics = new AF_ACS_MechanicalPropertiesService();
     $baseline = $mechanics->readSnapshot($snapshot, $ownerInputs, $policies, $facts, $scopes);
     if (!$baseline->jsonSerialize()['ready']) return $blocked($baseline->serverData()['diagnostics']);

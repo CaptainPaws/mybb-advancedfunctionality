@@ -2,6 +2,8 @@
 declare(strict_types=1);
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
+require_once __DIR__.'/starting_competencies.php';
+
 const AF_ATF_SPECIALIZATIONS = 'character_specializations';
 const AF_ATF_SPECIALIZATION_STORAGE = 'af-atf.specializations.v1';
 
@@ -49,13 +51,14 @@ function af_atf_spec_choices(array $fields, array $values): array
 }
 
 /** Read independently of the current forum group so transfers preserve the accepted choice. */
-function af_atf_spec_stored(int $tid): string
+function af_atf_spec_stored(int $tid, string $provider = AF_ATF_SPECIALIZATIONS): string
 {
     global $db;
     if ($tid <= 0 || !is_object($db) || !$db->table_exists('af_atf_values') || !$db->table_exists('af_atf_fields')) return '';
     $prefix = TABLE_PREFIX;
+    $name = $db->escape_string($provider);
     $query = $db->write_query("SELECT v.value FROM {$prefix}af_atf_values v
-        JOIN {$prefix}af_atf_fields f ON f.fieldid=v.fieldid WHERE v.tid={$tid} AND f.name='character_specializations'");
+        JOIN {$prefix}af_atf_fields f ON f.fieldid=v.fieldid WHERE v.tid={$tid} AND f.name='{$name}' AND f.type='{$name}'");
     return (string)$db->fetch_field($query, 'value');
 }
 
@@ -151,7 +154,7 @@ function af_atf_spec_message(array $issues): string
     return af_atf_spec_label($key);
 }
 
-function af_atf_spec_validate_tokens(string $class, array $tokens, array $catalog): array
+function af_atf_spec_validate_tokens(string $class, array $tokens, array $catalog, array $inputs = []): array
 {
     $selection = [];
     foreach ($tokens as $token) {
@@ -159,12 +162,12 @@ function af_atf_spec_validate_tokens(string $class, array $tokens, array $catalo
         $item = $catalog['items'][$token];
         $selection[] = ['key'=>$item['key'],'definition_version'=>$item['definition_version']];
     }
-    $result = (new AF_ACS_SpecializationService())->validate(af_cs_specialization_draft_context($class), $selection);
+    $result = (new AF_ACS_SpecializationService())->validate(af_cs_specialization_draft_context($class,$inputs), $selection);
     return ['error'=>$result->ready() ? null : af_atf_spec_message($result->diagnostics),'items'=>$selection,'result'=>$result];
 }
 
 /** Existing DataHandler is the sole writer; this method returns canonical storage or an error. */
-function af_atf_spec_submit(array $fields, array $incoming, array $stored, int $tid, int $fid, string $mechanic): array
+function af_atf_spec_submit(array $fields, array $incoming, array $stored, int $tid, int $fid, string $mechanic, array $inputs = []): array
 {
     $field = af_atf_spec_field($fields);
     $id = (int)($field['fieldid'] ?? 0);
@@ -193,13 +196,13 @@ function af_atf_spec_submit(array $fields, array $incoming, array $stored, int $
     if ($mechanic !== 'arpg' || !af_atf_spec_boot() || !af_cwf_is_allowed_forum($fid)) return $error('unavailable');
     if (!$posted) {
         if (!$old || $choices['class'] !== $old['class']) return $error('stale');
-        $result = (new AF_ACS_SpecializationService())->validate(af_cs_specialization_draft_context($choices['class']), $old['items']);
+        $result = (new AF_ACS_SpecializationService())->validate(af_cs_specialization_draft_context($choices['class'],$inputs), $old['items']);
         return $result->ready() ? [] : ['error'=>af_atf_spec_message($result->diagnostics)];
     }
 
     $catalog = af_atf_spec_catalog($choices['class'],$id);
     if (!$catalog['limit']) return $error('stale');
-    $validated = af_atf_spec_validate_tokens($choices['class'],$tokens,$catalog);
+    $validated = af_atf_spec_validate_tokens($choices['class'],$tokens,$catalog,$inputs);
     if ($validated['error'] !== null) return ['error'=>$validated['error']];
     return ['id'=>$id,'value'=>json_encode(['contract'=>AF_ATF_SPECIALIZATION_STORAGE,
         'class'=>$choices['class'],'items'=>$validated['items']], JSON_THROW_ON_ERROR)];
@@ -209,22 +212,29 @@ function af_atf_spec_preaccept(array $thread): ?string
 {
     $tid = (int)$thread['tid'];
     $fid = (int)$thread['fid'];
-    $stored = af_atf_spec_stored($tid);
-    $configured = function_exists('af_atf_get_fields_for_forum') && af_atf_spec_field(af_atf_get_fields_for_forum($fid));
-    if ($stored === '' && !$configured) return null;
+    if (!function_exists('af_atf_get_fields_for_forum')) {
+        return af_atf_spec_stored($tid) === '' && af_atf_cmp_stored($tid) === '' ? null : af_atf_spec_label('unavailable');
+    }
+    $fields = af_atf_get_fields_for_forum($fid);
+    $sourceFid = (af_atf_spec_field($fields) || af_atf_cmp_field($fields)) ? $fid
+        : (int)(function_exists('af_cwf_get_row') ? (af_cwf_get_row($tid)['source_fid'] ?? $fid) : $fid);
+    if ($sourceFid !== $fid) $fields = af_atf_get_fields_for_forum($sourceFid);
+    if (!af_atf_spec_field($fields) && !af_atf_cmp_field($fields)
+        && af_atf_spec_stored($tid) === '' && af_atf_cmp_stored($tid) === '') return null;
     if (!af_atf_spec_lock($tid)) return af_atf_spec_label('unavailable');
+    $starting = af_atf_cmp_preaccept($thread,$fields,$sourceFid);
+    if (isset($starting['error'])) return $starting['error'];
     $stored = af_atf_spec_stored($tid);
     if ($stored === '') return null;
     if (!af_atf_spec_boot()) return af_atf_spec_label('unavailable');
     $record = af_atf_spec_decode($stored);
     if (!$record) return af_atf_spec_label('invalid');
-    $sourceFid = $configured ? $fid : (int)(af_cwf_get_row($tid)['source_fid'] ?? 0);
     if ($sourceFid > 0) {
-        $fields = af_atf_get_fields_for_forum($sourceFid);
         $choices = af_atf_spec_choices($fields, af_atf_get_values_by_tid($tid));
         if ($record['class'] !== $choices['class']) return af_atf_spec_label('stale');
     }
-    $check = (new AF_ACS_SpecializationService())->validate(af_cs_specialization_draft_context($record['class']), $record['items']);
+    $check = (new AF_ACS_SpecializationService())->validate(
+        af_cs_specialization_draft_context($record['class'],$starting['inputs'] ?? []), $record['items']);
     return $check->ready() ? null : af_atf_spec_message($check->diagnostics);
 }
 
@@ -246,7 +256,6 @@ function af_atf_spec_display(string $value): string
 
 function af_atf_spec_render(array $field, string $value): string
 {
-    global $mybb;
     $tid = (int)($GLOBALS['af_atf_spec_form_tid'] ?? 0);
     $fid = (int)($GLOBALS['af_atf_context_fid'] ?? 0);
     if (af_atf_spec_locked($tid,$fid)) return af_atf_spec_display(af_atf_spec_stored($tid));
@@ -256,11 +265,39 @@ function af_atf_spec_render(array $field, string $value): string
     if (!af_atf_spec_boot() || !af_cwf_is_allowed_forum($fid)) {
         return $tokens ? htmlspecialchars_uni(af_atf_spec_label('unavailable')) : '';
     }
+    return '<div class="af-atf-specializations" data-af-spec '.af_atf_spec_form_attributes($fid,$tid,$id,af_atf_spec_form_labels()).'>'
+        .'<input type="hidden" name="af_tf['.$id.']" value="'.htmlspecialchars_uni(json_encode($tokens,JSON_THROW_ON_ERROR)).'">'
+        .'<div data-af-spec-status role="status" aria-live="polite"></div><div data-af-spec-options></div>'
+        .'<div data-af-spec-preview aria-live="polite"></div></div>';
+}
+
+function af_atf_spec_form_labels(): array
+{
     $locale = [];
     foreach (['title','help','count','loading','network','retry','stale_choice','remove','compare','replace','preview','partial','race','class','fields','no_options',
         'before','after','competencies','abilities','talents','wizard','ordinary','previous','next','step','review','details','draft'] as $key) {
         $locale[$key] = af_atf_spec_label($key);
     }
+    return $locale;
+}
+
+function af_atf_spec_asset_tags(): string
+{
+    global $mybb;
+    $base = rtrim($mybb->settings['bburl'],'/').'/';
+    $directory = 'inc/plugins/advancedfunctionality/addons/advancedthreadfields/assets/';
+    $html = '';
+    foreach (['css','js'] as $ext) {
+        $asset = $directory.'specializations.'.$ext;
+        $url = htmlspecialchars_uni($base.$asset.'?v='.(int)filemtime(MYBB_ROOT.$asset));
+        $html .= $ext === 'css' ? '<link rel="stylesheet" href="'.$url.'">' : '<script src="'.$url.'" defer></script>';
+    }
+    return $html;
+}
+
+function af_atf_spec_form_attributes(int $fid, int $tid, int $id, array $locale): string
+{
+    global $mybb;
     $esc = static fn(string $string): string => htmlspecialchars_uni($string);
     $names = ['character_class'=>'class','character_archetype'=>'class','character_race'=>'race',
         'character_origin'=>'race','character_origin_variant'=>'race'];
@@ -268,13 +305,10 @@ function af_atf_spec_render(array $field, string $value): string
     foreach ($GLOBALS['af_atf_context_fields'] ?? [] as $contextField) {
         if (isset($names[$contextField['name']])) $roleById[(int)$contextField['fieldid']] = $names[$contextField['name']];
     }
-    return '<div class="af-atf-specializations" data-af-spec data-fid="'.$fid.'" data-tid="'.$tid.'" data-field="'.$id
+    return 'data-fid="'.$fid.'" data-tid="'.$tid.'" data-field="'.$id
         .'" data-roles="'.$esc(json_encode((object)$roleById,JSON_THROW_ON_ERROR)).'" data-endpoint="'
         .$esc(rtrim($mybb->settings['bburl'],'/').'/misc.php?action=af_atf_specializations')
-        .'" data-locale="'.$esc(json_encode($locale,JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)).'">'
-        .'<input type="hidden" name="af_tf['.$id.']" value="'.$esc(json_encode($tokens,JSON_THROW_ON_ERROR)).'">'
-        .'<div data-af-spec-status role="status" aria-live="polite"></div><div data-af-spec-options></div>'
-        .'<div data-af-spec-preview aria-live="polite"></div></div>';
+        .'" data-locale="'.$esc(json_encode($locale,JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)).'"';
 }
 
 /** This read route authorizes native first-post editing or posting in the configured application forum. */
@@ -285,6 +319,14 @@ function af_atf_spec_endpoint(): void
         af_atf_json_response(['error'=>af_atf_spec_label('unavailable')], $status);
     if ($mybb->request_method !== 'post' || empty($mybb->user['uid'])
         || !verify_post_check($mybb->get_input('my_post_key'), true) || !af_atf_spec_boot()) $deny();
+    $legacySheet = $mybb->get_input('legacy_sheet', MyBB::INPUT_INT);
+    if ($legacySheet > 0) {
+        if (!function_exists('af_charactersheets_require_modules')) $deny();
+        af_charactersheets_require_modules(['starting_competencies']);
+        $response = af_cs_legacy_starting_preview($legacySheet,$mybb->get_input('starting'));
+        if ($response === null) $deny();
+        af_atf_json_response($response);
+    }
     $fid = $mybb->get_input('fid', MyBB::INPUT_INT);
     $tid = $mybb->get_input('tid', MyBB::INPUT_INT);
     $uid = (int)$mybb->user['uid'];
@@ -313,23 +355,39 @@ function af_atf_spec_endpoint(): void
     }
     $fields = af_atf_get_fields_for_forum($fid);
     $field = af_atf_spec_field($fields);
-    if (!$field || (int)$field['fieldid'] !== $mybb->get_input('field', MyBB::INPUT_INT)) $deny();
+    $cmpField = af_atf_cmp_field($fields);
+    $fieldId = $mybb->get_input('field', MyBB::INPUT_INT);
+    if ($fieldId <= 0 || !in_array($fieldId, [(int)($field['fieldid'] ?? 0),(int)($cmpField['fieldid'] ?? 0)], true)) $deny();
     $incoming = af_atf_read_posted_fields($fields);
     $values = $incoming + $stored;
     $choices = af_atf_spec_choices($fields, $values);
-    $raw = $incoming[(int)$field['fieldid']] ?? '';
+    $raw = $incoming[(int)($field['fieldid'] ?? 0)] ?? '';
     $tokens = is_string($raw) ? af_atf_spec_tokens($raw) : null;
     if ($tokens === null) $deny(422);
     if (af_atf_character_resolve_active_mechanic($fid, $fields, array_filter($values, 'is_scalar')) !== 'arpg') {
         af_atf_json_response(['limit'=>0,'items'=>[],'error'=>$tokens ? af_atf_spec_label('stale') : null]);
     }
-    $catalog = af_atf_spec_catalog($choices['class'], (int)$field['fieldid']);
-    if (!$catalog['limit']) {
-        af_atf_json_response(['limit'=>0,'items'=>[],'error'=>$tokens ? af_atf_spec_label('stale') : null]);
+
+    $inputs = [];
+    $starting = null;
+    if ($cmpField) {
+        $cmpId = (int)$cmpField['fieldid'];
+        $context = af_atf_cmp_context($choices['class']);
+        $health = $context['active'] ? af_atf_cmp_validate($context,[]) : new AF_ACS_StartingCompetencyResult(null);
+        $handles = $health->error === null ? af_atf_cmp_handles($context,$cmpId) : [];
+        $selectionRaw = $incoming[$cmpId] ?? '';
+        $cmpTokens = is_string($selectionRaw) ? af_atf_spec_tokens($selectionRaw) : null;
+        $items = $cmpTokens === null ? null : af_atf_cmp_selection($cmpTokens,$handles);
+        $validated = $health->error !== null ? $health : ($items === null ? new AF_ACS_StartingCompetencyResult('stale')
+            : ($items ? af_atf_cmp_validate($context,$items) : $health));
+        $inputs = af_atf_cmp_inputs($validated->record,$context['catalog']);
+        $starting = af_atf_cmp_public($context,$handles,$validated->error);
     }
-    $context = af_cs_specialization_draft_context($choices['class']);
+    $catalog = $field ? af_atf_spec_catalog($choices['class'], (int)$field['fieldid']) : ['limit'=>0,'items'=>[]];
+    $context = af_cs_specialization_draft_context($choices['class'],$inputs);
     $base = af_cs_specialization_draft_base($choices['origin'],$choices['variant'],$choices['class'],$context->level);
-    $current = af_atf_spec_validate_tokens($choices['class'],$tokens,$catalog);
+    $current = !$tokens && !$catalog['limit'] ? ['error'=>null,'result'=>new AF_ACS_SpecializationResult([])]
+        : af_atf_spec_validate_tokens($choices['class'],$tokens,$catalog,$inputs);
     $compare = $mybb->get_input('compare');
     $replace = $mybb->get_input('replace');
     $items = [];
@@ -337,9 +395,9 @@ function af_atf_spec_endpoint(): void
     foreach ($catalog['items'] as $token=>$item) {
         $selected = in_array($token,$tokens,true);
         $attempt = $selected ? $current : af_atf_spec_validate_tokens($choices['class'],
-            $current['error'] === null ? [...$tokens,$token] : [$token], $catalog);
+            $current['error'] === null ? [...$tokens,$token] : [$token], $catalog, $inputs);
         $individual = $selected || $attempt['error'] !== null
-            ? af_atf_spec_validate_tokens($choices['class'],[$token],$catalog) : $attempt;
+            ? af_atf_spec_validate_tokens($choices['class'],[$token],$catalog,$inputs) : $attempt;
         if (!$selected && $individual['error'] !== null) continue;
         // A conflicting/full set can still have individually available alternatives.
         $grants = [];
@@ -362,13 +420,15 @@ function af_atf_spec_endpoint(): void
         if ($compare === $token && !$selected) {
             $candidate = array_values(array_filter($tokens, static fn(string $id): bool => $id !== $replace));
             $candidate[] = $token;
-            $checked = af_atf_spec_validate_tokens($choices['class'], $candidate, $catalog);
+            $checked = af_atf_spec_validate_tokens($choices['class'], $candidate, $catalog, $inputs);
             $comparison = ['title'=>$item['title'],'error'=>$checked['error'],
-                'preview'=>$checked['error'] === null ? af_atf_spec_public_preview($base,$checked['result']) : null];
+                'preview'=>$checked['error'] === null ? af_atf_spec_public_preview($base,$checked['result'],$inputs) : null];
         }
     }
     af_atf_json_response(['limit'=>$catalog['limit'],'items'=>$items,'error'=>$current['error'],
-        'preview'=>$current['error'] === null ? af_atf_spec_public_preview($base,$current['result']) : null,
+        'starting'=>$starting,
+        'preview'=>$current['error'] === null && ($starting['error'] ?? null) === null && ($base !== null || $inputs || $tokens)
+            ? af_atf_spec_public_preview($base,$current['result'],$inputs) : null,
         'comparison'=>$comparison]);
 }
 
@@ -389,24 +449,31 @@ function af_atf_spec_public_grants(array $properties): array
             else $talents[] = $names[$id];
         }
     }
-    $uncached = array_values(array_diff($keys,array_keys($names)));
-    if ($uncached) {
-        $names += array_map(static fn(array $definition): string => $definition['title'],
-            af_kb_read_competencies($uncached)['definitions']);
-        $names += array_fill_keys($uncached,null);
-    }
+    $definitions = af_atf_spec_public_competency_definitions($keys);
     foreach ($keys as $key) {
-        if (($names[$key] ?? null) === null) continue;
-        $competencies[] = ['title'=>$names[$key],
+        if (empty($definitions[$key]['public'])) continue;
+        $competencies[] = ['title'=>$definitions[$key]['title'],
             'rank'=>af_kb_competency_label('rank_'.strtolower($properties['learned_rank.'.$key]['rank']))];
     }
     return ['competencies'=>$competencies,'abilities'=>$abilities,'talents'=>$talents];
 }
 
-function af_atf_spec_public_preview(?array $base, AF_ACS_SpecializationResult $selection): ?array
+function af_atf_spec_public_competency_definitions(array $keys): array
 {
-    $result = af_cs_specialization_draft_preview($base,$selection);
-    if ($result === null) return null;
+    static $known = [];
+    $missing = array_values(array_diff($keys,array_keys($known)));
+    if ($missing) $known += af_kb_read_competencies($missing)['definitions'] + array_fill_keys($missing,null);
+    return array_intersect_key($known,array_fill_keys($keys,true));
+}
+
+function af_atf_spec_public_preview(?array $base, AF_ACS_SpecializationResult $selection, array $inputs = []): ?array
+{
+    $result = af_cs_specialization_draft_preview($base,$selection,$inputs);
+    return $result === null ? null : af_atf_spec_present_preview($base,$result);
+}
+
+function af_atf_spec_present_preview(?array $base, array $result): array
+{
     $properties = $result['properties'];
     $labels = [];
     foreach (af_kb_arpg_character_stat_registry(true) as $key=>$definition) {
@@ -423,5 +490,27 @@ function af_atf_spec_public_preview(?array $base, AF_ACS_SpecializationResult $s
             if (in_array($row['exclusion_reason'] ?? '', ['draft_base_unavailable','condition_unresolved'],true)) $partial = true;
         }
     }
-    return ['stats'=>$stats,'partial'=>$partial] + af_atf_spec_public_grants($properties);
+    $public = af_atf_spec_public_grants($properties);
+    $index = 0;
+    $keys = [];
+    foreach ($properties as $property=>$value) {
+        if (str_starts_with($property,'learned_rank.') && ($value['value'] ?? 0) > 0) $keys[] = substr($property,13);
+    }
+    $definitions = af_atf_spec_public_competency_definitions($keys);
+    foreach ($keys as $key) {
+        if (empty($definitions[$key]['public'])) continue;
+        $sources = [];
+        foreach ($result['provenance']['learned_rank.'.$key] ?? [] as $row) {
+            if (!$row['applicable'] && $row['exclusion_reason'] !== 'rank_not_selected') continue;
+            $group = match ($row['source_type']) {
+                'starting_choice'=>'general',
+                'archetype'=>$row['source_id'] === 'starting-competencies:class' ? 'class' : 'grant',
+                'specialization'=>'specialization', default=>null,
+            };
+            if ($group !== null) $sources[$group] = af_atf_cmp_label($group);
+        }
+        $public['competencies'][$index++] += ['category'=>$definitions[$key]['category'],
+            'description'=>trim(strip_tags($definitions[$key]['description'])),'sources'=>array_values($sources)];
+    }
+    return ['stats'=>$stats,'partial'=>$partial] + $public;
 }

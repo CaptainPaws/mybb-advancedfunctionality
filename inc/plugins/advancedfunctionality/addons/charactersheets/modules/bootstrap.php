@@ -582,6 +582,12 @@ function af_charactersheets_handle_accept_action(): void
         af_charactersheets_deny('User cannot accept', ['tid' => $tid, 'uid' => $mybb->user['uid'] ?? 0]);
     }
 
+    require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
+    $fields = function_exists('af_atf_get_fields_for_forum') ? af_atf_get_fields_for_forum($fid) : [];
+    if ((af_atf_cmp_field($fields) || af_atf_spec_field($fields) || af_atf_cmp_stored($tid) !== ''
+        || af_atf_spec_stored($tid) !== '') && !af_atf_spec_lock($tid)) {
+        error(htmlspecialchars_uni(af_atf_spec_label('unavailable')));
+    }
     $existingRow = af_charactersheets_get_accept_row($tid);
     $workflowBeforeAccept = function_exists('af_cwf_get_row') ? af_cwf_get_row($tid) : [];
     $wasPreviouslyAccepted = !empty($existingRow['accepted'])
@@ -592,9 +598,8 @@ function af_charactersheets_handle_accept_action(): void
         || !empty($workflowBeforeAccept['accepted_at']) || !empty($workflowBeforeAccept['transferred_at'])
         || in_array($workflowBeforeAccept['state'] ?? '', ['accepted','transferred'], true);
     if (!$pinnedPreviously) {
-        require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
-        $specializationError = af_atf_spec_preaccept($thread);
-        if ($specializationError !== null) error(htmlspecialchars_uni($specializationError));
+        $selectionError = af_atf_spec_preaccept($thread);
+        if ($selectionError !== null) error(htmlspecialchars_uni($selectionError));
     }
     $accepted_pid = $wasPreviouslyAccepted
         ? 0

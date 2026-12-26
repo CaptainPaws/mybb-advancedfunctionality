@@ -1,7 +1,8 @@
 .af-spec-step-hidden,
 .af-spec-inactive,
 .af-spec-review[hidden],
-.af-spec-toolbar [hidden] {
+.af-spec-toolbar [hidden],
+[data-af-cmp] [hidden] {
     display: none !important;
 }
 
@@ -39,6 +40,7 @@
     object-fit: contain;
 }
 
+[data-af-cmp] dl,
 .af-atf-specializations dl,
 .af-spec-review dl {
     display: grid;
@@ -47,7 +49,23 @@
     overflow-wrap: anywhere;
 }
 
+[data-af-cmp] dd,
 .af-atf-specializations dd,
 .af-spec-review dd {
     margin: 0;
+}
+
+
+[data-af-cmp-options] section {
+    display: grid;
+    gap: .5rem;
+    min-inline-size: 0;
+    margin-block: .75rem;
+}
+
+[data-af-cmp-options] input[type="search"] {
+    display: block;
+    inline-size: 100%;
+    max-inline-size: 30rem;
+    box-sizing: border-box;
 }

@@ -46,7 +46,9 @@ function af_charactersheets_require_modules(array $modules): void
         'calculator' => ['attributes', 'experience', 'sheets_crud'],
         'render' => ['calculator', 'postbit'],
         'combat_snapshot' => ['permissions', 'metadata', 'arpg_stats', 'experience'],
-        'competencies' => ['combat_snapshot'],
+        'competencies' => ['combat_snapshot', 'starting_competencies'],
+        'starting_competencies' => ['combat_snapshot'],
+        'specializations' => ['starting_competencies'],
         'ajax' => ['render'],
         'acp_skills' => ['attributes', 'bootstrap'],
     ];
