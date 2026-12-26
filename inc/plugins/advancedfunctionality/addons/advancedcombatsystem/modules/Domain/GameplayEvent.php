@@ -17,6 +17,7 @@ enum AF_ACS_GameplayEventKind: string
     case Reaction = 'reaction';
     case GmConfirmation = 'gm_confirmed';
     case Correction = 'correction';
+    case RulesMigrated = 'rules_migrated';
 }
 
 /** Server record stored inside the already-confirmed journal payload. */
@@ -44,6 +45,7 @@ final class AF_ACS_GameplayEvent
         public readonly ?string $executorId = null,
         public readonly ?AF_ACS_ActionDefinitionRef $definition = null,
         public readonly array $audienceIds = [],
+        public readonly ?string $rulesRevision = null,
     ) {}
 
     public function record(): array
@@ -56,7 +58,7 @@ final class AF_ACS_GameplayEvent
             AF_ACS_GameplayPolicy::FIELD=>$this->policyVersion,'state_revision'=>$this->stateRevision,
             'definition'=>$this->definition?->record(),'result'=>$this->result,'owner_effects'=>$this->ownerEffects,
             'audience'=>$this->audience->value,'audience_ids'=>$this->audienceIds,'recorded_at'=>$this->recordedAt,
-        ];
+        ] + ($this->rulesRevision === null ? [] : ['rules_revision'=>$this->rulesRevision]);
     }
 
     public static function combatActions(string $eventId, array $draft, array $seals, array $steps): array
@@ -109,6 +111,6 @@ final class AF_ACS_GameplayEvent
             'schema_version'=>self::SCHEMA,'event_id'=>(string)$record['event_id'],'type'=>$record['type'],
             AF_ACS_GameplayPolicy::FIELD=>$record[AF_ACS_GameplayPolicy::FIELD],
             'recorded_at'=>(int)$record['recorded_at'],
-        ];
+        ] + array_intersect_key($record, ['rules_revision'=>true]);
     }
 }

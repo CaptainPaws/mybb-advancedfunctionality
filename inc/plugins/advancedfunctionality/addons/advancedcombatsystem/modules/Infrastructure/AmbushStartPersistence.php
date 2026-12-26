@@ -54,7 +54,7 @@ trait AF_ACS_AmbushStartPersistence
         if($encounter['encounter_version']!==$request['encounter_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
         $pin = AF_ACS_GameplayPolicy::pin($session, $encounter);
         $start = json_decode($intent['result_json'], true, 64, JSON_THROW_ON_ERROR);
-        AF_ACS_GameplayPolicy::assertPinned($start['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD]);
+        AF_ACS_GameplayPolicy::assertPinned($start['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD], $pin['config_snapshot_id'], $pin['rules_revision'] ?? null);
         $this->assertNoObligations($session['id'],$encounter['id'],null,false,null,$key);
         $executions=$this->executeStartCausal($request,$intent,$access);
         $encounter=$this->encounter($session['id'],$encounter['id']);

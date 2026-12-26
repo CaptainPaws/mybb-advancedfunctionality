@@ -24,8 +24,9 @@ trait AF_ACS_PreparedActionPersistence
         if($preRound&&(($contract['pre_round']['allowed']??false)!==true||!isset($this->preRoundMembers($session['id'],$encounter['id'])[$entity['id']])))throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
         $group=$entity['control_group_id'];
         if ($seal['status']!=='sealed' || (int)$seal['ap_cost']!==$cost || $payload['pin']!==$ability['source_ref'] || $this->sealTape((string)$seal['id'])!==AF_ACS_PreparedAction::TAPE) throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
+        if (isset($pin['rules_revision'])) $this->assertEpisodeCharacterOwner($entity,true);
         $this->verifySealDefinition($session['id'],$seal,$payload);
-        AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD], $pin['config_snapshot_id']);
+        AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD], $pin['config_snapshot_id'], $pin['rules_revision'] ?? null);
         if (isset($payload['intent']) && ($payload['intent']['type'] ?? null) !== 'encounter.prepared_register') {
             throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
         }

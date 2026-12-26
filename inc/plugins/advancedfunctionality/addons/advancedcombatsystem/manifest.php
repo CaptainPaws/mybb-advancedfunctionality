@@ -63,7 +63,7 @@ return [
             'front' => [
                 'af_advancedcombatsystem_name' => 'AdvancedCombatSystem',
                 'af_advancedcombatsystem_description' => 'Модульная боевая система: механика, жизненный цикл, архив и статистика; интерфейс в разработке.',
-            ],
+            ] + (require __DIR__.'/languages/russian.php'),
             'admin' => [
                 'af_advancedcombatsystem_name' => 'AdvancedCombatSystem',
                 'af_advancedcombatsystem_version' => 'Версия аддона',
@@ -108,7 +108,7 @@ return [
             'front' => [
                 'af_advancedcombatsystem_name' => 'AdvancedCombatSystem',
                 'af_advancedcombatsystem_description' => 'Modular combat mechanics, lifecycle, archive and statistics; interface in development.',
-            ],
+            ] + (require __DIR__.'/languages/english.php'),
             'admin' => [
                 'af_advancedcombatsystem_name' => 'AdvancedCombatSystem',
                 'af_advancedcombatsystem_version' => 'Addon version',

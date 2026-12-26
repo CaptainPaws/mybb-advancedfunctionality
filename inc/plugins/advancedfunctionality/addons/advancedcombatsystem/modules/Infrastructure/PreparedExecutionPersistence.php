@@ -34,7 +34,7 @@ trait AF_ACS_PreparedExecutionPersistence
             if (!$enc) throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
             $gameplayPin = AF_ACS_GameplayPolicy::pin($session, $enc);
             AF_ACS_GameplayPolicy::assertPinned($frozen['snapshot']['gameplay_pin'] ?? [],
-                $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id']);
+                $gameplayPin[AF_ACS_GameplayPolicy::FIELD], $gameplayPin['config_snapshot_id'], $gameplayPin['rules_revision'] ?? null);
             $rows=$this->sql('SELECT p.*,e.actor_uid AS originating_uid,e.session_sequence AS registered_order FROM '.$this->table('prepared_actions').' p JOIN '.$this->table('events')." e ON e.id=p.source_event_id WHERE p.session_id=? AND p.encounter_id=? AND p.status='active' ORDER BY p.id FOR UPDATE",[$parent['session_id'],$parent['encounter_id']])['rows'];
             foreach($frozen['seals'] as $index=>$seal)foreach($rows as $row){
                 if(str_starts_with($seal['payload']['action']['ability_key'],'participation:')||!in_array((string)$row['entity_id'],$seal['payload']['action']['targets'],true))continue;

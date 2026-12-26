@@ -9,6 +9,7 @@ require_once __DIR__.'/ClockPersistence.php';
 require_once __DIR__.'/DraftPersistence.php';
 require_once __DIR__.'/SealPersistence.php';
 require_once __DIR__.'/RoundManagementPersistence.php';
+require_once __DIR__.'/EpisodeRulesPersistence.php';
 require_once __DIR__.'/StatusPersistence.php';
 require_once __DIR__.'/ReactionPersistence.php';
 require_once __DIR__.'/BarrierPersistence.php';
@@ -33,7 +34,7 @@ require_once __DIR__.'/LootIssuePersistence.php';
 /** Prepared, scoped SQL. All mutators require the existing audited command transaction. */
 final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
 {
-    use AF_ACS_ArchivePersistence;
+    use AF_ACS_ArchivePersistence, AF_ACS_EpisodeRulesPersistence;
     use AF_ACS_RewardPersistence, AF_ACS_AchievementPersistence, AF_ACS_CorrectionPersistence;
     use AF_ACS_LootPersistence, AF_ACS_LootAllocationPersistence, AF_ACS_LootIssuePersistence;
     use AF_ACS_EndConditionPersistence, AF_ACS_EncounterTerminationPersistence, AF_ACS_ParticipationPersistence;
@@ -236,7 +237,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     public function createEncounter(array $session,string $title,array $defaults): array
     {
         $this->commandWrite();$sid=$session['id'];
-        $config=$defaults+['title'=>$title];
+        $config=$defaults+['title'=>$title,AF_ACS_EpisodeRules::FIELD=>AF_ACS_EpisodeRules::initial()];
         $config[AF_ACS_GameplayPolicy::FIELD] = AF_ACS_GameplayPolicy::pin($session)[AF_ACS_GameplayPolicy::FIELD];
         $snapshot=$this->insertSnapshot($sid,['source_system'=>'acs','source_key'=>'encounter-defaults','contract_id'=>'ic-acs.encounter-config.v1','contract_version'=>'1'],['schema_version'=>1,'numeric_policy'=>'binary64-half_up-v1','engine_version'=>'acs-encounters-1','config'=>$config,
             'encounter_version'=>'1',AF_ACS_GameplayPolicy::FIELD=>$config[AF_ACS_GameplayPolicy::FIELD]]);

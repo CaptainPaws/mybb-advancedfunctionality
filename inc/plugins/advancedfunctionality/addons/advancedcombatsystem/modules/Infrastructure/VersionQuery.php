@@ -40,12 +40,17 @@ final class AF_ACS_VersionQuery
         $versions=['encounter_version'=>$e?$opaque('encounter',$e['encounter_version']):null,'round_version'=>$round?$opaque('round',$round['round_version']):null,'event_sequence'=>$e?$opaque('events',$e['next_event_sequence']):null,'entity_version'=>$opaque('entities',$entities),'draft_version'=>$d?(string)$d['draft_version']:null];
         try {
             $policy = AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($e ?? $fence));
-            AF_ACS_GameplayPolicy::pin($fence, $e);
+            if ($e) $e['session_id']=$sid;
+            $pin=AF_ACS_GameplayPolicy::pin($fence, $e);
             $policyStatus = 'available';
         } catch (RuntimeException|JsonException $error) {
             $policyStatus = $error instanceof JsonException ? 'ACS_GAMEPLAY_POLICY_UNKNOWN' : $error->getMessage();
         }
         return ['session_id'=>$sid,'encounter_id'=>$eid,'versions'=>$versions,'read_only'=>true,'can_profile'=>$gm,
-            AF_ACS_GameplayPolicy::FIELD=>$policy??null,'gameplay_policy_status'=>$policyStatus];
+            AF_ACS_GameplayPolicy::FIELD=>$policy??null,'gameplay_policy_status'=>$policyStatus,
+            'rules_revision'=>$pin['rules_revision']??null]+($gm&&$e ? [
+                'config_snapshot_id'=>(string)$e['config_snapshot_id'],
+                'rules_migration'=>isset($pin['rules_revision']) ? 'requires_scope_check' : ($policyStatus==='available' ? 'ACS_RULESET_LEGACY' : $policyStatus),
+            ] : []);
     }
 }

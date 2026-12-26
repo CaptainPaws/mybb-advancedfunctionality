@@ -159,7 +159,7 @@ final class AF_ACS_BuilderService
             $retained[$payload['action']['actor_id']][]=['key'=>$payload['action']['ability_key'],'supported'=>true,'label'=>'Предмет #'.$spec['item_id'].' · '.($spec['operation']==='consume'?'Использовать':'Сменить оружие'),'ap_cost'=>(int)$seal['ap_cost'],'item_action'=>true,'target'=>'self','sealed_only'=>true];
         }
         foreach($chosen['members'] as $actor){
-            try{$choices=$q->builderCatalog($sid,$actor['id']);$notice='';}catch(Throwable $e){$choices=[];$notice=self::message($e);}
+            try{$choices=$q->builderCatalog($sid,$actor['id'],$scope['encounter']);$notice='';}catch(Throwable $e){$choices=[];$notice=self::message($e);}
             foreach($choices as &$c){if(isset($c['prepared_action']))try{$c['prepared_item_costs']=(new AF_ACS_PreparedItemService($this->repo,$this->access))->catalog($sid,$actor['id'],$c['prepared_action']);}catch(Throwable $e){$c['supported']=false;$c['reason']=$e->getMessage();}if(!$c['supported'])$c['reason']=self::message(new RuntimeException($c['reason']??'preview_ability_unsupported'));}unset($c);
             try {if(!isset($this->repo->controllerFor($sid,$actor['id'],$this->access->uid())['control_overlay']))$choices=array_merge($choices,(new AF_ACS_ItemActionService($this->repo,$this->access))->catalog($sid,$actor['id']));} catch (Throwable $e) {$notice=$notice?:self::message($e);}
             $choices=array_merge($choices,(new AF_ACS_CoverService($this->repo,$this->access))->catalog($sid,$eid,$actor['id']));
@@ -211,7 +211,7 @@ final class AF_ACS_BuilderService
         $sid=$scope['session']['id'];$eid=$scope['encounter']['id'];$this->repo->preRoundMembers($sid,$eid);
         $q=new AF_ACS_QueryService($this->repo,$this->access);$actors=[];$instances=$this->repo->statusProjection($sid)['instances'];$paid=$this->repo->preRoundCommitments($sid,$eid)['totals'];
         foreach($scope['actors'] as $actor){
-            $choices=array_values(array_filter($q->builderCatalog($sid,$actor['id']),static fn($c)=>($c['prepared_action']['pre_round']??null)===['schema'=>'ic-acs.pre-round-preparation.v1','allowed'=>true]));
+            $choices=array_values(array_filter($q->builderCatalog($sid,$actor['id'],$scope['encounter']),static fn($c)=>($c['prepared_action']['pre_round']??null)===['schema'=>'ic-acs.pre-round-preparation.v1','allowed'=>true]));
             foreach($choices as &$c)try{$c['prepared_item_costs']=(new AF_ACS_PreparedItemService($this->repo,$this->access))->catalog($sid,$actor['id'],$c['prepared_action']);}catch(Throwable $e){$c['supported']=false;$c['reason']=self::message($e);}unset($c);
             $commitment=$paid[$actor['group_id']]??0;$budget=$this->repo->preRoundBudget($sid,$actor['group_id']);
             $actors[]=$actor+['choices'=>$choices,'supported'=>$actor['active'],'catalog_notice'=>'','pre_round_ap_commitment'=>$commitment,'available_ap'=>AF_ACS_Clock::availableAP($budget,0,$commitment),'maximum_ap'=>$budget,'state'=>$this->actorPresentation($sid,$eid,$actor['id'],$scope['gm'],$instances),'advanced_state'=>AF_ACS_EffectSummary::actor($instances,$actor['id'],$eid,array_column(array_filter($choices,static fn($c)=>!empty($c['supported'])),'key'))];
@@ -248,10 +248,14 @@ final class AF_ACS_BuilderService
             $actor=AF_ACS_Repository::integer($action['actor_id']??null);
             $category=$isItem?(str_starts_with($action['ability_key'],'item:consume:')?'item_consume':'equipment_change'):'ordinary';
             $grant=$this->repo->controllerFor($sid,$actor,$this->access->uid(),$category);AF_ACS_Control::action($grant,$action['ability_key']);if(!$grant)throw new RuntimeException('ACS_DELEGATION_ACTION_DENIED');
+            if (isset($gameplayPin['rules_revision']) && !isset($authorizedEntities[$actor])) {
+                $authorizedEntities[$actor]=$this->repo->entity($sid,$actor)??throw new RuntimeException('ACS_ENTITY_UNAVAILABLE');
+                $this->repo->assertEpisodeCharacterOwner($authorizedEntities[$actor]);
+            }
             if ($isItem) {
                 if (str_starts_with($action['ability_key'],'item:pass:')) throw new RuntimeException('ACS_ITEM_PASS_SPATIAL_UNSUPPORTED');
                 if (!in_array($actor,array_column($scope['actors'],'id'),true) || $action['targets']!==[$actor]) throw new RuntimeException('ACS_ITEM_TARGET_UNSUPPORTED');
-                $item=(new AF_ACS_ItemActionService($this->repo,$this->access))->prepare($sid,$actor,$action['ability_key'],$sealedDraft,$actionIndex);
+                $item=(new AF_ACS_ItemActionService($this->repo,$this->access))->prepare($sid,$actor,$action['ability_key'],$sealedDraft,$actionIndex,$rawScope['encounter']);
                 $itemAbilities[$actor][$action['ability_key']]=$item['ability'];
                 $definitions[$actionIndex]=$item['definition'];$itemSpecs[$actionIndex]=$item['spec'];
                 $itemVirtual['items']=array_replace($itemVirtual['items'],$item['virtual']['items']);
@@ -260,7 +264,7 @@ final class AF_ACS_BuilderService
             if($isParticipation){$participation=(new AF_ACS_ParticipationService($this->repo,$this->access))->prepare($sid,$eid,$actor,$action['ability_key'],$action['targets'],$sealedDraft);$definitions[$actionIndex]=$participation['definition'];$spatialAbilities[$actor][$action['ability_key']]=$participation['ability'];$isSpatial=true;$spatial=$participation;}
             if($isSpatial&&!$isParticipation){$spatial=($isCover?new AF_ACS_CoverService($this->repo,$this->access):new AF_ACS_SpatialService($this->repo,$this->access))->prepare($sid,$eid,$actor,$action['ability_key'],$action['targets'],$sealedDraft);$definitions[$actionIndex]=$spatial['definition'];$spatialAbilities[$actor][$action['ability_key']]=$spatial['ability'];}
             if($isObject){$object=(new AF_ACS_ObjectInteractionService($this->repo,$this->access))->prepare($sid,$eid,$actor,$action['ability_key'],$sealedDraft,$actionIndex);if($action['targets']!==[$object['definition']['object_interaction']['entity_id']])throw new RuntimeException('preview_target_forbidden');$definitions[$actionIndex]=$object['definition'];$objectAbilities[$actor][$action['ability_key']]=$object['inspection']['context']['abilities'][$actor][$action['ability_key']];$actionAbilities[$actionIndex]=$objectAbilities[$actor][$action['ability_key']];$objectBehavior[$actor][$action['targets'][0]]=['kind'=>'object','relationship'=>'neutral','active'=>true];}
-            if(!$isItem&&!$isObject&&!$isSpatial){$dto=$q->sealDefinition($sid,$actor,$action['ability_key']);$isSpawn=AF_ACS_Spawn::hasAbility($dto);$isSelfAction=AF_ACS_Awareness::hasAbility($dto)||AF_ACS_Environment::hasMassAbility($dto);}
+            if(!$isItem&&!$isObject&&!$isSpatial){$dto=$q->sealDefinition($sid,$actor,$action['ability_key'],$rawScope['encounter']);$isSpawn=AF_ACS_Spawn::hasAbility($dto);$isSelfAction=AF_ACS_Awareness::hasAbility($dto)||AF_ACS_Environment::hasMassAbility($dto);}
             if(($scope['mode']??null)!=='pre_round'&&isset($dto['data']['definition']['prepared_action']['start_execution']))throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
             if(($scope['mode']??null)==='pre_round'&&($isItem||$isObject||$isSpatial||(AF_ACS_PreparedAction::contract($dto['data']['definition']['prepared_action']??null)['pre_round']['allowed']??false)!==true))throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
             if(($isItem||$isObject||$isSpatial||!isset($dto['data']['definition']['prepared_action']))&&($action['parameters']??[])!==[])throw new RuntimeException('builder_parameters_unsupported');

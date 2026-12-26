@@ -30,7 +30,7 @@ trait AF_ACS_RoundManagementPersistence
         if(!in_array($name,['drafts','sealed_actions','submissions','effects'],true))throw new RuntimeException('ACS_UNKNOWN_TABLE');
         return $this->sql('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',[$this->prefix.'af_acs_'.$name])['rows']?'`'.$this->prefix.'af_acs_'.$name.'`':null;
     }
-    public function assertNoObligations(string $sid,string $eid,?string $turn=null,bool $readOnlyPreview=false,?string $sealedDraft=null,?string $startIntent=null): void
+    public function assertNoObligations(string $sid,string $eid,?string $turn=null,bool $readOnlyPreview=false,?string $sealedDraft=null,?string $startIntent=null,bool $allowOpenDrafts=false): void
     {
         $exclude='';$operationArgs=[$sid,$eid];
         if($startIntent!==null){
@@ -46,7 +46,7 @@ trait AF_ACS_RoundManagementPersistence
             $scope='encounter_id=?'.($turn===null?'':' AND turn_id=?');$args=$turn===null?[$eid]:[$eid,$turn];
             $parallel=$readOnlyPreview && $turn!==null && $this->parallelControlPlans($sid,$eid,$turn);
             $otherDraft=$sealedDraft===null?'':' AND id<>'.self::integer($sealedDraft);
-            if(!$parallel && $drafts && $this->sql('SELECT id FROM '.$drafts.' WHERE '.$scope.$otherDraft." AND status NOT IN ('published','cancelled')".($readOnlyPreview?" AND (status<>'draft' OR confirmation_hash IS NOT NULL OR pid IS NOT NULL)":"")." LIMIT 1",$args)['rows'])throw new RuntimeException('ACS_ROUND_OBLIGATIONS_BLOCKED');
+            if(!$parallel && $drafts && $this->sql('SELECT id FROM '.$drafts.' WHERE '.$scope.$otherDraft." AND status NOT IN ('published','cancelled')".(($readOnlyPreview || $allowOpenDrafts)?" AND (status<>'draft' OR confirmation_hash IS NOT NULL OR pid IS NOT NULL)":"")." LIMIT 1",$args)['rows'])throw new RuntimeException('ACS_ROUND_OBLIGATIONS_BLOCKED');
             if($sealed && !$drafts)throw new RuntimeException('ACS_ROUND_OBLIGATIONS_BLOCKED');
             if(!$parallel && $sealed && $this->sql('SELECT a.id FROM '.$sealed.' a JOIN '.$drafts.' d ON d.id=a.draft_id WHERE d.encounter_id=?'.($turn===null?'':' AND d.turn_id=?')." AND a.status NOT IN ('published','cancelled','consumed')".($sealedDraft===null?'':' AND d.id<>'.self::integer($sealedDraft))." LIMIT 1",$args)['rows'])throw new RuntimeException('ACS_ROUND_OBLIGATIONS_BLOCKED');
             // Speculation cannot hide another plan's owner-managed item reservation.
@@ -147,15 +147,23 @@ trait AF_ACS_RoundManagementPersistence
         $result=$session['_command_result']+['turn_id'=>$turn['id'],'status'=>$state,'boundary_key'=>$key,'individual_boundaries'=>$boundaries];
         $this->recordBoundary($key,'round.turn_closed',$session['id'],$encounter['id'],$actor,['turn_id'=>$turn['id']],$result);$session['_command_result']=$result;return $session;
     }
+    private function assertRoundTurnsComplete(string $sid, string $roundId): array
+    {
+        $count=0;$entityIds=[];
+        foreach($this->allRoundTurns($roundId) as $turn) {
+            ++$count;if(!in_array($turn['status'],['resolved','passed','forfeited'],true))throw new RuntimeException('ACS_PENDING_TURNS_REMAIN');
+            foreach($this->checkTurnBoundaries($sid,$turn) as $individual){$entityIds[]=$individual['entity_id'];if($individual['start_done']!=='1' || $individual['end_done']!=='1' || !$this->boundary(AF_ACS_Clock::entityStart($individual['id']),$sid) || !$this->boundary(AF_ACS_Clock::entityEnd($individual['id']),$sid))throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');}
+        }
+        if (!$count) throw new RuntimeException('ACS_ROUND_STATE_CONFLICT');
+        return $entityIds;
+    }
+
     public function nextRound(array $session,array $encounter,array $oldRound,array $sources,string $actor,int $now): array
     {
         AF_ACS_GameplayPolicy::pin($session, $encounter);
-        $this->commandWrite();$this->assertNoObligations($session['id'],$encounter['id']);$count=0;$entityIds=[];
-        foreach($this->allRoundTurns($oldRound['id']) as $turn) {
-            ++$count;if(!in_array($turn['status'],['resolved','passed','forfeited'],true))throw new RuntimeException('ACS_PENDING_TURNS_REMAIN');
-            foreach($this->checkTurnBoundaries($session['id'],$turn) as $individual){$entityIds[]=$individual['entity_id'];if($individual['start_done']!=='1' || $individual['end_done']!=='1' || !$this->boundary(AF_ACS_Clock::entityStart($individual['id']),$session['id']) || !$this->boundary(AF_ACS_Clock::entityEnd($individual['id']),$session['id']))throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');}
-        }
-        if(!$count || $encounter['status']!=='active' || $oldRound['status']!=='open' || (string)$oldRound['round_number']!==$encounter['round_number'])throw new RuntimeException('ACS_ROUND_STATE_CONFLICT');
+        $this->commandWrite();$this->assertNoObligations($session['id'],$encounter['id']);
+        $entityIds = $this->assertRoundTurnsComplete($session['id'], $oldRound['id']);
+        if($encounter['status']!=='active' || $oldRound['status']!=='open' || (string)$oldRound['round_number']!==$encounter['round_number'])throw new RuntimeException('ACS_ROUND_STATE_CONFLICT');
         $endStatuses=$this->processStatusBoundary($session,$encounter,'round_end',$oldRound['id'],$actor,null,$entityIds);
         $this->admitSummons($session['id'],$encounter['id'],true);
         $n=(int)self::integer((string)$oldRound['round_number'],'2147483646')+1;self::integer((string)$oldRound['round_version'],'18446744073709551614');

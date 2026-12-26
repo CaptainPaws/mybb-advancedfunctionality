@@ -109,6 +109,18 @@ class AF_ACS_Repository
         }
     }
 
+    /** Current sheet ownership is an authority check, independent of the retained build. */
+    public function assertEpisodeCharacterOwner(array $entity, bool $lock = false): void
+    {
+        if ($entity['kind'] !== 'character') return;
+        if (!af_is_addon_enabled('charactersheets')) throw new RuntimeException('ACS_RULESET_CAPABILITY');
+        $sheet=$this->sql('SELECT uid FROM `'.$this->prefix.'af_cs_sheets` WHERE id=?'.($lock ? ' FOR SHARE' : ''),
+            [self::integer($entity['sheet_id'])])['rows'][0]??null;
+        if (!$sheet || (string)$sheet['uid']!==(string)$entity['owner_uid']) {
+            throw new RuntimeException('ACS_COMBAT_CONTROL_DENIED');
+        }
+    }
+
     /** Item actions are fenced per session; unrelated non-item mechanics do not acquire an Inventory dependency. */
     public function assertInventorySettled(string $sid,?array $items=null): void
     {

@@ -19,7 +19,30 @@ final class AF_ACS_EncountersPage
         $stage=AF_ACS_GmPanel::stage($mybb->get_input('gm_stage'),$mybb->get_input('gm_step'));
         if(!isset($tabs[$tab]))$tab='overview';
         $base='showthread.php?tid='.$tid.'&acs_session='.$sid;$notice='';$readiness=null;$commandBlocked=false;$sourceCheck=[];$registered='';
-        if($mybb->request_method==='post' && $mybb->get_input('acs_encounter_op')!=='') {
+        $rulesPreview=null;$rulesNotice='';$rulesOp=$mybb->get_input('acs_encounter_op');
+        if ($mybb->request_method==='post' && in_array($rulesOp,['rules_preview','rules_confirm'],true)) {
+            require_once __DIR__.'/EpisodeRules.php';
+            $tab='management';
+            try {
+                (new AF_ACS_SessionAccess)->csrf();
+                if ($mybb->get_input('session_id')!==$sid || $mybb->get_input('tid')!==$tid || $eid===''
+                    || $mybb->get_input('encounter_id')!==$eid) throw new RuntimeException('ACS_RULESET_INPUT_INVALID');
+                $rules=$service->episodeRules();
+                if ($rulesOp==='rules_preview') {
+                    $rulesPreview=$rules->preview($sid,$eid,$tid,$mybb->get_input('entity_id'));
+                } else {
+                    $request=[];
+                    foreach (['entity_id','operation_key','expected_version','encounter_version','rules_revision','preview_token','reason','confirm'] as $field) {
+                        $request[$field]=$mybb->get_input($field);
+                    }
+                    $rules->confirm($sid,$eid,$tid,$request);
+                    $outcome=['committed'=>true,'sid'=>$sid];
+                    $rulesNotice='<p role="status">'.self::esc(AF_ACS_EpisodeRulesPage::text('saved')).'</p>';
+                }
+            } catch (Throwable $error) {
+                $rulesNotice='<p role="alert">'.self::esc(AF_ACS_EpisodeRulesPage::text(AF_ACS_EpisodeRulesService::reason($error))).'</p>';
+            }
+        } elseif($mybb->request_method==='post' && $mybb->get_input('acs_encounter_op')!=='') {
             $op=$mybb->get_input('acs_encounter_op');
             $sourcePreview=$op==='entity_request' && $mybb->get_input('op')==='entity_validate';
             $input=[];
@@ -349,6 +372,8 @@ final class AF_ACS_EncountersPage
             if($tab==='participants'){require_once __DIR__.'/Entities.php';AF_ACS_EntitiesPage::render($sid,af_advancedcombatsystem_sessions()->view($sid),$url,null,true,$sourceCheck);require_once __DIR__.'/Delegations.php';AF_ACS_DelegationsPage::render($sid,$url,$service->delegations(),true);}
             if($tab==='management'&&in_array($encounter['status'],['active','paused'],true)){require_once __DIR__.'/Spatial.php';AF_ACS_SpatialPage::render($view,$url,$service->spatial());require_once __DIR__.'/Cover.php';AF_ACS_CoverPage::render($view,$url,$service->cover());}
             if($tab==='management') {
+                require_once __DIR__.'/EpisodeRules.php';
+                AF_ACS_EpisodeRulesPage::render($service->episodeRules(),$session,$encounter,$view['participants'],$url,$rulesPreview,$rulesNotice);
                 AF_ACS_GmPanel::settings($view,$url);$sessionView=af_advancedcombatsystem_sessions()->view($sid);AF_ACS_GmPanel::transferOwner($sessionView,$url);
                 AF_ACS_GmPanel::recovery($sid,$url,$sessionView['can_audit']);
                 require_once __DIR__.'/Clock.php';AF_ACS_ClockPage::rest($view,$url,$service->clock());
