@@ -231,15 +231,20 @@ final class ManagedFiles
         return $facts;
     }
 
-    public function preview(array $entry, array $facts): string
+    public function preview(array $entry, array $facts, ?DomainException &$physicalIssue = null): string
     {
         $folder = $this->folder((int)$entry['parent_id']);
         try {
             return $this->storage->readManaged($folder,$entry['file_key'],$facts['sha256'],$facts['bytes']);
-        } catch (DomainException) {
-            // The verified immutable derivative is also retained by the existing catalog.
+        } catch (DomainException $error) {
+            $physicalIssue = $error;
             return $this->storage->readPrivate($facts['sha256'],4194304);
         }
+    }
+
+    public function hasOriginal(array $facts): bool
+    {
+        return is_string($facts['source'] ?? null) && $this->storage->hasPrivate($facts['source']);
     }
 
     private function removeOld(string $folder, string $key): void
@@ -328,6 +333,12 @@ final class ManagedFiles
     {
         $facts = $this->info($entry);
         $folder = $this->folder((int)$entry['parent_id']);
+        try {
+            $this->storage->readManaged($folder,$entry['file_key'],$facts['sha256'],$facts['bytes']);
+            return;
+        } catch (DomainException $error) {
+            if (!in_array($error->getMessage(), ['atf.files_missing','atf.files_integrity'],true)) throw $error;
+        }
         $id = (int)$entry['id'];
         $key = bin2hex(random_bytes(16));
         $this->storage->uploadsDirectory($folder,true);

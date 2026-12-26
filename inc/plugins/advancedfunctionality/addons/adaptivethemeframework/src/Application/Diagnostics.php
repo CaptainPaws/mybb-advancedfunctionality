@@ -9,6 +9,7 @@ use ATF\Infrastructure\Audit;
 use ATF\Infrastructure\Environment;
 use ATF\Infrastructure\Operations;
 use ATF\Infrastructure\QueueReadiness;
+use ATF\Infrastructure\Storage;
 use ATF\Infrastructure\StudioSchema;
 
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) { die('No direct access'); }
@@ -103,7 +104,9 @@ final class Diagnostics
             $counts = $operations->metrics();
             $recent = $operations->recent();
         }
-        return ['checks'=>$checks,'acp'=>Environment::inspect(),'queue'=>$queue,'operations'=>$counts,'recent'=>$recent,
+        $acp = Environment::inspect();
+        $uploads = $acp['storage']['verified'] && Storage::usesDatabase() ? Storage::configured()->uploadsStatus() : null;
+        return ['checks'=>$checks,'acp'=>$acp,'uploads'=>$uploads,'queue'=>$queue,'operations'=>$counts,'recent'=>$recent,
             'budgets'=>array_combine($keys = ['attempts','seconds','bytes','upload','pixels','entries','archive','ratio'],
                 array_map([$operations, 'limit'], $keys))];
     }
@@ -171,6 +174,42 @@ final class Diagnostics
             echo '</section>';
         }
         echo '</div>';
+        self::storageDestination($storage,$snapshot['uploads'],$mybb);
+    }
+
+    private static function storageDestination(array $storage, ?array $uploads, object $mybb): void
+    {
+        $t = [StudioText::class, 'label'];
+        echo '<section class="af-acp-panel"><h3>'.$t('diag_uploads').'</h3>';
+        if ($uploads !== null) {
+            $state = $uploads['reason'] === '' ? $t('diag_uploads_ready') : self::message($uploads['reason'],false);
+            echo '<p>'.$state.'</p>';
+            if ($uploads['path'] !== '') {
+                echo '<details><summary>'.$t('diag_uploads_location').'</summary><p>'
+                    .UI::e($uploads['path']).'</p></details>';
+            }
+            if ($uploads['target'] !== '') {
+                echo '<form method="post" action="'.UI::e(self::url()).'">'
+                    .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
+                    .'<input type="hidden" name="storageTarget" value="'.UI::e($uploads['target']).'">'
+                    .'<label><input type="checkbox" name="storageConfirmed" value="1" required> '
+                    .$t('diag_uploads_confirm').'</label> '
+                    .'<button name="studio_action" value="studio.prepare_uploads">'.$t('diag_uploads_prepare').'</button></form>';
+            }
+            echo '<p>'.UI::link(Admin::url('studio',['studio_area'=>'library','library_view'=>'files']),
+                StudioText::raw('files_title')).'</p>';
+            if ($uploads['ready'] && $uploads['writable'] && StudioV1::allowed('delete')) {
+                echo '<details><summary>'.$t('diag_uploads_uninstall').'</summary><p>'.$t('diag_uploads_uninstall_help').'</p>'
+                    .'<form method="post" action="'.UI::e(self::url()).'">'
+                    .'<input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
+                    .'<label><input type="checkbox" name="removeCopiesConfirmed" value="1" required> '
+                    .$t('diag_uploads_remove_confirm').'</label> '
+                    .'<button name="studio_action" value="studio.remove_copies">'.$t('diag_uploads_remove').'</button></form></details>';
+            }
+        }
+        $delivery = !$storage['verified'] ? 'diag_delivery_blocked'
+            : ($storage['backend'] === 'database' ? 'diag_delivery_controlled' : 'diag_delivery_direct');
+        echo '<p>'.$t($delivery).'</p></section>';
     }
 
     private static function url(string $section = 'readiness'): string
@@ -267,7 +306,8 @@ final class Diagnostics
         if ($schemaEnabled && $mybb->request_method === 'post') {
             $action = $mybb->get_input('studio_action');
             $target = $mybb->get_input('operationId', \MyBB::INPUT_INT);
-            if (in_array($action, ['studio.upgrade','studio.storage','studio.task','studio.inspect','studio.verify_build','studio.retry','studio.cancel','studio.safety'], true)) {
+            if (in_array($action, ['studio.upgrade','studio.storage','studio.prepare_uploads','studio.remove_copies',
+                'studio.task','studio.inspect','studio.verify_build','studio.retry','studio.cancel','studio.safety'], true)) {
                 $id = bin2hex(random_bytes(12));
                 $outcome = 'failed';
                 try {
@@ -279,12 +319,34 @@ final class Diagnostics
                         \ATF\Runtime\Safety::change($mybb->get_input('mode'), $mybb->get_input('expectedMode'), $actor);
                         $outcome = 'saved';
                         echo '<p role="status">'.$t('diag_safety_saved').'</p>';
+                    } elseif ($action === 'studio.prepare_uploads') {
+                        if ($mybb->get_input('storageConfirmed') !== '1' || !Storage::usesDatabase()) {
+                            throw new \DomainException('atf.files_target_changed');
+                        }
+                        Storage::configured()->prepareUploads($mybb->get_input('storageTarget'));
+                        $outcome = 'saved';
+                        echo '<p role="status">'.$t('diag_uploads_prepared').'</p>';
+                    } elseif ($action === 'studio.remove_copies') {
+                        if (!StudioV1::allowed('delete') || $mybb->get_input('removeCopiesConfirmed') !== '1'
+                            || !Storage::usesDatabase()) {
+                            $outcome = 'denied';
+                            echo '<p role="alert">'.UI::e($lang->access_denied).'</p>';
+                        } else {
+                            require_once dirname(__DIR__).'/Assets/ManagedFiles.php';
+                            $removed = (new \ATF\Assets\ManagedFiles($db))->locked(
+                                static fn(): array => Storage::configured()->removeManagedCopies()
+                            );
+                            $outcome = 'saved';
+                            echo '<p role="status">'.UI::e(sprintf(StudioText::raw($removed['more']
+                                ? 'diag_uploads_remove_more' : 'diag_uploads_removed'), $removed['removed'])).'</p>';
+                        }
                     } elseif ($action === 'studio.storage') {
                         \ATF\Infrastructure\Storage::install($db);
                         if (!\ATF\Infrastructure\Storage::inspect()['verified']) {
                             throw new \DomainException(\ATF\Infrastructure\Storage::inspect()['reason']);
                         }
-                        if (!\ATF\Infrastructure\Storage::usesDatabase()) \ATF\Infrastructure\Storage::probe();
+                        if (Storage::usesDatabase()) Storage::configured()->probeUploads();
+                        else Storage::probe();
                         $outcome = 'saved';
                         echo '<p role="status">'.$t('diag_storage_checked').'</p>';
                     } elseif ($action === 'studio.task') {
