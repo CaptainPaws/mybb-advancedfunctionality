@@ -14,9 +14,19 @@ final class SvgInspector
     public static function prepare(string $bytes, array &$removed): string
     {
         if (strlen($bytes) > 524288 || !class_exists(\DOMDocument::class) || !preg_match('//u',$bytes)
-            || str_contains($bytes,"\0") || preg_match('/<!\s*(?:DOCTYPE|ENTITY)/i',$bytes)) {
+            || str_contains($bytes,"\0")) {
             throw new DomainException('atf.svg_envelope');
         }
+        // Strip legacy external declarations as text before any XML parser sees them.
+        // A declaration with an internal subset cannot match this grammar.
+        $external = <<<'REGEX'
+~\A(?:\xEF\xBB\xBF)?(?:<\?xml\s+[^?]*\?>)?(?:\s++|<!--(?:(?!-->).)*+-->)*+\K<!DOCTYPE\s+svg\s+(?:SYSTEM\s+|PUBLIC\s+(?:"[^"<>]*"|'[^'<>]*')\s+)(?:"[^"<>]*"|'[^'<>]*')\s*>~s
+REGEX;
+        $bytes = preg_replace($external, '', $bytes, 1, $legacyDoctype);
+        if ($bytes === null || preg_match('/<!\s*(?:DOCTYPE|ENTITY)/i',$bytes)) {
+            throw new DomainException('atf.svg_envelope');
+        }
+        if ($legacyDoctype) $removed['doctype'] = $legacyDoctype;
         $doc = new \DOMDocument();
         $doc->resolveExternals = false;
         $doc->substituteEntities = false;
@@ -122,6 +132,8 @@ final class SvgInspector
                     'type' => $tag === 'feColorMatrix' && $value === 'saturate',
                     'values' => $tag === 'feColorMatrix' && preg_match('/^(?:0(?:\.[0-9]{1,4})?|1(?:\.0{1,4})?)$/D', $value),
                     'viewBox' => $depth === 0,
+                    'transform' => in_array($tag, [...$shapes, 'g', 'use'], true) && self::transform($value),
+                    'gradientTransform' => $gradient && self::transform($value),
                     'fill' => in_array($tag, array_merge($shapes, ['g', 'use']), true)
                         && (preg_match('/^(none|#[0-9a-f]{6})$/iD', $value)
                             || $url),
@@ -206,6 +218,37 @@ final class SvgInspector
         $result = self::inspect($bytes, 'atf-'.bin2hex(random_bytes(8)).'-');
         self::inspect($result['markup']);
         return $result['markup'];
+    }
+
+    private static function transform(string $value): bool
+    {
+        if (strlen($value) > 512) return false;
+        $functions = 'matrix|translate|scale|rotate|skewX|skewY';
+        $number = '[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?';
+        $item = '(?:'.$functions.')\s*\(\s*'.$number.'(?:(?:\s*,\s*|\s+)'.$number.')*\s*\)';
+        if (!preg_match('~^\s*'.$item.'(?:(?:\s*,\s*|\s+)'.$item.')*\s*$~D', $value)) return false;
+        preg_match_all('~('.$functions.')\s*\(([^)]+)\)~', $value, $matches, PREG_SET_ORDER);
+        if (count($matches) > 8) return false;
+        $scale = 1.0;
+        foreach ($matches as [,$name,$arguments]) {
+            $args = array_map('floatval', preg_split('/[\s,]+/', trim($arguments)));
+            $arity = match ($name) {
+                'matrix' => [6],
+                'skewX', 'skewY' => [1],
+                'rotate' => [1,3],
+                default => [1,2],
+            };
+            if (!in_array(count($args), $arity, true) || max(array_map('abs', $args)) > 32768) return false;
+            $factor = match ($name) {
+                'matrix' => max(hypot($args[0], $args[1]), hypot($args[2], $args[3])),
+                'scale' => max(array_map('abs', $args)),
+                'skewX', 'skewY' => 1 + abs(tan(deg2rad($args[0]))),
+                default => 1,
+            };
+            $scale *= max(1, $factor);
+            if ($scale > 32) return false;
+        }
+        return true;
     }
 
     private static function coordinate(string $value): bool

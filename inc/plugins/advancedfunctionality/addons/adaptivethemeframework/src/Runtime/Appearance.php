@@ -30,6 +30,7 @@ final class Appearance
             $choices[$role][$uuid] = $id;
             if (is_string($row['legacyKey'] ?? null)) $legacy[$role]['legacy.'.$role.'.'.$row['legacyKey']] = $id;
         }
+        if (!empty($family['allowNoBackground'])) $choices['background']['none'] = null;
         $resources = $preferences['resources'] ?? [];
         foreach (['palette','background','header'] as $role) {
             if (!is_array($resources) || !array_key_exists($role, $resources)) {
@@ -38,7 +39,11 @@ final class Appearance
                 continue;
             }
             $uuid = $resources[$role];
-            $ids[$role] = $uuid === null ? null : (is_string($uuid) ? ($choices[$role][$uuid] ?? -1) : -1);
+            if ($role === 'background' && ($uuid === 'none' || $uuid === null)) {
+                $ids[$role] = null;
+            } else {
+                $ids[$role] = is_string($uuid) ? ($choices[$role][$uuid] ?? -1) : -1;
+            }
         }
         $resolved = Compatibility::resolve($family['id'], $matrix, $family['defaults'], $ids,
             $family['allowNoBackground'] ?? false, !empty($family['stockPresentation']));

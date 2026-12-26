@@ -227,7 +227,10 @@ final class VisualContract
             if (!$bootstrap || !is_file($bootstrap)) continue;
             try {
                 require_once $bootstrap;
-                if ($owner === 'advancedcombatsystem') {
+                if ($owner === 'fastnews') {
+                    // Register the header contract before Preview snapshots the component catalog.
+                    require_once dirname(__DIR__, 2).'/header-zones.php';
+                } elseif ($owner === 'advancedcombatsystem') {
                     // The public combat renderer is loaded lazily by its route.
                     require_once dirname($bootstrap).'/modules/Presentation/CombatCard.php';
                 }

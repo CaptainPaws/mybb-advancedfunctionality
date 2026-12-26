@@ -14,11 +14,12 @@ final class PublicAssets
 {
     public const ACTION = 'atf_studio_asset';
     private const FOLDER = 'd-00b1c4d36b3a47c38b10a892479e5b32';
-    private const TYPES = ['css'=>'text/css', 'png'=>'image/png', 'webp'=>'image/webp', 'svg'=>'image/svg+xml'];
+    private const TYPES = ['css'=>'text/css', 'png'=>'image/png', 'webp'=>'image/webp', 'svg'=>'image/svg+xml',
+        'woff'=>'font/woff','woff2'=>'font/woff2','ttf'=>'font/ttf','otf'=>'font/otf'];
 
     private static function identity(string $name): array
     {
-        if (!preg_match('/^([a-f0-9]{64})\.(css|png|webp|svg)$/D',$name,$match)) {
+        if (!preg_match('/^([a-f0-9]{64})\.([a-z0-9]{3,5})$/D',$name,$match) || !isset(self::TYPES[$match[2]])) {
             throw new DomainException('atf.publication_media');
         }
         return [$match[1],$match[2],substr(hash('sha256','atf-public-v1:'.$name),0,32)];

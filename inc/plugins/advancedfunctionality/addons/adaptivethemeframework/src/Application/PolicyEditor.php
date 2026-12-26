@@ -115,7 +115,7 @@ final class PolicyEditor
         $html = '<label>'.$t('policy_'.$key).' <select name="'.UI::e(in_array($key,['motion','width'],true) ? 'policy_'.$key : $key).'">'.($optional ? '<option value="">'.$t('policy_inherit_setting').'</option>' : '');
         foreach ($options as $value=>$label) {
             $html .= '<option value="'.UI::e((string)$value).'"'.((string)$value === (string)$current ? ' selected' : '').'>'
-                .UI::e($label).'</option>';
+                .UI::e((string)$label).'</option>';
         }
         return $html.'</select></label> ';
     }
@@ -412,7 +412,8 @@ final class PolicyEditor
         if ($art) echo self::select('image',$art,$rule->image->resourceRevisionId ?? '');
         self::end();
         foreach ($record['data']['header']['panel']['blocks'] ?? [] as $id=>$block) {
-            echo '<details><summary>'.UI::e($block['title'] ?: $id).' · '.UI::e($id).'</summary>';
+            echo '<details><summary>'.UI::e((string)(($block['title'] ?? '') ?: $id))
+                .' · '.UI::e((string)$id).'</summary>';
             foreach (VisualPolicy::HEADER_MODES as $device) {
                 $key = $device.':'.$id;
                 $patch = $header->$key->patch ?? new \stdClass();

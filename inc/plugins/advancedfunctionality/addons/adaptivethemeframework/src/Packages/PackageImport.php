@@ -136,11 +136,15 @@ final class PackageImport
         if ($facts->mime === 'image/svg+xml') {
             require_once dirname(__DIR__).'/Assets/SvgInspector.php';
             require_once dirname(__DIR__,4).'/svg-sanitize.php';
-            if (strlen($original) > 524288 || ($facts->policy ?? '') !== \ATF\Assets\Media::SVG_POLICY) {
+            $policy = $facts->policy ?? '';
+            if (!in_array($policy, ['atf-local-svg-v5', \ATF\Assets\Media::SVG_POLICY], true)) {
                 throw new DomainException('atf.svg_policy');
             }
-            \ATF\Assets\SvgInspector::inspect($original);
-            $clean = \ATF\Assets\SvgInspector::inspect(af_sanitize_svg($original),'atf-'.substr($facts->source,0,16).'-');
+            $removed = [];
+            $source = \ATF\Assets\SvgInspector::prepare($original, $removed);
+            if ($policy === 'atf-local-svg-v5' && isset($removed['doctype'])) throw new DomainException('atf.svg_policy');
+            \ATF\Assets\SvgInspector::inspect($source);
+            $clean = \ATF\Assets\SvgInspector::inspect(af_sanitize_svg($source),'atf-'.substr($facts->source,0,16).'-');
             if ($clean['markup'] !== $derivative) throw new DomainException('atf.svg_policy');
             unset($clean['markup']);
             if (Compiler::canonicalJson($clean) !== Compiler::canonicalJson($facts->geometry ?? null)) {
