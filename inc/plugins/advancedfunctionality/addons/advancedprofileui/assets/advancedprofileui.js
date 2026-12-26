@@ -907,9 +907,12 @@
     parts.modal.querySelector('button[data-af-apui-modal-close]').focus();
     modalState.controller = new AbortController();
     try {
-      var response = await fetch(opener.getAttribute('data-af-apui-modal-url'), {credentials:'same-origin', signal:modalState.controller.signal});
-      var payload = await response.json().catch(function () { return {error:'Содержимое недоступно.'}; });
-      if (!response.ok || !payload.html) throw new Error(payload.error || 'Содержимое недоступно.');
+      var url = new URL(opener.getAttribute('data-af-apui-modal-url'), document.baseURI);
+      if (url.origin !== location.origin) throw new Error('Содержимое недоступно.');
+      var response = await fetch(url, {credentials:'same-origin', cache:'no-store', signal:modalState.controller.signal});
+      if (!/application\/json/i.test(response.headers.get('Content-Type') || '')) throw new Error('Содержимое недоступно.');
+      var payload = await response.json();
+      if (!response.ok || typeof payload?.html !== 'string' || !payload.html.trim()) throw new Error(payload?.error || 'Содержимое недоступно.');
       if (token !== modalState.token) return;
       parts.content.innerHTML = payload.html;
       for (var asset of payload.assets || []) await loadProfileAsset(asset);

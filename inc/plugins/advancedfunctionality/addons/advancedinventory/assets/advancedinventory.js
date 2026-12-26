@@ -271,7 +271,7 @@
   }
 
   function inventoryContext(page) {
-    var panel = page.querySelector('#af-inv-panel');
+    var panel = page.querySelector('[data-af-inv-panel], #af-inv-panel');
     var api = panel ? panel.querySelector('.af-inv-api') : null;
     return {
       page: page,
@@ -286,7 +286,7 @@
 
   function normalizeKeyFromUrl(url) {
     try {
-      var parsed = new URL(url, window.location.origin);
+      var parsed = new URL(url, document.baseURI);
       var entity = parsed.searchParams.get('entity') || parsed.searchParams.get('tab') || 'equipment';
       var sub = parsed.searchParams.get('sub') || 'all';
       var page = parsed.searchParams.get('page') || '1';
@@ -645,7 +645,7 @@
       return;
     }
 
-    var panel = page.querySelector('#af-inv-panel');
+    var panel = page.querySelector('[data-af-inv-panel], #af-inv-panel');
     if (!panel) {
       return;
     }
@@ -662,14 +662,27 @@
         return Promise.resolve(cache[cacheKey]);
       }
       setPanelBusy(panel, true);
-      return fetch(url, { credentials: 'same-origin' })
+      var endpoint = new URL(url, document.baseURI);
+      if (endpoint.origin !== location.origin) {
+        setPanelBusy(panel, false);
+        return Promise.reject(new Error(page.dataset.fragmentError || 'Unable to load inventory content.'));
+      }
+      return fetch(endpoint, { credentials: 'same-origin', cache: 'no-store' })
         .then(function (res) {
-          if (!res.ok) {
-            throw new Error('HTTP ' + res.status);
+          if (!res.ok || !/text\/html/i.test(res.headers.get('Content-Type') || '')) {
+            throw new Error(page.dataset.fragmentError || 'Unable to load inventory content.');
           }
           return res.text();
         })
         .then(function (html) {
+          var expected = new URL(url, document.baseURI).searchParams.get('entity');
+          var parsed = new DOMParser().parseFromString(html, 'text/html');
+          var content = parsed.body.firstElementChild;
+          var owner = content && content.querySelector('.af-inv-api');
+          if (!content || !content.classList.contains('af-inv-entity-page')
+              || (expected && content.dataset.entity !== expected) || !owner || owner.dataset.owner !== uid) {
+            throw new Error(page.dataset.fragmentError || 'Unable to load inventory content.');
+          }
           if (cacheKey) {
             cache[cacheKey] = html;
           }
@@ -731,7 +744,7 @@
     });
 
     var defaultEntity = page.getAttribute('data-default-tab') || 'equipment';
-    var initialKey = defaultEntity + ':all';
+    var initialKey = page.getAttribute('data-first-url') ? normalizeKeyFromUrl(page.getAttribute('data-first-url')) : defaultEntity + ':all';
     cache[initialKey] = panel.innerHTML;
     page.dataset.currentKey = initialKey;
     page.dataset.currentUrl = page.getAttribute('data-first-url') || '';
