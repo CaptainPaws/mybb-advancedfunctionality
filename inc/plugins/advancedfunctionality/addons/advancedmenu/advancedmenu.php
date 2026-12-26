@@ -36,7 +36,7 @@ function af_menu_sections(): array
     $stored = json_decode((string)($GLOBALS['mybb']->settings['af_advancedmenu_sections'] ?? '{}'), true);
     foreach (is_array($stored) ? $stored : [] as $key => $row) {
         if (is_string($key) && preg_match('~^s_[a-z0-9_]{1,22}$~D', $key) && is_array($row)) {
-            $sections[$key] = (string)($row['label'] ?? $key);
+            $sections[$key] = is_string($row['label'] ?? null) ? $row['label'] : $key;
         }
     }
     return $sections;
@@ -52,10 +52,11 @@ function af_menu_section_config(): array
     $out = [];
     foreach (af_menu_sections() as $key => $label) {
         $row = is_array($stored[$key] ?? null) ? $stored[$key] : [];
+        $row = array_filter($row, 'is_scalar');
         $out[$key] = [
             'label'=>trim((string)($row['label'] ?? '')) ?: $label,
             'icon'=>preg_replace('~[^a-z0-9 _-]~i', '', (string)($row['icon'] ?? 'fa-solid '.($icons[$key] ?? 'fa-folder'))),
-            'container'=>isset($row['container']) && array_key_exists($row['container'], af_menu_containers()) ? $row['container'] : null,
+            'container'=>af_menu_parse_container($row['container'] ?? null),
             'sortorder'=>(int)($row['sortorder'] ?? (count($out) + 1) * 10),
             'enabled'=>(int)($row['enabled'] ?? 1),
             'visibility'=>(string)($row['visibility'] ?? ''),
@@ -90,10 +91,16 @@ function af_menu_normalize_section(string $section): string
     return $section === 'none' || array_key_exists($section, af_menu_sections()) ? $section : 'links';
 }
 
+function af_menu_parse_container($container): ?string
+{
+    if (!is_string($container)) return null;
+    return ['top'=>'main', 'top_links'=>'main', 'panel'=>'user_drawer', 'panel_links'=>'user_drawer',
+        'user_links'=>'user_drawer'][$container] ?? (array_key_exists($container, af_menu_containers()) ? $container : null);
+}
+
 function af_menu_normalize_container(string $container): string
 {
-    return ['top'=>'main', 'top_links'=>'main', 'panel'=>'user_drawer', 'panel_links'=>'user_drawer',
-        'user_links'=>'user_drawer'][$container] ?? (array_key_exists($container, af_menu_containers()) ? $container : 'main');
+    return af_menu_parse_container($container) ?? 'main';
 }
 
 /** Ordinary destinations belong to ACP custom links, never addon auto-discovery.
@@ -111,22 +118,41 @@ function af_menu_registration_allowed(array $item): bool
 function af_menu_register_item(array $item): bool
 {
     $key = strtolower(trim((string)($item['key'] ?? '')));
-    if ($key === '' || !preg_match('~^[a-z][a-z0-9_]*$~', $key)) return false;
+    $source = strtolower(trim((string)($item['source_addon'] ?? 'mybb')));
+    if (!preg_match('~^[a-z][a-z0-9_]{0,63}$~D', $key)
+        || !preg_match('~^[a-z0-9_][a-z0-9_-]{0,63}$~D', $source)) return false;
     $type = strtolower((string)($item['type'] ?? 'link'));
     if (!in_array($type, ['link', 'modal', 'action/system', 'widget'], true)) return false;
+    $hasSection = isset($item['section']);
     $item = array_merge(['key'=>$key, 'source_addon'=>'mybb', 'label'=>$key,
         'icon'=>'', 'type'=>$type, 'default_container'=>'panel_links',
         'default_sortorder'=>100, 'visibility'=>true, 'action'=>[],
         'badge_provider'=>null, 'renderer'=>null, 'widget_config'=>[], 'section'=>'links', 'allowed_containers'=>array_keys(af_menu_containers())], $item);
     if ($type === 'widget' && !is_callable($item['renderer'])) return false;
     $item['key'] = $key; $item['type'] = $type;
+    $item['source_addon'] = $source;
     $item['default_sortorder'] = (int)$item['default_sortorder'];
     $item['default_container'] = af_menu_normalize_container((string)$item['default_container']);
-    $item['section'] = array_key_exists((string)$item['section'], af_menu_sections()) ? (string)$item['section'] : 'settings';
+    $item['section'] = !$hasSection && $item['default_container'] !== 'user_drawer'
+        ? 'none' : af_menu_normalize_section((string)$item['section']);
     $item['allowed_containers'] = array_values(array_intersect(array_keys(af_menu_containers()), (array)$item['allowed_containers']));
     if (!$item['allowed_containers']) $item['allowed_containers'] = [$item['default_container']];
     if (!af_menu_registration_allowed($item)) return false;
-    $GLOBALS['af_advancedmenu_system_registry'][$key] = $item;
+    $registry = &$GLOBALS['af_advancedmenu_system_registry'];
+    $identity = af_menu_provider_identity($item);
+    if (isset($registry[$key]) && af_menu_provider_identity($registry[$key]) !== $identity) {
+        $registry[af_menu_provider_identity($registry[$key])] = $registry[$key];
+        unset($registry[$key]);
+    }
+    // Preserve the legacy bare key unless this key belongs to multiple providers.
+    $lookup = $key;
+    foreach ($registry ?? [] as $registered) {
+        if ($registered['key'] === $key && $registered['source_addon'] !== $source) {
+            $lookup = $identity;
+            break;
+        }
+    }
+    $registry[$lookup] = $item;
     return true;
 }
 
@@ -155,7 +181,6 @@ function af_menu_collect_registry(bool $force = false): array
     static $coreRegistered = false;
     static $calledProviders = [];
     if ($force) {
-        $GLOBALS['af_advancedmenu_system_registry'] = [];
         $coreRegistered = false;
         $calledProviders = [];
     }
@@ -169,10 +194,13 @@ function af_menu_collect_registry(bool $force = false): array
     // only at get_defined_functions() made its catalogue depend on load order.
     // The declarative items intentionally contain callback *names*: reading a
     // manifest must not execute the addon's frontend bootstrap or hooks.
+    $disabled = [];
     if (function_exists('af_discover_addons')) {
         foreach (af_discover_addons() as $addon) {
             $id = strtolower(trim((string)($addon['id'] ?? '')));
-            if ($id === '' || (function_exists('af_is_addon_enabled') && !af_is_addon_enabled($id))) {
+            if ($id === '') continue;
+            if (function_exists('af_is_addon_enabled') && !af_is_addon_enabled($id)) {
+                $disabled[$id] = true;
                 continue;
             }
             $contract = $addon['menu_provider'] ?? null;
@@ -182,7 +210,13 @@ function af_menu_collect_registry(bool $force = false): array
                 // The manifest owner is authoritative; a manifest cannot
                 // impersonate another addon by supplying source_addon.
                 $item['source_addon'] = $id;
-                af_menu_register_item($item);
+                $identity = af_menu_provider_identity($item);
+                $key = strtolower(trim((string)($item['key'] ?? '')));
+                $registry = $GLOBALS['af_advancedmenu_system_registry'] ?? [];
+                if (!isset($registry[$identity])
+                    && (!isset($registry[$key]) || af_menu_provider_identity($registry[$key]) !== $identity)) {
+                    af_menu_register_item($item);
+                }
             }
             $callback = strtolower(trim((string)($contract['callback'] ?? '')));
             if ($callback !== '' && preg_match('~^af_[a-z0-9_]+_menu_provider$~', $callback)
@@ -205,9 +239,16 @@ function af_menu_collect_registry(bool $force = false): array
         }
     }
     // Also exclude stale in-request entries supplied by older addon bootstraps.
-    $items = array_filter($GLOBALS['af_advancedmenu_system_registry'] ?? [], 'af_menu_registration_allowed');
+    $items = array_filter($GLOBALS['af_advancedmenu_system_registry'] ?? [], static fn(array $item): bool =>
+        !isset($disabled[$item['source_addon']]) && af_menu_registration_allowed($item));
     uasort($items, static fn(array $a, array $b): int => [$a['default_sortorder'], $a['key']] <=> [$b['default_sortorder'], $b['key']]);
-    return $items;
+    // Keep the historical bare lookup key when it uniquely identifies an item.
+    $counts = array_count_values(array_column($items, 'key'));
+    $registry = [];
+    foreach ($items as $item) {
+        $registry[$counts[$item['key']] === 1 ? $item['key'] : af_menu_provider_identity($item)] = $item;
+    }
+    return $registry;
 }
 
 function af_menu_item_is_visible(array $item): bool
@@ -237,10 +278,16 @@ function af_menu_apply_override(array $item, ?array $override): array
 {
     $override = $override ?? [];
     $item['enabled'] = (int)($override['enabled'] ?? 1);
-    $item['container'] = af_menu_normalize_container((string)($override['container'] ?? $item['default_container']));
-    if (!in_array($item['container'], $item['allowed_containers'], true)) $item['container'] = $item['default_container'];
+    $item['container'] = af_menu_parse_container($override['container'] ?? null) ?? $item['default_container'];
     $item['sortorder'] = (int)($override['sortorder'] ?? $item['default_sortorder']);
     $section = (string)($override['section'] ?? $item['section']);
+    // Older automatically seeded standalone providers inherited the generic
+    // links section. An ACP placement has its own updated_at or section.
+    if ($item['section'] === 'none' && $section === 'links'
+        && isset($override['created_at'], $override['updated_at'])
+        && (int)$override['created_at'] === (int)$override['updated_at']) {
+        $section = 'none';
+    }
     $item['section'] = $section === 'none' || array_key_exists($section, af_menu_sections()) ? $section : $item['section'];
     if (($override['label_override'] ?? '') !== '') $item['label'] = $override['label_override'];
     if (isset($override['icon_override'])) $item['icon'] = $override['icon_override'];
@@ -248,65 +295,22 @@ function af_menu_apply_override(array $item, ?array $override): array
     return $item;
 }
 
-/** Repair only duplicate provider overrides; the custom-items table is untouched. */
-function af_menu_repair_duplicate_overrides(): void
-{
-    global $db;
-    $q = $db->simple_select(AF_AM_TABLE_OVERRIDES, 'source_addon, item_key, COUNT(*) AS total', '', ['group_by'=>'source_addon, item_key', 'having'=>'COUNT(*) > 1']);
-    while ($group = $db->fetch_array($q)) {
-        $escaped = $db->escape_string((string)$group['item_key']);
-        $source = $db->escape_string((string)$group['source_addon']);
-        $where = "source_addon='{$source}' AND item_key='{$escaped}'";
-        $winner = $db->fetch_array($db->simple_select(AF_AM_TABLE_OVERRIDES, '*', $where, [
-            'order_by'=>'updated_at, created_at', 'order_dir'=>'DESC', 'limit'=>1
-        ]));
-        if (!$winner) continue;
-        $db->delete_query(AF_AM_TABLE_OVERRIDES, $where);
-        $db->insert_query(AF_AM_TABLE_OVERRIDES, array_intersect_key($winner, array_flip([
-            'item_key','source_addon','enabled','container','section','sortorder','label_override','icon_override','created_at','updated_at'
-        ])));
-    }
-}
-
 function af_menu_ensure_registry_overrides(?array $registry = null): void
 {
     global $db;
     $registry = $registry ?? af_menu_collect_registry();
-    foreach ($registry as $key => $item) {
-        $escaped = $db->escape_string($key);
-        $source = (string)$item['source_addon'];
-        $sourceEscaped = $db->escape_string($source);
-        $where = "source_addon='{$sourceEscaped}' AND item_key='{$escaped}'";
-        $exists = (int)$db->fetch_field($db->simple_select(AF_AM_TABLE_OVERRIDES, 'COUNT(*) AS total', $where), 'total');
-        if ($exists) {
-            // Stage-2 defaults pointed at legacy aliases. Move only pristine
-            // rows; an administrator-edited row has a different updated_at.
-            $row = $db->fetch_array($db->simple_select(AF_AM_TABLE_OVERRIDES, '*', $where, ['limit'=>1]));
-            // Theme used to live in the generic settings section. This is a
-            // one-way migration for untouched legacy rows only. Tree-editor
-            // placement must remain authoritative, including settings sections.
-            if ($row && (int)$row['created_at'] === (int)$row['updated_at']
-                && (af_menu_section_config()['theme']['container'] ?? null) === null
-                && $key === 'theme_switcher' && $source === 'mybb'
-                && (string)($row['section'] ?? '') === 'settings') {
-                $db->update_query(AF_AM_TABLE_OVERRIDES, ['section'=>'theme'], $where);
-                $row['section'] = 'theme';
-            }
-            if ($row && (int)$row['created_at'] === (int)$row['updated_at']
-                && in_array((string)$row['container'], ['top','top_links','panel','panel_links','user_links'], true)
-                && ((string)$row['container'] !== (string)$item['default_container']
-                    || (string)($row['section'] ?? '') !== (string)$item['section'])) {
-                $db->update_query(AF_AM_TABLE_OVERRIDES, [
-                    'container'=>$item['default_container'],
-                    'section'=>(string)$item['section'],
-                    'sortorder'=>(int)$item['default_sortorder'],
-                ], $where);
-            }
-            continue; // Provider reloads must never overwrite administrator choices.
-        }
-        $db->insert_query(AF_AM_TABLE_OVERRIDES, ['item_key'=>$key, 'source_addon'=>$source, 'enabled'=>1,
-            'container'=>$item['default_container'], 'section'=>(string)$item['section'], 'sortorder'=>(int)$item['default_sortorder'],
-            'label_override'=>null, 'icon_override'=>null, 'created_at'=>TIME_NOW, 'updated_at'=>TIME_NOW]);
+    $overrides = af_menu_get_overrides();
+    $values = [];
+    foreach ($registry as $item) {
+        if (isset($overrides[af_menu_provider_identity($item)]) || isset($overrides['::'.$item['key']])) continue;
+        $fields = [$item['key'], $item['source_addon'], $item['default_container'], $item['section']];
+        $fields = array_map(static fn(string $value): string => "'".$db->escape_string($value)."'", $fields);
+        $values[] = '('.implode(',', $fields).','.(int)$item['default_sortorder'].','.(int)TIME_NOW.','.(int)TIME_NOW.')';
+    }
+    if ($values) {
+        $db->write_query("INSERT INTO `".TABLE_PREFIX.AF_AM_TABLE_OVERRIDES."`
+            (item_key, source_addon, container, section, sortorder, created_at, updated_at) VALUES "
+            .implode(',', $values)." ON DUPLICATE KEY UPDATE item_key=item_key");
     }
 }
 
@@ -316,7 +320,7 @@ function af_menu_get_overrides(): array
     $out = [];
     $q = $db->simple_select(AF_AM_TABLE_OVERRIDES, '*');
     while ($row = $db->fetch_array($q)) {
-        $identity = strtolower((string)$row['source_addon']).'::'.strtolower((string)$row['item_key']);
+        $identity = af_menu_provider_identity(['source_addon'=>$row['source_addon'], 'key'=>$row['item_key']]);
         if (!isset($out[$identity]) || [(int)$row['updated_at'], (int)$row['created_at']] > [(int)$out[$identity]['updated_at'], (int)$out[$identity]['created_at']]) {
             $out[$identity] = $row;
         }
@@ -335,7 +339,8 @@ function af_menu_configured_registry(bool $ensure = true): array
     }
     $overrides = af_menu_get_overrides();
     foreach ($registry as $key => &$item) {
-        $o = $overrides[af_menu_provider_identity($item)] ?? null;
+        $o = $overrides[af_menu_provider_identity($item)]
+            ?? ($key === $item['key'] ? ($overrides['::'.$key] ?? null) : null);
         $item = af_menu_apply_override($item, $o);
     }
     unset($item);
@@ -346,7 +351,7 @@ function af_menu_configured_registry(bool $ensure = true): array
 /** Presentation switch for legacy providers that still own their frontend markup. */
 function af_menu_system_item_enabled(string $key): bool
 {
-    $items = af_menu_configured_registry();
+    $items = af_menu_configured_registry(false);
     return !isset($items[$key]) || !empty($items[$key]['enabled']);
 }
 
@@ -362,7 +367,7 @@ function af_advancedmenu_ensure_installed(): void
     }
     $done = true;
 
-    global $db, $cache;
+    global $db;
 
     // 1) Таблица
     if (method_exists($db, 'table_exists') && !$db->table_exists(AF_AM_TABLE_ITEMS)) {
@@ -378,11 +383,6 @@ function af_advancedmenu_ensure_installed(): void
     // 3) Шаблоны (не обязательно, но полезно для кастомизации li)
     af_advancedmenu_sync_templates();
 
-    // 4) Кэш
-    if (!is_object($cache)) {
-        return;
-    }
-    $cache->update(AF_AM_CACHE_KEY, null);
 }
 
 function af_advancedmenu_install_db(): void
@@ -448,26 +448,34 @@ function af_advancedmenu_install_db(): void
 
     // Old installations used item_key alone as the primary key. Backfill the
     // owner where it is unambiguous, then enforce the canonical pair.
-    $registry = af_menu_collect_registry();
-    foreach ($registry as $key => $item) {
-        $escaped = $db->escape_string((string)$key);
-        $db->update_query(AF_AM_TABLE_OVERRIDES, ['source_addon'=>(string)$item['source_addon']], "item_key='{$escaped}' AND source_addon=''");
+    $legacy = [];
+    $rows = $db->simple_select(AF_AM_TABLE_OVERRIDES, 'item_key', "source_addon=''");
+    while ($row = $db->fetch_array($rows)) $legacy[$row['item_key']] = true;
+    foreach ($legacy ? af_menu_collect_registry() : [] as $lookup => $item) {
+        if (!isset($legacy[$lookup])) continue;
+        $key = $db->escape_string($item['key']);
+        $source = $db->escape_string($item['source_addon']);
+        // Adopt an ownerless row only if there is no canonical row to preserve.
+        $table = "`".TABLE_PREFIX.AF_AM_TABLE_OVERRIDES."`";
+        $db->write_query("UPDATE {$table} AS legacy
+            LEFT JOIN {$table} AS owned ON owned.item_key=legacy.item_key AND owned.source_addon='{$source}'
+            SET legacy.source_addon='{$source}'
+            WHERE legacy.item_key='{$key}' AND legacy.source_addon='' AND owned.item_key IS NULL");
     }
     $primaryColumns = [];
     $indexes = $db->write_query("SHOW INDEX FROM `".TABLE_PREFIX.AF_AM_TABLE_OVERRIDES."` WHERE Key_name='PRIMARY'");
     while ($index = $db->fetch_array($indexes)) $primaryColumns[(int)$index['Seq_in_index']] = (string)$index['Column_name'];
     ksort($primaryColumns);
-    if (array_values($primaryColumns) !== ['source_addon', 'item_key']) {
+    if (array_values($primaryColumns) === ['item_key']) {
         $db->write_query("ALTER TABLE `".TABLE_PREFIX.AF_AM_TABLE_OVERRIDES."` DROP PRIMARY KEY, ADD PRIMARY KEY (`source_addon`,`item_key`)");
     }
 
-    af_menu_repair_duplicate_overrides();
-    af_menu_ensure_registry_overrides();
 }
 
 function af_advancedmenu_install_settings(): void
 {
-    global $db, $cache;
+    global $db;
+    $settingsAdded = false;
 
     $group_title = 'AdvancedMenu — меню шапки';
     $group_desc  = 'Управление пунктами меню в шапке: верхнее меню (top_links) и меню панели пользователя (panel_links). Можно дописывать или полностью заменять, а также скрывать старые пункты по “паттернам”.';
@@ -514,7 +522,7 @@ function af_advancedmenu_install_settings(): void
         string $optionscode,
         string $value,
         int $disporder
-    ) use ($db, $gid): void {
+    ) use ($db, $gid, &$settingsAdded): void {
         $row = $db->fetch_array($db->simple_select('settings', 'sid', "name='".$db->escape_string($name)."'", ['limit' => 1]));
         $sid = isset($row['sid']) ? (int)$row['sid'] : 0;
 
@@ -529,6 +537,7 @@ function af_advancedmenu_install_settings(): void
             return;
         }
 
+        $settingsAdded = true;
         $db->insert_query('settings', [
             'name'        => $name,
             'title'       => $title,
@@ -607,12 +616,8 @@ function af_advancedmenu_install_settings(): void
         'Если выключено — ассеты не будут внедряться в <head>.',
         'yesno', '1', 70);
 
-    if (function_exists('rebuild_settings')) {
+    if ($settingsAdded && function_exists('rebuild_settings')) {
         rebuild_settings();
-    }
-
-    if (is_object($cache)) {
-        $cache->update('settings', null);
     }
 }
 
@@ -714,34 +719,23 @@ function af_advancedmenu_load_lang(bool $admin = false): void
 
 function af_advancedmenu_get_items(bool $force_db = false): array
 {
-    global $cache, $db;
+    global $db;
+    static $items = null;
 
-    if (!$force_db && is_object($cache)) {
-        $cached = $cache->read(AF_AM_CACHE_KEY);
-        if (is_array($cached) && isset($cached['items']) && is_array($cached['items'])) {
-            return $cached['items'];
-        }
-    }
+    if (!$force_db && $items !== null) return $items;
 
+    // Keep only a request-local snapshot of raw rows. Permissions and ATF
+    // presentation are evaluated separately when rendering each page.
     $items = [];
     $q = $db->simple_select(AF_AM_TABLE_ITEMS, '*', '', ['order_by' => 'location, sort_order, id', 'order_dir' => 'ASC']);
     while ($row = $db->fetch_array($q)) {
         $items[] = $row;
     }
-
-    if (is_object($cache)) {
-        $cache->update(AF_AM_CACHE_KEY, ['items' => $items, 'ts' => TIME_NOW]);
-    }
-
     return $items;
 }
 
 function af_advancedmenu_rebuild_cache(): void
 {
-    global $cache;
-    if (is_object($cache)) {
-        $cache->update(AF_AM_CACHE_KEY, null);
-    }
     af_advancedmenu_get_items(true);
 }
 
@@ -1354,50 +1348,35 @@ function af_menu_navigation_model(): array
     $config = af_menu_section_config();
     $sections = $config;
     $items = [];
-    foreach (af_menu_configured_registry() as $item) {
+    foreach (af_menu_configured_registry(false) as $item) {
         if (af_menu_is_logout($item)) continue;
         $id = 'p:'.af_menu_provider_identity($item);
         if (isset($items[$id])) continue;
         $items[$id] = ['id'=>$id, 'container'=>$item['container'], 'section'=>$item['section'],
             'sortorder'=>(int)$item['sortorder'], 'custom'=>false, 'data'=>$item];
     }
-    // Do not let a different cache projection supply custom placement/order.
-    $custom = af_advancedmenu_get_items(true);
+    $custom = af_advancedmenu_get_items();
     foreach ($custom as $item) {
         if (af_menu_is_logout($item)) continue;
         $id = 'c:'.(int)$item['id'];
-        $items[$id] = ['id'=>$id, 'container'=>af_menu_normalize_container((string)($item['container'] ?? $item['location'])),
+        $items[$id] = ['id'=>$id, 'container'=>(af_menu_parse_container($item['container'] ?? null) ?? af_menu_normalize_container((string)$item['location'])),
             'section'=>af_menu_normalize_section((string)($item['section'] ?? 'links')),
             'sortorder'=>(int)$item['sort_order'], 'custom'=>true, 'data'=>$item];
     }
-    // Repair legacy section moves before exposing a tree that cannot be saved.
-    // A group's placement must satisfy every provider child, not its old row container.
+    // Keep saved memberships even if provider placement restrictions change.
+    // The public renderer hides incompatible items until placement is resolved.
     $notices = [];
+    $savedSections = (string)($GLOBALS['mybb']->settings['af_advancedmenu_sections'] ?? '{}');
+    if (!is_object(json_decode($savedSections))) {
+        $notices[] = 'Не удалось прочитать сохранённые секции. Пункты показаны в сохранённых областях с доступной группировкой.';
+    }
     foreach ($sections as $key => &$section) {
         $section['container'] = $section['container'] ?? 'user_drawer';
-        $allowed = array_keys(af_menu_containers());
-        $members = [];
-        foreach ($items as $id => $entry) {
-            if ($entry['section'] !== $key || ($config[$key]['container'] === null && $entry['container'] !== 'user_drawer')) continue;
-            $members[] = $id;
-            if (!$entry['custom']) $allowed = array_values(array_intersect($allowed, $entry['data']['allowed_containers']));
-        }
-        if ($members && $allowed && !in_array($section['container'], $allowed, true)) {
-            $section['container'] = $allowed[0];
-            foreach ($members as $id) if (in_array($items[$id]['container'], $allowed, true)) {
-                $section['container'] = $items[$id]['container']; break;
-            }
-            $notices[] = 'Секция «'.$section['label'].'» восстановлена в области «'.af_menu_containers()[$section['container']].'» согласно ограничениям провайдеров.';
-        }
-        // Incompatible legacy providers have no common area. Keep the section
-        // in place and retain only incompatible items as standalone permitted links.
-        foreach ($members as $id) {
-            $entry = $items[$id];
-            if (!$entry['custom'] && !in_array($section['container'], $entry['data']['allowed_containers'], true)) {
-                $items[$id]['section'] = 'none';
-                $items[$id]['data']['section'] = 'none';
-                $notices[] = 'Пункт «'.$entry['data']['label'].'» восстановлен вне несовместимой секции в области «'.af_menu_containers()[$entry['container']].'».';
-            }
+        foreach ($items as $entry) {
+            if ($entry['custom'] || $entry['section'] !== $key
+                || ($config[$key]['container'] === null && $entry['container'] !== 'user_drawer')
+                || in_array($section['container'], $entry['data']['allowed_containers'], true)) continue;
+            $notices[] = 'Пункт «'.$entry['data']['label'].'» скрыт из-за ограничений провайдера для этой области.';
         }
     }
     unset($section);
@@ -1439,6 +1418,7 @@ function af_advancedmenu_navigation_rows(): array
     $out = array_fill_keys(array_keys(af_menu_containers()), []);
     $render = static function (string $id) use ($model): string {
         $entry = $model['items'][$id]; $item = $entry['data'];
+        if (!$entry['custom'] && !in_array($entry['container'], $item['allowed_containers'], true)) return '';
         if (empty($item['enabled']) || !($entry['custom'] ? af_advancedmenu_item_is_visible($item) : af_menu_item_is_visible($item))) return '';
         return $entry['custom'] ? af_advancedmenu_render_item($item) : af_advancedmenu_render_registry_item($item);
     };
@@ -1619,7 +1599,8 @@ function af_advancedmenu_render_frontend_nav(?array $preparedPreview = null): st
         .'<aside id="af-am-user-drawer" class="af-am-drawer" role="dialog" aria-modal="true" aria-label="Пользовательское меню" tabindex="-1">'
         .'<div class="af-am-drawer-header"><strong data-af-am-drawer-title>Меню пользователя</strong><button class="af-am-drawer-close" type="button" aria-label="Закрыть пользовательское меню">&times;</button></div>'
         .'<div class="af-am-drawer-body">'.($preview ? '' : af_advancedmenu_render_drawer_account())
-        .($mobile ? '<ul class="af-am-drawer-list af-am-mobile-drawer-links" aria-label="Навигация" hidden></ul>' : '').$drawer.'</div></aside></div>'.($preview ? '' : af_advancedmenu_render_login_fallback());
+        .($mobile ? '<ul class="af-am-drawer-list af-am-mobile-drawer-links" aria-label="Навигация" hidden></ul>'
+            .'<ul class="af-am-drawer-list af-am-mobile-drawer-links af-am-mobile-secondary" aria-label="Дополнительное меню" hidden></ul>' : '').$drawer.'</div></aside></div>'.($preview ? '' : af_advancedmenu_render_login_fallback());
 }
 
 /** Remove duplicate legacy controls while retaining provider-owned runtime. */

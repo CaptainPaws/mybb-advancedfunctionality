@@ -6,6 +6,10 @@ function af_am_editor_catalog(?array $model = null): array
 {
     $model = $model ?? af_menu_navigation_model();
     $items = [];
+    $defaults = [];
+    foreach (af_menu_collect_registry() as $provider) {
+        $defaults[af_menu_provider_identity($provider)] = $provider;
+    }
     foreach ($model['items'] as $entry) {
         if ($entry['custom']) continue;
         $item = $entry['data'];
@@ -16,7 +20,7 @@ function af_am_editor_catalog(?array $model = null): array
             'type'=>$item['type'], 'url'=>(string)($item['action']['url'] ?? ''),
             'visibility'=>'Определяется провайдером', 'action'=>array_map(static fn($value) => is_scalar($value) || $value === null ? $value : '(provider callback)', (array)$item['action']),
             'allowed'=>$item['allowed_containers'], 'container'=>$item['container'], 'section'=>$item['section'],
-            'sortorder'=>(int)$item['sortorder'], 'defaults'=>af_menu_collect_registry()[$item['key']]];
+            'sortorder'=>(int)$item['sortorder'], 'defaults'=>$defaults[af_menu_provider_identity($item)] ?? $item];
         // Callable providers stay on the server, never serialize callback objects.
         $items[$id]['defaults'] = array_intersect_key($items[$id]['defaults'], array_flip([
             'label','icon','default_container','section','default_sortorder'
@@ -30,8 +34,8 @@ function af_am_editor_catalog(?array $model = null): array
         $items[$id] = ['id'=>$id, 'kind'=>'custom', 'key'=>$item['slug'], 'source'=>'AdvancedMenu', 'type'=>'link',
             'label'=>$item['title'], 'icon'=>$item['icon'], 'enabled'=>(int)$item['enabled'], 'url'=>$item['url'],
             'hint'=>$item['hint'], 'visibility'=>$item['visibility'], 'allowed'=>array_keys(af_menu_containers()),
-            'container'=>af_menu_normalize_container((string)($item['container'] ?? $item['location'])),
-            'section'=>af_menu_normalize_section((string)($item['section'] ?? 'links')), 'sortorder'=>(int)$item['sort_order']];
+            'container'=>$entry['container'],
+            'section'=>$entry['section'], 'sortorder'=>(int)$item['sort_order']];
     }
     return $items;
 }
@@ -43,7 +47,9 @@ function af_am_editor_snapshot(): array
     $sections = $model['sections'];
     $tree = $model['tree'];
     // Include all persisted rows, even unavailable providers, for stale-editor detection.
-    $revision = hash('sha256', serialize([$items, af_menu_section_config(), af_menu_get_overrides(), $model['custom']]));
+    $revision = hash('sha256', serialize([
+        $items, $GLOBALS['mybb']->settings['af_advancedmenu_sections'] ?? '', af_menu_get_overrides(), $model['custom']
+    ]));
     return ['items'=>$items, 'sections'=>$sections, 'tree'=>$tree, 'deleted'=>[], 'revision'=>$revision, 'notices'=>$model['notices']];
 }
 

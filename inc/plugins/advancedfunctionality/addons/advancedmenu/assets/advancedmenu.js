@@ -187,22 +187,23 @@
     var shortcuts = mobileHead.querySelector('.af-am-mobile-actions');
     var remainder = drawer.querySelector('.af-am-mobile-drawer-links');
     var home = new URL(mobileHead.querySelector('.af-am-mobile-home').href);
-    var links = Array.from(shell.querySelectorAll('.af-am-drawer-list > li'))
-      .concat(Array.from(railScroll.querySelectorAll('.af-am-bar > .af-am-list > li:not(.af-am-section)')));
+    var secondary = drawer.querySelector('.af-am-mobile-secondary');
+    var links = Array.from(railScroll.querySelectorAll('.af-am-bar > .af-am-list > li:not(.af-am-section)'));
     var moves = [];
     var duplicateHomes = [];
     links.forEach(function (item) {
+      var isSecondary = item.closest('.af-am-secondary') !== null;
       var anchor = item.querySelector('a[href]');
-      if (anchor && anchor.origin === home.origin && !anchor.search && !anchor.hash
+      if (!isSecondary && anchor && anchor.origin === home.origin && !anchor.search && !anchor.hash
           && (anchor.pathname === home.pathname || anchor.pathname === home.pathname.replace(/index\.php$/, ''))) {
         duplicateHomes.push(item);
         return;
       }
       var priority = item.matches('.af-am-private_messages') || item.querySelector('#af_aam_header_link, #af_aas_trigger');
-      if (!priority && !railScroll.contains(item)) return;
+      var target = isSecondary ? secondary : (priority ? shortcuts : remainder);
       var marker = document.createComment('af-am-rail-item');
       item.before(marker);
-      moves.push({item: item, marker: marker, target: priority ? shortcuts : remainder});
+      moves.push({item: item, marker: marker, target: target});
     });
     var logout = railScroll.querySelector('.af-am-logout > a');
     if (logout) {
@@ -227,6 +228,7 @@
       }
       duplicateHomes.forEach(function (item) { item.classList.toggle('af-am-mobile-duplicate', mobile); });
       remainder.hidden = !mobile || !remainder.childElementCount;
+      secondary.hidden = !mobile || !secondary.childElementCount;
       navigation.toggleAttribute('data-af-am-mobile-ready', mobile);
     }
     window.addEventListener('resize', syncMobileLayout);
