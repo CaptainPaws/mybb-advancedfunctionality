@@ -2837,6 +2837,21 @@ function af_apply_preoutput_filters(string $page): string
     // 0.1) Рантайм-синк theme stylesheets
     af_maybe_sync_theme_stylesheets_runtime();
 
+    $previousLookup = $GLOBALS['af_stylesheet_delivery_lookup'] ?? null;
+    $GLOBALS['af_stylesheet_delivery_lookup'] = [];
+    try {
+        return af_render_preoutput_assets($page);
+    } finally {
+        if ($previousLookup === null) {
+            unset($GLOBALS['af_stylesheet_delivery_lookup']);
+        } else {
+            $GLOBALS['af_stylesheet_delivery_lookup'] = $previousLookup;
+        }
+    }
+}
+
+function af_render_preoutput_assets(string $page): string
+{
     // 1) Прогоняем pre_output аддонов
     $addons = af_discover_addons();
 
@@ -2908,13 +2923,10 @@ function af_ensure_theme_bundle_link(string $page): string
 {
     if ($page === '' || defined('IN_ADMINCP')) return $page;
     global $mybb;
-    $statesByTheme = [];
-    foreach (af_get_theme_inheritance_tids(af_current_theme_tid()) as $tid) {
-        $statesByTheme[(int)$tid] = [];
-        $q = $GLOBALS['db']->simple_select(AF_THEME_STYLESHEETS_TABLE, '*', "theme_tid='".(int)$tid."'");
-        while ($state = $GLOBALS['db']->fetch_array($q)) {
-            $statesByTheme[(int)$tid][(string)$state['addon_id']."\0".(string)$state['logical_id']] = $state;
-        }
+    $themeTids = af_get_theme_inheritance_tids(af_current_theme_tid());
+    $statesByTheme = array_fill_keys($themeTids, []);
+    foreach (af_stylesheet_registry_read($themeTids) as $state) {
+        $statesByTheme[(int)$state['theme_tid']][(string)$state['addon_id']."\0".(string)$state['logical_id']] = $state;
     }
     $links = [];
     foreach (af_discover_theme_stylesheets() as $entry) {
@@ -2935,10 +2947,11 @@ function af_ensure_theme_bundle_link(string $page): string
             break;
         }
     }
+    $markup = '';
     foreach ($links as $href) {
-        $page = af_inject_into_head($page, "\n<!--af_theme_stylesheet-->\n<link rel=\"stylesheet\" href=\"".htmlspecialchars_uni($href)."\">\n");
+        $markup .= "\n<!--af_theme_stylesheet-->\n<link rel=\"stylesheet\" href=\"".htmlspecialchars_uni($href)."\">\n";
     }
-    return $page;
+    return $markup === '' ? $page : af_inject_into_head($page, $markup);
 }
 
 /**
@@ -7459,6 +7472,9 @@ function af_get_theme_inheritance_tids(?int $startTid = null): array
         $startTid = 1;
     }
 
+    if (isset($GLOBALS['af_stylesheet_delivery_lookup']['inheritance'][$startTid])) {
+        return $GLOBALS['af_stylesheet_delivery_lookup']['inheritance'][$startTid];
+    }
     $out = [];
     $seen = [];
     $tid = $startTid;
@@ -7479,13 +7495,42 @@ function af_get_theme_inheritance_tids(?int $startTid = null): array
         $guard++;
     }
 
-    return $out ?: [$startTid];
+    if (isset($GLOBALS['af_stylesheet_delivery_lookup'])) {
+        $GLOBALS['af_stylesheet_delivery_lookup']['inheritance'][$startTid] = $out;
+    }
+    return $out;
+}
+
+/** During output, load registry rows once for the whole inheritance chain. */
+function af_stylesheet_registry_read(array $themeTids, string $addonId = ''): array
+{
+    global $db;
+    $themeIn = implode(',', array_map('intval', $themeTids));
+    $cacheable = isset($GLOBALS['af_stylesheet_delivery_lookup']);
+    if ($cacheable && isset($GLOBALS['af_stylesheet_delivery_lookup']['registry'][$themeIn])) {
+        $rows = $GLOBALS['af_stylesheet_delivery_lookup']['registry'][$themeIn];
+    } else {
+        $where = "theme_tid IN ({$themeIn})";
+        if (!$cacheable && $addonId !== '') {
+            $where .= " AND addon_id='" . $db->escape_string($addonId) . "'";
+        }
+        $rows = [];
+        $query = $db->simple_select(AF_THEME_STYLESHEETS_TABLE, '*', $where);
+        while ($row = $db->fetch_array($query)) {
+            $rows[] = $row;
+        }
+        if ($cacheable) {
+            $GLOBALS['af_stylesheet_delivery_lookup']['registry'][$themeIn] = $rows;
+        }
+    }
+    if ($addonId !== '') {
+        return array_filter($rows, static fn(array $row): bool => strcasecmp((string)$row['addon_id'], $addonId) === 0);
+    }
+    return $rows;
 }
 
 function af_find_theme_stylesheet_registry_states_for_file(string $addonId, string $fileRel, array $themeTids = []): array
 {
-    global $db;
-
     $addonId = trim($addonId);
     $fileRel = ltrim(str_replace('\\', '/', trim($fileRel)), '/');
 
@@ -7498,23 +7543,15 @@ function af_find_theme_stylesheet_registry_states_for_file(string $addonId, stri
         $themeTids = af_get_theme_inheritance_tids();
     }
 
-    $addonEsc = $db->escape_string($addonId);
-    $themeIn = implode(',', $themeTids);
     $themeOrder = array_flip($themeTids);
 
     $targetBase = af_theme_stylesheet_base_from_rel($fileRel);
     $targetLogicalId = $addonId . '__' . $targetBase;
     $targetBasename = strtolower((string)basename($fileRel));
 
-    $q = $db->simple_select(
-        AF_THEME_STYLESHEETS_TABLE,
-        '*',
-        "theme_tid IN ({$themeIn}) AND addon_id='{$addonEsc}'"
-    );
-
     $matches = [];
 
-    while ($row = $db->fetch_array($q)) {
+    foreach (af_stylesheet_registry_read($themeTids, $addonId) as $row) {
         $rowThemeTid = (int)($row['theme_tid'] ?? 0);
         $rowSource = ltrim(str_replace('\\', '/', (string)($row['source_file'] ?? '')), '/');
         $rowLogical = (string)($row['logical_id'] ?? '');
@@ -7652,9 +7689,49 @@ function af_find_css_candidate_for_file(string $addonId, string $fileRel): array
     return [];
 }
 
+/** Fetch an individual stylesheet once during delivery, with the legacy name fallback. */
+function af_stylesheet_delivery_row(int $themeTid, int $sid, string $name): array
+{
+    global $db;
+
+    $cacheable = isset($GLOBALS['af_stylesheet_delivery_lookup']);
+    $where = "tid='{$themeTid}'";
+    $fields = 'sid,name,stylesheet,cachefile,attachedto';
+    $row = [];
+    if ($sid > 0) {
+        if ($cacheable && isset($GLOBALS['af_stylesheet_delivery_lookup']['sid'][$themeTid][$sid])) {
+            $row = $GLOBALS['af_stylesheet_delivery_lookup']['sid'][$themeTid][$sid];
+        } else {
+            $query = $db->simple_select('themestylesheets', $fields, $where . " AND sid='{$sid}'", ['limit' => 1]);
+            $row = $db->fetch_array($query) ?: [];
+            if ($cacheable) {
+                $GLOBALS['af_stylesheet_delivery_lookup']['sid'][$themeTid][$sid] = $row;
+            }
+        }
+    }
+    if ($row || $name === '') {
+        return $row;
+    }
+
+    if ($cacheable && isset($GLOBALS['af_stylesheet_delivery_lookup']['name'][$themeTid][$name])) {
+        return $GLOBALS['af_stylesheet_delivery_lookup']['name'][$themeTid][$name];
+    }
+    $escaped = $db->escape_string($name);
+    $query = $db->simple_select('themestylesheets', $fields, $where . " AND name='{$escaped}'",
+        ['order_by' => 'sid', 'order_dir' => 'asc', 'limit' => 1]);
+    $row = $db->fetch_array($query) ?: [];
+    if ($cacheable) {
+        $GLOBALS['af_stylesheet_delivery_lookup']['name'][$themeTid][$name] = $row;
+        if ($row) {
+            $GLOBALS['af_stylesheet_delivery_lookup']['sid'][$themeTid][(int)$row['sid']] = $row;
+        }
+    }
+    return $row;
+}
+
 function af_theme_stylesheet_resolve_theme_href_from_state(array $state, int $themeTid = 0): string
 {
-    global $db, $mybb;
+    global $mybb;
 
     if ($themeTid <= 0) {
         $themeTid = (int)($state['theme_tid'] ?? 0);
@@ -7665,32 +7742,7 @@ function af_theme_stylesheet_resolve_theme_href_from_state(array $state, int $th
     }
 
     $sid = (int)($state['stylesheet_sid'] ?? 0);
-    $themeRow = [];
-
-    if ($sid > 0) {
-        $sidQ = $db->simple_select(
-            'themestylesheets',
-            'sid,name,stylesheet,cachefile,lastmodified',
-            "sid='{$sid}' AND tid='{$themeTid}'",
-            ['limit' => 1]
-        );
-        $themeRow = $db->fetch_array($sidQ) ?: [];
-    }
-
-    if (!$themeRow) {
-        $name = trim((string)($state['stylesheet_name'] ?? ''));
-        if ($name !== '') {
-            $nameEsc = $db->escape_string($name);
-            $nameQ = $db->simple_select(
-                'themestylesheets',
-                'sid,name,stylesheet,cachefile,lastmodified',
-                "tid='{$themeTid}' AND name='{$nameEsc}'",
-                ['order_by' => 'sid', 'order_dir' => 'asc', 'limit' => 1]
-            );
-            $themeRow = $db->fetch_array($nameQ) ?: [];
-        }
-    }
-
+    $themeRow = af_stylesheet_delivery_row($themeTid, $sid, trim((string)($state['stylesheet_name'] ?? '')));
     $name = trim((string)($themeRow['name'] ?? ''));
     if ($name === '') {
         return '';
@@ -7773,8 +7825,6 @@ function af_theme_stylesheet_is_attached_to_request(string $attachedTo): bool
 
 function af_theme_stylesheet_is_usable_on_current_request(array $state, int $themeTid): bool
 {
-    global $db;
-
     $sid = (int)($state['stylesheet_sid'] ?? 0);
     $name = trim((string)($state['stylesheet_name'] ?? ''));
 
@@ -7782,28 +7832,7 @@ function af_theme_stylesheet_is_usable_on_current_request(array $state, int $the
         return false;
     }
 
-    $row = [];
-    if ($sid > 0) {
-        $q = $db->simple_select(
-            'themestylesheets',
-            'sid,attachedto',
-            "sid='" . (int)$sid . "' AND tid='" . (int)$themeTid . "'",
-            ['limit' => 1]
-        );
-        $row = $db->fetch_array($q) ?: [];
-    }
-
-    if (!$row && $name !== '') {
-        $nameEsc = $db->escape_string($name);
-        $q = $db->simple_select(
-            'themestylesheets',
-            'sid,attachedto',
-            "tid='" . (int)$themeTid . "' AND name='{$nameEsc}'",
-            ['order_by' => 'sid', 'order_dir' => 'asc', 'limit' => 1]
-        );
-        $row = $db->fetch_array($q) ?: [];
-    }
-
+    $row = af_stylesheet_delivery_row($themeTid, $sid, $name);
     if (!$row) {
         return false;
     }
@@ -7821,8 +7850,6 @@ function af_theme_stylesheet_is_usable_on_current_request(array $state, int $the
  */
 function af_theme_stylesheet_bundle_contains_source(array $state, int $themeTid, string $addonId, string $fileRel): bool
 {
-    global $db;
-
     $addonId = strtolower(trim($addonId));
     $fileRel = af_theme_stylesheet_canonical_source_file($addonId, $fileRel);
     $candidate = af_find_css_candidate_for_file($addonId, $fileRel);
@@ -7833,16 +7860,7 @@ function af_theme_stylesheet_bundle_contains_source(array $state, int $themeTid,
 
     $sid = (int)($state['stylesheet_sid'] ?? 0);
     $name = trim((string)($state['stylesheet_name'] ?? ''));
-    $row = [];
-    if ($sid > 0) {
-        $q = $db->simple_select('themestylesheets', 'sid,stylesheet', "sid='{$sid}' AND tid='{$themeTid}'", ['limit' => 1]);
-        $row = $db->fetch_array($q) ?: [];
-    }
-    if (!$row && $name !== '') {
-        $nameEsc = $db->escape_string($name);
-        $q = $db->simple_select('themestylesheets', 'sid,stylesheet', "tid='{$themeTid}' AND name='{$nameEsc}'", ['order_by' => 'sid', 'order_dir' => 'asc', 'limit' => 1]);
-        $row = $db->fetch_array($q) ?: [];
-    }
+    $row = af_stylesheet_delivery_row($themeTid, $sid, $name);
     if (!$row) {
         return false;
     }
@@ -7885,8 +7903,6 @@ function af_theme_stylesheet_frontend_href_for_candidate(string $addonId, string
 
 function af_theme_stylesheet_delivery_decision(string $addonId, string $fileRel): array
 {
-    global $db;
-
     $addonId = trim($addonId);
     $fileRel = ltrim(str_replace('\\', '/', trim($fileRel)), '/');
 
@@ -7911,7 +7927,6 @@ function af_theme_stylesheet_delivery_decision(string $addonId, string $fileRel)
     $currentThemeTid = af_current_theme_tid();
     $themeTids       = af_get_theme_inheritance_tids($currentThemeTid);
 
-    $candidate       = af_find_css_candidate_for_file($addonId, $fileRel);
     $states          = af_find_theme_stylesheet_registry_states_for_file($addonId, $fileRel, $themeTids);
 
     if ($states) {
@@ -7995,14 +8010,7 @@ function af_theme_stylesheet_delivery_decision(string $addonId, string $fileRel)
 
         foreach ($themeTids as $themeTid) {
             foreach ($names as $name) {
-                $nameEsc = $db->escape_string($name);
-                $rowQ = $db->simple_select(
-                    'themestylesheets',
-                    'sid,name',
-                    "tid='{$themeTid}' AND name='{$nameEsc}'",
-                    ['order_by' => 'sid', 'order_dir' => 'asc', 'limit' => 1]
-                );
-                $row = $db->fetch_array($rowQ) ?: [];
+                $row = af_stylesheet_delivery_row((int)$themeTid, 0, $name);
 
                 if (!$row) {
                     continue;
