@@ -6,7 +6,7 @@ require_once __DIR__.'/LifecycleFailure.php';
 
 final class AF_ACS_Migrations extends AF_ACS_Repository
 {
-    public const VERSION = '030_individual_ap';
+    public const VERSION = '031_session_energy';
 
     /** Stable migration versions and step identities, in execution order. */
     private const STEPS = [
@@ -40,6 +40,7 @@ final class AF_ACS_Migrations extends AF_ACS_Repository
         '028_archive_policies' => ['archive_policies'],
         '029_statistics' => ['statistics', 'statistics_consumers', 'statistics_receipts'],
         '030_individual_ap' => ['individual_ap'],
+        '031_session_energy' => ['session_energy'],
     ];
 
     private function registry(?string &$version = null, ?string &$object = null): array
