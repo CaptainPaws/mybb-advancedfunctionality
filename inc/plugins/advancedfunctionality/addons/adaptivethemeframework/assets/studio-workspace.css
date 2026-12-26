@@ -654,3 +654,8 @@
 @container (max-width: 52rem) {
     .atf-studio-tree { align-items: start; }
 }
+
+[data-atf-palette-editor] .af-acp-preview-surface {
+  background-color: var(--atf-color-surface, transparent);
+  color: var(--atf-color-text, inherit);
+}

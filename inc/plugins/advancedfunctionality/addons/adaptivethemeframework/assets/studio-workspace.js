@@ -2926,13 +2926,14 @@ for (const editor of document.querySelectorAll('[data-atf-palette-editor]')) {
     for (const row of editor.querySelectorAll('[data-atf-palette-color]')) {
       const color = row.querySelector('input[type=color]');
       const override = row.querySelector('input[type=checkbox]');
-      preview.style.setProperty('--atf-preview-' + override.value.split('.')[1], override.checked ? color.value : color.dataset.default);
+      const property = '--atf-' + override.value.replaceAll('.', '-');
+      if (override.checked) preview.style.setProperty(property, color.value);
+      else preview.style.removeProperty(property);
     }
   }
   editor.addEventListener('input', event => {
-    if (event.target.matches('input[type=color]')) {
-      event.target.closest('[data-atf-palette-color]').querySelector('input[type=checkbox]').checked = true;
-    }
+    const row = event.target.closest('[data-atf-palette-color]');
+    if (row && event.target.matches('input[type=color]')) row.querySelector('input[type=checkbox]').checked = true;
     update();
   });
   update();

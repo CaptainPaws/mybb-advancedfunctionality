@@ -393,7 +393,7 @@ final class Catalog
                 if (!in_array($identity['type'], self::MEDIA_TYPES, true)) throw new DomainException('atf.resource_role');
                 [$mediaId, $actor] = $media;
                 $record = $this->db->fetch_array($this->query("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
-                    WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE"));
+                    WHERE id={$mediaId} AND actor={$actor} AND state IN ('review','accepted') FOR UPDATE"));
                 if (!$record) throw new DomainException('atf.media_state');
                 $pendingAcceptance = !empty(json_decode($record['derivative'], true, 32, JSON_THROW_ON_ERROR)['acceptance']);
                 if ($pendingAcceptance !== ($media[2] ?? false)) throw new DomainException('atf.media_state');

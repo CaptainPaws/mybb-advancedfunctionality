@@ -306,7 +306,7 @@ class AF_ATF_Admin_Presets
         $header = array_replace(af_forum_header_defaults(), [
             'title'=>'Шапка форума', 'show_subtitle'=>false, 'show_description'=>false, 'show_welcome'=>false,
         ]);
-        echo '<section id="atf-preset-preview" class="af-acp-panel atf-acp-card atf-acp-preview" style="'.$e(af_atf_style_tokens($preset)).'"><h3>Предпросмотр</h3>'
+        echo '<section id="atf-preset-preview" class="af-acp-panel atf-acp-card atf-acp-preview" data-atf-palette-preview style="'.$e(af_atf_style_tokens($preset)).'"><h3>Предпросмотр</h3>'
             .af_adaptivethemeframework_frame_library()
             .'<div class="af-acp-preview-surface atf-index">'.af_atf_render_header($header, 'member', true)
             .'<article class="atf-forum-card">'.$frame('card')

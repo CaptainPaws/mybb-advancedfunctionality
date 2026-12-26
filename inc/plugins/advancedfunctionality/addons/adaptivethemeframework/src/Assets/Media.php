@@ -69,7 +69,7 @@ final class Media
         if (!\ATF\Application\StudioV1::allowed('assets')) throw new DomainException('atf.media_denied');
         $table = TABLE_PREFIX.'af_atf_media';
         $result = $this->db->write_query("SELECT original_hash,mime,derivative FROM {$table}
-            WHERE id={$id} AND actor={$actor} AND state='review'", true);
+            WHERE id={$id} AND actor={$actor} AND state IN ('review','accepted')", true);
         $record = $result ? $this->db->fetch_array($result) : null;
         if (!$record) throw new DomainException('atf.media_state');
         return self::verifiedDerivative($this->storage, $record);

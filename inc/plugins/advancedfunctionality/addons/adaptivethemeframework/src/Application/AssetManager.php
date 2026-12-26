@@ -1219,12 +1219,12 @@ final class AssetManager
                     .(isset($colors[$key]) ? ' checked' : '').'> '.$t('palette_use_color').'</label></div>';
                 $advanced .= $field;
             }
-            echo '<fieldset'.\AF_ATF_Admin_Presets::appearanceAttributes($record).'><legend>'.$t('palette_basic').'</legend>'
+            echo '<div data-atf-palette-editor><fieldset'.\AF_ATF_Admin_Presets::appearanceAttributes($record).'><legend>'.$t('palette_basic').'</legend>'
                 .'<input type="hidden" name="paletteSelection" value="1">';
             \AF_ATF_Admin_Presets::appearanceFields($record);
             \AF_ATF_Admin_Presets::preview(af_atf_preset_theme($record, true));
             echo '</fieldset><details><summary>'.$t('palette_advanced').'</summary>'.$advanced.'</details>'
-                .'<p>'.$t('palette_inherit_help').'</p>';
+                .'<p>'.$t('palette_inherit_help').'</p></div>';
         } elseif (in_array($type, Catalog::MEDIA_TYPES, true)) {
             $existing = !empty($passport['media']);
             echo '<label>'.$t('asset_upload').' <select name="mediaId"'.($existing ? '' : ' required').'><option value="">'
