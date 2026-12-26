@@ -226,9 +226,10 @@ final class FamilyStore
                         $artist = $row->artistic;
                         $enabled = (int)($row->technical && $row->enabled && $artist === 'compatible');
                         $patch = $this->quote(\ATF\Build\Compiler::canonicalJson($row->overrides ?? new \stdClass()));
+                        $order = (int)($row->order ?? 1000);
                         $this->write("INSERT INTO {$p}compatibility
-                            (family_id,resource_revision_id,technical,artistic,enabled,reason,overrides,actor,updated_at)
-                            VALUES ({$id},{$revision},'{$technical}','{$artist}',{$enabled},'package.import',{$patch},{$actor},UNIX_TIMESTAMP())");
+                            (family_id,resource_revision_id,technical,artistic,enabled,choice_order,reason,overrides,actor,updated_at)
+                            VALUES ({$id},{$revision},'{$technical}','{$artist}',{$enabled},{$order},'package.import',{$patch},{$actor},UNIX_TIMESTAMP())");
                     }
                 }
                 [$id,$slug,$newUuid] = $identities[$uuid];

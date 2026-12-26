@@ -150,13 +150,14 @@ final class AF_LocalFonts
     }
 
     /** Add newly validated bytes to the existing catalog. Never replace an installed face. */
-    public static function installPortable(object $db, string $name, string $bytes, string $digest): string
+    public static function installPortable(object $db, string $name, string $bytes, string $digest, ?bool &$created = null): string
     {
         if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9 _-]{0,95}\.(woff2?|ttf|otf)$/D',$name)
             || strlen($bytes)>2097152 || !hash_equals($digest,hash('sha256',$bytes))) {
             throw new DomainException('atf.package_font_name');
         }
-        return self::locked($db, static function () use ($name,$bytes,$digest): string {
+        $created = false;
+        return self::locked($db, static function () use ($name,$bytes,$digest,&$created): string {
             $dir = rtrim(self::directory(),'/');
             if (!is_dir($dir) || is_link($dir) || realpath($dir) !== $dir) throw new DomainException('atf.font_directory');
             $target = $dir.'/'.$name;
@@ -176,6 +177,7 @@ final class AF_LocalFonts
                 fclose($file);
                 unlink($temporary);
             }
+            $created = true;
             return self::id($name);
         });
     }
@@ -201,6 +203,18 @@ final class AF_LocalFonts
                 } elseif ((string)$count !== '0') {
                     throw new RuntimeException('af.font_dependencies');
                 }
+                $revisions = TABLE_PREFIX.'af_atf_resource_revisions';
+                $exists = $db->write_query("SELECT COUNT(*) AS n FROM information_schema.tables
+                    WHERE table_schema=DATABASE() AND table_name='".$db->escape_string($revisions)."'", true);
+                if (!$exists) throw new RuntimeException('af.font_dependencies');
+                $count = (string)$db->fetch_field($exists,'n');
+                if ($count === '1') {
+                    $query = $db->write_query("SELECT COUNT(*) AS n FROM {$revisions}
+                        WHERE JSON_UNQUOTE(JSON_EXTRACT(passport_json,'$.font.id'))='{$id}'",true);
+                    if (!$query || (string)$db->fetch_field($query,'n') !== '0') {
+                        throw new RuntimeException('af.font_in_use');
+                    }
+                } elseif ($count !== '0') throw new RuntimeException('af.font_dependencies');
                 $root = realpath(self::directory());
                 if (!$root || is_link($row['abs']) || realpath($row['abs']) !== $root.DIRECTORY_SEPARATOR
                     .str_replace('/', DIRECTORY_SEPARATOR, $relative) || !@unlink($row['abs'])) {

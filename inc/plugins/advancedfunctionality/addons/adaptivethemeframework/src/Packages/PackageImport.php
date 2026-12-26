@@ -295,7 +295,9 @@ final class PackageImport
             if (!$graph instanceof \stdClass) throw new DomainException('atf.package_payload');
             foreach ($graph as $ref=>$review) {
                 $require($ref);
+                $order = $review->order ?? 1000;
                 if (!is_bool($review->technical ?? null) || !is_bool($review->enabled ?? null)
+                    || !is_int($order) || $order < 0 || $order > 4294967295
                     || !in_array($review->artistic ?? null,['unreviewed','compatible','incompatible'],true)) {
                     throw new DomainException('atf.package_payload');
                 }
@@ -341,7 +343,7 @@ final class PackageImport
         if (($font->provider ?? null) !== 'advancededitor' || !is_string($font->id ?? null)
             || !is_string($font->sha256 ?? null)) throw new DomainException('atf.package_dependency');
         if (isset($font->portableFont)) {
-            PortableFonts::validate(Storage::configured(),$font,self::binary($files,$font->sha256,$used));
+            PortableFonts::validate($font,self::binary($files,$font->sha256,$used));
             return;
         }
         try {
@@ -374,13 +376,15 @@ final class PackageImport
     {
         $query = static fn(string $sql): mixed => PortableGraph::query($db,$sql);
         $p = TABLE_PREFIX.'af_atf_';
+        $createdFonts = [];
+        $committing = false;
         $query('START TRANSACTION');
         try {
             $plan = self::plan($db,$manifest,$payload,$files,$deadline);
             if ($plan['missing'] || $plan['addons']['required'] || !hash_equals($request['planHash'],hash('sha256',Compiler::canonicalJson($plan)))) {
                 throw new DomainException('atf.package_plan_changed');
             }
-            self::mapForums($payload,$plan['forums'] ?? [],$request['forumMap'] ?? [],!empty($request['updateOf']));
+            self::mapForums($payload,$plan['forums'] ?? [],$request['forumMap'] ?? []);
             if (!in_array($request['strategy'],['reuse','copy','revision'],true)) throw new DomainException('atf.package_conflict');
             $resourceChoices = $request['resourceChoices'] ?? [];
             foreach ($resourceChoices as $uuid=>$choice) {
@@ -461,7 +465,7 @@ final class PackageImport
                 [$resource,$version] = $identities[$identity];
                 $passport = json_decode(Compiler::canonicalJson(PortableGraph::references($node->passport,$translate)),true,64,JSON_THROW_ON_ERROR);
                 if ($rebind) $passport['afnRevision'] = $afn;
-                if ($node->type === 'typography' && $historical === null) $passport['font'] = (array)PortableFonts::localize($db,$node->passport->font,$files);
+                if ($node->type === 'typography' && $historical === null) $passport['font'] = (array)PortableFonts::localize($db,$node->passport->font,$files,$createdFonts);
                 $passport['dependencies'] = [];
                 foreach ($node->edges as $edge) {
                     if (!isset($map[$edge->ref]) && !$edge->required) continue;
@@ -480,26 +484,39 @@ final class PackageImport
             }
             foreach ($payload->families as $entry) {
                 foreach ((array)($entry->config->defaults->fonts ?? []) as $role=>$font) {
-                    $entry->config->defaults->fonts->$role = PortableFonts::localize($db,$font,$files);
+                    $entry->config->defaults->fonts->$role = PortableFonts::localize($db,$font,$files,$createdFonts);
                 }
             }
             $installed = (new FamilyStore($db))->installPortable($payload,$map + $mergeRefs,$request,$actor,$operation,$manifest,$deadline);
             self::collections($catalog,$payload,$map);
             PackageJobs::result($db,$operation,$archive,$installed + ['manifest'=>$manifest,'resources'=>$map,
                 'updatedFrom'=>(int)($request['updateOf'] ?? 0),'backupSettings'=>$payload->backupSettings ?? null]);
+            $committing = true;
             $query('COMMIT');
         } catch (\Throwable $error) {
-            $db->write_query('ROLLBACK',true);
+            $rolledBack = $db->write_query('ROLLBACK',true);
+            if ($rolledBack && !$committing) {
+                foreach ($createdFonts as $name=>$digest) {
+                    $path = \AF_LocalFonts::directory().$name;
+                    if (is_link($path) || !is_file($path) || hash_file('sha256',$path) !== $digest) continue;
+                    try {
+                        \AF_LocalFonts::remove($db,$name);
+                    } catch (\Throwable $cleanupError) {
+                        // Fail closed when the owner cannot confirm that the new face is unreferenced.
+                        error_log('[ATF] Package operation '.$operation.' font cleanup: '.$cleanupError::class);
+                    }
+                }
+            }
             throw $error;
         }
     }
 
-    public static function mapForums(object $payload,array $plan,array $mapping,bool $updating = false): void
+    public static function mapForums(object $payload,array $plan,array $mapping): void
     {
         $sources = $plan['source'] ?? [];
         $targets = $plan['destination'] ?? [];
         if (!$sources && !$mapping) return;
-        if ($updating || array_diff_key($sources,$mapping) || array_diff_key($mapping,$sources)) {
+        if (array_diff_key($sources,$mapping) || array_diff_key($mapping,$sources)) {
             throw new DomainException('atf.package_forum_mapping');
         }
         $used = [];

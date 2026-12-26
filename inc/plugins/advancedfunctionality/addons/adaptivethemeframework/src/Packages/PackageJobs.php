@@ -124,6 +124,13 @@ final class PackageJobs
         } elseif ($job['kind'] === 'package_compare') {
             $inspected = self::info($db,(int)$request['inspection'],$actor,'package_inspect');
             [$manifest,$payload,$files] = self::read($storage,$queue,$inspected['result_digest'],$deadline);
+            $inspection = json_decode($inspected['summary'],true,64,JSON_THROW_ON_ERROR);
+            $plan = PackageImport::plan($db,$manifest,$payload,$files,$deadline);
+            if ($plan['missing'] || $plan['addons']['required']
+                || !hash_equals($inspection['planHash'],hash('sha256',Compiler::canonicalJson($plan)))) {
+                throw new DomainException('atf.package_plan_changed');
+            }
+            PackageImport::mapForums($payload,$plan['forums'] ?? [],$request['forumMap'] ?? []);
             require_once __DIR__.'/PackageMerge.php';
             $merge = PackageMerge::prepare($db,$storage,$queue,$manifest,$payload,$request,$actor,$deadline);
             unset($merge['localRefs'],$merge['localParents']);
@@ -135,7 +142,7 @@ final class PackageJobs
                     self::archive($storage,$files[$name],32768);
                 }
             }
-            self::result($db,$id,$inspected['result_digest'],$merge + ['inspection'=>$request['inspection'],'updateOf'=>$request['updateOf']]);
+            self::result($db,$id,$inspected['result_digest'],$merge + ['inspection'=>$request['inspection'],'updateOf'=>$request['updateOf'],'forumMap'=>$request['forumMap'] ?? []]);
         } elseif (in_array($job['kind'],['library_restore_plan','library_restore_apply'],true)) {
             require_once __DIR__.'/LibraryRestore.php';
             $legacy = (int)($request['legacy'] ?? 0);
@@ -200,12 +207,13 @@ final class PackageJobs
             while ($row=$db->fetch_array($query)) $resources[] = (int)$row['id'];
         } elseif (in_array($type,['family','backup'],true) || ($type === 'extension' && !$resources)) {
             $families = $store->inspect($request['source'],$request['revision'],$request['expected'])['lineage'];
-            if ($type === 'backup') {
+            if ($type === 'backup' || ($type === 'family' && !empty($request['history']))) {
                 $p = TABLE_PREFIX.'af_atf_';
+                $through = $type === 'family' ? ' AND r.revision_no<='.(int)$request['revision'] : '';
                 $id = (int)end($families)->internalId;
                 $rows = PortableGraph::query($db,"SELECT r.revision_no,r.edit_version,f.slug
                     FROM {$p}family_revisions r JOIN {$p}families f ON f.id=r.family_id
-                    WHERE f.id={$id} ORDER BY r.revision_no LIMIT 129");
+                    WHERE f.id={$id}{$through} ORDER BY r.revision_no LIMIT 129");
                 $families = [];
                 while ($r=$db->fetch_array($rows)) {
                     if (count($families) >= 128 || microtime(true)>=$deadline) throw new DomainException('atf.package_size');
@@ -222,17 +230,28 @@ final class PackageJobs
             if (!$leaf->extensions->css && !$leaf->extensions->javascript) throw new DomainException('atf.package_payload');
         }
         $graph = new PortableGraph($db,$storage,$deadline,$limit,$mode === 'standalone',$type === 'backup');
-        [$payload,$blobs] = $graph->export($families,$resources,$request['css'],$request['scripts']);
+        [$payload,$blobs] = $graph->export($families,$resources,$request['css'],$request['scripts'],true,$type === 'family');
         if ($type === 'backup') {
             require_once __DIR__.'/Backup.php';
             $payload->backupSettings = Backup::portableSettings($db,$families,$request['all']);
         }
         $leaf = $families ? end($families)->config() : null;
+        $optional = ['advancedappearance'=>true,'advancedelementtheme'=>true,'fastnews'=>true];
+        $contracts = \ATF\Components\VisualContract::catalog();
+        foreach ($payload->families as $entry) {
+            $config = $entry->config;
+            $rules = (array)$config->components + (array)$config->templates + (array)($config->animations->{'atf.managed'} ?? []);
+            foreach ($rules as $component=>$_) {
+                $owner = $contracts[$component]['contract']['owner'] ?? null;
+                if ($owner !== null && !in_array($owner,['mybb','adaptivethemeframework'],true)) $optional[$owner] = true;
+            }
+        }
+        ksort($optional,SORT_STRING);
         $meta = ['type'=>$type,'mode'=>$mode,'id'=>$request['id'] ?: ($leaf->portableId ?? throw new DomainException('atf.package_metadata')),
             'name'=>$request['name'],'author'=>$request['author'],'license'=>$request['license'],'version'=>$request['version'],
             'requirements'=>['schemaVersion'=>1,'componentContract'=>2,'atf'=>['minVersion'=>AF_ADAPTIVETHEMEFRAMEWORK_VERSION],
                 'requiredAddons'=>[],
-                'optionalAddons'=>['advancedappearance','advancedelementtheme','fastnews']],
+                'optionalAddons'=>array_keys($optional)],
             'capabilities'=>['customCss'=>$request['css'],'privateScripts'=>$request['scripts'],'trustedJavaScript'=>false]];
         PackageImport::type($meta,$payload);
         return [$meta,$payload,$blobs];

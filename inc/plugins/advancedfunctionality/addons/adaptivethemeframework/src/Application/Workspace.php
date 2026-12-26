@@ -864,8 +864,7 @@ final class Workspace
         }
         if ($section === 'imports') {
             echo '<section id="atf-studio-imports" tabindex="-1"><h2>'.$text('imports').'</h2>';
-            $usesDatabase = \ATF\Infrastructure\Storage::usesDatabase();
-            if ($usesDatabase && StudioV1::allowed('import') && StudioV1::allowed('create') && StudioV1::allowed('assets')) {
+            if (StudioV1::allowed('import') && StudioV1::allowed('create') && StudioV1::allowed('assets')) {
                 echo '<p>'.UI::link(Admin::url('studio', $params+['manage_view'=>'packages']),
                     StudioText::raw('portable_title')).'</p>';
             }
@@ -886,7 +885,8 @@ final class Workspace
                         $importCount++;
                         $meta = json_decode($item['manifest'], true, 16, JSON_THROW_ON_ERROR);
                         $importRows .= '<tr><td>'.UI::e($meta['name'].' · '.$meta['version'].' · '.$meta['type'].' · '.$meta['mode']).'</td><td>'
-                            .UI::e($meta['author'].' · '.$meta['license']).'</td><td>'.count($meta['dependencies']).'</td><td>'
+                            .UI::e($meta['author'].' · '.$meta['license']).'</td><td>'.(isset($meta['dependencies'])
+                                ? (string)count($meta['dependencies']) : '—').'</td><td>'
                             .UI::e($item['slug'].' #'.$item['revision_no']).'</td><td>'.gmdate('Y-m-d H:i', (int)$item['created_at']).' UTC</td>'
                             .'<td><code>'.UI::e($meta['id'].' / '.$item['digest']).'</code></td></tr>';
                     }
@@ -899,16 +899,14 @@ final class Workspace
                         echo '<p role="note">'.$text('imports_empty').'</p>';
                     }
                 }
-                if (!$usesDatabase) {
-                    echo '<p>'.$text('imports_help').'</p>';
-                    echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$text('package_import').'</legend>
-                        <label>'.$text('new_slug').' <input name="slug"></label>
-                        <label>'.$text('package_import').' <input name="package" type="file" accept=".atftheme" required></label>
-                        <button name="studio_action" value="package.inspect">'.$text('package_inspect').'</button>
-                        <label>'.$text('package_hash').' <input name="digest" maxlength="64"></label>
-                        <button name="studio_action" value="package.apply">'.($paletteTarget
-                            ? $text('apply_palette_or_copy') : $text('copy_family')).'</button></fieldset></form>';
-                }
+                echo '<p>'.$text('imports_help').'</p>';
+                echo $form.' enctype="multipart/form-data">'.$hidden.'<fieldset><legend>'.$text('legacy_package_import').'</legend>
+                    <label>'.$text('new_slug').' <input name="slug"></label>
+                    <label>'.$text('package_import').' <input name="package" type="file" accept=".atftheme" required></label>
+                    <button name="studio_action" value="package.inspect">'.$text('package_inspect').'</button>
+                    <label>'.$text('package_hash').' <input name="digest" maxlength="64"></label>
+                    <button name="studio_action" value="package.apply">'.($paletteTarget
+                        ? $text('apply_palette_or_copy') : $text('copy_family')).'</button></fieldset></form>';
             }
             echo '</section>';
         }

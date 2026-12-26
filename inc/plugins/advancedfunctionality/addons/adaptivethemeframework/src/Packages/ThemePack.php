@@ -15,6 +15,7 @@ require_once dirname(__DIR__).'/Build/Compiler.php';
 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
 
 require_once __DIR__.'/FamilyPayload.php';
+require_once __DIR__.'/ArchiveV2.php';
 
 final class ThemePack
 {
@@ -54,7 +55,7 @@ final class ThemePack
         $storage = Storage::configured();
         $bytes = file_get_contents($path);
         if (!$bytes || !str_starts_with($bytes, "PK\x03\x04")) throw new DomainException('atf.package_header');
-        $path = $storage->temporaryDirectory().'/'.$storage->stage($bytes, 524288);
+        [$path,$scratch] = ArchiveV2::temporary($storage,$bytes);
         $zip = new ZipArchive();
         try {
             if ($zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true || $zip->numFiles !== 3) {
@@ -79,6 +80,7 @@ final class ThemePack
         } finally {
             unset($zip);
             if (is_file($path)) unlink($path);
+            if (is_resource($scratch)) fclose($scratch);
         }
         $meta = json_decode($entries['manifest.json'], true, 12, JSON_THROW_ON_ERROR);
         $payload = $entries[($meta['type'] ?? '') === 'family' ? 'family.json' : self::FILE]
@@ -129,10 +131,12 @@ final class ThemePack
             if (strlen($payload) > 262144) throw new DomainException('atf.package_size');
         }
         $manifest = self::manifest($meta, $payload);
-        $path = Storage::configured()->temporaryDirectory().'/'.bin2hex(random_bytes(16));
+        [$path,$scratch] = ArchiveV2::temporary(Storage::configured());
         $zip = new ZipArchive();
-        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::EXCL) !== true) throw new DomainException('atf.zip_create');
         try {
+            if ($zip->open($path,ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+                throw new DomainException('atf.zip_create');
+            }
             $entries = ['manifest.json'=>Compiler::canonicalJson($manifest), $file=>$payload,
                 'checksums.json'=>Compiler::canonicalJson($manifest['entries'])];
             foreach ($entries as $file=>$content) {
@@ -147,6 +151,7 @@ final class ThemePack
         } finally {
             unset($zip);
             if (is_file($path)) unlink($path);
+            if (is_resource($scratch)) fclose($scratch);
         }
     }
 }

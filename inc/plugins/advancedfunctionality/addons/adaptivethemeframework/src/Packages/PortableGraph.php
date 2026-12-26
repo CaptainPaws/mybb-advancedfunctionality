@@ -127,10 +127,13 @@ final class PortableGraph
     private function resource(mixed $id, bool $root = false): string
     {
         if (!is_int($id) || $id < 1 || isset($this->visiting[$id])
-            || count($this->nodes)+count($this->visiting) >= 220 || microtime(true) >= $this->deadline) {
+            || microtime(true) >= $this->deadline) {
             throw new DomainException('atf.package_graph');
         }
         if (isset($this->local[$id]) && (!$root || isset($this->nodes[$this->local[$id]]->passport))) return $this->local[$id];
+        if (!isset($this->local[$id]) && count($this->nodes)+count($this->visiting) >= 220) {
+            throw new DomainException('atf.package_graph');
+        }
         $catalog = new Catalog($this->db);
         $row = $catalog->revision($id);
         $historical = $this->backup && in_array($row['status'],['archived','quarantined','deprecated'],true);
@@ -212,9 +215,19 @@ final class PortableGraph
         return $ref;
     }
 
-    public function export(array $families, array $selected, bool $css, bool $scripts, bool $collections = true): array
+    public function export(array $families, array $selected, bool $css, bool $scripts, bool $collections = true, bool $includeChoices = false): array
     {
-        $familyEntries = [];
+        $familyEntries = $forumAliases = $familyIds = [];
+        if (!$this->backup) {
+            foreach ($families as $family) {
+                if (!$family instanceof Family || microtime(true) >= $this->deadline) throw new DomainException('atf.package_size');
+                foreach ((array)($family->config()->defaults->forumVisual ?? []) as $key=>$_) $forumAliases[$key] = '';
+            }
+            if (count($forumAliases) > 200) throw new DomainException('atf.package_size');
+            ksort($forumAliases,SORT_STRING);
+            $number = 0;
+            foreach ($forumAliases as $key=>$_) $forumAliases[$key] = strstr($key,':',true).':'.(++$number);
+        }
         foreach ($families as $family) {
             if (!$family instanceof Family || microtime(true) >= $this->deadline) throw new DomainException('atf.package_size');
             $config = $family->config();
@@ -222,9 +235,14 @@ final class PortableGraph
             if (!$this->backup && !empty((array)($config->defaults->forumVisual ?? []))) {
                 require_once dirname(__DIR__).'/Families/VisualPolicy.php';
                 $forumTargets ??= \ATF\Families\VisualPolicy::forumTargets();
-                foreach ((array)$config->defaults->forumVisual as $key=>$_) {
-                    $forumLabels[$key] = mb_substr($forumTargets[$key]['path'] ?? $key,0,512);
+                $rules = new \stdClass();
+                foreach ($config->defaults->forumVisual as $key=>$rule) {
+                    if (!isset($forumTargets[$key])) throw new DomainException('atf.package_forum_mapping');
+                    $alias = $forumAliases[$key];
+                    $forumLabels[$alias] = mb_substr($forumTargets[$key]['path'],0,512);
+                    $rules->$alias = $rule;
                 }
+                $config->defaults->forumVisual = $rules;
             }
             $ref = $config->portableId.'@'.$family->revision;
             if (!$css && $config->extensions->css) throw new DomainException('atf.package_css_selection');
@@ -242,20 +260,38 @@ final class PortableGraph
             $familyEntries[$ref] = (object)['ref'=>$ref,'state'=>$family->draft ? 'draft' : 'snapshot',
                 'config'=>self::references($config,fn(mixed $id): string => $this->resource($id))];
             if ($forumLabels) $familyEntries[$ref]->forumLabels = (object)$forumLabels;
+            $familyIds[$family->internalId] = $config->portableId;
         }
         $roots = array_map(fn(int $id): string => $this->resource($id,true),$selected);
         $p = TABLE_PREFIX.'af_atf_';
         $matrix = $groups = [];
+        if ($includeChoices && $familyIds) {
+            $familiesSql = implode(',',array_map('intval',array_keys($familyIds)));
+            $query = self::query($this->db,"SELECT DISTINCT c.resource_revision_id FROM {$p}compatibility c
+                JOIN {$p}resource_revisions v ON v.id=c.resource_revision_id
+                JOIN {$p}resources r ON r.id=v.resource_id
+                WHERE c.family_id IN ({$familiesSql}) AND c.technical='valid' AND c.artistic='compatible' AND c.enabled=1
+                AND v.status IN ('available','validated')
+                AND r.state NOT IN ('archived','quarantined') ORDER BY c.resource_revision_id LIMIT 221");
+            $choices = [];
+            while ($row = $this->db->fetch_array($query)) $choices[] = (int)$row['resource_revision_id'];
+            if (count($choices) > 220) throw new DomainException('atf.package_size');
+            $eligible = (new Catalog($this->db))->eligibility($choices,true);
+            foreach ($choices as $id) {
+                if ($eligible[$id] ?? false) $this->resource($id);
+            }
+        }
         if ($this->local) {
             $ids = implode(',',array_keys($this->local));
-            foreach ($families as $family) {
-                $id = (int)$family->internalId;
-                $query = self::query($this->db,"SELECT resource_revision_id,technical,artistic,enabled,overrides
+            foreach ($familyIds as $id=>$uuid) {
+                $id = (int)$id;
+                $query = self::query($this->db,"SELECT resource_revision_id,technical,artistic,enabled,choice_order,overrides
                     FROM {$p}compatibility WHERE family_id={$id} AND resource_revision_id IN ({$ids})
                     ORDER BY resource_revision_id");
                 while ($entry = $this->db->fetch_array($query)) {
-                    $matrix[$family->config()->portableId][$this->local[(int)$entry['resource_revision_id']]] = (object)[
+                    $matrix[$uuid][$this->local[(int)$entry['resource_revision_id']]] = (object)[
                         'technical'=>$entry['technical'] === 'valid','artistic'=>$entry['artistic'],'enabled'=>(bool)$entry['enabled'],
+                        'order'=>(int)$entry['choice_order'],
                         'overrides'=>json_decode($entry['overrides'] ?? '{}',false,32,JSON_THROW_ON_ERROR)];
                 }
             }
@@ -272,6 +308,6 @@ final class PortableGraph
             }
         }
         return [(object)['families'=>(object)$familyEntries,'resources'=>(object)$this->nodes,'roots'=>array_values(array_unique($roots)),
-            'matrix'=>(object)$matrix,'collections'=>(object)$groups],$this->blobs];
+            'matrix'=>(object)array_map(static fn(array $reviews): object => (object)$reviews,$matrix),'collections'=>(object)$groups],$this->blobs];
     }
 }
