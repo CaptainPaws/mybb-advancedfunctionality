@@ -2456,8 +2456,18 @@ function af_write_lang_file(string $fullpath, array $pairs, bool $force): void
         @mkdir(dirname($fullpath), 0777, true);
     }
 
+    $signature = '// AF language source: ' . hash('sha256', serialize($pairs)) . "\n";
+    if (!$force && ($handle = @fopen($fullpath, 'rb')) !== false) {
+        $header = fgets($handle, 128);
+        $storedSignature = fgets($handle, 128);
+        fclose($handle);
+        if ($header === "<?php\n" && $storedSignature === $signature) {
+            return;
+        }
+    }
+
     // Экранируем значения, собираем код
-    $buf  = "<?php\n";
+    $buf  = "<?php\n" . $signature;
     foreach ($pairs as $k => $v) {
         $rawKey = ltrim((string)$k, "\xEF\xBB\xBF");
         $rawValue = ltrim((string)$v, "\xEF\xBB\xBF");
@@ -2469,15 +2479,14 @@ function af_write_lang_file(string $fullpath, array $pairs, bool $force): void
         $buf .= "\$l['{$key}'] = '{$val}';\n";
     }
 
-    // Перезаписываем, если файл отсутствует, требует force или содержимое отличается (например, после обновления manifest.php)
-    if (!$force && is_file($fullpath)) {
-        $current = @file_get_contents($fullpath);
-        if ($current === $buf) {
-            return;
+    $temporary = @tempnam(dirname($fullpath), '.af-lang-');
+    if ($temporary !== false) {
+        $mode = is_file($fullpath) ? (@fileperms($fullpath) & 0777) : 0644;
+        if (@file_put_contents($temporary, $buf, LOCK_EX) !== strlen($buf)
+            || !@chmod($temporary, $mode ?: 0644) || !@rename($temporary, $fullpath)) {
+            @unlink($temporary);
         }
     }
-
-    @file_put_contents($fullpath, $buf, LOCK_EX);
 }
 
 function af_reload_settings_runtime(): void
@@ -2750,47 +2759,15 @@ function af_core_xmlhttp_bootstrap_addons(): void
         return;
     }
 
-    $base = rtrim((string)AF_ADDONS, '/');
-    if ($base === '' || !is_dir($base)) {
-        return;
-    }
-
-    $manifestFiles = glob($base . '/*/manifest.php');
-    if (!$manifestFiles || !is_array($manifestFiles)) {
-        return;
-    }
-
-    foreach ($manifestFiles as $mf) {
-        if (!is_string($mf) || $mf === '' || !is_file($mf)) {
+    $addons = af_discover_addons();
+    usort($addons, static fn(array $a, array $b): int => strcmp($a['path'], $b['path']));
+    foreach ($addons as $manifest) {
+        $id = (string)$manifest['id'];
+        if (empty($mybb->settings['af_' . $id . '_enabled'])) {
             continue;
         }
 
-        $manifest = require $mf;
-        if (!is_array($manifest)) {
-            continue;
-        }
-
-        $id = (string)($manifest['id'] ?? '');
-        if ($id === '') {
-            // fallback по папке
-            $id = basename(dirname($mf));
-        }
-        if ($id === '') {
-            continue;
-        }
-
-        // включён ли аддон (канон AF: af_{id}_enabled)
-        $enabledKey = 'af_' . $id . '_enabled';
-        if (empty($mybb->settings[$enabledKey])) {
-            continue;
-        }
-
-        $bootstrap = (string)($manifest['bootstrap'] ?? ($id . '.php'));
-        if ($bootstrap === '') {
-            continue;
-        }
-
-        $bootstrapPath = $base . '/' . $id . '/' . $bootstrap;
+        $bootstrapPath = (string)($manifest['bootstrap'] ?? ($manifest['path'] . $id . '.php'));
         if (is_file($bootstrapPath)) {
             require_once $bootstrapPath;
         }
@@ -3224,11 +3201,16 @@ function af_should_skip_preoutput(): bool
 }
 
 
-function af_discover_addons(): array
+function af_discover_addons(bool $refresh = false): array
 {
+    static $discovered = null;
+    if (!$refresh && $discovered !== null) {
+        return $discovered;
+    }
+    unset($GLOBALS['af_css_candidates'], $GLOBALS['af_template_files']);
     $out = [];
     if (!is_dir(AF_ADDONS)) return $out;
-    $scan = scandir(AF_ADDONS);
+    $scan = scandir(AF_ADDONS) ?: [];
     foreach ($scan as $entry) {
         if ($entry === '.' || $entry === '..') continue;
         $path = AF_ADDONS.$entry.'/';
@@ -3244,7 +3226,7 @@ function af_discover_addons(): array
         }
     }
     usort($out, fn($a,$b)=>strcasecmp($a['name'],$b['name']));
-    return $out;
+    return $discovered = $out;
 }
 
 /**
@@ -3712,7 +3694,12 @@ function af_theme_stylesheet_expected_legacy_name(string $addonId, string $sourc
 
 function af_discover_addon_css_candidates(?array $addons = null): array
 {
-    $addons = is_array($addons) ? $addons : af_discover_addons();
+    $allAddons = af_discover_addons();
+    $addons ??= $allAddons;
+    $cacheable = $addons === $allAddons;
+    if ($cacheable && isset($GLOBALS['af_css_candidates'])) {
+        return $GLOBALS['af_css_candidates'];
+    }
     $out = [];
 
     foreach ($addons as $meta) {
@@ -3880,7 +3867,11 @@ function af_discover_addon_css_candidates(?array $addons = null): array
         }
     }
 
-    return array_values($indexed);
+    $candidates = array_values($indexed);
+    if ($cacheable) {
+        $GLOBALS['af_css_candidates'] = $candidates;
+    }
+    return $candidates;
 }
 
 function af_discover_theme_stylesheets(?array $addons = null): array
@@ -6665,13 +6656,7 @@ function af_templates_signature_for_enabled_addons(): string
         $id = $meta['id'] ?? '';
         if ($id === '' || !af_is_addon_enabled($id)) continue;
 
-        $dir = rtrim((string)($meta['path'] ?? ''), '/\\').'/templates/';
-        if (!is_dir($dir)) continue;
-
-        $files = glob($dir.'*.html');
-        if (!$files) continue;
-
-        sort($files, SORT_STRING);
+        $files = af_addon_template_files((string)($meta['path'] ?? ''));
         foreach ($files as $f) {
             $mt = @filemtime($f) ?: 0;
             $sz = @filesize($f) ?: 0;
@@ -6681,6 +6666,14 @@ function af_templates_signature_for_enabled_addons(): string
 
     if (!$parts) return '';
     return sha1(implode(';', $parts));
+}
+
+function af_addon_template_files(string $path): array
+{
+    if ($path === '') {
+        return [];
+    }
+    return $GLOBALS['af_template_files'][$path] ??= (glob(rtrim($path, '/\\') . '/templates/*.html') ?: []);
 }
 
 /**
@@ -6695,17 +6688,7 @@ function af_sync_addon_templates(array $meta, bool $force = false): void
         return;
     }
 
-    $dir = rtrim((string)$meta['path'], '/\\').'/templates/';
-    if (!is_dir($dir)) {
-        return;
-    }
-
-    $files = glob($dir.'*.html');
-    if (!$files) {
-        return;
-    }
-
-    sort($files, SORT_STRING);
+    $files = af_addon_template_files((string)$meta['path']);
 
     foreach ($files as $file) {
         $raw = (string)@file_get_contents($file);
