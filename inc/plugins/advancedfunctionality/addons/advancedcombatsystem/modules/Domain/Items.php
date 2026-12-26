@@ -54,6 +54,9 @@ final class AF_ACS_Items
             $virtual['equipment'][$actor][$spec['slot']]=['item_id'=>$id,'bonuses'=>$spec['bonuses'],'spec'=>$spec];
             // An equipped instance cannot simultaneously fund another item action in the post.
             $virtual['items'][$id]['available']--;
+            if (isset($spec['energy'])) {
+                $effects[]=['kind'=>'set_equipped_ep','entity_id'=>$actor,'calculation'=>$spec['energy']];
+            }
         }
         // A1.2/A1.3: one AP even at full HP/zero effect; no hit-dependent refund.
         $costs=[['kind'=>'ap','amount'=>1]];

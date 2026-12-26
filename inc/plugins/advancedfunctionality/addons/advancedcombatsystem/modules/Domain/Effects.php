@@ -561,7 +561,7 @@ final class AF_ACS_Effects
             $owners=[];
             foreach ($state['session_energy'] as $id=>$energy) {
                 if (!isset($state['entities'][$id]) || !is_array($energy)) self::fail('effects_schema_invalid');
-                self::fields($energy,['sheet_id','source_snapshot_id','current','maximum','version']);
+                self::fields($energy,['sheet_id','source_snapshot_id','current','maximum','version','calculation']);
                 $owner=self::id($energy['sheet_id']??null);
                 self::id($energy['source_snapshot_id']??null);
                 self::resource(['current'=>$energy['current']??null,'maximum'=>$energy['maximum']??null]);
@@ -732,6 +732,21 @@ final class AF_ACS_Effects
                     }
                     $events[]=['type'=>'strike_budget','entity_id'=>$id,'integer_budget'=>$d['integer_budget']];
                 }
+            } elseif ($kind==='set_equipped_ep') {
+                self::fields($op,['kind','entity_id','calculation']);
+                $id=self::id($op['entity_id']??null);
+                $calculation=$op['calculation']??null;
+                if (!isset($v['session_energy'][$id]) || !is_array($calculation) || ($calculation['status']??null)!=='ready') {
+                    self::fail('effects_resource_invalid');
+                }
+                $pool=&$v['session_energy'][$id];
+                $maximum=self::integer($calculation['ep_max']??null);
+                $events[]=['type'=>'maximum_ep_changed','entity_id'=>$id,'before'=>$pool['maximum'],'after'=>$maximum];
+                $pool['maximum']=$maximum;
+                $pool['current']=min($pool['current'],$maximum);
+                $pool['calculation']=$calculation;
+                self::bump($pool);
+                unset($pool);
             } elseif ($kind==='recover_ep') {
                 self::fields($op,['kind','entity_id','amount','source_ref']);
                 self::ref($op['source_ref']??null);

@@ -38,13 +38,20 @@ trait AF_ACS_SessionEnergyPersistence
             $old=$before[$entity];
             if ($balance===$old) continue;
             if ($old['sheet_id']!==$balance['sheet_id'] || $balance['version']<=$old['version']
-                || $old['source_snapshot_id']!==$balance['source_snapshot_id'] || $old['maximum']!==$balance['maximum']
+                || $old['source_snapshot_id']!==$balance['source_snapshot_id']
+                || (!isset($balance['calculation']) && $old['maximum']!==$balance['maximum'])
                 || $balance['current']<0 || $balance['current']>$balance['maximum']) {
                 throw new RuntimeException('ACS_RESOURCE_STATE_CONFLICT');
             }
+            if (isset($balance['calculation'])) {
+                $balance['source_snapshot_id']=$this->insertSnapshot($session,[
+                    'source_system'=>'acs','source_key'=>'energy:'.$old['sheet_id'],
+                    'contract_id'=>'ic-acs.effective-energy.v1','contract_version'=>'1',
+                ],['schema_version'=>1,'previous_snapshot_id'=>$old['source_snapshot_id'],'energy'=>$balance['calculation']]);
+            }
             if ($this->sql('UPDATE '.$this->table('session_energy')
-                .' SET current_ep=?,pool_version=? WHERE session_id=? AND owner_sheet_id=? AND gameplay_policy=? AND pool_version=? AND current_ep=? AND maximum_ep=? AND source_snapshot_id=?',
-                [$balance['current'],$balance['version'],$session,$old['sheet_id'],AF_ACS_GameplayPolicy::R3,$old['version'],
+                .' SET current_ep=?,maximum_ep=?,pool_version=?,source_snapshot_id=? WHERE session_id=? AND owner_sheet_id=? AND gameplay_policy=? AND pool_version=? AND current_ep=? AND maximum_ep=? AND source_snapshot_id=?',
+                [$balance['current'],$balance['maximum'],$balance['version'],$balance['source_snapshot_id'],$session,$old['sheet_id'],AF_ACS_GameplayPolicy::R3,$old['version'],
                     $old['current'],$old['maximum'],$old['source_snapshot_id']])['affected']!==1) throw new RuntimeException('ACS_VERSION_CONFLICT');
             $changes[]=['entity_id'=>(string)$entity,'before'=>$old,'after'=>$balance];
         }
