@@ -7,6 +7,8 @@ ACS владеет боевым состоянием, round/AP/HP, snapshots, se
 - Исходники: [manifest](../../../inc/plugins/advancedfunctionality/addons/advancedcombatsystem/manifest.php), [bootstrap](../../../inc/plugins/advancedfunctionality/addons/advancedcombatsystem/advancedcombatsystem.php). Доставка frontend: `contextual`. Полную конфигурацию и lifecycle читать в коде.
 - [Интеграции и контракты](INTEGRATIONS.md) · [ROADMAP](../../ROADMAP.md) · [AGENTS](../../../AGENTS.md) · [Core](../../ARCHITECTURE.md).
 
+При включении ACS через ACP AdvancedFunctionality сначала запускает штатную установку для пустой схемы или штатное обновление при `ACS_MIGRATION_INCOMPLETE`. Затем активация проверяет готовность схемы. Если checksum незавершённой миграции не совпадает или обнаружено расхождение схемы, включение блокируется с диагностикой ACS.
+
 Срез 42065223; runtime не проверялся.
 
 Частичная ручная проверка владельцем 06.12.2026: Теневой зверь добавлен с ожиданием следующего раунда, три EP-предмета, equip/unequip работают. Публикацию и полную матрицу это не подтверждает; сетка два кольца + амулет реализована, ждёт ручной приёмки.
