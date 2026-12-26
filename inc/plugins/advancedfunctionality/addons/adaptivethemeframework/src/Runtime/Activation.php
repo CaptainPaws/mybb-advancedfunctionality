@@ -53,20 +53,26 @@ final class Activation
         }
     }
 
+    public static function hasPublishedAppearance(object $db, int $family = 0): ?bool
+    {
+        $p = TABLE_PREFIX.'af_atf_';
+        $target = $family ? "AND f.id={$family}" : '';
+        $query = $db->write_query("SELECT 1 FROM {$p}families f JOIN {$p}publications j
+            ON j.family_id=f.id AND j.snapshot_id=f.active_revision_id
+            JOIN {$p}appearance_index i ON i.operation_id=j.operation_id
+            JOIN {$p}build_acceptances a ON a.operation_id=j.operation_id AND a.build_hash=i.build_hash
+            WHERE f.status='active' {$target} LIMIT 1",true);
+        return $query ? (bool)$db->fetch_array($query) : null;
+    }
+
     public static function change(object $db, int $family, int $expected, bool $enabled): array
     {
         if (!defined('IN_ADMINCP') || $family < 0 || $expected < 0
             || !\ATF\Application\StudioV1::granted($family ? 'publish' : 'security')
             || ($family === 0 && self::override() !== null)) throw new DomainException('atf.activation_denied');
         $p = TABLE_PREFIX.'af_atf_';
-        if ($enabled || $family) {
-            $target = $family ? "AND f.id={$family}" : '';
-            $query = $db->write_query("SELECT 1 FROM {$p}families f JOIN {$p}publications j
-                ON j.family_id=f.id AND j.snapshot_id=f.active_revision_id
-                JOIN {$p}appearance_index i ON i.operation_id=j.operation_id
-                JOIN {$p}build_acceptances a ON a.operation_id=j.operation_id AND a.build_hash=i.build_hash
-                WHERE f.status='active' {$target} LIMIT 1",true);
-            if (!$query || !$db->fetch_array($query)) throw new DomainException('atf.activation_unpublished');
+        if (($enabled || $family) && !self::hasPublishedAppearance($db, $family)) {
+            throw new DomainException('atf.activation_unpublished');
         }
         if ($family === 0 && $enabled) {
             require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';

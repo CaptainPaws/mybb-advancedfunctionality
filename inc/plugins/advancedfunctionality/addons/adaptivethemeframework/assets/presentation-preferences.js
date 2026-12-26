@@ -247,6 +247,7 @@
       for (const role of ['palette', 'background', 'header']) {
         const revision = choices[role]?.[requested?.[role]];
         if (Number.isSafeInteger(revision) && revision > 0) root.setAttribute('data-atf-' + role, String(revision));
+        else if (role === 'background' && revision === null) root.dataset.atfBackground = 'none';
       }
     } catch (_) { /* The server has already selected verified defaults. */ }
   }
@@ -361,7 +362,9 @@
         for (const role of roles) {
           const revision = choice.resources[role]?.[fields[role].value]?.id ?? choice.defaults[role];
           const attribute = 'data-atf-' + role;
-          if (Number.isSafeInteger(revision)) root.setAttribute(attribute, revision);
+          if (role === 'background' && (fields[role].value === 'none' || revision === null)) {
+            root.setAttribute(attribute, 'none');
+          } else if (Number.isSafeInteger(revision)) root.setAttribute(attribute, revision);
           else root.removeAttribute(attribute);
         }
         root.dataset.atfMotion = motion.matches ? 'minimal' : fields.motion.value;
@@ -394,7 +397,8 @@
       let unavailable = false;
       for (const role of roles) {
         const choices = model.choices[slug]?.[role] || {};
-        populate(fields[role], choices, resources[role], true);
+        const selected = role === 'background' && resources[role] === null ? 'none' : resources[role];
+        populate(fields[role], choices, selected, true);
         fields[role].closest('label').hidden = Object.keys(choices).length === 0;
         if (typeof resources[role] === 'string' && !Object.hasOwn(choices, resources[role])) unavailable = true;
       }

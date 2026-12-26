@@ -169,11 +169,12 @@ final class Catalog
         return $this->appendRevision($resource, $expected, $passport, null);
     }
 
-    public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport, ?callable $bind = null): int
+    public function admitMedia(int $resource, int $expected, int $mediaId, int $actor, array $passport, ?callable $bind = null, bool $automatic = false): int
     {
-        if ($bind === null) return $this->appendRevision($resource, $expected, $passport, [$mediaId, $actor]);
-        $revision = $this->transaction(function () use ($resource,$expected,$mediaId,$actor,$passport,$bind): int {
-            $revision = $this->appendRevision($resource, $expected, $passport, [$mediaId,$actor], null, null, true);
+        $media = [$mediaId, $actor, $automatic];
+        if ($bind === null) return $this->appendRevision($resource, $expected, $passport, $media);
+        $revision = $this->transaction(function () use ($resource,$expected,$media,$passport,$bind): int {
+            $revision = $this->appendRevision($resource, $expected, $passport, $media, null, null, true);
             $bind($resource, $revision);
             return $revision;
         });
@@ -239,6 +240,54 @@ final class Catalog
         }
         $this->query("INSERT INTO {$p}af_atf_resource_refs (scope,source_id,resource_revision_id,role)
             VALUES ('snapshot',{$snapshot},{$revision},'{$type}') ON DUPLICATE KEY UPDATE source_id=source_id");
+    }
+
+    public function installBuiltInStyles(): void
+    {
+        if (!defined('IN_ADMINCP')) throw new DomainException('atf.seed_denied');
+        require_once dirname(__DIR__).'/Components/Recipe.php';
+        require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+        $materials = \ATF\Components\Recipe::presets();
+        $defaultEffect = \ATF\Components\Recipe::defaults();
+        foreach ($materials as $key=>$material) {
+            \ATF\Components\Recipe::validate($key, (object)$material, (object)$defaultEffect);
+            $this->seedBuiltInStyle('material', $key, ucfirst($key), $material, $defaultEffect);
+        }
+        $names = [
+            'reveal'=>'Fade in', 'fade-out'=>'Fade out', 'lift'=>'Lift on hover', 'slide'=>'Gentle slide',
+            'scale'=>'Scale on hover', 'pulse'=>'Soft pulse', 'glow'=>'Glow on hover', 'shine'=>'Moving shine',
+            'tint'=>'Accent tint', 'border'=>'Border highlight', 'ornament'=>'Ornament highlight',
+            'sway'=>'Gentle sway', 'twinkle'=>'Soft twinkle', 'transition'=>'Visual state transition',
+        ];
+        $effects = ['glow','shine','tint','border','ornament'];
+        foreach (\ATF\Families\VisualPolicy::EFFECTS as $key) {
+            $trigger = match ($key) {
+                'reveal', 'fade-out', 'slide', 'pulse', 'sway', 'twinkle' => 'visible',
+                'transition' => 'state',
+                default => 'hover',
+            };
+            $rule = ['type'=>$key, 'trigger'=>$trigger, 'state'=>'default',
+                'duration'=>1200, 'delay'=>0, 'intensity'=>35, 'iterations'=>1,
+                'direction'=>'normal', 'easing'=>'ease-out'];
+            \ATF\Families\VisualPolicy::effect((object)$rule);
+            $this->seedBuiltInStyle(in_array($key, $effects, true) ? 'effect' : 'animation', $key, $names[$key],
+                $materials['matte'], $defaultEffect+['managed'=>$rule]);
+        }
+    }
+
+    private function seedBuiltInStyle(string $type, string $key, string $name, array $material, array $effect): void
+    {
+        $slug = 'atf.builtin.'.$type.'.'.$key;
+        $passport = ['schemaVersion'=>1, 'name'=>$name, 'author'=>'AdvancedFunctionality',
+            'license'=>'distribution', 'source'=>'ATF distribution', 'description'=>'',
+            'tags'=>[], 'dependencies'=>[], 'legacyKey'=>$key, 'material'=>$material, 'effect'=>$effect];
+        $passport['sourceDigest'] = hash('sha256', json_encode($passport, JSON_THROW_ON_ERROR));
+        try {
+            $this->appendRevision(0, 0, $passport, null, [$type, $slug], null, false, 'validated');
+        } catch (DomainException $error) {
+            // A pre-existing resource occupying a bundled slug keeps its identity and content.
+            if ($error->getMessage() !== 'atf.seed_conflict') throw $error;
+        }
     }
 
     public function seedLegacy(string $type, string $key, array $passport, ?array $media, bool $inTransaction = false): int
@@ -343,8 +392,11 @@ final class Catalog
             if ($media !== null) {
                 if (!in_array($identity['type'], self::MEDIA_TYPES, true)) throw new DomainException('atf.resource_role');
                 [$mediaId, $actor] = $media;
-                $record = $this->row("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
-                    WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE");
+                $record = $this->db->fetch_array($this->query("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
+                    WHERE id={$mediaId} AND actor={$actor} AND state IN ('review','accepted') FOR UPDATE"));
+                if (!$record) throw new DomainException('atf.media_state');
+                $pendingAcceptance = !empty(json_decode($record['derivative'], true, 32, JSON_THROW_ON_ERROR)['acceptance']);
+                if ($pendingAcceptance !== ($media[2] ?? false)) throw new DomainException('atf.media_state');
                 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
                 require_once __DIR__.'/Media.php';
                 [$derivative] = Media::verifiedDerivative(\ATF\Infrastructure\Storage::configured(), $record);
@@ -459,7 +511,8 @@ final class Catalog
                     || in_array($source['state'], ['archived','quarantined'], true)
                     || ($slug === null && $source['origin'] === 'system')) throw new DomainException('atf.protected_resource');
                 $passport = json_decode($source['passport_json'], true, 64, JSON_THROW_ON_ERROR);
-                if (isset($passport['packagedPath']) || isset($passport['legacyKey'])) throw new DomainException('atf.protected_resource');
+                if (isset($passport['packagedPath']) || (isset($passport['legacyKey'])
+                    && ($slug === null || $source['type'] !== 'palette'))) throw new DomainException('atf.protected_resource');
                 $derivative = $passport['media'] ?? null;
                 if ($source['blob_hash'] !== null && (!is_array($derivative)
                     || !hash_equals($source['blob_hash'], $derivative['sha256'] ?? '') || !$this->eligible($revision,true))) {
@@ -474,6 +527,7 @@ final class Catalog
                     $uuid = vsprintf('%s%s-%s-%s-%s-%s%s%s',str_split(bin2hex($bytes),4));
                     $resource = $this->create($uuid,$slug,$source['type'],'adaptivethemeframework');
                     $expected = 0;
+                    unset($passport['legacyKey'], $passport['sourceDigest'], $passport['legacyEnabled'], $passport['migrationStatus']);
                     $passport['copiedFrom'] = ['revisionId'=>$revision,'digest'=>$source['digest']];
                 } else {
                     $passport['tags'] = array_values(array_unique(array_merge($passport['tags'],$tags)));

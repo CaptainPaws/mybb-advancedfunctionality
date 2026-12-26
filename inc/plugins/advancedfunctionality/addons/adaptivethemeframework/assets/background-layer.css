@@ -30,6 +30,9 @@ html[data-atf-build-family][data-atf-background] body.atf-active:not([data-af-la
 html:is([data-atf-style-background="default"]:not([data-atf-stock-background="image"]),[data-atf-style-background="none"]) .af-am-style-preview > .atf-background-layer {
   display:none;
 }
+html[data-atf-build-family][data-atf-background="none"] body.atf-active:not([data-af-layout="content-only"]) > .atf-background-layer--page {
+  display: none;
+}
 .atf-background-layer::before, .atf-background-layer::after {
   content:"";
   position:absolute;

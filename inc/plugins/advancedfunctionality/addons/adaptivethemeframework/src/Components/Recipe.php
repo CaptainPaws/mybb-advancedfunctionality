@@ -54,9 +54,11 @@ final class Recipe
 
     public static function record(object $material): object
     {
-        if (!is_array($material->finish ?? null)) return $material;
+        $finish = $material->finish ?? null;
+        if (!is_array($finish) && !($finish instanceof \stdClass && ($finish->colors ?? null) === [])) return $material;
         $copy = clone $material;
-        $copy->finish = (object)$copy->finish;
+        // Associative decoding of catalog passports can turn an empty color map into a JSON list.
+        $copy->finish = is_array($finish) ? (object)$finish : clone $finish;
         if (isset($copy->finish->colors) && is_array($copy->finish->colors)) $copy->finish->colors = (object)$copy->finish->colors;
         if (is_array($copy->finish->stops ?? null)) {
             $copy->finish->stops = array_map(static fn(mixed $stop): mixed => is_array($stop) ? (object)$stop : $stop,$copy->finish->stops);
@@ -318,7 +320,7 @@ final class Recipe
         }
         $material = (object)array_intersect_key($input, array_flip(array_merge(['mode','base','highlight','shadow','textureRepeat','finish'], self::SURFACE)));
         if (isset($input['materialReference'])) {
-            $material = (object)$input['materialReference'];
+            $material = self::record((object)$input['materialReference']);
         }
         if (isset($input['texture'])) $material->texture = $input['texture'];
         if (isset($input['color'])) $material->color = $input['color'];

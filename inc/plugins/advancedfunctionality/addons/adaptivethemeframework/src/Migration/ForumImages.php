@@ -39,9 +39,11 @@ final class ForumImages
         $input = PolicyEditor::input($request);
         $input['reset'] = false;
         $input['copy'] = '';
-        $input['merge'] = true;
+        $old = (array)($family['config']->defaults->forumVisual->$target ?? []);
+        // Replace only migrated fields. Empty legacy values for intensity inherit from the family.
+        $input['values'] = array_filter($record['effects'], 'is_int')
+            + array_diff_key($old, $record['effects'] + ['background'=>true]);
         unset($input['animationRevision']);
-        $input['values'] = array_filter($record['effects'],static fn($value)=>is_int($value)) + $input['values'];
         if ($record['cleared'] || !$record['enabled']) {
             $input['values']['background'] = 'none';
         } elseif ($record['image'] !== '') {
@@ -84,6 +86,7 @@ final class ForumImages
             }
             $input['values']['background'] = (object)['resourceRevisionId'=>$asset];
         }
+        if ($old == $input['values']) return ['pending'=>false,'editVersion'=>$version];
         $saved = $store->save('families.policy','','',$source,$revision,$version,$actor,$diagnostic,'','',$input);
         return ['pending'=>false,'editVersion'=>$saved['editVersion']];
     }

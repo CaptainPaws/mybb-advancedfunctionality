@@ -3,19 +3,30 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 function task_af_atf_operations(array $task): void
 {
-    global $db;
-    if (!defined('IN_TASK') || defined('IN_ADMINCP') || (int)($task['enabled'] ?? 0) !== 1
-        || ($task['file'] ?? '') !== 'af_atf_operations' || (int)($task['nextrun'] ?? PHP_INT_MAX) > TIME_NOW
+    global $db, $mybb;
+    $manual = defined('IN_ADMINCP') && $mybb->get_input('action') === 'run'
+        && $mybb->get_input('tid', MyBB::INPUT_INT) === (int)($task['tid'] ?? 0)
+        && $mybb->get_input('my_post_key') !== '' && verify_post_check($mybb->get_input('my_post_key'), true)
+        && check_admin_permissions(['module'=>'tools', 'action'=>'tasks'], false);
+    $scheduled = defined('IN_TASK') && !defined('IN_ADMINCP') && (int)($task['nextrun'] ?? PHP_INT_MAX) <= TIME_NOW;
+    if ((!$scheduled && !$manual) || (int)($task['enabled'] ?? 0) !== 1
+        || ($task['file'] ?? '') !== 'af_atf_operations'
         || !function_exists('af_task_runtime_available') || !af_task_runtime_available('adaptivethemeframework')) {
         return;
     }
+    if ($manual) {
+        require_once AF_ADDONS.'adaptivethemeframework/src/Application/StudioV1.php';
+        if (!\ATF\Application\StudioV1::allowed('security')) return;
+    }
     require_once AF_ADDONS.'adaptivethemeframework/src/Infrastructure/Environment.php';
-    $record = static function (string $failure = '') use ($db, $task): void {
+    $record = static function (string $failure = '') use ($db, $task, $manual): void {
         $checked = $failure === '' ? 'UNIX_TIMESTAMP()' : '0';
         $tid = (int)($task['tid'] ?? 0);
         $hash = hash_file('sha256', __FILE__);
         $code = $db->escape_string($failure);
-        $runtime = $db->escape_string(json_encode(\ATF\Infrastructure\Environment::inspect(), JSON_THROW_ON_ERROR));
+        $environment = \ATF\Infrastructure\Environment::inspect();
+        $environment['trigger'] = $manual ? 'acp' : 'scheduler';
+        $runtime = $db->escape_string(json_encode($environment, JSON_THROW_ON_ERROR));
         if (!$tid || !$hash || !$db->write_query("INSERT INTO ".TABLE_PREFIX."af_atf_worker_health
             (id,task_id,script_hash,checked_at,failure,runtime_json) VALUES (1,{$tid},'{$hash}',{$checked},'{$code}','{$runtime}')
             ON DUPLICATE KEY UPDATE task_id={$tid},script_hash='{$hash}',checked_at={$checked},failure='{$code}',runtime_json='{$runtime}'", true)) {

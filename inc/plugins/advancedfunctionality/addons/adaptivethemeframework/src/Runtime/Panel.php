@@ -69,12 +69,14 @@ final class Panel
             WHERE COALESCE(vs.enabled,1)=1 AND f.status='active' AND f.active_revision_id=j.snapshot_id AND NOT ".$invalid('i.operation_id','i.choices')."
             ORDER BY f.id LIMIT 65{$suffix}");
         $index = $names = $versions = $saved = $ids = [];
+        $allowNoBackground = !empty(af_atf_config_library('backgrounds')['library']['allow_none']);
         while ($row = $db->fetch_array($rows)) {
             $slug = $row['slug'];
             if (count($index) >= 64) throw new DomainException('atf.panel_limit');
             $index[$slug] = json_decode($row['choices'], true, 16, JSON_THROW_ON_ERROR);
             $index[$slug]['css'] = $row['css_digest'];
             $index[$slug]['operation'] = (int)$row['operation_id'];
+            $index[$slug]['allowNoBackground'] = $allowNoBackground;
             $ids[$index[$slug]['id']] = $slug;
             $names[$slug] = $row['name'];
             $versions[$slug] = [$row['generation'], $row['build_hash'], $row['visibility_version']];
@@ -142,7 +144,7 @@ final class Panel
                 else $saved['global']['motion'] = $row['preference_value'];
             }
         }
-        $version = hash('sha256', json_encode([$default,$versions,$saved,$accountVersions ?? []], JSON_THROW_ON_ERROR));
+        $version = hash('sha256', json_encode([$default,$versions,$saved,$accountVersions ?? [],$allowNoBackground], JSON_THROW_ON_ERROR));
         $model = compact('index','names','saved','version','default');
         if (!$lock) $models[$key] = $model;
         return $model;
@@ -160,7 +162,8 @@ final class Panel
                     if (!is_string($slug) || !preg_match('/^[a-z0-9-]{1,80}$/D',$slug) || !is_array($resources)) continue;
                     foreach (\ATF\Assets\Compatibility::ROLES as $role) {
                         $choice = $resources[$role] ?? null;
-                        if (is_string($choice) && preg_match('/^[a-f0-9-]{36}$/D',$choice)) {
+                        if (is_string($choice) && (preg_match('/^[a-f0-9-]{36}$/D',$choice)
+                            || ($role === 'background' && $choice === 'none'))) {
                             $families[$slug]['resources'][$role] = $choice;
                         }
                     }
@@ -239,6 +242,7 @@ final class Panel
         $attrs = ' data-atf-build-family="'.$slug.'"';
         foreach ($resolved['effective'] as $role=>$revision) {
             if ($revision !== null) $attrs .= ' data-atf-'.$role.'="'.(int)$revision.'"';
+            elseif ($role === 'background') $attrs .= ' data-atf-background="none"';
         }
         if (!$uid) {
             if (defined('ATF_GUEST_PREFERENCE_MIGRATION') && ATF_GUEST_PREFERENCE_MIGRATION === true) {
@@ -392,9 +396,10 @@ final class Panel
 
     public static function preferences(): array
     {
-        global $mybb;
+        global $mybb, $lang;
         if (!self::enabled()) return [];
         try {
+            af_load_addon_lang('adaptivethemeframework', false);
             $uid = (int)$mybb->user['uid'];
             $model = self::model($uid, false);
             $model['choices'] = $model['preview'] = [];
@@ -405,6 +410,9 @@ final class Panel
                 $model['preview'][$slug] = ['css'=>$css,
                     'integrity'=>'sha256-'.base64_encode(hex2bin($digest)), 'defaults'=>$family['defaults'],
                     'resources'=>[], 'thumbnail'=>''];
+                if ($family['allowNoBackground']) {
+                    $model['choices'][$slug]['background']['none'] = $lang->atf_panel_no_background;
+                }
                 if (isset(af_atf_visual_family_registry()[$slug])) {
                     $model['preview'][$slug]['thumbnail'] = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/'
                         .'adaptivethemeframework/assets/family-thumbnails/'.$slug.'.svg');
@@ -441,7 +449,6 @@ final class Panel
         global $mybb, $lang;
         $model = self::preferences();
         if (!$model) return '';
-        af_load_addon_lang('adaptivethemeframework', false);
         $label = static fn(string $key): string => htmlspecialchars_uni((string)($lang->{'atf_panel_'.$key} ?? $key));
         foreach (['default','unavailable','reset_notice','save_error','selected'] as $key) {
             $model['labels'][$key] = (string)($lang->{'atf_panel_'.$key} ?? $key);
@@ -517,7 +524,7 @@ final class Panel
                 self::query("UPDATE {$p}af_atf_user_family_preferences SET preferences=JSON_REMOVE(preferences,'$.resources','$.effects','$.darkening','$.pendingLegacyResources'),
                     edit_version=edit_version+1 WHERE uid={$uid}");
             }
-            if ($family['matrix'] || $request->get_input('resetCurrent') === '1') {
+            if ($family['matrix'] || $family['allowNoBackground'] || $request->get_input('resetCurrent') === '1') {
                 $json = $db->escape_string(json_encode(['resources'=>$resources], JSON_THROW_ON_ERROR));
                 $pending = 'preferences';
                 foreach (array_keys($resources) as $role) $pending = "JSON_REMOVE({$pending},'$.pendingLegacyResources.{$role}')";

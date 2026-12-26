@@ -122,14 +122,15 @@ final class Expert
         }
         if ($editable && StudioV1::allowed('css') && $view) {
             require_once dirname(__DIR__).'/Expert/CssModules.php';
-            echo $form.' data-atf-css-editor id="atf-expert-css-modules">'.$hidden.'<fieldset><legend>'.$t('expert_css_modules').'</legend><p>'.$t('expert_css_scope').'</p>';
+            echo $form.' data-atf-css-editor id="atf-expert-css-modules" tabindex="-1">'.$hidden
+                .'<fieldset><legend>'.$t('expert_css_modules').'</legend><p>'.$t('expert_css_scope').'</p>';
             $modules = $view['config']->extensions->css;
             for ($index = 0; $index < \ATF\Expert\CssModules::MAX_MODULES; $index++) {
                 $module = $modules[$index] ?? null;
                 echo '<details'.($module || $index === 0 ? ' open' : '').'><summary>'.$t('expert_module').' '.($index+1).'</summary>
                     <label>'.$t('expert_module_id').' <input name="cssId[]" value="'.UI::e($module->id ?? '').'"
                         maxlength="32" pattern="[a-z][a-z0-9-]{0,31}"></label>
-                    <textarea name="cssSource[]" maxlength="'.\ATF\Expert\CssModules::MAX_SOURCE.'" rows="7"
+                    <textarea name="cssSource[]" maxlength="'.\ATF\Expert\CssModules::MAX_SOURCE.'" rows="16"
                         aria-label="'.$t('expert_css_modules').'" spellcheck="false"'.self::code('css').'>'
                         .UI::e($module->source ?? '').'</textarea><button type="button" data-atf-format>'.$t('expert_format').'</button></details>';
             }

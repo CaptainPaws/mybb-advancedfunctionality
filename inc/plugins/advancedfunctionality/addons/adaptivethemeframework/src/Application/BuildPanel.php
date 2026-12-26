@@ -200,7 +200,18 @@ final class BuildPanel
                                 $css = str_replace('url("'.$file.'")',
                                     'url("data:'.$metadata['mime'].';base64,'.base64_encode($bytes).'")', $css);
                             }
-                            if (!empty($definitions['fonts'])) {
+                            if (!empty($definitions['publicFonts'])) {
+                                require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+                                require_once dirname(__DIR__).'/Runtime/PublicAssets.php';
+                                foreach ($definitions['publicFonts'] as $face) {
+                                    $file = \ATF\Assets\EditorFonts::filename($face);
+                                    $reference = ($definitions['delivery'] ?? null) === 'mybb'
+                                        ? \ATF\Runtime\PublicAssets::reference($file) : $file;
+                                    $bytes = $storage->readPrivate($face['sha256'],$face['bytes']);
+                                    $css = str_replace('url("'.$reference.'")',
+                                        'url("data:font/'.$face['format'].';base64,'.base64_encode($bytes).'")', $css);
+                                }
+                            } elseif (!empty($definitions['fonts'])) {
                                 require_once dirname(__DIR__).'/Assets/EditorFonts.php';
                                 $fontCss = \ATF\Assets\EditorFonts::previewCss(json_decode(json_encode($definitions['fonts'],
                                     JSON_THROW_ON_ERROR), false, 32, JSON_THROW_ON_ERROR), ['body','heading']);

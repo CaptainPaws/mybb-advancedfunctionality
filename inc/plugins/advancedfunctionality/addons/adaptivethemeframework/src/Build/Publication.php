@@ -101,8 +101,7 @@ final class Publication
             $verifier->verifyResources($verified, (new \ATF\Infrastructure\Operations($this->db))->limit('bytes'));
             $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
             if (($manifest['capabilities']['previewOnly'] ?? null) !== false
-                || ($manifest['capabilities']['trustedJavaScript'] ?? null) !== false
-                || ($manifest['capabilities']['customCss'] ?? null) !== false) {
+                || ($manifest['capabilities']['trustedJavaScript'] ?? null) !== false) {
                 throw new DomainException('atf.artifact_scope');
             }
             if ((($manifest['definitions']['delivery'] ?? null) === 'mybb') !== $controlled) {
@@ -139,6 +138,15 @@ final class Publication
                         $storage->readPrivate($media['sha256'],4194304));
                 } else {
                     $mediaFiles[$id] = $storage->publishDerivative($resource['media']);
+                }
+            }
+            foreach ($manifest['definitions']['publicFonts'] ?? [] as $face) {
+                require_once dirname(__DIR__).'/Assets/EditorFonts.php';
+                if ($controlled) {
+                    \ATF\Runtime\PublicAssets::prepare($this->db,$storage,$operation,\ATF\Assets\EditorFonts::filename($face),
+                        $storage->readPrivate($face['sha256'],$face['bytes']));
+                } else {
+                    $storage->publishFont($face);
                 }
             }
             if ($controlled) {

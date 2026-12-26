@@ -222,10 +222,10 @@ class AF_ATF_Admin_Presets
     {
         $e = 'af_atf_header_escape';
         echo '<div class="atf-acp-color" data-atf-color data-fallback="'.$e($fallback).'">'
-            .'<label>'.$label.'<input class="textbox" type="text" name="'.$e($name).'" value="'.$e($value)
-            .'" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="Авто"'.($required ? ' required' : '').'></label>'
-            .'<input type="color" value="'.$e(af_atf_preset_hex($value) ? $value : $fallback).'" aria-label="'.$e($label).'">'
-            .'<button type="button" class="button" data-atf-reset-color>Сбросить</button></div>';
+            .'<label>'.self::appearanceLabel($label).'<input class="textbox" type="text" name="'.$e($name).'" value="'.$e($value)
+            .'" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="'.self::appearanceLabel('Авто').'"'.($required ? ' required' : '').'></label>'
+            .'<input type="color" value="'.$e(af_atf_preset_hex($value) ? $value : $fallback).'" aria-label="'.$e(self::appearanceLabel($label)).'">'
+            .'<button type="button" class="button" data-atf-reset-color>'.self::appearanceLabel('Сбросить').'</button></div>';
     }
 
     private static function editor(array $record, string $id, bool $new, string $revision, array $draft = []): void
@@ -236,28 +236,87 @@ class AF_ATF_Admin_Presets
         $action = AF_Admin_Adaptivethemeframework::libraryProviderUrl('presets', $new ? ['atf_new'=>'1'] : ['atf_preset'=>$id]);
         $preset = af_atf_preset_theme($record, false);
         $name = is_string($draft['name'] ?? null) ? $draft['name'] : ($new ? $record['name'] : $preset['label']);
-        $meta = [
-            'seed' => $record['seed_main'], 'recipes' => af_atf_preset_recipes($record),
-            'zones' => array_merge(...array_values(af_atf_preset_zones())), 'levels' => af_atf_preset_levels(),
-        ];
-        AF_Admin_Adaptivethemeframework::asset('admin.js');
         echo '<p><a href="'.$e($base).'">К библиотеке</a> '
             .($new ? '' : AF_Admin_Adaptivethemeframework::familyAssignmentsLink('palette',$id))
             .'</p><form method="post" class="atf-acp-constructor" action="'.$e($action).'"'
-            .' data-atf-constructor="'.$e(json_encode($meta, JSON_UNESCAPED_UNICODE)).'">'
+            .'>'
             .'<input type="hidden" name="my_post_key" value="'.$e($mybb->post_code).'">'
             .'<input type="hidden" name="atf_revision" value="'.$e($revision).'"><input type="hidden" name="atf_preset_action" value="save">'
             .'<div class="atf-acp-constructor-grid"><div><fieldset class="af-acp-panel atf-acp-card"><legend>'.($new ? 'Новый пресет' : 'Редактирование пресета').'</legend>'
             .'<div class="atf-acp-fields"><label>Название<input class="textbox" name="atf_preset_data[name]" value="'.$e($name).'" required></label>'
             .'<label>Порядок<input class="textbox" type="number" min="0" max="9999" required name="atf_preset_data[order]" value="'.$record['order'].'"></label>'
             .'<label><input type="checkbox" name="atf_preset_data[enabled]" value="1"'.($record['enabled'] ? ' checked' : '').'> Доступен пользователям</label>'
-            .'<label>Режим<select name="atf_preset_data[mode]"><option value="simple"'.($record['mode'] === 'simple' ? ' selected' : '').'>Упрощённый</option>'
-            .'<option value="advanced"'.($record['mode'] === 'advanced' ? ' selected' : '').'>Расширенный</option></select></label></div>';
+            .'</div></fieldset><div'.self::appearanceAttributes($record).'>';
+        self::appearanceFields($record,$draft);
+        echo '</div><button class="af-acp-primary" type="submit">Сохранить пресет</button>'.AF_ATF_Admin_Save_Trace::control()
+            .'<p role="status" data-atf-registry-status hidden></p></div>';
+        self::preview($preset);
+        echo '</div></form>';
+    }
+
+    public static function appearanceAttributes(array $record): string
+    {
+        $meta = [
+            'seed' => $record['seed_main'], 'recipes' => af_atf_preset_recipes($record),
+            'zones' => array_merge(...array_values(af_atf_preset_zones())), 'levels' => af_atf_preset_levels(),
+        ];
+        AF_Admin_Adaptivethemeframework::asset('admin.js');
+        return ' data-atf-constructor="'.af_atf_header_escape(json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)).'"';
+    }
+
+    private static function appearanceLabel(string $label): string
+    {
+        if (($GLOBALS['lang']->language ?? '') === 'russian') return $label;
+        return [
+            'Металл' => 'Metal',
+            'Кристаллы' => 'Crystals',
+            'Технологические элементы' => 'Technical details',
+            'Сепараторы' => 'Separators',
+            'Карточки форумов' => 'Forum cards',
+            'Интерфейс' => 'Interface',
+            'Основной металл' => 'Base metal',
+            'Светлые фаски' => 'Light bevels',
+            'Тёмные поверхности' => 'Dark surfaces',
+            'Тени' => 'Shadows',
+            'Основной цвет' => 'Base crystal',
+            'Светлые грани' => 'Light facets',
+            'Тёмные грани' => 'Dark facets',
+            'Блики' => 'Highlights',
+            'Световые вставки' => 'Light inserts',
+            'Декоративные акценты' => 'Decorative accents',
+            'Свечение' => 'Glow',
+            'Линия' => 'Line',
+            'Свечение линии' => 'Line glow',
+            'Акцентный фильтр' => 'Accent tint',
+            'Локальная подсветка' => 'Local glow',
+            'Акцентные ссылки' => 'Accent links',
+            'Активная навигация' => 'Active navigation',
+            'Декоративные иконки' => 'Decorative icons',
+            'Свечение рамок' => 'Frame glow',
+            'Акцентный фильтр карточек' => 'Card accent tint',
+            'Локальная подсветка карточек' => 'Card glow',
+            'Затемнение карточек' => 'Card shade',
+            'Режим' => 'Mode',
+            'Упрощённый' => 'Simple',
+            'Расширенный' => 'Advanced',
+            'Основной акцент' => 'Main accent',
+            'Интенсивность карточек' => 'Card intensity',
+            'Сбросить' => 'Reset',
+            'Авто' => 'Auto',
+            'Предпросмотр' => 'Preview',
+        ][$label] ?? $label;
+    }
+
+    public static function appearanceFields(array $record, array $draft = []): void
+    {
+        echo
+            '<label>'.self::appearanceLabel('Режим').'<select name="atf_preset_data[mode]"><option value="simple"'.($record['mode'] === 'simple' ? ' selected' : '').'>'.self::appearanceLabel('Упрощённый').'</option>'
+            .'<option value="advanced"'.($record['mode'] === 'advanced' ? ' selected' : '').'>'.self::appearanceLabel('Расширенный').'</option></select></label>';
         self::colorField('atf_preset_data[main]', 'Основной акцент', is_string($draft['main'] ?? null) ? $draft['main'] : $record['main'], $record['seed_main'], true);
         self::levelField('glow', af_atf_preset_levels()['glow'], $record);
-        echo '</fieldset><div data-atf-advanced>';
+        echo '<div data-atf-advanced>';
         foreach (af_atf_preset_zones() as $group => $zones) {
-            echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.$group.'</legend><div class="atf-acp-fields">';
+            echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.self::appearanceLabel($group).'</legend><div class="atf-acp-fields">';
             foreach ($zones as $key => [$label, , $fallback]) {
                 $seed = $fallback ?? match ($key) {
                     'light', 'link' => $record['seed_light'], 'dark' => $record['seed_dark'], default => $record['main'],
@@ -266,23 +325,20 @@ class AF_ATF_Admin_Presets
             }
             echo '</div></fieldset>';
         }
-        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>Интенсивность карточек</legend>';
+        echo '<fieldset class="af-acp-panel atf-acp-card"><legend>'.self::appearanceLabel('Интенсивность карточек').'</legend>';
         foreach (array_slice(af_atf_preset_levels(), 1) as $key => $definition) self::levelField($key, $definition, $record);
-        echo '</fieldset></div><button class="af-acp-primary" type="submit">Сохранить пресет</button>'.AF_ATF_Admin_Save_Trace::control()
-            .'<p role="status" data-atf-registry-status hidden></p></div>';
-        self::preview($preset);
-        echo '</div></form>';
+        echo '</fieldset></div>';
     }
 
     private static function levelField(string $key, array $definition, array $record): void
     {
         [$label, , $default] = $definition;
         $value = $record['levels'][$key] ?? $default;
-        echo '<label class="atf-acp-range">'.$label.' <output>'.$value.'%</output>'
+        echo '<label class="atf-acp-range">'.self::appearanceLabel($label).' <output>'.$value.'%</output>'
             .'<input type="range" min="0" max="100" name="atf_preset_data[levels]['.$key.']" value="'.$value.'"></label>';
     }
 
-    private static function preview(array $preset): void
+    public static function preview(array $preset): void
     {
         $e = 'af_atf_header_escape';
         $frame = 'af_adaptivethemeframework_frame';
@@ -293,7 +349,7 @@ class AF_ATF_Admin_Presets
         $header = array_replace(af_forum_header_defaults(), [
             'title'=>'Шапка форума', 'show_subtitle'=>false, 'show_description'=>false, 'show_welcome'=>false,
         ]);
-        echo '<section id="atf-preset-preview" class="af-acp-panel atf-acp-card atf-acp-preview" style="'.$e(af_atf_style_tokens($preset)).'"><h3>Предпросмотр</h3>'
+        echo '<section id="atf-preset-preview" class="af-acp-panel atf-acp-card atf-acp-preview" data-atf-palette-preview style="'.$e(af_atf_style_tokens($preset)).'"><h3>'.self::appearanceLabel('Предпросмотр').'</h3>'
             .af_adaptivethemeframework_frame_library()
             .'<div class="af-acp-preview-surface atf-index">'.af_atf_render_header($header, 'member', true)
             .'<article class="atf-forum-card">'.$frame('card')

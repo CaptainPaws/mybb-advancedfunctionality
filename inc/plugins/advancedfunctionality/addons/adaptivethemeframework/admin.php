@@ -216,6 +216,24 @@ class AF_Admin_Adaptivethemeframework
                 self::asset('studio-workspace.css');
                 require_once __DIR__.'/src/Application/AssetManager.php';
                 \ATF\Application\AssetManager::mediaPreview($metadata, $bytes);
+                $mediaId = $mybb->get_input('mediaId', MyBB::INPUT_INT);
+                $label = [\ATF\Application\StudioText::class, 'raw'];
+                $library = ['studio_area'=>'library', 'mediaId'=>$mediaId];
+                $review = ['library_view'=>'upload', 'studio_area'=>'library'];
+                echo '<div class="af-acp-actions">';
+                if ($metadata['mime'] === 'image/svg+xml') {
+                    echo AF_Admin_UI::link(self::url('studio', $library+['library_view'=>'svg_studio']),
+                        $label('media_review_svg'), true);
+                } else {
+                    foreach (['image'=>'catalog_type_image','background'=>'library_backgrounds'] as $type=>$title) {
+                        echo AF_Admin_UI::link(self::url('studio', $library+['resource_new'=>$type]), $label($title), true);
+                    }
+                }
+                echo AF_Admin_UI::link(self::url('studio', $review), $label('asset_upload')).'</div>'
+                    .'<form method="post" action="'.AF_Admin_UI::e(self::url('studio_v1', $review)).'">'
+                    .'<input type="hidden" name="my_post_key" value="'.AF_Admin_UI::e($mybb->post_code).'">'
+                    .'<input type="hidden" name="mediaId" value="'.$mediaId.'">'
+                    .'<button name="studio_action" value="media.reject">'.AF_Admin_UI::e($label('media_reject')).'</button></form>';
             } catch (Throwable $error) {
                 echo AF_Admin_UI::e($lang->atf_media_unavailable);
             }

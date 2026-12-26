@@ -44,7 +44,7 @@ final class Diagnostics
     public static function workspaceAlert(array $fault): void
     {
         echo '<div role="alert" data-atf-workspace-fault="'.UI::e($fault['stage']).'"><p>'
-            .UI::e($fault['message']).'</p><details><summary>'.StudioText::label('tech').'</summary><p>'
+            .UI::e($fault['message']).'</p><details><summary>'.StudioText::label('catalog_technical').'</summary><p>'
             .UI::e($fault['reason'].' · '.$fault['diagnosticId']).'</p></details></div>';
     }
 
@@ -87,6 +87,8 @@ final class Diagnostics
         af_atf_active_visual_family();
         $checks = ['schema'=>['enabled'=>$schema,'missing'=>$missing],
             'runtime'=>['safeMode'=>\ATF\Runtime\Safety::mode(), 'production'=>\ATF\Runtime\Panel::configured(),
+                'publishedAppearance'=>$schema && !$missing ? \ATF\Runtime\Activation::hasPublishedAppearance($db) : null,
+                'deploymentOverride'=>\ATF\Runtime\Activation::override(),
                 'resolveMicros'=>$resolveMicros, 'memoHits'=>$cacheReads, 'memoReads'=>2],
             'registry'=>['contracts'=>count(\ATF\Components\VisualContract::catalog())],
             'compiler'=>['version'=>\ATF\Build\Compiler::VERSION],
@@ -143,6 +145,16 @@ final class Diagnostics
         $mediaReason = !Environment::mediaAllowed() ? 'diag_media_off' : (!$storage['verified']
             ? 'diag_media_storage' : ($queue['issues'] ? 'diag_media_worker'
                 : (!$snapshot['acp']['mediaTypes'] ? 'diag_media_codecs' : 'diag_media_help')));
+        $runtime = $checks['runtime'];
+        $production = match (true) {
+            !$schema => ['diag_blocked', 'diag_studio_schema', false],
+            $runtime['safeMode'] !== 'normal' => ['diag_worker_limited', 'diag_production_safe_mode', false],
+            $runtime['deploymentOverride'] === false => ['diag_blocked', 'diag_production_configuration', false],
+            $runtime['publishedAppearance'] === null => ['diag_not_checked', 'diag_production_read', false],
+            !$runtime['publishedAppearance'] => ['diag_awaiting', 'diag_production_first_publication', false],
+            !$runtime['production'] => ['diag_awaiting', 'diag_production_activate', false],
+            default => ['diag_available', 'diag_production_help', true],
+        };
         $items = [
             ['editor', $schema && $preview, $editorReason, $t('diag_editor_continues'),
                 !$schema && $checks['schema']['enabled'] ? $repair('upgrade', 'diag_update_schema') : $recheck],
@@ -151,7 +163,8 @@ final class Diagnostics
                 : self::message($storage['reason'], false), $t('diag_storage_continues'),
                 $repair('storage', 'diag_storage_recheck') ?: $recheck],
             ['worker', !$queue['issues'], $queue['issues'] ? self::message(reset($queue['issues']), false)
-                : $t('diag_worker_help'), $t('diag_worker_continues'), $workerActions ?: $recheck],
+                : ($queue['warnings'] ? self::message(reset($queue['warnings']), false) : $t('diag_worker_help')),
+                $t('diag_worker_continues'), $workerActions ?: $recheck],
             ['media', $mediaReason === 'diag_media_help', $t($mediaReason), $t('diag_media_continues'),
                 match ($mediaReason) {
                     'diag_media_storage' => $repair('storage', 'diag_storage_recheck') ?: $recheck,
@@ -161,14 +174,16 @@ final class Diagnostics
             ['trusted_preview', $trusted['available'], $trusted['available'] ? $t('expert_preview_isolated') : $t('diag_optional_origin'),
                 $t('diag_trusted_continues'), $schema
                     ? UI::link('#atf-studio-trust-status', StudioText::raw('expert_trust')) : $recheck],
-            ['production', $checks['runtime']['production'], $t($checks['runtime']['production']
-                ? 'diag_production_help' : 'diag_production_configuration'), $t('diag_production_continues'),
+            ['production', $production[2], $t($production[1]), $t('diag_production_continues'),
                 $schema ? $publication : $recheck],
         ];
         echo '<h2>'.$t('diag_readiness_title').'</h2><div class="atf-studio-diagnostics-grid">';
         foreach ($items as [$id,$ready,$hint,$continues,$action]) {
+            $limited = $id === 'worker' && $ready && $queue['warnings'];
+            $status = $id === 'production' ? $production[0] : ($limited ? 'diag_worker_limited'
+                : ($ready ? 'diag_available' : 'diag_blocked'));
             echo '<section class="af-acp-panel"><h3>'.$t('diag_overview_'.$id).'</h3>'
-                .UI::badge(StudioText::raw($ready ? 'diag_available' : 'diag_blocked'), $ready ? 'success' : 'pending')
+                .UI::badge(StudioText::raw($status), $ready && !$limited ? 'success' : 'pending')
                 .'<p>'.$hint.'</p>';
             if (!$ready) echo '<p>'.$continues.'</p><div class="af-acp-actions">'.$action.'</div>';
             echo '</section>';
@@ -258,7 +273,11 @@ final class Diagnostics
     private static function describe(array $environment): void
     {
         $t = [StudioText::class, 'label'];
-        echo '<p>'.UI::e($environment['php'].' · '.$environment['sapi']).'</p><ul>';
+        echo '<p>'.UI::e($environment['php'].' · '.$environment['sapi']).'</p>';
+        if (isset($environment['trigger'])) {
+            echo '<p>'.$t($environment['trigger'] === 'acp' ? 'diag_task_source_acp' : 'diag_task_source_scheduler').'</p>';
+        }
+        echo '<ul>';
         foreach (['extensions','codecs'] as $group) {
             foreach ($environment[$group] as $name=>$available) {
                 echo '<li>'.UI::e($name).' · '.$t($available ? 'diag_available' : 'diag_missing').'</li>';
@@ -429,7 +448,13 @@ final class Diagnostics
             echo '</dl>';
             $date = static fn(int $time): string => $time ? gmdate('Y-m-d H:i:s', $time).' UTC' : '—';
             echo '<p>'.UI::e($queue['issues'] ? $lang->atf_studio_queue_blocked : $lang->atf_studio_queue_ready).'</p>';
-            foreach ($queue['issues'] as $issue) echo '<p role="alert">'.self::message($issue).'</p>';
+            foreach ($queue['issues'] as $issue) echo '<p role="alert">'.self::message($issue, false).'</p>';
+            foreach ($queue['warnings'] as $warning) echo '<p>'.self::message($warning, false).'</p>';
+            if ($queue['issues'] || $queue['warnings']) {
+                echo '<details><summary>'.$t('catalog_technical').'</summary>';
+                foreach ($queue['issues'] + $queue['warnings'] as $code) echo '<p>'.self::message($code).'</p>';
+                echo '</details>';
+            }
             if ($missing) echo '<p>'.UI::e(implode(', ', $missing)).'</p>';
             echo '<dl><dt>'.UI::e($lang->atf_studio_worker_flag).'</dt><dd>'.UI::e($queue['flag']).'</dd>'
                 .'<dt>'.UI::e($lang->atf_studio_worker_read).'</dt><dd>'.$date($queue['read']).'</dd>'
@@ -453,6 +478,10 @@ final class Diagnostics
             echo '<div class="af-acp-actions">'.UI::link(self::url(), StudioText::raw('diag_recheck'));
             if (check_admin_permissions(['module'=>'tools', 'action'=>'tasks'], false)) {
                 echo UI::link('index.php?module=tools-tasks', $lang->atf_studio_tasks).' ';
+                if ($queue['enabled'] && !array_diff_key($queue['issues'], array_flip(['heartbeat','task_flag']))) {
+                    echo UI::link('index.php?module=tools-tasks&action=run&tid='.$queue['taskId'].'&my_post_key='
+                        .rawurlencode($mybb->post_code), StudioText::raw('diag_run_task')).' ';
+                }
             }
             $groupId = af_find_gid(Operations::SETTINGS_GROUP);
             if ($groupId > 0 && check_admin_permissions(['module'=>'config', 'action'=>'settings'], false)) {
@@ -485,17 +514,27 @@ final class Diagnostics
                 echo '</dl>';
             }
             $table = new \Table;
-            foreach (['job', 'state', 'attempts', 'duration', 'elapsed_ms', 'diagnostic_id', 'reason', 'control'] as $column) {
+            foreach (['job', 'state', 'progress', 'attempts', 'duration', 'elapsed_ms', 'reason', 'control'] as $column) {
                 $label = 'atf_studio_column_'.$column;
                 $table->construct_header(UI::e($lang->{$label}));
             }
             foreach ($rows as $row) {
                 $table->construct_cell(StudioText::job($row['kind']).' #'.(int)$row['id']);
-                foreach (['state', 'attempts', 'duration', 'elapsed_ms', 'diagnostic_id'] as $column) {
-                    $key = 'atf_studio_state_'.$row[$column];
-                    $table->construct_cell(UI::e((string)($column === 'state' ? ($lang->{$key} ?? $row[$column]) : $row[$column])));
+                $table->construct_cell(UI::e(StudioText::state($row['state'])));
+                $table->construct_cell((int)$row['progress'].'%');
+                foreach (['attempts', 'duration', 'elapsed_ms'] as $column) {
+                    $table->construct_cell(UI::e((string)$row[$column]));
                 }
-                $table->construct_cell(self::message((string)($row['reason'] ?? '')));
+                $code = (string)($row['reason'] ?? '');
+                $reason = match (true) {
+                    (int)$row['expired'] === 1 => $t('diag_operation_expired'),
+                    $row['state'] === 'queued' && $queue['issues'] => self::message(reset($queue['issues']), false),
+                    $row['state'] === 'queued' && $code === '' => $t('diag_operation_waiting'),
+                    $code !== '' => self::message($code, false),
+                    default => '—',
+                };
+                $table->construct_cell($reason.'<details><summary>'.$t('catalog_technical').'</summary>'
+                    .($code !== '' ? self::message($code).' · ' : '').UI::e($row['diagnostic_id']).'</details>');
                 $control = '';
                 if ((int)$row['actor'] === $actor && self::jobPermission($row['kind'])) {
                     $command = match (true) {
@@ -521,7 +560,9 @@ final class Diagnostics
                 $table->construct_cell($control);
                 $table->construct_row();
             }
+            echo '<div id="atf-recent-operations">';
             $table->output(UI::e($lang->atf_studio_recent));
+            echo '</div>';
             echo '<details><summary>'.$t('diag_audit').'</summary>';
             self::audit($db);
             echo '</details>';

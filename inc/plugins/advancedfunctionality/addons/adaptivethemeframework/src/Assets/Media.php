@@ -11,7 +11,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 final class Media
 {
-    public const SVG_POLICY = 'atf-local-svg-v5';
+    public const SVG_POLICY = 'atf-local-svg-v6';
 
     private const TYPES = [
         'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
@@ -48,7 +48,7 @@ final class Media
         $bytes = $storage->readPrivate($derivative['sha256'], 4194304);
         if (strlen($bytes) !== $derivative['bytes']) throw new DomainException('atf.derivative_size');
         if ($mime === 'image/svg+xml') {
-            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3','atf-local-svg-v4',self::SVG_POLICY], true)) {
+            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3','atf-local-svg-v4','atf-local-svg-v5',self::SVG_POLICY], true)) {
                 throw new DomainException('atf.svg_policy');
             }
             require_once __DIR__.'/SvgInspector.php';
@@ -60,6 +60,7 @@ final class Media
                 throw new DomainException('atf.derivative_dimensions');
             }
         }
+        unset($derivative['acceptance'], $derivative['acceptanceFailure'], $derivative['admitted']);
         return [$derivative, $bytes];
     }
 
@@ -68,13 +69,13 @@ final class Media
         if (!\ATF\Application\StudioV1::allowed('assets')) throw new DomainException('atf.media_denied');
         $table = TABLE_PREFIX.'af_atf_media';
         $result = $this->db->write_query("SELECT original_hash,mime,derivative FROM {$table}
-            WHERE id={$id} AND actor={$actor} AND state='review'", true);
+            WHERE id={$id} AND actor={$actor} AND state IN ('review','accepted')", true);
         $record = $result ? $this->db->fetch_array($result) : null;
         if (!$record) throw new DomainException('atf.media_state');
         return self::verifiedDerivative($this->storage, $record);
     }
 
-    public function submit(array $file, bool $svgOnly = false): array
+    public function submit(array $file, bool $svgOnly = false, bool $catalogUpload = false): array
     {
         global $mybb;
         require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
@@ -87,7 +88,7 @@ final class Media
         }
         self::checkPlan($plan);
         $source = $this->quarantine($file,$svgOnly);
-        return $this->schedule($source, $source['mime'] === 'image/svg+xml' ? [] : $plan);
+        return $this->schedule($source, $source['mime'] === 'image/svg+xml' ? [] : $plan, $catalogUpload);
     }
 
     public function submitSvgSource(string $bytes): array
@@ -102,7 +103,7 @@ final class Media
         \ATF\Infrastructure\QueueReadiness::ensure($this->db);
         $digest = hash('sha256', $bytes);
         $this->storage->archive($this->storage->stage($bytes, 524288), $digest);
-        return $this->schedule(['sha256'=>$digest, 'mime'=>'image/svg+xml', 'bytes'=>strlen($bytes)]);
+        return $this->schedule(['sha256'=>$digest, 'mime'=>'image/svg+xml', 'bytes'=>strlen($bytes)], [], true);
     }
 
     public function migrateBackground(string $relative, string $digest): array
@@ -125,14 +126,19 @@ final class Media
         }
     }
 
-    private function schedule(array $source, array $plan = []): array
+    private function schedule(array $source, array $plan = [], bool $catalogUpload = false): array
     {
         $actor = (int)$GLOBALS['mybb']->user['uid'];
         $table = TABLE_PREFIX.'af_atf_media';
         $hash = $source['sha256'];
         $mime = $source['mime'];
         $size = (int)$source['bytes'];
-        $pending = $this->db->escape_string(json_encode(['plan'=>$plan], JSON_THROW_ON_ERROR));
+        $acceptance = [];
+        if ($catalogUpload) {
+            require_once __DIR__.'/MediaAcceptance.php';
+            $acceptance = MediaAcceptance::intent($this->db, $mime);
+        }
+        $pending = $this->db->escape_string(json_encode(['plan'=>$plan, 'acceptance'=>$acceptance], JSON_THROW_ON_ERROR));
         if (!$this->db->write_query("INSERT INTO {$table} (actor,original_hash,mime,bytes,state,derivative,created_at)
             VALUES ({$actor},'{$hash}','{$mime}',{$size},'quarantined','{$pending}',UNIX_TIMESTAMP())
             ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)", true)) {
@@ -154,6 +160,15 @@ final class Media
         return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
     }
 
+    public function reject(int $id, int $actor): void
+    {
+        $table = TABLE_PREFIX.'af_atf_media';
+        if ($id < 1 || $actor < 1 || !$this->db->write_query("UPDATE {$table} SET state='rejected'
+            WHERE id={$id} AND actor={$actor} AND state='review'", true) || $this->db->affected_rows() !== 1) {
+            throw new DomainException('atf.media_state');
+        }
+    }
+
     public function reprocessSvg(int $id): array
     {
         $actor = (int)$GLOBALS['mybb']->user['uid'];
@@ -163,6 +178,7 @@ final class Media
                 (state='review' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.policy')),'')<>'".self::SVG_POLICY."'))"));
         if (!$row) throw new DomainException('atf.media_state');
         $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], self::SVG_POLICY);
+        $this->queue->retry($job, $actor, 'svg_inspect');
         return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
     }
 
@@ -177,8 +193,11 @@ final class Media
             throw new DomainException('atf.media_mismatch');
         }
         $svgJob = $job['kind'] === 'svg_inspect' && $row['mime'] === 'image/svg+xml';
-        if ($row['state'] === 'review' && (!$svgJob
-            || (json_decode($row['derivative'] ?? '{}', true, 32, JSON_THROW_ON_ERROR)['policy'] ?? null) === self::SVG_POLICY)) {
+        $stored = json_decode($row['derivative'] ?? '{}', true, 32, JSON_THROW_ON_ERROR);
+        if ($row['state'] === 'accepted') return 100;
+        if ($row['state'] === 'review' && (!$svgJob || ($stored['policy'] ?? null) === self::SVG_POLICY)) {
+            require_once __DIR__.'/MediaAcceptance.php';
+            MediaAcceptance::apply($this->db, $id, $actor, $stored);
             return 100;
         }
         if ($row['state'] !== 'quarantined' && !($svgJob && in_array($row['state'], ['isolated','review'], true))) {
@@ -214,12 +233,13 @@ final class Media
                 'policy' => self::SVG_POLICY, 'geometry' => $geometry, 'removed'=>$removed];
             $state = 'review';
         } elseif ($job['kind'] === 'raster') {
-            $plan = json_decode($row['derivative'] ?? '{}', true, 16, JSON_THROW_ON_ERROR)['plan'] ?? [];
+            $plan = $stored['plan'] ?? [];
             $result = $this->raster($row['original_hash'], $deadline, $plan);
             $state = 'review';
         } else {
             throw new DomainException('atf.invalid_media_job');
         }
+        if (!empty($stored['acceptance'])) $result['acceptance'] = $stored['acceptance'];
         $json = $this->db->escape_string(json_encode($result, JSON_THROW_ON_ERROR));
         $original = $this->db->escape_string($row['original_hash']);
         $previous = $row['state'];
@@ -228,6 +248,8 @@ final class Media
         if ($this->db->affected_rows() !== 1) {
             throw new DomainException('atf.media_conflict');
         }
+        require_once __DIR__.'/MediaAcceptance.php';
+        MediaAcceptance::apply($this->db, $id, $actor, $result);
         return 100;
     }
 

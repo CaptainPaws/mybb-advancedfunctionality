@@ -191,7 +191,8 @@ final class Workspace
             echo '<nav class="af-acp-actions atf-library-categories" aria-label="'.UI::e($lang->atf_studio_catalog_library).'">';
             $activeGroup = $mybb->get_input('resource_group');
             $providerGroup = ['presets'=>'palettes','backgrounds'=>'backgrounds','fonts'=>'fonts'][$libraryView] ?? '';
-            $activeGroup = $providerGroup ?: $activeGroup;
+            $activeGroup = $providerGroup ?: ($activeGroup === 'svg' ? 'frames' : $activeGroup);
+            if ($libraryView === 'svg_studio') $activeGroup = 'frames';
             $base = ['studio_area'=>'library'] + $context;
             $pick = $mybb->get_input('pickType');
             if ($pick !== '') $base['pickType'] = $pick;
@@ -201,8 +202,6 @@ final class Workspace
                 echo UI::tab(Admin::url('studio', $base + ['resource_group'=>$id]), StudioText::raw($label), $icon,
                     $activeGroup === $id);
             }
-            if ($pick === '') echo UI::tab(Admin::url('studio', $base+['library_view'=>'svg_studio']),
-                StudioText::raw('svg_studio'), 'maintenance', $libraryView === 'svg_studio');
             if ($pick === '') echo UI::tab(Admin::url('studio', $base+['library_view'=>'files']), StudioText::raw('files_title'),
                 'filesystem', $libraryView === 'files');
             echo '</nav>';
@@ -359,6 +358,10 @@ final class Workspace
             $advancedArea = in_array($id,['atf-studio-policies','atf-studio-visual-diagnostics'],true);
             echo '<a href="#'.$id.'" data-atf-area-link'.($advancedArea ? ' data-atf-workspace-mode="advanced"' : '')
                 .'>'.$text($label).'</a>';
+        }
+        if ($editable && $view && StudioV1::allowed('css')) {
+            echo '<a href="#atf-expert-css-modules" data-atf-area-link data-atf-workspace-mode="expert">'
+                .StudioText::label('expert_css_modules').'</a>';
         }
         if ($expert) echo '<a href="#atf-studio-expert" data-atf-area-link data-atf-workspace-mode="expert">'.$text('workspace_expert_tools').'</a>';
         if ($trusted) echo '<a href="#atf-studio-trusted" data-atf-area-link>'.StudioText::label('trusted_tool').'</a>';
