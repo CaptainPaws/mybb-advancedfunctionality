@@ -2,6 +2,7 @@
 if(!defined('IN_MYBB')||!defined('IN_ADMINCP')||!IN_ADMINCP){die('No direct access');}
 require_once __DIR__.'/AcpReadModel.php';
 require_once __DIR__.'/../Presentation/SafeError.php';
+require_once __DIR__.'/../Application/StartingCompetencies.php';
 
 final class AF_ACS_AcpSections
 {
@@ -34,7 +35,10 @@ final class AF_ACS_AcpSections
             'NATIVE_SESSION_GM_CLOSED'=>'Native доступ и GM закрытой сессии; остальные guards сохраняются.',
         ][$policy]??'Точный серверный контракт; дополнительные guards не отменяются.';
     }
-    private const EDITABLE_SETTINGS = ['af_acs_session_gm_groups', 'af_acs_default_member_role', 'af_acs_archive_export_groups'];
+    private const STARTING_SETTINGS = [AF_ACS_StartingCompetencyPolicy::LIMIT,
+        AF_ACS_StartingCompetencyPolicy::RANKS, AF_ACS_StartingCompetencyPolicy::CUTOFF, AF_ACS_StartingCompetencyPolicy::MODE];
+    private const EDITABLE_SETTINGS = ['af_acs_session_gm_groups', 'af_acs_default_member_role',
+        'af_acs_archive_export_groups', ...self::STARTING_SETTINGS];
 
     private static function settingRows(): array
     {
@@ -88,6 +92,16 @@ final class AF_ACS_AcpSections
             'af_acs_default_member_role'=>$role,
             'af_acs_archive_export_groups'=>self::groupSetting('af_acs_archive_export_groups', $groups),
         ];
+        $starting = [];
+        foreach (self::STARTING_SETTINGS as $name) {
+            if (!is_string($mybb->input[$name] ?? null)) throw new RuntimeException('ACS_STARTING_COMPETENCY_SETTINGS_INVALID');
+            $starting[$name] = trim($mybb->input[$name]);
+        }
+        if (!AF_ACS_StartingCompetencyPolicy::fromSettings($starting)->valid
+            || ($starting[AF_ACS_StartingCompetencyPolicy::MODE] !== '' && AF_ACS_StartingCompetencyPolicy::confirmationMode($starting) === null)) {
+            throw new RuntimeException('ACS_STARTING_COMPETENCY_SETTINGS_INVALID');
+        }
+        $values += $starting;
         $cases = $ids = [];
         foreach ($values as $name => $value) {
             if (!isset($rows[$name])) { throw new RuntimeException('ACS_SETTINGS_NOT_INITIALIZED'); }
@@ -106,7 +120,7 @@ final class AF_ACS_AcpSections
 
     public static function settings(): void
     {
-        global $mybb;
+        global $mybb, $lang;
         echo '<h3>Поддерживаемые глобальные настройки</h3>';
         try { $rows = self::settingRows(); }
         catch (Throwable $error) {
@@ -142,6 +156,22 @@ final class AF_ACS_AcpSections
             $table->construct_cell('<label for="'.$name.'">'.self::esc($label).'</label>');
             $table->construct_cell($control.'</select>');
             $table->construct_cell(self::esc($help));
+            $table->construct_row();
+        }
+        foreach (self::STARTING_SETTINGS as $name) {
+            $table->construct_cell('<label for="'.$name.'">'.self::esc($lang->{$name}).'</label>');
+            $value = $rows[$name]['value'];
+            if ($name === AF_ACS_StartingCompetencyPolicy::MODE) {
+                $control = '<select id="'.$name.'" name="'.$name.'">';
+                foreach ([''=>'off','auto'=>'auto','manual'=>'manual'] as $option=>$label) {
+                    $control .= '<option value="'.$option.'"'.($value === $option ? ' selected' : '').'>'
+                        .self::esc($lang->{'af_acs_starting_competency_mode_'.$label}).'</option>';
+                }
+                $table->construct_cell($control.'</select>');
+            } else {
+                $table->construct_cell('<input type="text" id="'.$name.'" name="'.$name.'" value="'.self::esc($value).'">');
+            }
+            $table->construct_cell(self::esc($lang->{$name.'_help'}));
             $table->construct_row();
         }
         $table->output('Настройки ACS');

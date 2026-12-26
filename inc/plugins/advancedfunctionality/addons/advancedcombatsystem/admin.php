@@ -66,6 +66,7 @@ class AF_Admin_Advancedcombatsystem
                 $safe = preg_match('/\AACS_[A-Z_]+(?: \[error_id=[a-f0-9]{32}\])?\z/D', $error->getMessage()) ? $error->getMessage() : 'ACS_DATABASE_ERROR';
                 $message = match ($safe) {
                     'ACS_SETTINGS_INVALID_GROUP' => 'Выберите существующие группы MyBB.',
+                    'ACS_STARTING_COMPETENCY_SETTINGS_INVALID' => $lang->af_acs_starting_competency_invalid,
                     'ACS_SETTINGS_INVALID_ROLE' => 'Выберите роль «Наблюдатель» или «Игрок».',
                     'ACS_SETTINGS_NOT_INITIALIZED' => 'Сначала восстановите отсутствующие настройки ACS.',
                     default => $safe,

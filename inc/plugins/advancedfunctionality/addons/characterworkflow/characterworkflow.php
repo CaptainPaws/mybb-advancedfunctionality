@@ -24,17 +24,18 @@ function af_characterworkflow_install(): bool
     if (function_exists('rebuild_settings')) {
         rebuild_settings();
     }
-    return true;
+    require_once __DIR__.'/migrations/001_character_operations.php';
+    return af_cwf_install_character_operations();
 }
 
 function af_characterworkflow_activate(): bool
 {
-    af_cwf_ensure_schema();
-    af_cwf_ensure_settings();
-    if (function_exists('rebuild_settings')) {
-        rebuild_settings();
-    }
-    return true;
+    return af_characterworkflow_install();
+}
+
+function af_characterworkflow_upgrade(): bool
+{
+    return af_characterworkflow_install();
 }
 
 function af_characterworkflow_init(): void
@@ -44,6 +45,7 @@ function af_characterworkflow_init(): void
     af_cwf_ensure_schema();
 
     if (is_object($plugins)) {
+        $plugins->add_hook('misc_start', 'af_cwf_legacy_competencies_misc');
         // These are the moderation boundaries at which an application stops
         // being active.  Hard-delete fires before the thread disappears;
         // soft-delete/unapprove are the forum's reject/cancel operations.
@@ -54,6 +56,30 @@ function af_characterworkflow_init(): void
         // MyBB's Moderation class. The release operation is idempotent.
         $plugins->add_hook('datahandler_post_delete_thread', 'af_cwf_application_thread_deleted');
     }
+}
+
+function af_cwf_cmp_label(string $key): string
+{
+    global $lang;
+    $name = 'af_cwf_cmp_'.$key;
+    if (isset($lang->{$name})) return (string)$lang->{$name};
+    static $languages;
+    $languages ??= (require __DIR__.'/manifest.php')['lang'];
+    $locale = ($lang->language ?? '') === 'russian' ? 'russian' : 'english';
+    return $languages[$locale]['front'][$name] ?? $languages[$locale]['front']['af_cwf_cmp_operation_retry'];
+}
+
+function af_cwf_legacy_competencies_misc(): void
+{
+    global $mybb;
+    if ($mybb->get_input('action') !== 'af_cwf_legacy_competencies_write') return;
+    if (!function_exists('af_charactersheets_require_modules') || !function_exists('af_atf_json_response')) {
+        error_no_permission();
+        return;
+    }
+    af_charactersheets_require_modules(['starting_competencies']);
+    require_once __DIR__.'/modules/legacy_competencies_frontend.php';
+    af_cwf_cmp_write_request();
 }
 
 function af_characterworkflow_uninstall(): void

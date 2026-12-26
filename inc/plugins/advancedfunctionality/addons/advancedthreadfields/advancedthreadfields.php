@@ -580,13 +580,10 @@ function af_advancedthreadfields_pre_output(&$page = ''): void
             $extra .= "\n<meta name=\"af-atf-kb-endpoint\" content=\"{$base}/misc.php?action=af_kb_get\" />\n";
         }
 
-        if ($jsRel === AF_ATF_ASSET_FORM_JS && str_contains($page, 'data-af-spec data-fid=')) {
-            $assetDirectory = 'inc/plugins/advancedfunctionality/addons/'.AF_ATF_ID.'/assets/';
-            foreach (['css','js'] as $ext) {
-                $asset = $assetDirectory.'specializations.'.$ext;
-                $url = htmlspecialchars_uni($base.'/'.$asset.'?v='.(int)filemtime(MYBB_ROOT.$asset));
-                $extra .= $ext === 'css' ? '<link rel="stylesheet" href="'.$url.'">' : '<script src="'.$url.'" defer></script>';
-            }
+        $formMarkup = $page.($GLOBALS['af_atf_prepared_input_html'] ?? '');
+        if ($jsRel === AF_ATF_ASSET_FORM_JS && (str_contains($formMarkup, 'data-af-spec data-fid=')
+            || str_contains($formMarkup, 'data-af-cmp data-fid='))) {
+            $extra .= af_atf_spec_asset_tags();
         }
 
         $tag = "\n".AF_ATF_MARK
@@ -3566,7 +3563,7 @@ function af_atf_render_inputs(array $fields, array $valuesByFieldId): string
         $title   = htmlspecialchars_uni((string)$f['title']);
         $desc    = af_atf_render_field_description($f);
 
-        $required = $f['type'] !== AF_ATF_SPECIALIZATIONS && (int)$f['required'] === 1;
+        $required = !in_array($f['type'], [AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES], true) && (int)$f['required'] === 1;
 
         $valRaw = $valuesByFieldId[$fieldid] ?? '';
         $val = is_string($valRaw) ? $valRaw : '';
@@ -3575,7 +3572,7 @@ function af_atf_render_inputs(array $fields, array $valuesByFieldId): string
 
         $requiredMark = $required ? '<span class="af-atf-required">*</span>' : '';
 
-        $fieldSectionClass = in_array((string)$f['type'], ['textarea', 'abilities', 'character_abilities', AF_ATF_SPECIALIZATIONS], true)
+        $fieldSectionClass = in_array((string)$f['type'], ['textarea', 'abilities', 'character_abilities', AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES], true)
             || strpos($input, 'af-atf-abilities') !== false
             ? ' af-atf-form-section' : '';
         if ($compose) {
@@ -3744,6 +3741,7 @@ function af_atf_build_input_html(array $field, string $value): string
     }
 
     if ($type === AF_ATF_SPECIALIZATIONS) return af_atf_spec_render($field, $value);
+    if ($type === AF_ATF_STARTING_COMPETENCIES) return af_atf_cmp_render($field, $value);
 
     switch ($type) {
         case 'kb_race':
@@ -5138,7 +5136,7 @@ function af_atf_newthread_do_end(): void
             $errorKey = null;
             $normalized = af_atf_sf_pointbuy_normalize($val, $settings, $errorKey);
             $val = !empty($normalized['ok']) ? (string)$normalized['json'] : '';
-        } elseif ($type === AF_ATF_SPECIALIZATIONS) {
+        } elseif (in_array($type, [AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES], true)) {
             unset($values[$fieldid]); // Only the validated DataHandler may persist pins.
             continue;
         } elseif ($type === 'character_stats') {
@@ -6092,7 +6090,7 @@ function af_atf_bridge_collect_character_profile_extras(array $index, array $kno
     }
 
     $excluded = array_flip(array_merge(
-        ['character_abilities', 'character_abil', 'character_ability', 'character_stats', AF_ATF_SPECIALIZATIONS],
+        ['character_abilities', 'character_abil', 'character_ability', 'character_stats', AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES],
         af_atf_character_stats_field_keys()
     ));
 
@@ -6258,7 +6256,11 @@ function af_atf_dh_validate(&$ph): void
     $GLOBALS['af_atf_context_fields'] = $fields;
     $GLOBALS['af_atf_context_values'] = $effectiveValues;
     $activeMechanic = af_atf_character_active_mechanic();
-    $specializations = af_atf_spec_submit($fields, $incoming, $stored, $storedTid, $forumId, $activeMechanic);
+    $starting = af_atf_cmp_submit($fields, $incoming, $stored, $storedTid, $forumId, $activeMechanic);
+    if (isset($starting['error'])) $ph->set_error(htmlspecialchars_uni($starting['error']));
+    elseif (isset($starting['id'])) $clean[$starting['id']] = $starting['value'];
+    $specializations = isset($starting['error']) ? []
+        : af_atf_spec_submit($fields, $incoming, $stored, $storedTid, $forumId, $activeMechanic, $starting['inputs'] ?? []);
     if (isset($specializations['error'])) $ph->set_error(htmlspecialchars_uni($specializations['error']));
     elseif (isset($specializations['id'])) $clean[$specializations['id']] = $specializations['value'];
     $incomingByName = [];
@@ -6276,7 +6278,7 @@ function af_atf_dh_validate(&$ph): void
     foreach ($fields as $f) {
         $fieldid = (int)$f['fieldid'];
         $fieldName = (string)($f['name'] ?? '');
-        if ($f['type'] === AF_ATF_SPECIALIZATIONS) continue;
+        if (in_array($f['type'], [AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES], true)) continue;
         if ($activeMechanic === 'arpg' && af_atf_arpg_combat_input($f)) continue;
         $storedVariant = $fieldName === 'character_origin_variant' ? (string)($stored[$fieldid] ?? '') : '';
         if ($isEdit && !array_key_exists($fieldid, $incoming)) {
@@ -6601,14 +6603,18 @@ function af_atf_dh_insert_thread(&$ph): void
         return;
     }
 
-    $specializationField = af_atf_spec_field(af_atf_get_fields_for_forum($fid));
-    $verify = $specializationField !== null
-        && array_key_exists((int)$specializationField['fieldid'], $ph->data['af_atf_values']);
+    $fields = af_atf_get_fields_for_forum($fid);
+    $specializationField = af_atf_spec_field($fields);
+    $startingField = af_atf_cmp_field($fields);
+    $verifyStarting = $startingField !== null
+        && array_key_exists((int)$startingField['fieldid'], $ph->data['af_atf_values']);
+    $verify = $verifyStarting || ($specializationField !== null
+        && array_key_exists((int)$specializationField['fieldid'], $ph->data['af_atf_values']));
     try {
         af_atf_save_values($tid, $ph->data['af_atf_values'], $verify);
     } catch (RuntimeException $exception) {
         if (!$verify) throw $exception;
-        error(htmlspecialchars_uni(af_atf_spec_label('storage_failure')));
+        error(htmlspecialchars_uni($verifyStarting ? af_atf_cmp_label('save_required') : af_atf_spec_label('storage_failure')));
     }
     $GLOBALS['af_atf_datahandler_saved'][$tid] = true;
 }
@@ -6667,7 +6673,7 @@ function af_atf_forumdisplay_get_threads(&$query): void
 
     $allowedFieldIds = [];
     foreach ($fields as $f) {
-        if ($f['type'] !== AF_ATF_SPECIALIZATIONS) $allowedFieldIds[(int)$f['fieldid']] = true;
+        if (!in_array($f['type'], [AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES], true)) $allowedFieldIds[(int)$f['fieldid']] = true;
     }
 
     $conds = [];
@@ -6778,6 +6784,7 @@ function af_atf_format_value_for_display(array $field, string $val): string
     $type = (string)$field['type'];
     $val  = (string)$val;
     if ($type === AF_ATF_SPECIALIZATIONS) return af_atf_spec_display($val);
+    if ($type === AF_ATF_STARTING_COMPETENCIES) return af_atf_cmp_display($val);
 
     if ($type === 'kb_race' || $type === 'kb_class' || $type === 'kb_theme') {
         $kbTypeMap = ['kb_race' => 'race', 'kb_class' => 'class', 'kb_theme' => 'theme'];

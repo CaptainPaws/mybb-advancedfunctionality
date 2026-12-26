@@ -492,7 +492,7 @@ class AF_Admin_Advancedthreadfields
             if ($db->table_exists(AF_ATF_TABLE_FIELDS) && $db->table_exists(AF_ATF_TABLE_VALUES)) {
                 $prefix = TABLE_PREFIX;
                 $query = $db->write_query("SELECT 1 FROM {$prefix}af_atf_fields f JOIN {$prefix}af_atf_values v
-                    ON v.fieldid=f.fieldid WHERE f.groupid={$gid} AND f.type='character_specializations' LIMIT 1");
+                    ON v.fieldid=f.fieldid WHERE f.groupid={$gid} AND f.type IN ('character_specializations','character_starting_competencies') LIMIT 1");
                 if ($db->num_rows($query) > 0) {
                     flash_message(af_atf_spec_label('admin_locked'), 'error');
                     self::go();
@@ -674,12 +674,12 @@ class AF_Admin_Advancedthreadfields
             $parse_mycode = (int)$mybb->get_input('parse_mycode');
             $parse_smilies = (int)$mybb->get_input('parse_smilies');
 
-            if ($type === AF_ATF_SPECIALIZATIONS) {
-                $name = AF_ATF_SPECIALIZATIONS;
+            if (in_array($type, [AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES], true)) {
+                $name = $type;
                 $required = $show_forum = $maxlen = $allow_html = 0;
                 $regex = '';
             }
-            if ($isEdit && ($field['type'] ?? '') === AF_ATF_SPECIALIZATIONS && $type !== AF_ATF_SPECIALIZATIONS) {
+            if ($isEdit && in_array($field['type'] ?? '', [AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES], true) && $type !== $field['type']) {
                 flash_message(af_atf_spec_label('admin_locked'), 'error');
                 self::go(['do'=>'field_edit','fieldid'=>$fieldid]);
                 return;
@@ -775,6 +775,7 @@ class AF_Admin_Advancedthreadfields
             'kb_mechanic' => 'KB select: mechanic-aware (dnd/arpg)',
             'character_abilities' => 'Character abilities (JSON repeater)',
             AF_ATF_SPECIALIZATIONS => af_atf_spec_label('title'),
+            AF_ATF_STARTING_COMPETENCIES => af_atf_cmp_label('title'),
             'character_stats' => 'Character stats (structured block)',
             'sf_attributes_pointbuy' => $lang->af_atf_type_sf_attributes_pointbuy ?? 'SF attributes point-buy',
         ];
@@ -890,7 +891,7 @@ class AF_Admin_Advancedthreadfields
             verify_post_check($mybb->get_input('my_post_key'));
 
             $type = $db->fetch_field($db->simple_select(AF_ATF_TABLE_FIELDS, 'type', 'fieldid='.(int)$fieldid), 'type');
-            if ($type === AF_ATF_SPECIALIZATIONS) {
+            if (in_array($type, [AF_ATF_SPECIALIZATIONS, AF_ATF_STARTING_COMPETENCIES], true)) {
                 flash_message(af_atf_spec_label('admin_locked'), 'error');
                 self::go(['do'=>'group_view','gid'=>(int)$gid]);
                 return;

@@ -178,6 +178,13 @@ function af_charactersheets_showthread_start_impl(): void
         $buttons[] = '<a class="atf-button atf-button--secondary af-cs-workflow-button af-cs-workflow-button--sheet" target="_blank" rel="noopener" href="' . htmlspecialchars_uni($sheetUrl) . '"><span>' . htmlspecialchars_uni($lang->af_charactersheets_create_sheet_button ?? 'Создать лист персонажа') . '</span></a>';
     }
 
+    if ($was_accepted && $sheetExists && af_is_addon_enabled('advancedcombatsystem') && af_is_addon_enabled('advancedthreadfields')
+        && function_exists('af_cwf_cmp_label') && isset($mybb->settings['af_acs_starting_competency_mode'])) {
+        $url = af_charactersheets_url(['action'=>'af_cwf_legacy_competencies_review','tid'=>$tid]);
+        $buttons[] = '<a class="atf-button atf-button--secondary af-cs-workflow-button" href="'.htmlspecialchars_uni($url).'"><span>'
+            .htmlspecialchars_uni(af_cwf_cmp_label('review_link')).'</span></a>';
+    }
+
     if (empty($buttons)) {
         return;
     }
