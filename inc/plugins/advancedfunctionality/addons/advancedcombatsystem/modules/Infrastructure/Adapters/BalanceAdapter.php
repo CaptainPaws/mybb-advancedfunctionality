@@ -3,6 +3,7 @@ if (!defined('IN_MYBB')) {die('No direct access');}
 require_once __DIR__.'/../../../../balance/modules/RewardCredit.php';
 require_once __DIR__.'/../EncounterRepository.php';
 require_once __DIR__.'/SessionAccess.php';
+require_once __DIR__.'/../../Domain/OwnerEffect.php';
 
 /** Exact durable ACS source proof. A GM role by itself cannot mint anything. */
 final class AF_ACS_BalanceRewardAuthority implements AF_BALANCE_RewardAuthority
@@ -56,4 +57,15 @@ class AF_ACS_BalanceAdapter
         $r=(new AF_ACS_EncounterRepository($this->link))->rewardIntentEvidence($sid,$id);
         return $this->owner($sid,$id)->lookup($r['operation_key']);
     }
+    /** The caller supplies a code-owned proof reader for an already authorized obligation. */
+    public function tokenOperation(array $intent,AF_BALANCE_TokenAuthority $authority,bool $lookupOnly=false): array
+    {
+        (new AF_ACS_EncounterRepository($this->link))->rewardExternalBoundary();
+        if (!af_is_addon_enabled('balance') || !af_is_addon_enabled('advancedcombatsystem')) throw new RuntimeException('ACS_BALANCE_UNAVAILABLE');
+        $owner=new AF_BALANCE_RewardCredit($this->link,tokenAuthority:$authority);
+        $receipt=$lookupOnly?$owner->lookupToken($intent):$owner->tokens($intent);
+        if (($receipt['status']??null)!=='committed') return $receipt;
+        return $receipt+['owner_effect'=>AF_ACS_OwnerEffect::balanceToken($receipt)->reference()];
+    }
+
 }

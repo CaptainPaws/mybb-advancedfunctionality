@@ -44,6 +44,20 @@ final class AF_ACS_OwnerEffect
             $receipt['operation_key'], $receipt['status'], $receipt['result_hash']);
     }
 
+    public static function balanceToken(array $receipt): self
+    {
+        $operation=$receipt['operation']??null;
+        $capability=match ($operation) {
+            'debit'=>AF_ACS_OwnerCapability::BalanceDebit,
+            'refund'=>AF_ACS_OwnerCapability::BalanceRefund,
+            default=>throw new RuntimeException('ACS_BALANCE_OPERATION_INTEGRITY'),
+        };
+        if (($receipt['kind']??null)!=='ability_tokens' || ($receipt['status']??null)!=='committed'
+            || !is_string($receipt['operation_key']??null) || !is_string($receipt['result_hash']??null)
+            || !preg_match('/\A[0-9a-f]{64}\z/D',$receipt['result_hash'])) throw new RuntimeException('ACS_BALANCE_OPERATION_INTEGRITY');
+        return new self('balance',$capability,$operation,$receipt['operation_key'],$receipt['status'],$receipt['result_hash']);
+    }
+
     public function reference(): array
     {
         return ['schema_version'=>1, 'owner'=>$this->owner, 'capability'=>$this->capability->value,

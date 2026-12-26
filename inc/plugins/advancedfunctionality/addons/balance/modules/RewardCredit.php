@@ -13,9 +13,16 @@ interface AF_BALANCE_RewardAuthority
     public function authorize(array $intent): array;
 }
 
+/** Authorizes an exact, independently verified token obligation and its history. */
+interface AF_BALANCE_TokenAuthority
+{
+    /** Returns the exact intent plus authority_ref and confirmation_ref. */
+    public function authorizeToken(array $intent): array;
+}
+
 final class AF_BALANCE_RewardCredit
 {
-    public function __construct(private mysqli $link, private ?AF_BALANCE_RewardAuthority $authority = null)
+    public function __construct(private mysqli $link, private ?AF_BALANCE_RewardAuthority $authority = null, private ?AF_BALANCE_TokenAuthority $tokenAuthority = null)
     {
         if (PHP_INT_SIZE !== 8 || !preg_match('/\A[A-Za-z0-9_]{0,30}\z/D', TABLE_PREFIX)) {
             throw new RuntimeException('BALANCE_UNSUPPORTED_RUNTIME');
@@ -134,6 +141,75 @@ final class AF_BALANCE_RewardCredit
     {
         if (!preg_match('/\A[A-Za-z0-9:._-]{1,191}\z/D', $key)) throw new InvalidArgumentException('BALANCE_INVALID_KEY');
     }
+    private function tokenIntent(array $intent): array
+    {
+        $keys=['operation_key','operation','actor_uid','uid','kind','amount_minor','source_ref','expected_version','debit_key'];
+        if (array_diff(array_keys($intent),$keys) || array_diff($keys,array_keys($intent))
+            || !is_string($intent['operation_key']) || !in_array($intent['operation'],['debit','refund'],true)
+            || $intent['kind']!=='ability_tokens' || !is_int($intent['actor_uid']) || $intent['actor_uid']<1 || $intent['actor_uid']>4294967295
+            || !is_int($intent['uid']) || $intent['uid']<1 || $intent['uid']>4294967295
+            || !is_int($intent['amount_minor']) || $intent['amount_minor']<1
+            || !is_int($intent['expected_version']) || $intent['expected_version']<1
+            || !is_string($intent['source_ref']) || $intent['source_ref']==='' || strlen($intent['source_ref'])>191
+            || ($intent['operation']==='debit' ? $intent['debit_key']!==null : !is_string($intent['debit_key']))) {
+            throw new InvalidArgumentException('BALANCE_INVALID_INTENT');
+        }
+        $this->key($intent['operation_key']);
+        if ($intent['debit_key']!==null) {
+            $this->key($intent['debit_key']);
+            if ($intent['debit_key']===$intent['operation_key']) throw new InvalidArgumentException('BALANCE_INVALID_INTENT');
+        }
+        return $intent;
+    }
+
+    private function authorizeToken(array $intent): array
+    {
+        $proof=$this->tokenAuthority?->authorizeToken($intent)??[];
+        foreach (['authority_ref','confirmation_ref'] as $field) {
+            if (!is_string($proof[$field]??null) || $proof[$field]==='' || strlen($proof[$field])>191) throw new RuntimeException('BALANCE_TOKEN_UNAUTHORIZED');
+        }
+        if (self::json(array_diff_key($proof,['authority_ref'=>true,'confirmation_ref'=>true]))!==self::json($intent)) {
+            throw new RuntimeException('BALANCE_TOKEN_UNAUTHORIZED');
+        }
+        return $proof;
+    }
+
+    public function tokens(array $intent): array
+    {
+        $intent=$this->tokenIntent($intent);
+        $proof=$this->authorizeToken($intent);
+        return $this->mutate($intent,$proof,'acs.token:'.$intent['operation'].':'.$intent['source_ref']);
+    }
+
+    /** Lookup never performs an owner mutation, including for a missing receipt. */
+    public function lookupToken(array $intent): array
+    {
+        $intent=$this->tokenIntent($intent);
+        $proof=$this->authorizeToken($intent);
+        $this->assertStorage();
+        $this->standalone();
+        $row=$this->row('SELECT * FROM '.$this->table('_external_operations').' WHERE operation_key=?',[$intent['operation_key']]);
+        if (!$row) return ['status'=>'not_found','operation_key'=>$intent['operation_key']];
+        if (!hash_equals($row['authority_json'],self::json($proof))) throw new RuntimeException('BALANCE_INTENT_CONFLICT');
+        return $this->receipt($row);
+    }
+
+    private function assertRefund(array $intent): void
+    {
+        $debit=$this->row('SELECT * FROM '.$this->table('_external_operations').' WHERE operation_key=?',[$intent['debit_key']]);
+        $receipt=$debit?$this->receipt($debit):null;
+        if (($receipt['operation']??null)!=='debit' || $receipt['uid']!==$intent['uid'] || $receipt['kind']!==$intent['kind']) {
+            throw new RuntimeException('BALANCE_REFUND_SOURCE_INVALID');
+        }
+        // The recipient balance row serializes refunds with every token mutation.
+        $total=$this->row('SELECT COALESCE(SUM(amount_scaled),0) AS refunded FROM '.$this->table('_external_operations')
+            ." WHERE uid=? AND kind=? AND status='committed' AND JSON_UNQUOTE(JSON_EXTRACT(authority_json,'$.debit_key'))=?",
+            [$intent['uid'],$intent['kind'],$intent['debit_key']]);
+        if ((int)$total['refunded']>$receipt['amount_minor'] || $intent['amount_minor']>$receipt['amount_minor']-(int)$total['refunded']) {
+            throw new RuntimeException('BALANCE_REFUND_LIMIT');
+        }
+    }
+
     private function receipt(array $row): array
     {
         if (!hash_equals($row['result_hash'], hash('sha256',$row['result_json']))) throw new RuntimeException('BALANCE_RECEIPT_INTEGRITY');
@@ -143,8 +219,22 @@ final class AF_BALANCE_RewardCredit
         }
         if (($r['amount_minor'] ?? null) !== (int)$row['amount_scaled']) throw new RuntimeException('BALANCE_RECEIPT_INTEGRITY');
         $intent=['operation_key'=>$row['operation_key'],'uid'=>(int)$row['uid'],'kind'=>$row['kind'],'amount_minor'=>(int)$row['amount_scaled'],'source_ref'=>$row['source_ref'],'expected_version'=>(int)$row['expected_version']];
+        $isToken=$row['kind']==='ability_tokens';
+        if ($isToken) {
+            $proof=json_decode($row['authority_json'],true,32,JSON_THROW_ON_ERROR);
+            $intent=$this->tokenIntent(array_diff_key($proof,['authority_ref'=>true,'confirmation_ref'=>true]));
+            foreach ($intent as $field=>$value) if ($r[$field]!==$value) throw new RuntimeException('BALANCE_RECEIPT_INTEGRITY');
+            if ($intent['expected_version']!==(int)$row['expected_version']) throw new RuntimeException('BALANCE_RECEIPT_INTEGRITY');
+        }
         $hash=hash('sha256',self::json($intent + ['authority_hash'=>hash('sha256',$row['authority_json'])]));
-        if (!hash_equals($row['payload_hash'],$hash) || ($r['expected_version'] ?? null) !== $intent['expected_version'] || ($r['authority_hash'] ?? '') !== hash('sha256',$row['authority_json']) || ($r['status'] ?? '') !== 'committed' || ($r['owner_version'] ?? null) !== $intent['expected_version']+1 || !is_int($r['balance_before'] ?? null) || !is_int($r['balance_after'] ?? null) || $r['balance_before'] > PHP_INT_MAX-$intent['amount_minor'] || $r['balance_after'] !== $r['balance_before']+$intent['amount_minor']) throw new RuntimeException('BALANCE_RECEIPT_INTEGRITY');
+        $debit=($intent['operation']??null)==='debit';
+        $amount=$intent['amount_minor'];
+        $before=$r['balance_before']??null;
+        if (!hash_equals($row['payload_hash'],$hash) || ($r['expected_version']??null)!==$intent['expected_version']
+            || ($r['authority_hash']??null)!==hash('sha256',$row['authority_json']) || ($r['status']??null)!=='committed'
+            || ($r['owner_version']??null)!==$intent['expected_version']+1 || !is_int($before) || !is_int($r['balance_after']??null)
+            || ($debit ? $before<$amount || $r['balance_after']!==$before-$amount
+                : $before>PHP_INT_MAX-$amount || $r['balance_after']!==$before+$amount)) throw new RuntimeException('BALANCE_RECEIPT_INTEGRITY');
         return $r + ['result_hash'=>$row['result_hash']];
     }
     public function lookup(string $operation_key): array
@@ -164,13 +254,17 @@ final class AF_BALANCE_RewardCredit
         $this->key($operation_key);
         if (!is_int($uid) || !is_int($amount_minor) || !is_int($expected_version) || $uid < 1 || $uid > 4294967295 || !in_array($kind,['exp','credits'],true) || $amount_minor < 1 || $expected_version < 1 || $source_ref === '' || strlen($source_ref)>191) throw new InvalidArgumentException('BALANCE_INVALID_INTENT');
         $intent=compact('operation_key','uid','kind','amount_minor','source_ref','expected_version');
-        $authority=$this->authorized($intent);
+        return $this->mutate($intent,$this->authorized($intent),'acs.reward:'.$source_ref);
+    }
+
+    private function mutate(array $intent,array $authority,string $scope): array
+    {
+        ['operation_key'=>$operation_key,'uid'=>$uid,'kind'=>$kind,'amount_minor'=>$amount_minor,'source_ref'=>$source_ref,
+            'expected_version'=>$expected_version]=$intent;
+        $operation=$intent['operation']??'credit';
         $authorityJson=self::json($authority);
-        $hash=hash('sha256',self::json($intent + ['authority_hash'=>hash('sha256',$authorityJson)]));
-        // Source identity deliberately excludes key and recipient: changing either
-        // cannot duplicate one reward-recipient source. A provider supplies one
-        // durable source_ref per reward recipient/kind, never a caller nonce.
-        $sourceHash=hash('sha256','acs.reward:'.$source_ref);
+        $hash=hash('sha256',self::json($intent+['authority_hash'=>hash('sha256',$authorityJson)]));
+        $sourceHash=hash('sha256',$scope);
         $this->assertStorage(); $this->standalone();
         $started=$committing=false;
         try {
@@ -195,14 +289,20 @@ final class AF_BALANCE_RewardCredit
             $balance=$this->row('SELECT * FROM '.$this->table(''). ' WHERE uid=? FOR UPDATE',[$uid]);
             // Re-read durable authorization under the owner lock. The source must
             // be immutable, and provider reads must use this authoritative writer.
-            if (!hash_equals($authorityJson,self::json($this->authorized($intent)))) throw new RuntimeException('BALANCE_REWARD_UNAUTHORIZED');
+            $liveAuthority=$operation==='credit'?$this->authorized($intent):$this->authorizeToken($intent);
+            if (!hash_equals($authorityJson,self::json($liveAuthority))) throw new RuntimeException('BALANCE_REWARD_UNAUTHORIZED');
             if ((int)$balance['owner_version'] !== $expected_version) throw new RuntimeException('BALANCE_VERSION_CONFLICT');
             $old=(int)$balance[$kind];
-            if ($old > PHP_INT_MAX-$amount_minor || $expected_version === PHP_INT_MAX) throw new RuntimeException('BALANCE_OVERFLOW');
-            $new=$old+$amount_minor; $version=$expected_version+1;
+            if ($operation==='refund') $this->assertRefund($intent);
+            if ($operation==='debit' && $old<$amount_minor) throw new RuntimeException('BALANCE_INSUFFICIENT_TOKENS');
+            if ($expected_version===PHP_INT_MAX || ($operation!=='debit' && $old>PHP_INT_MAX-$amount_minor)) throw new RuntimeException('BALANCE_OVERFLOW');
+            $delta=$operation==='debit'?-$amount_minor:$amount_minor;
+            $new=$old+$delta;$version=$expected_version+1;
             $this->query('UPDATE '.$this->table('')." SET `$kind`=?,owner_version=?,updated_at=? WHERE uid=? AND owner_version=?",[$new,$version,time(),$uid,$expected_version]);
             $meta=self::json(['operation_key'=>$operation_key,'source_ref'=>$source_ref,'payload_hash'=>$hash]);
-            $this->query('INSERT INTO '.$this->table('_tx')." (uid,kind,amount,balance_after,reason,source,ref_type,ref_id,meta_json,actor_uid,created_at) VALUES (?,?,?,?,'acs_reward','acs','reward',0,?,0,?)",[$uid,$kind,$amount_minor,$new,$meta,time()]);
+            $reason=$operation==='credit'?'acs_reward':'acs_token_'.$operation;
+            $this->query('INSERT INTO '.$this->table('_tx')." (uid,kind,amount,balance_after,reason,source,ref_type,ref_id,meta_json,actor_uid,created_at) VALUES (?,?,?,?,?,'acs',?,0,?,?,?)",
+                [$uid,$kind,$delta,$new,$reason,$operation==='credit'?'reward':'token',$meta,$intent['actor_uid']??0,time()]);
             $tx=(string)$this->link->insert_id;
             $result=$intent + ['payload_hash'=>$hash,'status'=>'committed','balance_before'=>$old,'balance_after'=>$new,'owner_version'=>$version,'tx_id'=>$tx,'authority_hash'=>hash('sha256',$authorityJson)];
             $json=self::json($result); $resultHash=hash('sha256',$json);
