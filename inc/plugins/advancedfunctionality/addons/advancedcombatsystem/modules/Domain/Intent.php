@@ -43,6 +43,7 @@ enum AF_ACS_CheckKind: string
 enum AF_ACS_OutcomeKind: string
 {
     case Ineligible = 'ineligible';
+    case Eligible = 'eligible';
     case Failed = 'failed';
     case Succeeded = 'succeeded';
     case Partial = 'partial';
@@ -76,10 +77,15 @@ final class AF_ACS_CheckDefinition
         public readonly ?int $minimumRank,
         public readonly int|float|null $difficulty,
         public readonly array $requirements,
+        public readonly string $policyVersion = 'acs.check.policy.v1',
+        public readonly bool $allowUnlearned = false,
+        public readonly ?AF_ACS_ActionDefinitionRef $competencyDefinition = null,
+        public readonly array $degrees = [],
+        public readonly ?AF_ACS_EventAudience $audience = null,
     ) {}
 }
 
-final class AF_ACS_CheckResult
+final class AF_ACS_CheckResult implements JsonSerializable
 {
     public function __construct(
         public readonly AF_ACS_CheckDefinition $definition,
@@ -89,7 +95,17 @@ final class AF_ACS_CheckResult
         public readonly ?string $degree,
         public readonly ?string $reason,
         public readonly AF_ACS_EventAudience $audience,
+        public readonly int|float|null $probability = null,
+        public readonly ?string $quality = null,
+        public readonly array $gameplayPin = [],
+        public readonly array $stateRevision = [],
+        public readonly array $qualityLabels = [],
     ) {}
+
+    public function jsonSerialize(): array
+    {
+        return ['schema_version'=>1,'persistent'=>false,'executable'=>false];
+    }
 }
 
 /** Built after the entry point verifies ACL, controller, target and current state. */

@@ -161,3 +161,5 @@ Fingerprint записи B1 и fingerprint отдельной формулы —
 Точечные проверки PHP 8.5: typed validator и save/read JSON round-trip; сохранность AST/inputs/version/profile fields; legacy-профили без новых полей; успешная связь и нулевые parameters; несовпадение версии/параметров/ключей; отклонение PHP-строк, неизвестных узлов/операторов/полей, неверной arity, необъявленных inputs, бесконечных значений и избыточной глубины; неизменная legacy percent арифметика и игнорирование нового контейнера старым helper. Lookup проверяется изолированным read-only double границы MyBB DB, без производственной БД и сохранений на сайт.
 
 Также проверяются PHP lint, JS syntax, whitespace/conflict markers и неизменность CharacterSheets. Полный suite, браузерные/нагрузочные тесты, боевые расчёты и миграции не выполняются. Live DB/UI round-trip не подтверждён браузером; логика save/read проверяется серверным контрактным путём.
+
+[Политика небоевых проверок](ACS_CHECK_POLICY_CONTRACT.md#формула-и-диапазоны).
