@@ -57,6 +57,8 @@ trait AF_ACS_PreparedStartPersistence
             $old=$this->sql('SELECT * FROM '.$this->table('operations').' WHERE operation_key=? FOR UPDATE',[$key])['rows'][0];$result=json_decode($old['result_json'],true,64,JSON_THROW_ON_ERROR);if(isset($result['causal_seal']))return;
             $enc=$this->encounter($request['session_id'],$request['encounter_id']);
             if($old['status']!=='prepared'||$session['status']!=='active'||$enc['status']!=='ambush_ready'||$enc['start_operation_id']!==$key||$session['session_version']!==$request['expected_version']||$enc['encounter_version']!==$request['encounter_version'])throw new RuntimeException('ACS_RECOVERY_REQUIRED');
+            $pin = AF_ACS_GameplayPolicy::pin($session, $enc);
+            AF_ACS_GameplayPolicy::assertPinned($result['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD], $pin['config_snapshot_id'], $pin['rules_revision'] ?? null);
             $result['causal_seal']=$this->armStartCausal($request,$access,$random);
             $this->sql('UPDATE '.$this->table('operations').' SET result_json=?,operation_version=operation_version+1,updated_at=? WHERE operation_key=?',[self::json($result),time(),$key]);
         });

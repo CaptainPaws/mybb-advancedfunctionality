@@ -8,6 +8,9 @@ trait AF_ACS_SpawnPersistence
     protected function commitSpawns(array $row,string $event,array $prepared,array $plan): array
     {
         $out=[];
+        if (empty($plan['spawns'])) return $out;
+        $repo=new AF_ACS_EncounterRepository($this->connection);
+        $encounter=$repo->encounter($row['session_id'],$row['encounter_id'])??throw new RuntimeException('ACS_SPAWN_SCOPE_INVALID');
         foreach($plan['spawns']??[] as $index=>$intent){
             $actor=$intent['source_entity_id'];$s=AF_ACS_Spawn::descriptor($intent['spec']);
             $action=$prepared['ordered'][$intent['action_index']];
@@ -27,8 +30,8 @@ trait AF_ACS_SpawnPersistence
             $snapshotPayload=['schema_version'=>1,'numeric_policy'=>AF_ACS_Numeric::POLICY,'engine_version'=>AF_ACS_Resolver::VERSION,'contract_id'=>'ic-acs.spawn-snapshot.v1',
                 'spawn'=>$spawn,'source_snapshot'=>$template,'pinned_abilities'=>[],'combat_stats'=>$projection['stats'],'object_definition'=>$projection['properties']];
             // Keep the already pinned ability graph; never query KB at publication.
-            $retained=$this->sql('SELECT x.payload_json FROM '.$this->table('entities').' e JOIN '.$this->table('snapshots').' x ON x.id=e.template_snapshot_id AND x.session_id=e.session_id WHERE e.session_id=? AND e.id=?',[$row['session_id'],$actor])['rows'][0]??throw new RuntimeException('ACS_SPAWN_SCOPE_INVALID');
-            $available=json_decode($retained['payload_json'],true,64,JSON_THROW_ON_ERROR)['pinned_abilities']??[];
+            $retained=$repo->entity($row['session_id'],$actor)??throw new RuntimeException('ACS_SPAWN_SCOPE_INVALID');
+            $available=$repo->episodeRegistration($retained,$encounter)['registration']['pinned_abilities']??[];
             $queue=$object?[]:[$template];
             while($queue){$value=array_pop($queue);
                 if(!empty($value['resolved']) && ($value['kind']??null)==='arpg_ability'){

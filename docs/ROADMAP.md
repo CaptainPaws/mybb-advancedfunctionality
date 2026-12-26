@@ -28,12 +28,16 @@
 | R3 combat EP | EntityService::prepare сохраняет только resources.hp, CS energy read-only; эликсир WAITING_FOR_R3_EP_RESOURCE. |
 | 12 | Не завершён; installed интеграция в целом INSTALLED_NOT_VERIFIED. |
 
+ACS-FOUND-02 — IMPLEMENTED · installed NOT_VERIFIED. [Контракт и границы владельцев](contracts/ACS_INTENT_EVENT_CONTRACT.md).
+
+ACS-FOUND-03 — IMPLEMENTED · installed NOT_VERIFIED. [Правила эпизода и управляемая миграция](contracts/ACS_EPISODE_RULESET_CONTRACT.md).
+
 ### Оставшаяся очередь ACS
 
 | ID / статус | Зависимости | Зона / критерий завершения (ручная проверка владельцем) |
 |---|---|---|
 | ACS-R3-EQUIPMENT-01-MANUAL AWAITING_MANUAL_ACCEPTANCE | R3-EQUIPMENT-01 реализована | Владелец проверяет два кольца + амулет одновременно, независимые EP-вклады, снятие и CAS замены, legacy позиции/резерв ACS. Не повторять реализацию сетки. |
-| ACS-R3-02.1 PENDING | 01.5 | ACS Domain/Application/Infrastructure: pin policy R3 на сессии/encounter/snapshot/Seal/receipt, fail closed unknown version; legacy active/history сохранить. Проверка новой и старой сессий. |
+| ACS-R3-02.1 IMPLEMENTED · installed NOT_VERIFIED | 01.5 | ACS Domain/Application/Infrastructure: pin policy R3 на сессии/encounter/snapshot/Seal/receipt, fail closed unknown version; legacy active/history сохранить. Проверка новой и старой сессий. |
 | ACS-R3-02.2 PENDING | 02.1 | Clock/round/roster: 3 AP на персонажа с GM config; 1 AP постоянного питомца; однократный refresh, остаток сгорает, attack/equipment 1 AP, pause/skip/rejoin без refill. |
 | ACS-R3-02.3 PENDING | 02.1, 01.5 | CS adapter→EntityService/CapabilityValidator/persistence: pin energy.ep_max и provenance, current ep отдельно в ACS; полный EP однократно в начале новой сессии, остаток между боями, recovery и повторный вход без пополнения; old snapshot без EP не ноль; неверный источник блокирует EP путь. |
 | ACS-R3-02.4 PENDING | 02.1–02.3 | Resolver/Seal/Publish/Recovery: единый EP pool, typed costs/effects, virtual preview, durable commit only, insufficient blocks, miss оплачивается, retry без повторного расхода; no auto regen. |
@@ -92,6 +96,8 @@ ACS-EXT-00.1 фиксирует целевую архитектуру общег
 [Игровая спецификация](design/acs/ACS_GAMEPLAY_SPECIFICATION.md) · [Спецификация сцен](design/acs/ACS_TACTICAL_SPECIFICATION.md) · [Аудит, задачи, зависимости и решения ARC-01–04](design/acs/ACS_EXTENSION_ROADMAP.md). Очередь расширения дополняет задачи Revision 3, Stage 12 и ручной приёмки выше. [Реестр утверждённых решений 0.4–0.7](design/acs/ACS_ARCHITECTURE_DECISIONS.md). Интеграционные gates и действующая ручная приёмка сохраняются.
 
 **ACS-FOUND-01 — IMPLEMENTED на уровне исходников, installed NOT_VERIFIED.** [Изолированный механический контракт и ручные сценарии](contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md). Допуск к действующему боевому пути остаётся в очереди ручной приёмки.
+
+**ACS-CMP-02 — IMPLEMENTED · installed NOT_VERIFIED.** Первоначальный выбор сохраняется через принятие анкеты. Однократная бесплатная выдача старому персонажу использует типизированную операцию CharacterWorkflow с режимом подтверждения, историей и административной корректировкой. [Контракт и ручная приёмка](contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-cmp-02--стартовые-компетенции).
 
 ## AdvancedPets — постоянная коллекция
 

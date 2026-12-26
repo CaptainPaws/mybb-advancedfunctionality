@@ -2396,6 +2396,15 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
     $sheet_owner_uid_for_loadout = (int)($sheet['uid'] ?? 0);
     $can_edit_loadout = $can_edit_sheet || af_charactersheets_user_is_admin_or_moderator($mybb->user ?? [], $fid_for_mod);
 
+    $startingCompetencies = '';
+    if ($sheet_render_profile === 'arpg' && ($only_tab === '' || in_array($only_tab, ['arpg-main','main'], true))
+        && (int)($mybb->user['uid'] ?? 0) === (int)$sheet['uid']
+        && function_exists('af_is_addon_enabled') && af_is_addon_enabled('advancedthreadfields')
+        && af_is_addon_enabled('advancedcombatsystem')) {
+        af_charactersheets_require_modules(['starting_competencies']);
+        $startingCompetencies = af_cs_starting_competencies_html($sheet);
+    }
+
     if ($only_tab !== '') {
         $tab = preg_replace('/^arpg-/', '', trim($only_tab));
         if ($tab === 'talents' && $sheet_render_profile === 'arpg') {
@@ -2405,7 +2414,7 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
         if ($tab === 'main' && $sheet_render_profile === 'arpg') {
             $vm = af_charactersheets_build_arpg_view_model($sheet, $sheet_view, $atf_index, $build, $character_source, $sheet_owner_uid_for_loadout, false);
             return af_charactersheets_arpg_render_stats_panel_html((array)($vm['stats_panel'] ?? []))
-                . af_charactersheets_arpg_render_description_html($vm);
+                . af_charactersheets_arpg_render_description_html($vm) . $startingCompetencies;
         }
         if ($tab === 'abilities' && $sheet_render_profile === 'arpg') {
             // The abilities panel only renders the ability groups. Skip the
@@ -2535,7 +2544,7 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
         $sheet_arpg_wallet_symbol = htmlspecialchars_uni((string)($sheet_arpg_vm['wallet']['ability_symbol'] ?? $sheet_arpg_wallet_symbol));
         $sheet_arpg_stats_block_html = af_charactersheets_arpg_render_stats_panel_html((array)($sheet_arpg_vm['stats_panel'] ?? []));
         $sheet_arpg_main_info_html = af_charactersheets_arpg_render_main_info_html($sheet_arpg_vm);
-        $sheet_arpg_description_block_html = af_charactersheets_arpg_render_description_html($sheet_arpg_vm);
+        $sheet_arpg_description_block_html = af_charactersheets_arpg_render_description_html($sheet_arpg_vm) . $startingCompetencies;
         eval("\$sheet_arpg_identity_block_html = \"" . $templates->get('charactersheet_arpg_identity') . "\";");
     }
 

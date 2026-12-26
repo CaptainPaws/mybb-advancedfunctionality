@@ -39,7 +39,10 @@ trait AF_ACS_CombatCommitPersistence
         $f['reaction_snapshots']=$this->sql('SELECT s.id,s.content_hash,SHA2(s.payload_json,256) AS actual_hash FROM '.$this->table('snapshots').' s JOIN '.$this->table('reactions').' r ON r.definition_snapshot_id=s.id WHERE s.session_id=? AND r.encounter_id=? ORDER BY s.id'.$suffix,[$sid,$eid])['rows'];
         $f['seals']=$this->sql('SELECT * FROM '.$this->table('sealed_actions').' WHERE draft_id=? ORDER BY action_index'.$suffix,[$draft])['rows'];
         $f['rolls']=$this->sql('SELECT x.* FROM '.$this->table('rolls').' x JOIN '.$this->table('sealed_actions').' a ON a.id=x.sealed_action_id WHERE a.draft_id=? ORDER BY x.id'.$suffix,[$draft])['rows'];
-        $f['snapshots']=$this->sql('SELECT id,content_hash,SHA2(payload_json,256) AS actual_hash FROM '.$this->table('snapshots').' WHERE session_id=? AND (id IN (SELECT template_snapshot_id FROM '.$this->table('entities').' WHERE session_id=?) OR id IN (SELECT definition_snapshot_id FROM '.$this->table('sealed_actions').' WHERE draft_id=?) OR id IN (SELECT definition_snapshot_id FROM '.$this->table('effects').' WHERE session_id=?) OR id IN (SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(payload_json,?)) AS UNSIGNED) FROM '.$this->table('effects').' WHERE session_id=?)) ORDER BY id'.$suffix,[$sid,$sid,$draft,$sid,'$.instance.transfer.producer_snapshot_id',$sid])['rows'];
+        $rules=$f['encounter'] ? AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($f['encounter'][0])) : null;
+        $episodeIds=array_column($rules['sources']??[],'snapshot_id');
+        $episodeScope=$episodeIds ? ' OR id IN ('.implode(',',array_fill(0,count($episodeIds),'?')).')' : '';
+        $f['snapshots']=$this->sql('SELECT id,content_hash,SHA2(payload_json,256) AS actual_hash FROM '.$this->table('snapshots').' WHERE session_id=? AND (id IN (SELECT template_snapshot_id FROM '.$this->table('entities').' WHERE session_id=?) OR id IN (SELECT definition_snapshot_id FROM '.$this->table('sealed_actions').' WHERE draft_id=?) OR id IN (SELECT definition_snapshot_id FROM '.$this->table('effects').' WHERE session_id=?) OR id IN (SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(payload_json,?)) AS UNSIGNED) FROM '.$this->table('effects').' WHERE session_id=?)'.$episodeScope.') ORDER BY id'.$suffix,[$sid,$sid,$draft,$sid,'$.instance.transfer.producer_snapshot_id',$sid,...$episodeIds])['rows'];
         $f['boundaries']=$this->sql('SELECT operation_key,kind,status,payload_hash,result_json FROM '.$this->table('operations')." WHERE session_id=? AND (kind LIKE 'clock.%' OR kind='round.turn_closed' OR status<>'committed') ORDER BY operation_key".$suffix,[$sid])['rows'];
         $f['prepared']=$this->sql('SELECT * FROM '.$this->table('prepared_actions').' WHERE session_id=? AND encounter_id=? ORDER BY id'.$suffix,[$sid,$eid])['rows'];
         $f['prepared_executions']=$this->sql('SELECT x.* FROM '.$this->table('prepared_executions').' x JOIN '.$this->table('prepared_actions').' p ON p.id=x.prepared_action_id WHERE p.session_id=? AND p.encounter_id=? ORDER BY x.id'.$suffix,[$sid,$eid])['rows'];
@@ -61,7 +64,7 @@ trait AF_ACS_CombatCommitPersistence
         $out=[];foreach ($rows as $row) { $out[(string)$row[$key]]=$row; }return $out;
     }
 
-    private function authorizeFacts(array $row, array $f, array $actions): array
+    private function authorizeFacts(array $row, array $f, array $actions, bool $lockOwners=false): array
     {
         // A group withdrawal needs a current ordinary grant for each selected body, including
         // expiration rechecks after owner participation; group ownership is not an implicit grant.
@@ -81,7 +84,13 @@ trait AF_ACS_CombatCommitPersistence
         if (!array_intersect(array_column($roles,'role'),['owner','gm','assistant_gm','player'])) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
         $visibleEntities=[];foreach($f['participants'] as $participant)if($participant['participation']==='engaged')$visibleEntities[(string)$participant['entity_id']]=json_decode($participant['visibility_json'],true)['scope']??null;
         $controlEffects=[];foreach($f['effects'] as $effect){$instance=json_decode($effect['payload_json'],true,64,JSON_THROW_ON_ERROR)['instance']??null;if($instance&&$instance['encounter_id']===$row['encounter_id'])$controlEffects[]=$instance;}
-        $entities=self::indexed($f['entities']);$states=self::indexed($f['entity_states'],'entity_id');$grants=[];$roster=json_decode($turn['roster_json'],true,32,JSON_THROW_ON_ERROR);
+        $entities=self::indexed($f['entities']);
+        if (AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($enc)) !== null) {
+            $actors=array_unique(array_column($actions,'actor_id'));
+            sort($actors,SORT_STRING);
+            foreach ($actors as $id) $this->assertEpisodeCharacterOwner($entities[$id]??throw new RuntimeException('ACS_ENTITY_UNAVAILABLE'), $lockOwners);
+        }
+        $states=self::indexed($f['entity_states'],'entity_id');$grants=[];$roster=json_decode($turn['roster_json'],true,32,JSON_THROW_ON_ERROR);
         $fp=$roster['fingerprint']??'';unset($roster['fingerprint']);
         if (!hash_equals($fp,hash('sha256',self::json($roster)))) { throw new RuntimeException('ACS_ROSTER_INVALID'); }
         $members=array_column($roster['members']??[],'entity_id');

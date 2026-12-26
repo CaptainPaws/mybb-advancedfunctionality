@@ -86,6 +86,64 @@ class AF_ACS_RegistrationSource
         }
         return $definitions;
     }
+    /** Existing accepted ATF selection, with content only when the owner can prove the exact pin. */
+    public function acceptedSpecializations(array $snapshot): ?array
+    {
+        if (!af_is_addon_enabled('advancedthreadfields') || !af_is_addon_enabled('characterworkflow')) return null;
+        require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
+        require_once AF_ADDONS.'knowledgebase/modules/arpg_specialization.php';
+        $tid = (int)$snapshot['identity']['tid'];
+        if (empty(af_charactersheets_get_accept_row($tid)['accepted'])) return null;
+        $raw = af_atf_spec_stored($tid);
+        if ($raw === '') return null;
+        $selection = af_atf_spec_decode($raw);
+        if ($selection === null) throw new RuntimeException('ACS_RULESET_SOURCE_UNAVAILABLE');
+        $items = [];
+        foreach ($selection['items'] as $pin) {
+            if (!is_array($pin) || !af_kb_specialization_key($pin['key'] ?? null)
+                || !af_kb_specialization_pin_valid($pin['definition_version'] ?? null)) {
+                throw new RuntimeException('ACS_RULESET_SOURCE_UNAVAILABLE');
+            }
+            $definition = af_kb_specialization_owner_definition(AF_KB_SPECIALIZATION_TYPE,$pin['key'],false);
+            $applicable = $definition !== null && af_kb_specialization_same_pin($pin['definition_version'],$definition['definition_version'])
+                && !af_kb_specialization_rules_diagnostics($definition['rules'],true);
+            $items[] = ['key'=>$pin['key'],'definition_version'=>$pin['definition_version'],
+                'definition'=>$applicable ? $definition['rules'] : null,
+                'exclusion_reason'=>$applicable ? null : 'specialization_definition_unavailable'];
+        }
+        return ['class'=>$selection['class'],'items'=>$items];
+    }
+
+    /** Project only owner-proven rank grants; leave unsupported/conditional input in provenance. */
+    public function episodeCompetencies(int $sheetId, array $specializations): ?array
+    {
+        require_once __DIR__.'/../../Application/MechanicalPropertiesService.php';
+        require_once __DIR__.'/../../Domain/CompetencySource.php';
+        require_once AF_ADDONS.'knowledgebase/modules/arpg_competency.php';
+        $sources=[];$keys=[];
+        foreach ($specializations['items'] as $item) {
+            $contributions=[];
+            foreach ($item['definition']['competencies']??[] as $grant) {
+                $keys[]=$grant['key'];
+                $contributions[]=new AF_ACS_CompetencyContribution($grant['key'],$grant['definition_version'],
+                    AF_ACS_CompetenceRank::from($grant['rank']));
+            }
+            if ($contributions) {
+                $sources[]=new AF_ACS_CompetencySource($sheetId,
+                    new AF_ACS_MechanicalSource(AF_ACS_MechanicalSourceKind::Specialization,'specialization:'.$item['key'],
+                        $item['definition_version'],AF_ACS_MechanicalScope::Build),
+                    $contributions);
+            }
+        }
+        if (!$keys) return null;
+        $catalog=af_kb_read_competencies(array_values(array_unique($keys)),true);
+        if ($catalog['error']!==null) return ['ready'=>false,'reason'=>$catalog['error']];
+        $diagnostics=array_column($catalog['diagnostics'],'code','key');
+        $inputs=array_map(static fn(AF_ACS_CompetencySource $source)=>$source->mechanicalInput($catalog['definitions'],$diagnostics),$sources);
+        $result=(new AF_ACS_MechanicalPropertiesService())->resolveCompetencies(array_keys($catalog['definitions']),$inputs);
+        return ['ready'=>$result->jsonSerialize()['ready'],'projection'=>$result->serverData()];
+    }
+
     public function characterGrant(string $sid,string $key,int $actor): ?AF_ACS_CharacterRegistrationGrant
     {
         global $db;

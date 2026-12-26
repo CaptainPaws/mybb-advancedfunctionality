@@ -8,10 +8,17 @@ require_once __DIR__.'/experience.php';
 require_once AF_ADDONS.'advancedcombatsystem/modules/Application/SpecializationService.php';
 require_once AF_ADDONS.'advancedcombatsystem/modules/Application/MechanicalPropertiesService.php';
 
-/** Server-only context for a new application, before the future CMP-02 owner supplies grants. */
-function af_cs_specialization_draft_context(string $classKey): AF_ACS_SpecializationContext
+/** Server-only context for a new application, before applying proposed specializations. */
+function af_cs_specialization_draft_context(string $classKey, array $inputs = []): AF_ACS_SpecializationContext
 {
-    return new AF_ACS_SpecializationContext($classKey, af_charactersheets_compute_level(0)['level'], []);
+    $learned = [];
+    if ($inputs) {
+        $baseline = (new AF_ACS_MechanicalPropertiesService())->readDraft([], $inputs, []);
+        foreach ($baseline->serverData()['properties'] ?? [] as $key => $value) {
+            if (str_starts_with($key,'learned_rank.')) $learned[substr($key,13)] = AF_ACS_CompetenceRank::from($value['value']);
+        }
+    }
+    return new AF_ACS_SpecializationContext($classKey, af_charactersheets_compute_level(0)['level'], $learned);
 }
 
 /** The ATF caller verifies the form ACL before submitting KB choices to this read-only projection. */
@@ -53,15 +60,16 @@ function af_cs_specialization_draft_base(string $originKey, string $variantKey, 
 }
 
 /** Output is trusted server data. The form owner applies its own allowlisted presentation. */
-function af_cs_specialization_draft_preview(?array $base, AF_ACS_SpecializationResult $selection): ?array
+function af_cs_specialization_draft_preview(?array $base, AF_ACS_SpecializationResult $selection, array $inputs = []): ?array
 {
     if (!$selection->ready()) return null;
-    $inputs = [];
     foreach ($selection->inputs as $input) {
         $evidence = $input->definitionEvidence;
         foreach ($input->contributions as $row) {
             $property = $row->property->id();
-            if ($row instanceof AF_ACS_MechanicalModifier && !array_key_exists($property, $base ?? [])) {
+            // Competence always has a derived base evaluated by the resolver after learned grants.
+            if ($row instanceof AF_ACS_MechanicalModifier && $row->property->kind !== AF_ACS_MechanicalPropertyKind::Competence
+                && !array_key_exists($property, $base ?? [])) {
                 $evidence[$property] = new AF_ACS_MechanicalDefinitionEvidence($input->source->version, 'draft_base_unavailable');
             }
         }

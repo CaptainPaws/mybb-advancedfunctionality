@@ -2048,6 +2048,12 @@
                             {key:'specialization_limit', label:specializationLabels.class_limit, type:'number',
                                 optional:true, min:0, help:specializationLabels.class_limit_help}
                         ], specializationLabels.catalog);
+                        var competencySection = createSection(rulesRoot, specializationLabels.starting_competencies,
+                            specializationLabels.starting_competencies_help);
+                        competencySection.appendChild(fieldCell(payload.rules, {
+                            key:'starting_competencies', label:specializationLabels.starting_competencies,
+                            type:'json', optional:true
+                        }, syncToRaw));
                     }
                     renderRuleFields(rulesRoot, [
                         { key: 'base_damage_bonus', label: 'Дополнительная сила атаки', type: 'number', default: 0 },

@@ -514,3 +514,7 @@ without replacing the source or recalculating through Resolver.
 ## Анкеты со специализациями
 
 Границы владельцев ATF, KB, CharacterSheets, CharacterWorkflow и ACS для сохранённого выбора и временного предпросмотра определены в [механическом контракте ACS-SPEC-02](ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-spec-02--анкета-черновик-и-принятие). Потребители ACS-CMP-02 используют те же значения формы и серверный контекст CharacterSheets для подтверждённых исходных рангов.
+
+[Контракт намерений, владельческих квитанций и событий ACS](ACS_INTENT_EVENT_CONTRACT.md).
+
+[Правила эпизода и управляемая миграция](ACS_EPISODE_RULESET_CONTRACT.md).

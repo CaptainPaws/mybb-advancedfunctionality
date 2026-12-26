@@ -18,6 +18,7 @@ require_once AF_KB_BASE . 'modules/arpg_editor.php';
 require_once AF_KB_BASE . 'modules/arpg_bestiary.php';
 require_once AF_KB_BASE . 'modules/arpg_competency.php';
 require_once AF_KB_BASE . 'modules/arpg_specialization.php';
+require_once AF_KB_BASE . 'modules/arpg_starting_competencies.php';
 define('AF_KB_MARK', '<!--af_kb_assets-->');
 define('AF_KB_RULES_SCHEMA', 'af_kb.rules.v1');
 define('AF_KB_CHARACTER_SCHEMA', 'af_kb.character.contract.v1');
@@ -14371,6 +14372,13 @@ function af_kb_handle_edit(): void
         if (!$errors) {
             $entryDataJsonNormalized = af_kb_validate_rules_json_by_type($type, $entryDataJsonNormalized, $errors, $mechanicKey);
         }
+        if (!$errors && $type === 'arpg_archetype') {
+            $payload = af_kb_decode_json($entryDataJsonNormalized);
+            if (array_key_exists('starting_competencies', $payload['rules'] ?? [])) {
+                $payload['rules'] = af_kb_prepare_starting_competencies($payload['rules'], $errors);
+                $entryDataJsonNormalized = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+        }
         if (!$errors && $type === AF_KB_SPECIALIZATION_TYPE) {
             $payload = af_kb_decode_json($entryDataJsonNormalized);
             $payload['rules'] = af_kb_specialization_prepare_save($key, $payload['rules'],
@@ -14789,7 +14797,7 @@ function af_kb_handle_edit(): void
     }
     if ($type === AF_KB_SPECIALIZATION_TYPE || $type === 'arpg_archetype') {
         foreach (['catalog','version','classes','incompatible_with','requirements','competencies','abilities','talent_access',
-            'math_modifiers','editor_hint','class_limit','class_limit_help','catalog_visible','search_visible','internal'] as $label) {
+            'math_modifiers','editor_hint','class_limit','class_limit_help','starting_competencies','starting_competencies_help','catalog_visible','search_visible','internal'] as $label) {
             $typeSchema['specialization_labels'][$label] = af_kb_specialization_label($label);
         }
     }

@@ -19,7 +19,8 @@ trait AF_ACS_ObjectCommands
     {
         $row=$this->entity($sid,$source);
         if(!$row||!$this->participantExists($eid,$source)||$row['life_state']!=='active'||!hash_equals($row['content_hash'],hash('sha256',$row['payload_json'])))throw new RuntimeException('ACS_OBJECT_SOURCE_INVALID');
-        $p=json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR);$dto=$p['pinned_abilities'][$abilityKey]??throw new RuntimeException('ACS_OBJECT_UNSUPPORTED');
+        $encounter=$this->encounter($sid,$eid)??throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
+        $p=$this->episodeRegistration($row,$encounter)['registration'];$dto=$p['pinned_abilities'][$abilityKey]??throw new RuntimeException('ACS_OBJECT_UNSUPPORTED');
         $ability=AF_ACS_Spawn::compile($dto);
         foreach($ability['spawns'] as $binding){
             if($binding['spec']['kind']!=='spawn_object')throw new RuntimeException('ACS_OBJECT_UNSUPPORTED');

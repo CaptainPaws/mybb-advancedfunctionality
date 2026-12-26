@@ -40,8 +40,11 @@ trait AF_ACS_StatusPersistence
         if($needed)$this->assertPreviewStorage();
         foreach(array_keys($needed) as $target){$target=(string)$target;$row=$this->entity($session['id'],$target);
             if(!$row||!hash_equals($row['content_hash'],hash('sha256',$row['payload_json']))||json_decode($row['layers_json'],true)!==['schema_version'=>1,'layers'=>[]])throw new RuntimeException('ACS_STATUS_TARGET_UNSUPPORTED');
-            $source=self::registrationView(json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR))['source_snapshot']??[];$stats=json_decode($row['stats_json'],true,32,JSON_THROW_ON_ERROR);
-            if(($source['ready']??null)!==true||$stats!==['schema_version'=>1,'values'=>$source['characteristics']??null])throw new RuntimeException('ACS_STATUS_TARGET_UNSUPPORTED');
+            $base=self::registrationView(json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR))['source_snapshot']??[];
+            $selected=$this->episodeRegistration($row,$encounter);
+            $registration=$selected['registration'];$source=$registration['source_snapshot']??[];
+            $stats=json_decode($row['stats_json'],true,32,JSON_THROW_ON_ERROR);
+            if(($source['ready']??null)!==true||$stats!==['schema_version'=>1,'values'=>$base['characteristics']??null])throw new RuntimeException('ACS_STATUS_TARGET_UNSUPPORTED');
             $hp=(int)self::integer($row['hp'],'9007199254740991',true);$max=(int)self::integer($row['hp_max'],'9007199254740991',true);$gid=$row['control_group_id'];
             if(!isset($state['groups'][$gid])){
                 $turn=null;$round=$this->currentRound($encounter);
@@ -51,16 +54,16 @@ trait AF_ACS_StatusPersistence
                 $state['groups'][$gid]=$turn?['ap'=>['current'=>AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment']),'maximum'=>(int)$turn['ap_budget']],'version'=>(int)$turn['turn_version']]:['ap'=>['current'=>0,'maximum'=>0],'version'=>1];
             }
             $state['entities'][$target]=['hp'=>$hp,'max_hp'=>$max,'life_state'=>$row['life_state'],'recovery_blocked'=>false,'group_id'=>$gid,'resources'=>[],
-                'source_ref'=>['key'=>'entity-'.$target,'version'=>'registration-1','fingerprint'=>'sha256:'.$row['content_hash']],'version'=>(int)self::integer($row['state_version'],'9007199254740991')];
+                'source_ref'=>['key'=>'entity-'.$target,'version'=>'registration-1','fingerprint'=>'sha256:'.$selected['content_hash']],'version'=>(int)self::integer($row['state_version'],'9007199254740991')];
             $loaded=$this->statusResources($target,$row);$resources[$target]=$loaded['rows'];if($defs=AF_ACS_EffectResponses::resourceDefinitions($loaded['rows']))$state['effect_response_resources'][$target]=$defs;$state['entities'][$target]['resources']=$loaded['values'];
             $res=[];foreach($source['resistances']??[] as $key=>$r)$res[$key]=['scope'=>'elemental','unit'=>'RES','value'=>$r['value']];
             foreach(['weaknesses','math_modifiers'] as $field)if(!empty($source['data']['definition'][$field]))throw new RuntimeException('ACS_STATUS_TARGET_UNSUPPORTED');
             foreach($source['data']['definition']['immunities']??[] as $scope)if(!is_array($scope)||!in_array($scope['scope']??null,['status_key','status_type'],true)||!is_string($scope['key']??null))throw new RuntimeException('ACS_STATUS_TARGET_UNSUPPORTED');
-            $registration=self::registrationView(json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR));require_once __DIR__.'/../Application/ItemActionService.php';
+            require_once __DIR__.'/../Application/ItemActionService.php';
             try{$state['form_equipment'][$target]=AF_ACS_Equipment::formContributions($registration,$this->itemEquipment($session['id'],$target),$this->custodyRows($session['id']),$target);}catch(Throwable){$state['form_equipment'][$target]=null;}
-            $formStats=AF_ACS_FormLayers::stats(AF_ACS_ItemActionService::loadoutStats($this,$session['id'],$target,$registration,$source['characteristics']),$projection['instances'],$target,$state['form_equipment'][$target]);
+            $formStats=AF_ACS_FormLayers::stats(AF_ACS_ItemActionService::loadoutStats($this,$session['id'],$target,$registration,$source['characteristics'],isset(AF_ACS_GameplayPolicy::configuration($encounter)[AF_ACS_EpisodeRules::FIELD])),$projection['instances'],$target,$state['form_equipment'][$target]);
             $defenses[$target]=['def'=>$formStats['def']??null,'resistances'=>$res,'immunities'=>[],'vulnerabilities'=>[]];
-            $catalog['by_target'][$target]=AF_ACS_Damage::retainedCatalog($row['payload_json'],$row['content_hash']);
+            $catalog['by_target'][$target]=AF_ACS_Damage::retainedCatalog($selected['payload_json'],$selected['content_hash']);
         }
         $result=AF_ACS_Clock::advance($state,['phase'=>$phase,'id'=>$id,'session_id'=>$session['id'],'encounter_id'=>$encounter['id'],
             'encounter_status'=>$encounter['status'],'entity_id'=>$entity,'entity_ids'=>$entities],$defenses,$catalog);

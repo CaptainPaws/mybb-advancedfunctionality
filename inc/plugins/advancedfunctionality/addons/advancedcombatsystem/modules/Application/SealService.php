@@ -2,6 +2,7 @@
 if(!defined('IN_MYBB')){die('No direct access');}
 require_once __DIR__.'/BuilderService.php';
 require_once __DIR__.'/../Infrastructure/RandomSource.php';
+require_once __DIR__.'/../Domain/OperationCost.php';
 
 /** Preparation only: immutable attempts/tape and quota, never a combat commit. */
 final class AF_ACS_SealService
@@ -20,6 +21,11 @@ final class AF_ACS_SealService
     {
         $scope=$this->scope($draft);
         if(!(($scope['encounter_status']==='active'&&$scope['turn']['status']==='pending')||(($scope['mode']??null)==='pre_round'&&$scope['encounter_status']==='preparation')))throw new RuntimeException('ACS_SEAL_TURN_UNAVAILABLE');
+        $pin = $this->repo->gameplayPin($draft['session_id'], $draft['encounter_id']);
+        $dependencies = json_decode($draft['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
+        if (($dependencies['gameplay_pin']['rules_revision'] ?? null) !== ($pin['rules_revision'] ?? null)) {
+            throw new RuntimeException('ACS_RULESET_CONFLICT');
+        }
         return (new AF_ACS_BuilderService($this->repo,$this->access))->prepare(['session_id'=>$draft['session_id'],'encounter_id'=>$draft['encounter_id'],'turn_id'=>$draft['turn_id'],'scope_token'=>$scope['scope_token'],'actions'=>$actions,'scenario'=>'hit'],$draft['id']);
     }
     private function actions(array $draft):array{return json_decode($draft['mechanics_json'],true,32,JSON_THROW_ON_ERROR)['actions'];}
@@ -76,7 +82,7 @@ final class AF_ACS_SealService
             $publicSummary=$summary;if(!$p['scope']['can_manage'])foreach(array_keys($publicSummary) as $field)if(str_ends_with($field,'_hash'))unset($publicSummary[$field]);$result['summary']=$publicSummary;$result['dependency_hash']=$dependencyHash;$result['simulation_hash']=$simulationHash;$result['confirmation_hash']=$confirmation;
             $result['changed']=isset($old['simulation_hash'])&&($old['simulation_hash']!==$simulationHash||($old['dependency_hash']??null)!==$dependencyHash);
             $result['confirmable']=count($actions)===count($this->actions($draft));$result['confirmed']=$result['confirmable']&&$draft['confirmation_hash']!==null&&hash_equals($draft['confirmation_hash'],$confirmation)&&(!$p['friendly_fire']['required']||($old['friendly_fire_confirmation']??null)===$p['friendly_fire']['confirmation_hash']);
-        }catch(Throwable $e){$result['blocked']=true;$result['reason']=AF_ACS_BuilderService::message($e);if(str_starts_with($e->getMessage(),'ACS_BEHAVIOR_'))$result['behavior']=['status'=>$e->getMessage()==='ACS_BEHAVIOR_UNSUPPORTED'?'UNSUPPORTED':'BLOCKED','code'=>$e->getMessage()];}
+        }catch(Throwable $e){$result['blocked']=true;$result['reason']=AF_ACS_BuilderService::message($e);if($code=AF_ACS_GameplayPolicy::diagnostic($e))$result['code']=$code;if(str_starts_with($e->getMessage(),'ACS_BEHAVIOR_'))$result['behavior']=['status'=>$e->getMessage()==='ACS_BEHAVIOR_UNSUPPORTED'?'UNSUPPORTED':'BLOCKED','code'=>$e->getMessage()];}
         return $result;
     }
     public function command(string $op,array $input):array
@@ -116,8 +122,9 @@ final class AF_ACS_SealService
                 if($used+$cost>$p['scope']['turn']['ap'])throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
                 $history=$this->repo->sealRows($d['id']);if(count($history)+count($actions)-count($active)>200)throw new RuntimeException('ACS_SEAL_HISTORY_LIMIT');$next=$history?(int)end($history)['action_index']+1:0;
                 $query=new AF_ACS_QueryService($this->repo,$this->access);$definitions=[];$statusIndexes=[];
+                $encounter=$this->repo->encounter($d['session_id'],$d['encounter_id']);
                 foreach(array_slice($actions,count($active)) as $a){
-                    $position=count($active)+count($definitions);$definitions[]=$p['definitions'][$position]??$query->sealDefinition($d['session_id'],$a['actor_id'],$a['ability_key']);
+                    $position=count($active)+count($definitions);$definitions[]=$p['definitions'][$position]??$query->sealDefinition($d['session_id'],$a['actor_id'],$a['ability_key'],$encounter);
                     $indexes=[];foreach($a['targets'] as $target)$indexes[$target]=(AF_ACS_ObjectInteraction::isAction($a['ability_key'])||str_starts_with($a['ability_key'],'spatial:')||str_starts_with($a['ability_key'],'cover:')||str_starts_with($a['ability_key'],'participation:')||isset($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['spatial_effect']))?[]:AF_ACS_Resolver::statusRollIndexes($p['context'],$a['actor_id'],$target,$p['context']['abilities'][$a['actor_id']][$a['ability_key']]);$statusIndexes[]=count($a['targets'])===1?array_values($indexes)[0]:$indexes;
                 }
                 $items=new AF_ACS_ItemActionService($this->repo,$this->access);$protected=[];
@@ -138,7 +145,9 @@ final class AF_ACS_SealService
                 // Everything above is deterministic preflight. Once drawn, all tape/quota persists even if simulation is blocked.
                 foreach(array_slice($actions,count($active)) as $i=>$a){
                     $ability=$p['context']['abilities'][$a['actor_id']][$a['ability_key']];
-                    $this->repo->appendSeal($d,$a,$definitions[$i],$ability['source_ref'],$costs[$i],$operation,$next+$i,(isset($ability['prepared_action'])||($ability['no_random']??false))?AF_ACS_PreparedAction::TAPE:($this->random??new AF_ACS_RandomSource)->action($statusIndexes[$i]));
+                    $position = count($active)+$i;
+                    $costPlan = AF_ACS_OperationCost::plan($p['action_costs'][$position] ?? $ability['costs'], $definitions[$i]);
+                    $this->repo->appendSeal($d,$a,$definitions[$i],$ability['source_ref'],$costs[$i],$operation,$next+$i,(isset($ability['prepared_action'])||($ability['no_random']??false))?AF_ACS_PreparedAction::TAPE:($this->random??new AF_ACS_RandomSource)->action($statusIndexes[$i]),$p['intents'][$position],$costPlan);
                 }
             }elseif($op==='cancel_tail'){
                 if(!$active)throw new RuntimeException('ACS_SEAL_NOTHING_TO_CANCEL');$last=end($active);$this->repo->cancelSeal((string)$last['id']);(new AF_ACS_PreparedItemService($this->repo,$this->access))->cancelSeal($d,$last);

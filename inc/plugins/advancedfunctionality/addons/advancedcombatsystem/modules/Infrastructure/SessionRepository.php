@@ -77,6 +77,7 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
     public function insertSession(string $tid, string $owner, array $config): array
     {
         $this->commandWrite();
+        $config[AF_ACS_GameplayPolicy::FIELD] = AF_ACS_GameplayPolicy::LEGACY;
         $id=$this->sql('INSERT INTO '.$this->table('sessions').' (tid,owner_uid,status,session_version,next_sequence,schema_version,config_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',[$tid,$owner,'active','1','1',1,self::json($config),time(),time()])['id'];
         $this->assign($id,$owner,'owner');return $this->session($id);
     }
@@ -158,6 +159,13 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
             $recent=$this->sql('SELECT COUNT(*) AS n FROM '.$this->table('operations').' WHERE operation_key LIKE ? AND updated_at>?',['session:'.$request['actor_uid'].':%',time()-60])['rows'][0]['n'];
             if((int)$recent>=20)throw new RuntimeException('ACS_RATE_LIMIT');
             if($session && (string)$session['session_version']!==$request['expected_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
+            if ($session && !str_starts_with($kind, 'session.') && !str_starts_with($kind, 'delegation.') && !str_starts_with($kind, 'archive.')) {
+                $encounter = isset($request['encounter_id'])
+                    ? ($this->sql('SELECT id, session_id, config_json, config_snapshot_id, encounter_version FROM '.$this->table('encounters')
+                        .' WHERE session_id=? AND id=? FOR UPDATE', [$id, $request['encounter_id']])['rows'][0] ?? null)
+                    : null;
+                AF_ACS_GameplayPolicy::pin($session, $encounter);
+            }
             $this->inCommand=true;
             try {$session=$apply($session);} finally {$this->inCommand=false;}
             if ($phase!==null) $phase=$phasePrefix.'audit';
@@ -167,7 +175,8 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
             $this->sql('INSERT INTO '.$this->table('operations').' (operation_key,session_id,encounter_id,kind,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',[$key,$id,$session['_command_result']['encounter_id']??null,$kind,$hash,'prepared',1,$json,self::json(['schema_version'=>1]),time()]);
             $event=$this->sql('INSERT INTO '.$this->table('events').' (session_id,session_sequence,encounter_id,event_sequence,operation_key,event_type,actor_uid,engine_version,created_at) VALUES (?,?,?,?,?,?,?,?,?)',[$id,$sequence,$session['_command_result']['encounter_id']??null,$session['_command_result']['encounter_sequence']??null,$key,$kind,$request['actor_uid'],str_starts_with($kind,'encounter.')?'acs-encounters-1':($kind==='entity.register'?'acs-registration-1':'acs-sessions-1'),time()])['id'];
             if($afterEvent!==null)$session=$afterEvent($session,$event);
-            $details=self::json(['schema_version'=>1,'numeric_policy'=>'binary64-half_up-v1','request'=>$request,'before_version'=>$version,'result'=>$session['_command_result']??[],'snapshot_refs'=>isset($session['_command_result']['snapshot_id'])?[$session['_command_result']['snapshot_id']]:[]]);
+            $details=self::json(['schema_version'=>1,'numeric_policy'=>'binary64-half_up-v1','request'=>$request,'before_version'=>$version,'result'=>$session['_command_result']??[],'snapshot_refs'=>isset($session['_command_result']['snapshot_id'])?[$session['_command_result']['snapshot_id']]:[]]
+                + (isset($session['_gameplay_event']) ? ['gameplay_event'=>$session['_gameplay_event']] : []));
             $visibility=self::json(['schema_version'=>1,'scope'=>str_starts_with($kind,'encounter.')?'encounter_management':'session_management']);
             $this->sql('INSERT INTO '.$this->table('event_details').' (event_id,schema_version,numeric_policy,payload_json,visibility_json,content_hash) VALUES (?,?,?,?,?,?)',[$event,1,'binary64-half_up-v1',$details,$visibility,hash('sha256',$details."\n".$visibility)]);
             if($this->sql('UPDATE '.$this->table('sessions').' SET session_version=session_version+1,next_sequence=next_sequence+1,updated_at=? WHERE id=? AND session_version=?',[time(),$id,$version])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');

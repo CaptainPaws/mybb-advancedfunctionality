@@ -64,6 +64,7 @@ final class AF_ACS_OperationStore extends AF_ACS_Repository
             $this->writable();$session=$this->lockSession($sid);$authorize($session);
             $old=$this->get($key);
             if ($old) {if ($old['session_id']!==$sid || $old['external_system']!=='advancedinventory' || $old['request_json']!==$json || !hash_equals($old['payload_hash'],$hash)) throw new RuntimeException('ACS_OPERATION_KEY_CONFLICT');return $old;}
+            AF_ACS_GameplayPolicy::pin($session);
             if ($session['status']!=='active') throw new RuntimeException('ACS_SESSION_TRANSITION_BLOCKED');
             $this->assertNoPendingPublication($sid);
             $this->sql('INSERT INTO '.$this->table('operations').' (operation_key,session_id,kind,external_system,external_ref,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[$key,$sid,'inventory.'.$intent['operation'],'advancedinventory',$key,$hash,'prepared',1,$json,self::json(['schema_version'=>1]),time()]);
@@ -89,6 +90,11 @@ final class AF_ACS_OperationStore extends AF_ACS_Repository
         return $this->transactions->run(function()use($key,$expected,$status,$result,$authorize){
             $this->writable();$row=$this->get($key)??throw new RuntimeException('ACS_OPERATION_NOT_FOUND');
             $session=$this->lockSession($row['session_id']);$authorize($session);$row=$this->get($key);
+            if ($status === 'recovery_required' && ($result['phase'] ?? null) === 'owner_dispatch') {
+                require_once __DIR__.'/EncounterRepository.php';
+                AF_ACS_GameplayPolicy::pin($session, $row['encounter_id'] === null ? null : ((new AF_ACS_EncounterRepository($this->connection))->encounter($row['session_id'], $row['encounter_id'], true)
+                    ?? throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE')));
+            }
             if ($row['external_system']!=='advancedinventory' || $row['external_ref']!==$key || !hash_equals($row['payload_hash'],hash('sha256',$row['request_json']))) throw new RuntimeException('ACS_INVENTORY_OPERATION_INTEGRITY');
             if ($row['operation_version']!==self::integer($expected,'9007199254740990')) throw new RuntimeException('ACS_VERSION_CONFLICT');
             if (!in_array($row['status'],['prepared','recovery_required'],true) || !in_array($status,['committed','rejected','released','recovery_required'],true) || $status==='recovery_required'&&$row['status']!=='prepared') throw new RuntimeException('ACS_OPERATION_TRANSITION_DENIED');

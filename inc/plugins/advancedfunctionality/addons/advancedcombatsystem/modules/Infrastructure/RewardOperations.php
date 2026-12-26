@@ -1,5 +1,6 @@
 <?php
 if (!defined('IN_MYBB')) {die('No direct access');}
+require_once __DIR__.'/../Domain/OwnerEffect.php';
 /** Uses af_acs_operations, never a second balance/accounting ledger. */
 trait AF_ACS_RewardOperations
 {
@@ -21,11 +22,14 @@ trait AF_ACS_RewardOperations
             if(!in_array($status,['recovery_required','committed'],true))throw new RuntimeException('ACS_OPERATION_TRANSITION_DENIED');
             if($op['operation_version']!==self::integer($expected))throw new RuntimeException('ACS_VERSION_CONFLICT');
             if($status==='recovery_required'){
+                $encounter = $r['encounter_id'] === null ? null : ($repo->encounter($sid, $r['encounter_id'], true)
+                    ?? throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE'));
+                AF_ACS_GameplayPolicy::pin($s, $encounter);
                 if($op['status']!=='prepared'||$r['status']!=='prepared')throw new RuntimeException('ACS_OPERATION_TRANSITION_DENIED');
                 $result=['schema_version'=>1,'phase'=>'owner_dispatch'];$rewardStatus='recovery_required';
             }else{
                 if($op['status']!=='recovery_required'||$r['status']!=='recovery_required')throw new RuntimeException('ACS_OPERATION_TRANSITION_DENIED');
-                AF_ACS_RewardDistribution::receipt($r['intent'],$r['authority'],$receipt);$result=['schema_version'=>1,'owner_receipt'=>$receipt];$rewardStatus='issued';
+                AF_ACS_RewardDistribution::receipt($r['intent'],$r['authority'],$receipt);$result=['schema_version'=>1,'owner_receipt'=>$receipt,'owner_effect'=>AF_ACS_OwnerEffect::balanceCredit($receipt)->reference()];$rewardStatus='issued';
             }
             if($this->sql('UPDATE '.$this->table('operations').' SET status=?,operation_version=operation_version+1,result_json=?,updated_at=? WHERE operation_key=? AND operation_version=?',[$status,self::json($result),time(),$op['operation_key'],$expected])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
             if($this->sql('UPDATE '.$this->table('rewards').' SET status=?,reward_version=reward_version+1 WHERE id=? AND reward_version=? AND status=?',[$rewardStatus,$id,$r['reward_version'],$r['status']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');

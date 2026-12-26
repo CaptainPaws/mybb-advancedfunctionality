@@ -2,13 +2,14 @@
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once __DIR__.'/SessionService.php';
 require_once __DIR__.'/../Infrastructure/EncounterRepository.php';
+require_once __DIR__.'/../Domain/GameplayEvent.php';
 
 /** One current server audience policy. No public DTO cache and no detection during reads. */
 final class AF_ACS_AudienceService
 {
     private array $rows,$subjects,$statuses,$permissions=[],$temporaryActors=[],$actors=[],$audiences=['actor'=>[],'control_group'=>[],'side'=>[],'encounter'=>[]];
     private bool $gm;private array $spatial;
-    public function __construct(private AF_ACS_EncounterRepository $repo,private AF_ACS_SessionAccess $access,string $sid,private string $eid)
+    public function __construct(private AF_ACS_EncounterRepository $repo,private AF_ACS_SessionAccess $access,private string $sid,private string $eid)
     {
         $this->spatial=$repo->spatialProjection($sid,$eid);
         $view=(new AF_ACS_SessionService($repo,$access))->view($sid);$this->gm=$view['can_manage']||$view['can_audit'];
@@ -54,9 +55,31 @@ final class AF_ACS_AudienceService
             if($this->gm)$entry+=['gm_only'=>true,'awareness'=>array_values(array_filter($this->rows,static fn($r)=>$r['subject_kind']===$subject['kind']&&$r['subject_id']===$subject['id']))];$out[]=$entry;
         }return $out;
     }
+    /** Called only after the journal reader verifies event scope, integrity and native access. */
+    public function gameplayEvent(array $record): ?array
+    {
+        if (($record['session_id'] ?? null) !== $this->sid || ($record['encounter_id'] ?? null) !== $this->eid) return null;
+        return self::eventMetadata($record, $this->access->uid(), $this->gm, $this->audiences['control_group']);
+    }
+
+    /** Journal callers supply current permissions from their authorized session and native context. */
+    public static function eventMetadata(array $record, string $uid, bool $gm, array $groupIds = []): ?array
+    {
+        $ids = $record['audience_ids'] ?? [];
+        $allowed = match ($record['audience'] ?? null) {
+            AF_ACS_EventAudience::Public->value => true,
+            AF_ACS_EventAudience::Personal->value => in_array($uid, $ids, true),
+            AF_ACS_EventAudience::Group->value => (bool)array_intersect($ids, $groupIds),
+            AF_ACS_EventAudience::Gm->value => $gm,
+            default => false,
+        };
+        return $allowed ? AF_ACS_GameplayEvent::metadata($record) : null;
+    }
+
     /** Projection only: stored receipts/results and their verification hashes remain immutable. */
     public function receipt(array $receipt):array
     {
+        unset($receipt['owner_receipts'], $receipt['owner_effects']);
         if($this->gm)return $receipt;
         if(isset($receipt['spawns'])){
             $visible=[];foreach($receipt['spawns'] as $spawn){$kind=$spawn['kind']==='spawn_object'?'object':'entity';if($this->knowledge($kind,$spawn['entity_id'])['level']!=='identified')continue;$visible[]=array_intersect_key($spawn,array_flip(['entity_id','kind','source_event_id','spawn_index','control_group_id']));}

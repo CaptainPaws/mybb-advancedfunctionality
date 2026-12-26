@@ -36,18 +36,19 @@ final class AF_ACS_CompetencyContribution
     }
 }
 
-/** Owner-supplied source, scoped to a specific sheet. Passing it never creates ownership. */
+/** Trusted source. A null sheet is reserved for transient starting-competency previews. */
 final class AF_ACS_CompetencySource
 {
     /** @param list<AF_ACS_CompetencyContribution> $contributions */
     public function __construct(
-        public readonly int $sheetId,
+        public readonly ?int $sheetId,
         public readonly AF_ACS_MechanicalSource $source,
         public readonly array $contributions,
         public readonly ?AF_ACS_ImplantMechanicalState $implant = null,
         public readonly ?string $ownershipRef = null,
     ) {
-        if ($sheetId <= 0 || $ownershipRef === '' || !array_is_list($contributions)
+        if (($sheetId !== null && $sheetId <= 0) || ($sheetId === null && ($ownershipRef !== null
+            || !in_array($source->kind, [AF_ACS_MechanicalSourceKind::StartingChoice, AF_ACS_MechanicalSourceKind::Archetype], true))) || $ownershipRef === '' || !array_is_list($contributions)
             || ($source->kind === AF_ACS_MechanicalSourceKind::Implant) !== ($implant !== null)) {
             throw new AF_ACS_FormulaError('competency_source_invalid', 'competence');
         }

@@ -11,6 +11,7 @@ trait AF_ACS_PreparedActionPersistence
     public function registerPrepared(array $session,array $encounter,array $draft,array $seal,array $ability,array $dependencies): array
     {
         $this->commandWrite();
+        $pin = AF_ACS_GameplayPolicy::pin($session, $encounter);
         $preRound=$draft['turn_id']==='0';if($preRound)$this->preRoundEncounter($session['id'],$encounter['id']);
         $turn=$preRound?null:$this->clockTurn($session['id'],$draft['turn_id']);
         if (!$preRound&&(!$turn || $turn['status']!=='pending' || $turn['encounter_id']!==$encounter['id'] || $encounter['status']!=='active')) throw new RuntimeException('ACS_SEAL_TURN_UNAVAILABLE');
@@ -23,7 +24,12 @@ trait AF_ACS_PreparedActionPersistence
         if($preRound&&(($contract['pre_round']['allowed']??false)!==true||!isset($this->preRoundMembers($session['id'],$encounter['id'])[$entity['id']])))throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
         $group=$entity['control_group_id'];
         if ($seal['status']!=='sealed' || (int)$seal['ap_cost']!==$cost || $payload['pin']!==$ability['source_ref'] || $this->sealTape((string)$seal['id'])!==AF_ACS_PreparedAction::TAPE) throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
+        if (isset($pin['rules_revision'])) $this->assertEpisodeCharacterOwner($entity,true);
         $this->verifySealDefinition($session['id'],$seal,$payload);
+        AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD], $pin['config_snapshot_id'], $pin['rules_revision'] ?? null);
+        if (isset($payload['intent']) && ($payload['intent']['type'] ?? null) !== 'encounter.prepared_register') {
+            throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
+        }
         if (($preRound?AF_ACS_Clock::availableAP($this->preRoundBudget($session['id'],$group),0,$this->preRoundCommitments($session['id'],$encounter['id'])['totals'][$group]??0):AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment']))<$cost) throw new RuntimeException('effects_cost_unaffordable');
         require_once __DIR__.'/../Application/PreparedItemService.php';
         $itemResult=(new AF_ACS_PreparedItemService($this,new AF_ACS_SessionAccess))->consume($draft,$seal);
@@ -58,7 +64,7 @@ trait AF_ACS_PreparedActionPersistence
         if ($this->sql('UPDATE '.$this->table('drafts')." SET status='published',draft_version=draft_version+1,updated_at=? WHERE id=? AND draft_version=? AND status='sealed' AND pid IS NULL",[time(),$draft['id'],$draft['draft_version']])['affected']!==1) throw new RuntimeException('ACS_DRAFT_VERSION_CONFLICT');
         if ($this->sql('UPDATE '.$this->table('sealed_actions')." SET status='published' WHERE id=? AND status='sealed'",[$seal['id']])['affected']!==1) throw new RuntimeException('ACS_DRAFT_VERSION_CONFLICT');
         $session=$this->change($session,$encounter,'prepared',[]);
-        $session['_command_result']+=['prepared_action_id'=>$id,'prepared_version'=>'1','status'=>'active','cost_state'=>'paid','turn_id'=>$draft['turn_id'],'mode'=>$preRound?'pre_round':'ordinary','source_entity_id'=>$entity['id'],'post_created'=>false,'owner_receipts'=>$itemResult['receipts']];
+        $session['_command_result']+=['prepared_action_id'=>$id,'prepared_version'=>'1','status'=>'active','cost_state'=>'paid','turn_id'=>$draft['turn_id'],'mode'=>$preRound?'pre_round':'ordinary','source_entity_id'=>$entity['id'],'post_created'=>false,'gameplay_pin'=>$payload['gameplay_pin']??$pin,'owner_receipts'=>$itemResult['receipts']];
         return $session;
     }
     public function linkPreparedEvent(array $session,string $event): array

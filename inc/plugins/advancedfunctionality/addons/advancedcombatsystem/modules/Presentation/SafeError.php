@@ -7,7 +7,13 @@ final class AF_ACS_SafeError
     public static function from(Throwable $error,string $operation='api',?string $errorId=null):array
     {
         $candidate=$error instanceof JsonException?'ACS_DRAFT_INPUT_INVALID':($error instanceof AF_ACS_FormulaError?$error->diagnosticCode:$error->getMessage());
+        global $mybb;
+        $language = strtolower((string)(($mybb->user['language'] ?? '') ?: ($mybb->settings['bblanguage'] ?? 'english')));
         [$code,$category,$message]=match($candidate){
+            'ACS_GAMEPLAY_POLICY_UNKNOWN','ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE','ACS_GAMEPLAY_POLICY_CONFLICT' =>
+                [$candidate,'DEPENDENCY_ERROR',str_starts_with($language, 'russian')
+                    ? 'Игровая политика этого эпизода недоступна. Обратитесь к GM.'
+                    : 'The gameplay policy for this episode is unavailable. Contact the GM.'],
             'ACS_DRAFT_VERSION_CONFLICT','ACS_DRAFT_ALREADY_EXISTS'=>[$candidate,'STATE_CONFLICT','Черновик изменён в другой вкладке. Локальный текст и действия сохранены; сравните версии перед восстановлением.'],
             'ACS_OPERATION_KEY_CONFLICT'=>[$candidate,'STATE_CONFLICT','Прежний ключ связан с другим запросом. Проверьте исход сохранённой операции; новый ключ автоматически не создаётся.'],
             'ACS_DRAFT_READ_ONLY','ACS_DRAFT_TURN_UNAVAILABLE','ACS_SEAL_TURN_UNAVAILABLE','preview_turn_unavailable'=>[$candidate,'STATE_CONFLICT','Ход недоступен или изменился. Обновите состояние; текст, действия и запечатанные значения сохранены.'],
@@ -34,6 +40,12 @@ final class AF_ACS_SafeError
             'ACS_DRAFT_INPUT_INVALID','ACS_REQUEST_TOO_LARGE','builder_input_invalid','preview_input_invalid','ACS_VERSIONS_INPUT_INVALID','ACS_RATE_LIMIT'=>[$candidate,'VALIDATION_ERROR','Запрос не прошёл проверку формата или лимита. Исправьте ввод; сохранённые данные не удаляются.'],
             default=>['ACS_REQUEST_UNAVAILABLE','INTERNAL_ERROR','Не удалось подтвердить результат запроса. Текст и действия сохранены. Проверьте прежнюю операцию и передайте error_id GM.'],
         };
+        if (str_starts_with($candidate,'ACS_RULESET_')) {
+            require_once __DIR__.'/EpisodeRules.php';
+            $code = AF_ACS_EpisodeRulesService::reason($error);
+            $category = $code === 'ACS_RULESET_CONFLICT' ? 'STATE_CONFLICT' : 'DEPENDENCY_ERROR';
+            $message = AF_ACS_EpisodeRulesPage::text($code);
+        }
         if ($operation === 'acp_sessions') {
             [$code, $category] = match ($candidate) {
                 'ACS_INVALID_INTEGER', 'ACS_INTEGER_RANGE', 'ACS_INVALID_KEY' => [$candidate, 'VALIDATION_ERROR'],

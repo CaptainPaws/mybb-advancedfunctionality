@@ -20,6 +20,12 @@ final class AF_ACS_EncounterService
         if($write && $session['status']!=='active')throw new RuntimeException('ACS_SESSION_TRANSITION_BLOCKED');
         return $session;
     }
+    public function episodeRules(): AF_ACS_EpisodeRulesService
+    {
+        require_once __DIR__.'/EpisodeRulesService.php';
+        return new AF_ACS_EpisodeRulesService($this->repository,$this->access);
+    }
+
     public function loot(): AF_ACS_LootService
     {require_once __DIR__.'/LootService.php';return new AF_ACS_LootService($this->repository,$this->access);}
     public function cover():AF_ACS_CoverService
@@ -521,6 +527,18 @@ final class AF_ACS_EncounterService
                     $old=AF_ACS_Repository::integer($entity['_controller']['assignment_version'],'18446744073709551614');
                     if($op==='controller_set' && $request['assignment_version']!==$old)throw new RuntimeException('ACS_VERSION_CONFLICT');
                     $change['_previous_assignment_version']=$old;
+                }
+                if ($op === 'participant_add' && isset($entity) && in_array($entity['kind'], ['character','npc','monster'], true)) {
+                    $rules = AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter));
+                    if ($rules !== null && !isset($rules['sources'][$entity['id']])
+                        && AF_ACS_AuthorizationService::sessionGm($session,$this->repository->roles($sid,$this->access->uid()),$this->access->uid())) {
+                        [$stored,$proposed] = $this->episodeRules()->externalSource($encounter,$entity,true);
+                        if (AF_ACS_EpisodeRules::mechanics($stored['registration']) !== AF_ACS_EpisodeRules::mechanics($proposed)) {
+                            $this->repository->assertNoObligations($sid,$encounter['id'],allowOpenDrafts:true);
+                            $pin = $this->repository->pinAdmittedSource($encounter,$entity['id'],$proposed);
+                            $change['_snapshot_id'] = $pin['source_snapshot_id'];
+                        }
+                    }
                 }
                 return $this->repository->change($session,$encounter,$op,$change);
             },$outcomeCommand?fn($s,$event)=>$this->repository->recordEndDecision($s,$event):null,

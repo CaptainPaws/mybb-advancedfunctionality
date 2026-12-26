@@ -9,6 +9,7 @@ require_once __DIR__.'/ClockPersistence.php';
 require_once __DIR__.'/DraftPersistence.php';
 require_once __DIR__.'/SealPersistence.php';
 require_once __DIR__.'/RoundManagementPersistence.php';
+require_once __DIR__.'/EpisodeRulesPersistence.php';
 require_once __DIR__.'/StatusPersistence.php';
 require_once __DIR__.'/ReactionPersistence.php';
 require_once __DIR__.'/BarrierPersistence.php';
@@ -33,7 +34,7 @@ require_once __DIR__.'/LootIssuePersistence.php';
 /** Prepared, scoped SQL. All mutators require the existing audited command transaction. */
 final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
 {
-    use AF_ACS_ArchivePersistence;
+    use AF_ACS_ArchivePersistence, AF_ACS_EpisodeRulesPersistence;
     use AF_ACS_RewardPersistence, AF_ACS_AchievementPersistence, AF_ACS_CorrectionPersistence;
     use AF_ACS_LootPersistence, AF_ACS_LootAllocationPersistence, AF_ACS_LootIssuePersistence;
     use AF_ACS_EndConditionPersistence, AF_ACS_EncounterTerminationPersistence, AF_ACS_ParticipationPersistence;
@@ -171,6 +172,13 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     {
         return (bool)$this->sql('SELECT p.id FROM '.$this->table('participants').' p JOIN '.$this->table('encounters')." c ON c.id=p.encounter_id WHERE p.entity_id=? AND c.id<>? AND c.status IN ('active','paused','ambush_ready','pending_resolution') AND p.participation='engaged' LIMIT 1",[$id,$except])['rows'];
     }
+    public function gameplayPin(string $sid, string $eid): array
+    {
+        $session = $this->session($sid) ?? throw new RuntimeException('ACS_SESSION_UNAVAILABLE');
+        $encounter = $this->encounter($sid, $eid) ?? throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
+        return AF_ACS_GameplayPolicy::pin($session, $encounter);
+    }
+
     public function configSnapshot(string $sid,string $id): ?array
     {
         return $this->sql('SELECT payload_json,content_hash FROM '.$this->table('snapshots').' WHERE session_id=? AND id=?',[$sid,$id])['rows'][0]??null;
@@ -229,8 +237,10 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     public function createEncounter(array $session,string $title,array $defaults): array
     {
         $this->commandWrite();$sid=$session['id'];
-        $config=$defaults+['title'=>$title];
-        $snapshot=$this->insertSnapshot($sid,['source_system'=>'acs','source_key'=>'encounter-defaults','contract_id'=>'ic-acs.encounter-config.v1','contract_version'=>'1'],['schema_version'=>1,'numeric_policy'=>'binary64-half_up-v1','engine_version'=>'acs-encounters-1','config'=>$config]);
+        $config=$defaults+['title'=>$title,AF_ACS_EpisodeRules::FIELD=>AF_ACS_EpisodeRules::initial()];
+        $config[AF_ACS_GameplayPolicy::FIELD] = AF_ACS_GameplayPolicy::pin($session)[AF_ACS_GameplayPolicy::FIELD];
+        $snapshot=$this->insertSnapshot($sid,['source_system'=>'acs','source_key'=>'encounter-defaults','contract_id'=>'ic-acs.encounter-config.v1','contract_version'=>'1'],['schema_version'=>1,'numeric_policy'=>'binary64-half_up-v1','engine_version'=>'acs-encounters-1','config'=>$config,
+            'encounter_version'=>'1',AF_ACS_GameplayPolicy::FIELD=>$config[AF_ACS_GameplayPolicy::FIELD]]);
         $id=$this->sql('INSERT INTO '.$this->table('encounters').' (session_id,status,encounter_version,next_event_sequence,round_number,start_operation_id,visibility,config_snapshot_id,config_json,paused_from,created_at,completed_at) VALUES (?,?,?,?,0,NULL,?,?,?,NULL,?,NULL)',[$sid,'preparation',1,1,$defaults['visibility'],$snapshot,self::json($config),time()])['id'];
         $session['_command_result']=['encounter_id'=>$id,'encounter_version'=>'1','encounter_sequence'=>'1','snapshot_id'=>$snapshot];
         $this->sql('UPDATE '.$this->table('encounters').' SET next_event_sequence=next_event_sequence+1 WHERE id=?',[$id]);
@@ -326,6 +336,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
 
     public function change(array $session,array $encounter,string $op,array $request): array
     {
+        AF_ACS_GameplayPolicy::pin($session, $encounter);
         $this->commandWrite();$id=$encounter['id'];$result=[];
         if($op==='side_create') {
             $policy=['schema_version'=>1];
@@ -417,6 +428,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     }
     public function openFirstRound(array $session,array $encounter,array $sources,string $actor,?string $startOperation=null): array
     {
+        AF_ACS_GameplayPolicy::pin($session, $encounter);
         $this->commandWrite();
         if(($startOperation===null?($encounter['status']!=='preparation'||$encounter['start_operation_id']!==null):($encounter['status']!=='ambush_ready'||$encounter['start_operation_id']!==$startOperation)) || $encounter['round_number']!=='0' || $this->firstRound($encounter['id']))throw new RuntimeException('ACS_FIRST_ROUND_EXISTS');
         $this->assertAmbushExecutionSupported($session['id'],$encounter['id']);

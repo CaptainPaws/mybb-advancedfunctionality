@@ -36,6 +36,11 @@ function af_cs_read_competencies(int $sheetId, int $actorUid, array $keys, array
     $sheet = $db->fetch_array($db->simple_select(AF_CS_SHEETS_TABLE, '*', 'id='.$sheetId, ['limit'=>1]));
     if (!is_array($sheet) || !af_cs_snapshot_source_thread($sheet, $actorUid)) return $blocked('access_denied');
 
+    try {
+        $sources = [...$sources, ...af_cs_starting_competency_sources((int)$sheet['tid'], $sheetId)];
+    } catch (AF_ACS_FormulaError $error) {
+        return new AF_CS_CompetencyProjection(false, [], ['diagnostics'=>[$error->diagnostic()]]);
+    }
     foreach ($sources as $source) {
         if (!$source instanceof AF_ACS_CompetencySource || $source->sheetId !== $sheetId) {
             return $blocked('competency_source_binding_invalid');
@@ -68,6 +73,18 @@ function af_cs_read_competencies(int $sheetId, int $actorUid, array $keys, array
         $row = ['title'=>$definition['title'], 'category'=>$definition['category'],
             'description'=>trim(strip_tags($definition['description'])),
             'learned_rank'=>af_kb_competency_label('rank_'.strtolower($rank))];
+        $labels = [];
+        foreach ($data['provenance']['learned_rank.'.$key] ?? [] as $contribution) {
+            if (!$contribution['applicable'] && $contribution['exclusion_reason'] !== 'rank_not_selected') continue;
+            $label = match ($contribution['source_id']) {
+                'starting-competencies:general','legacy-starting-competencies:general'=>'general',
+                'starting-competencies:class','legacy-starting-competencies:class'=>'class',
+                'starting-competencies:grant','legacy-starting-competencies:grant'=>'grant',
+                default=>($contribution['source_type'] === 'specialization' ? 'specialization' : 'previous'),
+            };
+            $labels[$label] = af_atf_cmp_label($label);
+        }
+        if ($labels) $row['sources'] = array_values($labels);
         foreach ($data['provenance']['competence.'.$key] ?? [] as $contribution) {
             if ($contribution['applicable'] && isset($contribution['group']) && !empty($contribution['public_modifier_presence'])) {
                 $row['has_modifiers'] = true;
