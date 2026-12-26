@@ -596,6 +596,9 @@ class AF_Admin
         if ($view === 'owner_purge') {
             require_once AF_ADMIN . 'addon-purge.php';
             AF_Admin_Addon_Purge::render($addon);
+        } elseif ($view === 'atf_template_storage') {
+            require_once AF_ADDONS.'adaptivethemeframework/admin-template-storage.php';
+            AF_ATF_Admin_Template_Storage::render();
         } elseif ($view === 'theme_stylesheets') {
             self::renderThemeStylesheetsPage();
         } elseif ($view === 'theme_stylesheet_section') {
@@ -667,6 +670,10 @@ class AF_Admin
                         $desc .= ($desc ? ' ' : '').'(Админ-страница: '
                             . 'Advanced functionality → <a href="index.php?module='.AF_PLUGIN_ID.'&amp;af_view='.htmlspecialchars_uni($meta['admin']['slug']).'">'
                             . htmlspecialchars_uni($meta['admin']['title'] ?? $meta['name']).'</a>)';
+                    }
+
+                    if ($meta['id'] === 'adaptivethemeframework' && AF_Owner_Maintenance::allowed()) {
+                        $desc .= ' <a href="index.php?module=advancedfunctionality&amp;af_view=atf_template_storage">ATF template storage</a>';
                     }
 
                     if (!$enabled && AF_Owner_Maintenance::allowed()) {
@@ -1389,7 +1396,7 @@ class AF_Admin
     {
         if (defined('IN_ADMINCP') && IN_ADMINCP) {
             require_once AF_ADMIN . 'addon-purge.php';
-            if (AF_Admin_Addon_Purge::supports($id)) {
+            if ($id === 'adaptivethemeframework' || AF_Admin_Addon_Purge::supports($id)) {
                 return AF_Owner_Maintenance::lifecycle($id, static function () use ($id): bool {
                     $stage = 'load_addon';
                     return self::enableAddonInternal($id, $stage);
@@ -1501,6 +1508,16 @@ class AF_Admin
     }
 
     public static function disableAddon(string $id): void
+    {
+        if ($id === 'adaptivethemeframework' && defined('IN_ADMINCP') && IN_ADMINCP) {
+            require_once AF_ADMIN.'owner-maintenance.php';
+            AF_Owner_Maintenance::lifecycle($id, static fn() => self::disableAddonInternal($id));
+            return;
+        }
+        self::disableAddonInternal($id);
+    }
+
+    private static function disableAddonInternal(string $id): void
     {
         if ($id === 'adaptivethemeframework') {
             af_clear_addon_lifecycle_diagnostic($id);

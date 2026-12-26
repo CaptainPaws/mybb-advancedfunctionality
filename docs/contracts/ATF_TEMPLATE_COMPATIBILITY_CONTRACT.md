@@ -158,7 +158,9 @@ record exists.
 
 Each (template set, template name) is committed separately on the MyBB writer. Acquire and update lock the lease and template identity, verify source checksums and read back installed bytes and metadata before committing. Release checks identity and ownership evidence, restores original bytes and dateline, and verifies the ledger transition. A failed row rolls back. An independently changed template remains in place and records a diagnostic conflict. Other committed rows remain committed.
 
-Legacy template transactions require the MyBB mysqli writer and InnoDB tables. On unsupported storage the lifecycle reports a failure without converting a table. Unresolved release keeps ATF enabled at the Core toggle so other writers cannot assume ownership. D11 and publication stores use their existing lifecycle.
+Legacy template transactions require the MyBB mysqli writer and InnoDB for `templates`, `templatesets` and `af_adaptivethemeframework_template_ownership` under the current installation prefix. ATF creates its new ownership table with an explicit engine. The lifecycle checks existing engines before applying any lease. Each lease transaction checks them again while holding metadata locks. If the information schema omits a table or its query fails, the writer checks the exact name with `SHOW TABLE STATUS`. Unverifiable engines stop template writes.
+
+The AF registry exposes **ATF template storage** to the ACP owner. Its conversion plan lists existing MyISAM tables, requires a verified backup of the displayed scope and protects the POST with MyBB CSRF. The plan is rechecked under the same lifecycle lock as the ACP toggle. MySQL commits each explicit conversion independently. If a conversion fails, prepare the remaining tables using a fresh plan. Unresolved release keeps ATF enabled at the Core toggle so other writers cannot assume ownership. D11 and publication use their existing lifecycle.
 
 ## Install-time patch migration register
 
