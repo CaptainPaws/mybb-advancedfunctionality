@@ -44,7 +44,7 @@ final class AF_ACS_OutsideCheckService
         }
         if (!empty($input['retry_operation_key'])) {
             $retry=$input['retry_operation_key'];
-            if (!is_string($retry) || !preg_match('/\Aoutside:[1-9][0-9]*:check:[a-z0-9][a-z0-9_.-]{15,95}\z/D',$retry)) {
+            if (!is_string($retry) || !preg_match('/\A(?:outside:[1-9][0-9]*:check:[a-z0-9][a-z0-9_.-]{15,95}|publication:[a-f0-9]{32}:check)\z/D',$retry)) {
                 throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
             }
             $request['retry_operation_key']=$retry;
@@ -123,9 +123,12 @@ final class AF_ACS_OutsideCheckService
                 throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
             }
             $old=$this->operations->get($request['retry_operation_key']);
-            if (!$old || $old['kind']!=='check.outside' || $old['status']!=='committed'
+            if (!$old || $old['session_id']!==null || !in_array($old['kind'],['check.outside','check.published'],true) || $old['status']!=='committed'
                 || !hash_equals($old['payload_hash'],hash('sha256',$old['request_json']))) throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
-            $stored=json_decode($old['result_json'],true,64,JSON_THROW_ON_ERROR)['gameplay_event']['result'];
+            $event=json_decode($old['result_json'],true,64,JSON_THROW_ON_ERROR)['gameplay_event']??null;
+            if (!$event || $event['scene_id']!==$request['tid']
+                || (!(bool)$gm && $event['initiator_uid']!==$uid)) throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
+            $stored=$event['result'];
             if ($stored['attempt_scope']!==$scope) throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
             $ordinal=$stored['attempt_ordinal']+1;
             if ($action->data['retry']==='definition_allows' && $ordinal>$action->data['max_attempts']) {

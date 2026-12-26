@@ -69,7 +69,7 @@ final class AF_ACS_PublishService
 
     private function projection(array $row, ?array $receipt = null, string $code = '', array $errors = []): array
     {
-        if ($receipt!==null && $row['turn_id']===null) unset($receipt['owner_receipts']);
+        if ($receipt!==null && $row['turn_id']===null) $receipt=AF_ACS_AudienceService::turnlessReceipt($receipt,$row,$this->preparation,$this->access);
         elseif($receipt!==null)$receipt=(new AF_ACS_AudienceService($this->preparation,$this->access,$row['session_id'],$row['encounter_id']))->receipt($receipt);
         return ['schema_version'=>1,'submission_id'=>$row['submission_id'],'status'=>$receipt?'COMMITTED':strtoupper($row['status']),
             'state_version'=>$row['state_version'],'pid'=>$row['pid'],'mechanics_confirmed'=>$receipt!==null,

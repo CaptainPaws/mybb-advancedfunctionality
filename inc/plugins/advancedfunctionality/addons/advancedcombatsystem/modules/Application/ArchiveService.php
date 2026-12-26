@@ -28,9 +28,24 @@ final class AF_ACS_ArchiveService
         $r=['schema_version'=>1,'actor_uid'=>$this->access->uid()]+$r;$auth=function()use($r){$c=$this->context($r['session_id'],$r['encounter_id']);if(!$c['gm'])throw new RuntimeException('ACS_GM_REQUIRED');return $c;};$auth();
         return $this->repo->command('session:'.$r['actor_uid'].':'.$r['operation_key'],'archive.policy',$r,$auth,function($s)use($r){$e=$this->repo->encounter($s['id'],$r['encounter_id'],true);if($e['encounter_version']!==$r['encounter_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');return $this->repo->setArchivePolicy($s,$e['id'],$r['expected_policy_version'],$r['mode']);},fn($s,$event)=>$this->repo->linkArchivePolicy($s,$event));
     }
+    private array $checkAudiences=[];
+
     private function project(array $c,array $e):?array
     {
         $body=$this->query->verify($e);$full=$c['full'];$gm=$c['gm'];$mode=$c['policy']['mode'];$type=$e['event_type'];
+        if ($type==='check.sealed') return null;
+        $checkEvent=in_array($type,['check.execute','check.published'],true);
+        $record=$body['gameplay_event']??null;
+        if ($checkEvent) {
+            if (($record['event_id']??null)!==(string)$e['id'] || ($record['session_id']??null)!==(string)$e['session_id']) return null;
+            $encounter=$e['encounter_id']===null?null:(string)$e['encounter_id'];
+            if (($record['encounter_id']??null)!==$encounter) return null;
+            $audience=AF_ACS_EventAudience::tryFrom($record['audience']??'');
+            if ($audience===AF_ACS_EventAudience::Group && $encounter!==null) {
+                $reader=$this->checkAudiences[$encounter]??=new AF_ACS_AudienceService($this->repo,$this->access,(string)$e['session_id'],$encounter);
+                if (!$reader->allows($audience,$record['audience_ids'])) return null;
+            } elseif (!AF_ACS_AudienceService::permits($audience?->value,$record['audience_ids']??[],$this->access->uid(),$gm)) return null;
+        }
         if(!$gm&&$mode==='keep_hidden'&&$type!=='combat.resolved')return null;
         $dto=['event_id'=>(string)$e['id'],'event_sequence'=>$e['event_sequence']===null?null:(string)$e['event_sequence'],'type'=>$type,'category'=>AF_ACS_Archive::category($type),'detail_level'=>$gm||$full?'full':($mode==='keep_hidden'?'hidden':'approximate')];
         if($gm)$dto['session_sequence']=(string)$e['session_sequence'];
@@ -44,9 +59,10 @@ final class AF_ACS_ArchiveService
         $gameplayEvent = $body['gameplay_event'] ?? null;
         if (($gameplayEvent['event_id'] ?? null) === $dto['event_id']
             && ($gameplayEvent['session_id'] ?? null) === (string)$e['session_id']
-            && ($gameplayEvent['encounter_id'] ?? null) === (string)$e['encounter_id']) {
+            && ($gameplayEvent['encounter_id'] ?? null) === ($e['encounter_id']===null?null:(string)$e['encounter_id'])) {
             $metadata = AF_ACS_AudienceService::eventMetadata($gameplayEvent, $this->access->uid(), $gm);
             if ($metadata !== null) $dto['gameplay_event'] = $metadata;
+            if ($checkEvent) $dto['check']=array_intersect_key($gameplayEvent['result'],['degree'=>true,'outcome'=>true]);
         }
         if($e['round_number']!==null&&($gm||$mode!=='keep_hidden'))$dto['round']=(string)$e['round_number'];
         if($type==='combat.resolved'&&($gm||$mode!=='keep_hidden')){

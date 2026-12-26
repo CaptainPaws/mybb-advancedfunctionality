@@ -132,14 +132,15 @@ trait AF_ACS_NoncombatCommitPersistence
         $row=$this->phase($row,'committed',['schema_version'=>1,'pid'=>$row['pid'],'event_id'=>$event,'result_hash'=>$hash]);
         $receipt=['schema_version'=>1,'publication_kind'=>'noncombat','status'=>'COMMITTED','submission_id'=>$id,'turn_id'=>null,
             'session_id'=>$row['session_id'],'pid'=>$row['pid'],'fid'=>$fid,'post_link_id'=>$link,'event_id'=>$event,
-            'state_version'=>$row['state_version'],'result_hash'=>$hash,'owner_receipts'=>$check['owner_receipts']];
+            'state_version'=>$row['state_version'],'result_hash'=>$hash,'owner_receipts'=>$check['owner_receipts'],
+            'check'=>['audience'=>$audience['audience'],'audience_ids'=>$audience['audience_ids'],'degree'=>$check['degree'],'outcome'=>$check['outcome'],'retry_operation_key'=>$row['session_id']===null?$operation:null]];
         $json=self::json($receipt);
         $this->sql('INSERT INTO '.$this->table('combat_receipts')
             .' (submission_id,turn_id,pid,request_hash,sealed_hash,receipt_hash,receipt_json,created_at) VALUES (?,NULL,?,?,?,?,?,?)',
             [$id,$row['pid'],$row['request_hash'],hash('sha256',$row['sealed_json']),hash('sha256',$json),$json,$now]);
         $this->sql('UPDATE '.$this->table('submissions').' SET result_json=? WHERE submission_id=?',[$json,$id]);
         $this->operation($row,$operation,'check.published',['submission_id'=>$id,'request_hash'=>$row['request_hash']],
-            $receipt+array_intersect_key($audience,['audience'=>true,'audience_ids'=>true,'degree'=>true,'succeeded'=>true,'encounter_id'=>true]));
+            $receipt+['gameplay_event'=>$gameplay]+array_intersect_key($audience,['audience'=>true,'audience_ids'=>true,'degree'=>true,'succeeded'=>true,'encounter_id'=>true]));
         return $receipt;
     }
 }

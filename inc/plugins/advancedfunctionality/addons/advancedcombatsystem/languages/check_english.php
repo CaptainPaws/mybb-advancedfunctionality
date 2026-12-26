@@ -78,4 +78,6 @@ return [
     'af_acs_check_seal_action'=>'Seal for publication',
     'af_acs_check_open_publication'=>'Open sealed reply',
     'af_acs_check_choose_target'=>'Choose target',
+    'af_acs_check_published_success'=>'ACS · Check succeeded',
+    'af_acs_check_published_failure'=>'ACS · Check failed',
 ];

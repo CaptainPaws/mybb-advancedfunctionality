@@ -32,9 +32,9 @@ final class AF_ACS_ArchiveQuery extends AF_ACS_Repository
     public function verify(array $e):array
     {
         if(!hash_equals($e['content_hash'],hash('sha256',$e['payload_json']."\n".$e['visibility_json']))||$e['operation_status']!==null&&$e['operation_status']!=='committed')throw new RuntimeException('ACS_ARCHIVE_INTEGRITY');
-        if($e['event_type']==='combat.resolved'){
-            $sub=$this->sql('SELECT * FROM '.$this->table('submissions').' WHERE submission_id=? AND session_id=? AND encounter_id=?',[$e['submission_id'],$e['session_id'],$e['encounter_id']])['rows'][0]??throw new RuntimeException('ACS_ARCHIVE_INTEGRITY');
-            foreach(['turn_id','session_id','pid'] as $k)$sub[$k]=(string)$sub[$k];
+        if(in_array($e['event_type'],['combat.resolved','check.published'],true)){
+            $sub=$this->sql('SELECT * FROM '.$this->table('submissions').' WHERE submission_id=? AND session_id=? AND encounter_id <=> ?',[$e['submission_id'],$e['session_id'],$e['encounter_id']])['rows'][0]??throw new RuntimeException('ACS_ARCHIVE_INTEGRITY');
+            foreach(['turn_id','session_id','pid'] as $k)if($sub[$k]!==null)$sub[$k]=(string)$sub[$k];
             $receipt=$this->terminal($sub);if(!$receipt||$receipt['event_id']!==(string)$e['id'])throw new RuntimeException('ACS_ARCHIVE_INTEGRITY');
         }
         return json_decode($e['payload_json'],true,64,JSON_THROW_ON_ERROR);

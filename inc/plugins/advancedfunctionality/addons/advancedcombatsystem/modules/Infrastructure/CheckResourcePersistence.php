@@ -7,7 +7,7 @@ trait AF_ACS_CheckResourcePersistence
 {
     use AF_ACS_EntityDeltaPersistence;
 
-    public function checkResourceState(array $session,array $entities,?array $object=null): array
+    public function checkResourceState(array $session,array $entities,?array $object=null,bool $withStatuses=false): array
     {
         $this->commandWrite();
         $state=['schema_version'=>1,'groups'=>[],'barriers'=>[],'next_barrier_order'=>1,'entities'=>[]];
@@ -28,10 +28,15 @@ trait AF_ACS_CheckResourcePersistence
             if ($r3 && ($energy=$this->characterEnergy($session['id'],$entity))!==null) $state['session_energy'][$id]=$energy;
         }
         if ($object!==null) $state['objects']=[$object['entity_id']=>$object];
+        if ($withStatuses) {
+            $statuses=$this->statusProjection($session['id']);
+            $state['status_instances']=$statuses['instances'];
+            $state['next_status_order']=$statuses['next_order'];
+        }
         return $state;
     }
 
-    public function confirmCheckResources(array $session,?array $encounter,array $entities,AF_ACS_EffectsResult $result): array
+    public function confirmCheckResources(array $session,?array $encounter,array $entities,AF_ACS_EffectsResult $result,array $statuses=[]): array
     {
         $this->commandWrite();
         $before=$result->serverDependencies();
@@ -46,6 +51,16 @@ trait AF_ACS_CheckResourcePersistence
         if (!empty($before['objects'])) {
             if ($encounter===null) throw new RuntimeException('ACS_OBJECT_UNAVAILABLE');
             $changes['objects']=$this->persistObjects($session['id'],$encounter['id'],$before['objects'],$after['objects']);
+        }
+        if ($statuses) {
+            $snapshots=[];
+            foreach ($statuses as $index=>$entry) {
+                $ref=$entry['operation']['effect_definition_ref'];
+                $snapshots[$index]=$this->insertSnapshot($session['id'],['source_system'=>'knowledgebase','source_key'=>$ref['key'],
+                    'contract_id'=>'ic-acs.check-status.v1','contract_version'=>'1'],
+                    ['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'definition'=>$entry['dto']]);
+            }
+            $changes['statuses']=$this->persistStatusInstances($session['id'],$before['status_instances'],$after['status_instances'],$snapshots);
         }
         return $changes;
     }

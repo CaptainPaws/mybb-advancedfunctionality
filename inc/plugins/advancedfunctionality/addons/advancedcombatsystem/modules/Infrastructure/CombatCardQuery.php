@@ -28,19 +28,36 @@ final class AF_ACS_CombatCardQuery extends AF_ACS_Repository
         $ids=[];foreach($pids as $id){$ids[]=self::integer($id,'4294967295');} $ids=array_values(array_unique($ids));
         if (!$ids) { return []; }if(count($ids)>100){throw new RuntimeException('ACS_CARD_PAGE_LIMIT');}
         $role='SELECT 1 FROM '.$this->table('session_roles').' r WHERE r.session_id=s.session_id AND r.uid=? AND (r.expires_at IS NULL OR r.expires_at>?)';
-        $rows=$this->sql('SELECT s.*,r.round_number AS card_round,p.visible AS native_visible,EXISTS('.$role." AND r.role IN ('owner','gm')) AS detailed FROM ".$this->table('submissions').' s LEFT JOIN '.$this->table('turns').' t ON t.id=s.turn_id LEFT JOIN '.$this->table('rounds').' r ON r.id=t.round_id AND r.encounter_id=s.encounter_id JOIN `'.$this->prefix.'posts` p ON p.pid=s.pid WHERE s.tid=? AND p.tid=s.tid AND p.uid=s.author_uid AND p.fid=? AND s.pid IN ('.implode(',',array_fill(0,count($ids),'?')).') AND EXISTS('.$role.')',array_merge([$uid,time(),$tid,$fid],$ids,[$uid,time()]))['rows'];
+        $rows=$this->sql('SELECT s.*,r.round_number AS card_round,p.visible AS native_visible,EXISTS('.$role." AND r.role IN ('owner','gm')) AS detailed FROM ".$this->table('submissions').' s LEFT JOIN '.$this->table('turns').' t ON t.id=s.turn_id LEFT JOIN '.$this->table('rounds').' r ON r.id=t.round_id AND r.encounter_id=s.encounter_id JOIN `'.$this->prefix.'posts` p ON p.pid=s.pid WHERE s.tid=? AND p.tid=s.tid AND p.uid=s.author_uid AND p.fid=? AND s.pid IN ('.implode(',',array_fill(0,count($ids),'?')).') AND (s.session_id IS NULL AND s.turn_id IS NULL OR EXISTS('.$role.'))',array_merge([$uid,time(),$tid,$fid],$ids,[$uid,time()]))['rows'];
         $allowed=[];$needDetails=false;$scopes=[];$repo=new AF_ACS_EncounterRepository($this->connection);
         foreach($rows as $row){
-            $scope=$scopes[(string)$row['session_id']]??=(new AF_ACS_SessionService($repo,$access))->view((string)$row['session_id']);$row['detailed']=$scope['can_manage'];
+            if ($row['session_id']===null) {
+                $row['detailed']=$access->canCreate() && is_moderator((int)$fid,'caneditposts',(int)$uid);
+            } else {
+                $scope=$scopes[(string)$row['session_id']]??=(new AF_ACS_SessionService($repo,$access))->view((string)$row['session_id']);
+                $row['detailed']=$scope['can_manage'];
+            }
             if((string)$row['native_visible']!=='1' && (string)$row['author_uid']!==$uid && !(bool)$row['detailed'])continue;
-            foreach(['pid','tid','turn_id','author_uid','session_id','state_version'] as $k)$row[$k]=(string)$row[$k];
-            $allowed[$row['submission_id']]=$row;$needDetails=$needDetails||(bool)$row['detailed'];
+            foreach (['pid','tid','turn_id','author_uid','session_id','encounter_id','state_version'] as $key) {
+                if ($row[$key]!==null) $row[$key]=(string)$row[$key];
+            }
+            $allowed[$row['submission_id']]=$row;$needDetails=$needDetails||($row['turn_id']!==null && (bool)$row['detailed']);
         }
         if(!$allowed)return [];
-        $records=$this->terminalRecords(array_keys($allowed),$needDetails);$out=[];
+        $records=$this->terminalRecords(array_keys($allowed),$needDetails);$out=[];$audiences=[];
         foreach($allowed as $id=>$row){
             $receipt=$this->verifyTerminalRecord($row,$records[$id]??null);
             if($receipt && (($receipt['session_id']??null)!==$row['session_id'] || ($receipt['turn_id']??null)!==$row['turn_id'] || ($receipt['pid']??null)!==$row['pid'] || ($receipt['fid']??null)!==$fid))throw new RuntimeException('ACS_CARD_LINK_INVALID');
+            if ($row['turn_id']===null) {
+                if (!$receipt || (string)$row['native_visible']!=='1') continue;
+                $audience=null;
+                if (($receipt['check']['audience']??null)===AF_ACS_EventAudience::Group->value && $row['encounter_id']!==null) {
+                    $audience=$audiences[$row['encounter_id']]??=new AF_ACS_AudienceService($repo,$access,$row['session_id'],$row['encounter_id']);
+                }
+                $check=AF_ACS_AudienceService::publishedCheck($receipt,$uid,(bool)$row['detailed'],$audience);
+                if ($check!==null) $out[$row['pid']]=['publication_kind'=>'noncombat','check'=>$check,'details'=>null];
+                continue;
+            }
             $card=AF_ACS_Publication::card($receipt?'committed':$row['status']);
             if(!$receipt && $row['status']==='moderation_pending' && (string)$row['native_visible']==='1')$card['label']='Сообщение одобрено, боевой результат ожидает подтверждения';
             $card+=['schema_version'=>1,'submission_id'=>$id,'pid'=>$row['pid'],'session_id'=>$row['session_id'],'details'=>null,'can_manage'=>(bool)$row['detailed']];

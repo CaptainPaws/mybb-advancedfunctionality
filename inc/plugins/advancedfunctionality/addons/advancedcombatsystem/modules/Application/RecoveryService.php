@@ -38,7 +38,7 @@ final class AF_ACS_RecoveryService
 
     private function projection(array $row, bool $gm, ?array $receipt): array
     {
-        if ($receipt!==null && $row['turn_id']===null) unset($receipt['owner_receipts']);
+        if ($receipt!==null && $row['turn_id']===null) $receipt=AF_ACS_AudienceService::turnlessReceipt($receipt,$row,$this->preparation,$this->access);
         elseif($receipt!==null)$receipt=(new AF_ACS_AudienceService($this->preparation,$this->access,$row['session_id'],$row['encounter_id']))->receipt($receipt);
         $post=$this->store->recoveryPost($row['submission_id']);
         $active=$row['session_id']===null || $this->preparation->session($row['session_id'])['status']==='active';

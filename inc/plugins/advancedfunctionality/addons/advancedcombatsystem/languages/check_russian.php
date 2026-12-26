@@ -78,4 +78,6 @@ return [
     'af_acs_check_seal_action'=>'Запечатать для публикации',
     'af_acs_check_open_publication'=>'Открыть запечатанный ответ',
     'af_acs_check_choose_target'=>'Выберите цель',
+    'af_acs_check_published_success'=>'ACS · Проверка пройдена',
+    'af_acs_check_published_failure'=>'ACS · Проверка не пройдена',
 ];
