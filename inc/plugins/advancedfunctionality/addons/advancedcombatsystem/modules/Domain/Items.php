@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/Effects.php';
 require_once __DIR__.'/Modifiers.php';
+require_once __DIR__.'/SessionEnergy.php';
 
 /** Trusted pinned item actions on detached state. Never owner SQL, RNG or permanent equipment. */
 final class AF_ACS_Items
@@ -33,18 +34,33 @@ final class AF_ACS_Items
         }
         return [$stats,$trace];
     }
+    public static function consumableEffects(mixed $effects,bool $r3): array
+    {
+        if (!is_array($effects) || !array_is_list($effects) || !$effects) self::fail('ACS_ITEM_EFFECT_UNSUPPORTED');
+        foreach ($effects as $effect) {
+            if (!is_array($effect) || array_diff(array_keys($effect),['op','value'])
+                || !in_array($effect['op']??null,$r3?['add_hp','add_ep']:['add_hp'],true)
+                || !is_int($effect['value']??null) || $effect['value']<1) self::fail('ACS_ITEM_EFFECT_UNSUPPORTED');
+        }
+        return $effects;
+    }
+
     public static function apply(array $spec,string $actor,array $targets,array $state,array $stats,array $virtual): array
     {
         if (($spec['schema_version']??null)!==1 || $targets!==[$actor] || !is_int($spec['item_id']??null) || ($spec['qty']??null)!==1 || !in_array($spec['operation']??null,['consume','equip','swap'],true)) self::fail('ACS_ITEM_ACTION_UNSUPPORTED');
         $id=$spec['item_id'];$item=$virtual['items'][$id]??null;
         if (!$item || ($item['fingerprint']??null)!==$spec['item_fingerprint'] || ($item['available']??0)<1) self::fail('ACS_ITEM_INSUFFICIENT_QTY');
         $effects=[];$modifierTrace=[];
+        $r3Consumable=isset($state['individual_ap']) && $spec['operation']==='consume';
         if ($spec['operation']==='consume') {
-            foreach ($spec['effects'] as $effect) {
-                if (($effect['op']??null)!=='add_hp' || !is_int($effect['value']??null) || $effect['value']<1 || array_diff(array_keys($effect),['op','value'])) self::fail('ACS_ITEM_EFFECT_UNSUPPORTED');
-                $effects[]=['kind'=>'heal','entity_id'=>$actor,'amount'=>$effect['value']];
+            foreach (self::consumableEffects($spec['effects'],$r3Consumable) as $effect) {
+                if ($effect['op']==='add_hp') {
+                    $effects[]=['kind'=>'heal','entity_id'=>$actor,'amount'=>$effect['value']];
+                } else {
+                    $owner=AF_ACS_SessionEnergy::poolOwner($state,$actor)??self::fail('ACS_ENERGY_UNAVAILABLE');
+                    $effects[]=['kind'=>'recover_ep','entity_id'=>$owner,'amount'=>$effect['value'],'source_ref'=>$spec['pin']];
+                }
             }
-            if (!$effects) self::fail('ACS_ITEM_EFFECT_UNSUPPORTED');
             $virtual['items'][$id]['available']--;
         } else {
             if ($spec['slot']!=='weapon_mainhand' || $spec['subtype']!=='weapon') self::fail('ACS_ITEM_EQUIP_DENIED');
@@ -58,8 +74,7 @@ final class AF_ACS_Items
                 $effects[]=['kind'=>'set_equipped_ep','entity_id'=>$actor,'calculation'=>$spec['energy']];
             }
         }
-        // A1.2/A1.3: one AP even at full HP/zero effect; no hit-dependent refund.
-        $r3Consumable=isset($state['individual_ap']) && $spec['operation']==='consume';
+        // A confirmed use occupies its quota even when the pool is already at maximum.
         if ($r3Consumable) {
             $group=$state['entities'][$actor]['group_id']??null;
             if ($group===null || ($virtual['consumables_used'][$group]??0)>=5) self::fail('ACS_ITEM_CONSUMABLE_QUOTA_EXHAUSTED');

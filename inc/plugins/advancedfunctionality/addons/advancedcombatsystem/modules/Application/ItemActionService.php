@@ -211,8 +211,7 @@ final class AF_ACS_ItemActionService
         if ($m[1]==='consume') {
             $use=$rules['item']['on_use']??null;
             if (!empty($rules['base_stats']) || !empty($rules['modifiers']) || !empty($rules['math_modifiers']) || $item['subtype']!=='consumable' || !is_array($use) || array_diff(array_keys($use),['cooldown','cost','effects']) || !empty($use['cooldown']) || !empty($use['cost']) || empty($use['effects'])) throw new RuntimeException('ACS_ITEM_EFFECT_UNSUPPORTED');
-            foreach ($use['effects'] as $effect) if (($effect['op']??null)!=='add_hp' || !is_int($effect['value']??null) || $effect['value']<1 || array_diff(array_keys($effect),['op','value'])) throw new RuntimeException('ACS_ITEM_EFFECT_UNSUPPORTED');
-            $spec['effects']=$use['effects'];
+            $spec['effects']=AF_ACS_Items::consumableEffects($use['effects'],$energyPolicy);
         } else {
             if (!empty($rules['slot_restrictions']) && (!is_array($rules['slot_restrictions']) || !array_is_list($rules['slot_restrictions']) || !in_array('weapon_mainhand',$rules['slot_restrictions'],true))) throw new RuntimeException('ACS_ITEM_EQUIP_DENIED');
             $candidate=$item;$candidate['meta_json']=$catalogMeta;
