@@ -101,8 +101,7 @@ final class Publication
             $verifier->verifyResources($verified, (new \ATF\Infrastructure\Operations($this->db))->limit('bytes'));
             $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
             if (($manifest['capabilities']['previewOnly'] ?? null) !== false
-                || ($manifest['capabilities']['trustedJavaScript'] ?? null) !== false
-                || ($manifest['capabilities']['customCss'] ?? null) !== false) {
+                || ($manifest['capabilities']['trustedJavaScript'] ?? null) !== false) {
                 throw new DomainException('atf.artifact_scope');
             }
             if ((($manifest['definitions']['delivery'] ?? null) === 'mybb') !== $controlled) {

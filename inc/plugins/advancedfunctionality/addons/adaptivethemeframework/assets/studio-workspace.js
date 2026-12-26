@@ -2593,10 +2593,24 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
         } catch {
           throw new AfAtfResponseError('iframe', result);
         }
+        builder.querySelectorAll('[data-atf-overflow]').forEach(node => delete node.dataset.atfOverflow);
         status.value = result.data.issues?.length ? result.data.issues.join(' · ') : labels.ready;
         afAtfTechDetails(status, null);
       } catch (error) {
-        if (!signal.aborted) afAtfShowError(status, error, labels.preview_invalid);
+        if (signal.aborted) return;
+        builder.querySelectorAll('[data-atf-overflow]').forEach(node => delete node.dataset.atfOverflow);
+        afAtfShowError(status, error, labels.preview_invalid);
+        const problem = error.result?.data?.frameOverflow;
+        if (!Number.isInteger(problem?.index) || typeof problem.part !== 'string' || !problem.edges) return;
+        const excess = sides.filter(side => Number.isFinite(problem.edges[side]))
+          .map(side => labels[side] + ' ' + Math.ceil(problem.edges[side] * 100) / 100 + ' px');
+        status.value += ' · ' + labels.piece + ' ' + (problem.index + 1) + ' · ' + partName(problem.part) + ' · ' + excess.join(', ');
+        if (pieces[problem.index]?.part === problem.part) {
+          const panel = columns?.children[problem.index];
+          const handle = stage?.querySelectorAll('button')[problem.index];
+          if (panel) panel.dataset.atfOverflow = '';
+          if (handle) handle.dataset.atfOverflow = '';
+        }
       }
     },350);
   }
@@ -2905,6 +2919,24 @@ for (const builder of document.querySelectorAll('[data-atf-frame-builder]')) {
   clearSelection();
   send();
 })();
+
+for (const editor of document.querySelectorAll('[data-atf-palette-editor]')) {
+  const preview = editor.querySelector('[data-atf-palette-preview]');
+  function update() {
+    for (const row of editor.querySelectorAll('[data-atf-palette-color]')) {
+      const color = row.querySelector('input[type=color]');
+      const override = row.querySelector('input[type=checkbox]');
+      preview.style.setProperty('--atf-preview-' + override.value.split('.')[1], override.checked ? color.value : color.dataset.default);
+    }
+  }
+  editor.addEventListener('input', event => {
+    if (event.target.matches('input[type=color]')) {
+      event.target.closest('[data-atf-palette-color]').querySelector('input[type=checkbox]').checked = true;
+    }
+    update();
+  });
+  update();
+}
 
 document.addEventListener('change',event => {
   const control = event.target;

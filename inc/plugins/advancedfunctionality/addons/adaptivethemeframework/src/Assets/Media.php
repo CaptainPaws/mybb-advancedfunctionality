@@ -11,7 +11,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 final class Media
 {
-    public const SVG_POLICY = 'atf-local-svg-v5';
+    public const SVG_POLICY = 'atf-local-svg-v6';
 
     private const TYPES = [
         'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
@@ -48,7 +48,7 @@ final class Media
         $bytes = $storage->readPrivate($derivative['sha256'], 4194304);
         if (strlen($bytes) !== $derivative['bytes']) throw new DomainException('atf.derivative_size');
         if ($mime === 'image/svg+xml') {
-            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3','atf-local-svg-v4',self::SVG_POLICY], true)) {
+            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3','atf-local-svg-v4','atf-local-svg-v5',self::SVG_POLICY], true)) {
                 throw new DomainException('atf.svg_policy');
             }
             require_once __DIR__.'/SvgInspector.php';
@@ -154,6 +154,15 @@ final class Media
         return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
     }
 
+    public function reject(int $id, int $actor): void
+    {
+        $table = TABLE_PREFIX.'af_atf_media';
+        if ($id < 1 || $actor < 1 || !$this->db->write_query("UPDATE {$table} SET state='rejected'
+            WHERE id={$id} AND actor={$actor} AND state='review'", true) || $this->db->affected_rows() !== 1) {
+            throw new DomainException('atf.media_state');
+        }
+    }
+
     public function reprocessSvg(int $id): array
     {
         $actor = (int)$GLOBALS['mybb']->user['uid'];
@@ -163,6 +172,7 @@ final class Media
                 (state='review' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(derivative,'$.policy')),'')<>'".self::SVG_POLICY."'))"));
         if (!$row) throw new DomainException('atf.media_state');
         $job = $this->queue->enqueue('svg_inspect', $actor, $id, $row['original_hash'], self::SVG_POLICY);
+        $this->queue->retry($job, $actor, 'svg_inspect');
         return ['mediaId' => $id, 'operationId' => $job, 'public' => false];
     }
 

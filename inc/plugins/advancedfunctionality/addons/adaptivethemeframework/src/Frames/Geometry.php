@@ -7,6 +7,17 @@ use DomainException;
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
+final class PieceOverflow extends DomainException
+{
+    public function __construct(
+        public readonly int $index,
+        public readonly string $part,
+        public readonly array $edges
+    ) {
+        parent::__construct('atf.frame_overflow');
+    }
+}
+
 /** Compile-time local coordinates in CSS pixels. No arbitrary CSS or inline SVG. */
 final class Geometry
 {
@@ -262,9 +273,10 @@ final class Geometry
             $b = self::point($transform, ($visual[0]+$visual[2]-$vx)*$sx, ($visual[1]+$visual[3]-$vy)*$sy);
             $clip = [($visual[0]-$vx)*$sx, ($visual[1]-$vy)*$sy, $visual[2]*$sx, $visual[3]*$sy];
             [$x1,$y1,$x2,$y2] = [$x+min($a[0],$b[0]),$y+min($a[1],$b[1]),$x+max($a[0],$b[0]),$y+max($a[1],$b[1])];
-            if ($x1 < -$ol-0.0001 || $y1 < -$ot-0.0001 || $x2 > $width+$or+0.0001 || $y2 > $height+$ob+0.0001) {
-                throw new DomainException('atf.frame_overflow');
-            }
+            $edges = array_filter([
+                'top'=>-$ot-$y1, 'right'=>$x2-$width-$or, 'bottom'=>$y2-$height-$ob, 'left'=>-$ol-$x1,
+            ], static fn(float $excess): bool => $excess > 0.0001);
+            if ($edges) throw new PieceOverflow($pieceIndex, $part, $edges);
             if ($layer !== 'rear' && $x1 < $width-$right && $x2 > $left && $y1 < $height-$bottom && $y2 > $top) {
                 throw new DomainException('atf.frame_content_collision');
             }

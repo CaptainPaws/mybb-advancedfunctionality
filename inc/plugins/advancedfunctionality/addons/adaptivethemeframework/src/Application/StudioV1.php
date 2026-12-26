@@ -413,7 +413,7 @@ final class StudioV1
                     'build.compile' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'fonts.assign', 'fonts.reset', 'families.defaults' => self::allowed('assets') ? 'edit' : 'forbidden',
                     'media.source' => self::allowed('templates') && self::mediaEnabled() ? 'assets' : 'forbidden',
-                    'media.submit', 'media.reprocess_svg', 'media.admit' => self::mediaEnabled() ? 'assets' : 'forbidden',
+                    'media.submit', 'media.reprocess_svg', 'media.admit', 'media.reject' => self::mediaEnabled() ? 'assets' : 'forbidden',
                     'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
                     'preview.template' => self::allowed('templates') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.css' => self::allowed('css') ? 'edit' : 'forbidden',
@@ -737,6 +737,11 @@ final class StudioV1
                                 $data = $action === 'media.submit'
                                     ? $media->submit($_FILES['media'] ?? [],$mybb->get_input('library_view') === 'svg_studio')
                                     : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
+                            } elseif ($action === 'media.reject') {
+                                require_once dirname(__DIR__).'/Assets/Media.php';
+                                $mediaId = $mybb->get_input('mediaId', \MyBB::INPUT_INT);
+                                \ATF\Assets\Media::configured($db)->reject($mediaId, (int)$mybb->user['uid']);
+                                $data = ['mediaId'=>$mediaId, 'status'=>'rejected'];
                             } elseif ($action === 'media.source') {
                                 require_once dirname(__DIR__).'/Assets/Media.php';
                                 $data = \ATF\Assets\Media::configured($db)->submitSvgSource($mybb->get_input('svgSource'));
@@ -859,6 +864,12 @@ final class StudioV1
                                 Diagnostics::workspaceFault('preview',$error,
                                     ['action'=>$action,'snapshot'=>$mybb->get_input('snapshot',\MyBB::INPUT_INT)],$diagnostic);
                             }
+                            if ($error->getMessage() === 'atf.invalid_palette') {
+                                $data['message'] = StudioText::raw('palette_inherit_help');
+                            }
+                            if ($error->getMessage() === 'atf.media_state') {
+                                $data['message'] = StudioText::raw('media_review_required');
+                            }
                             if ($error->getMessage() === 'atf.decoration_settings') {
                                 $data['message'] = StudioText::raw('svg_error_settings');
                             }
@@ -923,6 +934,11 @@ final class StudioV1
                             if (str_starts_with($error->getMessage(), 'atf.frame_')) {
                                 require_once dirname(__DIR__).'/Frames/Renderer.php';
                                 $data['message'] = \ATF\Frames\Renderer::diagnostic($error->getMessage());
+                                if ($error instanceof \ATF\Frames\PieceOverflow) {
+                                    $data['frameOverflow'] = [
+                                        'index'=>$error->index, 'part'=>$error->part, 'edges'=>$error->edges,
+                                    ];
+                                }
                             }
                             $status = (str_starts_with($error->getMessage(), 'atf.queue_')
                                 || str_starts_with($error->getMessage(), 'atf.worker_')

@@ -19,7 +19,7 @@ final class ArtifactVerifier
     {
         $manifestBytes = $this->storage->readPrivate($record['manifest_digest'], min(2097152, $budget));
         $manifest = json_decode($manifestBytes, false, 64, JSON_THROW_ON_ERROR);
-        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, 9, 10, 11, 12, Compiler::VERSION], true)
+        if (!$manifest instanceof \stdClass || !in_array($manifest->compilerVersion ?? null, [5, 6, 7, 8, 9, 10, 11, 12, 18, Compiler::VERSION], true)
             || !is_string($manifest->buildHash ?? null)) {
             throw new DomainException('atf.invalid_manifest');
         }
@@ -29,12 +29,14 @@ final class ArtifactVerifier
             || (isset($record['revision_no']) && ($manifest->revision ?? null) !== (int)$record['revision_no'])) {
             throw new DomainException('atf.artifact_identity');
         }
+        $customCss = $manifest->capabilities->customCss ?? null;
+        $scopedCssAllowed = $customCss === true
+            && ($preview ? $manifest->compilerVersion >= 10 : $manifest->compilerVersion >= Compiler::PUBLIC_SCOPED_CSS_VERSION);
         if ($manifest->compilerVersion >= 6
             && (!isset($record['input_digest']) || ($manifest->inputDigest ?? null) !== $record['input_digest']
                 || ($manifest->capabilities->previewOnly ?? null) !== $preview
                 || ($manifest->capabilities->trustedJavaScript ?? null) !== false
-                || (($manifest->capabilities->customCss ?? null) !== false
-                    && (!$preview || $manifest->compilerVersion < 10 || $manifest->capabilities->customCss !== true)))) {
+                || ($customCss !== false && !$scopedCssAllowed))) {
             throw new DomainException('atf.artifact_scope');
         }
         $buildHash = $manifest->buildHash;

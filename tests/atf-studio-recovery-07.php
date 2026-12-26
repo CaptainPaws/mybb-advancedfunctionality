@@ -197,6 +197,22 @@ foreach ([10=>'palette',20=>'background',30=>'header'] as $id=>$role) {
 $preference = ['palette'=>11];
 $fallback = Compatibility::resolve(1,$matrix,['palette'=>10,'background'=>20,'header'=>30],$preference);
 verify($fallback['saved'] === $preference && $fallback['effective']['palette'] === 10, 'Fallback lost the saved preference');
+require_once $atf.'src/Runtime/Appearance.php';
+foreach ($matrix as $id => &$item) $item['portableId'] = 'test-resource-'.$id;
+unset($item);
+$families = ['gothic'=>['id'=>1,'matrix'=>$matrix,'defaults'=>['palette'=>10,'background'=>20,'header'=>30],
+    'allowNoBackground'=>true]];
+$choice = ['selected'=>'gothic','families'=>['gothic'=>['resources'=>['background'=>'none']]]];
+$withoutImage = \ATF\Runtime\Appearance::resolve($families,'gothic',$choice,[],false);
+verify(array_key_exists('background',$withoutImage['effective']) && $withoutImage['effective']['background'] === null,
+    'The explicit no-image choice was lost');
+$inheritedImage = \ATF\Runtime\Appearance::resolve($families,'gothic',[],[],false);
+verify($inheritedImage['effective']['background'] === 20, 'The family background should remain the inherited default');
+$families['gothic']['allowNoBackground'] = false;
+$forbiddenImage = \ATF\Runtime\Appearance::resolve($families,'gothic',$choice,[],false);
+verify($forbiddenImage['effective']['background'] === 20 && isset($forbiddenImage['fallbacks']['background']),
+    'A no-image choice must respect the current background policy');
+
 $resourceDraft = \ATF\Families\Family::create('resource-mode-draft','Resource mode draft');
 $resourceDraft = \ATF\Families\Family::restore(1,1,1,true,$resourceDraft->json);
 $paletteOnly = $resourceDraft->withResourceDefaults(['palette'=>10],1,patch: true);
@@ -228,6 +244,21 @@ foreach (['russian','english'] as $locale) {
         verify(!empty($labels['atf_studio_panel_'.$key]), 'Missing locale label '.$locale.' '.$key);
     }
 }
+require_once $atf.'src/Assets/SvgInspector.php';
+$legacyOrnament = <<<'SVG'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>Ornament</title>
+<g transform="translate(5 6) scale(1.5)">PATHS</g></svg>
+SVG;
+$legacyOrnament = str_replace('PATHS', str_repeat('<path d="M0 0 L6 0 L3 5 Z" fill="#bd9b64"/>',64), $legacyOrnament);
+$removed = [];
+$prepared = \ATF\Assets\SvgInspector::prepare($legacyOrnament, $removed);
+$ornament = \ATF\Assets\SvgInspector::inspect($prepared);
+verify($removed === ['doctype'=>1,'title'=>1] && $ornament['paths'] === 64
+    && str_contains($prepared, 'transform="translate(5 6) scale(1.5)"'),
+    'Legacy SVG preparation must keep supported geometric transformations and discard the external declaration');
+
 $frameGeometry = \ATF\Frames\Geometry::resources('gothic');
 $corner = $frameGeometry['card-corner']['viewBox'];
 $rail = $frameGeometry['card-edge']['viewBox'];
@@ -239,6 +270,20 @@ $passport = ['version'=>2,'role'=>'forum','minSize'=>[160,64],'maxSize'=>[1440,3
     'safeInsets'=>[12,12,12,12],'overflow'=>[0,0,0,0],'pieces'=>[$cornerPiece,$railPiece],
     'responsive'=>[390=>['pieces'=>[$cornerPiece]]]];
 \ATF\Frames\Geometry::plans('forum','gothic',$passport,320,80);
+$overhang = $passport;
+$overhang['pieces'][0]['bounds'][1] = -6;
+$overhang['responsive'][390]['pieces'][0]['bounds'][1] = -6;
+$overhang['overflow'] = [6,0,0,0];
+\ATF\Frames\Geometry::plans('forum','gothic',$overhang,320,80);
+$overhang['overflow'] = [2,0,0,0];
+try {
+    \ATF\Frames\Geometry::plans('forum','gothic',$overhang,320,80);
+    verify(false, 'The frame accepted overhang outside the declared budget');
+} catch (\ATF\Frames\PieceOverflow $error) {
+    verify($error->index === 0 && $error->part === 'card-corner' && $error->edges === ['top'=>4.0],
+        'Frame overflow must identify the part, edge and excess');
+}
+
 $tracks = \ATF\Frames\Geometry::adaptive('forum','gothic',$passport,320,80,[]);
 verify(count($tracks) === 2 && count($tracks[0]['plan']['pieces']) === 1, 'The compact frame interval lost its composition');
 verify($tracks[1]['wide'][0][0] === 1428.0 && $tracks[1]['wide'][0][2] === 12.0,
@@ -255,6 +300,10 @@ foreach (['russian','english'] as $locale) {
     }
 }
 $brass = (object)\ATF\Components\Recipe::presets()['brass'];
+$storedBrass = json_decode(json_encode($brass, JSON_THROW_ON_ERROR), true, 16, JSON_THROW_ON_ERROR);
+$storedBrass = json_decode(json_encode($storedBrass, JSON_THROW_ON_ERROR), false, 16, JSON_THROW_ON_ERROR);
+verify(\ATF\Components\Recipe::paint($storedBrass) === \ATF\Components\Recipe::paint($brass),
+    'Empty material color maps must survive the catalog to family JSON conversion');
 $brass->finish['fill'] = 'radial';
 $brass->finish['stops'][0]['source'] = 'family:color.surface';
 $brass->finish['stops'][1]['source'] = 'preset:color.accent';

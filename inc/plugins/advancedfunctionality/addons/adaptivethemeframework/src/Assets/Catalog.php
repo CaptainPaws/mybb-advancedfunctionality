@@ -241,6 +241,54 @@ final class Catalog
             VALUES ('snapshot',{$snapshot},{$revision},'{$type}') ON DUPLICATE KEY UPDATE source_id=source_id");
     }
 
+    public function installBuiltInStyles(): void
+    {
+        if (!defined('IN_ADMINCP')) throw new DomainException('atf.seed_denied');
+        require_once dirname(__DIR__).'/Components/Recipe.php';
+        require_once dirname(__DIR__).'/Families/VisualPolicy.php';
+        $materials = \ATF\Components\Recipe::presets();
+        $defaultEffect = \ATF\Components\Recipe::defaults();
+        foreach ($materials as $key=>$material) {
+            \ATF\Components\Recipe::validate($key, (object)$material, (object)$defaultEffect);
+            $this->seedBuiltInStyle('material', $key, ucfirst($key), $material, $defaultEffect);
+        }
+        $names = [
+            'reveal'=>'Fade in', 'fade-out'=>'Fade out', 'lift'=>'Lift on hover', 'slide'=>'Gentle slide',
+            'scale'=>'Scale on hover', 'pulse'=>'Soft pulse', 'glow'=>'Glow on hover', 'shine'=>'Moving shine',
+            'tint'=>'Accent tint', 'border'=>'Border highlight', 'ornament'=>'Ornament highlight',
+            'sway'=>'Gentle sway', 'twinkle'=>'Soft twinkle', 'transition'=>'Visual state transition',
+        ];
+        $effects = ['glow','shine','tint','border','ornament'];
+        foreach (\ATF\Families\VisualPolicy::EFFECTS as $key) {
+            $trigger = match ($key) {
+                'reveal', 'fade-out', 'slide', 'pulse', 'sway', 'twinkle' => 'visible',
+                'transition' => 'state',
+                default => 'hover',
+            };
+            $rule = ['type'=>$key, 'trigger'=>$trigger, 'state'=>'default',
+                'duration'=>1200, 'delay'=>0, 'intensity'=>35, 'iterations'=>1,
+                'direction'=>'normal', 'easing'=>'ease-out'];
+            \ATF\Families\VisualPolicy::effect((object)$rule);
+            $this->seedBuiltInStyle(in_array($key, $effects, true) ? 'effect' : 'animation', $key, $names[$key],
+                $materials['matte'], $defaultEffect+['managed'=>$rule]);
+        }
+    }
+
+    private function seedBuiltInStyle(string $type, string $key, string $name, array $material, array $effect): void
+    {
+        $slug = 'atf.builtin.'.$type.'.'.$key;
+        $passport = ['schemaVersion'=>1, 'name'=>$name, 'author'=>'AdvancedFunctionality',
+            'license'=>'distribution', 'source'=>'ATF distribution', 'description'=>'',
+            'tags'=>[], 'dependencies'=>[], 'legacyKey'=>$key, 'material'=>$material, 'effect'=>$effect];
+        $passport['sourceDigest'] = hash('sha256', json_encode($passport, JSON_THROW_ON_ERROR));
+        try {
+            $this->appendRevision(0, 0, $passport, null, [$type, $slug], null, false, 'validated');
+        } catch (DomainException $error) {
+            // A pre-existing resource occupying a bundled slug keeps its identity and content.
+            if ($error->getMessage() !== 'atf.seed_conflict') throw $error;
+        }
+    }
+
     public function seedLegacy(string $type, string $key, array $passport, ?array $media, bool $inTransaction = false): int
     {
         if (!defined('IN_ADMINCP') || (!\ATF\Application\StudioV1::allowed('security') && !($type === 'palette' && $inTransaction))
@@ -343,8 +391,9 @@ final class Catalog
             if ($media !== null) {
                 if (!in_array($identity['type'], self::MEDIA_TYPES, true)) throw new DomainException('atf.resource_role');
                 [$mediaId, $actor] = $media;
-                $record = $this->row("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
-                    WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE");
+                $record = $this->db->fetch_array($this->query("SELECT original_hash,mime,derivative FROM {$prefix}af_atf_media
+                    WHERE id={$mediaId} AND actor={$actor} AND state='review' FOR UPDATE"));
+                if (!$record) throw new DomainException('atf.media_state');
                 require_once dirname(__DIR__).'/Infrastructure/Storage.php';
                 require_once __DIR__.'/Media.php';
                 [$derivative] = Media::verifiedDerivative(\ATF\Infrastructure\Storage::configured(), $record);

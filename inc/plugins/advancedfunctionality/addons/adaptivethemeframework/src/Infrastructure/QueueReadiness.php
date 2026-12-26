@@ -11,9 +11,12 @@ require_once __DIR__.'/Operations.php';
 /** Read-only scheduler preflight. Do not invoke a task or change an operator's schedule. */
 final class QueueReadiness
 {
+    private const FRESH_SECONDS = 300;
+
     public static function inspect(object $db, ?array $missing = null): array
     {
-        $issues = [];
+        $issues = $warnings = [];
+        $now = defined('TIME_NOW') ? TIME_NOW : time();
         if (!function_exists('af_task_runtime_available') || !af_task_runtime_available('adaptivethemeframework')) {
             $issues['runtime'] = 'atf.queue_runtime';
         }
@@ -57,35 +60,44 @@ final class QueueReadiness
             $issues['duplicate'] = 'atf.queue_duplicate';
         } elseif ((int)$row['enabled'] !== 1) {
             $issues['disabled'] = 'atf.queue_disabled';
-        } elseif ((int)$row['nextrun'] <= 0 || (int)$row['nextrun'] < time() - 300
-            || ((int)$row['locked'] > 0 && (int)$row['locked'] < time() - 300)) {
-            $issues['overdue'] = 'atf.queue_overdue';
         }
         $enabled = $row && (int)$row['enabled'] === 1 && !isset($issues['duplicate']);
         $flag = !defined('ATF_STUDIO_WORKER_ENABLED') ? 'automatic' :
             (ATF_STUDIO_WORKER_ENABLED === true ? 'true' : (ATF_STUDIO_WORKER_ENABLED === false ? 'false' : 'invalid'));
         $read = 0;
+        $heartbeat = false;
         $environment = null;
         if ($enabled && !isset($issues['file']) && !isset($issues['schema']) && $db->table_exists('af_atf_worker_health')) {
             $tid = (int)$row['tid'];
-            $health = $db->write_query("SELECT checked_at,failure,runtime_json,UNIX_TIMESTAMP()-checked_at AS age_seconds
+            $health = $db->write_query("SELECT checked_at,failure,runtime_json,
+                CAST(UNIX_TIMESTAMP() AS SIGNED)-CAST(checked_at AS SIGNED) AS age_seconds
                 FROM ".TABLE_PREFIX."af_atf_worker_health WHERE id=1 AND task_id={$tid} AND script_hash='{$hash}'", true);
             $proof = $health ? $db->fetch_array($health) : null;
             $environment = json_decode($proof['runtime_json'] ?? '', true, 8);
             $read = (int)($proof['checked_at'] ?? 0);
+            $age = (int)($proof['age_seconds'] ?? -1);
+            $heartbeat = $read > 0 && $age >= 0 && $age <= self::FRESH_SECONDS;
             if (!$health) {
                 $issues['health'] = 'atf.queue_probe';
             } elseif ($proof && !$read) {
                 $issues['task_flag'] = preg_match('/^atf\.[a-z0-9_]{1,59}$/D', $proof['failure'] ?? '')
                     ? $proof['failure'] : 'atf.queue_task_flag';
-            } elseif (!$proof || (int)$proof['age_seconds'] < 0 || (int)$proof['age_seconds'] > 300) {
+            } elseif (!$heartbeat) {
                 $issues['heartbeat'] = 'atf.queue_heartbeat';
             }
         } elseif (!$db->table_exists('af_atf_worker_health')) {
             $issues['health'] = 'atf.queue_health';
         }
-        $heartbeat = $read > 0 && $read <= time() && time() - $read <= 300;
-        return ['registered'=>(bool)$row, 'enabled'=>$enabled, 'allowed'=>$workerAllowed, 'heartbeat'=>$heartbeat, 'flag'=>$flag, 'read'=>$read, 'environment'=>$environment, 'issues'=>$issues, 'last'=>(int)($row['lastrun'] ?? 0), 'next'=>(int)($row['nextrun'] ?? 0)];
+        $next = (int)($row['nextrun'] ?? 0);
+        $locked = (int)($row['locked'] ?? 0);
+        if ($enabled && ($next <= 0 || $next < $now - self::FRESH_SECONDS
+            || ($locked > 0 && $locked <= $now - self::FRESH_SECONDS))) {
+            // MyBB can reclaim a stale scheduler lock. Fresh proof from the writer still establishes queue access.
+            $warnings['overdue'] = 'atf.queue_overdue';
+        }
+        return ['registered'=>(bool)$row, 'enabled'=>$enabled, 'allowed'=>$workerAllowed, 'heartbeat'=>$heartbeat,
+            'flag'=>$flag, 'read'=>$read, 'environment'=>$environment, 'issues'=>$issues, 'warnings'=>$warnings,
+            'taskId'=>(int)($row['tid'] ?? 0), 'last'=>(int)($row['lastrun'] ?? 0), 'next'=>$next];
     }
 
     public static function ensure(object $db): void

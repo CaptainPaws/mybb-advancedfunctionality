@@ -36,12 +36,12 @@ final class SvgStudio
         $row = $resource ? $catalog->resource($resource) : null;
         $passport = json_decode($row['passport_json'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
         if ($resource && (!$row || !in_array($row['type'],['svg','ornament','icon'],true)
-            || ($passport['media']['mime'] ?? '') !== 'image/svg+xml')) {
+            || (!empty($row['revision_id']) && ($passport['media']['mime'] ?? '') !== 'image/svg+xml'))) {
             echo '<p role="alert">'.$t('svg_wrong_resource').'</p>';
             return;
         }
         $settings = Decoration::validate((array)($passport['decoration'] ?? []));
-        $back = ['studio_area'=>'library','resource_group'=>'svg','snapshot'=>$snapshot];
+        $back = ['studio_area'=>'library','resource_group'=>'frames','resourceType'=>'svg','snapshot'=>$snapshot];
         echo '<section class="atf-svg-studio" data-atf-svg-studio><h2>'.$t('svg_studio').'</h2>'
             .'<p>'.UI::link(Admin::url('studio',$back),StudioText::raw('library_group_svg')).' ';
         if ($resource) {
@@ -86,6 +86,8 @@ final class SvgStudio
                     [$facts,$bytes] = Media::configured($db)->inspect($media,$actor);
                     $ready = true;
                     echo '<p role="status">'.$t('svg_verified').'</p>';
+                } elseif ($record['state'] === 'rejected') {
+                    echo '<p role="status">'.$t('media_review_rejected').'</p>';
                 } elseif (($record['job_state'] ?? '') === 'failed' || isset($report['error'])) {
                     $key = 'svg_error_'.str_replace('atf.svg_','',$report['error'] ?? '');
                     if (!isset($GLOBALS['lang']->{'atf_studio_panel_'.$key})) $key = 'svg_error_rejected';
@@ -100,12 +102,21 @@ final class SvgStudio
                 }
                 self::removed((array)($report['removed'] ?? []));
             }
-        } elseif ($row && !in_array($row['status'],['quarantined','archived'],true)) {
+        } elseif (!empty($passport['media']) && !in_array($row['status'],['quarantined','archived'],true)) {
             $current = $passport['media'];
             [$facts,$bytes] = Media::verifiedDerivative(Storage::configured(),['mime'=>$current['mime'],
                 'original_hash'=>$current['source'],'derivative'=>json_encode($current,JSON_THROW_ON_ERROR)]);
             self::removed((array)($facts['removed'] ?? []));
             $ready = true;
+        }
+        if ($media > 0 && $record && $record['state'] !== 'rejected') {
+            if ($ready) {
+                echo $form.'>'.$token.'<input type="hidden" name="mediaId" value="'.$media.'">'
+                    .'<button name="studio_action" value="media.reject">'.$t('media_reject').'</button></form>';
+            } elseif ($queue && in_array($record['job_state'] ?? '', ['failed','cancelled'], true)) {
+                echo $form.'>'.$token.'<input type="hidden" name="mediaId" value="'.$media.'">'
+                    .'<button name="studio_action" value="media.reprocess_svg">'.$t('asset_recheck').$media.'</button></form>';
+            }
         }
         if (!$ready) { echo '</section>'; return; }
 
@@ -148,7 +159,7 @@ final class SvgStudio
     {
         if (!$removed) return;
         echo '<ul>';
-        foreach (['title','desc','metadata','comment'] as $kind) {
+        foreach (['doctype','title','desc','metadata','comment'] as $kind) {
             if (!empty($removed[$kind])) echo '<li>'.StudioText::label('svg_removed_'.$kind).' · '.(int)$removed[$kind].'</li>';
         }
         echo '</ul>';

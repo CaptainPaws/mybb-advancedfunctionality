@@ -18,7 +18,8 @@ require_once dirname(__DIR__).'/Tokens/Styles.php';
 /** Deterministic compilation core. Call only from the Studio build path. */
 final class Compiler
 {
-    public const VERSION = 18;
+    public const VERSION = 19;
+    public const PUBLIC_SCOPED_CSS_VERSION = 19;
 
     public static function compile(Family $snapshot, callable $lookup, array $defaults,
         array $resources, array $palette = [], array $definitions = []): array
@@ -51,7 +52,7 @@ final class Compiler
         foreach (array_keys($resources) as $id) {
             self::height($resources, $id, $heights, $visiting);
         }
-        if (!$preview && ($config->extensions->css || $config->extensions->javascript)) {
+        if (!$preview && $config->extensions->javascript) {
             throw new DomainException('atf.build_extension_disabled');
         }
         $custom = [];

@@ -22,8 +22,7 @@ final class AssetManager
         'palettes'=>['library_presets','process',['palette','color']],
         'backgrounds'=>['library_backgrounds','installation',['background','header']],
         'fonts'=>['library_fonts','php',['typography']],
-        'frames'=>['library_group_frames','security',['frame','recipe']],
-        'svg'=>['library_group_svg','maintenance',['svg','ornament']],
+        'frames'=>['library_group_frames','security',['frame','recipe','svg','ornament']],
         'images'=>['library_group_images','copy',['image','texture','icon','icon-set']],
         'materials'=>['catalog_type_material','platform',['material']],
         'effects'=>['library_group_effects','diagnostics',['effect','animation']],
@@ -171,13 +170,19 @@ final class AssetManager
                 $passport['design'] = HeaderAppearance::design(['material'=>$request->get_input('headerMaterial'),
                     'typography'=>$request->get_input('headerTypography')]);
             } elseif ($type === 'palette') {
+                $selected = $request->get_input('paletteSelection') === '1'
+                    ? $request->get_input('paletteOverride', \MyBB::INPUT_ARRAY) : null;
+                $colors = [];
                 foreach (Resolver::core() as $key=>$rule) {
-                    if (in_array('palette', $rule['scopes'], true)) {
-                        $passport['colors'][$key] = $request->get_input(str_replace('.', '_', $key));
+                    if (in_array('palette', $rule['scopes'], true)
+                        && ($selected === null || in_array($key, $selected, true))) {
+                        $colors[$key] = $request->get_input(str_replace('.', '_', $key));
                     }
                 }
+                if (!$colors) throw new DomainException('atf.invalid_palette');
                 require_once dirname(__DIR__).'/Assets/Compatibility.php';
-                \ATF\Assets\Compatibility::palette($passport['colors'], [], 0);
+                $passport['colors'] = \ATF\Assets\Compatibility::palette($colors, [], 0);
+                if (isset($old['overrides'])) $passport['overrides'] = $old['overrides'];
             } elseif ($type === 'color') {
                 $color = strtolower($request->get_input('value'));
                 if (!preg_match('/^#[a-f0-9]{6}$/D', $color)) throw new DomainException('atf.invalid_palette');
@@ -356,7 +361,7 @@ final class AssetManager
         $snapshot = $request->get_input('snapshot', \MyBB::INPUT_INT);
         if ($snapshot > 0) $params['snapshot'] = $snapshot;
         $group = $request->get_input('resource_group');
-        $group = isset(self::GROUPS[$group]) ? $group : '';
+        $group = $group === 'svg' ? 'frames' : (isset(self::GROUPS[$group]) ? $group : '');
         $types = self::GROUPS[$group][2] ?? Catalog::TYPES;
         $pick = $request->get_input('pickType');
         $pick = $family > 0 && $snapshot > 0 && in_array($pick,Catalog::TYPES,true) ? $pick : '';
@@ -366,8 +371,8 @@ final class AssetManager
         }
         $view = $request->get_input('library_view');
         $decorRole = $request->get_input('decorRole');
-        if ($group === 'svg') require_once dirname(__DIR__).'/Assets/Decoration.php';
-        if ($group !== 'svg' || !in_array($decorRole,\ATF\Assets\Decoration::ROLES,true)) $decorRole = '';
+        if ($group === 'frames') require_once dirname(__DIR__).'/Assets/Decoration.php';
+        if ($group !== 'frames' || !in_array($decorRole,\ATF\Assets\Decoration::ROLES,true)) $decorRole = '';
 
         $id = max(0, $request->get_input('resource', \MyBB::INPUT_INT));
         $newType = $request->get_input('resource_new');
@@ -397,8 +402,13 @@ final class AssetManager
                 echo ' '.UI::link(Admin::url('backgrounds',['atf_new'=>'1']),StudioText::raw('library_background_upload'));
             }
         }
-        if ($pick === '' && $group === 'svg') {
-            echo UI::link(Admin::url('studio',$params+['library_view'=>'svg_studio']),StudioText::raw('svg_studio'));
+        if ($pick === '' && $group === 'frames') {
+            echo '<nav class="af-acp-actions" aria-label="'.$t('library_group_frames').'">';
+            foreach (['frame'=>'catalog_type_frame', 'ornament'=>'catalog_type_ornament', 'svg'=>'library_group_svg'] as $type=>$label) {
+                echo UI::link(Admin::url('studio', $params+['resourceType'=>$type]), StudioText::raw($label)).' ';
+            }
+            echo UI::link(Admin::url('studio',$params+['library_view'=>'frame_parts']),StudioText::raw('library_frame_parts')).' '
+                .UI::link(Admin::url('studio',$params+['library_view'=>'svg_studio']),StudioText::raw('svg_studio')).'</nav>';
         }
         if ($pick !== '') {
             echo '<p role="status">'.$t('library_pick_help').' · '.self::typeLabel($pick).'</p>';
@@ -430,13 +440,38 @@ final class AssetManager
             echo '</section>';
             return;
         }
+        if ($view === 'frame_parts' && $pick === '') {
+            self::frameParts($request, $params);
+            echo '</section>';
+            return;
+        }
         if ($view === 'upload') self::uploadForm($db, $form, $token, $canUpload);
         $preferred = max(0, $request->get_input('mediaId', \MyBB::INPUT_INT));
-        $jobs = $view === 'upload' ? $db->write_query("SELECT id,target,state,diagnostic_id FROM {$p}af_atf_operations
-            WHERE actor={$actor} AND kind IN ('raster','svg_inspect') ORDER BY id DESC LIMIT 20", true) : null;
-        while ($view === 'upload' && $jobs && ($job = $db->fetch_array($jobs))) {
-            echo '<p>'.$t('asset_upload_number').(int)$job['target'].' · '.$t('asset_operation').(int)$job['id'].' · '.UI::e(StudioText::state($job['state']))
-                .' · '.UI::e($job['diagnostic_id']).'</p>';
+        $jobs = $view === 'upload' ? $db->write_query("SELECT o.id,o.target,o.state,o.diagnostic_id,m.state AS media_state,m.mime
+            FROM {$p}af_atf_operations o JOIN {$p}af_atf_media m ON m.id=o.target AND m.actor=o.actor
+            WHERE o.actor={$actor} AND o.kind IN ('raster','svg_inspect') AND o.id=(
+                SELECT MAX(j.id) FROM {$p}af_atf_operations j
+                WHERE j.actor=m.actor AND j.target=m.id AND j.kind IN ('raster','svg_inspect'))
+            ORDER BY o.id DESC LIMIT 20", true) : null;
+        while ($jobs && ($job = $db->fetch_array($jobs))) {
+            $target = (int)$job['target'];
+            $svg = $job['mime'] === 'image/svg+xml';
+            $operation = StudioText::raw('asset_operation').(int)$job['id'];
+            echo '<p>'.$t('asset_upload_number').$target.' · '.(StudioV1::allowed('security')
+                ? UI::link(Admin::url('studio', ['studio_area'=>'manage','manage_view'=>'audit']).'#atf-recent-operations', $operation)
+                : UI::e($operation)).' · ';
+            if ($job['media_state'] === 'rejected') {
+                echo $t('media_review_rejected');
+            } elseif ($job['media_state'] === 'review') {
+                $review = $svg ? Admin::url('studio',$params+['library_view'=>'svg_studio','mediaId'=>$target])
+                    : Admin::url('studio_media',['mediaId'=>$target]);
+                echo UI::link($review, StudioText::raw('media_review_ready'));
+            } else {
+                echo UI::e(StudioText::state($job['state']));
+                if ($svg) echo ' '.UI::link(Admin::url('studio',
+                    $params+['library_view'=>'svg_studio','mediaId'=>$target]), StudioText::raw('media_review_status'));
+            }
+            echo '</p>';
         }
         require_once dirname(__DIR__).'/Assets/Media.php';
         $svgOptions = [];
@@ -446,7 +481,6 @@ final class AssetManager
         while ($svg && ($row = $db->fetch_array($svg))) {
             $mediaId = (int)$row['id'];
             if ($row['state'] === 'review') {
-                if ($view === 'upload') echo UI::link(Admin::url('studio_media', ['mediaId'=>$mediaId]), 'SVG #'.$mediaId);
                 if ($view === 'upload' && StudioV1::allowed('templates')) {
                     $snapshot = $request->get_input('snapshot', \MyBB::INPUT_INT);
                     if ($snapshot > 0) echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',
@@ -465,7 +499,6 @@ final class AssetManager
         $rasterOptions = '';
         while ($media && ($row = $db->fetch_array($media))) {
             $mediaId = (int)$row['id'];
-            if ($view === 'upload') echo UI::link(Admin::url('studio_media', ['mediaId'=>$mediaId]), StudioText::raw('asset_image').$mediaId);
             $rasterOptions .= '<option value="'.$mediaId.'"'.($mediaId === $preferred ? ' selected' : '').'>#'.$mediaId.'</option>';
         }
 
@@ -552,7 +585,7 @@ final class AssetManager
                 echo '<label>'.$t('asset_collections').' <select name="collectionId"><option value="0">'
                     .$t('asset_all').'</option>'.$choices.'</select></label>';
             }
-            if ($group === 'svg') {
+            if ($group === 'frames') {
                 echo '<label>'.$t('svg_role').' <select name="decorRole"><option value="">'.$t('asset_all').'</option>';
                 foreach (\ATF\Assets\Decoration::ROLES as $role) {
                     echo '<option value="'.$role.'"'.($decorRole === $role ? ' selected' : '').'>'.$t('svg_role_'.$role).'</option>';
@@ -624,9 +657,7 @@ final class AssetManager
             }
             echo '</div>';
             if ($pick === '' && $group === 'fonts') {
-                echo '<details><summary>'.$t('library_font_files').'</summary>';
                 Admin::renderLibraryProvider('fonts');
-                echo '</details>';
             }
             echo '</section>';
             return;
@@ -634,16 +665,31 @@ final class AssetManager
         $reviewFamily = $request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family;
         $paletteReview = $filters['resourceType'] === 'palette';
         $revisionFilter = max(0, $request->get_input('inspectRevision', \MyBB::INPUT_INT));
-        $families = $db->write_query("SELECT f.id,f.name,c.artistic,c.enabled FROM {$p}af_atf_families f
+        $families = $db->write_query("SELECT f.id,f.slug,f.origin,f.name,c.artistic,c.enabled FROM {$p}af_atf_families f
             LEFT JOIN {$p}af_atf_compatibility c ON c.family_id=f.id AND c.resource_revision_id={$revisionFilter}
             WHERE f.status IN ('draft','active') ORDER BY (f.origin='system') DESC,f.name LIMIT 100", true);
-        echo '<details open><summary>'.$t('catalog_compatibility').'</summary>';
+        echo '<details open><summary>'.$t('catalog_compatibility').'</summary><div class="af-acp-actions">';
+        $seeded = [];
         while ($families && ($item = $db->fetch_array($families))) {
+            if ($item['origin'] === 'system') $seeded[$item['slug']] = true;
             echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio', $params+$filters+[
                 'library_view'=>'compatibility','reviewFamily'=>(int)$item['id'],'resource'=>$request->get_input('resource', \MyBB::INPUT_INT),
                 'inspectRevision'=>$request->get_input('inspectRevision', \MyBB::INPUT_INT),
             ]), $item['name'].($revisionFilter ? ' · '.StudioText::state($item['artistic'] ?? 'unreviewed').' · '
                 .StudioText::raw(!empty($item['enabled']) ? 'choice_allowed' : 'choice_hidden') : ''), (int)$item['id'] === $reviewFamily).' ';
+        }
+        echo '</div>';
+        if ($families) {
+            $missing = array_diff_key(af_atf_visual_family_registry(), $seeded);
+            if ($missing) {
+                echo '<p>'.$t('compatibility_migration_pending').'</p><ul>';
+                foreach ($missing as $profile) echo '<li>'.UI::e($profile['label']).'</li>';
+                echo '</ul>';
+                if (StudioV1::allowed('security') && StudioV1::allowed('create')) {
+                    echo UI::link(Admin::url('studio', ['studio_area'=>'manage','manage_view'=>'migration']),
+                        StudioText::raw('compatibility_migration_open'));
+                }
+            }
         }
         require_once dirname(__DIR__).'/Assets/Compatibility.php';
         if ($reviewFamily < 1) {
@@ -822,6 +868,45 @@ final class AssetManager
         }
     }
 
+    private static function frameParts(object $request, array $params): void
+    {
+        require_once dirname(__DIR__).'/Frames/Geometry.php';
+        $t = [StudioText::class,'label'];
+        $families = af_atf_previewable_visual_families();
+        $family = $request->get_input('partsFamily');
+        if (!isset($families[$family])) $family = array_key_first($families);
+        if ($family === null) return;
+        $types = ['corner','horizontal','vertical','center','separator','ornament'];
+        $kind = $request->get_input('partsKind');
+        echo '<form class="af-acp-actions" method="get">';
+        foreach (['module'=>'advancedfunctionality','af_view'=>'adaptivethemeframework','atf_tab'=>'studio',
+            'library_view'=>'frame_parts']+$params as $key=>$value) {
+            echo '<input type="hidden" name="'.UI::e($key).'" value="'.UI::e((string)$value).'">';
+        }
+        echo '<label>'.$t('recipe_family').' <select name="partsFamily">';
+        foreach ($families as $slug=>$entry) {
+            echo '<option value="'.UI::e($slug).'"'.($slug === $family ? ' selected' : '').'>'
+                .UI::e($entry['label']).'</option>';
+        }
+        echo '</select></label> <label>'.$t('svg_role').' <select name="partsKind"><option value="">'.$t('asset_all').'</option>';
+        foreach ($types as $type) {
+            $name = match ($type) {
+                'separator' => 'frame_parts_separator',
+                'ornament' => 'catalog_type_ornament',
+                default => 'svg_role_'.$type,
+            };
+            echo '<option value="'.$type.'"'.($type === $kind ? ' selected' : '').'>'.$t($name).'</option>';
+        }
+        echo '</select></label> <button>'.$t('catalog_search').'</button></form>';
+        echo \ATF\Frames\Geometry::sprite($family)['markup'].'<div class="atf-asset-cards atf-bundled-frame-parts">';
+        foreach (\ATF\Frames\Geometry::resources($family) as $part=>$entry) {
+            if (in_array($kind, $types, true) && $entry['kind'] !== $kind) continue;
+            echo '<figure class="af-acp-panel"><svg aria-hidden="true" viewBox="'.UI::e(implode(' ',$entry['viewBox']))
+                .'"><use href="#'.UI::e($entry['symbol']).'"></use></svg><figcaption>'.UI::e($part).'</figcaption></figure>';
+        }
+        echo '</div>';
+    }
+
     private static function uploadForm(object $db, string $form, string $token, bool $enabled, string $type = ''): void
     {
         $t = [StudioText::class, 'label'];
@@ -887,7 +972,8 @@ final class AssetManager
         $passport = json_decode($row['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
         echo '<h3>'.($id ? UI::e($passport['name'] ?? $row['slug']) : $t('asset_create')).' · '.self::typeLabel($type).'</h3>';
         if ($id && !$row['revision_no']) echo '<p role="status">'.$t('catalog_no_revision').'</p>';
-        if ($id && ($passport['media']['mime'] ?? '') === 'image/svg+xml') {
+        if ($id && (($passport['media']['mime'] ?? '') === 'image/svg+xml'
+            || (!$row['revision_no'] && in_array($type, ['svg','ornament','icon'], true)))) {
             echo UI::link(Admin::url('studio',$params+['library_view'=>'svg_studio']),StudioText::raw('svg_studio'));
         }
         if ($id && in_array($type,Catalog::MEDIA_TYPES,true)) {
@@ -898,7 +984,7 @@ final class AssetManager
                     'fileFolder'=>(int)$file['parent_id']]+array_intersect_key($params,['snapshot'=>true])),StudioText::raw('files_title'));
             }
         }
-        if ($id && $row['revision_id'] && in_array($type,['palette','background','header'],true)) {
+        if ($id && $row['revision_id'] && !in_array($type, ['css','javascript'], true)) {
             echo UI::link(Admin::url('studio',$params+['library_view'=>'compatibility','inspectRevision'=>(int)$row['revision_id']]),
                 StudioText::raw('choice_families'));
         }
@@ -1075,12 +1161,25 @@ final class AssetManager
     {
         $t = [StudioText::class, 'label'];
         if ($type === 'palette') {
+            $colors = $passport['colors'] ?? ['color.accent'=>Resolver::core()['color.accent']['default']];
+            $basic = $advanced = '';
             foreach (Resolver::core() as $key=>$rule) {
                 if (!in_array('palette', $rule['scopes'], true)) continue;
                 $label = 'atf_studio_workspace_label_'.str_replace(['.','-'],'_',$key);
-                echo '<label>'.UI::e($GLOBALS['lang']->{$label} ?? $key).' <input type="color" name="'.str_replace('.', '_', $key)
-                    .'" value="'.UI::e(Resolver::display($passport['colors'][$key] ?? $rule['default'])).'"></label>';
+                $field = '<div data-atf-palette-color><label>'.UI::e($GLOBALS['lang']->{$label} ?? $key)
+                    .' <input type="color" name="'.str_replace('.', '_', $key).'" data-default="'.$rule['default']
+                    .'" value="'.UI::e(Resolver::display($colors[$key] ?? $rule['default'])).'"></label> '
+                    .'<label><input type="checkbox" name="paletteOverride[]" value="'.$key.'"'
+                    .(isset($colors[$key]) ? ' checked' : '').'> '.$t('palette_use_color').'</label></div>';
+                if ($key === 'color.accent') $basic .= $field;
+                else $advanced .= $field;
             }
+            echo '<div data-atf-palette-editor><input type="hidden" name="paletteSelection" value="1">'
+                .'<fieldset><legend>'.$t('palette_basic').'</legend>'.$basic.'</fieldset>'
+                .'<details><summary>'.$t('palette_advanced').'</summary>'.$advanced.'</details>'
+                .'<p>'.$t('palette_inherit_help').'</p>'
+                .'<div class="atf-palette-preview" data-atf-palette-preview><div>'.$t('recipe_content')
+                .' <span>'.$t('palette_sample_accent').'</span></div></div></div>';
         } elseif (in_array($type, Catalog::MEDIA_TYPES, true)) {
             $existing = !empty($passport['media']);
             echo '<label>'.$t('asset_upload').' <select name="mediaId"'.($existing ? '' : ' required').'><option value="">'

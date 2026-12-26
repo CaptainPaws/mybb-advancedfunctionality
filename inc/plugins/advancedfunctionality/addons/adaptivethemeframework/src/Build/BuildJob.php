@@ -274,7 +274,7 @@ final class BuildJob
         ksort($contracts, SORT_STRING);
         $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
         if (Storage::usesDatabase()) $definitions['delivery'] = 'mybb';
-        if ($preview || $config->extensions->css || $config->extensions->javascript) {
+        if ($preview || $config->extensions->javascript) {
             $definitions['previewOnly'] = true;
         }
         if (!$preview && !empty($definitions['previewOnly'])) $definitions['previewWithDefaults'] = true;
