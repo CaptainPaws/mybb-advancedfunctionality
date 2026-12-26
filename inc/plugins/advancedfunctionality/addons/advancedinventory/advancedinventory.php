@@ -77,7 +77,6 @@ function af_advancedinventory_install(): void
 
     af_advancedinventory_ensure_inventory_storage();
     af_advancedinventory_upgrade_schema();
-    af_advinv_normalize_customization_items_in_db();
 
     if (!$db->table_exists('af_advinv_equipped')) {
         require_once __DIR__.'/modules/OwnerSchema.php';
@@ -85,7 +84,6 @@ function af_advancedinventory_install(): void
     }
 
     af_advancedinventory_templates_install_or_update();
-    af_advancedinventory_migrate_from_shop();
     af_advancedinventory_write_schema_markdown();
     if (!af_advancedinventory_alias_sync()) {
         af_advancedinventory_alias_sync_notice_on_failure();
@@ -97,7 +95,6 @@ function af_advancedinventory_install(): void
 function af_advancedinventory_activate(): void
 {
     require_once __DIR__.'/modules/ActivationPreflight.php';
-    af_advinv_run_customization_subtype_migration();
     $blocker = af_advinv_activation_blocker();
     if ($blocker !== null) throw new RuntimeException($blocker);
 

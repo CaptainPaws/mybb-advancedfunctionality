@@ -760,14 +760,14 @@ function af_apf_process_template_patches(bool $enable, bool $write): array
     $patched = 0;
     $pending = 0;
     $markerConflicts = 0;
-    $atfSeeds = [];
-    if (function_exists('af_is_addon_enabled') && af_is_addon_enabled('adaptivethemeframework')) {
-        require_once dirname(__DIR__) . '/adaptivethemeframework/ownership.php';
-        $atfSeeds = af_adaptivethemeframework_template_seeds();
+    $ownership = dirname(__DIR__) . '/adaptivethemeframework/ownership.php';
+    if (is_file($ownership)) {
+        require_once $ownership;
     }
 
     foreach ($targets as $title => $def) {
-        if (isset($atfSeeds[$title])) {
+        if (function_exists('af_adaptivethemeframework_reserves_template')
+            && af_adaptivethemeframework_reserves_template($title)) {
             continue;
         }
         $templates = af_apf_get_templates($title);

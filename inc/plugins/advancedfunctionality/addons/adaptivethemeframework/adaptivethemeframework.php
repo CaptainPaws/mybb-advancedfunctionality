@@ -3655,7 +3655,7 @@ function af_adaptivethemeframework_acquire_template(string $templateName, string
 {
     global $db;
     if (!is_object($db)) {
-        return true;
+        return af_adaptivethemeframework_activation_failure(new RuntimeException('ATF_TEMPLATE_TRANSACTION_UNAVAILABLE'));
     }
     try {
         $templateNameSql = $db->escape_string($templateName);
@@ -3866,11 +3866,14 @@ function af_adaptivethemeframework_release_templates(): bool
 {
     global $db;
     $table = AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME;
-    if (!is_object($db) || !$db->table_exists($table)) {
+    if (!is_object($db)) {
+        return false;
+    }
+    if (!$db->table_exists($table)) {
         return true;
     }
 
-    $states = "ownership_state IN ('owned','restore_conflict','restore_failed') OR
+    $states = "ownership_state IN ('owned','restore_conflict','restore_failed','write_failed') OR
         (ownership_state='manual_override' AND restored_at=0)";
     $ok = true;
     try {
