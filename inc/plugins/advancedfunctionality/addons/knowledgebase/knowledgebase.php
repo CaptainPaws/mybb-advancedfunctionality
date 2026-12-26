@@ -3450,7 +3450,7 @@ function af_kb_render_character_element_value(string $elementKey, bool $isRu): s
     $summary = af_kb_get_entry_summary('arpg_element', $elementKey);
     $iconUrl = af_kb_sanitize_url((string)($summary['icon_url'] ?? ''));
 
-    $themeKey = function_exists('af_elementtheme_resolve_key') ? af_elementtheme_resolve_key($elementKey) : '';
+    $themeKey = af_is_addon_enabled('advancedelementtheme') && function_exists('af_elementtheme_resolve_key') ? af_elementtheme_resolve_key($elementKey) : '';
     $content = $iconUrl === '' ? htmlspecialchars_uni($resolvedTitle)
         : '<img src="' . htmlspecialchars_uni($iconUrl) . '" alt="' . htmlspecialchars_uni($resolvedTitle) . '" loading="lazy" />';
     $chipClass = $iconUrl === '' ? 'af-kb-char-element af-kb-char-element--text' : 'af-kb-char-element';
@@ -12535,7 +12535,7 @@ function af_kb_catalog_entry_card(array $entry, array $typeRow, array $labels = 
         // the portrait placeholder when no actual character image is set.
         $entryBgStyle = '';
         $elementKey = trim((string)($profile['character_element'] ?? ''));
-        $elementThemeKey = $elementKey !== '' && function_exists('af_elementtheme_resolve_key')
+        $elementThemeKey = $elementKey !== '' && af_is_addon_enabled('advancedelementtheme') && function_exists('af_elementtheme_resolve_key')
             ? af_elementtheme_resolve_key($elementKey)
             : '';
         if ($elementThemeKey !== '') {
@@ -13887,7 +13887,7 @@ function af_kb_handle_view(): void
         $characterPic = af_kb_sanitize_url((string)($characterProfile['character_pic'] ?? ''));
         $kb_character_detail_class = $characterPic === '' ? ' af-ac-character-detail--no-portrait' : '';
         $characterElement = trim((string)($characterProfile['character_element'] ?? ''));
-        $characterElementKey = $characterElement !== '' && function_exists('af_elementtheme_resolve_key')
+        $characterElementKey = $characterElement !== '' && af_is_addon_enabled('advancedelementtheme') && function_exists('af_elementtheme_resolve_key')
             ? af_elementtheme_resolve_key($characterElement)
             : '';
         $kb_character_element_attr = $characterElementKey !== ''

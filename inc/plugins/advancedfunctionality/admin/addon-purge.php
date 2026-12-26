@@ -47,6 +47,9 @@ final class AF_Admin_Addon_Purge
                 $receipt = AF_Owner_Maintenance::lifecycle($owner, static fn(): string =>
                     self::apply($owner, $backup, $mybb->get_input('plan_fingerprint')));
                 log_admin_action('af_owner_purge', $owner, $receipt);
+                if ($owner === 'advancedfontawesome' && is_object($GLOBALS['cache'] ?? null)) {
+                    $GLOBALS['cache']->update_forums();
+                }
                 echo '<p role="status">Подтверждено удаление показанной партии. <a href="' . $escape($url . '&archive_id=' . $receipt) . '">Закрытый архив</a>.</p>';
             }
             $plan = self::plan($owner, false);
@@ -93,7 +96,7 @@ final class AF_Admin_Addon_Purge
             'advancedprofileui' => ['addons' => ['adaptivethemeframework'], 'lock' => ['templates']],
             'fakeonline' => ['sources' => [
                 'tasks' => "file IN ('af_fakeonline','task_af_fakeonline') AND locked<>0",
-                'sessions' => "useragent LIKE 'AF FakeOnline/%'",
+                'sessions' => "useragent LIKE '%AF FakeOnline/%'",
             ]],
             default => [],
         };

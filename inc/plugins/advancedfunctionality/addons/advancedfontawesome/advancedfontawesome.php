@@ -261,6 +261,10 @@ function af_afo_ensure_mycode(): void
     } else {
         $db->insert_query('mycode', $data);
     }
+    global $cache;
+    if (is_object($cache) && method_exists($cache, 'update_mycode')) {
+        $cache->update_mycode();
+    }
 }
 
 function af_afo_ensure_thread_status_setting(): void
