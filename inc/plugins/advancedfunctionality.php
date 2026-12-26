@@ -2781,6 +2781,12 @@ function af_core_xmlhttp_bootstrap_addons(): void
         return;
     }
 
+    // Exact AF routes dispatch through the owner. Native and ambiguous
+    // actions still use the original XMLHTTP init sequence and priorities.
+    if (af_xmlhttp_route_owner((string)$mybb->get_input('action'), (string)$mybb->get_input('addon')) !== null) {
+        return;
+    }
+
     $addons = af_discover_addons();
     usort($addons, static fn(array $a, array $b): int => strcmp($a['path'], $b['path']));
     foreach ($addons as $manifest) {
@@ -6521,38 +6527,48 @@ function af_load_addon_lang(string $addonId, $admin = null, ?string $langOverrid
  */
 function af_xmlhttp_router(): void
 {
-    global $mybb;
+    global $mybb, $lang;
 
-    // MyBB: /xmlhttp.php?action=...
-    $action = $mybb->get_input('action');
-
-    // Мы обслуживаем только свои экшены
-    if ($action === '') {
+    $owner = af_xmlhttp_route_owner((string)$mybb->get_input('action'), (string)$mybb->get_input('addon'));
+    if ($owner === null) {
         return;
     }
-
-    // ЖЁСТКО фиксируем канон для AAM:
-    // твой JS/шаблоны должны ходить сюда:
-    // /xmlhttp.php?action=af_aam_api&op=...
-    if ($action === 'af_aam_api') {
-        af_xmlhttp_call_addon('advancedalertsandmentions');
-        return; // call_addon сам либо отдаст JSON и exit, либо ничего не сделает
-    }
-
-    // На будущее: универсальный экшен вида:
-    // /xmlhttp.php?action=af_addon_api&addon=<id>
-    if ($action === 'af_addon_api') {
-        $addon = $mybb->get_input('addon');
-        if ($addon !== '') {
-            $addon = preg_replace('~[^a-z0-9_]+~i', '', (string)$addon);
-            if ($addon !== '') {
-                af_xmlhttp_call_addon($addon);
-            }
+    $handler = $owner === '' ? '' : 'af_' . $owner . '_xmlhttp';
+    $bootstrap = $owner !== '' && af_is_addon_enabled($owner) ? af_get_addon_bootstrap_path($owner) : null;
+    if ($bootstrap && is_file($bootstrap)) {
+        af_xmlhttp_call_addon($owner);
+        if (function_exists($handler) || ($owner === 'advancedalertsandmentions' && function_exists('af_aam_xmlhttp'))) {
+            return;
         }
-        return;
     }
 
-    // Остальное не трогаем — пусть обрабатывают другие плагины/ядро
+    if (function_exists('xmlhttp_error')) {
+        xmlhttp_error($lang->error_nopermission ?? 'This action is unavailable.');
+    }
+}
+
+/** null means legacy/native dispatch; an empty string means an invalid explicit target. */
+function af_xmlhttp_route_owner(string $action, string $requestedAddon = ''): ?string
+{
+    if ($action !== 'af_addon_api' && !str_starts_with($action, 'af_')) {
+        return null;
+    }
+
+    $owners = [];
+    foreach (af_discover_addons() as $manifest) {
+        $id = (string)$manifest['id'];
+        if ($action === 'af_addon_api') {
+            if ($id === $requestedAddon && preg_match('/\A[a-z0-9_]+\z/D', $requestedAddon)) {
+                return $id;
+            }
+        } elseif (in_array($action, (array)($manifest['xmlhttp_actions'] ?? []), true)) {
+            $owners[] = $id;
+        }
+    }
+    if ($action === 'af_addon_api') {
+        return '';
+    }
+    return count($owners) === 1 ? $owners[0] : null;
 }
 
 /**

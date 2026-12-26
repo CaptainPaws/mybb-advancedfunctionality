@@ -31,6 +31,12 @@ if (!function_exists('af_gateway_xmlhttp_router')) {
             return;
         }
 
+        // Core owns exact routes and their enabled/permission checks.
+        if (function_exists('af_xmlhttp_route_owner')
+            && af_xmlhttp_route_owner($action, (string)$mybb->get_input('addon')) !== null) {
+            return;
+        }
+
         $action_lc = strtolower($action);
 
         // Пропускаем только:
