@@ -50,6 +50,7 @@ final class AF_ACS_ActionCatalog
         if ($eid!==null && (!$encounter || !$this->repo->canJoinCheck($eid,$actor))) throw new RuntimeException('ACS_CHECK_ACCESS_DENIED');
         $config=AF_ACS_GameplayPolicy::configuration($encounter??$session);
         $keys=$eid===null?($globalKey===null?[]:[self::key($globalKey)]):array_keys($config[AF_ACS_EpisodeRules::FIELD]['actions']??[]);
+        if ($eid!==null && $globalKey!==null) $keys=array_values(array_intersect($keys,[self::key($globalKey)]));
         $locale=AF_ACS_CheckLabels::locale();
         $audiences=$eid===null?null:new AF_ACS_AudienceService($this->repo,$this->access,$sid,$eid);
         $pin=AF_ACS_GameplayPolicy::pin($session,$encounter);
@@ -59,13 +60,15 @@ final class AF_ACS_ActionCatalog
                 $action=$encounter===null?$this->globalAction((string)$key):$this->pinned($encounter,(string)$key);
                 $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
                 if ($audience===AF_ACS_EventAudience::Internal) continue;
+                if ($audience===AF_ACS_EventAudience::Group && (($action->data['group_actor']??null)!==$actor
+                    || (!$gm && (!$grant || isset($grant['control_overlay']))))) continue;
                 if (!$gm && ($audience===AF_ACS_EventAudience::Gm
                     || ($audience===AF_ACS_EventAudience::Personal && $entity['owner_uid']!==$uid)
                     || ($audience===AF_ACS_EventAudience::Group && (!$audiences || !$audiences->allows($audience,[$entity['control_group_id']]))))) continue;
                 if (!$action->data['enabled'] || !in_array($encounter===null?'session':'encounter',$action->data['contexts'],true)
                     || $action->check->gameplayPolicyVersion!==$pin[AF_ACS_GameplayPolicy::FIELD]
                     || ($action->mode===AF_ACS_ExecutionMode::Gm && !$gm)
-                    || ($action->mode===AF_ACS_ExecutionMode::Immediate && !$grant)) continue;
+                    || ($action->mode!==AF_ACS_ExecutionMode::Gm && !$grant)) continue;
                 $items[]=['key'=>$action->reference->key,'fingerprint'=>$action->reference->fingerprint,
                     'name'=>$action->data['name'][$locale],'description'=>$action->data['description'][$locale],
                     'category'=>$action->data['category'],'mode'=>$action->mode->value];
@@ -74,6 +77,48 @@ final class AF_ACS_ActionCatalog
             }
         }
         return ['session_version'=>$session['session_version'],'items'=>$items];
+    }
+
+    public function preview(string $sid,string $tid,?string $eid,string $actor,string $key): array
+    {
+        $visible=$this->choices($sid,$tid,$eid,$actor,$key);
+        $selected=$visible['items'][0]??null;
+        if ($selected===null) throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
+        $uid=$this->access->uid();
+        $session=$this->repo->session($sid);
+        $encounter=$eid===null?null:$this->repo->encounter($sid,$eid);
+        $action=$encounter===null?$this->globalAction($key):$this->pinned($encounter,$key);
+        if ($selected['fingerprint']!==$action->reference->fingerprint || $session['session_version']!==$visible['session_version']) {
+            throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
+        }
+        $entity=$this->repo->entity($sid,$actor);
+        $roles=$this->repo->roles($sid,$uid);
+        $gm=AF_ACS_AuthorizationService::sessionGm($session,$roles,$uid);
+        $grant=$this->repo->controllerFor($sid,$actor,$uid);
+        $pin=AF_ACS_GameplayPolicy::pin($session,$encounter);
+        $context=new AF_ACS_OperationContext($uid,$actor,$entity['owner_uid'],$gm,$sid,$eid,null,$pin,
+            array_intersect_key($entity,['entity_version'=>true,'state_version'=>true]),$gm?['noncombat.check.diagnose']:[],
+            $grant?AF_ACS_AuthorizationService::controlProof($grant):'gm');
+        $audience=$action->check->audience??AF_ACS_EventAudience::Personal;
+        $ids=match ($audience) {
+            AF_ACS_EventAudience::Group=>[$entity['control_group_id']],
+            AF_ACS_EventAudience::Personal=>[$entity['owner_uid']],
+            default=>[],
+        };
+        $intent=new AF_ACS_Intent('preview:'.$actor,AF_ACS_IntentSource::Builder,'noncombat.check',$action->mode,
+            $context,$action->reference,[$actor],[]);
+        require_once __DIR__.'/CheckPreviewService.php';
+        $canPrepare=$action->data['target']==='self';
+        $result=(new AF_ACS_CheckPreviewService($this->repo,$this->access))->episode(
+            $intent,$action->check,new AF_ACS_CheckFacts($action->reference,$canPrepare),$action->data['name'],$audience,$ids,$gm);
+        // Never pass the evaluator's server result or the intent through HTTP.
+        if ($result['view']===null) return ['view'=>null,'can_execute'=>false,'costs'=>[]];
+        return ['view'=>$result['view'],'definition'=>$selected,'session_version'=>$visible['session_version'],
+            'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>[
+                'label'=>AF_ACS_CheckLabels::text('cost_'.$cost->kind->value),'amount'=>$cost->amount,
+            ],$action->costs),'target'=>$canPrepare?$actor:null,
+            'can_execute'=>$canPrepare && ($result['view']['available']??false) && $action->mode!==AF_ACS_ExecutionMode::Post
+                && $session['status']==='active' && ($encounter===null || $encounter['status']==='preparation')];
     }
 
     private static function key(mixed $value): string

@@ -2536,6 +2536,7 @@ function af_kb_arpg_mechanics_option_set_definitions(): array
             'title_en' => 'ARPG: Ability Subtype',
             'service_kind' => 'snippet',
             'entries' => [
+                ['key' => 'ordinary_attack', 'label_ru' => 'Обычная атака', 'label_en' => 'Ordinary attack'],
                 ['key' => 'strike', 'label_ru' => 'Удар', 'label_en' => 'Strike'],
                 ['key' => 'projectile', 'label_ru' => 'Снаряд', 'label_en' => 'Projectile'],
                 ['key' => 'summon', 'label_ru' => 'Призыв', 'label_en' => 'Summon'],

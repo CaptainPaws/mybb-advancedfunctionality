@@ -26,7 +26,7 @@ class AF_Admin_KnowledgeBase
     {
         $do = isset($_GET['do']) ? (string)$_GET['do'] : 'types';
         $allowed = [
-            'types','kinds','competencies','specializations',
+            'types','kinds','competencies','specializations','acs_actions',
             'type_new','type_edit','type_delete',
             'kind_new','kind_edit','kind_delete',
         ];
@@ -76,6 +76,7 @@ class AF_Admin_KnowledgeBase
             .htmlspecialchars_uni(af_kb_competency_label('catalog')).'</a> ';
         echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('specializations')).'">'
             .htmlspecialchars_uni(af_kb_specialization_label('catalog')).'</a>';
+        echo ' <a class="button" href="'.htmlspecialchars_uni(self::baseUrl('acs_actions')).'">'.self::actionLabel('catalog').'</a>';
         echo '</p>';
 
         // render by do
@@ -85,6 +86,8 @@ class AF_Admin_KnowledgeBase
             self::renderCompetencies();
         } elseif ($do === 'specializations') {
             self::renderSpecializations();
+        } elseif ($do === 'acs_actions') {
+            self::renderActions();
         } else {
             self::renderTypes($do);
         }
@@ -251,6 +254,74 @@ class AF_Admin_KnowledgeBase
             echo draw_admin_pagination($page, AF_KB_PERPAGE, $total,
                 self::baseUrl('specializations', ['q'=>$search,'class'=>$class,'status'=>$status]));
         }
+    }
+
+    private static function actionLabel(string $key): string
+    {
+        require_once AF_ADDONS.'advancedcombatsystem/modules/Presentation/CheckLabels.php';
+        return htmlspecialchars_uni(AF_ACS_CheckLabels::text('acp_'.$key));
+    }
+
+    private static function renderActions(): void
+    {
+        global $mybb,$db;
+        if (!af_kb_can_edit()) return;
+        require_once AF_ADDONS.'advancedcombatsystem/modules/Domain/ActionDefinition.php';
+        $label=self::actionLabel(...);
+        $category=$mybb->get_input('category');
+        if (!in_array($category,AF_ACS_ActionDefinition::CATEGORIES,true)) $category='';
+        $status=$mybb->get_input('status');
+        if (!in_array($status,['enabled','disabled'],true)) $status='';
+        $search=mb_substr(trim($mybb->get_input('q')),0,100);
+        $form=new Form('index.php','get');
+        foreach (['module'=>'advancedfunctionality','af_view'=>'knowledgebase','do'=>'acs_actions'] as $name=>$value) {
+            echo $form->generate_hidden_field($name,$value);
+        }
+        $categories=[''=>$label('all')];
+        foreach (AF_ACS_ActionDefinition::CATEGORIES as $choice) $categories[$choice]=$label('category_'.$choice);
+        echo '<label>'.$label('search').' '.$form->generate_text_box('q',$search).'</label> '
+            .'<label>'.$label('category').' '.$form->generate_select_box('category',$categories,$category).'</label> '
+            .'<label>'.$label('status').' '.$form->generate_select_box('status',[''=>$label('all'),'enabled'=>$label('enabled'),'disabled'=>$label('disabled')],$status).'</label> ';
+        echo $form->generate_submit_button($label('search'));
+        $form->end();
+        $json="IF(JSON_VALID(meta_json),meta_json,'{}')";
+        $where="type='arpg_mechanics' AND JSON_UNQUOTE(JSON_EXTRACT(".$json.",'$.rules.service_kind'))='action_def'";
+        if ($category!=='') $where.=" AND JSON_UNQUOTE(JSON_EXTRACT(".$json.",'$.rules.entries[0].action.category'))='".$db->escape_string($category)."'";
+        $enabled="(active=1 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(".$json.",'$.rules.entries[0].action.enabled')),'false')='true')";
+        if ($status!=='') $where.=' AND '.($status==='enabled'?$enabled:'NOT '.$enabled);
+        if ($search!=='') {
+            $like=$db->escape_string_like($search);
+            $where.=" AND (`key` LIKE '%".$like."%' OR title_ru LIKE '%".$like."%' OR title_en LIKE '%".$like."%')";
+        }
+        $total=(int)$db->fetch_field($db->simple_select('af_kb_entries','COUNT(*) AS total',$where),'total');
+        $page=min(max(1,$mybb->get_input('page',MyBB::INPUT_INT)),max(1,(int)ceil($total/AF_KB_PERPAGE)));
+        $rows=$db->simple_select('af_kb_entries','*',$where,['order_by'=>'sortorder, `key`','limit_start'=>($page-1)*AF_KB_PERPAGE,'limit'=>AF_KB_PERPAGE]);
+        $table=new Table;
+        foreach (['name','category','status','kind','diagnostics','edit'] as $column) $table->construct_header($label($column));
+        while ($row=$db->fetch_array($rows)) {
+            $issues=[];
+            $source=af_kb_arpg_acs_source($row,$issues);
+            $record=$source['rules']['entries'][0]['action']??[];
+            $action=null;
+            try { $action=new AF_ACS_ActionDefinition($record,$source['fingerprint']); } catch (Throwable) {}
+            $table->construct_cell(htmlspecialchars_uni(af_kb_pick_text($row,'title').' · '.$row['key']));
+            $table->construct_cell($categories[$record['category']??'']??'');
+            $table->construct_cell($label($row['active']&&($record['enabled']??false)?'enabled':'disabled'));
+            $table->construct_cell($action?htmlspecialchars_uni(AF_ACS_CheckLabels::text($action->check->kind->value)):'');
+            $table->construct_cell(!$action||$issues?$label('invalid'):htmlspecialchars_uni(implode(', ',[
+                ...array_column($action->check->requirements,'key'),...$record['capabilities'],
+            ])));
+            $url=rtrim($mybb->settings['bburl'],'/').'/misc.php?'.http_build_query(['action'=>'kb_edit','type'=>'arpg_mechanics','key'=>$row['key']]);
+            $table->construct_cell('<a href="'.htmlspecialchars_uni($url).'">'.$label('edit').'</a>');
+            $table->construct_row();
+        }
+        if (!$total) {
+            $table->construct_cell($label('empty'),['colspan'=>6]);
+            $table->construct_row();
+        }
+        $table->output($label('catalog'));
+        if ($total>AF_KB_PERPAGE) echo draw_admin_pagination($page,AF_KB_PERPAGE,$total,
+            self::baseUrl('acs_actions',['category'=>$category,'status'=>$status,'q'=>$search]));
     }
 
     private static function renderTypes(string $do): void

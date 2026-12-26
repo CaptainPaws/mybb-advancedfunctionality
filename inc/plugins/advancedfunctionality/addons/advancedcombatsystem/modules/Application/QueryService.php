@@ -90,7 +90,7 @@ final class AF_ACS_QueryService
             if(($m['passive']||$m['triggers'])&&$row&&$row['control_group_id']===$sources[$actor]['row']['control_group_id'])$sources[$object['source_entity_id']]=$this->source($sid,$object['source_entity_id'],$view['encounter']);
         }
         $individualPolicy=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))!==null;
-        if ($individualPolicy && $preRound) self::fail('ACS_CLOCK_DEPENDENCY_BLOCKED');
+        if ($individualPolicy && $encounterStart) self::fail('ACS_AMBUSH_EXECUTION_BLOCKED');
         $individualAP=[];
         foreach($preRound?[]:$this->repo->allRoundTurns($round['id']) as $turn){
             foreach($sources as $id=>$source){$id=(string)$id;if($source['row']['control_group_id']!==$turn['control_group_id'])continue;
@@ -121,7 +121,13 @@ final class AF_ACS_QueryService
             $members=$encounterStart?array_column($selection['members'],null,'entity_id'):$this->repo->preRoundMembers($sid,$eid);$commitments=$this->repo->preRoundCommitments($sid,$eid);
             foreach($sources as $id=>$source){
                 if(!isset($members[$id]))self::fail('preview_target_forbidden');$row=$source['row'];$g=$row['control_group_id'];$budget=$this->repo->preRoundBudget($sid,$g);
-                $groups[$g]=['ap'=>['current'=>AF_ACS_Clock::availableAP($budget,0,$commitments['totals'][$g]??0),'maximum'=>$budget],'version'=>1];
+                if ($individualPolicy) {
+                    $account=$this->repo->preRoundIndividualAP($view['encounter'],$row,$commitments);
+                    if ($account!==null) $individualAP[$id]=$account;
+                    $groups[$g]=['ap'=>['current'=>0,'maximum'=>0],'version'=>1];
+                } else {
+                    $groups[$g]=['ap'=>['current'=>AF_ACS_Clock::availableAP($budget,0,$commitments['totals'][$g]??0),'maximum'=>$budget],'version'=>1];
+                }
                 // Admission is not an EntityTurn: no turn ID or start boundary exists.
                 $turns[$id]=['group_id'=>$g];$reactionKinds[$id]=$row['kind'];
                 if(in_array((string)$id,[$actor,$target],true)){
@@ -331,9 +337,12 @@ final class AF_ACS_QueryService
         if(isset($dto['data']['definition']['effect_operation']))return AF_ACS_AbilityOperations::compile($dto);
         if(array_key_exists('form_requirement',$dto['data']['definition'])){$requirement=AF_ACS_FormLayers::requirement($dto['data']['definition']['form_requirement']);unset($dto['data']['definition']['form_requirement']);return self::compileAbility($dto,$r3)+['form_requirement'=>$requirement];}
         if(isset($dto['data']['definition']['prepared_action'])) {
-            if ($r3) self::fail('ACS_PREPARED_UNSUPPORTED');
             $contract=$dto['data']['definition']['prepared_action'];unset($dto['data']['definition']['prepared_action']);
-            return AF_ACS_PreparedAction::compile(self::compileAbility($dto),$contract);
+            $ability=self::compileAbility($dto,$r3);
+            if ($r3 && array_filter($ability['costs'],static fn(array $cost): bool=>$cost['kind']!=='ap')) {
+                self::fail('ACS_PREPARED_UNSUPPORTED');
+            }
+            return AF_ACS_PreparedAction::compile($ability,$contract);
         }
         if(isset($dto['data']['definition']['spatial_effect']))return AF_ACS_Spatial::compileEffect($dto);
         if(AF_ACS_Environment::hasMassAbility($dto))return AF_ACS_Environment::compileMass($dto);
@@ -348,6 +357,7 @@ final class AF_ACS_QueryService
         AF_ACS_Spatial::range($d['spatial_range']??($d['range']??null));
         foreach(['cast_time','cooldown','cooldown_value','max_charges','duration','duration_value','cost_value'] as $f)if(!empty($d[$f]))self::fail('preview_ability_contract_unavailable');
         $cost=$d['action_cost']??1;if(!is_int($cost)||$cost<1)self::fail('preview_action_cost_unsupported');
+        if ($r3 && ($d['subtype']??null)==='ordinary_attack' && $cost!==1) self::fail('preview_action_cost_unsupported');
         $activationCosts=[['kind'=>'ap','amount'=>$cost]];
         if ($r3 && isset($d['costs'])) {
             if (!is_array($d['costs']) || !array_is_list($d['costs'])) self::fail('preview_action_cost_unsupported');

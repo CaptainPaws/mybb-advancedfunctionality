@@ -209,11 +209,14 @@ final class AF_ACS_BuilderService
     {
         if($selected!==null&&$selected!==''&&$selected!=='0')throw new RuntimeException('ACS_PRE_ROUND_UNAVAILABLE');
         $sid=$scope['session']['id'];$eid=$scope['encounter']['id'];$this->repo->preRoundMembers($sid,$eid);
-        $q=new AF_ACS_QueryService($this->repo,$this->access);$actors=[];$instances=$this->repo->statusProjection($sid)['instances'];$paid=$this->repo->preRoundCommitments($sid,$eid)['totals'];
+        $q=new AF_ACS_QueryService($this->repo,$this->access);$actors=[];$instances=$this->repo->statusProjection($sid)['instances'];$paid=$this->repo->preRoundCommitments($sid,$eid);
+        $individual=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($scope['encounter']));
         foreach($scope['actors'] as $actor){
             $choices=array_values(array_filter($q->builderCatalog($sid,$actor['id'],$scope['encounter']),static fn($c)=>($c['prepared_action']['pre_round']??null)===['schema'=>'ic-acs.pre-round-preparation.v1','allowed'=>true]));
             foreach($choices as &$c)try{$c['prepared_item_costs']=(new AF_ACS_PreparedItemService($this->repo,$this->access))->catalog($sid,$actor['id'],$c['prepared_action']);}catch(Throwable $e){$c['supported']=false;$c['reason']=self::message($e);}unset($c);
-            $commitment=$paid[$actor['group_id']]??0;$budget=$this->repo->preRoundBudget($sid,$actor['group_id']);
+            $commitment=$individual===null?($paid['totals'][$actor['group_id']]??0):($paid['by_entity'][$actor['id']]??0);
+            $budget=$individual===null?$this->repo->preRoundBudget($sid,$actor['group_id'])
+                :(AF_ACS_IndividualAP::openingBudget($individual,$actor['kind'])??0);
             $actors[]=$actor+['choices'=>$choices,'supported'=>$actor['active'],'catalog_notice'=>'','pre_round_ap_commitment'=>$commitment,'available_ap'=>AF_ACS_Clock::availableAP($budget,0,$commitment),'maximum_ap'=>$budget,'state'=>$this->actorPresentation($sid,$eid,$actor['id'],$scope['gm'],$instances),'advanced_state'=>AF_ACS_EffectSummary::actor($instances,$actor['id'],$eid,array_column(array_filter($choices,static fn($c)=>!empty($c['supported'])),'key'))];
         }
         if(!$actors)throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');

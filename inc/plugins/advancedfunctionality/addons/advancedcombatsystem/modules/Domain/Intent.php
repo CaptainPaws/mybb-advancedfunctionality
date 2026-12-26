@@ -116,7 +116,7 @@ final class AF_ACS_OperationContext
         public readonly string $entityId,
         public readonly ?string $ownerUid,
         public readonly bool $canManage,
-        public readonly string $sessionId,
+        public readonly ?string $sessionId,
         public readonly ?string $encounterId,
         public readonly ?string $sceneId,
         public readonly array $gameplayPin,
