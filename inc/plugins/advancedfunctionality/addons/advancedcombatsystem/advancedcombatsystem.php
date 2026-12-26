@@ -312,6 +312,14 @@ function af_advancedcombatsystem_xmlhttp(): void
                 $data=$custody->command(substr($op,8),$input);
             }
         }
+        elseif($op==='check_execute') {
+            $input=[];
+            foreach (['operation_key','action_key','expected_version','entity_id','definition_fingerprint'] as $field) {
+                $input[$field]=$mybb->get_input($field);
+            }
+            $data=af_advancedcombatsystem_encounters()->checkExecution()->command(
+                $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id')?:null,$input);
+        }
         elseif($op==='item_equip') {
             require_once __DIR__.'/modules/Application/ItemActionService.php';
             $input=[];foreach(['session_id','entity_id','ability_key','expected_version','operation_key'] as $field)$input[$field]=$mybb->get_input($field);

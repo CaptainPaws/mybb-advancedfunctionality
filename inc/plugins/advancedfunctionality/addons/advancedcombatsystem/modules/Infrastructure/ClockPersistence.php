@@ -18,6 +18,27 @@ trait AF_ACS_ClockPersistence
         $this->commandWrite();$request=['schema_version'=>1,'actor_uid'=>$actor]+$request;$result=['schema_version'=>1,'session_id'=>$sid,'boundary_key'=>$key]+$result;$json=self::json($request);
         $this->sql('INSERT INTO '.$this->table('operations').' (operation_key,session_id,encounter_id,kind,payload_hash,status,operation_version,request_json,result_json,updated_at) VALUES (?,?,?,?,?,?,1,?,?,?)',[$key,$sid,$eid,$kind,hash('sha256',$json),'committed',$json,self::json($result),time()]);
     }
+    /** One gameplay attempt per subject, definition and approved change of conditions. */
+    public function claimCheckAttempt(array $session, ?array $encounter, string $uid, string $identity, string $operation): void
+    {
+        $this->commandWrite();
+        $key='check-attempt:'.$identity;
+        if ($this->boundary($key,$session['id'])!==null) throw new RuntimeException('ACS_CHECK_ATTEMPT_ALREADY_USED');
+        $this->recordBoundary($key,'check.attempt',$session['id'],$encounter['id']??null,$uid,
+            ['operation'=>$operation],['operation'=>$operation]);
+    }
+
+    public function sequenceCheckEvent(array $session,array $encounter): array
+    {
+        $this->commandWrite();
+        $sequence=self::integer($encounter['next_event_sequence'],'18446744073709551614');
+        if ($this->sql('UPDATE '.$this->table('encounters').' SET next_event_sequence=next_event_sequence+1'
+            .' WHERE session_id=? AND id=? AND next_event_sequence=?',[$session['id'],$encounter['id'],$sequence])['affected']!==1) {
+            throw new RuntimeException('ACS_VERSION_CONFLICT');
+        }
+        return ['encounter_id'=>$encounter['id'],'encounter_sequence'=>$sequence];
+    }
+
     public function clockTurn(string $sid,string $id): ?array
     {
         $r=$this->sql('SELECT t.*,r.encounter_id,r.round_number,r.status AS round_status,e.status AS encounter_status,e.round_number AS current_round,e.config_json AS config_json,g.owner_uid,g.kind AS group_kind FROM '.$this->table('turns').' t JOIN '.$this->table('rounds').' r ON r.id=t.round_id JOIN '.$this->table('encounters').' e ON e.id=r.encounter_id AND e.session_id=? JOIN '.$this->table('control_groups').' g ON g.id=t.control_group_id AND g.session_id=e.session_id WHERE t.id=?',[$sid,$id])['rows'][0]??null;

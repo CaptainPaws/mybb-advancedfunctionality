@@ -91,18 +91,7 @@ final class AF_ACS_CheckPreviewService
                 throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
             }
             $config = AF_ACS_GameplayPolicy::configuration($encounter ?? $session);
-            $competence = null;
-            if ($check->competencyKey !== null) {
-                if (!af_is_addon_enabled('knowledgebase')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
-                $registration = $this->repo->episodeRegistration($entity,$encounter)['registration'];
-                $saved = $registration['pinned_competencies'] ?? [];
-                if (($saved['ready'] ?? false) !== true) throw new RuntimeException('ACS_CHECK_CONTEXT_UNAVAILABLE');
-                $competence = self::competence($check,$saved['projection']+[
-                    'definitions'=>$saved['definitions'] ?? [],
-                    'complete_base'=>$saved['complete_base'] ?? false,
-                    'missing'=>$saved['missing'] ?? [],
-                ], true);
-            }
+            $competence = $this->episodeCompetence($check,$entity,$encounter);
             if (array_key_exists('check_policy',$config) && !is_array($config['check_policy'])) {
                 throw new RuntimeException('ACS_CHECK_POLICY_UNSUPPORTED');
             }
@@ -123,6 +112,20 @@ final class AF_ACS_CheckPreviewService
             if (!isset($entity)) return ['view'=>null];
             return $this->reply($this->unavailable($check,$audience,$pin,$revision,$error),$labels,$inspect);
         }
+    }
+
+    public function episodeCompetence(AF_ACS_CheckDefinition $check, array $entity, ?array $encounter): ?AF_ACS_CheckCompetence
+    {
+        if ($check->competencyKey === null) return null;
+        if (!af_is_addon_enabled('knowledgebase')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+        $registration = $this->repo->episodeRegistration($entity,$encounter)['registration'];
+        $saved = $registration['pinned_competencies'] ?? [];
+        if (($saved['ready'] ?? false) !== true) throw new RuntimeException('ACS_CHECK_CONTEXT_UNAVAILABLE');
+        return self::competence($check,$saved['projection']+[
+            'definitions'=>$saved['definitions'] ?? [],
+            'complete_base'=>$saved['complete_base'] ?? false,
+            'missing'=>$saved['missing'] ?? [],
+        ], true);
     }
 
     private static function capability(bool $live): void

@@ -31,6 +31,11 @@ final class AF_ACS_EncounterService
         require_once __DIR__.'/ActionCatalog.php';
         return new AF_ACS_ActionCatalog($this->repository,$this->access);
     }
+    public function checkExecution(): AF_ACS_CheckExecutionService
+    {
+        require_once __DIR__.'/CheckExecutionService.php';
+        return new AF_ACS_CheckExecutionService($this->repository,$this->access);
+    }
     public function loot(): AF_ACS_LootService
     {require_once __DIR__.'/LootService.php';return new AF_ACS_LootService($this->repository,$this->access);}
     public function cover():AF_ACS_CoverService

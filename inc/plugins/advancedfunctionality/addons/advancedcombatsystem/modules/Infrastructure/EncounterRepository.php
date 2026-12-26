@@ -179,6 +179,14 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
         return AF_ACS_GameplayPolicy::pin($session, $encounter);
     }
 
+    public function assertNoncombatWindow(string $session): void
+    {
+        if ($this->sql('SELECT id FROM '.$this->table('encounters')
+            ." WHERE session_id=? AND status IN ('active','paused','ambush_ready','pending_resolution') LIMIT 1",[$session])['rows']) {
+            throw new RuntimeException('ACS_CHECK_ACTION_UNAVAILABLE');
+        }
+    }
+
     public function configSnapshot(string $sid,string $id): ?array
     {
         return $this->sql('SELECT payload_json,content_hash FROM '.$this->table('snapshots').' WHERE session_id=? AND id=?',[$sid,$id])['rows'][0]??null;
