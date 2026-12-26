@@ -338,7 +338,11 @@ final class AF_ACS_QueryService
         if(array_key_exists('form_requirement',$dto['data']['definition'])){$requirement=AF_ACS_FormLayers::requirement($dto['data']['definition']['form_requirement']);unset($dto['data']['definition']['form_requirement']);return self::compileAbility($dto,$r3)+['form_requirement'=>$requirement];}
         if(isset($dto['data']['definition']['prepared_action'])) {
             $contract=$dto['data']['definition']['prepared_action'];unset($dto['data']['definition']['prepared_action']);
-            return AF_ACS_PreparedAction::compile(self::compileAbility($dto),$contract);
+            $ability=self::compileAbility($dto,$r3);
+            if ($r3 && array_filter($ability['costs'],static fn(array $cost): bool=>$cost['kind']!=='ap')) {
+                self::fail('ACS_PREPARED_UNSUPPORTED');
+            }
+            return AF_ACS_PreparedAction::compile($ability,$contract);
         }
         if(isset($dto['data']['definition']['spatial_effect']))return AF_ACS_Spatial::compileEffect($dto);
         if(AF_ACS_Environment::hasMassAbility($dto))return AF_ACS_Environment::compileMass($dto);
