@@ -2,6 +2,8 @@
 
 ATF владеет page shell, slots, modal, template lease/restore и визуальными семействами. AFN владеет header content, Menu — навигацией, APUI/APF/Appearance/AET — своими данными. Theme Studio активен; production/runtime и Trusted JS выключены; не удалять legacy без разрешения.
 
+Изменение legacy ownership и MyBB template выполняется в одной транзакции на шаблон на поддерживаемой схеме. Проверка отличает конфликт identity от успешного release.
+
 Карта исторически обнаруженных связей (не декларация hard dependencies): [advancedelementtheme](../advancedelementtheme/README.md), [advancedprofilefields](../advancedprofilefields/README.md), [advancedappearance](../advancedappearance/README.md), [advancedprofileui](../advancedprofileui/README.md), [characterworkflow](../characterworkflow/README.md), [advancedthreadfields](../advancedthreadfields/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
 
 ## Детальные контракты (читать выборочно)

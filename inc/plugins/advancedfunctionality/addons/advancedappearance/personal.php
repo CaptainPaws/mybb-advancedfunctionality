@@ -416,15 +416,18 @@ function af_aa_personal_activate(int $uid, string $target, int $id): void
     af_aa_personal_transaction($uid,static function () use ($db,$uid,$target,$id,$meta): void {
         $key=$db->escape_string($meta['assignment_target']);
         if ($id===0) {
-            $keys=["'{$key}'"];
+            $targets=[(string)$meta['assignment_target']];
             if (in_array($target,['postbit','profile','sheet'],true)) foreach (array_keys(af_aa_get_supported_fragment_keys()) as $fragment) {
-                if (str_starts_with($fragment,$target.'_')) $keys[]="'".$db->escape_string(AF_AA_TARGET_APUI_FRAGMENT_PACK.':'.$fragment)."'";
+                if (str_starts_with($fragment,$target.'_')) $targets[]=AF_AA_TARGET_APUI_FRAGMENT_PACK.':'.$fragment;
             }
+            af_aa_assert_legacy_user_activity_unambiguous($uid, $targets);
+            $keys = array_map(static fn(string $name): string => "'" . $db->escape_string($name) . "'", $targets);
             $db->delete_query(AF_AA_ASSIGNMENTS_TABLE_NAME,"entity_type='user' AND entity_id='{$uid}' AND target_key IN (".implode(',',$keys).')');
             // Do not permit stale legacy item activation to reappear after reset.
             if ($db->table_exists('af_aa_active')) $db->delete_query('af_aa_active',"entity_type='user' AND entity_id='{$uid}' AND target_key IN (".implode(',',$keys).')');
             return;
         }
+        af_aa_assert_legacy_user_activity_unambiguous($uid, [(string)$meta['assignment_target']]);
         $row=af_aa_personal_owned_row($uid,$id);
         if ($row['target_key']!==$target || $row['publication_state']!=='ready' || !(int)$row['enabled']) throw new AF_AA_PersonalException('Preset is not ready for this target.',422);
         af_aa_personal_decode($row['settings_json'],$uid,true,true,false,$target);

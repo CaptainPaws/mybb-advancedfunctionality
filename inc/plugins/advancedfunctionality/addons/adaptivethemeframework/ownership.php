@@ -370,7 +370,28 @@ function af_adaptivethemeframework_template_seeds(): array
  */
 function af_adaptivethemeframework_reserves_template(string $templateName): bool
 {
-    return function_exists('af_is_addon_enabled')
-        && af_is_addon_enabled('adaptivethemeframework')
-        && array_key_exists($templateName, af_adaptivethemeframework_template_seeds());
+    global $db;
+    if (!array_key_exists($templateName, af_adaptivethemeframework_template_seeds())) {
+        return false;
+    }
+    if (function_exists('af_is_addon_enabled') && af_is_addon_enabled('adaptivethemeframework')) {
+        return true;
+    }
+
+    // A partial per-template acquisition can leave committed leases even when
+    // the enabled setting has not been persisted. Standalone writers still
+    // respect those leases until an explicit release resolves them.
+    $table = 'af_adaptivethemeframework_template_ownership';
+    if (!is_object($db) || !$db->table_exists($table)
+        || !$db->field_exists('template_name', $table) || !$db->field_exists('ownership_state', $table)) {
+        return false;
+    }
+    $name = $db->escape_string($templateName);
+    $states = "ownership_state IN ('owned','restore_conflict','restore_failed','write_failed')";
+    if ($db->field_exists('restored_at', $table)) {
+        $states .= " OR (ownership_state='manual_override' AND restored_at=0)";
+    }
+    $result = $db->write_query('SELECT 1 FROM ' . TABLE_PREFIX . $table .
+        " WHERE template_name='{$name}' AND ({$states}) LIMIT 1", true);
+    return !$result || (bool)$db->fetch_array($result);
 }

@@ -2,6 +2,7 @@
 
 return [
     'id' => 'advancedcombatsystem',
+    'xmlhttp_addon_api' => true,
     'name' => 'AdvancedCombatSystem',
     'tasks' => [
         'af_acs_notifications' => [

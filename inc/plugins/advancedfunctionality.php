@@ -511,7 +511,36 @@ class AF_Admin
                     self::flashTaskResult($lang->af_addon_disabled);
                 } catch (AF_Task_Sync_Failure $error) {
                     flash_message(htmlspecialchars_uni($lang->sprintf($lang->af_task_sync_failed, $error->getMessage())), 'error');
+                } catch (RuntimeException $error) {
+                    $diagnostic = af_read_addon_lifecycle_diagnostic($addon);
+                    flash_message(htmlspecialchars_uni($diagnostic
+                        ? af_format_addon_lifecycle_diagnostic($diagnostic) : $error->getMessage()), 'error');
                 }
+            } elseif ($action === 'uninstall') {
+                require_once AF_ADMIN . 'addon-purge.php';
+                if ($mybb->request_method !== 'post' || !AF_Owner_Maintenance::allowed()
+                    || !AF_Admin_Addon_Purge::supports($addon) || self::isAddonEnabled($addon)) {
+                    flash_message('Сначала отключите аддон. Требуются права владельца в ACP.', 'error');
+                } else {
+                    try {
+                        AF_Owner_Maintenance::lifecycle($addon, static function () use ($addon): void {
+                            $bootstrap = self::addonBootstrap($addon);
+                            if (!$bootstrap || !is_file($bootstrap)) {
+                                throw new RuntimeException('Исходники аддона недоступны.');
+                            }
+                            require_once $bootstrap;
+                            $uninstall = 'af_' . $addon . '_uninstall';
+                            if (!function_exists($uninstall) || $uninstall() === false) {
+                                throw new RuntimeException('Удаление инфраструктуры не подтверждено.');
+                            }
+                        });
+                        log_admin_action('af_addon_uninstall', $addon);
+                        flash_message('Воспроизводимая инфраструктура удалена. Данные аддона сохранены.', 'success');
+                    } catch (Throwable $error) {
+                        flash_message(htmlspecialchars_uni($error->getMessage()), 'error');
+                    }
+                }
+
             }
 
             admin_redirect('index.php?module='.AF_PLUGIN_ID.'&_='.TIME_NOW);
@@ -564,7 +593,10 @@ class AF_Admin
 
         $page->output_header($lang->af_admin_title);
 
-        if ($view === 'theme_stylesheets') {
+        if ($view === 'owner_purge') {
+            require_once AF_ADMIN . 'addon-purge.php';
+            AF_Admin_Addon_Purge::render($addon);
+        } elseif ($view === 'theme_stylesheets') {
             self::renderThemeStylesheetsPage();
         } elseif ($view === 'theme_stylesheet_section') {
             self::renderThemeStylesheetSectionEditor();
@@ -611,6 +643,7 @@ class AF_Admin
                 $table->construct_cell($lang->af_no_addons, ['colspan' => 5, 'class'=>'align_center']);
                 $table->construct_row();
             } else {
+                require_once AF_ADMIN . 'addon-purge.php';
                 foreach ($addons as $meta) {
                     af_sync_addon_languages($meta, false);
                     $enabled = self::isAddonEnabled($meta['id']);
@@ -636,6 +669,14 @@ class AF_Admin
                             . htmlspecialchars_uni($meta['admin']['title'] ?? $meta['name']).'</a>)';
                     }
 
+                    if (!$enabled && AF_Owner_Maintenance::allowed()) {
+                        if ($meta['id'] === 'advancedinventory') {
+                            $desc .= ' <a href="index.php?module=advancedfunctionality&amp;af_view=advancedinventory&amp;do=legacy_repair">Legacy-фильтры</a>';
+                        } elseif ($meta['id'] === 'advancedappearance') {
+                            $desc .= ' <a href="index.php?module=advancedfunctionality&amp;af_view=advancedappearance&amp;section=legacy_repair">Legacy-назначения</a>';
+                        }
+                    }
+
                     $nameDesc = "<strong>{$name}</strong><br /><span class='smalltext'>{$desc}</span>{$authorHtml}";
 
                     $table->construct_cell($nameDesc);
@@ -651,6 +692,18 @@ class AF_Admin
                         . '<input type="hidden" name="addon" value="'.htmlspecialchars_uni($meta['id']).'">'
                         . '<input type="submit" class="submit_button" value="'.htmlspecialchars_uni($btn_text).'">'
                         . '</form>';
+
+                    if (!$enabled && AF_Admin_Addon_Purge::supports((string)$meta['id']) && AF_Owner_Maintenance::allowed()) {
+                        $owner = htmlspecialchars_uni((string)$meta['id']);
+                        $form_html .= '<form method="post" action="index.php?module=advancedfunctionality">'
+                            . '<input type="hidden" name="my_post_key" value="' . htmlspecialchars_uni($mybb->post_code) . '">'
+                            . '<input type="hidden" name="addon" value="' . $owner . '">'
+                            . '<button type="submit" name="af_action" value="uninstall">Uninstall</button></form>';
+                        if (AF_Owner_Maintenance::allowed('owner_purge')) {
+                            $form_html .= '<a href="index.php?module=advancedfunctionality&amp;af_view=owner_purge&amp;addon='
+                                . rawurlencode($owner) . '">Purge · предпросмотр</a>';
+                        }
+                    }
 
                     $table->construct_cell($form_html, ['class'=>'align_center']);
 
@@ -1310,8 +1363,11 @@ class AF_Admin
 
     public static function findAdminController(string $slug): ?array
     {
+        global $mybb;
+        $maintenanceRoute = ($slug === 'advancedinventory' && in_array($mybb->get_input('do'), ['legacy_repair', 'legacy_item_repair', 'acs_schema'], true))
+            || ($slug === 'advancedappearance' && $mybb->get_input('section') === 'legacy_repair');
         foreach (self::discoverAddons() as $meta) {
-            if (!self::isAddonEnabled($meta['id']) && $meta['id'] !== 'advancedcombatsystem') continue;
+            if (!$maintenanceRoute && !self::isAddonEnabled($meta['id']) && $meta['id'] !== 'advancedcombatsystem') continue;
             if (!empty($meta['admin']['slug']) && $meta['admin']['slug'] === $slug) {
                 $path  = $meta['path'].($meta['admin']['controller'] ?? '');
                 $klass = 'AF_Admin_'.preg_replace('~[^A-Za-z0-9]+~', '', ucfirst($slug));
@@ -1331,6 +1387,16 @@ class AF_Admin
 
     public static function enableAddon(string $id): bool
     {
+        if (defined('IN_ADMINCP') && IN_ADMINCP) {
+            require_once AF_ADMIN . 'addon-purge.php';
+            if (AF_Admin_Addon_Purge::supports($id)) {
+                return AF_Owner_Maintenance::lifecycle($id, static function () use ($id): bool {
+                    $stage = 'load_addon';
+                    return self::enableAddonInternal($id, $stage);
+                });
+            }
+        }
+
         $stage = 'load_addon';
         if ($id !== 'advancedinventory') return self::enableAddonInternal($id, $stage);
 
@@ -1436,11 +1502,26 @@ class AF_Admin
 
     public static function disableAddon(string $id): void
     {
+        if ($id === 'adaptivethemeframework') {
+            af_clear_addon_lifecycle_diagnostic($id);
+            $bootstrap = self::addonBootstrap($id);
+            if ($bootstrap && is_file($bootstrap)) {
+                require_once $bootstrap;
+            }
+            if (!function_exists('af_adaptivethemeframework_deactivate') || !af_adaptivethemeframework_deactivate()) {
+                throw new RuntimeException('ATF template release could not be completed.');
+            }
+        }
+
         self::$taskSyncFailure = AF_Task_Manager::failure(AF_Task_Manager::sync('deactivate', $id));
         self::ensureEnabledSetting($id, 0);
         af_rebuild_and_reload_settings();
         af_disable_theme_stylesheet_sources($id);
         af_sync_theme_stylesheets(false, $id);
+
+        if ($id === 'adaptivethemeframework') {
+            return;
+        }
 
         $bootstrap = self::addonBootstrap($id);
         if ($bootstrap && is_file($bootstrap)) {
@@ -1824,6 +1905,7 @@ function advancedfunctionality_admin_permissions()
         'name'        => 'Advanced functionality',
         'permissions' => [
             'index' => 'Доступ',
+            'owner_purge' => 'Отдельное удаление данных аддона (Purge)',
             // af_studio_acp_permissions_v2
             'atf_studio_view' => 'ATF Studio · View',
             'atf_studio_create' => 'ATF Studio · Create families',
@@ -2778,6 +2860,12 @@ function af_core_xmlhttp_bootstrap_addons(): void
         return;
     }
     if (!defined('AF_ADDONS')) {
+        return;
+    }
+
+    // Exact AF routes dispatch through the owner. Native and ambiguous
+    // actions still use the original XMLHTTP init sequence and priorities.
+    if (af_xmlhttp_route_owner((string)$mybb->get_input('action'), (string)$mybb->get_input('addon')) !== null) {
         return;
     }
 
@@ -6521,38 +6609,55 @@ function af_load_addon_lang(string $addonId, $admin = null, ?string $langOverrid
  */
 function af_xmlhttp_router(): void
 {
-    global $mybb;
+    global $mybb, $lang;
 
-    // MyBB: /xmlhttp.php?action=...
-    $action = $mybb->get_input('action');
-
-    // Мы обслуживаем только свои экшены
-    if ($action === '') {
-        return;
-    }
-
-    // ЖЁСТКО фиксируем канон для AAM:
-    // твой JS/шаблоны должны ходить сюда:
-    // /xmlhttp.php?action=af_aam_api&op=...
-    if ($action === 'af_aam_api') {
-        af_xmlhttp_call_addon('advancedalertsandmentions');
-        return; // call_addon сам либо отдаст JSON и exit, либо ничего не сделает
-    }
-
-    // На будущее: универсальный экшен вида:
-    // /xmlhttp.php?action=af_addon_api&addon=<id>
-    if ($action === 'af_addon_api') {
-        $addon = $mybb->get_input('addon');
-        if ($addon !== '') {
-            $addon = preg_replace('~[^a-z0-9_]+~i', '', (string)$addon);
-            if ($addon !== '') {
-                af_xmlhttp_call_addon($addon);
-            }
+    $action = (string)$mybb->get_input('action');
+    $requested = (string)$mybb->get_input('addon');
+    $owner = af_xmlhttp_route_owner($action, $requested);
+    if ($owner === null) {
+        // Third-party directives without an explicit route declaration keep
+        // the original direct callback and the compatible bootstrap pass.
+        if ($action === 'af_addon_api' && preg_match('/\A[a-z0-9_]+\z/D', $requested)) {
+            af_xmlhttp_call_addon($requested);
         }
         return;
     }
+    $handler = $owner === '' ? '' : 'af_' . $owner . '_xmlhttp';
+    $bootstrap = $owner !== '' && af_is_addon_enabled($owner) ? af_get_addon_bootstrap_path($owner) : null;
+    if ($bootstrap && is_file($bootstrap)) {
+        af_xmlhttp_call_addon($owner);
+        if (function_exists($handler) || ($owner === 'advancedalertsandmentions' && function_exists('af_aam_xmlhttp'))) {
+            return;
+        }
+    }
 
-    // Остальное не трогаем — пусть обрабатывают другие плагины/ядро
+    if (function_exists('xmlhttp_error')) {
+        xmlhttp_error($lang->error_nopermission ?? 'This action is unavailable.');
+    }
+}
+
+/** null means legacy/native dispatch; an empty string means an invalid explicit target. */
+function af_xmlhttp_route_owner(string $action, string $requestedAddon = ''): ?string
+{
+    if ($action !== 'af_addon_api' && !str_starts_with($action, 'af_')) {
+        return null;
+    }
+
+    $owners = [];
+    foreach (af_discover_addons() as $manifest) {
+        $id = (string)$manifest['id'];
+        if ($action === 'af_addon_api') {
+            if ($id === $requestedAddon && preg_match('/\A[a-z0-9_]+\z/D', $requestedAddon)) {
+                return !empty($manifest['xmlhttp_addon_api']) ? $id : null;
+            }
+        } elseif (in_array($action, (array)($manifest['xmlhttp_actions'] ?? []), true)) {
+            $owners[] = $id;
+        }
+    }
+    if ($action === 'af_addon_api') {
+        return '';
+    }
+    return count($owners) === 1 ? $owners[0] : null;
 }
 
 /**

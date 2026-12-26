@@ -124,6 +124,12 @@ Only `flat` is currently supported. The machine values above are persisted;
 the editor displays their human-readable labels and exposes Stat, Operation,
 Value, and Notes controls.
 
+## Authoring and legacy percent
+
+New Origin Variant modifiers use flat. The normal KB editor displays persisted percent rows read-only and validates the submitted modifiers against the same stored definition. Existing percent values, positions and metadata survive unrelated edits. The validator used by historical readers still accepts supported legacy percent. Newly generated combat snapshots reject unverified modifiers rather than guessing their meaning.
+
+In Knowledge Base ACP, Origin Variant · legacy percent previews one explicitly chosen flat value, the previous payload and linked sources. Applying the plan checks ACP authority, CSRF and the current fingerprint under locks. The KB writes its own projections, saves the original bytes in the AF archive and records the archive ID in the KB log. Existing ACS snapshots and accepted applications are preserved. Diverging data projections require review before correction.
+
 ## Persistence and compatibility result
 
 - Modifier storage path: canonical ARPG entry JSON → `rules.modifiers[]`.

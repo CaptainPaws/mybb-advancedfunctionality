@@ -90,22 +90,9 @@ function af_advancedfontawesome_install(): bool
 
 function af_advancedfontawesome_uninstall(): bool
 {
-    global $db;
-
-    if ($db->table_exists('forums') && $db->field_exists('af_fa_icon', 'forums')
-        && $db->fetch_array($db->simple_select('forums', 'fid', "af_fa_icon IS NOT NULL AND af_fa_icon<>''", ['limit' => 1]))) {
-        throw new RuntimeException('AF_UNINSTALL_RETENTION_REQUIRED: advancedfontawesome/forum_icons');
-    }
-
-    if ($db->table_exists('forums') && $db->field_exists('af_fa_icon', 'forums')) {
-        $db->drop_column('forums', 'af_fa_icon');
-    }
-
-    $db->delete_query('mycode', "title='AF Font Awesome'");
-
-    // --- убираем ACP bridge plugin (только если это наш файл по сигнатуре) ---
+    af_advancedfontawesome_deactivate();
     af_afo_uninstall_acp_bridge_plugin();
-
+    // Forum icons and the configured MyCode are retained.
     return true;
 }
 
@@ -117,6 +104,16 @@ function af_advancedfontawesome_activate(): void
 function af_advancedfontawesome_deactivate(): void
 {
     af_afo_remove_headerinclude();
+    global $db;
+    $title = $db->escape_string('AF Font Awesome');
+    $pattern = $db->escape_string('\\[fa\\]([a-z0-9\\- ]+)\\[/fa\\]');
+    $replacement = $db->escape_string('<i class="$1" aria-hidden="true"></i>');
+    $db->update_query('mycode', ['active' => 0],
+        "title='{$title}' AND BINARY regex='{$pattern}' AND BINARY replacement='{$replacement}'");
+    global $cache;
+    if (is_object($cache) && method_exists($cache, 'update_mycode')) {
+        $cache->update_mycode();
+    }
 }
 
 function af_advancedfontawesome_init(): void
@@ -263,6 +260,10 @@ function af_afo_ensure_mycode(): void
         $db->update_query('mycode', $data, 'cid=' . (int)$existing['cid']);
     } else {
         $db->insert_query('mycode', $data);
+    }
+    global $cache;
+    if (is_object($cache) && method_exists($cache, 'update_mycode')) {
+        $cache->update_mycode();
     }
 }
 

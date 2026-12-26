@@ -2,6 +2,8 @@
 
 Владелец экземпляров, количества, экипировки, custody/reservations и writer. KB definitions, Shop grants, CS read equipped, ACS owner receipt. R3 ring_1/ring_2/amulet/artifact, 7 armor, legacy accessory_1/2 сохранять, CAS замены, одно активное оружие, сумка не даёт бонус.
 
+В ACP есть предпросмотр коллизий фильтров, известных подтипов и диагностика старых источников импорта. Legacy repair не меняет активные резервы и receipts ACS.
+
 Миграция подтипов и фильтров выполняется при штатном включении владельца. Сосуществующие legacy и canonical фильтры сохраняются при конфликте. CharacterSheets пишет состояние экипировки через Inventory, применение оформлений использует Appearance.
 
 Карта исторически обнаруженных связей (не декларация hard dependencies): [advancedappearance](../advancedappearance/README.md), [advancedshop](../advancedshop/README.md), [charactersheets](../charactersheets/README.md), [knowledgebase](../knowledgebase/README.md), [characterworkflow](../characterworkflow/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.

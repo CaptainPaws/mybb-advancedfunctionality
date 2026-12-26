@@ -26,7 +26,7 @@ class AF_Admin_KnowledgeBase
     {
         $do = isset($_GET['do']) ? (string)$_GET['do'] : 'types';
         $allowed = [
-            'types','kinds','competencies','specializations','acs_actions',
+            'types','kinds','competencies','specializations','acs_actions','origin_variant_repair',
             'type_new','type_edit','type_delete',
             'kind_new','kind_edit','kind_delete',
         ];
@@ -76,6 +76,7 @@ class AF_Admin_KnowledgeBase
             .htmlspecialchars_uni(af_kb_competency_label('catalog')).'</a> ';
         echo '<a class="button" href="'.htmlspecialchars_uni(self::baseUrl('specializations')).'">'
             .htmlspecialchars_uni(af_kb_specialization_label('catalog')).'</a>';
+        echo ' <a class="button" href="' . htmlspecialchars_uni(self::baseUrl('origin_variant_repair')) . '">Origin Variant · legacy percent</a>';
         echo ' <a class="button" href="'.htmlspecialchars_uni(self::baseUrl('acs_actions')).'">'.self::actionLabel('catalog').'</a>';
         echo '</p>';
 
@@ -84,6 +85,9 @@ class AF_Admin_KnowledgeBase
             self::renderKinds($do);
         } elseif ($do === 'competencies') {
             self::renderCompetencies();
+        } elseif ($do === 'origin_variant_repair') {
+            require_once __DIR__ . '/modules/OriginVariantRepair.php';
+            AF_KB_OriginVariantRepair::render(self::baseUrl('origin_variant_repair'));
         } elseif ($do === 'specializations') {
             self::renderSpecializations();
         } elseif ($do === 'acs_actions') {

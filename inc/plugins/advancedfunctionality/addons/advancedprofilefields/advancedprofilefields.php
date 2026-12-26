@@ -293,8 +293,6 @@ function af_advancedprofilefields_uninstall(): void
 {
     global $db;
 
-    af_require_empty_addon_storage(AF_APF_ID, [AF_APF_VALUES_TABLE]);
-
     // На всякий — откатим патчи, если остались
     af_apf_apply_template_patches(false);
 
@@ -306,18 +304,9 @@ function af_advancedprofilefields_uninstall(): void
     }
     af_apf_purge_templates_cache([-1]);
 
-    // remove settings
-    $db->delete_query('settings', "name LIKE 'af_".AF_APF_ID."_%'");
-    $db->delete_query('settings', "name='af_apf_assets_blacklist'");
-    $db->delete_query('settinggroups', "name='af_".AF_APF_ID."'");
-    if ($db->table_exists(AF_APF_VALUES_TABLE)) {
-        $db->drop_table(AF_APF_VALUES_TABLE);
-    }
-
-    if (function_exists('rebuild_settings')) {
-        rebuild_settings();
-    }
+    // Preserve profile values and settings for the subsequent installation.
 }
+
 
 /* -------------------- ACTIVATE / DEACTIVATE -------------------- */
 
@@ -771,14 +760,14 @@ function af_apf_process_template_patches(bool $enable, bool $write): array
     $patched = 0;
     $pending = 0;
     $markerConflicts = 0;
-    $atfSeeds = [];
-    if (function_exists('af_is_addon_enabled') && af_is_addon_enabled('adaptivethemeframework')) {
-        require_once dirname(__DIR__) . '/adaptivethemeframework/ownership.php';
-        $atfSeeds = af_adaptivethemeframework_template_seeds();
+    $ownership = dirname(__DIR__) . '/adaptivethemeframework/ownership.php';
+    if (is_file($ownership)) {
+        require_once $ownership;
     }
 
     foreach ($targets as $title => $def) {
-        if (isset($atfSeeds[$title])) {
+        if (function_exists('af_adaptivethemeframework_reserves_template')
+            && af_adaptivethemeframework_reserves_template($title)) {
             continue;
         }
         $templates = af_apf_get_templates($title);

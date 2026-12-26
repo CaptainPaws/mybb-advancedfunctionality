@@ -7,6 +7,7 @@ if (!defined('IN_MYBB')) {
 return [
     'id'          => 'advancedalertsandmentions',
     'type'        => 'addon',
+    'xmlhttp_actions' => ['af_aam_api'],
     'name'        => 'Advanced Alerts and Mentions',
     'description' => 'Система уведомлений и @упоминаний пользователей, интегрированная в AdvancedFunctionality.',
     'tasks' => [

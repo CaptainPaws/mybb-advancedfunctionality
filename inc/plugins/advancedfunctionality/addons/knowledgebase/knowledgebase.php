@@ -305,6 +305,24 @@ function af_kb_arpg_validate_origin_variant_modifier($modifier): array
     return $errors;
 }
 
+/** Published legacy modifiers are readable, but authoring may only preserve them exactly. */
+function af_kb_origin_variant_legacy_modifiers(array $payload): array
+{
+    $leaf = af_kb_arpg_extract_rules_leaf($payload);
+    return array_filter((array)($leaf['modifiers'] ?? []), static fn($row): bool =>
+        is_array($row) && trim((string)($row['mode'] ?? 'flat')) === 'percent');
+}
+
+function af_kb_origin_variant_authoring_errors(array $proposed, ?array $entry): array
+{
+    $previous = ($entry['type'] ?? null) === AF_KB_TYPE_ORIGIN_VARIANT
+        ? (array)af_kb_decode_json(af_kb_get_entry_data_json_for_editor($entry)) : [];
+    $incoming = af_kb_origin_variant_legacy_modifiers($proposed);
+    $existing = af_kb_origin_variant_legacy_modifiers($previous);
+    return af_kb_arpg_acs_canonical($incoming) === af_kb_arpg_acs_canonical($existing) ? []
+        : ['Origin Variant: новые модификаторы используют flat. Сохранённые percent меняются только через восстановление в ACP.'];
+}
+
 function af_kb_arpg_type_definition(string $typeKey): array
 {
     return (array)(af_kb_arpg_type_registry()[$typeKey] ?? []);
@@ -1239,7 +1257,7 @@ function af_kb_default_arpg_type_definitions(): array
             'rules_enabled' => true,
             'ui_rules_editor' => true,
             'modifier_stat_options' => in_array($typeKey, ['arpg_origin_variant', 'arpg_talent', 'arpg_item', 'arpg_ability'], true) ? af_kb_arpg_character_stat_options() : [],
-            'modifier_operations' => in_array($typeKey, ['arpg_origin_variant', 'arpg_talent', 'arpg_item', 'arpg_ability'], true) ? af_kb_arpg_origin_modifier_operations() : [],
+            'modifier_operations' => $typeKey === AF_KB_TYPE_ORIGIN_VARIANT ? ['flat'] : (in_array($typeKey, ['arpg_talent', 'arpg_item', 'arpg_ability'], true) ? af_kb_arpg_origin_modifier_operations() : []),
             'rules_schema' => AF_KB_ARPG_META_SCHEMA,
             'rules_required_keys' => ['schema', 'mechanic', 'tags', 'ui', 'blocks', 'rules'],
             'required_paths' => array_values($requiredMap[$typeKey] ?? []),
@@ -3433,7 +3451,7 @@ function af_kb_render_character_element_value(string $elementKey, bool $isRu): s
     $summary = af_kb_get_entry_summary('arpg_element', $elementKey);
     $iconUrl = af_kb_sanitize_url((string)($summary['icon_url'] ?? ''));
 
-    $themeKey = function_exists('af_elementtheme_resolve_key') ? af_elementtheme_resolve_key($elementKey) : '';
+    $themeKey = af_is_addon_enabled('advancedelementtheme') && function_exists('af_elementtheme_resolve_key') ? af_elementtheme_resolve_key($elementKey) : '';
     $content = $iconUrl === '' ? htmlspecialchars_uni($resolvedTitle)
         : '<img src="' . htmlspecialchars_uni($iconUrl) . '" alt="' . htmlspecialchars_uni($resolvedTitle) . '" loading="lazy" />';
     $chipClass = $iconUrl === '' ? 'af-kb-char-element af-kb-char-element--text' : 'af-kb-char-element';
@@ -12518,7 +12536,7 @@ function af_kb_catalog_entry_card(array $entry, array $typeRow, array $labels = 
         // the portrait placeholder when no actual character image is set.
         $entryBgStyle = '';
         $elementKey = trim((string)($profile['character_element'] ?? ''));
-        $elementThemeKey = $elementKey !== '' && function_exists('af_elementtheme_resolve_key')
+        $elementThemeKey = $elementKey !== '' && af_is_addon_enabled('advancedelementtheme') && function_exists('af_elementtheme_resolve_key')
             ? af_elementtheme_resolve_key($elementKey)
             : '';
         if ($elementThemeKey !== '') {
@@ -13870,7 +13888,7 @@ function af_kb_handle_view(): void
         $characterPic = af_kb_sanitize_url((string)($characterProfile['character_pic'] ?? ''));
         $kb_character_detail_class = $characterPic === '' ? ' af-ac-character-detail--no-portrait' : '';
         $characterElement = trim((string)($characterProfile['character_element'] ?? ''));
-        $characterElementKey = $characterElement !== '' && function_exists('af_elementtheme_resolve_key')
+        $characterElementKey = $characterElement !== '' && af_is_addon_enabled('advancedelementtheme') && function_exists('af_elementtheme_resolve_key')
             ? af_elementtheme_resolve_key($characterElement)
             : '';
         $kb_character_element_attr = $characterElementKey !== ''
@@ -14013,6 +14031,10 @@ function af_kb_handle_edit(): void
         $mechanicKey = af_kb_get_type_mechanic_key($type);
 
         if ((int)$mybb->get_input('kb_delete', MyBB::INPUT_INT) === 1) {
+            if (($entry['type'] ?? '') === AF_KB_TYPE_ORIGIN_VARIANT
+                && af_kb_origin_variant_legacy_modifiers((array)af_kb_decode_json(af_kb_get_entry_data_json_for_editor($entry)))) {
+                error('Определение содержит сохранённый percent. Перед удалением используйте корректировку в ACP.');
+            }
             if ($type === AF_KB_SPECIALIZATION_TYPE || ($entry['type'] ?? null) === AF_KB_SPECIALIZATION_TYPE) {
                 error(af_kb_specialization_label('disable_instead'));
             }
@@ -14392,6 +14414,16 @@ function af_kb_handle_edit(): void
         if (!$errors) {
             $entryDataJsonNormalized = af_kb_validate_rules_json_by_type($type, $entryDataJsonNormalized, $errors, $mechanicKey);
         }
+        if (!$errors && ($type === AF_KB_TYPE_ORIGIN_VARIANT || ($entry['type'] ?? '') === AF_KB_TYPE_ORIGIN_VARIANT)) {
+            $sameIdentity = $entry && $type === $entry['type'] && $key === $entry['key'];
+            $errors = array_merge($errors, af_kb_origin_variant_authoring_errors(
+                (array)af_kb_decode_json($entryDataJsonNormalized), $sameIdentity ? $entry : null
+            ));
+            if (!$sameIdentity && ($entry['type'] ?? '') === AF_KB_TYPE_ORIGIN_VARIANT
+                && af_kb_origin_variant_legacy_modifiers((array)af_kb_decode_json(af_kb_get_entry_data_json_for_editor($entry)))) {
+                $errors[] = 'Нельзя менять тип или ключ разновидности с сохранёнными percent-модификаторами.';
+            }
+        }
         if (!$errors && $type === 'arpg_archetype') {
             $payload = af_kb_decode_json($entryDataJsonNormalized);
             if (array_key_exists('starting_competencies', $payload['rules'] ?? [])) {
@@ -14523,6 +14555,16 @@ function af_kb_handle_edit(): void
                         $metaPayload['rules'] = $rulesObject;
                         $data['data_json'] = $db->escape_string($entryDataJsonNormalized);
                         $data['meta_json'] = $db->escape_string(json_encode($metaPayload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+                    }
+                    if ($type === AF_KB_TYPE_ORIGIN_VARIANT && $entry) {
+                        $currentQuery = $db->write_query('SELECT * FROM ' . TABLE_PREFIX . 'af_kb_entries WHERE id='
+                            . (int)$entry['id'] . ' FOR UPDATE', true);
+                        $currentVariant = $currentQuery ? $db->fetch_array($currentQuery) : null;
+                        if (!$currentVariant || $currentVariant['meta_json'] !== $entry['meta_json']
+                            || $currentVariant['data_json'] !== $entry['data_json']
+                            || $currentVariant['type'] !== $entry['type'] || $currentVariant['key'] !== $entry['key']) {
+                            throw new RuntimeException('Разновидность изменилась. Откройте актуальное определение и повторите сохранение.');
+                        }
                     }
                     if ($entry) {
                         $db->update_query('af_kb_entries', $data, 'id=' . (int)$entry['id']);

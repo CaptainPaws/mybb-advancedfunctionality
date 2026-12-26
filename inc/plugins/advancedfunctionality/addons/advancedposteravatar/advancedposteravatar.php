@@ -340,9 +340,12 @@ function af_apa_normalize_atf_template(string $templateName, string $current): ?
 /** ATF ownership is derived from its seed catalogue, including future additions. */
 function af_apa_template_is_atf_owned(string $templateName): bool
 {
-    return af_apa_atf_is_active()
-        && function_exists('af_adaptivethemeframework_template_seeds')
-        && array_key_exists($templateName, af_adaptivethemeframework_template_seeds());
+    $ownership = dirname(__DIR__) . '/adaptivethemeframework/ownership.php';
+    if (is_file($ownership)) {
+        require_once $ownership;
+    }
+    return function_exists('af_adaptivethemeframework_reserves_template')
+        && af_adaptivethemeframework_reserves_template($templateName);
 }
 
 /** Register the forum-card avatar without transferring data ownership to ATF. */

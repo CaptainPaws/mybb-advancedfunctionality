@@ -3598,11 +3598,66 @@ function af_adaptivethemeframework_ownership_conflict(
     );
 }
 
+/** Use the same MyBB writer for both halves of a legacy lease. No DDL runs inside this boundary. */
+function af_atf_legacy_lease_transaction(callable $work): mixed
+{
+    global $db;
+    $writer = $db->write_link ?? null;
+    if (!$writer instanceof mysqli || !preg_match('/\A[A-Za-z0-9_]*\z/D', (string)TABLE_PREFIX)) {
+        throw new RuntimeException('ATF_TEMPLATE_TRANSACTION_UNAVAILABLE');
+    }
+
+    $autocommit = $db->write_query('SELECT @@autocommit AS enabled', true);
+    // MySQL rejects SET TRANSACTION while a transaction is already active.
+    if (!$autocommit || (int)$db->fetch_field($autocommit, 'enabled') !== 1
+        || !$db->write_query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', true)
+        || !$db->write_query('START TRANSACTION', true)) {
+        throw new RuntimeException('ATF_TEMPLATE_TRANSACTION_UNAVAILABLE');
+    }
+
+    try {
+        $tables = [TABLE_PREFIX . 'templates', TABLE_PREFIX . 'templatesets',
+            TABLE_PREFIX . AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME];
+        sort($tables, SORT_STRING);
+        foreach ($tables as $table) {
+            if (!$db->write_query("SELECT 1 FROM {$table} LIMIT 0 FOR UPDATE", true)) {
+                throw new RuntimeException('ATF_TEMPLATE_STORAGE_UNAVAILABLE');
+            }
+        }
+        $names = "'" . implode("','", $tables) . "'";
+        $storage = $db->write_query("SELECT COUNT(*) AS verified FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ({$names}) AND ENGINE='InnoDB'", true);
+        if (!$storage || (int)$db->fetch_field($storage, 'verified') !== count($tables)) {
+            throw new RuntimeException('ATF_TEMPLATE_STORAGE_NOT_TRANSACTIONAL');
+        }
+        $result = $work();
+        if (!$db->write_query('COMMIT', true)) {
+            throw new RuntimeException('ATF_TEMPLATE_COMMIT_UNCONFIRMED');
+        }
+        return $result;
+    } catch (Throwable $error) {
+        if (!$db->write_query('ROLLBACK', true)) {
+            throw new RuntimeException('ATF_TEMPLATE_ROLLBACK_UNCONFIRMED', 0, $error);
+        }
+        throw $error;
+    }
+}
+
+function af_atf_legacy_lease_row(string $table, string $where): array
+{
+    global $db;
+    $result = $db->write_query('SELECT * FROM ' . TABLE_PREFIX . $table . ' WHERE ' . $where . ' LIMIT 2 FOR UPDATE', true);
+    if (!$result || $db->num_rows($result) > 1) {
+        throw new RuntimeException('ATF_TEMPLATE_IDENTITY_UNVERIFIED');
+    }
+    return $db->fetch_array($result) ?: [];
+}
+
 function af_adaptivethemeframework_acquire_template(string $templateName, string $seedPath): bool
 {
     global $db;
     if (!is_object($db)) {
-        return true;
+        return af_adaptivethemeframework_activation_failure(new RuntimeException('ATF_TEMPLATE_TRANSACTION_UNAVAILABLE'));
     }
     try {
         $templateNameSql = $db->escape_string($templateName);
@@ -3617,161 +3672,191 @@ function af_adaptivethemeframework_acquire_template(string $templateName, string
         }
         $seedChecksum = af_adaptivethemeframework_checksum($seed);
         $now = defined('TIME_NOW') ? TIME_NOW : time();
-        af_adaptivethemeframework_activation_stage('load_master_template[template=' . $templateName . ']');
-        $master = $db->fetch_array($db->simple_select('templates', '*', "title='{$templateNameSql}' AND sid='-2'", ['limit' => 1]));
-        if (!$master) {
-            throw new RuntimeException('master template (sid=-2) was not found');
+        $sets = $db->write_query('SELECT sid FROM ' . TABLE_PREFIX . 'templatesets WHERE sid>0 ORDER BY sid', true);
+        if (!$sets) {
+            throw new RuntimeException('ATF_TEMPLATE_SETS_UNAVAILABLE');
         }
-        af_adaptivethemeframework_activation_stage('load_templatesets');
-        $sets = $db->simple_select('templatesets', 'sid', 'sid>0', ['order_by' => 'sid']);
         while ($set = $db->fetch_array($sets)) {
             $sid = (int)$set['sid'];
             af_adaptivethemeframework_activation_stage('inspect_template[template=' . $templateName . ',sid=' . $sid . ']');
-            $live = $db->fetch_array($db->simple_select('templates', '*', "title='{$templateNameSql}' AND sid='{$sid}'", ['limit' => 1]));
-            $exists = !empty($live);
-            $current = (string)($exists ? $live['template'] : $master['template']);
-            af_adaptivethemeframework_activation_stage('load_lease[template=' . $templateName . ',sid=' . $sid . ']');
-            $lease = $db->fetch_array($db->simple_select(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, '*', "template_sid='{$sid}' AND template_name='{$templateNameSql}'", ['limit' => 1]));
-
-            if ($lease) {
-                $currentChecksum = af_adaptivethemeframework_checksum($current);
-                $previousChecksum = (string)$lease['previous_checksum'];
-                $installedChecksum = (string)$lease['atf_installed_checksum'];
-
-                // A completed release ends ATF ownership for this template. If
-                // the template changes while ATF is inactive, those bytes are
-                // the new pre-ATF baseline on the next acquisition; comparing
-                // them forever with the first-ever previous_content produces a
-                // false manual_override conflict. A failed reacquisition changes
-                // the diagnostic state to manual_override, but deliberately
-                // leaves restored_at intact, so the next attempt can still prove
-                // that no active ATF lease owned the intervening edits.
-                $releasedLease = (int)($lease['restored_at'] ?? 0) > 0
-                    && in_array((string)($lease['ownership_state'] ?? ''), ['restored', 'manual_override'], true);
-                if ($releasedLease) {
-                    $previousChecksum = $currentChecksum;
-                    $lease['previous_content'] = $current;
-                    $lease['previous_checksum'] = $currentChecksum;
-                    $lease['previous_exists'] = $exists ? 1 : 0;
-                    $lease['previous_dateline'] = (int)($exists
-                        ? ($live['dateline'] ?? 0)
-                        : ($master['dateline'] ?? 0));
-
-                    af_adaptivethemeframework_activation_stage(
-                        'rebase_released_lease[template=' . $templateName . ',sid=' . $sid . ']'
-                    );
-                    $db->update_query(
-                        AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME,
-                        [
-                            'template_tid' => $exists ? (int)$live['tid'] : 0,
-                            'previous_exists' => $exists ? 1 : 0,
-                            'previous_content' => af_adaptivethemeframework_db_string($current),
-                            'previous_checksum' => af_adaptivethemeframework_db_string($currentChecksum),
-                            'previous_dateline' => (int)$lease['previous_dateline'],
-                            'current_content' => af_adaptivethemeframework_db_string(''),
-                            'updated_at' => $now,
-                        ],
-                        "id='" . (int)$lease['id'] . "'"
-                    );
+            $failure = af_atf_legacy_lease_transaction(static function () use ($db, $templateName, $templateNameSql, $seed, $seedChecksum, $now, $sid): ?RuntimeException {
+                $table = AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME;
+                $identity = "template_sid='{$sid}' AND template_name='{$templateNameSql}'";
+                $templateIdentity = "title='{$templateNameSql}' AND sid='{$sid}'";
+                $lease = af_atf_legacy_lease_row($table, $identity);
+                if (!af_atf_legacy_lease_row('templatesets', "sid='{$sid}'")) {
+                    throw new RuntimeException('ATF_TEMPLATE_SET_UNAVAILABLE');
                 }
+                $live = af_atf_legacy_lease_row('templates', $templateIdentity);
+                $exists = !empty($live);
+                $master = af_atf_legacy_lease_row('templates', "title='{$templateNameSql}' AND sid='-2'");
+                if (!$master) {
+                    throw new RuntimeException('master template (sid=-2) was not found');
+                }
+                $current = (string)($exists ? $live['template'] : $master['template']);
+                if ($lease) {
+                    $currentChecksum = af_adaptivethemeframework_checksum($current);
+                    $previousChecksum = (string)$lease['previous_checksum'];
+                    $installedChecksum = (string)$lease['atf_installed_checksum'];
 
-                $previousValid = $previousChecksum !== ''
-                    && hash_equals($previousChecksum, af_adaptivethemeframework_checksum((string)$lease['previous_content']));
-                $matchesPrevious = $previousValid && hash_equals($previousChecksum, $currentChecksum);
-                $matchesInstalled = $installedChecksum !== '' && hash_equals($installedChecksum, $currentChecksum);
-                $matchesSeed = hash_equals($seedChecksum, $currentChecksum);
-                $matchesCanonicalSeed = $previousValid && !$matchesSeed && hash_equals(
-                    af_adaptivethemeframework_canonical_template_checksum($seed),
-                    af_adaptivethemeframework_canonical_template_checksum($current)
-                );
-                $compatibility = (!$matchesPrevious && !$matchesInstalled && !$matchesSeed)
-                    ? af_adaptivethemeframework_normalize_compatible_template($templateName, $current)
-                    : null;
-                $matchesCompatibleSeed = $compatibility !== null
-                    && hash_equals($seedChecksum, af_adaptivethemeframework_checksum($compatibility['normalized_content']));
-                $matchesCanonicalCompatibleSeed = $compatibility !== null
-                    && $previousValid
-                    && hash_equals(
+                    // A completed release ends ATF ownership for this template. If
+                    // the template changes while ATF is inactive, those bytes are
+                    // the new pre-ATF baseline on the next acquisition; comparing
+                    // them forever with the first-ever previous_content produces a
+                    // false manual_override conflict. A failed reacquisition changes
+                    // the diagnostic state to manual_override, but deliberately
+                    // leaves restored_at intact, so the next attempt can still prove
+                    // that no active ATF lease owned the intervening edits.
+                    $releasedLease = (int)($lease['restored_at'] ?? 0) > 0
+                        && in_array((string)($lease['ownership_state'] ?? ''), ['restored', 'manual_override'], true);
+                    if ($releasedLease) {
+                        $previousChecksum = $currentChecksum;
+                        $lease['previous_content'] = $current;
+                        $lease['previous_checksum'] = $currentChecksum;
+                        $lease['previous_exists'] = $exists ? 1 : 0;
+                        $lease['previous_dateline'] = (int)($exists
+                            ? ($live['dateline'] ?? 0)
+                            : ($master['dateline'] ?? 0));
+
+                        af_adaptivethemeframework_activation_stage(
+                            'rebase_released_lease[template=' . $templateName . ',sid=' . $sid . ']'
+                        );
+                        $db->update_query(
+                            AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME,
+                            [
+                                'template_tid' => $exists ? (int)$live['tid'] : 0,
+                                'previous_exists' => $exists ? 1 : 0,
+                                'previous_content' => af_adaptivethemeframework_db_string($current),
+                                'previous_checksum' => af_adaptivethemeframework_db_string($currentChecksum),
+                                'previous_dateline' => (int)$lease['previous_dateline'],
+                                'current_content' => af_adaptivethemeframework_db_string(''),
+                                'updated_at' => $now,
+                            ],
+                            "id='" . (int)$lease['id'] . "'"
+                        );
+                    }
+
+                    $previousValid = $previousChecksum !== ''
+                        && hash_equals($previousChecksum, af_adaptivethemeframework_checksum((string)$lease['previous_content']));
+                    $matchesPrevious = $previousValid && hash_equals($previousChecksum, $currentChecksum);
+                    $matchesInstalled = $installedChecksum !== '' && hash_equals($installedChecksum, $currentChecksum);
+                    $matchesSeed = hash_equals($seedChecksum, $currentChecksum);
+                    $matchesCanonicalSeed = $previousValid && !$matchesSeed && hash_equals(
                         af_adaptivethemeframework_canonical_template_checksum($seed),
-                        af_adaptivethemeframework_canonical_template_checksum(
+                        af_adaptivethemeframework_canonical_template_checksum($current)
+                    );
+                    $compatibility = (!$matchesPrevious && !$matchesInstalled && !$matchesSeed)
+                        ? af_adaptivethemeframework_normalize_compatible_template($templateName, $current)
+                        : null;
+                    $matchesCompatibleSeed = $compatibility !== null
+                        && hash_equals($seedChecksum, af_adaptivethemeframework_checksum($compatibility['normalized_content']));
+                    $matchesCanonicalCompatibleSeed = $compatibility !== null
+                        && $previousValid
+                        && hash_equals(
+                            af_adaptivethemeframework_canonical_template_checksum($seed),
+                            af_adaptivethemeframework_canonical_template_checksum(
+                                (string)$compatibility['normalized_content']
+                            )
+                        );
+                    $matchesCompatibleBoundaryNewlineSeed = $compatibility !== null
+                        && $previousValid
+                        && af_adaptivethemeframework_matches_compatible_boundary_newline(
+                            $seed,
                             (string)$compatibility['normalized_content']
-                        )
-                    );
-                $matchesCompatibleBoundaryNewlineSeed = $compatibility !== null
-                    && $previousValid
-                    && af_adaptivethemeframework_matches_compatible_boundary_newline(
-                        $seed,
-                        (string)$compatibility['normalized_content']
-                    );
-                $matchesLegacyComposeCleanupSeed = $previousValid
-                    && af_adaptivethemeframework_matches_legacy_compose_cleanup(
-                        $templateName,
-                        $seed,
-                        $current
-                    );
-                // Both slots may contain known card revisions after a partial update.
-                // Recovery must still have a verified pre-ATF backup.
-                $matchesKnownForumCard = false;
-                if ($previousValid && !$matchesInstalled && !$matchesSeed
-                    && in_array($templateName, ['forumbit_depth2_forum', 'forumbit_depth2_forum_lastpost'], true)
-                    && af_adaptivethemeframework_is_forum_card_template($current)) {
-                    $cardSeed = $templateName === 'forumbit_depth2_forum' ? $seed
-                        : (string)file_get_contents(__DIR__.'/templates/forumbit_depth2_forum.html');
-                    $legacyCardSeed = str_replace(
-                        '<!--atf-subforums:{$forum[\'fid\']}-->{$subforums}<!--/atf-subforums-->',
-                        '{$subforums}', $cardSeed
-                    );
-                    $checksum = af_adaptivethemeframework_canonical_template_checksum($current);
-                    $matchesKnownForumCard = hash_equals($checksum, af_adaptivethemeframework_canonical_template_checksum($cardSeed))
-                        || hash_equals($checksum, af_adaptivethemeframework_canonical_template_checksum($legacyCardSeed));
-                }
-                $diagnostic = '';
-                if (!$matchesPrevious && !$matchesInstalled && !$matchesSeed) {
-                    $diagnostic = af_adaptivethemeframework_normalizer_diagnostic($seed, $current, $compatibility)
-                        . "\nsid=" . $sid;
-                    // Emit the same body-free evidence for both successful
-                    // compatibility recovery and fail-closed conflicts.
-                    error_log("[ATF compatibility]\n" . $diagnostic);
+                        );
+                    $matchesLegacyComposeCleanupSeed = $previousValid
+                        && af_adaptivethemeframework_matches_legacy_compose_cleanup(
+                            $templateName,
+                            $seed,
+                            $current
+                        );
+                    // Both slots may contain known card revisions after a partial update.
+                    // Recovery must still have a verified pre-ATF backup.
+                    $matchesKnownForumCard = false;
+                    if ($previousValid && !$matchesInstalled && !$matchesSeed
+                        && in_array($templateName, ['forumbit_depth2_forum', 'forumbit_depth2_forum_lastpost'], true)
+                        && af_adaptivethemeframework_is_forum_card_template($current)) {
+                        $cardSeed = $templateName === 'forumbit_depth2_forum' ? $seed
+                            : (string)file_get_contents(__DIR__.'/templates/forumbit_depth2_forum.html');
+                        $legacyCardSeed = str_replace(
+                            '<!--atf-subforums:{$forum[\'fid\']}-->{$subforums}<!--/atf-subforums-->',
+                            '{$subforums}', $cardSeed
+                        );
+                        $checksum = af_adaptivethemeframework_canonical_template_checksum($current);
+                        $matchesKnownForumCard = hash_equals($checksum, af_adaptivethemeframework_canonical_template_checksum($cardSeed))
+                            || hash_equals($checksum, af_adaptivethemeframework_canonical_template_checksum($legacyCardSeed));
+                    }
+                    $diagnostic = '';
+                    if (!$matchesPrevious && !$matchesInstalled && !$matchesSeed) {
+                        $diagnostic = af_adaptivethemeframework_normalizer_diagnostic($seed, $current, $compatibility)
+                            . "\nsid=" . $sid;
+                        // Emit the same body-free evidence for both successful
+                        // compatibility recovery and fail-closed conflicts.
+                        error_log("[ATF compatibility]\n" . $diagnostic);
+                    }
+
+                    // Reconcile every activation from checksum evidence. States such as
+                    // manual_override are diagnostic, not permanent locks.
+                    $changedIdentity = !$releasedLease && (int)$lease['template_tid'] > 0
+                        && (!$exists || (int)$lease['template_tid'] !== (int)$live['tid']);
+                    if (!$previousValid || $changedIdentity || (!$matchesPrevious && !$matchesInstalled && !$matchesSeed
+                        && !$matchesCanonicalSeed && !$matchesCompatibleSeed && !$matchesCanonicalCompatibleSeed
+                        && !$matchesCompatibleBoundaryNewlineSeed && !$matchesLegacyComposeCleanupSeed && !$matchesKnownForumCard)) {
+                        af_adaptivethemeframework_activation_stage('update_lease[template=' . $templateName . ',sid=' . $sid . ']');
+                        $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['ownership_state' => af_adaptivethemeframework_db_string('manual_override'), 'current_content' => af_adaptivethemeframework_db_string($current), 'updated_at' => $now], "id='".(int)$lease['id']."'");
+                        return af_adaptivethemeframework_ownership_conflict($templateName, $sid, (string)$lease['ownership_state'], $currentChecksum, $previousChecksum, $installedChecksum, $seedChecksum, $diagnostic);
+                    }
+
+                } else {
+                    $record = ['template_name' => af_adaptivethemeframework_db_string($templateName), 'template_sid' => $sid, 'template_tid' => $exists ? (int)$live['tid'] : 0, 'previous_exists' => $exists ? 1 : 0, 'previous_content' => af_adaptivethemeframework_db_string($current), 'previous_checksum' => af_adaptivethemeframework_db_string(af_adaptivethemeframework_checksum($current)), 'previous_dateline' => (int)($exists ? ($live['dateline'] ?? 0) : ($master['dateline'] ?? 0)), 'atf_seed_content' => af_adaptivethemeframework_db_string($seed), 'atf_seed_checksum' => af_adaptivethemeframework_db_string($seedChecksum), 'atf_installed_checksum' => af_adaptivethemeframework_db_string($seedChecksum), 'atf_version' => af_adaptivethemeframework_db_string(AF_ADAPTIVETHEMEFRAMEWORK_VERSION), 'ownership_state' => af_adaptivethemeframework_db_string('owned'), 'current_content' => af_adaptivethemeframework_db_string(''), 'created_at' => $now, 'updated_at' => $now, 'restored_at' => 0];
+                    af_adaptivethemeframework_activation_stage('create_lease[template=' . $templateName . ',sid=' . $sid . ']');
+                    $db->insert_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, $record);
                 }
 
-                // Reconcile every activation from checksum evidence. States such as
-                // manual_override are diagnostic, not permanent locks.
-                if (!$matchesPrevious && !$matchesInstalled && !($matchesSeed && $previousValid) && !$matchesCanonicalSeed && !$matchesCompatibleSeed && !$matchesCanonicalCompatibleSeed && !$matchesCompatibleBoundaryNewlineSeed && !$matchesLegacyComposeCleanupSeed && !$matchesKnownForumCard) {
-                    af_adaptivethemeframework_activation_stage('update_lease[template=' . $templateName . ',sid=' . $sid . ']');
-                    $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['ownership_state' => af_adaptivethemeframework_db_string('manual_override'), 'current_content' => af_adaptivethemeframework_db_string($current), 'updated_at' => $now], "id='".(int)$lease['id']."'");
-                    throw af_adaptivethemeframework_ownership_conflict($templateName, $sid, (string)$lease['ownership_state'], $currentChecksum, $previousChecksum, $installedChecksum, $seedChecksum, $diagnostic);
+                af_adaptivethemeframework_activation_stage(($exists ? 'write_template' : 'insert_template_override') . '[template=' . $templateName . ',sid=' . $sid . ']');
+                $unchanged = $exists && $lease && $matchesSeed;
+                if ($exists) {
+                    if (!$unchanged) {
+                        $db->update_query('templates', ['template' => af_adaptivethemeframework_db_string($seed), 'dateline' => $now], "tid='".(int)$live['tid']."'");
+                    }
+                    $tid = (int)$live['tid'];
+                } else {
+                    // MyBB 1.8.40 columns: title, template, sid, version, status, dateline.
+                    $tid = (int)$db->insert_query('templates', ['title' => af_adaptivethemeframework_db_string($templateName), 'template' => af_adaptivethemeframework_db_string($seed), 'sid' => $sid, 'version' => af_adaptivethemeframework_db_string('1840'), 'status' => af_adaptivethemeframework_db_string(''), 'dateline' => $now]);
                 }
-
-                // Preserve the original pre-ATF backup. Only normalize ownership
-                // and seed metadata; never replace previous_* during recovery.
-                af_adaptivethemeframework_activation_stage('update_lease[template=' . $templateName . ',sid=' . $sid . ']');
-                $provenInstalledChecksum = ($matchesSeed || $matchesCanonicalSeed || $matchesCompatibleSeed || $matchesCanonicalCompatibleSeed || $matchesCompatibleBoundaryNewlineSeed || $matchesLegacyComposeCleanupSeed) ? $seedChecksum : $installedChecksum;
-                $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['atf_seed_content' => af_adaptivethemeframework_db_string($seed), 'atf_seed_checksum' => af_adaptivethemeframework_db_string($seedChecksum), 'atf_installed_checksum' => af_adaptivethemeframework_db_string($provenInstalledChecksum), 'atf_version' => af_adaptivethemeframework_db_string(AF_ADAPTIVETHEMEFRAMEWORK_VERSION), 'ownership_state' => af_adaptivethemeframework_db_string('owned'), 'current_content' => af_adaptivethemeframework_db_string(''), 'updated_at' => $now, 'restored_at' => 0], "id='".(int)$lease['id']."'");
-                if ($matchesSeed) {
-                    continue;
+                af_adaptivethemeframework_activation_stage('verify_template[template=' . $templateName . ',sid=' . $sid . ']');
+                $installed = af_atf_legacy_lease_row('templates', $templateIdentity);
+                if (!$installed || (int)$installed['tid'] !== $tid
+                    || (!$unchanged && (int)$installed['dateline'] !== $now)
+                    || !hash_equals($seedChecksum, af_adaptivethemeframework_checksum((string)$installed['template']))) {
+                    throw new RuntimeException('ATF_TEMPLATE_WRITE_UNVERIFIED');
                 }
-            } else {
-                $record = ['template_name' => af_adaptivethemeframework_db_string($templateName), 'template_sid' => $sid, 'template_tid' => $exists ? (int)$live['tid'] : 0, 'previous_exists' => $exists ? 1 : 0, 'previous_content' => af_adaptivethemeframework_db_string($current), 'previous_checksum' => af_adaptivethemeframework_db_string(af_adaptivethemeframework_checksum($current)), 'previous_dateline' => (int)($exists ? ($live['dateline'] ?? 0) : ($master['dateline'] ?? 0)), 'atf_seed_content' => af_adaptivethemeframework_db_string($seed), 'atf_seed_checksum' => af_adaptivethemeframework_db_string($seedChecksum), 'atf_installed_checksum' => af_adaptivethemeframework_db_string($seedChecksum), 'atf_version' => af_adaptivethemeframework_db_string(AF_ADAPTIVETHEMEFRAMEWORK_VERSION), 'ownership_state' => af_adaptivethemeframework_db_string('owned'), 'current_content' => af_adaptivethemeframework_db_string(''), 'created_at' => $now, 'updated_at' => $now, 'restored_at' => 0];
-                af_adaptivethemeframework_activation_stage('create_lease[template=' . $templateName . ',sid=' . $sid . ']');
-                $db->insert_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, $record);
+                $db->update_query($table, [
+                    'template_tid' => $tid,
+                    'atf_seed_content' => af_adaptivethemeframework_db_string($seed),
+                    'atf_seed_checksum' => af_adaptivethemeframework_db_string($seedChecksum),
+                    'atf_installed_checksum' => af_adaptivethemeframework_db_string($seedChecksum),
+                    'atf_version' => af_adaptivethemeframework_db_string(AF_ADAPTIVETHEMEFRAMEWORK_VERSION),
+                    'ownership_state' => 'owned',
+                    'current_content' => '',
+                    'updated_at' => $now,
+                    'restored_at' => 0,
+                ], $identity);
+                $saved = af_atf_legacy_lease_row($table, $identity);
+                if (!$saved || (int)$saved['template_tid'] !== $tid || $saved['ownership_state'] !== 'owned'
+                    || !hash_equals($seedChecksum, (string)$saved['atf_installed_checksum'])
+                    || !hash_equals($seedChecksum, (string)$saved['atf_seed_checksum'])
+                    || (string)$saved['atf_seed_content'] !== $seed || (int)$saved['restored_at'] !== 0
+                    || !hash_equals((string)$saved['previous_checksum'],
+                        af_adaptivethemeframework_checksum((string)$saved['previous_content']))) {
+                    throw new RuntimeException('ATF_TEMPLATE_LEASE_UNVERIFIED');
+                }
+                return null;
+            });
+            if ($failure !== null) {
+                throw $failure;
             }
-
-            af_adaptivethemeframework_activation_stage(($exists ? 'write_template' : 'insert_template_override') . '[template=' . $templateName . ',sid=' . $sid . ']');
-            if ($exists) {
-                $db->update_query('templates', ['template' => af_adaptivethemeframework_db_string($seed), 'dateline' => $now], "tid='".(int)$live['tid']."'");
-                $tid = (int)$live['tid'];
-            } else {
-                // MyBB 1.8.40 columns: title, template, sid, version, status, dateline.
-                $tid = (int)$db->insert_query('templates', ['title' => af_adaptivethemeframework_db_string($templateName), 'template' => af_adaptivethemeframework_db_string($seed), 'sid' => $sid, 'version' => af_adaptivethemeframework_db_string('1840'), 'status' => af_adaptivethemeframework_db_string(''), 'dateline' => $now]);
-                $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['template_tid' => $tid], "template_sid='{$sid}' AND template_name='{$templateNameSql}'");
-            }
-            af_adaptivethemeframework_activation_stage('verify_template[template=' . $templateName . ',sid=' . $sid . ']');
-            $installed = $db->fetch_array($db->simple_select('templates', 'tid,template', "title='{$templateNameSql}' AND sid='{$sid}'", ['limit' => 1]));
-            if (!$installed || !hash_equals($seedChecksum, af_adaptivethemeframework_checksum((string)$installed['template']))) {
-                $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['ownership_state' => af_adaptivethemeframework_db_string('write_failed'), 'updated_at' => $now], "template_sid='{$sid}' AND template_name='{$templateNameSql}'");
-                throw new RuntimeException('installed template checksum verification failed for template ' . $templateName . ' in template set ' . $sid);
-            }
-            $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['atf_installed_checksum' => af_adaptivethemeframework_db_string($seedChecksum), 'ownership_state' => af_adaptivethemeframework_db_string('owned'), 'updated_at' => $now], "template_sid='{$sid}' AND template_name='{$templateNameSql}'");
+            af_adaptivethemeframework_refresh_template_cache();
         }
         return true;
     } catch (Throwable $error) {
@@ -3782,53 +3867,90 @@ function af_adaptivethemeframework_acquire_template(string $templateName, string
 function af_adaptivethemeframework_release_templates(): bool
 {
     global $db;
+    $table = AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME;
     if (!is_object($db)) {
+        return false;
+    }
+    if (!$db->table_exists($table)) {
         return true;
     }
-    if (!$db->table_exists(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME)) {
-        return true;
-    }
-    $now = defined('TIME_NOW') ? TIME_NOW : time();
-    $query = $db->simple_select(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, '*', "ownership_state='owned'");
+
+    $states = "ownership_state IN ('owned','restore_conflict','restore_failed','write_failed') OR
+        (ownership_state='manual_override' AND restored_at=0)";
     $ok = true;
-    while ($lease = $db->fetch_array($query)) {
-        $sid = (int)$lease['template_sid'];
-        $templateNameRaw = (string)$lease['template_name'];
-        $templateName = $db->escape_string($templateNameRaw);
-        af_adaptivethemeframework_activation_stage('restore[template=' . $templateNameRaw . ',sid=' . $sid . ']');
-        $live = $db->fetch_array($db->simple_select('templates', '*', "title='{$templateName}' AND sid='{$sid}'", ['limit' => 1]));
-        $liveMatchesInstalled = $live
-            && hash_equals((string)$lease['atf_installed_checksum'], af_adaptivethemeframework_checksum((string)$live['template']));
-        $storedSeedValid = (string)$lease['atf_seed_checksum'] !== '' && hash_equals(
-            (string)$lease['atf_seed_checksum'],
-            af_adaptivethemeframework_checksum((string)$lease['atf_seed_content'])
-        );
-        $liveMatchesCanonicalSeed = $live && $storedSeedValid && hash_equals(
-            af_adaptivethemeframework_canonical_template_checksum((string)$lease['atf_seed_content']),
-            af_adaptivethemeframework_canonical_template_checksum((string)$live['template'])
-        );
-        if (!$liveMatchesInstalled && !$liveMatchesCanonicalSeed) {
-            $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['ownership_state' => af_adaptivethemeframework_db_string('restore_conflict'), 'current_content' => af_adaptivethemeframework_db_string((string)($live['template'] ?? '')), 'updated_at' => $now], "id='".(int)$lease['id']."'");
-            $ok = false;
-            continue;
+    try {
+        $candidates = $db->write_query('SELECT id,template_sid,template_name FROM ' . TABLE_PREFIX . $table
+            . ' WHERE ' . $states . ' ORDER BY id', true);
+        if (!$candidates) {
+            throw new RuntimeException('ATF_TEMPLATE_LEASE_READ_FAILED');
         }
-        if ((int)$lease['previous_exists'] === 1) {
-            $db->update_query('templates', ['template' => af_adaptivethemeframework_db_string((string)$lease['previous_content']), 'dateline' => (int)$lease['previous_dateline']], "tid='".(int)$live['tid']."'");
-        } else {
-            $db->delete_query('templates', "tid='".(int)$live['tid']."'");
+        while ($candidate = $db->fetch_array($candidates)) {
+            $id = (int)$candidate['id'];
+            $sid = (int)$candidate['template_sid'];
+            $name = (string)$candidate['template_name'];
+            af_adaptivethemeframework_activation_stage('restore[template=' . $name . ',sid=' . $sid . ']');
+            $restored = af_atf_legacy_lease_transaction(static function () use ($db, $table, $sid, $name, $id, $states): bool {
+                $lease = af_atf_legacy_lease_row($table, "id={$id} AND ({$states})");
+                if (!$lease || (int)$lease['template_sid'] !== $sid || $lease['template_name'] !== $name) {
+                    throw new RuntimeException('ATF_TEMPLATE_LEASE_CHANGED');
+                }
+
+                $identity = "title='" . $db->escape_string($name) . "' AND sid={$sid}";
+                $live = af_atf_legacy_lease_row('templates', $identity);
+                $current = (string)($live['template'] ?? '');
+                $previous = (string)$lease['previous_content'];
+                $seed = (string)$lease['atf_seed_content'];
+                $now = defined('TIME_NOW') ? TIME_NOW : time();
+                $matchesInstalled = $live && hash_equals((string)$lease['atf_installed_checksum'],
+                    af_adaptivethemeframework_checksum($current));
+                $matchesSeed = $live && hash_equals((string)$lease['atf_seed_checksum'], af_adaptivethemeframework_checksum($seed))
+                    && hash_equals(af_adaptivethemeframework_canonical_template_checksum($seed),
+                        af_adaptivethemeframework_canonical_template_checksum($current));
+                $validBackup = hash_equals((string)$lease['previous_checksum'], af_adaptivethemeframework_checksum($previous));
+                if ((!$matchesInstalled && !$matchesSeed) || !$validBackup
+                    || (int)$lease['template_tid'] !== (int)($live['tid'] ?? 0)) {
+                    $db->update_query($table, ['ownership_state' => 'restore_conflict',
+                        'current_content' => af_adaptivethemeframework_db_string($current), 'updated_at' => $now], "id={$id}");
+                    if ((af_atf_legacy_lease_row($table, "id={$id}")['ownership_state'] ?? '') !== 'restore_conflict') {
+                        throw new RuntimeException('ATF_TEMPLATE_CONFLICT_UNVERIFIED');
+                    }
+                    return false;
+                }
+
+                $tid = (int)$live['tid'];
+                $dateline = (int)$lease['previous_dateline'];
+                $hadOverride = (int)$lease['previous_exists'] === 1;
+                if ($hadOverride) {
+                    $db->update_query('templates', ['template' => af_adaptivethemeframework_db_string($previous),
+                        'dateline' => $dateline], "tid={$tid}");
+                } else {
+                    $db->delete_query('templates', "tid={$tid}");
+                }
+                $restored = af_atf_legacy_lease_row('templates', $identity);
+                if ($hadOverride ? (!$restored || (int)$restored['tid'] !== $tid
+                    || (int)$restored['dateline'] !== $dateline || (string)$restored['template'] !== $previous) : (bool)$restored) {
+                    throw new RuntimeException('ATF_TEMPLATE_RESTORE_UNVERIFIED');
+                }
+                $db->update_query($table, ['ownership_state' => 'restored', 'updated_at' => $now, 'restored_at' => $now], "id={$id}");
+                $saved = af_atf_legacy_lease_row($table, "id={$id}");
+                if (!$saved || $saved['ownership_state'] !== 'restored' || (int)$saved['restored_at'] !== $now) {
+                    throw new RuntimeException('ATF_TEMPLATE_RELEASE_UNVERIFIED');
+                }
+                return true;
+            });
+            if ($restored) {
+                af_adaptivethemeframework_refresh_template_cache();
+            } else {
+                $ok = false;
+                af_store_addon_lifecycle_diagnostic(AF_ADAPTIVETHEMEFRAMEWORK_ID, 'disable',
+                    'restore', new RuntimeException("ATF_TEMPLATE_RESTORE_CONFLICT: {$name}/{$sid}"));
+            }
         }
-        $restored = $db->fetch_array($db->simple_select('templates', 'tid,template,dateline', "title='{$templateName}' AND sid='{$sid}'", ['limit' => 1]));
-        $restoreVerified = (int)$lease['previous_exists'] === 1
-            ? ($restored && hash_equals((string)$lease['previous_checksum'], af_adaptivethemeframework_checksum((string)$restored['template'])))
-            : !$restored;
-        if (!$restoreVerified) {
-            $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['ownership_state' => af_adaptivethemeframework_db_string('restore_failed'), 'current_content' => af_adaptivethemeframework_db_string((string)($restored['template'] ?? '')), 'updated_at' => $now], "id='".(int)$lease['id']."'");
-            $ok = false;
-            break;
-        }
-        $db->update_query(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME, ['ownership_state' => af_adaptivethemeframework_db_string('restored'), 'updated_at' => $now, 'restored_at' => $now], "id='".(int)$lease['id']."'");
+    } catch (Throwable $error) {
+        af_store_addon_lifecycle_diagnostic(AF_ADAPTIVETHEMEFRAMEWORK_ID, 'disable',
+            (string)($GLOBALS['af_adaptivethemeframework_activation_stage'] ?? 'restore'), $error);
+        return false;
     }
-    af_adaptivethemeframework_refresh_template_cache();
     return $ok;
 }
 

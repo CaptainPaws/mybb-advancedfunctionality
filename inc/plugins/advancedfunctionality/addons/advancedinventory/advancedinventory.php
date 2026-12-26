@@ -77,7 +77,6 @@ function af_advancedinventory_install(): void
 
     af_advancedinventory_ensure_inventory_storage();
     af_advancedinventory_upgrade_schema();
-    af_advinv_normalize_customization_items_in_db();
 
     if (!$db->table_exists('af_advinv_equipped')) {
         require_once __DIR__.'/modules/OwnerSchema.php';
@@ -85,7 +84,6 @@ function af_advancedinventory_install(): void
     }
 
     af_advancedinventory_templates_install_or_update();
-    af_advancedinventory_migrate_from_shop();
     af_advancedinventory_write_schema_markdown();
     if (!af_advancedinventory_alias_sync()) {
         af_advancedinventory_alias_sync_notice_on_failure();
@@ -97,7 +95,6 @@ function af_advancedinventory_install(): void
 function af_advancedinventory_activate(): void
 {
     require_once __DIR__.'/modules/ActivationPreflight.php';
-    af_advinv_run_customization_subtype_migration();
     $blocker = af_advinv_activation_blocker();
     if ($blocker !== null) throw new RuntimeException($blocker);
 
@@ -1775,6 +1772,11 @@ function af_advancedinventory_api_appearance_apply(): void
         af_advancedinventory_json(['ok' => false, 'error' => 'appearance_target_not_user_assignable'], 422);
     }
 
+    try {
+        af_aa_assert_legacy_user_activity_unambiguous($ownerUid, [$targetKey]);
+    } catch (RuntimeException) {
+        af_advancedinventory_json(['ok' => false, 'error' => 'appearance_legacy_review_required'], 409);
+    }
     af_aa_upsert_user_assignment($ownerUid, $targetKey, $presetId);
 
     af_advinv_clear_legacy_active_appearance($ownerUid, $targetKey);
@@ -1812,6 +1814,11 @@ function af_advancedinventory_api_appearance_unapply(): void
         af_advancedinventory_json(['ok' => false, 'error' => 'appearance_target_missing'], 422);
     }
 
+    try {
+        af_aa_assert_legacy_user_activity_unambiguous($ownerUid, [$targetKey]);
+    } catch (RuntimeException) {
+        af_advancedinventory_json(['ok' => false, 'error' => 'appearance_legacy_review_required'], 409);
+    }
     af_aa_delete_user_assignment($ownerUid, $targetKey);
     af_advinv_clear_legacy_active_appearance($ownerUid, $targetKey);
 

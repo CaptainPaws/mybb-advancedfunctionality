@@ -56,6 +56,13 @@ class AF_Admin_Advancedappearance
     {
         global $mybb;
 
+        if ($mybb->get_input('section') === 'legacy_repair') {
+            require_once __DIR__ . '/legacy-activity-repair.php';
+            self::renderNav('legacy_repair');
+            AF_AA_LegacyActivityRepair::render(self::baseUrl('legacy_repair'));
+            return;
+        }
+
         if (function_exists('af_aa_ensure_schema')) {
             af_aa_ensure_schema();
         }
@@ -250,6 +257,7 @@ class AF_Admin_Advancedappearance
         echo '<a class="button" style="margin-right:8px;" href="' . htmlspecialchars_uni(self::baseUrl('presets', self::resolvePresetDo($do))) . '">Каталог пресетов</a>';
         echo '<a class="button" href="' . htmlspecialchars_uni(self::baseUrl('assignments')) . '">Назначения пользователям</a>';
         echo ' <a class="button" href="index.php?module=config-settings">Настройки ёмкости личных пресетов (AdvancedAppearance)</a>';
+        echo ' <a class="button" href="' . htmlspecialchars_uni(self::baseUrl('legacy_repair')) . '">Legacy-назначения</a>';
         echo '</div>';
 
         if ($section === 'presets') {

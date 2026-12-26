@@ -154,6 +154,12 @@ Uninstall follows the same guarded release and must retain unresolved conflict r
 It must never drop the ledger while an `owned`, `manual_override`, or `restore_conflict`
 record exists.
 
+## Transaction boundary for legacy templates
+
+Each (template set, template name) is committed separately on the MyBB writer. Acquire and update lock the lease and template identity, verify source checksums and read back installed bytes and metadata before committing. Release checks identity and ownership evidence, restores original bytes and dateline, and verifies the ledger transition. A failed row rolls back. An independently changed template remains in place and records a diagnostic conflict. Other committed rows remain committed.
+
+Legacy template transactions require the MyBB mysqli writer and InnoDB tables. On unsupported storage the lifecycle reports a failure without converting a table. Unresolved release keeps ATF enabled at the Core toggle so other writers cannot assume ownership. D11 and publication stores use their existing lifecycle.
+
 ## Install-time patch migration register
 
 These are future migrations, not permission to modify templates in this task. “Disable”

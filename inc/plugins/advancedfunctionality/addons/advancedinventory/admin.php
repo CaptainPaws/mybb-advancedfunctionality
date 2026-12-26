@@ -52,6 +52,16 @@ class AF_Admin_Advancedinventory
     {
         global $mybb;
         $view = trim((string)$mybb->get_input('do'));
+        if ($view === 'legacy_repair') {
+            require_once __DIR__ . '/modules/LegacyFilterRepair.php';
+            return '<p><a href="' . htmlspecialchars_uni(self::baseUrl('legacy_item_repair')) . '">Подтипы и источники импорта</a> '
+                . '<a href="' . htmlspecialchars_uni(self::baseUrl('acs_schema')) . '">Подготовка схемы</a></p>'
+                . AF_ADVINV_LegacyFilterRepair::render(self::baseUrl('legacy_repair'));
+        }
+        if ($view === 'legacy_item_repair') {
+            require_once __DIR__ . '/modules/LegacyItemRepair.php';
+            return AF_ADVINV_LegacyItemRepair::render(self::baseUrl('legacy_item_repair'));
+        }
         if ($view === 'acs_schema') {
             require_once __DIR__.'/modules/OwnerSchemaAdmin.php';
             return AF_ADVINV_OwnerSchemaAdmin::render(self::baseUrl('acs_schema'));
@@ -180,6 +190,7 @@ class AF_Admin_Advancedinventory
         $html = '';
         $html .= '<div class="af-box"><h2>Инвентари пользователей</h2>';
         $html .= '<p><a class="button" href="' . htmlspecialchars_uni($entitiesUrl) . '">Категории инвентаря</a> <a class="button" href="' . htmlspecialchars_uni($filtersUrl) . '">Сабфильтры категорий</a> <a class="button" href="' . htmlspecialchars_uni($mapUrl) . '">Мост Shop → Inventory</a></p>';
+        $html .= '<p><a class="button" href="' . htmlspecialchars_uni(self::baseUrl('legacy_repair')) . '">Legacy-фильтры</a></p>';
         $html .= '<form method="post" action="' . htmlspecialchars_uni(self::baseUrl()) . '" onsubmit="return confirm(\'Сбросить тестовые данные Shop + Inventory? Действие необратимо.\');" style="margin:0 0 12px 0;">';
         $html .= '<input type="hidden" name="my_post_key" value="' . htmlspecialchars_uni($mybb->post_code) . '">';
         $html .= '<input type="hidden" name="do" value="reset_test_data">';

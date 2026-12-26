@@ -103,29 +103,8 @@ function af_advancedappearance_deactivate(): void
 
 function af_advancedappearance_uninstall(): void
 {
-    global $db;
-
-    af_require_empty_addon_storage(AF_AA_ID, [AF_AA_PRESETS_TABLE_NAME, AF_AA_ASSIGNMENTS_TABLE_NAME, 'af_aa_slot_grants', 'af_aa_active']);
-
     af_aa_remove_page_aliases();
-    af_aa_remove_front_templates();
-
-    if ($db->table_exists(AF_AA_PRESETS_TABLE_NAME)) {
-        $db->drop_table(AF_AA_PRESETS_TABLE_NAME);
-    }
-
-    if ($db->table_exists(AF_AA_ASSIGNMENTS_TABLE_NAME)) {
-        $db->drop_table(AF_AA_ASSIGNMENTS_TABLE_NAME);
-    }
-
-    if ($db->table_exists('af_aa_slot_grants')) $db->drop_table('af_aa_slot_grants');
-
-    $db->delete_query('settings', "name LIKE 'af_" . AF_AA_ID . "_%'");
-    $db->delete_query('settinggroups', "name='af_" . AF_AA_ID . "'");
-
-    if (function_exists('rebuild_settings')) {
-        rebuild_settings();
-    }
+    // Presets, links and installed template overrides are retained.
 }
 
 function af_aa_is_enabled(): bool
@@ -710,6 +689,22 @@ function af_aa_inventory_assignment_storage_ready(): bool
         }
     }
     return true;
+}
+
+/** An ordinary assignment must not silently choose between conflicting legacy rows. */
+function af_aa_assert_legacy_user_activity_unambiguous(int $uid, array $targets): void
+{
+    global $db;
+    if ($uid < 1 || !$targets || !$db->table_exists('af_aa_active')) {
+        return;
+    }
+    $keys = implode(',', array_map(static fn(string $key): string => "'" . $db->escape_string($key) . "'", $targets));
+    $query = $db->write_query('SELECT target_key FROM ' . TABLE_PREFIX . "af_aa_active
+        WHERE entity_type='user' AND entity_id={$uid} AND target_key IN ({$keys})
+        GROUP BY target_key HAVING COUNT(*)>1 LIMIT 1", true);
+    if (!$query || $db->fetch_array($query)) {
+        throw new RuntimeException('AA_LEGACY_ACTIVITY_REVIEW_REQUIRED');
+    }
 }
 
 /** Retire a legacy assignment only as part of an authorized user assignment change. */

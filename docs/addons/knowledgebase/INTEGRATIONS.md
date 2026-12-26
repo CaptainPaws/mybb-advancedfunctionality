@@ -2,6 +2,8 @@
 
 Владелец canonical Meta JSON, ARPG definitions/versions/fingerprints, B1/B2, base_ep и typed math_modifiers. CS/ACS pinned snapshots; Inventory/Shop item defs, Characters canon, AET identity, ATF/AE/ThreadFields/Workflow UI. KB не исполняет AST и не владеет боевыми ресурсами.
 
+Обычное сохранение Origin Variant допускает новые flat. ACP записывает явную корректировку legacy percent после preview с историей исходного определения.
+
 Карта исторически обнаруженных связей (не декларация hard dependencies): [adaptivethemeframework](../adaptivethemeframework/README.md), [advancedelementtheme](../advancedelementtheme/README.md), [advancededitor](../advancededitor/README.md), [charactersheets](../charactersheets/README.md), [advancedthreadfields](../advancedthreadfields/README.md). Проверять актуальный enabled/capability, ACL и версию контракта; отсутствующий owner ограничивает зависимую операцию, не допускает прямых writes или принудительного bootstrap.
 
 ## Детальные контракты (читать выборочно)

@@ -163,3 +163,8 @@ The historical migration that adopted/deleted lookalike CUSTOM links is removed.
 Section metadata and administrator ordering are not reset. If an installed addon
 still ships an old callback/manifest, the registry gate also rejects its ordinary
 links; deploy the complete update to remove the old declarations themselves.
+
+
+## XMLHTTP and manifest ownership
+
+A manifest may declare exact terminal AF actions in xmlhttp_actions. A single claim selects the owner's existing handler. The generic af_addon_api target is resolved against the server manifest. Owners that support direct dispatch without the legacy XMLHTTP bootstrap declare xmlhttp_addon_api. Native actions, unknown extension actions and ambiguous claims keep the compatible initialization path. The owner continues to enforce authentication, ACL, CSRF and its response contract.
