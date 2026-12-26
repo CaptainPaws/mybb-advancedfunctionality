@@ -274,7 +274,7 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         }
         $gameplayEvent = new AF_ACS_GameplayEvent($event, AF_ACS_GameplayEventKind::Action, $operation,
             $row['session_id'], $row['encounter_id'], null, $row['author_uid'], array_values($affected), $policy,
-            ['before'=>(string)$encounter['encounter_version'], 'after'=>(string)((int)$encounter['encounter_version']+1)],
+            ['session_version'=>(string)$session['session_version'], 'encounter_version'=>(string)$encounter['encounter_version']],
             ['state'=>'committed','actions'=>$actions], $ownerEffects, AF_ACS_EventAudience::Gm, $now,
             executorId: $actions[0]['entity_id']);
         $payload=self::json(['schema_version'=>1,'gameplay_event'=>$gameplayEvent->record(),'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,
