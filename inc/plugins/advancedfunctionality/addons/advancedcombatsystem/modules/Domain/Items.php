@@ -59,7 +59,13 @@ final class AF_ACS_Items
             }
         }
         // A1.2/A1.3: one AP even at full HP/zero effect; no hit-dependent refund.
-        $costs=[['kind'=>'ap','amount'=>1]];
+        $r3Consumable=isset($state['individual_ap']) && $spec['operation']==='consume';
+        if ($r3Consumable) {
+            $group=$state['entities'][$actor]['group_id']??null;
+            if ($group===null || ($virtual['consumables_used'][$group]??0)>=5) self::fail('ACS_ITEM_CONSUMABLE_QUOTA_EXHAUSTED');
+            $virtual['consumables_used'][$group]=1+($virtual['consumables_used'][$group]??0);
+        }
+        $costs=[['kind'=>'ap','amount'=>$r3Consumable?0:1]];
         $r=AF_ACS_Effects::simulate($state,['actor_id'=>$actor,'costs'=>$costs,'effects'=>$effects]);
         return ['state'=>$r->serverState(),'stats'=>$stats,'virtual'=>$virtual,'trace'=>$r->serverTrace(),'modifier_trace'=>$modifierTrace,'costs'=>$costs];
     }

@@ -98,7 +98,9 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         foreach ($frozen['seals'] as $i=>$s) {
             $a=$s['payload']['action'];$ability=$prepared['context']['abilities'][$a['actor_id']][$a['ability_key']];
             if ($ability['source_ref']!==$s['payload']['pin']) { throw new RuntimeException('ACS_SEAL_PIN_CHANGED'); }
-            AF_ACS_OperationCost::assertEnergyBinding($s['payload']['cost_plan']??[],$result->serverInitial()['session_energy'][$a['actor_id']]??null);
+            $initial=$result->serverInitial();
+            $owner=AF_ACS_SessionEnergy::poolOwner($initial,$a['actor_id']);
+            AF_ACS_OperationCost::assertEnergyBinding($s['payload']['cost_plan']??[],$initial['session_energy'][$owner]??null);
             $v=$prepared['prepared'][$i][2];unset($v['session_version'],$v['encounter_version']);ksort($v);$dependencies[]=$v;
         }
         // Exact SealService confirmation-v1 representation; no new formulas or random source.

@@ -29,7 +29,7 @@ final class AF_ACS_GameplayEvent
         public readonly string $id,
         public readonly AF_ACS_GameplayEventKind $kind,
         public readonly string $operationKey,
-        public readonly string $sessionId,
+        public readonly ?string $sessionId,
         public readonly ?string $encounterId,
         public readonly ?string $sceneId,
         public readonly string $initiatorUid,

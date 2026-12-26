@@ -48,7 +48,8 @@ final class AF_ACS_SealService
                 $pin=$p['context']['abilities'][$a['actor_id']][$a['ability_key']]['source_ref']??null;
                 if($pin!==$payload['pin'])throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
                 $this->repo->verifySealDefinition($draft['session_id'],$row,$payload);
-                AF_ACS_OperationCost::assertEnergyBinding($payload['cost_plan']??[],$p['context']['state']['session_energy'][$a['actor_id']]??null);
+                $owner=AF_ACS_SessionEnergy::poolOwner($p['context']['state'],$a['actor_id']);
+                AF_ACS_OperationCost::assertEnergyBinding($payload['cost_plan']??[],$p['context']['state']['session_energy'][$owner]??null);
                 $v=$p['prepared'][$i][2];unset($v['session_version'],$v['encounter_version']);ksort($v);$dependencies[]=$v;
             }
             $ordered=$p['ordered'];foreach($ordered as &$a)unset($a['scenario']);unset($a);
@@ -121,9 +122,10 @@ final class AF_ACS_SealService
                         $actor=$action['actor_id'];
                         $plan=$p['action_costs'][$position]??($p['context']['action_abilities'][$position]
                             ??$p['context']['abilities'][$actor][$action['ability_key']])['costs'];
-                        $energyAtAction[$position]=$energy[$actor]??null;
+                        $owner=AF_ACS_SessionEnergy::poolOwner($p['context']['state'],$actor);
+                        $energyAtAction[$position]=$owner===null?null:$energy[$owner];
                         $energyPlan=AF_ACS_OperationCost::plan($plan,[],$energyAtAction[$position],true);
-                        if (isset($energyPlan['energy'])) $energy[$actor]['current']=$energyPlan['energy']['remaining'];
+                        if (isset($energyPlan['energy'])) $energy[$owner]['current']=$energyPlan['energy']['remaining'];
                         if (isset($active[$position])
                             && ($this->repo->sealPayload($active[$position])['cost_plan']['energy']??null)!==($energyPlan['energy']??null)) {
                             throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
@@ -133,7 +135,8 @@ final class AF_ACS_SealService
                 $used=$d['turn_id']==='0'?$this->repo->preRoundQuota($d):$this->repo->sealQuota($d['turn_id']);$cost=0;$costs=[];
                 foreach(array_slice($actions,count($active)) as $offset=>$a){$c=$p['action_costs'][count($active)+$offset]??($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['costs']??null);
                     $ap=is_array($c)?array_values(array_filter($c,static fn($cost)=>$cost['kind']==='ap')):[];if(count($ap)!==1||(!AF_ACS_ObjectInteraction::isAction($a['ability_key'])&&!isset($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['prepared_action'])&&!isset($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['granted_use'])&&count(array_filter($c,static fn($entry)=>$energy===null || !in_array($entry['kind'],['resource','ep'],true)
-                        || ($entry['kind']==='resource' && ($entry['resource']??null)!=='ep')))!==1)||!is_int($ap[0]['amount'])||($ap[0]['amount']<0||$ap[0]['amount']===0&&$a['ability_key']!=='participation:surrender'))throw new RuntimeException('ACS_SEAL_ZERO_AP_UNSUPPORTED');$cost+=$ap[0]['amount'];$costs[]=$ap[0]['amount'];}
+                        || ($entry['kind']==='resource' && ($entry['resource']??null)!=='ep')))!==1)||!is_int($ap[0]['amount'])||($ap[0]['amount']<0||$ap[0]['amount']===0&&$a['ability_key']!=='participation:surrender'
+                        && !(isset($p['context']['state']['individual_ap']) && str_starts_with($a['ability_key'],'item:consume:'))))throw new RuntimeException('ACS_SEAL_ZERO_AP_UNSUPPORTED');$cost+=$ap[0]['amount'];$costs[]=$ap[0]['amount'];}
                 foreach(array_slice($actions,count($active)) as $a)if($a['ability_key']==='participation:surrender'){
                     foreach($this->repo->turnSealedActions($d['turn_id']) as $past)if((string)$past['actor_entity_id']===$a['actor_id']&&(json_decode($past['payload_json'],true)['action']['ability_key']??null)==='participation:surrender')throw new RuntimeException('ACS_SURRENDER_SEAL_LIMIT');
                 }
@@ -141,7 +144,11 @@ final class AF_ACS_SealService
                 if ($individual===null) {
                     if($used+$cost>$p['scope']['turn']['ap'])throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
                 } else {
-                    $quota=$this->repo->individualSealQuota($d['turn_id']);
+                    $quota=$d['turn_id']==='0'?[$actions[0]['actor_id']=>$used]:$this->repo->individualSealQuota($d['turn_id']);
+                    if ($d['turn_id']==='0' && isset($individual[$actions[0]['actor_id']])) {
+                        // The pre-round ledger already includes published seals. Compare the seal quota against the full cap.
+                        $individual[$actions[0]['actor_id']]['ap']['current']=$individual[$actions[0]['actor_id']]['ap']['maximum'];
+                    }
                     foreach(array_slice($actions,count($active)) as $index=>$a) {
                         $actor=$a['actor_id'];
                         $quota[$actor]=(int)($quota[$actor]??0)+$costs[$index];

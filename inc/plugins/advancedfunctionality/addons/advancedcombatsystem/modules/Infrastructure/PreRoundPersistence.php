@@ -20,6 +20,8 @@ trait AF_ACS_PreRoundPersistence
     public function preRoundCommitments(string $sid,string $eid): array
     {
         $rows=$this->sql('SELECT * FROM '.$this->table('pre_round_commitments').' WHERE session_id=? AND encounter_id=? ORDER BY id',[$sid,$eid])['rows'];$totals=[];
+        $byEntity=[];
+        $budget=$rows?AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($this->encounter($sid,$eid))):null;
         foreach($rows as $r){
             $p=$this->sql('SELECT * FROM '.$this->table('prepared_actions').' WHERE id=? AND session_id=? AND encounter_id=?',[$r['prepared_action_id'],$sid,$eid])['rows'][0]??null;
             $event=$this->sql('SELECT e.operation_key,e.source_entity_id,o.status FROM '.$this->table('events').' e JOIN '.$this->table('operations').' o ON o.operation_key=e.operation_key WHERE e.id=? AND e.session_id=? AND e.encounter_id=? AND e.event_type=?',[$r['source_event_id'],$sid,$eid,'encounter.prepared_register'])['rows'][0]??null;
@@ -30,14 +32,31 @@ trait AF_ACS_PreRoundPersistence
             $seal=$this->sql('SELECT * FROM '.$this->table('sealed_actions').' WHERE id=?',[$r['source_sealed_action_id']])['rows'][0]??throw new RuntimeException('ACS_PRE_ROUND_INTEGRITY');
             $payload=$this->sealPayload($seal);$this->verifySealDefinition($sid,$seal,$payload);
             if($seal['status']!=='published'||$payload['pin']!==$c['ability_pin']||$payload['action']['actor_id']!==(string)$r['entity_id']||(int)$seal['ap_cost']!==(int)$r['paid_ap']||$this->sealTape((string)$seal['id'])!==AF_ACS_PreparedAction::TAPE)throw new RuntimeException('ACS_PRE_ROUND_INTEGRITY');
-            $group=(string)$r['control_group_id'];$totals[$group]=($totals[$group]??0)+(int)$r['paid_ap'];if($totals[$group]>3)throw new RuntimeException('ACS_PRE_ROUND_OVERCOMMIT');
+            if ($budget===null) {
+                $group=(string)$r['control_group_id'];
+                $totals[$group]=($totals[$group]??0)+(int)$r['paid_ap'];
+                if($totals[$group]>3)throw new RuntimeException('ACS_PRE_ROUND_OVERCOMMIT');
+            } else {
+                $entity=(string)$r['entity_id'];
+                $byEntity[$entity]=($byEntity[$entity]??0)+(int)$r['paid_ap'];
+                if ($byEntity[$entity]>$budget) throw new RuntimeException('ACS_PRE_ROUND_OVERCOMMIT');
+            }
         }
         $prepared=$this->sql('SELECT id FROM '.$this->table('prepared_actions').' WHERE session_id=? AND encounter_id=? AND source_entity_turn_id=0',[$sid,$eid])['rows'];
         $recorded=array_map('strval',array_column($rows,'prepared_action_id'));
         if(count($prepared)!==count($rows))throw new RuntimeException('ACS_PRE_ROUND_INTEGRITY');
         foreach($prepared as $p)if(!in_array((string)$p['id'],$recorded,true))throw new RuntimeException('ACS_PRE_ROUND_INTEGRITY');
-        return ['rows'=>$rows,'totals'=>$totals];
+        return ['rows'=>$rows,'totals'=>$totals,'by_entity'=>$byEntity];
     }
+    public function preRoundIndividualAP(array $encounter,array $entity,array $commitments): ?array
+    {
+        $baseline=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter));
+        $budget=$baseline===null?null:AF_ACS_IndividualAP::openingBudget($baseline,$entity['kind']);
+        if ($budget===null) return null;
+        $spent=$commitments['by_entity'][$entity['id']]??0;
+        return ['ap'=>['current'=>AF_ACS_Clock::availableAP($budget,$spent),'maximum'=>$budget],'version'=>1];
+    }
+
     public function preRoundBudget(string $sid,string $group): int
     {
         $g=$this->clockGroup($sid,$group);if(!$g||json_decode($g['config_json'],true)!==['schema_version'=>1])throw new RuntimeException('ACS_CLOCK_DEPENDENCY_BLOCKED');return 3;
@@ -46,13 +65,18 @@ trait AF_ACS_PreRoundPersistence
     {
         $a=json_decode($draft['mechanics_json'],true,32,JSON_THROW_ON_ERROR)['actions'][0]??null;
         if(!$a)throw new RuntimeException('ACS_PRE_ROUND_UNAVAILABLE');$e=$this->entity($draft['session_id'],$a['actor_id']);
-        $row=$this->sql('SELECT COALESCE(SUM(s.ap_cost),0) AS qty FROM '.$this->table('sealed_actions').' s JOIN '.$this->table('drafts').' d ON d.id=s.draft_id JOIN '.$this->table('entities').' e ON e.id=s.actor_entity_id WHERE d.encounter_id=? AND d.turn_id=0 AND e.control_group_id=?',[$draft['encounter_id'],$e['control_group_id']])['rows'][0];return (int)$row['qty'];
+        $encounter=$this->encounter($draft['session_id'],$draft['encounter_id']);
+        $r3=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($encounter))!==null;
+        $identity=$r3?'s.actor_entity_id':'e.control_group_id';
+        $row=$this->sql('SELECT COALESCE(SUM(s.ap_cost),0) AS qty FROM '.$this->table('sealed_actions').' s JOIN '.$this->table('drafts').' d ON d.id=s.draft_id JOIN '.$this->table('entities').' e ON e.id=s.actor_entity_id WHERE d.encounter_id=? AND d.turn_id=0 AND '.$identity.'=?',[$draft['encounter_id'],$r3?$e['id']:$e['control_group_id']])['rows'][0];return (int)$row['qty'];
     }
     private function addPreRoundCommitment(array $session,array $encounter,array $entity,array $seal,string $prepared,int $ap,array $pin): void
     {
         $this->commandWrite();
         // registerPrepared already checked the locked group total before inserting its prepared row.
-        if($ap<1||$ap>$this->preRoundBudget($session['id'],$entity['control_group_id']))throw new RuntimeException('ACS_PRE_ROUND_OVERCOMMIT');
+        $individual=$this->preRoundIndividualAP($encounter,$entity,[]);
+        $maximum=$individual['ap']['maximum']??$this->preRoundBudget($session['id'],$entity['control_group_id']);
+        if($ap<1||$ap>$maximum)throw new RuntimeException('ACS_PRE_ROUND_OVERCOMMIT');
         $this->sql('INSERT INTO '.$this->table('pre_round_commitments').' (session_id,encounter_id,entity_id,control_group_id,prepared_action_id,source_sealed_action_id,operation_key,paid_ap,ability_pin_json) VALUES (?,?,?,?,?,?,?,?,?)',[$session['id'],$encounter['id'],$entity['id'],$entity['control_group_id'],$prepared,$seal['id'],'pre-round:seal:'.$seal['id'],$ap,self::json(['schema_version'=>1,'pin'=>$pin])]);
     }
     /** Existing RoundManagement closing protocol; no fake resolved state or turn reopen. */

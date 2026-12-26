@@ -252,8 +252,10 @@ function af_advancedcombatsystem_xmlhttp(): void
     if($mybb->get_input('op')==='combat_preview'){require_once __DIR__.'/modules/Presentation/BuilderController.php';AF_ACS_BuilderController::dispatch();}
     try {
         if(empty($mybb->user['uid']))throw new RuntimeException('ACS_LOGIN_REQUIRED');
-        if((int)($_SERVER['CONTENT_LENGTH']??0)>16384)throw new RuntimeException('ACS_REQUEST_TOO_LARGE');
-        $service=af_advancedcombatsystem_sessions();$op=$mybb->get_input('op');
+        $op=$mybb->get_input('op');
+        $requestLimit=$op==='check_seal'?212992:16384;
+        if((int)($_SERVER['CONTENT_LENGTH']??0)>$requestLimit)throw new RuntimeException('ACS_REQUEST_TOO_LARGE');
+        $service=af_advancedcombatsystem_sessions();
         if($op==='list')$data=$service->list($mybb->get_input('after')?:'0');
         elseif($op==='get')$data=$service->view($mybb->get_input('session_id'),true);
         elseif(str_starts_with($op,'round_manage_')) {
@@ -312,14 +314,36 @@ function af_advancedcombatsystem_xmlhttp(): void
                 $data=$custody->command(substr($op,8),$input);
             }
         }
+        elseif($op==='check_outside_execute') {
+            require_once __DIR__.'/modules/Application/OutsideCheckService.php';
+            $database=$GLOBALS['db'];
+            $input=[];
+            foreach (['tid','sheet_id','action_key','operation_key','definition_fingerprint','retry_operation_key'] as $field) {
+                $input[$field]=$mybb->get_input($field);
+            }
+            $data=(new AF_ACS_OutsideCheckService(new AF_ACS_OperationStore($database),new AF_ACS_EncounterRepository($database),new AF_ACS_SessionAccess))->execute($input);
+        }
         elseif($op==='check_catalog') {
             $data=af_advancedcombatsystem_encounters()->actionCatalog()->choices(
                 $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id')?:null,
                 $mybb->get_input('entity_id'),$mybb->get_input('action_key')?:null);
         }
+        elseif($op==='check_preview') {
+            $data=af_advancedcombatsystem_encounters()->actionCatalog()->preview(
+                $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id')?:null,
+                $mybb->get_input('entity_id'),$mybb->get_input('action_key'));
+        }
         elseif($op==='check_history') {
             $data=af_advancedcombatsystem_encounters()->checkExecution()->history(
                 $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('event_id'));
+        }
+        elseif($op==='check_seal') {
+            $input=[];
+            foreach (['operation_key','action_key','expected_version','entity_id','definition_fingerprint','retry_event_id','prose'] as $field) {
+                $input[$field]=$mybb->get_input($field);
+            }
+            $data=af_advancedcombatsystem_encounters()->checkExecution()->seal(
+                $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id'),$input);
         }
         elseif($op==='check_execute') {
             $input=[];
@@ -529,7 +553,7 @@ function af_advancedcombatsystem_session_failure(Throwable $error,?string $regis
         return ['category'=>'VALIDATION_ERROR','request_id'=>$id,'error_id'=>$id,'message'=>'Регистрация заблокирована.',
             'diagnostics'=>$diagnostics,'diagnostic_groups'=>af_acs_registration_diagnostic_groups($diagnostics)];
     }
-    if (in_array(($GLOBALS['mybb']??null)?->get_input('op'),['check_catalog','check_execute','check_history'],true)
+    if (in_array(($GLOBALS['mybb']??null)?->get_input('op'),['check_catalog','check_preview','check_seal','check_execute','check_history','check_outside_execute'],true)
         && !in_array($error->getMessage(),['ACS_COMMIT_UNKNOWN','ACS_ROLLBACK_UNKNOWN','ACS_RECOVERY_REQUIRED'],true)) {
         require_once __DIR__.'/modules/Presentation/CheckLabels.php';
         $id=bin2hex(random_bytes(16));
