@@ -115,13 +115,24 @@ class AF_ACS_RegistrationSource
     }
 
     /** Project only owner-proven rank grants; leave unsupported/conditional input in provenance. */
-    public function episodeCompetencies(int $sheetId, array $specializations): ?array
+    public function episodeCompetencies(int $sheetId, array $specializations, ?int $sourceTid = null): ?array
     {
         require_once __DIR__.'/../../Application/MechanicalPropertiesService.php';
         require_once __DIR__.'/../../Domain/CompetencySource.php';
         require_once AF_ADDONS.'knowledgebase/modules/arpg_competency.php';
         $sources=[];$keys=[];
-        foreach ($specializations['items'] as $item) {
+        $completeBase=$sourceTid!==null && af_is_addon_enabled('advancedthreadfields') && af_is_addon_enabled('characterworkflow');
+        if ($completeBase) {
+            require_once AF_ADDONS.'charactersheets/modules/starting_competencies.php';
+            try {
+                $sources=af_cs_starting_competency_sources($sourceTid,$sheetId,$specializations['class']??null);
+                foreach ($sources as $source) foreach ($source->contributions as $grant) $keys[]=$grant->key;
+            } catch (AF_ACS_FormulaError $error) {
+                return ['ready'=>false,'reason'=>$error->diagnosticCode];
+            }
+        }
+        foreach ($specializations['items']??[] as $item) {
+            if (($item['exclusion_reason']??null)!==null) $completeBase=false;
             $contributions=[];
             foreach ($item['definition']['competencies']??[] as $grant) {
                 $keys[]=$grant['key'];
@@ -135,13 +146,18 @@ class AF_ACS_RegistrationSource
                     $contributions);
             }
         }
-        if (!$keys) return null;
+        if (!$keys) {
+            return $sourceTid===null ? null : ['ready'=>$completeBase,'complete_base'=>$completeBase,
+                'projection'=>['properties'=>[],'provenance'=>[]],'definitions'=>[],'missing'=>[]];
+        }
         $catalog=af_kb_read_competencies(array_values(array_unique($keys)),true);
         if ($catalog['error']!==null) return ['ready'=>false,'reason'=>$catalog['error']];
         $diagnostics=array_column($catalog['diagnostics'],'code','key');
         $inputs=array_map(static fn(AF_ACS_CompetencySource $source)=>$source->mechanicalInput($catalog['definitions'],$diagnostics),$sources);
-        $result=(new AF_ACS_MechanicalPropertiesService())->resolveCompetencies(array_keys($catalog['definitions']),$inputs);
-        return ['ready'=>$result->jsonSerialize()['ready'],'projection'=>$result->serverData()];
+        $result=(new AF_ACS_MechanicalPropertiesService())->resolveCompetencies(array_map('strval',array_keys($catalog['definitions'])),$inputs);
+        $definitions=array_map(static fn(array $row)=>['definition_version'=>$row['definition_version']],$catalog['definitions']);
+        return ['ready'=>$result->jsonSerialize()['ready'],'projection'=>$result->serverData(),
+            'complete_base'=>$completeBase,'definitions'=>$definitions,'missing'=>array_map('strval',array_keys($diagnostics))];
     }
 
     public function characterGrant(string $sid,string $key,int $actor): ?AF_ACS_CharacterRegistrationGrant
