@@ -48,11 +48,6 @@ class AF_Admin_Fakeonline
                 self::redirect($baseUrl, 'Фейковые сессии очищены.');
             }
 
-            if ($do === 'reset_state') {
-                self::resetState();
-                self::redirect($baseUrl, 'State-таблица сброшена (очищена).');
-            }
-
             self::redirect($baseUrl, 'Неизвестное действие.');
         }
 
@@ -92,10 +87,6 @@ class AF_Admin_Fakeonline
 
         echo '<button class="button" type="submit" name="do" value="clear_fake_sessions">';
         echo 'Очистить фейковые сессии';
-        echo '</button>';
-
-        echo '<button class="button" type="submit" name="do" value="reset_state" onclick="return confirm(\'Точно очистить af_fakeonline_state?\')">';
-        echo 'Сбросить state';
         echo '</button>';
 
         echo '</div>';
@@ -297,15 +288,6 @@ class AF_Admin_Fakeonline
                 'fake_ip'       => '',
                 'fake_sid'      => '',
             ], "1=1");
-        }
-    }
-
-    private static function resetState(): void
-    {
-        global $db;
-
-        if ($db->table_exists('af_fakeonline_state')) {
-            $db->delete_query('af_fakeonline_state', "1=1");
         }
     }
 

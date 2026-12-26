@@ -115,6 +115,16 @@ final class AF_AA_LegacyActivityRepair
         } elseif ($db->table_exists('af_advinv_owner_state') || $db->table_exists('af_advinv_external_operations')) {
             $blocked[] = 'Схема резервов установлена частично.';
         }
+        $operations = [];
+        if ($db->table_exists('af_advinv_external_operations')) {
+            $operationTable = AF_Owner_Maintenance::table('af_advinv_external_operations');
+            $operations = AF_Owner_Maintenance::rows("SELECT operation_key,item_id,status FROM {$operationTable}
+                WHERE owner_uid={$uid} AND status='prepared' AND (item_id IS NULL OR item_id IN ({$itemIds}))
+                ORDER BY operation_key{$suffix}");
+            if ($operations) {
+                $blocked[] = 'В Inventory есть незавершённая операция для выбранного владельца.';
+            }
+        }
         if ($db->table_exists(AF_AA_ASSIGNMENTS_TABLE_NAME)) {
             $assignmentTable = AF_Owner_Maintenance::table(AF_AA_ASSIGNMENTS_TABLE_NAME);
             $assignments = AF_Owner_Maintenance::rows("SELECT id,preset_id,is_enabled FROM {$assignmentTable}
@@ -122,14 +132,14 @@ final class AF_AA_LegacyActivityRepair
         }
         $equivalent = count(array_unique(array_map(static fn(array $row): string =>
             $row['item_id'] . ':' . $row['is_enabled'], $rows))) === 1;
-        return compact('id', 'rows', 'items', 'assignments', 'reservations', 'blocked', 'equivalent');
+        return compact('id', 'rows', 'items', 'assignments', 'reservations', 'operations', 'blocked', 'equivalent');
     }
 
     private static function apply(int $id, string $expected): string
     {
         global $db;
         $tables = ['af_aa_active', AF_Owner_Maintenance::ARCHIVE];
-        foreach (['af_advinv_items', 'af_advinv_reservations', AF_AA_ASSIGNMENTS_TABLE_NAME] as $dependency) {
+        foreach (['af_advinv_items', 'af_advinv_reservations', 'af_advinv_external_operations', AF_AA_ASSIGNMENTS_TABLE_NAME] as $dependency) {
             if ($db->table_exists($dependency)) {
                 $tables[] = $dependency;
             }

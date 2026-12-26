@@ -565,79 +565,8 @@ SQL;
 
 function af_advancedgallery_uninstall(): bool
 {
-    global $db;
-
-    af_require_empty_addon_storage(AF_AG_ID, [
-        'af_gallery_media', 'af_gallery_album_media', 'af_gallery_albums', 'af_gallery_logs',
-        'af_gallery_external_media', 'af_gallery_provider_secrets', 'af_gallery_audits', 'af_gallery_cleanup_jobs',
-    ]);
-
-    foreach (['af_gallery_external_media','af_gallery_provider_secrets','af_gallery_audits','af_gallery_cleanup_jobs'] as $table) {
-        if ($db->table_exists($table)) $db->drop_table($table);
-    }
-    $db->delete_query('settings', "name IN ('af_advancedgallery_imgbb_enabled','af_advancedgallery_imgbb_max_mb','af_advancedgallery_imgbb_groups','af_advancedgallery_imgbb_allow_url','af_advancedgallery_imgbb_default')");
-    if ($db->table_exists('af_gallery_media')) {
-        $db->drop_table('af_gallery_media');
-    }
-    if ($db->table_exists('af_gallery_logs')) {
-        $db->drop_table('af_gallery_logs');
-    }
-    if ($db->table_exists('af_gallery_album_media')) {
-        $db->drop_table('af_gallery_album_media');
-    }
-    if ($db->table_exists('af_gallery_albums')) {
-        $db->drop_table('af_gallery_albums');
-    }
-
-    $db->delete_query('settings', "name IN (
-        'af_advancedgallery_enabled',
-        'af_advancedgallery_items_per_page',
-        'af_advancedgallery_upload_max_mb',
-        'af_advancedgallery_max_storage_mb',
-        'af_advancedgallery_storage_exempt_staff',
-        'af_advancedgallery_storage_mount_path',
-        'af_advancedgallery_storage_mount_device',
-        'af_advancedgallery_allowed_ext',
-        'af_advancedgallery_thumb_w',
-        'af_advancedgallery_thumb_h',
-        'af_advancedgallery_can_upload_groups',
-        'af_advancedgallery_can_moderate_groups',
-        'af_advancedgallery_autoapprove_groups',
-        'af_advancedgallery_max_albums',
-        'af_advancedgallery_max_media_per_album',
-        'af_advancedgallery_album_visibility_default',
-        'af_advancedgallery_remote_enabled',
-        'af_advancedgallery_remote_whitelist_domains',
-        'af_advancedgallery_remote_allow_oembed',
-        'af_advancedgallery_remote_cache_preview',
-        'af_advancedgallery_remote_max_url_len',
-        'af_gallery_assets_blacklist'
-    )");
-    $db->delete_query('settinggroups', "name IN ('af_advancedgallery','af_advancedgallery_external')");
-
-    $db->delete_query('templates', "title IN (
-        'advancedgallery_page',
-        'advancedgallery_index',
-        'advancedgallery_tile',
-        'advancedgallery_view',
-        'advancedgallery_upload',
-        'advancedgallery_remote_add',
-        'advancedgallery_albums',
-        'advancedgallery_album_tile',
-        'advancedgallery_album_view',
-        'advancedgallery_album_form',
-        'advancedgallery_picker_modal'
-    )");
-
-    if (function_exists('rebuild_settings')) {
-        rebuild_settings();
-    }
-    if (function_exists('af_rebuild_and_reload_settings')) {
-        af_rebuild_and_reload_settings();
-    }
-
     af_ag_sync_alias(false);
-
+    // The catalog, files and provider configuration remain available on reinstall.
     return true;
 }
 

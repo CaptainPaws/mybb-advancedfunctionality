@@ -60,22 +60,8 @@ function af_advancedprofileui_deactivate(): void
 
 function af_advancedprofileui_uninstall(): void
 {
-    global $db;
-
-    af_require_empty_addon_storage(AF_APUI_ID, [AF_APUI_BACKUP_TABLE_NAME]);
-
     af_apui_restore_overrides();
-
-    if ($db->table_exists(AF_APUI_BACKUP_TABLE_NAME)) {
-        $db->drop_table(AF_APUI_BACKUP_TABLE_NAME);
-    }
-
-    $db->delete_query('settings', "name LIKE 'af_" . AF_APUI_ID . "_%'");
-    $db->delete_query('settinggroups', "name='af_" . AF_APUI_ID . "'");
-
-    if (function_exists('rebuild_settings')) {
-        rebuild_settings();
-    }
+    // Keep recovery rows and settings for a later installation.
 }
 
 function af_apui_is_enabled(): bool
@@ -2943,37 +2929,32 @@ function af_apui_restore_overrides(): void
         return;
     }
 
+    $installed = af_apui_load_custom_templates();
     $q = $db->simple_select(AF_APUI_BACKUP_TABLE_NAME, '*');
     while ($backup = $db->fetch_array($q)) {
         $tid = (int)$backup['template_tid'];
         $title = (string)$backup['title'];
-        if (af_apui_template_is_atf_owned($title)) {
+        if (af_apui_template_is_atf_owned($title) || !isset($installed[$title])) {
             continue;
         }
+
         $sid = (int)$backup['sid'];
-        $template = (string)$backup['original_template'];
-        $dateline = (int)$backup['original_dateline'];
-
-        $existing = $db->simple_select('templates', 'tid', "tid='" . $tid . "'", ['limit' => 1]);
-        $existingTid = (int)$db->fetch_field($existing, 'tid');
-
-        $payload = [
-            'title' => $db->escape_string($title),
-            'sid' => $sid,
-            'template' => $db->escape_string($template),
-            'version' => '1800',
-            'dateline' => $dateline > 0 ? $dateline : TIME_NOW,
-        ];
-
-        if ($existingTid > 0) {
-            $db->update_query('templates', $payload, "tid='" . $existingTid . "'");
-        } else {
-            $db->insert_query('templates', $payload);
+        $original = (string)$backup['original_template'];
+        if ($sid === -2 || !hash_equals((string)$backup['checksum'], sha1($original))) {
+            continue;
         }
 
-        $db->update_query(AF_APUI_BACKUP_TABLE_NAME, [
-            'updated_at' => TIME_NOW,
-        ], "id='" . (int)$backup['id'] . "'");
+        // Compare the exact installed bytes within the write. A missing,
+        // moved or independently edited template remains under its owner.
+        $titleSql = $db->escape_string($title);
+        $seedSql = $db->escape_string($installed[$title]);
+        $db->update_query('templates', [
+            'template' => $db->escape_string($original),
+            'dateline' => (int)$backup['original_dateline'],
+        ], "tid={$tid} AND sid={$sid} AND title='{$titleSql}' AND BINARY template='{$seedSql}'");
+        if ($db->affected_rows() === 1) {
+            $db->update_query(AF_APUI_BACKUP_TABLE_NAME, ['updated_at' => TIME_NOW], 'id=' . (int)$backup['id']);
+        }
     }
 }
 

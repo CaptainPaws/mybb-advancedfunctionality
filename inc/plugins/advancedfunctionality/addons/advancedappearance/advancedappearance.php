@@ -103,29 +103,8 @@ function af_advancedappearance_deactivate(): void
 
 function af_advancedappearance_uninstall(): void
 {
-    global $db;
-
-    af_require_empty_addon_storage(AF_AA_ID, [AF_AA_PRESETS_TABLE_NAME, AF_AA_ASSIGNMENTS_TABLE_NAME, 'af_aa_slot_grants', 'af_aa_active']);
-
     af_aa_remove_page_aliases();
-    af_aa_remove_front_templates();
-
-    if ($db->table_exists(AF_AA_PRESETS_TABLE_NAME)) {
-        $db->drop_table(AF_AA_PRESETS_TABLE_NAME);
-    }
-
-    if ($db->table_exists(AF_AA_ASSIGNMENTS_TABLE_NAME)) {
-        $db->drop_table(AF_AA_ASSIGNMENTS_TABLE_NAME);
-    }
-
-    if ($db->table_exists('af_aa_slot_grants')) $db->drop_table('af_aa_slot_grants');
-
-    $db->delete_query('settings', "name LIKE 'af_" . AF_AA_ID . "_%'");
-    $db->delete_query('settinggroups', "name='af_" . AF_AA_ID . "'");
-
-    if (function_exists('rebuild_settings')) {
-        rebuild_settings();
-    }
+    // Presets, links and installed template overrides are retained.
 }
 
 function af_aa_is_enabled(): bool
