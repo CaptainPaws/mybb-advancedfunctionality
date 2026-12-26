@@ -7247,6 +7247,15 @@ function af_kb_validate_arpg_service_entity(string $entityKind, array $payload, 
     if (!is_array($payload['rules']['entries'] ?? null)) {
         $errors[] = 'ARPG service entry requires rules.entries[] array.';
     }
+    if ($entityKind === 'action_def') {
+        $entries = $payload['rules']['entries'] ?? [];
+        $entry = is_array($entries) ? ($entries[0] ?? null) : null;
+        if (!is_array($entry) || count($entries) !== 1 || ($entry['schema'] ?? null) !== 'af_kb.arpg.mechanic.v1'
+            || ($entry['key'] ?? null) !== ($entry['action']['key'] ?? null)
+            || ($entry['version'] ?? null) !== ($entry['action']['version'] ?? null)) {
+            $errors[] = 'entries: action definition requires one explicit, matching key and version.';
+        }
+    }
     if ($entityKind === 'mechanic_profile') {
         foreach (['stats_registry', 'damage_type_registry', 'targeting_registry', 'resource_ops_registry', 'modifier_modes_registry', 'talent_rank_registry', 'item_rarity_registry', 'bestiary_rank_registry'] as $registryKey) {
             if (!is_array($payload['rules'][$registryKey] ?? null)) {

@@ -100,7 +100,7 @@ final class AF_ACS_CheckPolicy
         $kind = is_string($record['kind'] ?? null) ? AF_ACS_CheckKind::tryFrom($record['kind']) : null;
         if ($kind === null) self::fail('ACS_CHECK_KIND_UNSUPPORTED');
         if (($record['policy_version'] ?? null) !== $this->version) self::fail('ACS_CHECK_POLICY_UNSUPPORTED');
-        $gameplay = AF_ACS_GameplayPolicy::executable($record);
+        $gameplay = AF_ACS_GameplayPolicy::version($record);
         $pin = $record['competency'] ?? null;
         $competency = null;
         if ($pin !== null) {

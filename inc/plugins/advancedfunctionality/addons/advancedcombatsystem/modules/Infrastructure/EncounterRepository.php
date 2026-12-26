@@ -11,6 +11,7 @@ require_once __DIR__.'/SealPersistence.php';
 require_once __DIR__.'/RoundManagementPersistence.php';
 require_once __DIR__.'/EpisodeRulesPersistence.php';
 require_once __DIR__.'/StatusPersistence.php';
+require_once __DIR__.'/CheckResourcePersistence.php';
 require_once __DIR__.'/ReactionPersistence.php';
 require_once __DIR__.'/BarrierPersistence.php';
 require_once __DIR__.'/ItemPersistence.php';
@@ -46,6 +47,8 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     use AF_ACS_SealPersistence, AF_ACS_PreparedActionPersistence, AF_ACS_PreparedItemPersistence;
     use AF_ACS_RoundManagementPersistence, AF_ACS_AmbushStartPersistence, AF_ACS_PreRoundPersistence, AF_ACS_PreparedStartPersistence;
     /** Request-local, read-only panel instance only; command repositories never opt in. */
+    use AF_ACS_CheckResourcePersistence;
+
     private ?array $threadPanelReads=null;
     public function cacheThreadPanelReads(string $sid): void
     {

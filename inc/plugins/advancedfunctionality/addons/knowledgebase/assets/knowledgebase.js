@@ -1394,7 +1394,7 @@
 
             var simpleTypes = ['origin', 'origin_variant', 'archetype', 'element', 'faction', 'lore', 'character'];
             var heavyTypes = ['ability', 'talent', 'item', 'bestiary', 'character'];
-            var serviceKinds = ['mechanic_profile', 'resource_def', 'status_def', 'modifier_template', 'formula_def', 'formula_profile', 'weapon_type', 'trigger_template', 'condition_template', 'scaling_table', 'combat_template', 'snippet'];
+            var serviceKinds = ['mechanic_profile', 'resource_def', 'status_def', 'modifier_template', 'formula_def', 'formula_profile', 'weapon_type', 'trigger_template', 'condition_template', 'scaling_table', 'combat_template', 'action_def', 'snippet'];
             var primaryElementOptions = [{value:'',label:'—'}].concat(typeSchema.primary_element_options || []);
             var modifierStatOptions = Array.isArray(typeSchema.modifier_stat_options)
                 ? typeSchema.modifier_stat_options.slice()
@@ -2855,7 +2855,7 @@
                     { key: 'visibility.internal', label: 'visibility.internal', default: true }
                 ]);
                 var serviceKind = String(payload.rules.service_kind || '');
-                if (['status_def', 'trigger_template', 'condition_template', 'scaling_table', 'combat_template', 'resource_def'].indexOf(serviceKind) !== -1) {
+                if (['status_def', 'trigger_template', 'condition_template', 'scaling_table', 'combat_template', 'action_def', 'resource_def'].indexOf(serviceKind) !== -1) {
                     var serviceHelp = document.createElement('p');
                     serviceHelp.className = 'af-kb-help';
                     serviceHelp.textContent = 'Новые машинные записи: schema=af_kb.arpg.mechanic.v1, key и version. Поля описаны в ACS_KB_MECHANICS_CONTRACT.md. Старые описания сохраняются без преобразования. KB проверяет данные, но не исполняет бой.';

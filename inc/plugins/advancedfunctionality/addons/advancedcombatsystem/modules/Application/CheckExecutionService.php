@@ -93,8 +93,12 @@ final class AF_ACS_CheckExecutionService
             $audienceIds=[$group];
             $subject='group:'.$group;
         }
-        if ($action->costs || $action->data['capabilities'] || array_filter($action->data['consequences'])) {
-            throw new RuntimeException('ACS_CHECK_CAPABILITY');
+        [$costs,$effects]=$this->resourceOperations($action,$id,$pin);
+        $resourceState=($costs || array_filter($effects))?$this->repo->checkResourceState($session,$entity):null;
+        if ($resourceState!==null) {
+            foreach ($effects+['success'=>[],'failure'=>[]] as $operations) {
+                AF_ACS_Effects::simulate($resourceState,['actor_id'=>$id,'costs'=>$costs,'effects'=>$operations]);
+            }
         }
         $configuration=AF_ACS_GameplayPolicy::configuration($encounter??$session);
         $policy=AF_ACS_CheckPolicy::fromConfiguration($configuration['check_policy']??null);
@@ -111,11 +115,49 @@ final class AF_ACS_CheckExecutionService
         $degree=$sample===null?'success':$policy->classify($prepared,$sample['u']);
         $outcomes=array_column($action->check->degrees,'outcome','key');
         $succeeded=($outcomes[$degree]??$degree)==='success';
+        $changes=[];$applied=[];
+        if ($resourceState!==null) {
+            $simulation=AF_ACS_Effects::simulate($resourceState,['actor_id'=>$id,'costs'=>$costs,'effects'=>$effects[$degree]??[]]);
+            $changes=$this->repo->confirmCheckResources($session,$entity,$simulation);
+            $applied=$simulation->serverTrace()['events'];
+        }
         $session['_check_evidence']=['intent'=>$intent->record($operation),'definition'=>$action->data,'attempt_identity'=>$identity,
             'check_policy'=>$prepared->definition->policyVersion,'sample'=>$sample,'probability'=>$prepared->probability,'degree'=>$degree,
-            'outcome'=>$succeeded?AF_ACS_OutcomeKind::Succeeded->value:AF_ACS_OutcomeKind::Failed->value,'costs'=>[],'consequences'=>[]];
+            'outcome'=>$succeeded?AF_ACS_OutcomeKind::Succeeded->value:AF_ACS_OutcomeKind::Failed->value,'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>$cost->record(),$action->costs),
+            'consequences'=>$applied,'resource_changes'=>$changes];
         $session['_command_result']=['audience'=>$audience->value,'audience_ids'=>$audienceIds,'degree'=>$degree,'succeeded'=>$succeeded]+$eventScope;
         return $session;
+    }
+
+    private function resourceOperations(AF_ACS_ActionDefinition $action,string $entity,array $pin): array
+    {
+        $r3=$pin[AF_ACS_GameplayPolicy::FIELD]===AF_ACS_GameplayPolicy::R3;
+        foreach ($action->data['capabilities'] as $capability) {
+            if ($capability!=='acs.health' && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+        }
+        $costs=[];
+        foreach ($action->costs as $cost) {
+            if ($cost->kind===AF_ACS_CostKind::Token) throw new RuntimeException('ACS_BALANCE_DEBIT_UNAVAILABLE');
+            if (!$r3 || $cost->kind!==AF_ACS_CostKind::Ep || $cost->resource!==null) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+            $costs[]=['kind'=>'ep','amount'=>$cost->amount];
+        }
+        $effects=[];
+        foreach ($action->data['consequences'] as $degree=>$operations) {
+            $effects[$degree]=[];
+            foreach ($operations as $operation) {
+                if (in_array($operation['kind'],['balance_debit','balance_refund'],true)) throw new RuntimeException('ACS_BALANCE_DEBIT_UNAVAILABLE');
+                if (!is_int($operation['amount']??null) || isset($operation['key'])
+                    || !($operation['kind']==='heal' || ($r3 && $operation['kind']==='recover_ep'))) {
+                    throw new RuntimeException('ACS_CHECK_CAPABILITY');
+                }
+                $effect=['kind'=>$operation['kind'],'entity_id'=>$entity,'amount'=>$operation['amount']];
+                if ($operation['kind']==='recover_ep') {
+                    $effect['source_ref']=array_intersect_key($action->reference->record(),['key'=>true,'version'=>true,'fingerprint'=>true]);
+                }
+                $effects[$degree][]=$effect;
+            }
+        }
+        return [$costs,$effects];
     }
 
     public function history(string $sid,string $tid,string $eventId): array
