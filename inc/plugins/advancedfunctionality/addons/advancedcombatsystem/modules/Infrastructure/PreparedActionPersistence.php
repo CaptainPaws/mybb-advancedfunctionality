@@ -25,7 +25,7 @@ trait AF_ACS_PreparedActionPersistence
         $group=$entity['control_group_id'];
         if ($seal['status']!=='sealed' || (int)$seal['ap_cost']!==$cost || $payload['pin']!==$ability['source_ref'] || $this->sealTape((string)$seal['id'])!==AF_ACS_PreparedAction::TAPE) throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
         $this->verifySealDefinition($session['id'],$seal,$payload);
-        AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD]);
+        AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD], $pin['config_snapshot_id']);
         if (isset($payload['intent']) && ($payload['intent']['type'] ?? null) !== 'encounter.prepared_register') {
             throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
         }

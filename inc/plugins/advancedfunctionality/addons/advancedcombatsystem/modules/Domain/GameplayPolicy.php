@@ -55,8 +55,11 @@ final class AF_ACS_GameplayPolicy
         };
     }
 
-    public static function assertPinned(array $stored, string $expected): void
+    public static function assertPinned(array $stored, string $expected, ?string $configSnapshotId = null): void
     {
-        if (self::executable($stored) !== $expected) throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');
+        if (self::executable($stored) !== $expected
+            || ($configSnapshotId !== null && isset($stored['config_snapshot_id']) && $stored['config_snapshot_id'] !== $configSnapshotId)) {
+            throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');
+        }
     }
 }

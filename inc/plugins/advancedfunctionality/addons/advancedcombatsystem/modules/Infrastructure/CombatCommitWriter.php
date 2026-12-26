@@ -74,15 +74,15 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         if (!is_string($s['confirmation_hash']) || !preg_match('/\A[a-f0-9]{64}\z/D',$s['confirmation_hash'])) { throw new RuntimeException('ACS_CONFIRMATION_REQUIRED'); }
         $pin = $this->preparation->gameplayPin($row['session_id'], $row['encounter_id']);
         $policy = $pin[AF_ACS_GameplayPolicy::FIELD];
-        AF_ACS_GameplayPolicy::assertPinned($s['gameplay_pin'] ?? [], $policy);
+        AF_ACS_GameplayPolicy::assertPinned($s['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id']);
         $dependencies = json_decode($d['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
-        AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $policy);
+        AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id']);
         $actions=[];$tape=[];$seals=[];
         foreach ($this->preparation->sealRows($row['draft_id'],true) as $a) {
             $payload=$this->preparation->sealPayload($a);$random=$this->preparation->sealTape((string)$a['id']);
             if (!hash_equals($payload['tape_hash'],hash('sha256',self::json(['schema_version'=>1,'tape'=>$random])))) { throw new RuntimeException('ACS_SEAL_TAPE_INVALID'); }
             $this->preparation->verifySealDefinition($row['session_id'],$a,$payload);
-            AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $policy);
+            AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id']);
             $seals[]=['id'=>(string)$a['id'],'sealed_hash'=>$a['sealed_hash'],'payload'=>$payload,'tape'=>$random];
             $actions[]=$payload['action'];$tape[]=$random;
         }
