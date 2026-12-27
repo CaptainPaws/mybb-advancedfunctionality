@@ -61,6 +61,10 @@ final class AF_Admin_Advancedpets
                     .' · Maximum HP '.$current['max_hp'].'</p><label>Reason <input name="reason" maxlength="255" required></label> '
                     .'<button type="submit">Adopt published version</button></form>';
             }
+            if ($pet['reserve'] && af_is_addon_enabled('advancedcombatsystem')) {
+                $session = rawurlencode((string)$pet['reserve']['session_id']);
+                $html .= '<p><a href="../misc.php?action=acs_recovery&amp;session_id='.$session.'">ACS Recovery</a></p>';
+            }
             foreach (['reserve'=>'Battle reservation','history'=>'Owner receipts'] as $field=>$title) {
                 $html .= '<details><summary>'.$title.'</summary><pre>'.htmlspecialchars_uni((string)json_encode($pet[$field],
                     JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE)).'</pre></details>';

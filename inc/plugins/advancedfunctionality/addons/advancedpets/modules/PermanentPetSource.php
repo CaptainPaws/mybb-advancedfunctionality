@@ -19,7 +19,11 @@ final class AF_Pets_PermanentPetSource implements AF_ACS_PermanentPetSource
         if (!$pet) return self::blocked('registration_ownership_required');
         $reason = self::unavailable($pet);
         if ($reason !== null) return self::blocked($reason);
-        $species = $pet['species'];
+        $pin = $pet['species'];
+        $species = AF_Pets_Collection::species($pin['key'], $pin['definition_version']);
+        if (!$species || $species['max_hp'] !== $pet['max_hp'] || empty($species['rules']['combat_allowed'])) {
+            return self::blocked('pet_species_version_unavailable');
+        }
         $reference = $species['rules']['bestiary'];
         // Use the existing ACS Bestiary reader and its ACL, characteristic and RES checks.
         $bestiary = (new AF_ACS_RegistrationSource())->bestiary($reference['key'],$actorUid,$reference['definition_version']);
