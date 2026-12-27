@@ -88,6 +88,14 @@ function af_aam_format_alert(array $alert): array
         }
     }
 
+    if (str_starts_with((string)$code, 'achron_')) {
+        if (function_exists('af_achron_format_alert') && af_is_addon_enabled('advancedchronology')) {
+            return af_achron_format_alert($alert, $extra['achron'] ?? []);
+        }
+        $ru = str_starts_with((string)($mybb->settings['bblanguage'] ?? ''), 'russian');
+        return ['text' => $ru ? 'Уведомление эпизода недоступно.' : 'Episode notification unavailable.', 'url' => ''];
+    }
+
     if(str_starts_with((string)$code,'acs_')){
         require_once __DIR__.'/combat_delivery.php';
         return af_aam_format_combat_alert($alert,$extra);

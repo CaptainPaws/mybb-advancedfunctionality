@@ -12439,6 +12439,77 @@ function af_kb_extract_character_contract(array $entry): array
     ];
 }
 
+/**
+ * Batch projection for Chronology's accepted-application lookup.
+ * The consumer must also prove the explicit Workflow link and native ACL.
+ */
+function af_kb_episode_characters(array $ids, ?int $viewerUid): array
+{
+    global $db, $mybb;
+
+    $checkViewer = $viewerUid !== null;
+    if ($checkViewer && $viewerUid === (int)($mybb->user['uid'] ?? 0)) {
+        if (!af_kb_can_view()) {
+            return [];
+        }
+    } elseif ($checkViewer && (int)af_kb_get_setting('af_kb_public_catalog', 1) !== 1) {
+        $viewer = get_user($viewerUid);
+        if (!$viewer || $viewerUid <= 0) {
+            return [];
+        }
+        $groups = $viewer['usergroup'].','.($viewer['additionalgroups'] ?? '');
+        $permissions = usergroup_permissions($groups);
+        $editors = array_filter(array_map('intval', explode(',', (string)af_kb_get_setting('af_kb_editor_groups', ''))));
+        if (empty($permissions['cancp']) && !array_intersect($editors, array_map('intval', explode(',', $groups)))) {
+            return [];
+        }
+    }
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+    if (!$ids || !$db->table_exists('af_kb_entries')) {
+        return [];
+    }
+
+    $type = $checkViewer ? af_kb_find_type_row('character') : null;
+    $result = [];
+    $query = $db->simple_select('af_kb_entries', '*',
+        "type='character' AND active=1 AND id IN (".implode(',', $ids).')');
+    while ($entry = $db->fetch_array($query)) {
+        if ($checkViewer && !af_kb_http_entry_visible($entry, 'entry', false, $type)) {
+            continue;
+        }
+        $rules = kb_parse_rules($entry);
+        $meta = (array)($rules['character_meta'] ?? []);
+        $owner = (int)($meta['availability']['owner_uid'] ?? 0);
+        $tid = (int)($meta['source_tid'] ?? 0);
+        $name = trim(af_kb_pick_text($entry, 'title'));
+        if ($owner > 0 && $tid > 0 && $name !== '') {
+            $result[(int)$entry['id']] = ['application_tid' => $tid, 'account_uid' => $owner, 'name' => $name];
+        }
+    }
+    return $result;
+}
+
+/** Bounded catalog search used by the authorized episode participant picker. */
+function af_kb_episode_character_search(string $query): array
+{
+    global $db;
+
+    $query = trim($query);
+    if (my_strlen($query) < 2 || !af_kb_can_view() || !$db->table_exists('af_kb_entries')) {
+        return [];
+    }
+    $escaped = $db->escape_string(strtr(my_substr($query, 0, 100), ['!' => '!!', '%' => '!%', '_' => '!_']));
+    $result = $db->simple_select('af_kb_entries', 'id',
+        "type='character' AND active=1 AND (title_ru LIKE '%$escaped%' ESCAPE '!' OR title_en LIKE '%$escaped%' ESCAPE '!')",
+        ['order_by' => 'id', 'order_dir' => 'DESC', 'limit' => 25]);
+    $ids = [];
+    while ($row = $db->fetch_array($result)) {
+        $ids[] = (int)$row['id'];
+    }
+    return af_kb_episode_characters($ids, (int)($GLOBALS['mybb']->user['uid'] ?? 0));
+}
+
 function af_kb_character_status_labels(bool $isRu): array
 {
     return [

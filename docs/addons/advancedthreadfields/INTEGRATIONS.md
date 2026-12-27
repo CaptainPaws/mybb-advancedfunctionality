@@ -24,3 +24,7 @@
 Подключите `character_starting_competencies` в разрешённой группе ARPG через ACP. Форму, мастер, сохранение и предпросмотр обслуживает существующая инфраструктура SPEC-02. Скрывайте поле отключением для сохранения принятых источников. [Контракт и ручная приёмка](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-cmp-02--стартовые-компетенции).
 
 Языковой контракт Core использует секции `russian` и `english` в манифесте. Существующие ключи сохранены.
+
+## AdvancedChronology
+
+Группа игровых форумов может объявить `episode_start`, `episode_end`, `episode_location`, `episode_type` и `episode_summary`. Chronology валидирует календарные значения и строит проекцию из подтверждённого сохранения. [Поля, владельцы и форматы](../advancedchronology/INTEGRATIONS.md#advancedthreadfields)

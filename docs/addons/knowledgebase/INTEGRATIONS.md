@@ -46,3 +46,7 @@ KnowledgeBase владеет видимостью, каноном, Meta JSON и 
 Общие PHP-представления находятся в `inc/plugins/advancedfunctionality/presentation/character-catalog/`. `view.php` отвечает за каркас и фильтры, `results.php` за результаты и пагинацию, `card.php` за карточку. Адаптеры передают скалярные значения, массив вкладок и фильтров и заранее безопасную разметку владельческих действий через слоты с суффиксом `Html`. Права и запросы проверяются до вызова представления. Стили структуры лежат в `inc/plugins/advancedfunctionality/assets/character-catalog.css` и добавляются общей очередью ресурсов AF при рендеринге документа.
 
 `knowledgebase_list_character` и `knowledgebase_list_character_entry` выведены из штатного рендеринга. Update сохраняет эти записи MyBB и пользовательские правки в базе. Внешний документ продолжают формировать действующие MyBB-шаблоны. Семейный декоратор ATF оформляет этот внешний документ и компоненты каталога. [ATF](../../contracts/ATF_VISUAL_FAMILY_CONTRACT.md#каталоги-персонажей-и-wanted) · [Обновление и приёмка](../../ROADMAP.md#aw-ach-ui-01).
+
+## AdvancedChronology
+
+`af_kb_episode_characters()` читает пакет канонических ID и проецирует имя, TID исходной анкеты и подтверждённый UID из метаданных KB. Хронология сверяет явную связь CharacterWorkflow, автора анкеты и применимый ACL. [Интеграция](../advancedchronology/INTEGRATIONS.md)

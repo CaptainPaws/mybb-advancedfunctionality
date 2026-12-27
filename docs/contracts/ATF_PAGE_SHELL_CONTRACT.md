@@ -137,3 +137,11 @@ This contract does not claim browser verification.
 Адаптив зональной шапки использует измеренную ширину после геометрии page shell и навигационного поля. Изолированное окно ACP использует тот же рендерер, публичные стили ATF и правила геометрии страницы. При обновлении через штатную синхронизацию отдельно проверить пользовательские стили и шаблоны. Модель, инструкция обновления и ручная приёмка описаны в [контракте AFN](AFN_HEADER_COMPOSITION_CONTRACT.md#интеграционная-ревизия-afn-069).
 
 Темы и разделы предоставляют слот `<!--atf-before-page-shell-->` между общим заголовком WARP и открывающим тегом PUN. Зоны опубликованной композиции входят в самостоятельный блок перед PUN. Хлебные крошки и содержимое остаются внутри PUN. Для ранее установленных шаблонов ATF удаляет старый внутренний маркер и вставляет композицию перед открывающим тегом уже разрешённой оболочки. Главная сохраняет свой HERO-слот перед декоративной секцией форумов. Видимость по-прежнему определяет FastNews, включая внутреннее действие MyBB `showthread.php?action=thread`.
+
+## AdvancedChronology
+
+The two standalone routes `chronology.php` and `episodechecker.php` use one
+`main.pun.atf-page-shell` each. The embedded episode information uses the
+existing MyBB thread and ATF `thread.before_posts` slot without an additional
+shell. The addon delivers the shared structure stylesheet only for its rendered
+standalone or threaded surface.

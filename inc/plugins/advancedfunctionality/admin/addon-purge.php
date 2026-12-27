@@ -9,6 +9,7 @@ final class AF_Admin_Addon_Purge
 {
     private const BATCH = 25;
     private const TARGETS = [
+        'advancedchronology' => ['af_achron_candidate', ['tid'], 'Ожидающие регистрации игровых тем'],
         'advancedappearance' => ['af_aa_presets', ['id'], 'Пресеты без назначений и внешних источников'],
         'advancedfontawesome' => ['forums', ['fid'], 'Настроенные иконки форумов'],
         'advancedgallery' => ['af_gallery_albums', ['id'], 'Альбомы пустого медиакаталога'],
