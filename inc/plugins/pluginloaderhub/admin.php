@@ -17,7 +17,7 @@ final class PLHub_Admin
     public static function dispatch(): void
     {
         global $mybb, $page, $lang;
-        $lang->load('pluginloaderhub');
+        pluginloaderhub_load_language();
         $action = $mybb->get_input('action') ?: 'index';
         $error = '';
         $manager = null;
@@ -49,7 +49,7 @@ final class PLHub_Admin
             }
         }
         $page->add_breadcrumb_item('PluginLoaderHub', self::url('index'));
-        $page->output_header('PluginLoaderHub 2.0');
+        $page->output_header('PluginLoaderHub '.PLUGINLOADERHUB_VERSION);
         $tabs = [];
         foreach (self::TABS as $tab => $permission) {
             if (pluginloaderhub_admin_allowed($permission)) {
