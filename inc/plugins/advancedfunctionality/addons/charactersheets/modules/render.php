@@ -2059,6 +2059,17 @@ function af_charactersheets_arpg_render_talent_tree_html(array $sheet_arpg_vm, b
     $canvasHeight = max(360, 205 + (155 * max(1, $tierCount - 1)));
     $requirements = af_cs_talent_requirements($state,$catalog,$sheet_arpg_vm['talent_facts'] ?? []);
     $activeKeys = array_values(array_filter($state['slots'],static fn(string $key): bool => $requirements->reason($key) === null));
+    $offers = [];
+    if ($canEdit && af_is_addon_enabled('advancedshop') && function_exists('af_advancedshop_talent_offers')) {
+        $nextRanks = [];
+        foreach ($catalog as $key=>$node) {
+            $current = $state['owned'][$key]['rank'] ?? 0;
+            if ((isset($state['owned'][$key]) && $current === 0) || !function_exists('af_kb_talent_max_rank')
+                || $current >= af_kb_talent_max_rank($node['rules'])) continue;
+            $nextRanks[$key] = $current + 1;
+        }
+        $offers = af_advancedshop_talent_offers($nextRanks);
+    }
 
     $html = '<section class="af-cs-arpg-talent-board"><div class="af-cs-arpg-talent-toolbar">'
         . '<div><span class="af-cs-arpg-talent-kicker">ПУТЬ РАЗВИТИЯ</span><h3>Древо талантов</h3></div>'
@@ -2120,6 +2131,11 @@ function af_charactersheets_arpg_render_talent_tree_html(array $sheet_arpg_vm, b
             . ' data-afcs-arpg-talent-node="1"'
             . ' data-afcs-arpg-talent-id="' . htmlspecialchars_uni($id) . '"'
             . ' data-afcs-arpg-talent-slot="' . htmlspecialchars_uni($slot) . '" data-afcs-arpg-talent-active="' . ($isAssigned ? '1' : '0') . '"'
+            . ' data-afcs-talent-kb-url="' . htmlspecialchars_uni(function_exists('af_kb_url') ? af_kb_url(['type'=>'arpg_talent','key'=>(string)$id]) : '') . '"'
+            . ' data-afcs-talent-shop-url="' . htmlspecialchars_uni($offers[$id]['url'] ?? '') . '"'
+            . ' data-afcs-talent-shop-price="' . htmlspecialchars_uni(isset($offers[$id]) ? af_cs_talent_label('next_price').' '.$offers[$id]['price'] : '') . '"'
+            . ' data-afcs-talent-change-label="' . htmlspecialchars_uni(af_cs_talent_label($isAssigned ? 'remove' : 'assign')) . '"'
+            . ' data-afcs-talent-reason-text="' . htmlspecialchars_uni($isAssigned && !$isActive ? af_cs_talent_label($requirements->reason((string)$id) ?? 'requirement') : '') . '"'
             . ' data-afcs-arpg-talent-replaces="' . htmlspecialchars_uni($replaced) . '"'
             . ' data-afcs-arpg-talent-confirm="' . htmlspecialchars_uni($prompt) . '"'
             . ' title="' . htmlspecialchars_uni($description) . '" aria-label="' . htmlspecialchars_uni($title . '. ' . $stateLabel) . '">'
@@ -2129,13 +2145,21 @@ function af_charactersheets_arpg_render_talent_tree_html(array $sheet_arpg_vm, b
     }
 
     if (!$catalog) $html .= '<div class="af-cs-arpg-tree-empty">Таланты ещё не добавлены в базу знаний.</div>';
+    $html .= '</div></div>';
+    if ($catalog && function_exists('af_kb_url')) {
+        $html .= '<div data-afcs-talent-details hidden><a class="af-kb-chip atf-button" data-afcs-talent-kb'
+            .' data-kb-type="arpg_talent">'.htmlspecialchars_uni(af_cs_talent_label('details')).'</a> '
+            .'<a class="atf-button atf-button--secondary" data-afcs-talent-shop hidden></a> '
+            .'<button type="button" class="atf-button" data-afcs-talent-change hidden></button>'
+            .'<p data-afcs-talent-reason hidden></p></div>';
+    }
     $storedSlots = (array)($build['talents']['slots'] ?? []);
     if ($canEdit && $storedSlots) {
         $html .= '<button type="button" class="atf-button" data-afcs-talent-reset="'.af_cs_talent_slot_revision($storedSlots).'"'
             .' data-afcs-talent-confirm="'.htmlspecialchars_uni(af_cs_talent_label('reset_confirm')).'">'
             .htmlspecialchars_uni(af_cs_talent_label('reset_slots')).'</button>';
     }
-    $html .= '</div></div><p class="af-cs-arpg-talent-help">Выберите узел, чтобы прочитать описание или изменить активный талант. Связи показывают необходимые предыдущие таланты.</p></section>';
+    $html .= '<p class="af-cs-arpg-talent-help">Выберите узел, чтобы прочитать описание или изменить активный талант. Связи показывают необходимые предыдущие таланты.</p></section>';
     return $html;
 }
 

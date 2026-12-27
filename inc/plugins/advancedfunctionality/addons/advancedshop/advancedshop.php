@@ -1951,6 +1951,32 @@ function af_advancedshop_strip_assets_from_html(string &$page): void
     );
 }
 
+/** Published next-rank offers for the existing CharacterSheets talent tree. */
+function af_advancedshop_talent_offers(array $ranks): array
+{
+    global $db;
+    if (!$ranks || !af_advancedshop_can_view_shop() || !$db->table_exists('af_shop_slots')) return [];
+    $keys = implode(',',array_map(static fn($key): string => "'".$db->escape_string((string)$key)."'",array_keys($ranks)));
+    $prefix = TABLE_PREFIX;
+    $shopTable = af_advancedshop_shops_table();
+    $rows = $db->query("SELECT s.kb_key,s.price,s.currency,s.meta_json,s.cat_id,sh.code FROM {$prefix}af_shop_slots s
+        JOIN {$prefix}{$shopTable} sh ON sh.shop_id=s.shop_id AND sh.enabled=1
+        JOIN {$prefix}af_shop_categories c ON c.cat_id=s.cat_id AND c.shop_id=s.shop_id AND c.enabled=1
+        WHERE s.kb_type='arpg_talent' AND s.enabled=1 AND s.stock<>0 AND s.kb_key IN ({$keys})
+        ORDER BY s.price,s.slot_id");
+    $offers = [];
+    while ($row = $db->fetch_array($rows)) {
+        $key = $row['kb_key'];
+        $meta = af_advancedshop_json_decode_assoc((string)$row['meta_json']);
+        if (isset($offers[$key]) || ($meta['talent_rank'] ?? 1) !== $ranks[$key]) continue;
+        $offers[$key] = [
+            'price'=>af_advancedshop_money_format((int)$row['price']).' '.af_advancedshop_currency_symbol($row['currency']),
+            'url'=>af_advancedshop_url('shop_category',['shop'=>$row['code'],'cat_id'=>(int)$row['cat_id']]),
+        ];
+    }
+    return $offers;
+}
+
 function af_advancedshop_is_development_product(array $item): bool
 {
     return $item['kb_type'] === 'arpg_competency' || ($item['kb_type'] === 'arpg_talent'

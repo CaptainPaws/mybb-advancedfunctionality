@@ -59,12 +59,17 @@ final class AF_CWF_SpecializationChanges
         $snapshot = af_cs_snapshot_read($sheet,['mechanical_projection'=>AF_ACS_MechanicalResult::VERSION]);
         $current = af_cwf_current_specializations($tid,$sheetId);
         $before = af_cs_preview_specializations_snapshot($snapshot,$current['items'] ?? []);
+        $stale = !$before->jsonSerialize()['ready']
+            || ($current !== null && $current['class'] !== $before->serverData()['class_key']);
+        if ($stale) {
+            // The owner can request a valid replacement even after a definition was withdrawn.
+            $before = af_cs_preview_specializations_snapshot($snapshot,[]);
+        }
         if (!$before->jsonSerialize()['ready']) return ['error'=>af_atf_spec_message($before->serverData()['diagnostics'])];
         $baseline = $before->serverData();
         $class = $baseline['class_key'];
-        if ($current !== null && $current['class'] !== $class) return ['error'=>af_atf_spec_label('stale')];
         $catalog = af_atf_spec_catalog($class,-$tid);
-        $view = ['catalog'=>$catalog,'current'=>$current,'before'=>$baseline['mechanics']];
+        $view = ['catalog'=>$catalog,'current'=>$current,'before'=>$baseline['mechanics'],'stale_current'=>$stale];
         if ($handles === null && $record === null) return $view;
         $selection = $record['items'] ?? [];
         if ($handles !== null) {
@@ -90,7 +95,7 @@ final class AF_CWF_SpecializationChanges
         $afterPins = $result['specialization_versions'];
         ksort($beforePins,SORT_STRING);
         ksort($afterPins,SORT_STRING);
-        if ($beforePins === $afterPins) {
+        if (!$stale && $beforePins === $afterPins) {
             return ['error'=>af_cwf_cmp_label('selection_unchanged')];
         }
         $payload = [

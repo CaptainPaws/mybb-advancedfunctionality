@@ -144,7 +144,17 @@ function af_cwf_specialization_change_comparison(array $view): string
     $escape = 'htmlspecialchars_uni';
     $before = af_atf_spec_present_preview($view['before']['properties'],$view['before']);
     $after = af_atf_spec_present_preview($view['before']['properties'],$view['after']);
-    $html = '<ul>';
+    $html = !empty($view['stale_current']) ? '<p role="status">'.$escape(af_atf_spec_label('stale_choice')).'</p>' : '';
+    $describe = static function (array $items): string {
+        $labels = [];
+        foreach ($items as $item) {
+            $definition = af_kb_specialization_owner_definition(AF_KB_SPECIALIZATION_TYPE,$item['key'],false);
+            $labels[] = $definition ? af_kb_pick_text($definition['entry'],'title') : af_atf_spec_label('stale_choice');
+        }
+        return $labels ? implode(', ',$labels) : '—';
+    };
+    $html .= '<p>'.$escape(af_atf_spec_label('before').' · '.$describe($view['current']['items'] ?? [])).'</p>';
+    $html .= '<p>'.$escape(af_atf_spec_label('after').' · '.$describe($view['payload']['selection']['items'] ?? [])).'</p><ul>';
     foreach ($after['stats'] as $stat) {
         if ($stat['before'] !== $stat['after']) {
             $html .= '<li>'.$escape($stat['label'].' · '.$stat['before'].' → '.$stat['after']).'</li>';
