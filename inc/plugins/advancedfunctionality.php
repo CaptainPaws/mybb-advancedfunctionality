@@ -438,6 +438,13 @@ function af_format_addon_lifecycle_diagnostic(array $diagnostic): string
         .'; message: '.($diagnostic['message'] ?? 'unknown');
 }
 
+function af_atf_storage_backup_notice(): string
+{
+    global $lang;
+    return $lang->af_atf_storage_backup_notice
+        ?? 'Back up the database before changing ATF. The action converts MyISAM templates, templatesets and ATF template ownership to InnoDB.';
+}
+
 class AF_Admin
 {
     private static ?string $taskSyncFailure = null;
@@ -470,18 +477,25 @@ class AF_Admin
         if ($action && $addon && strpos((string)$action, 'theme_stylesheets_') !== 0) {
             verify_post_check($mybb->get_input('my_post_key'));
 
-            if ($action === 'enable') {
+            $atfUpgrade = $action === 'upgrade' && $addon === 'adaptivethemeframework';
+            if ($addon === 'adaptivethemeframework' && ($atfUpgrade || in_array($action, ['enable', 'disable'], true))
+                && $mybb->request_method !== 'post') {
+                flash_message($lang->af_atf_lifecycle_post_required ?? 'Use the ATF action button in the Addons list.', 'error');
+                admin_redirect('index.php?module='.AF_PLUGIN_ID);
+            }
+
+            if ($action === 'enable' || $atfUpgrade) {
                 try {
-                    $enabled = self::enableAddon($addon);
+                    $enabled = $atfUpgrade ? self::upgradeAtf() : self::enableAddon($addon);
                 } catch (Throwable $error) {
                     $enabled = false;
                     if ($addon === 'adaptivethemeframework') {
                         $stage = (string)($GLOBALS['af_adaptivethemeframework_activation_stage'] ?? 'af_controller');
-                        af_store_addon_lifecycle_diagnostic($addon, 'enable', $stage, $error);
+                        af_store_addon_lifecycle_diagnostic($addon, $action, $stage, $error);
                     }
                 }
                 if ($enabled) {
-                    self::flashTaskResult($lang->af_addon_enabled);
+                    self::flashTaskResult($atfUpgrade ? ($lang->af_atf_upgraded ?? 'ATF has been updated.') : $lang->af_addon_enabled);
                 } else {
                     $diagnostic = af_read_addon_lifecycle_diagnostic($addon);
                     if ($diagnostic === null && $addon === 'advancedinventory' && isset($error)) {
@@ -675,6 +689,9 @@ class AF_Admin
                     if ($meta['id'] === 'adaptivethemeframework' && AF_Owner_Maintenance::allowed()) {
                         $desc .= ' <a href="index.php?module=advancedfunctionality&amp;af_view=atf_template_storage">ATF template storage</a>';
                     }
+                    if ($meta['id'] === 'adaptivethemeframework') {
+                        $desc .= '<p>'.htmlspecialchars_uni(af_atf_storage_backup_notice()).'</p>';
+                    }
 
                     if (!$enabled && AF_Owner_Maintenance::allowed()) {
                         if ($meta['id'] === 'advancedinventory') {
@@ -699,6 +716,14 @@ class AF_Admin
                         . '<input type="hidden" name="addon" value="'.htmlspecialchars_uni($meta['id']).'">'
                         . '<input type="submit" class="submit_button" value="'.htmlspecialchars_uni($btn_text).'">'
                         . '</form>';
+
+                    if ($enabled && $meta['id'] === 'adaptivethemeframework') {
+                        $form_html .= '<form method="post" action="index.php?module='.AF_PLUGIN_ID.'">'
+                            . '<input type="hidden" name="my_post_key" value="'.htmlspecialchars_uni($mybb->post_code).'">'
+                            . '<input type="hidden" name="addon" value="adaptivethemeframework">'
+                            . '<button class="submit_button" name="af_action" value="upgrade">'.htmlspecialchars_uni($lang->af_atf_upgrade ?? 'Update ATF').'</button>'
+                            . '</form>';
+                    }
 
                     if (!$enabled && AF_Admin_Addon_Purge::supports((string)$meta['id']) && AF_Owner_Maintenance::allowed()) {
                         $owner = htmlspecialchars_uni((string)$meta['id']);
@@ -1504,6 +1529,35 @@ class AF_Admin
         return true;
     }
 
+    private static function upgradeAtf(): bool
+    {
+        $id = 'adaptivethemeframework';
+        require_once AF_ADMIN.'owner-maintenance.php';
+        af_clear_addon_lifecycle_diagnostic($id);
+        self::$taskSyncFailure = null;
+        $GLOBALS['af_adaptivethemeframework_activation_stage'] = 'upgrade';
+        return AF_Owner_Maintenance::lifecycle($id, static function () use ($id): bool {
+            if (!self::isAddonEnabled($id)) {
+                throw new RuntimeException('ATF_UPGRADE_REQUIRES_ENABLED: enable ATF to install or upgrade a disabled installation.');
+            }
+            $bootstrap = self::addonBootstrap($id);
+            if (!$bootstrap || !is_readable($bootstrap)) {
+                throw new RuntimeException('ATF_BOOTSTRAP_UNAVAILABLE');
+            }
+            require_once $bootstrap;
+            if (!af_adaptivethemeframework_upgrade()) {
+                $diagnostic = af_read_addon_lifecycle_diagnostic($id);
+                if ($diagnostic !== null) {
+                    af_store_addon_lifecycle_diagnostic($id, 'upgrade', $diagnostic['stage'],
+                        new RuntimeException($diagnostic['message']));
+                }
+                return false;
+            }
+            af_sync_theme_stylesheets(false, $id);
+            return true;
+        });
+    }
+
     public static function disableAddon(string $id): void
     {
         if ($id === 'adaptivethemeframework' && defined('IN_ADMINCP') && IN_ADMINCP) {
@@ -2238,6 +2292,10 @@ function af_ensure_core_languages(bool $force = false): void
             'af_tbl_version'   => 'Версия',
             'af_tbl_status'    => 'Статус',
             'af_tbl_toggle'    => 'Переключить',
+            'af_atf_upgrade' => 'Обновить ATF',
+            'af_atf_upgraded' => 'ATF обновлён.',
+            'af_atf_lifecycle_post_required' => 'Для действия ATF воспользуйтесь кнопкой в списке аддонов.',
+            'af_atf_storage_backup_notice' => 'Включение, обновление и отключение ATF автоматически переводят таблицы templates, templatesets и таблицу владения ATF с MyISAM на InnoDB. Перед действием сделайте резервную копию БД и выделите окно обслуживания.',
             'af_tbl_settings'  => 'Параметры',
             'af_no_addons'     => 'Внутренние плагины (аддоны) не найдены.',
             'af_on'            => 'Включён',
@@ -2387,6 +2445,10 @@ function af_ensure_core_languages(bool $force = false): void
             'af_tbl_version'   => 'Version',
             'af_tbl_status'    => 'Status',
             'af_tbl_toggle'    => 'Toggle',
+            'af_atf_upgrade' => 'Update ATF',
+            'af_atf_upgraded' => 'ATF has been updated.',
+            'af_atf_lifecycle_post_required' => 'Use the ATF action button in the Addons list.',
+            'af_atf_storage_backup_notice' => 'Enabling, updating or disabling ATF automatically prepares the templates, templatesets and ATF ownership tables by converting any of them still on MyISAM to InnoDB. Back up the database and use a maintenance window before proceeding.',
             'af_tbl_settings'  => 'Settings',
             'af_no_addons'     => 'No internal addons found.',
             'af_on'            => 'Enabled',
