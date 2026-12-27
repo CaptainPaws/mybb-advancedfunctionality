@@ -136,15 +136,33 @@ function af_achron_checker_data(array $filters, int $limit = 250): array
     $where = af_achron_read_where()." AND e.state IN ('active','paused') AND EXISTS (SELECT 1 FROM ".
         AF_AchronStorage::table('participant')." p WHERE p.episode_id=e.id AND p.account_uid IN (".implode(',', $accounts).
         ") AND p.status IN ('active','invited'))";
+    $selected = (int)($filters['character'] ?? 0);
+    $selection = [];
+    $characters = [];
+    if ($selected > 0) {
+        $possible = AF_AchronStorage::rows('SELECT DISTINCT p.application_tid'.af_achron_from().' JOIN '.
+            AF_AchronStorage::table('participant')." p ON p.episode_id=e.id AND p.status IN ('active','invited')
+            WHERE ".$where.' AND p.account_uid IN ('.implode(',', $accounts).') ORDER BY p.application_tid DESC LIMIT 100');
+        foreach (af_achron_characters(array_column($possible, 'application_tid'), af_achron_uid()) as $tid => $character) {
+            $characters[$tid] = $character['name'];
+        }
+        $character = af_achron_characters([$selected], af_achron_uid())[$selected] ?? null;
+        if (!$character || !in_array($character['account_uid'], $accounts, true)) {
+            $where .= ' AND 1=0';
+        } else {
+            $where .= ' AND EXISTS (SELECT 1 FROM '.AF_AchronStorage::table('participant').
+                " cp WHERE cp.episode_id=e.id AND cp.status IN ('active','invited') AND cp.application_tid=?
+                AND cp.character_id=? AND cp.account_uid=?)";
+            $selection = [$selected, $character['character_id'], $character['account_uid']];
+        }
+    }
     $rows = AF_AchronStorage::rows('SELECT '.af_achron_read_fields().af_achron_from().af_achron_joins().
-        ' WHERE '.$where.' ORDER BY e.waiting_since DESC,e.id DESC LIMIT '.($limit + 1));
+        ' WHERE '.$where.' ORDER BY e.waiting_since DESC,e.id DESC LIMIT '.($limit + 1), $selection);
     $bounded = count($rows) > $limit;
     $rows = array_slice($rows, 0, $limit);
     $rosters = af_achron_rosters(array_column($rows, 'id'), af_achron_uid(), true);
-    $characters = [];
     $result = [];
     $status = (string)($filters['status'] ?? '');
-    $selected = (int)($filters['character'] ?? 0);
     $staleBefore = time() - 3600 * af_achron_config()['stale_hours'];
     foreach ($rows as $row) {
         $roster = $rosters[(int)$row['id']] ?? [];
