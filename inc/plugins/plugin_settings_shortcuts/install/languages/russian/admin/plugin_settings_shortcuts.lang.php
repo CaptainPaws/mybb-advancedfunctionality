@@ -13,3 +13,5 @@ $l['pss_saved'] = 'Быстрые ссылки сохранены.';
 $l['pss_resources'] = 'Ресурсы Plugin Settings Shortcuts';
 $l['pss_resources_ok'] = 'Переводы и скрипт ACP соответствуют выпуску.';
 $l['pss_resources_error'] = 'Восстановите полный пакет Plugin Settings Shortcuts в inc/plugins/. Сохранённые соответствия останутся доступны.';
+$l['pss_ambiguous'] = 'Принадлежность группы настроек не подтверждена.';
+$l['pss_library'] = 'Библиотека доступна';

@@ -13,3 +13,5 @@ $l['pss_saved'] = 'Settings shortcuts saved.';
 $l['pss_resources'] = 'Plugin Settings Shortcuts resources';
 $l['pss_resources_ok'] = 'The bundled translations and ACP script match the release.';
 $l['pss_resources_error'] = 'Restore the complete Plugin Settings Shortcuts package in inc/plugins/. Existing shortcut mappings are retained.';
+$l['pss_ambiguous'] = 'Settings ownership could not be confirmed.';
+$l['pss_library'] = 'Library available';

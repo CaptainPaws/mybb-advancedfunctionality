@@ -37,7 +37,7 @@ function plugin_settings_shortcuts_info(): array
         'description' => $description,
         'author' => 'CaptainPaws',
         'authorsite' => 'https://github.com/CaptainPaws',
-        'version' => '2.1.0',
+        'version' => '2.1.1',
         'compatibility' => '18*',
         'codename' => 'plugin_settings_shortcuts',
     ];
@@ -53,7 +53,7 @@ function plugin_settings_shortcuts_resources_valid(): bool
     $source = __DIR__.'/plugin_settings_shortcuts/';
     $file = $source.'install/resources.php';
     $manifest = is_readable($file) ? require $file : null;
-    if (($manifest['owner'] ?? null) !== 'plugin_settings_shortcuts' || $manifest['version'] !== '2.1.0') {
+    if (($manifest['owner'] ?? null) !== 'plugin_settings_shortcuts' || $manifest['version'] !== '2.1.1') {
         return false;
     }
     foreach ($manifest['files'] as $path => $resource) {
@@ -125,7 +125,7 @@ function plugin_settings_shortcuts_route(array $descriptor, bool $checkPermissio
     global $mybb, $cache;
     if (isset($descriptor['group'])) {
         $name = $descriptor['group'];
-        if (!is_string($name) || !preg_match('/\A[a-z0-9_]+\z/iD', $name)) {
+        if (!is_string($name) || !preg_match('/\A[a-z0-9_-]+\z/iD', $name)) {
             return null;
         }
         $rows = plugin_settings_shortcuts_groups()[strtolower($name)] ?? [];
@@ -188,7 +188,7 @@ function plugin_settings_shortcuts_route(array $descriptor, bool $checkPermissio
     return $allowed ? ['url' => $url, 'label' => plugin_settings_shortcuts_label($descriptor)] : null;
 }
 
-function plugin_settings_shortcuts_links(array $ids, array $metadata = []): array
+function plugin_settings_shortcuts_links(array $ids, array $metadata = [], ?array &$diagnostics = null): array
 {
     global $cache, $lang;
     if (!plugin_settings_shortcuts_active()) {
@@ -204,26 +204,40 @@ function plugin_settings_shortcuts_links(array $ids, array $metadata = []): arra
     if (function_exists('pluginloaderhub_active') && pluginloaderhub_active()) {
         $known['pluginloaderhub'] = pluginloaderhub_pss_routes();
     }
-    $aliases = ['advancedfunctionality' => ['af_core'], 'pluginloaderhub' => ['pluginloaderhub']];
-    $groups = plugin_settings_shortcuts_groups();
+    $indexSource = __DIR__.'/plugin_settings_shortcuts/settings-index.php';
+    if (is_readable($indexSource)) {
+        require_once $indexSource;
+    }
+    $identities = [];
+    foreach ($ids as $id) {
+        if (is_string($id)) {
+            $identities[strtolower($id)] = strtolower($id);
+        }
+    }
+    $settingsAllowed = check_admin_permissions(['module' => 'config', 'action' => 'settings'], false);
     $result = [];
     foreach ($ids as $id) {
         if (!is_string($id) || !preg_match('/\A[a-zA-Z0-9_]+\z/D', $id)) {
             continue;
         }
         $key = strtolower($id);
-        $declared = $metadata[$id]['pss_routes'] ?? $registered[$key] ?? $known[$key] ?? [];
+        if ($key === 'pluginlibrary') {
+            continue;
+        }
+        $declared = $metadata[$id]['pss_routes'] ?? $registered[$key] ?? [];
         if (is_array($declared) && $declared) {
             $descriptors = $declared;
         } elseif (!empty($manual[$key])) {
             $descriptors = $manual[$key];
-        } elseif (isset($groups[$key])) {
-            $descriptors = [['group' => $key]];
-        } elseif (isset($aliases[$key])) {
-            $descriptors = array_map(static fn(string $group): array => ['group' => $group], $aliases[$key]);
         } else {
-            $candidates = array_filter(array_keys($groups), static fn(string $name): bool => str_starts_with($name, $key.'_'));
-            $descriptors = count($candidates) === 1 ? [['group' => reset($candidates)]] : [];
+            $descriptors = [];
+            if ($settingsAllowed && function_exists('pss_settings_matches')) {
+                [$descriptors, $candidates] = pss_settings_matches($key, (string)($metadata[$id]['name'] ?? ''), $identities);
+                if ($diagnostics !== null && $candidates) {
+                    $diagnostics[$id] = $candidates;
+                }
+            }
+            $descriptors = array_merge($descriptors, $known[$key] ?? []);
         }
         $links = [];
         foreach (array_slice($descriptors, 0, 20) as $descriptor) {
@@ -248,8 +262,12 @@ function plugin_settings_shortcuts_footer(): void
         return;
     }
     $metadata = array_column(array_merge($a_plugins ?? [], $i_plugins ?? []), null, 'codename');
-    $links = plugin_settings_shortcuts_links(array_keys($metadata), $metadata);
+    $diagnostics = [];
+    $links = plugin_settings_shortcuts_links(array_keys($metadata), $metadata, $diagnostics);
     $config = [
+        'diagnostics' => $diagnostics,
+        'ambiguous' => $lang->pss_ambiguous ?? 'Settings ownership could not be confirmed.',
+        'library' => $lang->pss_library ?? 'Library available',
         'links' => $links, 'settings' => $lang->pss_settings ?? 'Settings',
         'groups' => $lang->pss_groups ?? '{1} settings links',
         'tables' => [
@@ -262,7 +280,7 @@ function plugin_settings_shortcuts_footer(): void
     ];
     echo '<script type="application/json" id="pss-config">'
         .json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE)
-        .'</script><script src="../inc/plugins/plugin_settings_shortcuts/admin.js?v=2.1.0" defer></script>';
+        .'</script><script src="../inc/plugins/plugin_settings_shortcuts/admin.js?v=2.1.1" defer></script>';
 }
 
 function plugin_settings_shortcuts_manual(): void

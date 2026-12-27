@@ -50,7 +50,7 @@ function advancedfunctionality_info()
         'website'       => '',
         'author'        => 'CaptainPaws',
         'authorsite'    => 'https://github.com/CaptainPaws',
-        'version'       => '1.2.2',
+        'version'       => '1.2.3',
         'compatibility' => '18*',
         'codename'      => AF_PLUGIN_ID
     ];
@@ -78,6 +78,7 @@ function advancedfunctionality_install()
     // 3) Настройки ядра
     $gid = af_ensure_settinggroup('af_core', 'Advanced functionality', 'Основные настройки экосистемы аддонов');
     af_ensure_setting('af_core', 'af_core_admin_link', 'Ссылка в админке', 'Показывать пункт "Расширенный функционал" в меню Конфигурация.', 'yesno', '1', 1);
+    af_install_acp_theme_setting();
     rebuild_settings();
 
     // 3.1) Инфраструктура theme stylesheets для AF-аддонов
@@ -603,61 +604,8 @@ class AF_Admin
                 echo '<div class="error">Не найден контроллер для указанного раздела.</div>';
             }
         } else {
-            $table = new Table;
-            $table->construct_header($lang->af_tbl_name_desc);
-            $table->construct_header($lang->af_tbl_version);
-            $table->construct_header($lang->af_tbl_status);
-            $table->construct_header($lang->af_tbl_toggle);
-
-            if (AF_Owner_Maintenance::allowed()) {
-                echo '<p><a href="index.php?module=advancedfunctionality&amp;af_view=environment">'
-                    .htmlspecialchars_uni($lang->af_lc_environment).'</a></p>';
-            }
-            if (function_exists('pluginloaderhub_admin_allowed') && pluginloaderhub_admin_allowed('index')
-                && is_file(MYBB_ADMIN_DIR.'modules/pluginloaderhub/index.php')) {
-                echo '<p><a href="index.php?module=pluginloaderhub">'
-                    .htmlspecialchars_uni($lang->af_external_plugins ?? 'External plugins').'</a></p>';
-            }
-            $addons = self::discoverAddons();
-            $data = AF_Admin_Environment::read()['data'];
-            $settings = AF_Admin_Lifecycle::settings();
-            foreach ($addons as $meta) {
-                af_sync_addon_languages($meta, false);
-                $state = AF_Admin_Lifecycle::state($meta, $data, $settings);
-                $name = htmlspecialchars_uni($meta['name']);
-                $description = htmlspecialchars_uni($meta['description'] ?? '');
-                $author = '';
-                if (!empty($meta['author'])) {
-                    $authorName = htmlspecialchars_uni($meta['author']);
-                    $author = '<br>'.htmlspecialchars_uni($lang->af_author).' '.$authorName;
-                    if (!empty($meta['authorsite'])) {
-                        $author = '<br>'.htmlspecialchars_uni($lang->af_author).' <a href="'
-                            .htmlspecialchars_uni($meta['authorsite']).'" target="_blank" rel="noopener">'.$authorName.'</a>';
-                    }
-                }
-                $table->construct_cell('<strong>'.$name.'</strong><br><span class="smalltext">'.$description.$author.'</span>');
-                $version = [
-                    $lang->af_lc_source.' '.($state['version'] ?? $lang->af_lc_unknown),
-                    $lang->af_lc_installed.' '.($state['installed'] ?? $lang->af_lc_unknown),
-                ];
-                if ($state['update'] === 'update_available') $version[] = $lang->af_lc_update_available;
-                if ($state['update'] === 'older_sources') $version[] = $lang->af_lc_older_sources;
-                $table->construct_cell(implode('<br>', array_map('htmlspecialchars_uni', $version)));
-                $status = match ($state['installation']) {
-                    'enabled' => $lang->af_on,
-                    'disabled' => $lang->af_off,
-                    'uninstalled' => $lang->af_lc_uninstalled,
-                    default => $lang->af_lc_unknown,
-                };
-                $table->construct_cell(htmlspecialchars_uni($status));
-                $table->construct_cell(AF_Admin_Lifecycle::controls($meta, $state, $settings, $data['pending'][$meta['id']] ?? null));
-                $table->construct_row();
-            }
-            if (!$addons) {
-                $table->construct_cell($lang->af_no_addons, ['colspan'=>4, 'class'=>'align_center']);
-                $table->construct_row();
-            }
-            $table->output($lang->af_admin_title);
+            require_once AF_ADMIN.'addon-catalog.php';
+            af_admin_addon_catalog();
         }
 
         $page->output_footer();
@@ -2208,6 +2156,15 @@ function af_ensure_core_languages(bool $force = false): void
         AF_LANG_RU_ADMIN.'advancedfunctionality.lang.php',
         [
             'af_admin_title'   => 'Расширенный функционал',
+            'af_acp_description' => 'Управление внутренними расширениями',
+            'af_acp_addons' => 'Аддоны',
+            'af_acp_styles' => 'Стили',
+            'af_acp_diagnostics' => 'Диагностика',
+            'af_acp_recovery' => 'Восстановление',
+            'af_acp_search' => 'Поиск аддонов',
+            'af_acp_all' => 'Все состояния',
+            'af_acp_pending' => 'Требуется восстановление',
+            'af_acp_apply' => 'Применить',
             'af_tbl_name_desc' => 'Название и описание',
             'af_tbl_version'   => 'Версия',
             'af_tbl_status'    => 'Статус',
@@ -2411,6 +2368,15 @@ function af_ensure_core_languages(bool $force = false): void
         AF_LANG_EN_ADMIN.'advancedfunctionality.lang.php',
         [
             'af_admin_title'   => 'Advanced functionality',
+            'af_acp_description' => 'Manage internal extensions',
+            'af_acp_addons' => 'Add-ons',
+            'af_acp_styles' => 'Styles',
+            'af_acp_diagnostics' => 'Diagnostics',
+            'af_acp_recovery' => 'Recovery',
+            'af_acp_search' => 'Search add-ons',
+            'af_acp_all' => 'All states',
+            'af_acp_pending' => 'Recovery required',
+            'af_acp_apply' => 'Apply',
             'af_tbl_name_desc' => 'Name & description',
             'af_tbl_version'   => 'Version',
             'af_tbl_status'    => 'Status',
@@ -2735,6 +2701,43 @@ $plugins->add_hook('postbit_pm', 'advancedfunctionality_apf_postbit_provider', 2
 $plugins->add_hook('xmlhttp', 'af_xmlhttp_router', -1);
 if (defined('IN_ADMINCP') && IN_ADMINCP) {
     $plugins->add_hook('admin_load', 'af_bootstrap_native_acp_addons');
+    $plugins->add_hook('admin_page_output_header', 'af_acp_theme_header', 30);
+    $plugins->add_hook('admin_config_settings_change', 'af_acp_theme_settings_upgrade');
+}
+
+function af_install_acp_theme_setting(): void
+{
+    global $mybb;
+    $russian = str_starts_with((string)($GLOBALS['lang']->language ?? $mybb->settings['cplanguage'] ?? ''), 'russian');
+    af_ensure_setting('af_core', 'af_core_acp_theme',
+        $russian ? 'Единый стиль административной панели' : 'Unified ACP style',
+        $russian ? 'Оформление AF поверх выбранной темы ACP.' : 'Apply the AF styles to the selected ACP theme.',
+        'yesno', '1', 2, true);
+}
+
+function af_acp_theme_settings_upgrade(): void
+{
+    global $mybb, $cache, $lang;
+    if (!isset($cache->read('plugins')['active'][AF_PLUGIN_ID])) {
+        return;
+    }
+    $russian = str_starts_with((string)($lang->language ?? ''), 'russian');
+    $lang->setting_af_core_acp_theme = $russian ? 'Единый стиль административной панели' : 'Unified ACP style';
+    $lang->setting_af_core_acp_theme_desc = $russian ? 'Оформление AF поверх выбранной темы ACP.'
+        : 'Apply the AF styles to the selected ACP theme.';
+    if (!isset($mybb->settings['af_core_acp_theme'])) {
+        $gid = af_find_gid('af_core');
+        if ($gid && $mybb->get_input('gid', MyBB::INPUT_INT) === $gid) {
+            af_install_acp_theme_setting();
+            rebuild_settings();
+        }
+    }
+}
+
+function af_acp_theme_header(): void
+{
+    require_once AF_ADMIN.'ui.php';
+    AF_Admin_UI::globalStylesheet();
 }
 
 function af_bootstrap_native_acp_addons(): void
