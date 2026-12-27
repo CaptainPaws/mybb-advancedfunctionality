@@ -672,7 +672,7 @@ function af_afo_admin_forum_save_add(): void
         return;
     }
 
-    $icon = af_afo_normalize_icon((string)$mybb->get_input('af_fa_icon'));
+    $icon = af_afo_normalize_icon($_POST['af_fa_icon']);
     $insert_array['af_fa_icon'] = $db->escape_string($icon);
 }
 
@@ -689,7 +689,7 @@ function af_afo_admin_forum_save_edit(): void
         return;
     }
 
-    $icon = af_afo_normalize_icon((string)$mybb->get_input('af_fa_icon'));
+    $icon = af_afo_normalize_icon($_POST['af_fa_icon']);
     $db->update_query('forums', ['af_fa_icon' => $db->escape_string($icon)], "fid='{$fid}'");
     $cache->update_forums();
 }

@@ -146,6 +146,12 @@ final class PLHub_Storage
 
     public static function replace(string $directory, string $target, $source, string $digest, int $bytes, int $mode): void
     {
+        $temporaryDevice = stat($directory);
+        $destinationDevice = stat(dirname($target));
+        if ($temporaryDevice === false || $destinationDevice === false
+            || $temporaryDevice['dev'] !== $destinationDevice['dev']) {
+            throw new RuntimeException('ATOMIC_STORAGE_REQUIRED');
+        }
         $temp = $directory.'/plhub-'.self::id().'.tmp';
         $output = fopen($temp, 'xb');
         if ($output === false) {
