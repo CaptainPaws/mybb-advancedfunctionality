@@ -213,7 +213,7 @@ ACS-EXT-00.1 фиксирует целевую архитектуру общег
 | ID / статус | Приоритет / зависимость | Границы и критерий направления |
 |---|---|---|
 | APF-RECOVERY AWAITING_MANUAL_ACCEPTANCE | P0; в составе AF-MNT-COMPLETE-01 | [AdvancedProfileFields](addons/advancedprofilefields/README.md): устранить необходимость вручную применять/откатывать патчи после включения/повторной активации. Сверить lifecycle Core и APF, фактическое назначение полей, templates/markers/cache, legacy custom templates и владельцев. Повторные enable/disable/enable идемпотентны, пользовательские поля, значения, secondary avatar и интеграции ATF/APUI/AA сохраняются. Ручная ACP/frontend приёмка отдельно. Не запускать все activate/install callbacks вслепую. |
-| AA-COMPLETE PARTIAL | P1; AdvancedAppearance 1.7.0. [AA-COMPLETE-01](#aa-complete-01), [матрица и приёмка](addons/advancedappearance/INTEGRATIONS.md). Создана общая мастерская четырёх действующих поверхностей. Остаток реализации и ручная приёмка описаны по этапам. |
+| AA-COMPLETE IMPLEMENTED / AWAITING_MANUAL_ACCEPTANCE | P1; AdvancedAppearance 1.8.0. История [AA-COMPLETE-01](#aa-complete-01) сохранена, остаток AA-05 по действующим компонентам закрыт в [AA-COMPLETE-02](#aa-complete-02). |
 | AW-UI / ACH-UI PENDING | P1; ATF Visual API, существующие владельцы | [AdvancedWanted](addons/advancedwanted/README.md) и [AdvancedCharacters](addons/advancedcharacters/README.md): совместный визуальный шаблон каталога, карточек, фильтров, навигации, состояний, пустых списков и адаптива с отдельными данными/действиями владельцев. Переиспользовать общие ATF токены, рамки и зарегистрированные компоненты, не дублировать логику, не менять анкеты и ACL. Макет и конкретные поля согласовать перед редизайном. |
 | ASB-ENHANCE PENDING | P1; existing ASB, AA/ATF/AE | [AdvancedSignatureBuilder](addons/advancedsignaturebuilder/README.md): улучшить существующий редактор подписи, визуальные композиции, блоки, ссылки, ресурсы, пресеты, предпросмотр постбита и адаптив; проверить ACL, административные ограничения, интеграцию AA, ATF и AdvancedEditor. Перечень редакторов и ресурсные правила согласовать по результату сверки. Не создавать вторую подпись или несвязанный ресурсный каталог. |
 | AR-EXT PENDING | P2; existing AdvancedRules, ATF/AE | [AdvancedRules](addons/advancedrules/README.md): две самостоятельные публичные страницы Правила и FAQ, ACP редактор обоих документов, разделы/подразделы и вопросы/ответы, сортировка, навигационный sidebar с якорями, активным пунктом и мобильным режимом. Предпросмотр, черновики/публикация, поиск и сворачиваемые ответы — предложенные возможности для согласования. Сохранить существующие правила, ссылки и ACL; модель хранения и URL согласовать перед реализацией. |
@@ -611,3 +611,19 @@ MNT-UAT-01–10 и дополнения COMPLETE-02/03 выполняются п
 | AA-10 | Согласование с ATF policy, Gallery delivery, AE fonts, APUI/ASB и CS | Статическая сверка | Приёмка интеграций, политик и семейств на установке | AWAITING_MANUAL_ACCEPTANCE |
 | AA-11 | Frontend DDL удалён, есть диагностика старой схемы; используется штатный ACP ACL и batch preload медиа | PHP lint и сверка маршрутов | Производительность на 2 CPU / 4 GB не измерялась | AWAITING_MANUAL_ACCEPTANCE |
 | AA-12 | Обновлены инструкции, контракты и матрицы приёмки | Статические проверки и проверка ссылок на матрицу | AA-UAT-01–18 ожидают владельческой проверки (NOT_RUN) | BLOCKED_ENVIRONMENT |
+
+
+### AA-COMPLETE-02
+
+**P1 · IMPLEMENTED / AWAITING_MANUAL_ACCEPTANCE.** База `b10fb99e06af9fe6a4f523534fad47a55cbe43ba`. AdvancedAppearance 1.8.0, CharacterSheets 1.0.2. Остаток AA-05 закрыт для существующих владельческих интерфейсов. Полноценная ACS-сессия остаётся отдельной поверхностью. [Матрица компонентов и приёмки](addons/advancedappearance/INTEGRATIONS.md#остаток-aa-05-в-aa-complete-02).
+
+| Этап | Результат | Проверки | Остаток | Статус |
+| --- | --- | --- | --- | --- |
+| AA-02-A | Сверены DnD/ARPG, встроенный арсенал, рабочая подсказка и standalone ACS | Проверены точки вывода и владельцы по исходникам | Воспроизвести контексты на стенде | AWAITING_MANUAL_ACCEPTANCE |
+| AA-02-B | Выбор активного оружия получил локальные декоративные свойства | Сверены атрибут действия и исключения состояний | Отдельные Attack/Defense существуют в ACS, а не в листе | AWAITING_MANUAL_ACCEPTANCE |
+| AA-02-C | Добавлены редактор, панель выбора, информация, фильтры и кнопки, подсказка и окно быстрого слота | Сверены разметка владельцев и compiler | Сравнить рендер на установленном форуме | AWAITING_MANUAL_ACCEPTANCE |
+| AA-02-D | Новые зоны ограничены корнем листа, вложенный арсенал проверяется по owner UID | Сверены fragment и Arsenal mount | Lazy/AJAX/iframe, повторное открытие и несколько листов | AWAITING_MANUAL_ACCEPTANCE |
+| AA-02-E | Реестр V2, общий редактор, безопасные DnD/ARPG образцы, локализованные зоны | PHP/JS syntax | Фокус, мобильная раскладка и паритет | AWAITING_MANUAL_ACCEPTANCE |
+| AA-02-F | Данные, права и системные состояния сохраняются. Рабочие зоны Inventory зависят от доступности поставщика | Сверены owner contract, готовность поставщика и selector guards | Смена провайдеров и ATF policy на стенде | AWAITING_MANUAL_ACCEPTANCE |
+| AA-02-G | Проверены прямые интеграции AA-COMPLETE-01. Исправлен вызов списка слотов при отключённом Inventory | Статическая сверка; diff и lint | Регрессионная приёмка ожидается | AWAITING_MANUAL_ACCEPTANCE |
+| AA-02-H | Обновлены матрицы, версии и инструкция штатного Update | Проверка изменений документации | AA-UAT-01–18, включая дополнения — NOT_RUN, нужна разрешённая изолированная установка | BLOCKED_ENVIRONMENT |

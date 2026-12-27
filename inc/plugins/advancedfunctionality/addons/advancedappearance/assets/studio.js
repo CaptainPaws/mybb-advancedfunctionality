@@ -474,6 +474,10 @@
     const el=selector?(selectedPreview&&host.contains(selectedPreview)&&selectedPreview.matches(selector)?selectedPreview:host.querySelector(selector)):previewRoot();
     const signature=el?.closest('[data-atf-signature]');
     if(signature)signature.open=true;
+    if(target==='sheet'){
+      const back=el?.closest('.af-cs-arpg-equip-card__face--back');
+      host.querySelectorAll('.af-cs-arpg-equip-card').forEach(card=>card.classList.toggle('is-flipped',Boolean(back&&card.contains(back))));
+    }
     const tab=target==='sheet'?el?.closest('[data-afcs-tab-content]'):null;
     if(tab){
       const tabs=tab.closest('[data-afcs-tabs]');
@@ -623,7 +627,7 @@
     previewHost.querySelectorAll('a,button,input,select,textarea').forEach(el=>{
       el.tabIndex=-1;
       if(el.matches('a'))el.removeAttribute('href');
-      if(el.matches('button,input,select,textarea'))el.setAttribute('aria-disabled','true');
+      if(target!=='sheet'&&el.matches('button,input,select,textarea'))el.setAttribute('aria-disabled','true');
     });
     for(const el of previewHost.querySelectorAll('*')){
       for(const attribute of el.getAttributeNames()){

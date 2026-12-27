@@ -17,6 +17,13 @@ function af_aa_studio_surface_registry(): array
         'label'=>af_aa_studio_text($ru,$en),'selector'=>$selector,'editable_fields'=>$editable,
         'fields'=>array_values(array_unique(array_merge($editable,$previous))),
     ];
+    $equipmentPaint=['background_color','gradient_color','gradient_angle','background_opacity',
+        'border_color','radius','shadow','glow_color','glow_intensity'];
+    $equipmentButton=array_merge($type,['background_color','background_opacity','border_color','radius',
+        'glow_color','glow_intensity','hover_color','hover_background_color','hover_border_color']);
+    $ready=':not(:where(:disabled,[aria-disabled="true"],[aria-busy="true"],[aria-busy="true"] *,[inert] *,.is-disabled,.is-loading,.is-pending,.is-reserved,.is-locked,.is-active-weapon))';
+    $equipmentZone=static fn($ru,$en,$selector,$fields,$extra=[])=>$entry($ru,$en,$selector,$fields)
+        +$extra+['equipment_zone'=>true,'requires_inventory'=>true];
     return $registry=[
         'postbit'=>af_aa_postbit_surface(),
         'profile'=>['purpose'=>'appearance_profile_bg','css'=>['adaptivethemeframework/assets/surfaces/profile.css','adaptivethemeframework/assets/surfaces/signature.css','advancedprofileui/assets/advancedprofileui.css'],'canvas'=>true,'components'=>[
@@ -54,6 +61,33 @@ function af_aa_studio_surface_registry(): array
                 ['radius','shadow','hover_border_color']),
             'actions'=>$entry('Кнопки верхней панели','Summary buttons','.af-cs-header-actions :is(a,button:not(:disabled))',
                 ['hover_border_color','hover_background_color','border_color','radius']),
+            'equipment_editor'=>$equipmentZone('Окно экипировки','Equipment editor',
+                ':is(.af-cs-equipment-ui,.af-cs-equipment-edit-section,.af-cs-arpg-equipment)',
+                array_merge($equipmentPaint,['heading_color','decorative_line']),
+                ['heading_selector'=>':is(.af-cs-panel-title,.af-cs-arpg-equip-head h2)']),
+            'equipment_info'=>$equipmentZone('Информация о предмете','Item information',
+                ':is(.af-cs-equipment-info-preview,.af-cs-arpg-equip-card__face--back)',
+                array_merge($equipmentPaint,$type,['heading_color']),
+                ['heading_selector'=>':is(.af-cs-augment-preview__title,h4)',
+                    'text_selector'=>':is(.af-cs-augment-preview__desc,.af-cs-arpg-equip-card__desc > p)']),
+            'equipment_items'=>$equipmentZone('Панель выбора снаряжения','Equipment selection panel',
+                ':is(.af-cs-equipment-available-block,.af-cs-arpg-equip-grid,.af-cs-arpg-equip-card__face--front)',$equipmentPaint),
+            'equipment_filters'=>$equipmentZone('Фильтры экипировки','Equipment filters',
+                '.af-cs-equipment-filters button:not(.is-active,[aria-pressed="true"])'.$ready,$equipmentButton,['button'=>true]),
+            'equipment_controls'=>$equipmentZone('Управление экипировкой','Equipment controls',
+                ':is(button[data-afcs-equipment-edit-toggle]:not(.is-active,[aria-pressed="true"]),
+                    .af-cs-equipment-edit-actions button,
+                    .af-cs-equipment-info-preview button:is([data-afcs-equipment-equip],[data-afcs-equipment-unequip]),
+                    button.af-cs-arpg-equip-card__info)'.$ready,$equipmentButton,['button'=>true]),
+            'combat_actions'=>$equipmentZone('Боевые кнопки · выбор оружия','Combat controls · weapon selection',
+                '.af-cs-equipment-info-preview button[data-afcs-equipment-set-active-weapon]'.$ready,$equipmentButton,
+                ['button'=>true]),
+            'equipment_popover'=>$equipmentZone('Подсказка аугментации','Augmentation popover',
+                '[data-afcs-augmentation-popover].af-cs-augment-popover',
+                array_merge($equipmentPaint,['heading_color']),['requires_inventory'=>false,'heading_selector'=>'.af-cs-equip-popover__head strong']),
+            'equipment_dialog'=>$equipmentZone('Окно быстрого слота','Quick-slot dialog',
+                '.af-inv-support-modal__dialog',array_merge($equipmentPaint,['heading_color']),
+                ['inventory_embed'=>true,'heading_selector'=>'.af-inv-support-modal__header > strong']),
             'links'=>$entry('Ссылки в описании','Description links','[data-afcs-main-refresh] p a',$interactive),
         ]],
         'theme'=>['purpose'=>'appearance_theme_bg','css'=>['adaptivethemeframework/assets/surfaces/forum.css','adaptivethemeframework/assets/surfaces/index.css','adaptivethemeframework/assets/surfaces/navigation.css'],'canvas'=>false,'components'=>[
@@ -69,6 +103,13 @@ function af_aa_studio_surface_registry(): array
             'buttons'=>$entry('Кнопки списка тем','Topic list buttons',':is(.atf-forumdisplay__toolbar,.atf-topic-list__actions,.atf-topic-list__forum-actions) :is(a,button:not(:disabled))',$interactive),
         ]],
     ];
+}
+
+/** Availability never changes the typed allow-list or the stored preset. */
+function af_aa_sheet_inventory_available(): bool
+{
+    return function_exists('af_is_addon_enabled') && af_is_addon_enabled('advancedinventory')
+        && function_exists('af_advancedinventory_build_equipment_fragment');
 }
 
 function af_aa_studio_root(int $uid,string $target,bool $preview=false): string
@@ -252,13 +293,14 @@ function af_aa_studio_surface_preview_markup(int $uid,string $target,string $var
         }
         $path=$variant==='arpg'?'charactersheet_inner_arpg':'charactersheet_inner';
         $html=af_aa_studio_template_fragment('charactersheets/templates/'.$path.'.html',$values);
-        // Fill only the existing lazy containers. Studio never invokes game or inventory endpoints.
-        foreach (['abilities'=>'abilities','arpg-abilities'=>'abilities','arpg-talents'=>'feats','equipment'=>'equipment','arpg-equipment'=>'equipment'] as $tab=>$file) {
+        require_once __DIR__.'/sheet_preview.php';
+        $samples=af_aa_studio_sheet_equipment_preview($uid,$variant);
+        foreach (['abilities'=>'abilities','arpg-abilities'=>'abilities','arpg-talents'=>'feats'] as $tab=>$file) {
+            $samples[$tab]=$block($file,[$file.'_html'=>$description]);
+        }
+        foreach ($samples as $tab=>$sample) {
             $html=preg_replace_callback('~(<div\b[^>]*data-afcs-tab-content="'.$tab.'"[^>]*>)(?=\s*</div>)~',
-                static fn($m)=>$m[1].$block($file,[$file.'_html'=>$file==='equipment'
-                    ?'<button class="af-cs-slot af-cs-slot--equipment" type="button"><span class="af-cs-slot__label">'
-                        .af_aa_studio_text('Снаряжение','Equipment').'</span></button>'
-                        .'<div class="af-cs-augment-card af-cs-equipment-item-card">'.$description.'</div>' : $description]),$html);
+                static fn($m)=>$m[1].$sample,$html);
         }
         return preg_replace('~\sdata-afcs-(?:sheet(?:-id)?|lazy)(?==|\s|>)(?:="[^"]*")?~i','',af_aa_studio_inert_markup($html));
     }
