@@ -23,6 +23,8 @@ ob_start(); ?>
 <input type="hidden" name="action" value="do_editsig">
 <input type="hidden" name="af_signature_builder" value="1">
 <input type="hidden" name="af_signature_model" data-af-sig-model>
+<input type="hidden" name="af_asb_revision" value="<?= $e($seed['revision']) ?>">
+<input type="hidden" name="af_asb_draft_revision" value="<?= $e($seed['draft_revision']) ?>">
 <p class="af-asb__intro">Создайте содержимое своей подписи из готовых шаблонов. Оформление, цвета, шрифты и декоративные элементы настраиваются отдельно в <a href="<?= $e(af_asb_studio_url($uid)) ?>">APStudio</a>.</p>
 <?= $legacy.$backup ?>
 <p role="status" aria-live="polite" data-af-sig-status><?= $e($status) ?></p>
@@ -62,8 +64,42 @@ ob_start(); ?>
 
 <label class="af-asb__switch"><input type="checkbox" data-asb-show="status" <?= $model['show_status']?'checked':'' ?>><span>Показывать подпись автора / статус</span></label>
 </section>
+<details class="af-asb__panel af-asb__settings">
+<summary>Композиция и эффекты</summary>
+<div class="af-asb__settings-grid">
+<?php
+$labels=['media_position'=>'Расположение изображений','media_ratio'=>'Ширина области изображений','gallery_columns'=>'Колонки галереи',
+    'text_align'=>'Выравнивание текста','links_align'=>'Выравнивание ссылок','link_style'=>'Вид ссылок',
+    'button_effect'=>'Эффект кнопок','link_effect'=>'Эффект ссылок','image_effect'=>'Эффект изображений'];
+foreach (af_asb_presentation_options() as $key=>$options): ?>
+<label data-asb-option="<?= $e($key) ?>"><?= $e($labels[$key]) ?>
+<select data-asb-presentation="<?= $e($key) ?>" class="af-asb__control">
+<?php foreach ($options as $value=>$label): ?>
+<option value="<?= $e($value) ?>" <?= $model[$key]===$value?'selected':'' ?>><?= $e($label) ?></option>
+<?php endforeach ?>
+</select></label>
+<?php endforeach ?>
+</div></details>
+<?php if (af_asb_custom_allowed()): ?>
+<details class="af-asb__panel af-asb__settings" data-asb-custom <?= !empty($customError)?'open':'' ?>>
+<summary>Пользовательский код</summary>
+<p>Используйте закрытые теги и классы с префиксом <code>sig-user-</code>. CSS принимает правила для одного такого класса. Изображения добавляются через поля композиции.</p>
+<details><summary>Разрешённый синтаксис</summary>
+<p>Теги: <code>div span p strong em b i u s br blockquote ul ol li a</code>. Для переноса используйте <code>&lt;br /&gt;</code>. Для ссылок разрешён <code>href</code> с HTTP(S). Символ <code>&amp;</code> записывается как <code>&amp;amp;</code>.</p>
+<p>Пример: <code>.sig-user-note { font-style: italic; color: accent; }</code>. Допускаются ограниченные свойства текста, границ, отступов и flex-компоновки. Пределы исходников: 8 КиБ HTML и 4 КиБ CSS.</p>
+</details>
+<label class="af-asb__switch"><input type="checkbox" data-asb-custom-field="custom_enabled" <?= $model['custom_enabled']?'checked':'' ?>> Использовать блок в подписи</label>
+<label>HTML<textarea class="af-asb__control af-asb__code" data-asb-custom-field="custom_html" rows="5" spellcheck="false"><?= af_asb_custom_escape($model['custom_html']) ?></textarea></label>
+<label>CSS<textarea class="af-asb__control af-asb__code" data-asb-custom-field="custom_css" rows="4" spellcheck="false"><?= af_asb_custom_escape($model['custom_css']) ?></textarea></label>
+<p role="alert" data-asb-custom-error <?= empty($customError)?'hidden':'' ?>><?= $e($customError??'') ?></p>
+</details>
+<?php endif ?>
 </div>
 <aside class="af-asb__sidebar"><section class="af-asb__panel"><header class="af-asb__heading"><span class="af-asb__step" aria-hidden="true"><?= $icon('eye') ?></span><div><h2>Предпросмотр подписи</h2><p>Так подпись будет выглядеть в сообщениях форума.</p></div></header>
+<label class="af-asb__preview-width">Ширина предпросмотра
+<select data-asb-preview-width>
+<option value="normal">Обычная</option><option value="tablet">Планшет</option><option value="mobile">Мобильный</option>
+</select></label>
 <style data-af-sig-preview-style><?= $preview['css'] ?></style><div class="af-asb__preview" data-af-sig-preview><?= $preview['html'] ?></div></section>
 <?php if(function_exists('af_aa_surface_settings')): ?>
 <section class="af-asb__panel af-asb__studio"><div class="af-asb__studio-heading"><span class="af-asb__studio-emblem"><?= $icon('gear') ?></span><div><h2>Оформление в APStudio</h2><p>Общий визуальный вид подписи настраиваются в <a href="<?= $e(af_asb_studio_url($uid)) ?>">APStudio</a>.<br>Здесь вы создаёте только содержимое и выбираете шаблон.</p></div></div><a class="af-asb__studio-link" href="<?= $e(af_asb_studio_url($uid)) ?>"><?= $icon('flag') ?><span>Настроить оформление в APStudio</span><?= $icon('arrow') ?></a><p class="af-asb__studio-note"><?= $icon('info') ?><span>Изменения в оформлении применяются автоматически<br>ко всем элементам вашей подписи.</span></p></section>

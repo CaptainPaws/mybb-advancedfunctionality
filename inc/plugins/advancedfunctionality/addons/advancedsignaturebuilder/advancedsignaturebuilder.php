@@ -2,7 +2,7 @@
 if (!defined('IN_MYBB') || !defined('AF_ADDONS')) die('AdvancedFunctionality required');
 define('AF_ASB_ID','advancedsignaturebuilder');
 define('AF_ASB_BASE',__DIR__.'/');
-foreach (['schema','model','storage','legacy_background','renderer','preview','ajax','publishing','integrations','usercp','assets'] as $module) require_once AF_ASB_BASE.'modules/'.$module.'.php';
+foreach (['schema','presentation','custom_code','model','storage','legacy_background','renderer','preview','ajax','publishing','integrations','usercp','assets'] as $module) require_once AF_ASB_BASE.'modules/'.$module.'.php';
 function af_advancedsignaturebuilder_install(): void { af_advancedsignaturebuilder_activate(); }
 function af_advancedsignaturebuilder_activate(): void {
     af_asb_install_schema();af_asb_install_settings();af_asb_migrate_backgrounds();
@@ -27,10 +27,8 @@ function af_advancedsignaturebuilder_init(): void {
     $plugins->add_hook('usercp_start','af_asb_start',100);
     $plugins->add_hook('usercp_editsig_end','af_asb_prepare_page',900);
     $plugins->add_hook('usercp_do_editsig_start','af_asb_publish_start',1000);
-    $plugins->add_hook('usercp_do_editsig_end','af_asb_publish_end',1000);
-    $plugins->add_hook('usercp_do_editsig_end','af_asb_saved_redirect',1100);
     $plugins->add_hook('member_profile_end','af_asb_profile',110);
-    foreach (['postbit','postbit_prev','postbit_pm'] as $hook) $plugins->add_hook($hook,'af_asb_postbit',110);
+    foreach (['postbit','postbit_prev','postbit_pm','postbit_announcement'] as $hook) $plugins->add_hook($hook,'af_asb_postbit',110);
     if (function_exists('af_adaptivethemeframework_register_component')) af_adaptivethemeframework_register_component([
         'owner'=>AF_ASB_ID,'key'=>'signature_builder','slot'=>'ucp.content','section_title'=>'Конструктор подписи',
         'context'=>static fn($ctx)=>($ctx['route']['action']??'')==='editsig',

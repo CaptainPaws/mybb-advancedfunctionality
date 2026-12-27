@@ -6,6 +6,12 @@
   const model = structuredClone(seed.model), thumbs = seed.media_urls || [];
   const status = form.querySelector('[data-af-sig-status]');
   const preview = form.querySelector('[data-af-sig-preview]');
+  const customError = form.querySelector('[data-asb-custom-error]');
+  function showCustomError(message) {
+    if (!customError) return;
+    customError.textContent = message || '';
+    customError.hidden = !message;
+  }
   let timer, sequence = 0, dirty = false, signatureEditor = null;
   const bodyField = form.querySelector('[data-asb-text="text"]'), boundEditors = new WeakSet();
   const decodedText = document.createElement('textarea');
@@ -51,11 +57,16 @@
     });
     const result = await response.json();
     if (seq !== sequence && operation === 'preview') return;
-    if (!response.ok || !result.ok) throw new Error(result.error || 'Ошибка сервера.');
+    if (!response.ok || !result.ok) {
+      if (result.field === 'custom_code') showCustomError(result.error);
+      throw new Error(result.error || 'Ошибка сервера.');
+    }
+    if (operation === 'draft') form.elements.af_asb_draft_revision.value = result.data.draft_revision;
     // HTML/CSS comes exclusively from the shared, validating server renderer.
     if (JSON.stringify(model) === submitted) {
       form.querySelector('[data-af-sig-preview-style]').textContent = result.data.css;
       preview.innerHTML = result.data.html;
+      showCustomError(result.data.custom_error);
       if (operation === 'draft') dirty = false;
     }
     if (announce || operation === 'draft') { status.textContent = result.data.message; delete status.dataset.error; }
@@ -75,8 +86,32 @@
   form.querySelectorAll('[data-asb-show]').forEach(input => input.addEventListener('change', () => {
     model['show_' + input.dataset.asbShow] = input.checked; changed();
   }));
+  function syncOptions() {
+    const hasMedia = model.template === 'card' || model.template === 'gallery';
+    const horizontal = model.media_position === 'left' || model.media_position === 'right'
+      || (model.media_position === 'default' && model.template === 'card');
+    const applicable = {
+      media_position: hasMedia, media_ratio: hasMedia && horizontal,
+      gallery_columns: model.template === 'gallery', image_effect: hasMedia,
+      button_effect: model.link_style === 'button', link_effect: model.link_style === 'plain'
+    };
+    for (const [key, visible] of Object.entries(applicable)) {
+      form.querySelector('[data-asb-option="' + key + '"]').hidden = !visible;
+    }
+  }
+  form.querySelectorAll('[data-asb-presentation]').forEach(input => input.addEventListener('change', () => {
+    model[input.dataset.asbPresentation] = input.value;
+    syncOptions(); changed();
+  }));
+  form.querySelectorAll('[data-asb-custom-field]').forEach(input => input.addEventListener('input', () => {
+    model[input.dataset.asbCustomField] = input.type === 'checkbox' ? input.checked : input.value;
+    changed();
+  }));
+  form.querySelector('[data-asb-preview-width]').addEventListener('change', event => {
+    preview.dataset.asbWidth = event.target.value;
+  });
   form.querySelectorAll('[name="af_asb_template"]').forEach(input => input.addEventListener('change', () => {
-    model.template = input.value;
+    model.template = input.value; syncOptions();
     form.querySelectorAll('.af-asb__template').forEach(card => card.classList.toggle('is-active', card.contains(input)));
     changed();
   }));
@@ -139,11 +174,20 @@
     add.disabled = model.buttons.length >= 6;
   }
   add.addEventListener('click', () => { if (model.buttons.length >= 6) return; model.buttons.push({label: '', url: ''}); renderLinks(model.buttons.length - 1); changed(); });
-  form.querySelector('[data-af-sig-draft]').addEventListener('click', () => { clearTimeout(timer); request('draft').catch(showError); });
+  const saveDraft = form.querySelector('[data-af-sig-draft]');
+  const publish = form.querySelector('button[type="submit"]');
+  saveDraft.addEventListener('click', async () => {
+    clearTimeout(timer);
+    saveDraft.disabled = true; publish.disabled = true;
+    try { await request('draft'); }
+    catch (error) { showError(error); }
+    finally { saveDraft.disabled = false; publish.disabled = false; }
+  });
   form.querySelector('[data-af-sig-preview-button]').addEventListener('click', () => { clearTimeout(timer); request('preview', true).catch(showError); });
-  preview.addEventListener('click', event => { if (event.target.closest('a,summary')) event.preventDefault(); });
+  preview.addEventListener('click', event => { if (event.target.closest('a')) event.preventDefault(); });
   form.addEventListener('change', event => { if (event.target.name === 'updateposts' || event.target.name === 'af_sig_confirm_replace') dirty = true; });
   form.addEventListener('submit', event => {
+    if (publish.disabled) { event.preventDefault(); return; }
     serialize();
     if (galleryEmpty()) { event.preventDefault(); focusImages('Добавьте хотя бы одно изображение в галерею.'); return; }
     dirty = false;
@@ -151,5 +195,5 @@
   window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
   window.addEventListener('focus', () => request('preview').catch(showError));
   if (seed.field_error && seed.field_error.field === 'images') focusImages(seed.field_error.message);
-  bindEditor(currentEditor()); renderLinks(); serialize(); form.dataset.initialized = '1'; form.querySelector('button[type="submit"]').disabled = false;
+  bindEditor(currentEditor()); renderLinks(); syncOptions(); serialize(); form.dataset.initialized = '1'; publish.disabled = false;
 })();
