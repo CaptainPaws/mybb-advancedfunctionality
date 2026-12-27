@@ -230,6 +230,7 @@ final class AF_ADVINV_WriterBoundary
             foreach (array_unique($ids) as $id) { $item=$this->item($uid,$id); $this->free($id); $items[]=$item; }
             // Appearance cleanup has independent callbacks; do not silently join it to this tx.
             foreach ($items as $item) if (!empty(af_advinv_resolve_appearance_item($item)['is_visual_item'])) throw new RuntimeException('INV_APPEARANCE_DELETE_REQUIRES_PROTOCOL');
+            foreach ($items as $item) $this->assertTalentMutation($uid,$item);
             foreach ($items as $item) {
                 foreach (['equipped','support_slots'] as $table) $this->query('DELETE FROM '.$this->table($table).' WHERE uid=? AND item_id=?',[$uid,$item['id']]);
                 $this->query('DELETE FROM '.$this->table('items').' WHERE uid=? AND id=?',[$uid,$item['id']]);
@@ -245,7 +246,11 @@ final class AF_ADVINV_WriterBoundary
             $item=$this->item($uid,$id); $this->free($id);
             if ($qty>(int)$item['qty']) return false;
             if ($qty===(int)$item['qty']) $this->delete($uid,[$id]);
-            else { $this->query('UPDATE '.$this->table('items').' SET qty=qty-?,updated_at=? WHERE id=? AND uid=?',[$qty,time(),$id,$uid]); $this->touch($uid); }
+            else {
+                $this->assertTalentMutation($uid,$item);
+                $this->query('UPDATE '.$this->table('items').' SET qty=qty-?,updated_at=? WHERE id=? AND uid=?',[$qty,time(),$id,$uid]);
+                $this->touch($uid);
+            }
             return true;
         });
     }
@@ -253,13 +258,22 @@ final class AF_ADVINV_WriterBoundary
     {
         if ($qty<1) throw new RuntimeException('INV_INVALID_QUANTITY');
         $this->run([$uid],function () use ($uid,$id,$qty,$entity,$slot) {
-            $this->item($uid,$id); $this->free($id);
+            $item = $this->item($uid,$id);
+            $this->free($id);
+            $this->assertTalentMutation($uid,$item);
             $sql='UPDATE '.$this->table('items').' SET qty=?,updated_at=?';$params=[$qty,time()];
             if ($entity!=='') { $sql.=',entity=?';$params[]=$entity; }
             if ($slot!=='') { $sql.=',slot=?';$params[]=$slot; }
             $this->query($sql.' WHERE uid=? AND id=?',[...$params,$uid,$id]);$this->touch($uid);
         });
     }
+    private function assertTalentMutation(int $uid, array $item): void
+    {
+        if (($item['kb_type'] ?? null) !== 'arpg_talent') return;
+        require_once __DIR__.'/TalentRanks.php';
+        af_advinv_assert_talent_mutation($uid,$item);
+    }
+
     public function held(int $uid): void
     {
         if (!in_array($uid,self::$transactions[spl_object_id($this->link)]??[],true)) throw new RuntimeException('INV_WRITER_BOUNDARY_REQUIRED');

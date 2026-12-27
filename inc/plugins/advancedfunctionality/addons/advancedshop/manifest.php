@@ -27,6 +27,7 @@ return [
         'russian' => [
             'front' => [
                 'af_advancedshop_development_unavailable' => 'Развитие из корзины сейчас недоступно. Проверьте персонажа и допустимый следующий ранг.',
+                'af_advancedshop_development_rank' => 'Ранг развития (0 — обычный товар)',
                 'af_advancedshop_name' => 'Магазин',
                 'af_advancedshop_description' => 'Игровой магазин и инвентарь.',
                 'af_advancedshop_shop_title' => 'Магазин',
@@ -73,6 +74,7 @@ return [
         'english' => [
             'front' => [
                 'af_advancedshop_development_unavailable' => 'Development from this cart is unavailable. Check the character and the next eligible rank.',
+                'af_advancedshop_development_rank' => 'Development rank (0 for ordinary products)',
                 'af_advancedshop_name' => 'Shop',
                 'af_advancedshop_description' => 'Game shop and inventory.',
                 'af_advancedshop_shop_title' => 'Shop',

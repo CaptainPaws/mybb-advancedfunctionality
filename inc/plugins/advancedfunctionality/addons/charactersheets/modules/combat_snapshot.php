@@ -339,9 +339,10 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
     $talentRefs = array_values((array)($build['talents']['slots'] ?? []));
     $talentRefs = array_filter($talentRefs, static fn($key) => is_string($key) && preg_match(AF_KB_KEY_PATTERN,$key));
     $itemPredicate = 'id IN ('.implode(',', $itemIds ?: [0]).')';
-    if ($mechanical) {
+    if ($mechanical || $talentRefs) {
+        // An owned prerequisite can be outside the active slots.
         $itemPredicate .= " OR (entity='abilities' AND subtype='talent' AND kb_type='arpg_talent' AND qty>0)";
-    } elseif ($talentRefs) $itemPredicate .= " OR (entity='abilities' AND subtype='talent' AND kb_type='arpg_talent' AND kb_key IN ('".implode("','",array_map([$db,'escape_string'],$talentRefs))."'))";
+    }
     $inventory = af_cs_snapshot_select('af_advinv_items','uid='.$uid.' AND ('.$itemPredicate.')',$readSet);
     $items = []; foreach ($inventory as $item) $items[(int)$item['id']] = $item;
     usort($equipped, static fn($a,$b) => strcmp((string)$a['equip_slot'],(string)$b['equip_slot']));
@@ -585,6 +586,9 @@ function af_cs_snapshot_mechanical_talents(mixed $slots, array $inventory, array
     $assigned = array_flip(array_filter($slots,'is_string'));
     $rules = $catalog = [];
     require_once AF_ADDONS.'advancedinventory/modules/TalentRanks.php';
+    if ($states && $GLOBALS['db']->table_exists('af_advinv_owner_state')) {
+        af_cs_snapshot_select('af_advinv_owner_state','uid='.$uid,$readSet);
+    }
     $ranks = af_advinv_talent_ranks($uid,array_map(static fn(array $state): array=>$state['ownership_item_ids'],$states));
     if ($assigned && $states) {
         // Keys have already passed the KB key grammar. Capture only the owned subset.

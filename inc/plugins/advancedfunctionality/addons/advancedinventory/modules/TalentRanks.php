@@ -102,3 +102,24 @@ function af_advinv_deliver_talent_rank(int $uid, int $orderId, int $line, array 
     $writer->touch($uid);
     return $receipt;
 }
+
+/** Inventory cannot turn a loadout change into an item mutation during combat. */
+function af_advinv_assert_talent_mutation(int $uid, array $item): void
+{
+    global $db;
+    if (($item['kb_type'] ?? null) !== 'arpg_talent'
+        || (!$db->table_exists('af_acs_encounters') && !af_is_addon_enabled('advancedcombatsystem'))
+        || !$db->table_exists('af_cs_sheets')) return;
+    require_once AF_ADDONS.'advancedcombatsystem/advancedcombatsystem.php';
+    $sheets = $db->write_query('SELECT id,build_json FROM '.TABLE_PREFIX.'af_cs_sheets WHERE uid='.$uid.' ORDER BY id FOR UPDATE',true);
+    if (!$sheets) throw new RuntimeException('INV_TALENT_LOADOUT_UNAVAILABLE');
+    while ($sheet = $db->fetch_array($sheets)) {
+        $build = json_decode((string)$sheet['build_json'],true);
+        if (!in_array($item['kb_key'],(array)($build['talents']['slots'] ?? []),true)) continue;
+        try {
+            af_advancedcombatsystem_assert_talent_loadout_editable($uid,(int)$sheet['id']);
+        } catch (RuntimeException $error) {
+            throw new RuntimeException('INV_TALENT_LOADOUT_LOCKED',0,$error);
+        }
+    }
+}

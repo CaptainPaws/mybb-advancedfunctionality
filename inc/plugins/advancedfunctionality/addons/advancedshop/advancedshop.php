@@ -3272,6 +3272,7 @@ function af_advancedshop_manage_slots(): void
 
             $appearanceTargetKey = (string)($appearancePreset['target_key'] ?? '');
 
+            $slotMeta = af_advancedshop_json_decode_assoc((string)($r['meta_json'] ?? ''));
             $rows[] = [
                 'slot_id' => (int)$r['slot_id'],
                 'source_type' => $sourceType,
@@ -3300,6 +3301,8 @@ function af_advancedshop_manage_slots(): void
                 'price_major' => af_advancedshop_money_format((int)$r['price']),
                 'cat_id' => (int)$r['cat_id'],
                 'currency' => af_advancedshop_normalize_currency_slug((string)$r['currency']),
+                'development_rank' => isset($slotMeta['competency_rank']) ? intdiv((int)$slotMeta['competency_rank'],25)
+                    : (int)($slotMeta['talent_rank'] ?? 0),
                 'stock' => (int)$r['stock'],
                 'limit_per_user' => (int)$r['limit_per_user'],
                 'sortorder' => (int)$r['sortorder'],
@@ -3311,6 +3314,36 @@ function af_advancedshop_manage_slots(): void
     }
 
     af_advancedshop_json_err('unsupported', 400);
+}
+
+function af_advancedshop_slot_development_meta(string $type, string $existing = ''): array
+{
+    global $mybb;
+    $field = match ($type) {
+        'arpg_competency'=>'competency_rank',
+        'arpg_talent'=>'talent_rank',
+        default=>null,
+    };
+    $meta = af_advancedshop_json_decode_assoc($existing);
+    if ($field === null || !isset($mybb->input['development_rank'])) return $meta;
+    $rank = $mybb->get_input('development_rank',MyBB::INPUT_INT);
+    if ($rank === 0 && $type === 'arpg_talent') {
+        // A previously ranked offer cannot be silently downgraded to legacy delivery.
+        if (isset($meta[$field])) throw new RuntimeException(af_advancedshop_development_unavailable_label());
+        return $meta;
+    }
+    if ($rank < 1 || $rank > ($type === 'arpg_competency' ? 4 : 32)) {
+        throw new RuntimeException(af_advancedshop_development_unavailable_label());
+    }
+    $meta[$field] = $type === 'arpg_competency' ? $rank * 25 : $rank;
+    return $meta;
+}
+
+function af_advancedshop_slot_development_uniqueness(array $meta): string
+{
+    $field = isset($meta['competency_rank']) ? 'competency_rank' : (isset($meta['talent_rank']) ? 'talent_rank' : null);
+    if ($field === null) return '';
+    return " AND JSON_EXTRACT(IF(JSON_VALID(meta_json),meta_json,'{}'),'$.".$field."')=".(int)$meta[$field];
 }
 
 function af_advancedshop_manage_slot_create(): void
@@ -3335,11 +3368,13 @@ function af_advancedshop_manage_slot_create(): void
             'kb_key' => trim((string)$mybb->get_input('kb_key')),
         ]);
         af_advancedshop_assert_source_matches_shop($shop, $sourcePayload);
+        $slotMeta = af_advancedshop_slot_development_meta((string)$sourcePayload['kb_type'],(string)$mybb->get_input('meta_json'));
     } catch (RuntimeException $e) {
         af_advancedshop_json_err($e->getMessage(), 422);
     }
 
     $duplicateWhere = 'shop_id=' . (int)$shop['shop_id'] . ' AND cat_id=' . $catId . " AND source_type='" . $db->escape_string($sourcePayload['source_type']) . "' AND source_ref_id=" . (int)$sourcePayload['source_ref_id'];
+    $duplicateWhere .= af_advancedshop_slot_development_uniqueness($slotMeta);
     $duplicate = $db->fetch_array($db->simple_select('af_shop_slots', 'slot_id', $duplicateWhere, ['limit' => 1]));
     if ($duplicate) { af_advancedshop_json_err('Slot with this source already exists in category', 409); }
 
@@ -3361,7 +3396,8 @@ function af_advancedshop_manage_slot_create(): void
         'limit_per_user' => af_advancedshop_normalize_kb_type((string)$sourcePayload['kb_type']) === 'arpg_talent' ? 1 : max(0, (int)$mybb->get_input('limit_per_user', MyBB::INPUT_INT)),
         'enabled' => (int)$mybb->get_input('enabled') ? 1 : 0,
         'sortorder' => (int)$mybb->get_input('sortorder', MyBB::INPUT_INT),
-        'meta_json' => $db->escape_string((string)$mybb->get_input('meta_json')),
+        'meta_json' => $db->escape_string(isset($mybb->input['development_rank'])
+            ? json_encode($slotMeta,JSON_THROW_ON_ERROR) : (string)$mybb->get_input('meta_json')),
     ]);
 
     af_advancedshop_json_ok(['slot' => [
@@ -3407,11 +3443,13 @@ function af_advancedshop_manage_slot_update(): void
             'kb_key' => trim((string)$mybb->get_input('kb_key')),
         ], $slot);
         af_advancedshop_assert_source_matches_shop($shop, $sourcePayload);
+        $slotMeta = af_advancedshop_slot_development_meta((string)$sourcePayload['kb_type'],(string)($slot['meta_json'] ?? ''));
     } catch (RuntimeException $e) {
         af_advancedshop_json_err($e->getMessage(), 422);
     }
 
     $duplicateWhere = 'shop_id=' . (int)$shop['shop_id'] . ' AND cat_id=' . (int)$slot['cat_id'] . " AND source_type='" . $db->escape_string($sourcePayload['source_type']) . "' AND source_ref_id=" . (int)$sourcePayload['source_ref_id'] . ' AND slot_id<>' . $slotId;
+    $duplicateWhere .= af_advancedshop_slot_development_uniqueness($slotMeta);
     $duplicate = $db->fetch_array($db->simple_select('af_shop_slots', 'slot_id', $duplicateWhere, ['limit' => 1]));
     if ($duplicate) { af_advancedshop_json_err('Slot with this source already exists in category', 409); }
 
@@ -3428,9 +3466,8 @@ function af_advancedshop_manage_slot_update(): void
         'enabled' => (int)$mybb->get_input('enabled') ? 1 : 0,
         'sortorder' => (int)$mybb->get_input('sortorder', MyBB::INPUT_INT),
     ];
-    if (in_array(af_advancedshop_normalize_kb_type((string)$sourcePayload['kb_type']),['arpg_competency','arpg_talent'],true)
-        && isset($mybb->input['meta_json'])) {
-        $update['meta_json'] = $db->escape_string($mybb->get_input('meta_json'));
+    if (in_array($sourcePayload['kb_type'],['arpg_competency','arpg_talent'],true) && isset($mybb->input['development_rank'])) {
+        $update['meta_json'] = $db->escape_string(json_encode($slotMeta,JSON_THROW_ON_ERROR));
     }
     $db->update_query('af_shop_slots', $update, 'slot_id=' . $slotId . ' AND shop_id=' . (int)$shop['shop_id']);
 
