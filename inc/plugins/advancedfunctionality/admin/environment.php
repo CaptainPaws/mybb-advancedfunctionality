@@ -179,6 +179,7 @@ final class AF_Admin_Environment
         $url = AF_Admin_Lifecycle::URL.'&af_view=environment';
         echo '<h2>'.$esc($lang->af_lc_environment).'</h2><p>'.$esc($lang->af_lc_backup_guide).'</p>'
             .'<p>'.$esc($lang->af_lc_recovery_guide).'</p>';
+        self::postSyncDiagnostics();
         try {
             [$record, $current, $owners, $changes, $result] = self::inspect(false);
             if (in_array('MYBB_ROLLBACK', $changes, true)) {
@@ -223,6 +224,44 @@ final class AF_Admin_Environment
         } catch (Throwable $error) {
             echo '<p role="alert">'.$esc($error->getMessage()).'</p>';
         }
+    }
+
+    private static function postSyncDiagnostics(): void
+    {
+        global $mybb;
+        $active = af_post_sync_enabled();
+        $providers = [];
+        foreach (af_post_sync_providers(af_discover_addons()) as $key => $provider) {
+            $enabled = $provider['owner'] === 'mybb' || af_is_addon_enabled($provider['owner']);
+            $providers[] = $key.' ('.$provider['owner'].') · '.($enabled ? 'CONFIGURED' : 'DISABLED');
+        }
+        $notes = [];
+        if (!empty($mybb->settings['af_forcerefresh_enabled'])) {
+            $notes[] = 'FORCE_REFRESH_SUPPRESSED';
+        }
+        if (!is_writable(MYBB_ROOT.'cache/')) {
+            $notes[] = 'RATE_LIMIT_STORAGE_UNAVAILABLE';
+        }
+        if (!is_file(AF_ASSETS.'af-post-sync.js')) {
+            $notes[] = 'ADAPTER_ASSET_MISSING';
+        }
+        $adapter = (int)($mybb->version_code ?? 0) === 1841 && is_file(AF_ASSETS.'af-post-sync.js')
+            ? 'MYBB_1841' : 'CHECK_INSTALLATION';
+        $esc = [AF_Owner_Maintenance::class, 'esc'];
+        $gid = af_find_gid('af_core');
+        echo '<details><summary>AF Post Sync · '.($active ? 'ENABLED' : 'DISABLED').'</summary>'
+            .'<p>'.$esc(af_post_sync_text('af_post_sync_contract').' '.AF_POST_SYNC_VERSION.' · '.$adapter).'</p>'
+            .'<p>'.$esc(af_post_sync_text('af_post_sync_adapter')).'</p>'
+            .'<p>'.$esc(implode(', ', $providers)).'</p>';
+        if ($notes) {
+            echo '<p>'.$esc(implode(', ', $notes)).'</p>';
+        }
+        echo '<p>'.$esc(af_post_sync_text('af_post_sync_deprecated')).'</p>';
+        if ($gid) {
+            echo '<p><a href="index.php?module=config-settings&amp;action=change&amp;gid='.(int)$gid.'">'
+                .$esc(af_post_sync_text('af_post_sync_core_settings')).'</a></p>';
+        }
+        echo '</details>';
     }
 
     private static function recoveryToken(array $record, array $current): string

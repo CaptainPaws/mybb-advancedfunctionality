@@ -107,11 +107,20 @@
       });summary.append(list,node('p','Сводка подтверждается явно. Изменение зависимостей требует повторной проверки на тех же бросках.'));
     }
     const states={COMMITTED:'Результат подтверждён сервером. Сообщение и боевая история сохранены.',MODERATION_PENDING:'Сообщение ожидает модерации. HP/AP ещё не применены.',RECOVERY_REQUIRED:'Требуется восстановление мастером. Только проверка прежней операции; новый POST не выполняется.',REJECTED:'Публикация отклонена. Текст и запечатанные действия сохранены. Вернитесь к черновику для новой явной подготовки.',REGISTERED:'Отправка зарегистрирована. Подтвердите текст со сводкой и отправьте существующую форму.',VALIDATING:'Публикация проверяется.',POST_CONFIRMED:'Пост подтверждён. Боевая фиксация ещё не подтверждена; повтор использует прежний пост.',POSTING:'Исход создания поста уточняется. Только проверка статуса.',COMMITTING:'Исход фиксации уточняется. Только проверка статуса.'};
+    const displayedReceipts = new Set();
     function operation(data) {
       if(!data || !/^[a-f0-9]{32}$/.test(data.submission_id || ''))throw new Error('Сервер не подтвердил идентификатор операции.');
       if(data.status==='COMMITTED' && data.mechanics_confirmed!==true)throw new Error('Сервер не подтвердил боевую фиксацию. Проверяйте прежнюю операцию.');
       rejectedVerified=data.status==='REJECTED';model.prepared(data);persist();report(states[data.status] || 'Публикация обрабатывается. Проверяйте прежнюю операцию.');refresh();
       if(data.pid && ['COMMITTED','MODERATION_PENDING'].includes(data.status)){const a=node('a',' Открыть сообщение');a.href='showthread.php?tid='+encodeURIComponent(config.tid)+'&pid='+encodeURIComponent(data.pid)+'#pid'+encodeURIComponent(data.pid);status.append(a);}
+      const pid = Number(data.pid);
+      if (data.status === 'COMMITTED' && Number.isSafeInteger(pid) && pid > 0 && !displayedReceipts.has(data.submission_id)) {
+        displayedReceipts.add(data.submission_id);
+        document.dispatchEvent(new CustomEvent('acs:publication-confirmed', {detail: Object.freeze({
+          tid: Number(config.tid), pid, submissionId: data.submission_id,
+          sid: String(bridge?.state().session_id || draft?.session_id || ''),
+        })}));
+      }
       if(data.status==='RECOVERY_REQUIRED'){
         if (data.recovery_url) {
           const link=node('a',' Открыть восстановление ACS');

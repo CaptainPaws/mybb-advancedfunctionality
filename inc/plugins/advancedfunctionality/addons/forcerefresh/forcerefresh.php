@@ -39,7 +39,9 @@ function af_forcerefresh_pre_output(string &$page = ''): void
 {
     global $mybb;
 
-    if (empty($mybb->settings['af_forcerefresh_enabled'])) {
+    // The persisted legacy setting remains available for an explicit rollback
+    // to an older AF version. This release never serves the reload script.
+    if (function_exists('af_post_sync_enabled') || empty($mybb->settings['af_forcerefresh_enabled'])) {
         return;
     }
 

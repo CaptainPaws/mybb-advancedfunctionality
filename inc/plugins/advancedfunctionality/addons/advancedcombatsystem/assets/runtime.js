@@ -37,6 +37,16 @@
       if (!root.isConnected || document.visibilityState === 'hidden' || Date.now() - last < 500) return;
       check(reason).catch(() => {});
     }
+    document.addEventListener('acs:publication-confirmed', event => {
+      const current = scope();
+      if (String(event.detail?.sid) !== String(current.session_id)
+          || Number(event.detail?.tid) !== Number(current.tid)) return;
+      const refresh = () => {
+        if (!lifetime.signal.aborted && root.isConnected) check('publication-confirmed').catch(() => {});
+      };
+      if (inflight) inflight.then(refresh, refresh);
+      else refresh();
+    }, options);
     document.addEventListener('visibilitychange', () => {if(document.visibilityState==='visible')passive('tab-return');}, options);
     window.addEventListener('focus', () => passive('focus-return'), options);
     root.addEventListener('acs:open', () => passive('open'), options);

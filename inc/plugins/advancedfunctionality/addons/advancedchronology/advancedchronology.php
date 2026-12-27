@@ -149,6 +149,15 @@ function af_advancedchronology_init(): void
     $plugins->add_hook('pre_output_page', 'af_achron_reply_control', 100);
 }
 
+function af_advancedchronology_xmlhttp_init(): void
+{
+    global $mybb, $plugins;
+    if ($mybb->get_input('action') === 'edit_post' && $mybb->get_input('do') === 'update_post') {
+        $plugins->add_hook('datahandler_post_update_end', 'af_achron_post_edited', 100);
+        $plugins->add_hook('class_moderation_unapprove_posts', 'af_achron_moderated_posts', 100);
+    }
+}
+
 function af_achron_merged_reply(&$handler): void
 {
     $pid = (int)($handler->return_values['pid'] ?? 0);
@@ -165,6 +174,38 @@ function af_achron_register_slot(): void
             'slot' => 'thread.before_posts', 'renderer' => 'af_achron_thread_slot',
         ]);
     }
+}
+
+function af_achron_post_sync_available(array $context): bool
+{
+    return AF_AchronStorage::ready() && af_achron_is_game_forum($context['fid']);
+}
+
+function af_achron_post_sync_turn(array $episode): int
+{
+    return $episode['state'] === 'active' && $episode['issue'] === '' && (string)$episode['closed'] === '0'
+        ? (int)$episode['current_id'] : 0;
+}
+
+function af_achron_post_sync_read(array $context): array
+{
+    $episode = af_achron_chronology_data([], null, $context['tid'])['rows'][0] ?? null;
+    if (!$episode) {
+        return [];
+    }
+    $turn = af_achron_post_sync_turn($episode);
+    $roster = af_achron_rosters([(int)$episode['id']], af_achron_uid(), true)[(int)$episode['id']] ?? [];
+    $own = array_filter($roster, static fn(array $member): bool => (int)$member['account_uid'] === af_achron_uid());
+    $manager = af_achron_can_manage($episode) || (bool)array_filter($own,
+        static fn(array $member): bool => $member['role'] === 'gm' && $member['status'] === 'active');
+    return [
+        'state' => $episode['state'],
+        'state_label' => af_achron_t($episode['state']),
+        'current' => isset($roster[$turn]) ? (string)$turn : '0',
+        'revision' => (string)$episode['revision'],
+        'skip' => $turn && ($manager || isset($own[$turn])) ? '1' : '0',
+        'issue' => $episode['issue'] === '' ? '' : af_achron_t($episode['issue']),
+    ];
 }
 
 function af_achron_thread_slot(array $context): string

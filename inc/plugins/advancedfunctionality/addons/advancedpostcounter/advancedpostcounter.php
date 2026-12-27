@@ -846,6 +846,7 @@ function af_advancedpostcounter_fetch_period_counts(array $uids): array
         INNER JOIN {$prefix}threads t ON (t.tid = p.tid)
         WHERE p.visible = 1
           AND t.visible = 1
+          AND p.dateline >= {$monthTs}
           AND p.uid IN ({$uidList})
           AND p.fid IN ({$fidList})
           AND {$first_cond}
@@ -1032,51 +1033,50 @@ function af_advancedpostcounter_postbit(array &$post): void
 
     if (!af_advancedpostcounter_is_enabled() || !af_advancedpostcounter_show_postbit()) {
         $post['advancedpostcounter'] = '';
+        $post['af_apc_postbit_html'] = '';
         return;
     }
 
     $uid = (int)($post['uid'] ?? 0);
     if ($uid <= 0) {
         $post['advancedpostcounter'] = '';
+        $post['af_apc_postbit_html'] = '';
         return;
     }
 
     $marker = sprintf(AF_APC_MARK_POST, $uid);
-
-    if (function_exists('af_adaptivethemeframework_render_slot')) {
-        // ATF owns placement. Legacy variables/fallback mutation remain an
-        // ATF-off compatibility path only.
-        $post['advancedpostcounter'] = '';
-        $post['af_apc_atf_html'] = $marker;
-        return;
+    if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'newreply.php' && $mybb->get_input('ajax', MyBB::INPUT_INT)) {
+        // MyBB returns build_postbit() inside JSON and never runs pre_output_page.
+        $snapshot = af_apc_fetch_snapshots([$uid])[$uid] ?? null;
+        $marker = $snapshot === null ? '' : af_apc_render_postbit_html($snapshot);
     }
+    $post['af_apc_postbit_html'] = $marker;
 
-    // Всегда задаём переменную для шаблона (если она там есть)
-    $post['advancedpostcounter'] = $marker;
-
-    // Если в используемых постбит-шаблонах уже есть {$post['advancedpostcounter']},
-    // то НЕЛЬЗЯ дополнительно инжектить маркер в author_statistics/user_details,
-    // иначе получим дубль.
-    $tplHasPlaceholder = false;
-    $re = '~\{\$post\[(?:\'|")advancedpostcounter(?:\'|")\]\}~i';
-
-    if (isset($templates) && is_object($templates) && method_exists($templates, 'get')) {
-        $t1 = (string)$templates->get('postbit');
-        $t2 = (string)$templates->get('postbit_classic');
-
-        if (($t1 !== '' && preg_match($re, $t1)) || ($t2 !== '' && preg_match($re, $t2))) {
-            $tplHasPlaceholder = true;
+    $template = $mybb->settings['postlayout'] === 'classic' ? 'postbit_classic' : 'postbit';
+    $source = (string)$templates->get($template, 0, 0);
+    if (function_exists('af_adaptivethemeframework_render_slot')) {
+        $post['af_apc_atf_html'] = $marker;
+        // An enabled ATF can coexist with a horizontal or custom template
+        // that never outputs the slot. Only defer placement when it is used.
+        $apuiPlacement = af_is_addon_enabled('advancedprofileui')
+            && (str_contains($source, "{\$post['af_atf_slots']['post.author.rail']}")
+                || str_contains($source, "{\$post['af_apui_rail_html']}")
+                || str_contains($source, "{\$post['af_apui_author_statistics_html']}"));
+        if ($apuiPlacement || str_contains($source, "{\$post['af_atf_slots']['post.post_counter']}")) {
+            $post['advancedpostcounter'] = '';
+            return;
         }
     }
 
-    if ($tplHasPlaceholder) {
-        return; // шаблон сам выведет переменную — никаких fallback-вставок
+    $post['advancedpostcounter'] = $marker;
+    if (preg_match('~\{\$post\[(?:\x27|")advancedpostcounter(?:\x27|")\]\}~i', $source)) {
+        return;
     }
 
     // -------- FALLBACK (только если шаблон НЕ содержит переменную) --------
 
     // 1) Втыкаем в author_statistics
-    if (isset($post['author_statistics']) && is_string($post['author_statistics']) && $post['author_statistics'] !== '') {
+    if (str_contains($source, "{\$post['author_statistics']}") && !empty($post['author_statistics'])) {
         if (strpos($post['author_statistics'], $marker) === false) {
             $post['author_statistics'] .= "\n" . $marker . "\n";
         }
@@ -1087,7 +1087,8 @@ function af_advancedpostcounter_postbit(array &$post): void
     if (isset($post['user_details']) && is_string($post['user_details']) && $post['user_details'] !== '') {
         if (strpos($post['user_details'], $marker) === false) {
             $c = 0;
-            $post['user_details'] = preg_replace('#</div>\s*$#i', "\n{$marker}\n</div>", $post['user_details'], 1, $c);
+            $post['user_details'] = preg_replace_callback('#</div>\s*$#i', static fn(): string => "\n{$marker}\n</div>",
+                $post['user_details'], 1, $c);
             if (!$c) {
                 $post['user_details'] .= "\n" . $marker . "\n";
             }
@@ -1603,6 +1604,16 @@ function af_advancedpostcounter_pages_uninstall(): void
 
 
 /* -------------------- INIT -------------------- */
+/** Native quick edit can unapprove a post before returning its moderation JSON. */
+function af_advancedpostcounter_xmlhttp_init(): void
+{
+    global $mybb, $plugins;
+    if (af_advancedpostcounter_is_enabled() && $mybb->get_input('action') === 'edit_post'
+        && $mybb->get_input('do') === 'update_post') {
+        $plugins->add_hook('class_moderation_unapprove_posts', 'af_advancedpostcounter_schedule_rebuild');
+    }
+}
+
 function af_advancedpostcounter_init(): void
 {
     static $done = false;
@@ -1748,22 +1759,8 @@ function af_advancedpostcounter_pre_output(&$page): void
         return;
     }
 
-    // -------------------- 3) Достаём totals из users + week/month из posts --------------------
-    $totals = [];
-    $uidList = implode(',', $uids);
-
-    $q = $db->simple_select('users', 'uid,' . AF_APC_COL, "uid IN ({$uidList})");
-    while ($r = $db->fetch_array($q)) {
-        $totals[(int)$r['uid']] = (int)$r[AF_APC_COL];
-    }
-
-    $periods = af_advancedpostcounter_fetch_period_counts($uids);
-
-    // -------------------- 4) Рендерим HTML и заменяем маркеры --------------------
     $repl = [];
-
-    foreach ($uids as $uid) {
-        $snapshot = af_apc_build_snapshot_payload($uid, (int)($totals[$uid] ?? 0), (int)($periods[$uid]['week'] ?? 0), (int)($periods[$uid]['month'] ?? 0));
+    foreach (af_apc_fetch_snapshots($uids) as $uid => $snapshot) {
         $bitHtml = af_apc_render_postbit_html($snapshot);
 
         $bburl = rtrim((string)($mybb->settings['bburl'] ?? ''), '/');
@@ -1791,6 +1788,41 @@ function af_advancedpostcounter_pre_output(&$page): void
 
     // strtr быстрее пачкой, чем 1000 str_replace
     $page = strtr($page, $repl);
+}
+
+/** Batch shared by full-page, fragment and post-sync rendering. */
+function af_apc_fetch_snapshots(array $uids): array
+{
+    global $db;
+    $uids = array_values(array_unique(array_filter(array_map('intval', $uids), static fn(int $uid): bool => $uid > 0)));
+    if (!$uids) {
+        return [];
+    }
+    $totals = [];
+    $query = $db->simple_select('users', 'uid,' . AF_APC_COL, 'uid IN (' . implode(',', $uids) . ')');
+    while ($user = $db->fetch_array($query)) {
+        $totals[(int)$user['uid']] = (int)$user[AF_APC_COL];
+    }
+    $periods = af_advancedpostcounter_fetch_period_counts(array_keys($totals));
+    $snapshots = [];
+    foreach ($totals as $uid => $total) {
+        $snapshots[$uid] = af_apc_build_snapshot_payload($uid, $total, (int)$periods[$uid]['week'], (int)$periods[$uid]['month']);
+    }
+    return $snapshots;
+}
+
+function af_apc_post_sync_available(array $context): bool
+{
+    return af_advancedpostcounter_show_postbit() && af_advancedpostcounter_is_installed();
+}
+
+function af_apc_post_sync_read(array $context): array
+{
+    $snapshot = af_apc_fetch_snapshots([$context['uid']])[$context['uid']] ?? null;
+    return $snapshot === null ? [] : [
+        'total' => my_number_format($snapshot['total']),
+        'tooltip' => $snapshot['tooltip'],
+    ];
 }
 
 function af_apc_build_snapshot_payload(int $uid, int $total, int $week, int $month): array
@@ -1891,10 +1923,11 @@ function af_apc_render_postbit_html(array $snapshot): string
     }
     $totalFormatted = htmlspecialchars_uni((string)($snapshot['total_formatted'] ?? '0'));
 
-    return '<div class="af-apc" data-af-apc="1" data-uid="' . $uid . '" title="' . $tooltip . '" data-af-title="' . $tooltip . '">'
+    return '<div class="af-apc" data-af-apc="1" data-uid="' . $uid . '" title="' . $tooltip . '" data-af-title="' . $tooltip
+        . '" data-af-sync-area="apc" data-af-sync-uid="' . $uid . '" data-af-sync-title="tooltip">'
         . '<span class="af-apc-label">' . $labelHtml . '</span> '
         . '<span class="af-apc-count">'
-            . '<span class="af-apc-num">' . $totalFormatted . '</span>'
+            . '<span class="af-apc-num" data-af-sync-field="total">' . $totalFormatted . '</span>'
         . '</span>'
     . '</div>';
 }

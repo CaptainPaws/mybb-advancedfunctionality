@@ -206,21 +206,28 @@
     function flush() {
       try { if (ta.isConnected) save(); } catch (e) {}
     }
-    // A successful reply must clear both storage and the *live* editing
-    // surface. Native redirects are handled on the next page; AJAX replies
-    // are confirmed by a new post entering MyBB's actual #posts container.
-    function finishPublished() {
+    // MyBB resets the original form. An attached WYSIWYG surface may still
+    // contain the submitted BBCode while its original textarea is empty.
+    function finishPublished(native) {
       try { localStorage.removeItem(key); sessionStorage.removeItem(pendingKey); } catch (e) {}
       pending = '';
+      var live = editorBbcode(ta);
+      if (native && live && live !== submitted) {
+        last = '';
+        save();
+        return;
+      }
       last = '';
       try {
         var ed = currentEditor(ta);
-        if (ed && !ed.__afAeSourceAdapter && typeof ed.val === 'function') {
+        if ((!native || live) && ed && !ed.__afAeSourceAdapter && typeof ed.val === 'function') {
           ed.val('');
           if (typeof ed.updateOriginal === 'function') ed.updateOriginal();
         }
-        ta.value = '';
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!native || ta.value) {
+          ta.value = '';
+          ta.dispatchEvent(new Event('input', { bubbles: true }));
+        }
       } catch (e) { ta.value = ''; }
       last = '';
       if (ta.__afAeCountUpdate) ta.__afAeCountUpdate();
@@ -236,7 +243,9 @@
     recordPostIds();
     var waitingForPost = false;
     var submitStartedAt = 0;
+    var submitted = '';
     function markSubmission() {
+      submitted = editorBbcode(ta);
       flush();
       recordPostIds();
       waitingForPost = true;
@@ -250,7 +259,7 @@
     }
     if (posts && typeof MutationObserver !== 'undefined') {
       var postObserver = new MutationObserver(function (records) {
-        if (!waitingForPost || Date.now() - submitStartedAt > 120000) return;
+        if (window.AFPostSync?.nativeReply || !waitingForPost || Date.now() - submitStartedAt > 120000) return;
         for (var i = 0; i < records.length; i++) {
           var nodes = records[i].addedNodes;
           for (var j = 0; j < nodes.length; j++) {
@@ -310,6 +319,13 @@
         if (source && source.jquery) source = source[0];
         if (source && source.addEventListener) source.addEventListener('input', flush, { signal: signal });
       } catch (e) {}
+    }, { signal: signal });
+    document.addEventListener('af:post-sync-confirmed', function (event) {
+      var detail = event.detail;
+      if (form.id !== 'quick_reply_form' || !waitingForPost || detail?.version !== 1
+          || detail.source !== 'mybb-quick-reply' || detail.operation !== 'reply') return;
+      waitingForPost = false;
+      finishPublished(true);
     }, { signal: signal });
     // A confirmed native/AJAX success may notify listeners explicitly.
     document.addEventListener('af:post-published', function (event) {

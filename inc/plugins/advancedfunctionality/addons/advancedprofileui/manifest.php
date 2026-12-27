@@ -3,7 +3,7 @@
 return [
     'id'          => 'advancedprofileui',
     'name'        => 'AdvancedProfileUI',
-    'version'     => '1.3.0',
+    'version'     => '1.4.0',
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'description' => 'Каркас кастомных шаблонов member_profile и postbit_classic с безопасным override/restore.',

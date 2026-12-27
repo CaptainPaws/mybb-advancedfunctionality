@@ -19,7 +19,7 @@ return [
             ],
         ],
     ],
-    'version' => '0.19.3',
+    'version' => '0.19.4',
     'author' => 'CaptainPaws',
     'description' => 'Combat mechanics, lifecycle, archive and statistics implemented; UI in development. Installed acceptance is not certified; production publication remains gated.',
     'bootstrap' => 'advancedcombatsystem.php',

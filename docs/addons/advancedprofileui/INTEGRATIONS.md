@@ -15,3 +15,5 @@ Uninstall сохраняет настройки и копии исходных �
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
 
 Purge проверяет текущий MyBB шаблон по tid, sid и title и блокирует неподтверждённый ATF lease. Для конфликтного шаблона сохраните исходный архив и используйте диагностику восстановления владельца.
+
+AF-POST-SYNC-01. Rail размечает MyBB postnum и получает APC HTML из owner renderer и в полном, и в AJAX-постбите. Привязки анкеты и маски остаются в существующих слотах. [Контракт Post Sync](../../contracts/AF_POST_SYNC_CONTRACT.md)

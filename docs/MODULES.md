@@ -37,12 +37,14 @@
 | [characterworkflow](addons/characterworkflow/README.md) | Workflow персонажей | [Связи](addons/characterworkflow/INTEGRATIONS.md) |
 | [fakeonline](addons/fakeonline/README.md) | Отображение имитируемого присутствия | [Связи](addons/fakeonline/INTEGRATIONS.md) |
 | [fastnews](addons/fastnews/README.md) | Новости; нестандартный `fastnews_admin.php` | [Связи](addons/fastnews/INTEGRATIONS.md) |
-| [forcerefresh](addons/forcerefresh/README.md) | Принудительное обновление; отдельный JS asset | [Связи](addons/forcerefresh/INTEGRATIONS.md) |
+| [forcerefresh](addons/forcerefresh/README.md) | DEPRECATED / RETIREMENT_PENDING | [Связи](addons/forcerefresh/INTEGRATIONS.md) |
 | [headerwelcomeavatar](addons/headerwelcomeavatar/README.md) | Аватар в приветствии шапки | [Связи](addons/headerwelcomeavatar/INTEGRATIONS.md) |
 | [indexredirect](addons/indexredirect/README.md) | Перенаправление главной страницы | [Связи](addons/indexredirect/INTEGRATIONS.md) |
 | [knowledgebase](addons/knowledgebase/README.md) | База знаний и источник канона Meta JSON | [Связи](addons/knowledgebase/INTEGRATIONS.md) |
 | [smarturltitles](addons/smarturltitles/README.md) | URL-заголовки | [Связи](addons/smarturltitles/INTEGRATIONS.md) |
 
+
+[Актуальная матрица всех 38 манифестов для Post Sync](contracts/AF_POST_SYNC_CONTRACT.md#матрица-аддонов)
 
 ## Независимые компоненты MyBB
 

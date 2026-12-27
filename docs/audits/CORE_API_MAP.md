@@ -279,3 +279,7 @@ Manifest:
 5. **Disable аддона:** enabled=0 → reload settings → detach/reset CSS registry → bootstrap → deactivate (`inc/plugins/advancedfunctionality.php:1246-1262`). Данные аддона не удаляются.
 6. **Deactivate ядра:** записывается только `needs_refresh=1` (`inc/plugins/advancedfunctionality.php:168-171`).
 7. **Uninstall ядра:** удаление core-настроек и ACP proxy; registry/языки/файлы сохраняются (`inc/plugins/advancedfunctionality.php:136-165`).
+
+## AF Post Sync v1
+
+Точный Core route `POST xmlhttp.php?action=af_post_sync` обрабатывается до addon dispatch. `af_post_sync_providers()` получает декларации read-only областей из доверенных manifest. `af_post_sync_context()` ограничивает чтение доступной темой и видимым постом. UI-ассет проходит существующий frontend resolver и очередь Core. [Контракт](../contracts/AF_POST_SYNC_CONTRACT.md)

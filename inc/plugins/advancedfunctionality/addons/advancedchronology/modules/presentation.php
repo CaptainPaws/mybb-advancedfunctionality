@@ -71,9 +71,10 @@ function af_achron_date_label(array $row, string $prefix = 'start', bool $dayOnl
     return trim($dayOnly && $label !== '' ? $label : $label.' '.$year.' '.$era);
 }
 
-function af_achron_status_chip(string $state, string $key = ''): string
+function af_achron_status_chip(string $state, string $key = '', bool $live = false): string
 {
-    return '<span data-atf-component="atf.achron.episode-status" class="achron-chip achron-chip--'.af_achron_e($state).'">'.af_achron_e(af_achron_t($key ?: $state)).'</span>';
+    return '<span'.($live ? ' data-af-sync-class="state" data-af-sync-class-prefix="achron-chip--" data-af-sync-class-value="'.af_achron_e($state).'" data-af-sync-field="state_label"' : '')
+        .' data-atf-component="atf.achron.episode-status" class="achron-chip achron-chip--'.af_achron_e($state).'">'.af_achron_e(af_achron_t($key ?: $state)).'</span>';
 }
 
 function af_achron_card(array $row, array $roster): string
@@ -188,7 +189,7 @@ function af_achron_pager(string $route, array $filters, int $page, bool $more): 
     return $html.'</nav>';
 }
 
-function af_achron_queue(array $roster, int $current): string
+function af_achron_queue(array $roster, int $current, bool $live = false): string
 {
     if (!$roster) {
         return '';
@@ -202,9 +203,11 @@ function af_achron_queue(array $roster, int $current): string
         $avatar = (string)$member['avatar'];
         $image = preg_match('~\A(?:https?://|(?:\./)?(?:uploads|images)/)[^\s<>"\x27]+\z~iD', $avatar)
             ? '<img src="'.af_achron_e($avatar).'" alt="" loading="lazy">' : '';
-        $html .= '<li'.($selected ? ' aria-current="step" data-atf-component="atf.achron.turn-indicator"' : '').'>'.
+        $liveAttrs = $live ? ' data-af-sync-choice="current" data-af-sync-choice-component="atf.achron.turn-indicator" data-af-sync-choice-id="'.(int)$member['id'].'"' : '';
+        $html .= '<li'.$liveAttrs.($selected ? ' aria-current="step" data-atf-component="atf.achron.turn-indicator"' : '').'>'.
             $image.'<span>'.af_achron_e($member['name']).'</span>'.
-            ($selected ? '<span class="achron-sr">'.af_achron_e(af_achron_t('current')).'</span>' : '').'</li>';
+            ($selected || $live ? '<span class="achron-sr"'.($live ? ' data-af-sync-choice-label' : '').($selected ? '' : ' hidden').'>'
+                .af_achron_e(af_achron_t('current')).'</span>' : '').'</li>';
     }
     return $html.'</ol>';
 }
@@ -305,27 +308,26 @@ function af_achron_field(string $name, string $label, string $value = '', string
         '" value="'.af_achron_e($value).'" '.$attributes.'></label>';
 }
 
-function af_achron_episode_form(array $episode, string $command, string $fields = '', string $label = '', bool $expanded = true): string
+function af_achron_episode_form(array $episode, string $command, string $fields = '', string $label = '', bool $expanded = true, string $attrs = ''): string
 {
     global $mybb;
-    return '<form class="achron-action'.($expanded ? '' : ' achron-action--inline').'" method="post" action="chronology.php?action=manage">'.
+    return '<form class="achron-action'.($expanded ? '' : ' achron-action--inline').'" method="post" action="chronology.php?action=manage"'.$attrs.'>'.
         af_achron_hidden('my_post_key', $mybb->post_code).af_achron_hidden('tid', (string)$episode['tid']).
         af_achron_hidden('revision', (string)$episode['revision']).af_achron_hidden('command', $command).$fields.
         '<button class="achron-button" type="submit">'.af_achron_e(af_achron_t($label ?: $command)).'</button></form>';
 }
 
-function af_achron_panel_content(array $row, array $roster, bool $manager): string
+function af_achron_panel_content(array $row, array $roster, bool $manager, bool $live = false): string
 {
     $tid = (int)$row['tid'];
-    $current = $row['state'] === 'active' && $row['issue'] === '' && (string)$row['closed'] === '0'
-        ? (int)$row['current_id'] : 0;
+    $current = af_achron_post_sync_turn($row);
     $info = ['date' => af_achron_date_label($row), 'location' => $row['location'], 'type' => $row['type_label'] ?? '',
         'mode' => af_achron_t($row['mode'] === 'gm' ? 'mode_gm' : $row['mode'])];
     if ($row['end_year'] !== null) {
         $info['date'] .= ' – '.af_achron_date_label($row, 'end');
     }
     $html = '<div class="achron-card-head"><h2>'.af_achron_e(af_achron_t('episode_info')).'</h2>'.
-        af_achron_status_chip($row['state']).'</div><dl class="achron-info">';
+        af_achron_status_chip($row['state'], '', $live).'</div><dl class="achron-info">';
     foreach ($info as $key => $value) {
         if ($value !== '') {
             $html .= '<div><dt>'.af_achron_e(af_achron_t($key)).'</dt><dd>'.af_achron_e($value).'</dd></div>';
@@ -333,10 +335,11 @@ function af_achron_panel_content(array $row, array $roster, bool $manager): stri
     }
     $html .= '</dl>';
     if ($roster) {
-        $html .= '<h3>'.af_achron_e(af_achron_t('queue')).'</h3>'.af_achron_queue($roster, $current);
+        $html .= '<h3>'.af_achron_e(af_achron_t('queue')).'</h3>'.af_achron_queue($roster, $current, $live);
     }
-    if ($row['issue'] !== '') {
-        $html .= '<p role="status">'.af_achron_e(af_achron_t($row['issue'])).'</p>';
+    if ($row['issue'] !== '' || $live) {
+        $html .= '<p role="status"'.($live ? ' data-af-sync-field="issue" data-af-sync-hide-empty' : '').($row['issue'] === '' ? ' hidden' : '').'>'.
+            ($row['issue'] === '' ? '' : af_achron_e(af_achron_t($row['issue']))).'</p>';
     }
     $html .= '<div class="achron-panel-actions">';
     if (af_achron_config()['chronology']) {
@@ -349,8 +352,10 @@ function af_achron_panel_content(array $row, array $roster, bool $manager): stri
         $html .= '<a class="achron-button" href="'.af_achron_link('chronology.php', ['action' => 'manage', 'tid' => $tid]).'">'.
             af_achron_e(af_achron_t('manage')).'</a>';
     }
-    if ($current && ($manager || isset($own[$current]))) {
-        $html .= af_achron_episode_form($row, 'skip', '', '', false);
+    $canSkip = $current && ($manager || isset($own[$current]));
+    if ($canSkip || ($live && ($manager || $own))) {
+        $attrs = $live ? ' data-af-sync-show="skip" data-af-sync-revision="revision"' : '';
+        $html .= af_achron_episode_form($row, 'skip', '', '', false, $attrs.($canSkip ? '' : ' hidden'));
     }
     if ($manager) {
         $actions = match ($row['state']) {
@@ -380,8 +385,11 @@ function af_achron_render_panel(int $tid): string
             return $rendered[$tid] = '';
         }
         $roster = af_achron_rosters([(int)$row['id']], af_achron_uid(), true)[(int)$row['id']] ?? [];
-        return $rendered[$tid] = '<section class="achron achron-panel atf-framed-card" data-achron-panel data-atf-component="atf.achron.episode-information">'.
-            af_achron_frame('card').af_achron_panel_content($row, $roster, af_achron_can_manage($row)).'</section>';
+        $live = af_post_sync_enabled();
+        $attrs = $live ? ' data-af-sync-area="chronology" data-af-sync-tid="'.$tid.'"' : '';
+        return $rendered[$tid] = '<section class="achron achron-panel atf-framed-card" data-achron-panel'.$attrs
+            .' data-atf-component="atf.achron.episode-information">'
+            .af_achron_frame('card').af_achron_panel_content($row, $roster, af_achron_can_manage($row), $live).'</section>';
     } catch (Throwable) {
         return $rendered[$tid] = '';
     }

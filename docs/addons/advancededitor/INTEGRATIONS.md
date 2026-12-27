@@ -17,3 +17,5 @@
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
 
 Языковой контракт Core использует секции `russian` и `english` в манифесте. Существующие ключи сохранены.
+
+AF-POST-SYNC-01. Локальный черновик Quick Reply реагирует на подтверждение MyBB, сохраняя af:editor-ready и прежнее событие af:post-published. При обычном reset MyBB повторная очистка пустой поверхности не требуется. [Контракт Post Sync](../../contracts/AF_POST_SYNC_CONTRACT.md)

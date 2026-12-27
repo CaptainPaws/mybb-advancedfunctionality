@@ -180,7 +180,11 @@
             confirmed = true;
             pending = null;
             rejectedForm = null;
-            if (result.bar) setBar(result.bar);
+            if (result.bar) {
+                barRequest?.abort();
+                barRequest = undefined;
+                setBar(result.bar);
+            }
             if (result.session_id) {
                 const sessionRefresh = document.querySelector('[data-acs-session-refresh]');
                 if (sessionRefresh && sessionRefresh.dataset.acsSessionRefresh === result.session_id) sessionRefresh.hidden = false;
@@ -398,16 +402,33 @@
         }
     });
 
-    document.addEventListener('acs:committed', async event => {
-        if (!dialog?.contains(event.target)) return;
-        const {tid, sid} = event.detail;
-        if (activeTool === 'gm' && current) visit(current, 'gm', null, false);
+    let barRequest;
+    async function refreshBar(tid, sid) {
+        const panel = document.querySelector('#acs-thread-panel');
+        if (!panel?.querySelector('.af-acs-combat-bar')) return;
+        barRequest?.abort();
+        const controller = new AbortController();
+        barRequest = controller;
         const url = new URL(forum);
         url.search = new URLSearchParams({tid, acs_panel_session: sid});
         try {
-            const response = await fetch(fragmentUrl(url, 'bar'), {credentials: 'same-origin', cache: 'no-store'});
+            const response = await fetch(fragmentUrl(url, 'bar'), {
+                credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+            });
             const result = await response.json();
-            if (result.ok) setBar(result.html);
+            if (response.ok && result.ok && barRequest === controller && panel.isConnected) setBar(result.html);
         } catch (_) { /* The command was confirmed by its original endpoint. */ }
+    }
+
+    document.addEventListener('acs:committed', event => {
+        if (!dialog?.contains(event.target)) return;
+        const {tid, sid} = event.detail;
+        if (activeTool === 'gm' && current) visit(current, 'gm', null, false);
+        refreshBar(tid, sid);
     });
+    document.addEventListener('acs:publication-confirmed', event => {
+        const {tid, sid} = event.detail;
+        if (/^[1-9][0-9]*$/.test(String(tid)) && sid) refreshBar(tid, sid);
+    });
+    addEventListener('pagehide', () => barRequest?.abort());
 })();

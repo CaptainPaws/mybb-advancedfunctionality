@@ -28,3 +28,5 @@ An authorized in-session ACS check can spend `ability_tokens` and apply a pinned
 ## ACS-CYBERNETICS-01
 
 Приобретение импланта проводит расход по существующей валюте Shop. Расходы самостоятельной процедуры используют `CheckOwnerCosts` и существующие debit/lookup. Транзакция подтверждения связывает квитанцию расхода с результатом ACS. [Граница исполнения](../../contracts/ACS_INTENT_EVENT_CONTRACT.md#acs-cybernetics-01)
+
+AF-POST-SYNC-01. Provider балансных полей использует owner formatter в режиме чтения без создания отсутствующей строки. Помеченные компоненты в теме используют агрегированный read вместо совместимого legacy-обработчика quick edit. [Контракт Post Sync](../../contracts/AF_POST_SYNC_CONTRACT.md)

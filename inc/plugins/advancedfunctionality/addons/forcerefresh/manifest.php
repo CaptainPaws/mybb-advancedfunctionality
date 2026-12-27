@@ -5,32 +5,30 @@
  */
 return [
     'id'          => 'forcerefresh',
-    'name'        => 'Force Refresh (Quick Reply)',
-    'description' => 'Перезагружает showthread.php после успешной AJAX-отправки ответа через быстрый ответ.',
-    'version'     => '1.0.0',
+    'name'        => 'Force Refresh (Quick Reply) — Deprecated',
+    'description' => 'Устаревший режим. Настройки сохранены для отката. Перезагрузки отключены в текущей версии AF.',
+    'version'     => '1.1.0',
     'author'      => 'CaptainPaws',
     'bootstrap'   => 'forcerefresh.php',
 
     'frontend' => [
         'mode' => 'contextual',
         'routes' => [],
-        'response_rules' => [
-            ['has_quick_reply' => true],
-        ],
+        'response_rules' => [],
         'directory_fallback' => false,
     ],
 
     'lang' => [
         'russian' => [
             'front' => [
-                'af_forcerefresh_name' => 'Force Refresh (Quick Reply)',
-                'af_forcerefresh_description' => 'Перезагружает страницу темы после успешной AJAX-отправки ответа через быстрый ответ.',
+                'af_forcerefresh_name' => 'Force Refresh (Quick Reply) — Deprecated',
+                'af_forcerefresh_description' => 'Устаревший режим. Настройки сохранены для отката.',
             ],
             'admin' => [
                 'af_forcerefresh_group' => 'AF: Force Refresh',
                 'af_forcerefresh_group_desc' => 'Настройки перезагрузки после быстрого ответа.',
                 'af_forcerefresh_enabled' => 'Включить',
-                'af_forcerefresh_enabled_desc' => 'Если включено — после успешной AJAX-отправки через быстрый ответ в теме страница будет перезагружена.',
+                'af_forcerefresh_enabled_desc' => 'Сохранённое значение прежней настройки для отката. Перезагрузки отключены в текущей версии AF.',
                 'af_forcerefresh_delay_ms' => 'Задержка перед перезагрузкой (мс)',
                 'af_forcerefresh_delay_ms_desc' => 'Например 200–600 мс. 0 = сразу.',
                 'af_forcerefresh_debug' => 'Режим отладки',
@@ -41,14 +39,14 @@ return [
         ],
         'english' => [
             'front' => [
-                'af_forcerefresh_name' => 'Force Refresh (Quick Reply)',
-                'af_forcerefresh_description' => 'Reload showthread.php after successful AJAX quick reply.',
+                'af_forcerefresh_name' => 'Force Refresh (Quick Reply) — Deprecated',
+                'af_forcerefresh_description' => 'Deprecated. Settings are preserved for rollback.',
             ],
             'admin' => [
                 'af_forcerefresh_group' => 'AF: Force Refresh',
                 'af_forcerefresh_group_desc' => 'Reload settings.',
                 'af_forcerefresh_enabled' => 'Enable',
-                'af_forcerefresh_enabled_desc' => 'If enabled — reload after successful AJAX quick reply.',
+                'af_forcerefresh_enabled_desc' => 'Archived setting for rollback. Reload is disabled in this version of AF.',
                 'af_forcerefresh_delay_ms' => 'Reload delay (ms)',
                 'af_forcerefresh_delay_ms_desc' => 'Example 200–600 ms. 0 = immediate.',
                 'af_forcerefresh_debug' => 'Debug mode',
