@@ -131,6 +131,8 @@ final class AF_ACS_ImplantProcedures
                 }
                 $updated = $installed;
                 if ($after === null) unset($updated[$id]); else $updated[$id] = $after+['definition'=>$definition];
+                $position = $after['slot'] ?? $before['slot'];
+                $positionRule = $anatomy['slots'][$position] ?? null;
                 $load = AF_ACS_CyberneticLoad::project($updated,$anatomy);
                 if (in_array($operation,['install','activate'],true)) {
                     $policy = $anatomy['overload'] ?? [];
@@ -144,6 +146,9 @@ final class AF_ACS_ImplantProcedures
                 }
                 $plans[$degree] = ['item_id'=>$id,'key'=>$key,'pin'=>$definition['definition_version'],
                     'before'=>$before,'after'=>$after,'anatomy_pins'=>$anatomy['pins'] ?? [],
+                    'position'=>$position,'position_labels'=>$positionRule['name'] ?? [],
+                    'position_capacity'=>$positionRule['capacity'] ?? null,
+                    'position_used'=>$snapshot['cybernetics']['occupied'][$position] ?? 0,
                     'load_before'=>$loadBefore['used'],'load_after'=>$load['used'],'capacity'=>$load['capacity'],
                     'overload'=>$load['state'] === 'critical'];
             }

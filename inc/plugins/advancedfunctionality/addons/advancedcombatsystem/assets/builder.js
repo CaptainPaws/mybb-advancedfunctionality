@@ -687,7 +687,9 @@
           result.textContent = [view?.title, view?.kind, view?.quality, ...(view?.requirements || []),
             ...prepared.costs.map(cost => cost.label + ' ' + cost.amount),
             ...(prepared.implant_changes || []).map(change =>
-              change.title + ' ' + (change.before ?? '—') + ' → ' + (change.after ?? '—') + ' / ' + (change.capacity ?? '—')
+              change.title + ' · ' + change.position
+              + (change.position_capacity === null ? '' : ' ' + change.position_used + ' / ' + change.position_capacity)
+              + ' · ' + (change.before ?? '—') + ' → ' + (change.after ?? '—') + ' / ' + (change.capacity ?? '—')
               + (change.warning ? ' · ' + change.warning : '')),
             view?.available ? '' : labels.unavailable].filter(Boolean).join(' · ');
         } catch (_) {

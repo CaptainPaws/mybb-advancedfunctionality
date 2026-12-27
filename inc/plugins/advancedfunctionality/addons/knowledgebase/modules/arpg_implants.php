@@ -28,8 +28,9 @@ function af_kb_implant_rules_valid(array $rules): bool
 {
     $d = $rules['implant'] ?? null;
     if (($rules['item_kind'] ?? null) !== 'implant' || !is_array($d)
-        || array_diff(array_keys($d),['schema','category','slots','size','origins','excludes','loads','procedures','competencies','trade','shop'])
+        || array_diff(array_keys($d),['schema','category','category_name','slots','size','origins','excludes','loads','procedures','competencies','trade','shop'])
         || ($d['schema'] ?? null) !== 'af-kb.implant.v1' || !af_kb_implant_token($d['category'] ?? null)
+        || (array_key_exists('category_name',$d) && !af_kb_implant_labels($d['category_name']))
         || !af_kb_implant_keys($d['slots'] ?? null) || !$d['slots'] || !af_kb_implant_units($d['size'] ?? null,1)
         || !af_kb_implant_keys($d['origins'] ?? []) || !af_kb_implant_keys($d['excludes'] ?? [])
         || !is_bool($d['trade'] ?? null) || !is_bool($d['shop'] ?? null)) return false;
@@ -117,8 +118,21 @@ function af_kb_implant_definition(array $row): ?array
     $source = af_kb_arpg_acs_source($row,$issues);
     $rules = $source['rules'];
     $pin = ['declared_version'=>$rules['version'] ?? null,'fingerprint'=>$source['fingerprint']];
-    if ($issues || !af_kb_specialization_pin_valid($pin) || !af_kb_implant_rules_valid($rules)) return null;
+    if ($issues || ($rules['schema'] ?? null) !== AF_KB_ARPG_RULES_SCHEMA || ($rules['type_profile'] ?? null) !== 'item'
+        || !af_kb_specialization_pin_valid($pin) || !af_kb_implant_rules_valid($rules)) return null;
     return ['key'=>$row['key'],'definition_version'=>$pin,'rules'=>$rules['implant'],'entry'=>$row,
         'mechanics'=>array_intersect_key($rules,['math_modifiers'=>true,'grants'=>true,'immunities'=>true,
             'resists'=>true,'resistances'=>true])];
+}
+
+function af_kb_declares_implant(array $row): bool
+{
+    $data = af_kb_decode_json((string)($row['data_json'] ?? ''));
+    $meta = af_kb_decode_json((string)($row['meta_json'] ?? ''));
+    foreach ([$data,$data['meta']['rules'] ?? [],$meta['rules'] ?? []] as $candidate) {
+        if (!is_array($candidate)) continue;
+        $rules = af_kb_arpg_extract_rules_leaf($candidate);
+        if (($rules['item_kind'] ?? null) === 'implant' || array_key_exists('implant',$rules)) return true;
+    }
+    return false;
 }
