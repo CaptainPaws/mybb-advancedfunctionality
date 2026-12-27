@@ -423,8 +423,17 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         }
         $stats = af_cs_snapshot_apply($stats,$source,$breakdown,$issues,$availability);
     }
+    require_once __DIR__.'/implants.php';
+    $cybernetics = null;
+    if (af_is_addon_enabled('advancedinventory') && af_advinv_implant_storage_ready()) {
+        af_cs_snapshot_select('af_advinv_implants','uid='.$uid.' AND sheet_id='.$sheetId,$readSet);
+        if ($db->table_exists('af_advinv_owner_state')) af_cs_snapshot_select('af_advinv_owner_state','uid='.$uid,$readSet);
+        $cybernetics = af_cs_implant_projection($uid,$sheetId,$definitions['origin'] ?? null);
+    }
+    $implantSources = af_cs_active_implant_sources($cybernetics['installed'] ?? []);
+    array_push($resistanceSources,...$implantSources);
     $typedTalents = array_values(array_filter($epSources,static fn(array $source): bool => $source['kind'] === 'talent'));
-    $development = af_cs_apply_development_modifiers($stats,$typedTalents,$mechanical ? [] : ($talentFacts['specialization_inputs'] ?? []));
+    $development = af_cs_apply_development_modifiers($stats,[...$typedTalents,...$implantSources],$mechanical ? [] : ($talentFacts['specialization_inputs'] ?? []));
     $stats = $development['stats'];
     if ($development['invalid']) af_cs_snapshot_issue($issues,'development_modifier_unavailable','development','warning');
     foreach ($development['trace'] as $property=>$trace) {
@@ -482,8 +491,19 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         $abilities[] = ['index'=>$index,'version'=>$reference['definition_version'] ?? $abilityDto['definition_version'],'definition'=>$profile,
             'modifiers_in_character_total'=>false];
     }
-    af_cs_snapshot_development_abilities($abilities,$talentDefinitions,$mechanical ? [] : ($talentFacts['specialization_abilities'] ?? []),$issues);
-    $immunities = af_cs_snapshot_talent_immunities($talentDefinitions,$issues);
+    $abilityGrants = $mechanical ? [] : ($talentFacts['specialization_abilities'] ?? []);
+    foreach ($implantSources as $source) {
+        foreach ((array)($source['rules']['grants'] ?? []) as $grant) {
+            if (!is_array($grant) || ($grant['type'] ?? null) !== 'ability'
+                || !af_kb_implant_token($grant['key'] ?? null) || !af_kb_specialization_pin_valid($grant['definition_version'] ?? null)) {
+                af_cs_snapshot_issue($issues,'implant_grant_unsupported','implants','warning');
+                continue;
+            }
+            $abilityGrants[] = $grant + ['source_id'=>$source['id'],'source_version'=>$source['version']];
+        }
+    }
+    af_cs_snapshot_development_abilities($abilities,$talentDefinitions,$abilityGrants,$issues);
+    $immunities = af_cs_snapshot_talent_immunities([...$talentDefinitions,...$implantSources],$issues);
     $classification = af_kb_arpg_element_damage($rules,'character',$issues);
     $captured = [];
     foreach (array_merge(array_values($definitions),$equipmentDefinitions,$talentDefinitions) as $sourceDefinition) {
@@ -498,7 +518,7 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
     $resources = ['hp'=>['maximum'=>$characteristics['hp'] ?? null, 'current'=>null],'source_declared'=>$rules['resources'] ?? []];
     af_cs_snapshot_issue($issues,'current_resources_not_owned_by_contract','resources','warning');
     $specializationEnergy = $mechanical ? [] : af_cs_specialization_ep_sources($talentFacts['specialization_inputs'] ?? []);
-    $energy = af_charactersheets_calculate_max_ep([...$epSources,...$specializationEnergy],$rules);
+    $energy = af_charactersheets_calculate_max_ep([...$epSources,...$specializationEnergy,...$implantSources],$rules);
     foreach ($energy['formula']['references'] ?? [] as $reference) {
         // These internal KB service rows are pinned computation dependencies,
         // not public catalog entries. Capture them in the normal read set.
@@ -506,13 +526,6 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         if (count($rows) !== 1 || empty($rows[0]['active']) || !af_kb_arpg_acs_reference_matches_row($reference,$rows[0],$issues)) {
             af_cs_snapshot_issue($issues,'source_changed_during_read','energy.formula');
         }
-    }
-    require_once __DIR__.'/implants.php';
-    $cybernetics = null;
-    if (af_is_addon_enabled('advancedinventory') && af_advinv_implant_storage_ready()) {
-        af_cs_snapshot_select('af_advinv_implants','uid='.$uid.' AND sheet_id='.$sheetId,$readSet);
-        if ($db->table_exists('af_advinv_owner_state')) af_cs_snapshot_select('af_advinv_owner_state','uid='.$uid,$readSet);
-        $cybernetics = af_cs_implant_projection($uid,$sheetId,$definitions['origin'] ?? null);
     }
     $phase = 'character_fingerprint';
     // Re-read every captured source; no transaction/DDL and no persistent state changes.

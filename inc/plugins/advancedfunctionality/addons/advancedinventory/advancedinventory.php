@@ -4255,6 +4255,8 @@ function af_advinv_render_workspace(string $entity, array $items, int $selectedI
         return af_advinv_render_abilities_workspace($entity, $items, $data, $ownerUid, $sub, $search, $canManage, $canEditOwner, $equipped);
     }
 
+    require_once __DIR__.'/modules/Implants.php';
+    $items = af_advinv_mark_implant_cards($items,$ownerUid);
     $html = '<div class="af-inv-workspace" data-entity="' . htmlspecialchars_uni($entity) . '">';
     $html .= '<div class="af-inv-slots-pane">';
     if ($canManage) {
@@ -4524,6 +4526,10 @@ function af_advinv_render_preview_card(array $item, bool $active, bool $canManag
         $statusHtml = '<div class="af-inv-preview-status is-inactive">' . (af_inv_is_consumable_item($item) ? 'Предмет готов к быстрому слоту' : 'Предмет готов к экипировке') . '</div>';
     }
 
+    if (isset($item['implant_state'])) {
+        $statusHtml .= '<div class="af-inv-card-status">'
+            .htmlspecialchars_uni(af_advinv_implant_label($item['implant_state'])).'</div>';
+    }
     $actions = af_advinv_render_item_action_controls($item, $canManage, $canEditOwner, $equipped);
 
     $iconHtml = $icon !== ''
@@ -4555,6 +4561,7 @@ function af_advinv_render_item_action_controls(array $item, bool $canManage, boo
 {
     global $mybb;
 
+    if (isset($item['implant_state']) && $item['implant_state'] !== 'detached') return '';
     $itemId = (int)($item['id'] ?? 0);
     $itemOwnerUid = (int)($item['uid'] ?? 0);
     $qty = max(1, (int)($item['qty'] ?? 1));

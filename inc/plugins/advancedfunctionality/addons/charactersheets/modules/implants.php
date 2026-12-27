@@ -45,6 +45,18 @@ function af_cs_implant_projection(int $uid, int $sheetId, ?array $origin): ?arra
     return ['anatomy'=>$anatomy,'installed'=>$installed,'occupied'=>$occupied,'load'=>AF_ACS_CyberneticLoad::project($installed,$anatomy)];
 }
 
+function af_cs_active_implant_sources(array $installed): array
+{
+    $sources = [];
+    foreach ($installed as $implant) {
+        if (!$implant['eligible'] || !$implant['active'] || !$implant['functional'] || !$implant['definition']) continue;
+        $definition = $implant['definition'];
+        $sources[] = ['id'=>'implant:'.$implant['id'],'kind'=>'implant','key'=>$definition['key'],
+            'version'=>$definition['definition_version'],'rules'=>$definition['mechanics']];
+    }
+    return $sources;
+}
+
 function af_cs_implant_competencies(int $sheetId, array $installed): array
 {
     require_once AF_ADDONS.'advancedcombatsystem/modules/Domain/CompetencySource.php';

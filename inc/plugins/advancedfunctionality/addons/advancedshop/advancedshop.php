@@ -2465,8 +2465,12 @@ function af_advancedshop_implant_line(array $row): ?array
 {
     if ($row['kb_type'] !== 'arpg_item' || !af_is_addon_enabled('knowledgebase')) return null;
     require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
-    $leaf = af_kb_arpg_extract_rules_leaf(af_kb_decode_json((string)($row['kb_payload'] ?? '')));
-    if (($leaf['item_kind'] ?? null) !== 'implant' && !array_key_exists('implant',$leaf)) return null;
+    $declared = false;
+    foreach (['kb_payload','kb_meta_payload'] as $field) {
+        $leaf = af_kb_arpg_extract_rules_leaf(af_kb_decode_json((string)($row[$field] ?? '')));
+        if (($leaf['item_kind'] ?? null) === 'implant' || array_key_exists('implant',$leaf)) $declared = true;
+    }
+    if (!$declared) return null;
     require_once AF_ADDONS.'advancedinventory/modules/WriterBoundary.php';
     $entry = af_kb_arpg_acs_lookup('arpg_item',(string)$row['kb_key']);
     $implant = $entry ? af_kb_implant_definition($entry) : null;
@@ -2487,12 +2491,14 @@ function af_advancedshop_checkout_collect_items(int $cartId): array
     $titleRuCol = $kbCols['title_ru'] ?? null;
     $titleEnCol = $kbCols['title_en'] ?? null;
     $titleCol = $kbCols['title'] ?? null;
-    $payloadCol = $kbCols['data_json'] ?? $kbCols['meta_json'] ?? null;
+    $payloadCol = $kbCols['data_json'] ?? null;
+    $metaCol = $kbCols['meta_json'] ?? null;
     $q = $db->query("SELECT ci.qty, s.slot_id, s.shop_id, sh.code AS shop_code, s.cat_id, s.source_type, s.source_ref_id, s.kb_id, s.kb_type, s.kb_key, s.meta_json, s.price, s.currency
         , " . ($titleRuCol ? ('e.' . $titleRuCol) : "''") . " AS kb_title_ru
         , " . ($titleEnCol ? ('e.' . $titleEnCol) : "''") . " AS kb_title_en
         , " . ($titleCol ? ('e.' . $titleCol) : "''") . " AS kb_title
         , " . ($payloadCol ? ('e.' . $payloadCol) : "''") . " AS kb_payload
+        , " . ($metaCol ? ('e.' . $metaCol) : "''") . " AS kb_meta_payload
         FROM " . TABLE_PREFIX . "af_shop_cart_items ci
         INNER JOIN " . TABLE_PREFIX . "af_shop_slots s ON(s.slot_id=ci.slot_id)
         INNER JOIN " . TABLE_PREFIX . af_advancedshop_shops_table() . " sh ON(sh.shop_id=s.shop_id)
@@ -2703,7 +2709,7 @@ function af_advancedshop_grant_inventory_item_locked(int $uid, array $item, int 
             'entity'=>'resources','slot'=>'resources','subtype'=>'implant','kb_type'=>'arpg_item','kb_key'=>$implant['key'],
             'qty'=>1,'title'=>af_kb_pick_text($entry,'title'),
             'meta_json'=>json_encode(['implant_purchase'=>['order_id'=>$orderId,'line'=>$line,'definition_version'=>$implant['definition_version']],
-                'shop'=>['slot_id'=>(int)$item['slot_id'],'price_each'=>(int)$item['price_each']]],JSON_THROW_ON_ERROR),
+                'shop'=>['slot_id'=>(int)$item['slot_id'],'price_each'=>(int)$item['price_each'],'currency'=>$item['currency']]],JSON_THROW_ON_ERROR),
         ]);
     }
     if (af_advancedshop_normalize_kb_type((string)($item['kb_type'] ?? '')) === 'arpg_competency') {

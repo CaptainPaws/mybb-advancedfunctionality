@@ -100,5 +100,7 @@ function af_kb_implant_definition(array $row): ?array
     $rules = $source['rules'];
     $pin = ['declared_version'=>$rules['version'] ?? null,'fingerprint'=>$source['fingerprint']];
     if ($issues || !af_kb_specialization_pin_valid($pin) || !af_kb_implant_rules_valid($rules)) return null;
-    return ['key'=>$row['key'],'definition_version'=>$pin,'rules'=>$rules['implant'],'entry'=>$row];
+    return ['key'=>$row['key'],'definition_version'=>$pin,'rules'=>$rules['implant'],'entry'=>$row,
+        'mechanics'=>array_intersect_key($rules,['math_modifiers'=>true,'grants'=>true,'immunities'=>true,
+            'resists'=>true,'resistances'=>true])];
 }

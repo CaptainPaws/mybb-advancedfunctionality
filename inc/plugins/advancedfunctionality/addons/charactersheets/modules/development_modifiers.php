@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
 /** Resolve the typed stage once, after legacy sources. EP keeps its dedicated finalizer. */
-function af_cs_apply_development_modifiers(array $stats, array $talents, array $specializations): array
+function af_cs_apply_development_modifiers(array $stats, array $developmentSources, array $specializations): array
 {
     $base = $fields = $policies = $inputs = [];
     $invalid = false;
@@ -12,11 +12,13 @@ function af_cs_apply_development_modifiers(array $stats, array $talents, array $
             $row instanceof AF_ACS_MechanicalModifier && $row->property->id() !== 'maximum.ep'));
         if ($numeric) $inputs[] = new AF_ACS_MechanicalInput($input->source,$numeric);
     }
-    foreach ($talents as $talent) {
-        $rows = $talent['rules']['math_modifiers'] ?? [];
+    foreach ($developmentSources as $source) {
+        $rows = $source['rules']['math_modifiers'] ?? [];
         if (!$rows || !is_array($rows)) continue;
         require_once AF_ADDONS.'knowledgebase/modules/arpg_specialization.php';
         require_once AF_ADDONS.'advancedcombatsystem/modules/Application/MechanicalPropertiesService.php';
+        $kind = $source['kind'] === 'implant' ? AF_ACS_MechanicalSourceKind::Implant : AF_ACS_MechanicalSourceKind::Talent;
+        $implant = $kind === AF_ACS_MechanicalSourceKind::Implant ? new AF_ACS_ImplantMechanicalState(true,true,true) : null;
         $modifiers = [];
         foreach ($rows as $index=>$row) {
             $target = is_array($row) ? af_kb_specialization_modifier_target($row) : null;
@@ -28,13 +30,13 @@ function af_cs_apply_development_modifiers(array $stats, array $talents, array $
             try {
                 $property = new AF_ACS_MechanicalProperty(AF_ACS_MechanicalPropertyKind::from($target['category']),$target['key']);
                 $row['stat_key'] = $target['key'];
-                $modifiers[] = AF_ACS_MechanicalModifier::fromKb($property,$row,'talent','math_modifiers.'.$index);
+                $modifiers[] = AF_ACS_MechanicalModifier::fromKb($property,$row,$kind->value,'math_modifiers.'.$index);
             } catch (DomainException $error) {
                 $invalid = true;
             }
         }
         if ($modifiers) $inputs[] = new AF_ACS_MechanicalInput(
-            new AF_ACS_MechanicalSource(AF_ACS_MechanicalSourceKind::Talent,$talent['id'],$talent['version']),$modifiers);
+            new AF_ACS_MechanicalSource($kind,$source['id'],$source['version']),$modifiers,$implant);
     }
     if (!$inputs) return ['stats'=>$stats,'trace'=>[],'invalid'=>$invalid];
 
@@ -57,7 +59,7 @@ function af_cs_apply_development_modifiers(array $stats, array $talents, array $
                 'stat_points','percent','factor','none','number',min:0);
             $rows[] = $modifier;
         }
-        $inputs[$index] = new AF_ACS_MechanicalInput($input->source,$rows);
+        $inputs[$index] = new AF_ACS_MechanicalInput($input->source,$rows,$input->implant);
     }
     $result = (new AF_ACS_MechanicalPropertiesService())->readDraft($base,$inputs,array_values($policies));
     if (!$result->jsonSerialize()['ready']) return ['stats'=>$stats,'trace'=>[],'invalid'=>true];

@@ -133,3 +133,36 @@ function af_advinv_implant_trade_allowed(array $item): bool
     $definition = $entry ? af_kb_implant_definition($entry) : null;
     return ($definition['rules']['trade'] ?? false) === true;
 }
+
+/** Add status to Inventory's existing authorized card batch. */
+function af_advinv_mark_implant_cards(array $items, int $uid): array
+{
+    $ids = [];
+    foreach ($items as $item) {
+        if (($item['subtype'] ?? null) === 'implant') $ids[] = (int)$item['id'];
+    }
+    if (!$ids) return $items;
+    $states = [];
+    if (af_advinv_implant_storage_ready()) {
+        $writer = af_advinv_writer();
+        $keys = implode(',',array_fill(0,count($ids),'?'));
+        foreach ($writer->rows('SELECT item_id,active,functional FROM '.$writer->table('implants')
+            ." WHERE uid=? AND item_id IN ({$keys})",[$uid,...$ids]) as $row) {
+            $states[(int)$row['item_id']] = !(int)$row['functional'] ? 'damaged' : ((int)$row['active'] ? 'active' : 'inactive');
+        }
+    }
+    foreach ($items as &$item) {
+        if (($item['subtype'] ?? null) === 'implant') $item['implant_state'] = $states[(int)$item['id']] ?? 'detached';
+    }
+    unset($item);
+    return $items;
+}
+
+function af_advinv_implant_label(string $state): string
+{
+    global $lang;
+    static $labels;
+    $labels ??= (require __DIR__.'/../manifest.php')['lang'];
+    $locale = ($lang->language ?? '') === 'russian' ? 'russian' : 'english';
+    return $labels[$locale]['front']['af_advinv_implant_'.$state];
+}
