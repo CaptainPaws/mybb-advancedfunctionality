@@ -176,3 +176,13 @@ Theme Studio регистрирует защищённые native adapters `atf.
 | Cyberpunk | Композиции Cyberpunk и подложка со штатным HUD-скосом. |
 | Astral | Композиции и спрайт Astral. |
 | Minimal | CSS-профиль Minimal и штатный контур без декоративного семейного спрайта. |
+
+## AdvancedRules 2.0
+
+Rules and FAQ share `pun atf-page-shell` and the ATF-owned exterior frame. The
+document renderer asks the active family for `card`, `navigation` and
+`separator` frames and uses the same token-based layout for both routes. The
+Studio native catalog exposes `atf.rules.*` for the document shell, header,
+navigation, sidebar, search, section, rule, question, answer and empty state.
+AdvancedRules owns the route, markup and access to drafts in ACP. Studio keeps
+its existing publication and preview permissions.

@@ -143,6 +143,11 @@ Provide a working public route and let the administrator add its URL as a CUSTOM
 item in ACP, choose its section/container and order, and configure its visibility.
 Route permissions remain the responsibility of the route owner; adding a menu
 link does not grant access to the destination.
+For AdvancedRules, configure Rules and FAQ as separate CUSTOM items using
+`misc.php?action=advancedrules` and `misc.php?action=advancedrules&document=faq`.
+Active detection treats the omitted document and `document=rules` as the same
+destination, and FAQ as a separate destination on that action.
+
 
 Provider registration is reserved for specialized interactive integrations such
 as AdvancedAlertsMentions notifications and AdvancedAccountSwitcher account

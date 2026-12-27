@@ -794,6 +794,14 @@ function af_advancedmenu_url_is_active(string $url): bool
     if ($normalPath((string)($target['path'] ?? '')) !== $normalPath((string)($request['path'] ?? ''))) return false;
     parse_str((string)($target['query'] ?? ''), $required);
     parse_str((string)($request['query'] ?? ''), $actual);
+    // AdvancedRules has two documents on the same MyBB action.
+    if (basename((string)$target['path']) === 'misc.php'
+        && ($required['action'] ?? '') === 'advancedrules' && ($actual['action'] ?? '') === 'advancedrules') {
+        $targetDocument = $required['document'] ?? '';
+        $requestDocument = $actual['document'] ?? '';
+        if (($targetDocument === '' ? 'rules' : $targetDocument) !== ($requestDocument === '' ? 'rules' : $requestDocument)) return false;
+        unset($required['document']);
+    }
     foreach ($required as $key => $value) {
         if (!array_key_exists($key, $actual) || (string)$actual[$key] !== (string)$value) return false;
     }

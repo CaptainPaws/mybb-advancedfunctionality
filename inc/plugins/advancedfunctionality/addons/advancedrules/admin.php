@@ -1,315 +1,359 @@
 <?php
-if (!defined('IN_MYBB')) die('No direct access');
+if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) die('No direct access');
 
 class AF_Admin_AdvancedRules
 {
-    public static function dispatch()
+    private const BASE = 'index.php?module=advancedfunctionality&af_view=advancedrules';
+
+    public static function dispatch(): void
     {
-        global $mybb, $page, $db, $lang, $templates;
+        global $mybb, $page;
 
-        $sub = $mybb->get_input('do');
-
-        // === ЖЕСТКО ПОДКЛЮЧАЕМ SCEDITOR В ТЕЛО СТРАНИЦЫ (НЕ В extra_header) ===
-        // Порядок: jQuery (фолбек) -> sceditor + bbcode -> твои bb-коды -> стили контента
-        echo '
-<script>if(typeof window.jQuery==="undefined"){document.write(\'<script src="../jscripts/jquery.js"><\/script>\');}</script>
-<link rel="stylesheet" href="../jscripts/sceditor/themes/default.min.css" type="text/css" />
-<link rel="stylesheet" href="../jscripts/sceditor/themes/content/default.min.css" type="text/css" />
-<script src="../jscripts/sceditor/jquery.sceditor.min.js"></script>
-<script src="../jscripts/sceditor/jquery.sceditor.bbcode.min.js"></script>
-<script src="../jscripts/bbcodes_sceditor.js"></script>
-';
-
-        // ==============================
-        // POST-операции (CSRF)
-        // ==============================
-        if ($mybb->request_method === 'post') {
-            verify_post_check($mybb->get_input('my_post_key'));
-
-            if ($sub === 'add_cat') {
-                $title = trim($mybb->get_input('title'));
-                $desc  = trim($mybb->get_input('description'));
-                $ord   = max(1, (int)$mybb->get_input('disporder'));
-
-                if ($title !== '') {
-                    $db->insert_query('af_rules_categories', [
-                        'title'       => $db->escape_string($title),
-                        'description' => $db->escape_string($desc),
-                        'disporder'   => $ord
-                    ]);
-                    flash_message('Категория добавлена.', 'success');
-                } else {
-                    flash_message('Название категории не может быть пустым.', 'error');
-                }
-                admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules');
-            }
-
-            if ($sub === 'del_cat') {
-                $id = (int)$mybb->get_input('id');
-                if ($id) {
-                    $db->delete_query('af_rules_categories', "id={$id}");
-                    flash_message('Категория удалена (правила из неё тоже).', 'success');
-                }
-                admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules');
-            }
-
-            if ($sub === 'save_cat') {
-                $id    = (int)$mybb->get_input('id');
-                $title = trim($mybb->get_input('title'));
-                $desc  = trim($mybb->get_input('description'));
-                $ord   = max(1, (int)$mybb->get_input('disporder'));
-
-                if ($id && $title !== '') {
-                    $db->update_query('af_rules_categories', [
-                        'title'       => $db->escape_string($title),
-                        'description' => $db->escape_string($desc),
-                        'disporder'   => $ord
-                    ], "id={$id}");
-                    flash_message('Категория обновлена.', 'success');
-                } else {
-                    flash_message('Проверь название категории.', 'error');
-                }
-                admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules');
-            }
-
-            if ($sub === 'add_rule') {
-                $cid   = (int)$mybb->get_input('cid');
-                $title = trim($mybb->get_input('title'));
-                $body  = trim($mybb->get_input('body'));
-                $ord   = max(1, (int)$mybb->get_input('disporder'));
-                if ($cid && $title !== '') {
-                    $db->insert_query('af_rules_items', [
-                        'cid'       => $cid,
-                        'title'     => $db->escape_string($title),
-                        'body'      => $db->escape_string($body),
-                        'disporder' => $ord
-                    ]);
-                    flash_message('Правило добавлено.', 'success');
-                } else {
-                    flash_message('Выбери категорию и введи заголовок.', 'error');
-                }
-                admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules');
-            }
-
-            if ($sub === 'save_rule') {
-                $id    = (int)$mybb->get_input('id');
-                $cid   = (int)$mybb->get_input('cid');
-                $title = trim($mybb->get_input('title'));
-                $body  = trim($mybb->get_input('body'));
-                $ord   = max(1, (int)$mybb->get_input('disporder'));
-
-                if ($id && $cid && $title !== '') {
-                    $db->update_query('af_rules_items', [
-                        'cid'       => $cid,
-                        'title'     => $db->escape_string($title),
-                        'body'      => $db->escape_string($body),
-                        'disporder' => $ord
-                    ], "id={$id}");
-                    flash_message('Правило обновлено.', 'success');
-                } else {
-                    flash_message('Проверь категорию и заголовок.', 'error');
-                }
-                admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules');
-            }
-
-            if ($sub === 'del_rule') {
-                $id = (int)$mybb->get_input('id');
-                if ($id) {
-                    $db->delete_query('af_rules_items', "id={$id}");
-                    if ($db->affected_rows()) flash_message('Правило удалено.', 'success');
-                    else flash_message('Правило не найдено или уже удалено.', 'error');
-                }
-                admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules');
-            }
+        if (!self::allowed()) {
+            $page->output_error(af_advancedrules_t('forbidden'));
+            return;
         }
-
-        // ============================== РЕДАКТ-СТРАНИЦЫ ==============================
-        if ($sub === 'edit_rule') {
-            $id = (int)$mybb->get_input('id');
-            if (!$id) { flash_message('Не передан ID правила.', 'error'); admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules'); }
-
-            $rule = $db->fetch_array($db->simple_select('af_rules_items', '*', "id={$id}", ['limit'=>1]));
-            if (!$rule) { flash_message('Правило не найдено.', 'error'); admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules'); }
-
-            $cats = [];
-            $q = $db->simple_select('af_rules_categories', '*', '', ['order_by'=>'disporder, id']);
-            while ($r = $db->fetch_array($q)) { $cats[(int)$r['id']] = $r['title']; }
-
-            echo '<div class="group"><h3>Редактировать правило</h3><div class="border_wrapper">';
-            $form = new Form("index.php?module=advancedfunctionality&af_view=advancedrules&do=save_rule", 'post', '', 1);
-            echo '<table class="general formtable">';
-            echo '<tr><td>Категория</td><td>'.$form->generate_select_box('cid', $cats, (int)$rule['cid'], ['style'=>'width:390px']).'</td></tr>';
-            echo '<tr><td>Заголовок</td><td>'.$form->generate_text_box('title', htmlspecialchars_uni($rule['title']), ['style'=>'width:380px']).'</td></tr>';
-            echo '<tr><td>Текст</td><td>'.$form->generate_text_area('body', htmlspecialchars_uni($rule['body']), ['style'=>'width:520px;height:220px']).'</td></tr>';
-            echo '<tr><td>Порядок</td><td>'.$form->generate_text_box('disporder', (int)$rule['disporder'], ['style'=>'width:120px']).'</td></tr>';
-            echo '</table>';
-            echo $form->generate_hidden_field('id', (int)$rule['id']);
-            echo '<div class="submit_align">'.$form->generate_submit_button('Сохранить изменения', ['class'=>'submit_button button']).'</div>';
-            $form->end();
-            echo '</div></div>';
-
-            echo '<div class="group"><div class="border_wrapper" style="padding:12px;"><a href="index.php?module=advancedfunctionality&af_view=advancedrules" class="button">← Вернуться к списку</a></div></div>';
-
-            self::echo_sceditor_init();
+        $requested = $mybb->get_input('document');
+        $type = $requested === '' ? 'rules' : $requested;
+        $tab = $mybb->get_input('tab');
+        if (!in_array($type, ['rules', 'faq'], true)) {
+            $page->output_error(af_advancedrules_t('missing'));
+            return;
+        }
+        $url = self::url($type, $tab === 'settings' ? ['tab'=>'settings'] : []);
+        $row = af_advancedrules_read($type, true);
+        if (!$row) {
+            $page->output_error(af_advancedrules_t('unavailable'));
             return;
         }
 
-        if ($sub === 'edit_cat') {
-            $id = (int)$mybb->get_input('id');
-            if (!$id) { flash_message('Не передан ID категории.', 'error'); admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules'); }
+        $attempt = [];
+        try {
+            $draft = af_advancedrules_decode($row['draft']);
+            if ($mybb->request_method === 'post') {
+                self::submit($type, $row, $draft);
+                flash_message(af_advancedrules_t('saved'), 'success');
+                admin_redirect($url);
+            }
+        } catch (DomainException $error) {
+            $page->output_error(af_advancedrules_t($error->getMessage()));
+            if (!isset($draft)) return;
+            if (in_array($error->getMessage(), ['invalid_title','invalid_parent','invalid_content','document_size','write_failed','stale'], true)
+                && $mybb->request_method === 'post' && $mybb->get_input('target_document') === $type
+                && verify_post_check($mybb->get_input('my_post_key'), true)) {
+                $attempt = [
+                    'title'=>$mybb->get_input('title'), 'content'=>$mybb->get_input('content'),
+                    'order'=>$mybb->get_input('order'), 'parent'=>$mybb->get_input('parent', MyBB::INPUT_INT),
+                    'enabled'=>$mybb->get_input('enabled') === 'yes',
+                    'revision'=>$mybb->get_input('revision', MyBB::INPUT_INT),
+                ];
+            }
+        }
 
-            $cat = $db->fetch_array($db->simple_select('af_rules_categories', '*', "id={$id}", ['limit'=>1]));
-            if (!$cat) { flash_message('Категория не найдена.', 'error'); admin_redirect('index.php?module=advancedfunctionality&af_view=advancedrules'); }
+        $tabs = [];
+        foreach (['rules', 'faq', 'settings'] as $key) {
+            $tabs[$key] = [
+                'title'=>af_advancedrules_t($key === 'settings' ? $key : $key.'_tab'),
+                'link'=>af_advancedrules_e($key === 'settings' ? self::url($type, ['tab'=>'settings']) : self::url($key)),
+            ];
+        }
+        $page->output_nav_tabs($tabs, $tab === 'settings' ? 'settings' : $type);
+        self::status($type, $row);
 
-            echo '<div class="group"><h3>Редактировать категорию</h3><div class="border_wrapper">';
-            $form = new Form("index.php?module=advancedfunctionality&af_view=advancedrules&do=save_cat", 'post', '', 1);
-            echo '<table class="general formtable">';
-            echo '<tr><td>Название</td><td>'.$form->generate_text_box('title', htmlspecialchars_uni($cat['title']), ['style'=>'width:380px']).'</td></tr>';
-            echo '<tr><td>Описание</td><td>'.$form->generate_text_area('description', htmlspecialchars_uni((string)$cat['description']), ['style'=>'width:520px;height:180px']).'</td></tr>';
-            echo '<tr><td>Порядок</td><td>'.$form->generate_text_box('disporder', (int)$cat['disporder'], ['style'=>'width:120px']).'</td></tr>';
-            echo '</table>';
-            echo $form->generate_hidden_field('id', (int)$cat['id']);
-            echo '<div class="submit_align">'.$form->generate_submit_button('Сохранить изменения', ['class'=>'submit_button button']).'</div>';
-            $form->end();
-            echo '</div></div>';
+        $do = $mybb->get_input('do');
+        $kind = $mybb->get_input('kind') === 'item' ? 'item' : 'category';
+        $id = $mybb->get_input('id', MyBB::INPUT_INT);
+        $revision = (int)$row['revision'];
+        if ($do === 'preview') {
+            $stylesheet = af_asset_build_url('/inc/plugins/advancedfunctionality/addons/advancedrules/assets/document.css');
+            echo '<link rel="stylesheet" href="'.af_advancedrules_e($stylesheet).'">';
+            echo af_advancedrules_render($type, $draft, 0, true);
+        } elseif ($do === 'edit') {
+            if ($id !== 0 && !isset($draft[$kind === 'item' ? 'items' : 'categories'][$id])) {
+                $page->output_error(af_advancedrules_t('invalid_content'));
+                return;
+            }
+            self::editor($type, $kind, $id, $draft, $revision, $attempt);
+        } elseif ($do === 'delete') {
+            if (!isset($draft[$kind === 'item' ? 'items' : 'categories'][$id])) {
+                $page->output_error(af_advancedrules_t('invalid_content'));
+                return;
+            }
+            self::deleteForm($type, $kind, $id, $draft, $revision);
+        } elseif ($tab === 'settings') {
+            self::settings($type, $draft, $revision, $attempt);
+        } else {
+            self::listing($type, $draft);
+        }
+    }
 
-            echo '<div class="group"><div class="border_wrapper" style="padding:12px;"><a href="index.php?module=advancedfunctionality&af_view=advancedrules" class="button">← Вернуться к списку</a></div></div>';
+    private static function allowed(): bool
+    {
+        global $mybb;
+        return !empty($mybb->user['uid']) && !empty($mybb->usergroup['cancp'])
+            && check_admin_permissions(['module'=>'advancedfunctionality', 'action'=>'index'], false);
+    }
 
-            self::echo_sceditor_init();
+    private static function url(string $type, array $query = []): string
+    {
+        return self::BASE.'&'.http_build_query(['document'=>$type] + $query, '', '&', PHP_QUERY_RFC3986);
+    }
+
+    private static function submit(string $type, array $row, array $draft): void
+    {
+        global $mybb;
+        if (!self::allowed()) throw new DomainException('forbidden');
+        if (!verify_post_check($mybb->get_input('my_post_key'), true)) throw new DomainException('confirm_required');
+        if ($mybb->get_input('target_document') !== $type) throw new DomainException('invalid_content');
+        $revision = $mybb->get_input('revision', MyBB::INPUT_INT);
+        if ($revision !== (int)$row['revision']) throw new DomainException('stale');
+
+        $operation = $mybb->get_input('operation');
+        if ($operation === 'publish') {
+            af_advancedrules_validate($draft);
+            $publication = af_advancedrules_encode($draft);
+            if ($publication !== $row['published']) {
+                af_advancedrules_write($type, $revision, [
+                    'published'=>$publication, 'previous'=>$row['published'], 'published_at'=>TIME_NOW,
+                ]);
+            }
+        } elseif ($operation === 'restore') {
+            if ($mybb->get_input('confirmed') !== 'yes' || $row['previous'] === null) throw new DomainException('confirm_required');
+            af_advancedrules_decode($row['previous']);
+            af_advancedrules_write($type, $revision, [
+                'published'=>$row['previous'], 'previous'=>$row['published'], 'published_at'=>TIME_NOW,
+            ]);
+        } elseif ($operation === 'settings') {
+            $title = trim($mybb->get_input('title'));
+            if (mb_strlen($title) > 255) throw new DomainException('invalid_title');
+            $draft['title'] = $title;
+            $draft['description'] = $mybb->get_input('content');
+            $draft['enabled'] = $mybb->get_input('enabled') === 'yes';
+            self::save($type, $revision, $draft);
+        } elseif (in_array($operation, ['edit', 'delete'], true)) {
+            $kind = $mybb->get_input('kind');
+            $id = $mybb->get_input('id', MyBB::INPUT_INT);
+            $collection = match ($kind) {
+                'item' => 'items',
+                'category' => 'categories',
+                default => throw new DomainException('invalid_content'),
+            };
+            if ($id < 0 || ($id !== 0 && !isset($draft[$collection][$id]))) throw new DomainException('invalid_content');
+
+            if ($operation === 'edit') {
+                $title = trim($mybb->get_input('title'));
+                if ($title === '' || mb_strlen($title) > 255) throw new DomainException('invalid_title');
+                $order = $mybb->get_input('order');
+                if (!preg_match('/^\d{1,10}$/D', $order) || (int)$order > 4294967295) throw new DomainException('invalid_content');
+                if (!$id) $id = $draft[$kind === 'item' ? 'next_item' : 'next_category']++;
+                $draft[$collection][$id] = ['title'=>$title, 'order'=>(int)$order]
+                    + ($kind === 'item' ? ['category'=>$mybb->get_input('parent', MyBB::INPUT_INT), 'body'=>$mybb->get_input('content')]
+                        : ['parent'=>$mybb->get_input('parent', MyBB::INPUT_INT), 'description'=>$mybb->get_input('content')]);
+            } else {
+                if (!$id || $mybb->get_input('confirmed') !== 'yes') throw new DomainException('confirm_required');
+                unset($draft[$collection][$id]);
+                if ($kind === 'category') {
+                    [$sections, $items] = self::affected($draft, $id);
+                    $draft['categories'] = array_diff_key($draft['categories'], $sections);
+                    $draft['items'] = array_diff_key($draft['items'], $items);
+                }
+            }
+            self::save($type, $revision, $draft);
+        } else {
+            throw new DomainException('invalid_content');
+        }
+
+        log_admin_action('advancedrules', $type, $operation, $revision + 1);
+    }
+
+    private static function save(string $type, int $revision, array $draft): void
+    {
+        af_advancedrules_validate($draft);
+        af_advancedrules_write($type, $revision, ['draft'=>af_advancedrules_encode($draft)]);
+    }
+
+    private static function affected(array $draft, int $id): array
+    {
+        $sections = array_filter($draft['categories'], static fn(array $section): bool => $section['parent'] === $id);
+        $items = array_filter($draft['items'], static fn(array $item): bool =>
+            $item['category'] === $id || isset($sections[$item['category']]));
+        return [$sections, $items];
+    }
+
+    private static function status(string $type, array $row): void
+    {
+        global $mybb;
+        $date = static fn(int $time): string => $time > 0
+            ? af_advancedrules_e(strip_tags(my_date($mybb->settings['dateformat'].', '.$mybb->settings['timeformat'], $time)))
+            : af_advancedrules_t('never');
+        echo '<p>'.af_advancedrules_t($row['draft'] === $row['published'] ? 'in_sync' : 'draft')
+            .' · '.af_advancedrules_t('revision').' '.(int)$row['revision']
+            .' · '.af_advancedrules_t('updated').' '.$date((int)$row['updated_at'])
+            .' · '.af_advancedrules_t('published').' '.$date((int)$row['published_at']).'</p>';
+        echo '<p>'.self::link('public', af_advancedrules_url($type)).' · '
+            .self::link('preview', self::url($type, ['do'=>'preview'])).'</p>';
+        self::openForm($type, self::url($type), 'publish', (int)$row['revision']);
+        echo '<p>'.self::button('publish').'</p></form>';
+        if ($row['previous'] !== null) {
+            self::openForm($type, self::url($type), 'restore', (int)$row['revision']);
+            echo '<p>'.self::confirmation('confirm_restore').' '.self::button('restore').'</p></form>';
+        }
+    }
+
+    private static function listing(string $type, array $draft): void
+    {
+        $categories = af_advancedrules_sorted_groups($draft['categories'], 'parent');
+        $items = af_advancedrules_sorted_groups($draft['items'], 'category');
+        echo '<p>'.self::link('add_section', self::url($type, ['do'=>'edit', 'kind'=>'category']));
+        if ($categories) echo ' · '.self::link($type === 'faq' ? 'add_question' : 'add_rule', self::url($type, ['do'=>'edit', 'kind'=>'item']));
+        echo '</p>';
+        if (!$categories) {
+            echo '<p>'.af_advancedrules_t('empty').'</p>';
             return;
         }
-
-        // ============================== ОСНОВНАЯ СТРАНИЦА ==============================
-
-        // Добавить категорию
-        $form = new Form("index.php?module=advancedfunctionality&af_view=advancedrules&do=add_cat", 'post', '', 1);
-        echo '<div class="group"><h3>Добавить категорию</h3><div class="border_wrapper">';
-        echo '<table class="general formtable">';
-        echo '<tr><td>Название</td><td>'.$form->generate_text_box('title','', ['style'=>'width:380px']).'</td></tr>';
-        echo '<tr><td>Описание</td><td>'.$form->generate_text_area('description','', ['style'=>'width:520px;height:140px']).'</td></tr>';
-        echo '<tr><td>Порядок</td><td>'.$form->generate_text_box('disporder','1', ['style'=>'width:120px']).'</td></tr>';
-        echo '</table>';
-        echo '<div class="submit_align">'.$form->generate_submit_button('Добавить категорию', ['class'=>'submit_button button']).'</div>';
-        echo '</div></div>';
-        $form->end();
-
-        // Категории
-        $cats = [];
-        $q = $db->simple_select('af_rules_categories', '*', '', ['order_by'=>'disporder, id']);
-        while ($r = $db->fetch_array($q)) { $cats[$r['id']] = $r['title']; }
-
-        // Добавить правило
-        $form = new Form("index.php?module=advancedfunctionality&af_view=advancedrules&do=add_rule", 'post', '', 1);
-        echo '<div class="group"><h3>Добавить правило</h3><div class="border_wrapper">';
-        echo '<table class="general formtable">';
-        echo '<tr><td>Категория</td><td>'.$form->generate_select_box('cid', $cats, 0, ['style'=>'width:390px']).'</td></tr>';
-        echo '<tr><td>Заголовок</td><td>'.$form->generate_text_box('title','', ['style'=>'width:380px']).'</td></tr>';
-        echo '<tr><td>Текст</td><td>'.$form->generate_text_area('body','', ['style'=>'width:520px;height:160px']).'</td></tr>';
-        echo '<tr><td>Порядок</td><td>'.$form->generate_text_box('disporder','1', ['style'=>'width:120px']).'</td></tr>';
-        echo '</table>';
-        echo '<div class="submit_align">'.$form->generate_submit_button('Добавить правило', ['class'=>'submit_button button']).'</div>';
-        echo '</div></div>';
-        $form->end();
-
-        // Список категорий и правил
-        echo '<div class="group"><h3>Категории и правила</h3><div class="border_wrapper">';
-
-        $q = $db->simple_select('af_rules_categories', '*', '', ['order_by'=>'disporder, id']);
-        while ($cat = $db->fetch_array($q)) {
-            echo '<div class="group_title">'.htmlspecialchars_uni($cat['title']).'</div>';
-            $cat_desc = trim((string)($cat['description'] ?? ''));
-            if ($cat_desc !== '') {
-                echo '<div class="smalltext" style="margin:6px 0 12px 6px; max-width: 900px; color:#666;">'
-                   . nl2br(htmlspecialchars_uni($cat_desc))
-                   . '</div>';
+        $table = new Table;
+        foreach (['title', 'order', 'edit', 'delete'] as $column) $table->construct_header(af_advancedrules_t($column));
+        foreach ($categories[0] as $id => $section) {
+            self::listingRow($table, $type, (int)$id, $section, 'category', 0);
+            foreach ($categories[$id] ?? [] as $child => $subsection) {
+                self::listingRow($table, $type, (int)$child, $subsection, 'category', 1);
+                foreach ($items[$child] ?? [] as $itemId => $item) self::listingRow($table, $type, (int)$itemId, $item, 'item', 2);
             }
-
-            // Кнопки категории
-            $del = new Form("index.php?module=advancedfunctionality&af_view=advancedrules&do=del_cat", 'post', '', 1);
-            $cat_edit_url = 'index.php?module=advancedfunctionality&af_view=advancedrules&do=edit_cat&id='.(int)$cat['id'];
-            echo '<div class="float_right" style="margin:6px;">'
-               . '<a href="'.$cat_edit_url.'" class="popup_button" style="margin-right:6px;">Редактировать категорию</a>'
-               . $del->generate_hidden_field('id', (int)$cat['id'])
-               . $del->generate_submit_button('Удалить категорию', ['class'=>'submit_button button'])
-               . '</div>';
-            $del->end();
-
-            // Таблица правил
-            $t = new Table;
-            $t->construct_header('Заголовок', ['width'=>'30%']);
-            $t->construct_header('Текст');
-            $t->construct_header('Порядок', ['class'=>'align_center', 'width'=>'8%']);
-            $t->construct_header('Действия', ['class'=>'align_center', 'width'=>'18%']);
-
-            $qq = $db->simple_select('af_rules_items', '*', "cid=".(int)$cat['id'], ['order_by'=>'disporder, id']);
-            $has = false;
-            while ($it = $db->fetch_array($qq)) {
-                $has = true;
-                $t->construct_cell(htmlspecialchars_uni($it['title']));
-                $t->construct_cell(nl2br(htmlspecialchars_uni($it['body'])));
-                $t->construct_cell((int)$it['disporder'], ['class'=>'align_center']);
-
-                $edit_url = 'index.php?module=advancedfunctionality&af_view=advancedrules&do=edit_rule&id='.(int)$it['id'];
-                $edit_btn = '<a href="'.$edit_url.'" class="popup_button">Редактировать</a>';
-
-                $del_btn  = '<form action="index.php?module=advancedfunctionality&af_view=advancedrules&do=del_rule" method="post" style="display:inline-block;margin-left:6px;">'
-                          . '<input type="hidden" name="my_post_key" value="'.$mybb->post_code.'">'
-                          . '<input type="hidden" name="id" value="'.(int)$it['id'].'">'
-                          . '<input type="submit" class="submit_button button" value="Удалить" onclick="return confirm(\'Удалить это правило?\');">'
-                          . '</form>';
-
-                $t->construct_cell($edit_btn.' '.$del_btn, ['class'=>'align_center']);
-                $t->construct_row();
-            }
-            if (!$has) {
-                $t->construct_cell('<em class="smalltext" style="color:#666;">Правил нет</em>', ['colspan'=>4, 'class'=>'align_center']);
-                $t->construct_row();
-            }
-            $t->output('');
+            foreach ($items[$id] ?? [] as $itemId => $item) self::listingRow($table, $type, (int)$itemId, $item, 'item', 1);
         }
-        echo '</div></div>';
-
-        // ИНИЦИАЛИЗАЦИЯ SCEDITOR: ЗАМЕНЯЕМ КОНКРЕТНЫЕ TEXTAREA
-        self::echo_sceditor_init();
+        $table->output(af_advancedrules_e(af_advancedrules_title($type, $draft)));
     }
 
-    private static function echo_sceditor_init(): void
+    private static function listingRow(Table $table, string $type, int $id, array $row, string $kind, int $depth): void
     {
-        echo '
-<script>
-(function(){
-    function init(){
-        if (!window.jQuery || !jQuery.fn || !jQuery.fn.sceditor) return;
-        var $ = jQuery;
+        $source = $row['body'] ?? $row['description'];
+        af_advancedrules_markup($source, $filtered);
+        $fragment = trim(preg_replace('/\s+/u', ' ', strip_tags($source)) ?? '');
+        $title = str_repeat('&nbsp;&nbsp;&nbsp;', $depth).af_advancedrules_e($row['title']);
+        if ($filtered) $title .= ' <strong>('.af_advancedrules_t('markup').')</strong>';
+        if ($fragment !== '') $title .= '<br><small>'.af_advancedrules_e(mb_strimwidth($fragment, 0, 100, '…')).'</small>';
+        $table->construct_cell($title);
+        $table->construct_cell((string)$row['order']);
+        $table->construct_cell(self::link('edit', self::url($type, ['do'=>'edit', 'kind'=>$kind, 'id'=>$id])));
+        $table->construct_cell(self::link('delete', self::url($type, ['do'=>'delete', 'kind'=>$kind, 'id'=>$id])));
+        $table->construct_row();
+    }
 
-        // выбираем ТОЛЬКО наши поля
-        var $areas = $(\'textarea[name="body"], textarea[name="description"]\');
-
-        $areas.each(function(i){
-            var $ta = $(this);
-            if ($ta.data("sceditor-initialized")) return;
-
-            try {
-                $ta.sceditorBBCode({
-                    style: "../jscripts/sceditor/themes/content/default.min.css",
-                    toolbar: "bold,italic,underline,strike|left,center,right|bulletlist,orderedlist|quote,code|link,unlink|source",
-                    resizeEnabled: true,
-                    emoticonsEnabled: false
-                });
-
-                $ta.data("sceditor-initialized", true);
-            } catch(e) {
-                console && console.error && console.error("SCEditor init error:", e);
+    private static function editor(string $type, string $kind, int $id, array $draft, int $revision, array $attempt): void
+    {
+        global $page;
+        $isItem = $kind === 'item';
+        $row = $draft[$isItem ? 'items' : 'categories'][$id] ?? null;
+        if ($isItem && !$draft['categories']) {
+            $page->output_error(af_advancedrules_t('invalid_parent'));
+            return;
+        }
+        self::openForm($type, self::url($type, ['do'=>'edit', 'kind'=>$kind, 'id'=>$id]), 'edit', $attempt['revision'] ?? $revision, ['kind'=>$kind, 'id'=>(string)$id]);
+        echo '<p>'.self::text('title', 'title', $attempt['title'] ?? $row['title'] ?? '', 255, true).'</p>';
+        echo '<p><label>'.af_advancedrules_t($isItem ? 'section' : 'parent').' <select name="parent">';
+        $selected = $attempt['parent'] ?? ($isItem ? ($row['category'] ?? 0) : ($row['parent'] ?? 0));
+        if (!$isItem) echo '<option value="0">'.af_advancedrules_t('top_level').'</option>';
+        $groups = af_advancedrules_sorted_groups($draft['categories'], 'parent');
+        $hasChildren = !empty($groups[$id]) && $id !== 0;
+        foreach ($groups[0] ?? [] as $parent => $entry) {
+            if (!$isItem && ($hasChildren || $id === $parent)) continue;
+            self::option((int)$parent, $entry['title'], $selected);
+            if ($isItem) {
+                foreach ($groups[$parent] ?? [] as $child => $sub) self::option((int)$child, '– '.$sub['title'], $selected);
             }
-        });
+        }
+        echo '</select></label></p><p><label>'.af_advancedrules_t('order').' <input name="order" type="number" min="0" max="4294967295" required value="'
+            .af_advancedrules_e($attempt['order'] ?? (string)($row['order'] ?? 10)).'"></label></p>';
+        $source = $attempt['content'] ?? $row[$isItem ? 'body' : 'description'] ?? '';
+        self::textarea($isItem ? ($type === 'faq' ? 'answer' : 'body') : 'description', $source);
+        echo '<p>'.self::button('save').' '.self::link('cancel', self::url($type)).'</p></form>';
     }
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init);
-    } else {
-        init();
+    private static function settings(string $type, array $draft, int $revision, array $attempt): void
+    {
+        global $db;
+        $settingGroup = (int)$db->fetch_field($db->simple_select('settinggroups', 'gid', "name='af_advancedrules'"), 'gid');
+        if ($settingGroup) echo '<p>'.self::link('forum_settings', 'index.php?module=config-settings&action=change&gid='.$settingGroup).'</p>';
+        foreach (['rules','faq'] as $key) echo self::link($key.'_tab', self::url($key, ['tab'=>'settings'])).' ';
+        self::openForm($type, self::url($type, ['tab'=>'settings']), 'settings', $attempt['revision'] ?? $revision);
+        echo '<p>'.self::text('title', 'title', $attempt['title'] ?? $draft['title'], 255).'</p>';
+        self::textarea('description', $attempt['content'] ?? $draft['description']);
+        echo '<p><label><input type="checkbox" name="enabled" value="yes"'.(($attempt['enabled'] ?? $draft['enabled']) ? ' checked' : '').'> '
+            .af_advancedrules_t('enabled').'</label></p><p>'.self::button('save').'</p></form>';
     }
-})();
-</script>';
+
+    private static function deleteForm(string $type, string $kind, int $id, array $draft, int $revision): void
+    {
+        $row = $draft[$kind === 'item' ? 'items' : 'categories'][$id] ?? null;
+        echo '<h3>'.af_advancedrules_e($row['title']).'</h3>';
+        if ($kind === 'category') {
+            [$sections, $items] = self::affected($draft, $id);
+            echo '<p>'.sprintf(af_advancedrules_t('delete_count'), count($sections), count($items)).'</p>';
+        }
+        self::openForm($type, self::url($type), 'delete', $revision, ['kind'=>$kind, 'id'=>(string)$id]);
+        echo '<p>'.self::confirmation('confirm_delete').'</p><p>'.self::button('delete').' '
+            .self::link('cancel', self::url($type)).'</p></form>';
+    }
+
+    private static function openForm(string $type, string $url, string $operation, int $revision, array $values = []): void
+    {
+        global $mybb;
+        echo '<form method="post" action="'.af_advancedrules_e($url).'">';
+        foreach ($values + ['operation'=>$operation, 'target_document'=>$type, 'revision'=>(string)$revision, 'my_post_key'=>$mybb->post_code] as $name => $value) {
+            echo '<input type="hidden" name="'.$name.'" value="'.af_advancedrules_e($value).'">';
+        }
+    }
+
+    private static function textarea(string $label, string $source): void
+    {
+        global $lang, $mybb;
+        echo '<p><label for="ar-acp-content">'.af_advancedrules_t($label).'</label><br>'
+            .'<textarea id="ar-acp-content" name="content" rows="18" cols="85">'.af_advancedrules_e($source).'</textarea></p>';
+        af_advancedrules_markup($source, $filtered);
+        if ($filtered) {
+            // Keep the original source available for corrections without a WYSIWYG round trip.
+            echo '<p>'.af_advancedrules_t('legacy').'</p>';
+            return;
+        }
+        echo '<p>'.af_advancedrules_t('editor_hint').'</p>';
+        $assets = [
+            'jscripts/sceditor/themes/default.css',
+            'jscripts/sceditor/jquery.sceditor.min.js',
+            'jscripts/sceditor/jquery.sceditor.bbcode.min.js',
+            'jscripts/bbcodes_sceditor.js',
+        ];
+        foreach ($assets as $file) {
+            if (!is_file(MYBB_ROOT.$file) || empty($mybb->settings['bbcodeinserter'])) return;
+        }
+        echo '<link rel="stylesheet" href="../'.$assets[0].'">';
+        foreach (array_slice($assets, 1) as $file) echo '<script src="../'.$file.'"></script>';
+        $lang->load('global', true, true);
+        echo build_mycode_inserter('ar-acp-content', false);
+    }
+
+    private static function confirmation(string $key): string
+    {
+        return '<label><input type="checkbox" name="confirmed" value="yes" required> '.af_advancedrules_t($key).'</label>';
+    }
+
+    private static function option(int $id, string $label, int $selected): void
+    {
+        echo '<option value="'.$id.'"'.($id === $selected ? ' selected' : '').'>'.af_advancedrules_e($label).'</option>';
+    }
+
+    private static function text(string $label, string $name, string $value, int $max, bool $required = false): string
+    {
+        return '<label>'.af_advancedrules_t($label).' <input type="text" name="'.$name.'" value="'
+            .af_advancedrules_e($value).'" maxlength="'.$max.'"'.($required ? ' required' : '').'></label>';
+    }
+
+    private static function link(string $label, string $url): string
+    {
+        return '<a href="'.af_advancedrules_e($url).'">'.af_advancedrules_t($label).'</a>';
+    }
+
+    private static function button(string $label): string
+    {
+        return '<button class="button" type="submit">'.af_advancedrules_t($label).'</button>';
     }
 }

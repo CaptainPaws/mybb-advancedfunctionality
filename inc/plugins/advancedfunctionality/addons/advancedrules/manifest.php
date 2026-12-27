@@ -2,10 +2,10 @@
 return [
     'id'          => 'advancedrules',
     'name'        => 'Advanced Rules',
-    'version'     => '1.1.0',
+    'version'     => '2.0.0',
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
-    'description' => 'Страница правил форума с категориями. Управление: Админка → Расширенный функционал → Правила.',
+    'description' => 'Правила форума и FAQ с редакциями. Управление: Админка → Расширенный функционал → Правила.',
     // Файл bootstrap относительно каталога аддона:
     'bootstrap'   => 'advancedrules.php',
     'frontend' => [
@@ -13,9 +13,16 @@ return [
         'routes' => [
             ['script' => 'misc.php', 'action' => 'advancedrules'],
         ],
-        // The page behavior is inline in rules_index; there are no directory assets.
         'directory_fallback' => false,
     ],
+    'assets' => ['front' => ['js' => ['assets/document.js']]],
+    'theme_stylesheets' => [[
+        'id' => 'document',
+        'file' => 'assets/document.css',
+        'stylesheet_name' => 'advancedrules_document.css',
+        'attach' => [['file' => 'misc.php', 'action' => 'advancedrules']],
+        'enabled_setting' => 'af_advancedrules_enabled',
+    ]],
     // Описываем, что есть внутренняя админ-страница (для левого меню AF)
     'admin' => [
         'slug'  => 'advancedrules',
@@ -28,12 +35,12 @@ return [
         'russian' => [
             'front' => [
                 'af_advancedrules_name'        => 'Advanced Rules',
-                'af_advancedrules_description' => 'Страница правил форума.',
+                'af_advancedrules_description' => 'Правила форума и FAQ.',
             ],
             'admin' => [
                 'af_advancedrules_group'       => 'AF: Правила',
                 'af_advancedrules_group_desc'  => 'Настройки внутреннего аддона «Правила».',
-                'af_advancedrules_enabled'     => 'Включить страницу правил',
+                'af_advancedrules_enabled'     => 'Включить правила и FAQ',
                 'af_advancedrules_enabled_desc'=> 'Да/Нет',
                 'af_advancedrules_nav_text'    => 'Название ссылки в меню',
                 'af_advancedrules_nav_text_desc'=> 'Текст пункта меню (по умолчанию «Правила»).',
@@ -44,12 +51,12 @@ return [
         'english' => [
             'front' => [
                 'af_advancedrules_name'        => 'Advanced Rules',
-                'af_advancedrules_description' => 'Forum rules page.',
+                'af_advancedrules_description' => 'Forum rules and FAQ.',
             ],
             'admin' => [
                 'af_advancedrules_group'        => 'AF: Rules',
                 'af_advancedrules_group_desc'   => 'Settings for internal addon "Rules".',
-                'af_advancedrules_enabled'      => 'Enable rules page',
+                'af_advancedrules_enabled'      => 'Enable rules and FAQ',
                 'af_advancedrules_enabled_desc' => 'Yes/No',
                 'af_advancedrules_nav_text'     => 'Menu link text',
                 'af_advancedrules_nav_text_desc'=> 'Defaults to "Rules".',

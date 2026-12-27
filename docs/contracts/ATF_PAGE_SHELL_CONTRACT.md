@@ -93,8 +93,10 @@ sync preserves custom Theme styles; administrators must merge updated shell rule
 into a customized old stylesheet when normal sync reports a manual override.
 Update ATF through its normal lifecycle to register the settings and sync sources.
 Addon page templates continue to use their existing owners and synchronization.
-Rules' renderer promotes the existing semantic root in memory when an installed
-`rules_index` still lacks the classes; it does not overwrite customized templates.
+AdvancedRules 2.0 uses the same `rules_document` master template for Rules and
+FAQ. The native `main.pun.atf-page-shell` supplies the existing page frame.
+Legacy `rules_*` templates are retained; changes specific to those templates
+can be ported to a theme override of `rules_document` during the upgrade.
 MyBB core, AF core and permission decisions are unchanged.
 
 New AF addons must declare frontend permissions in their manifest using
@@ -117,7 +119,7 @@ or page renderer to establish the shell; reuse a shell supplied by the host.
   content-only.
 - CharacterSheets: catalog and standalone sheet, excluding embedded responses.
 - Gallery and Buddy: existing standalone template/renderer.
-- Rules: `misc.php?action=advancedrules`.
+- Rules and FAQ: `misc.php?action=advancedrules` and `misc.php?action=advancedrules&document=faq`.
 - Balance: standalone balance management shell only; mechanics unchanged.
 - PostCounter: standalone activity and posts-by-user page templates only.
 - Statistic remains an index component. AccountSwitcher and Alerts UCP already

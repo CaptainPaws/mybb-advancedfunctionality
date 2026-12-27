@@ -6,7 +6,7 @@
 return [
     'id'        => 'advancedmenu',
     'name'      => 'AdvancedMenu',
-    'version'   => '1.0.5',
+    'version'   => '1.0.6',
     'author'      => 'CaptainPaws',
     'authorsite'  => 'https://github.com/CaptainPaws',
     'bootstrap' => 'advancedmenu.php',
