@@ -1,0 +1,13 @@
+<!-- TEMPLATE: rules_document -->
+<!DOCTYPE html>
+<html lang="{$lang->settings['htmllang']}">
+<head>
+<title>{$title}</title>
+{$headerinclude}
+</head>
+<body>
+{$header}
+{$content}
+{$footer}
+</body>
+</html>

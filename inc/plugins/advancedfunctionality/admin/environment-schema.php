@@ -59,7 +59,8 @@ final class AF_Environment_Schema
         'advancedprofilefields' => ['af_apf_values' => ['uid,field_key,field_value','uid,field_key']],
         'advancedprofileui' => ['af_apui_template_backups' => ['id,template_tid,title,sid,original_template,checksum','id',['template_tid']]],
         'advancedrules' => [
-            'af_rules_categories' => ['id,title,disporder','id'],
+            'af_rules_categories' => ['id,title,description,disporder','id'],
+            'af_rules_documents' => ['document,revision,draft,published,previous,updated_at,updated_by,published_at','document'],
             'af_rules_items' => ['id,cid,title,body,disporder','id'],
         ],
         'advancedshop' => [
