@@ -2265,6 +2265,7 @@ function af_ensure_core_languages(bool $force = false): void
             'af_btn_disable'   => 'Отключить',
             'af_open_settings' => 'Открыть параметры',
             'af_addon_enabled' => 'Аддон включён.',
+            'af_afo_bridge_modified' => 'Откройте список плагинов MyBB, проверьте изменённый мост AdvancedFontAwesome и отключите его штатным действием.',
             'af_task_sync_failed' => 'Синхронизация задач MyBB не завершена ({1}). Сведения сохранены в диагностике жизненного цикла AF.',
             'af_task_plugin_active' => 'AF активирован. ',
             'af_task_plugin_inactive' => 'AF отключён. ',
@@ -2466,6 +2467,7 @@ function af_ensure_core_languages(bool $force = false): void
             'af_btn_disable'   => 'Disable',
             'af_open_settings' => 'Open settings',
             'af_addon_enabled' => 'Addon enabled.',
+            'af_afo_bridge_modified' => 'Review the modified AdvancedFontAwesome bridge and deactivate it using the MyBB plugin list.',
             'af_task_sync_failed' => 'MyBB task synchronization did not complete ({1}). See the AF lifecycle diagnostic.',
             'af_task_plugin_active' => 'AF is active. ',
             'af_task_plugin_inactive' => 'AF is inactive. ',
@@ -2722,6 +2724,22 @@ $plugins->add_hook('postbit_pm', 'advancedfunctionality_apf_postbit_provider', 2
 
 // XMLHTTP роутинг (аналог MyAlerts)
 $plugins->add_hook('xmlhttp', 'af_xmlhttp_router', -1);
+if (defined('IN_ADMINCP') && IN_ADMINCP) {
+    $plugins->add_hook('admin_load', 'af_bootstrap_native_acp_addons');
+}
+
+function af_bootstrap_native_acp_addons(): void
+{
+    global $mybb, $cache;
+
+    $active = $cache->read('plugins')['active'] ?? [];
+    if (!isset($active[AF_PLUGIN_ID]) || !empty($mybb->settings['no_plugins'])) {
+        return;
+    }
+    require_once AF_ADMIN.'native-addon-bootstrap.php';
+    af_native_acp_bootstrap($active);
+}
+
 $plugins->add_hook('admin_config_settings_change', 'af_filter_postcounter_label_setting');
 $plugins->add_hook('admin_style_themes_edit_stylesheet_simple_commit', 'af_theme_stylesheet_acp_resign', 100);
 $plugins->add_hook('admin_style_themes_edit_stylesheet_advanced_commit', 'af_theme_stylesheet_acp_resign', 100);
