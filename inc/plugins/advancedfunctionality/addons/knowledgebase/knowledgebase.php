@@ -16,6 +16,7 @@ require_once AF_KB_BASE . 'modules/arpg_elements.php';
 require_once AF_KB_BASE . 'modules/arpg_ability_catalog.php';
 require_once AF_KB_BASE . 'modules/arpg_editor.php';
 require_once AF_KB_BASE . 'modules/arpg_bestiary.php';
+require_once AF_KB_BASE . 'modules/arpg_definition_versions.php';
 require_once AF_KB_BASE . 'modules/arpg_pets.php';
 require_once AF_KB_BASE . 'modules/arpg_competency.php';
 require_once AF_KB_BASE . 'modules/arpg_specialization.php';
@@ -1955,7 +1956,7 @@ function af_knowledgebase_upgrade(): bool
     global $db;
     if (!$db->table_exists('af_kb_types')) return false;
     af_kb_seed_arpg_types('arpg_pet');
-    return true;
+    return af_kb_ensure_definition_history();
 }
 
 function af_knowledgebase_deactivate(): bool
@@ -2093,6 +2094,8 @@ function af_kb_templates_install_or_update(): void
 function af_kb_ensure_schema(): void
 {
     global $db;
+
+    if (!af_kb_ensure_definition_history()) throw new RuntimeException('KB_DEFINITION_HISTORY_UNAVAILABLE');
 
     if ($db->table_exists('af_kb_types')) {
 
@@ -7392,6 +7395,11 @@ function af_kb_validate_arpg_entry_by_type(string $type, array $payload, array &
     if ($type === 'arpg_item' && (isset($payload['rules']['implant']) || ($payload['rules']['item_kind'] ?? null) === 'implant')
         && !af_kb_implant_rules_valid($payload['rules'])) {
         $errors[] = af_kb_is_ru() ? 'Проверьте определение импланта в rules.implant.' : 'Check the implant definition in rules.implant.';
+    }
+    if ($type === 'arpg_item' && array_key_exists('pet_combat_consumable',$payload['rules'])
+        && (!is_bool($payload['rules']['pet_combat_consumable']) || ($payload['rules']['pet_combat_consumable']
+            && (isset($payload['rules']['pet_treat']) || ($payload['rules']['item']['item_kind'] ?? null) !== 'consumable')))) {
+        $errors[] = 'pet_combat_consumable_invalid';
     }
     if ($type === 'arpg_item' && array_key_exists('pet_treat', $payload['rules'])
         && !af_kb_pet_treat_rules_valid($payload['rules'])) {
@@ -14093,6 +14101,7 @@ function af_kb_handle_edit(): void
             $taxonomyLock = $type === 'arpg_element' ? af_kb_arpg_element_lock() : false;
             if ($type === 'arpg_element' && !$taxonomyLock) error('element_edit_busy');
             try {
+                if (af_kb_has_definition_history($type)) af_kb_retain_definition_version($existing);
                 $db->delete_query('af_kb_blocks', 'entry_id='.(int)$existing['id']);
                 $db->delete_query('af_kb_relations', "from_type='".$db->escape_string($type)."' AND from_key='".$db->escape_string($key)."'");
                 $db->delete_query('af_kb_entries', 'id='.(int)$existing['id']);
@@ -14573,6 +14582,7 @@ function af_kb_handle_edit(): void
                     $txStarted = true;
                 }
 
+                $retainVersion = af_kb_has_definition_history($type);
                 $elementLock = false;
                 try {
                     if ($type === 'arpg_element') {
@@ -14600,6 +14610,16 @@ function af_kb_handle_edit(): void
                             throw new RuntimeException('Разновидность изменилась. Откройте актуальное определение и повторите сохранение.');
                         }
                     }
+                    if ($retainVersion && $entry) {
+                        $entryQuery = $db->write_query('SELECT * FROM '.TABLE_PREFIX.'af_kb_entries WHERE id='.(int)$entry['id'].' FOR UPDATE',true);
+                        $before = $entryQuery ? $db->fetch_array($entryQuery) : null;
+                        if (!$before || $before['type'] !== $type || $before['key'] !== $key
+                            || $before['data_json'] !== $entry['data_json'] || $before['meta_json'] !== $entry['meta_json']
+                            || (int)$before['active'] !== (int)$entry['active']) {
+                            throw new RuntimeException('KB_DEFINITION_VERSION_CHANGED');
+                        }
+                        af_kb_retain_definition_version($before);
+                    }
                     if ($entry) {
                         $db->update_query('af_kb_entries', $data, 'id=' . (int)$entry['id']);
                         $entryId = (int)$entry['id'];
@@ -14607,6 +14627,13 @@ function af_kb_handle_edit(): void
                     } else {
                         $entryId = (int)$db->insert_query('af_kb_entries', $data);
                         $action = 'create';
+                    }
+
+                    if ($retainVersion) {
+                        $entryQuery = $db->write_query('SELECT * FROM '.TABLE_PREFIX.'af_kb_entries WHERE id='.$entryId.' FOR UPDATE',true);
+                        $published = $entryQuery ? $db->fetch_array($entryQuery) : null;
+                        if (!$published) throw new RuntimeException('KB_DEFINITION_HISTORY_UNAVAILABLE');
+                        af_kb_retain_definition_version($published);
                     }
 
                     $db->delete_query('af_kb_blocks', 'entry_id=' . $entryId);
@@ -15349,6 +15376,12 @@ function af_kb_handle_type_delete(): void
     $q = $db->simple_select('af_kb_entries', 'id', "type='".$db->escape_string($type)."'");
     while ($row = $db->fetch_array($q)) {
         $entryIds[] = (int)$row['id'];
+    }
+
+    if (af_kb_has_definition_history($type)) {
+        $definitions = $db->write_query('SELECT * FROM '.TABLE_PREFIX."af_kb_entries WHERE type='".$db->escape_string($type)."' AND active=1",true);
+        if (!$definitions) error('KB_DEFINITION_HISTORY_UNAVAILABLE');
+        while ($definition = $db->fetch_array($definitions)) af_kb_retain_definition_version($definition);
     }
 
     if ($entryIds) {

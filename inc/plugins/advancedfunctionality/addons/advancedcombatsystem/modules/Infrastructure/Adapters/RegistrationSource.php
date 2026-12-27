@@ -41,7 +41,12 @@ class AF_ACS_RegistrationSource
                 || ($grant && ($dto['identity']['tid']??null)!==$grant->sourceTid))) return $this->blocked('registration_ownership_required');
             return $dto;
         }
-        $dto=(new AF_ACS_KnowledgeBaseAdapter)->readDefinition('arpg_bestiary',$key,$actor);
+        return $this->bestiary($key,$actor);
+    }
+
+    public function bestiary(string $key, int $actor, ?array $exactVersion = null): array
+    {
+        $dto=(new AF_ACS_KnowledgeBaseAdapter)->readDefinition('arpg_bestiary',$key,$actor,exactBestiaryVersion:$exactVersion);
         if(empty($dto['ready']))return $dto;
         $rules=$dto['data']['definition'];
         // KB validates definitions but does not promise these modifiers are calculated totals.

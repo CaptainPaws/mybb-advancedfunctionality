@@ -22,7 +22,7 @@ final class AF_Pets_PermanentPetSource implements AF_ACS_PermanentPetSource
         $species = $pet['species'];
         $reference = $species['rules']['bestiary'];
         // Use the existing ACS Bestiary reader and its ACL, characteristic and RES checks.
-        $bestiary = (new AF_ACS_RegistrationSource())->read('monster',$reference['key'],$actorUid);
+        $bestiary = (new AF_ACS_RegistrationSource())->bestiary($reference['key'],$actorUid,$reference['definition_version']);
         if (empty($bestiary['ready'])) return $bestiary;
         if (!af_kb_specialization_same_pin($reference['definition_version'],$bestiary['definition_version'])) {
             return self::blocked('pet_bestiary_version_unavailable');
@@ -37,8 +37,9 @@ final class AF_Pets_PermanentPetSource implements AF_ACS_PermanentPetSource
             'ready'=>true,'executable'=>false,'persistent'=>false,'identity'=>$identity,
             'permanent_pet_binding'=>['contract_id'=>'acs.pet-integration.v1','provider'=>'advancedpets'],
             'resources'=>['hp'=>['current'=>$pet['hp'],'maximum'=>$pet['max_hp']]],
+            'bestiary_definition_version'=>$bestiary['definition_version'],
         ] + array_intersect_key($bestiary,array_flip([
-            'characteristics','resistances','equipment_policy','source_breakdown','data',
+            'characteristics','resistances','equipment_policy','source_breakdown','data','capabilities',
         ]));
         return $dto + ['fingerprint'=>af_kb_arpg_acs_fingerprint($dto)];
     }
