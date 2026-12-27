@@ -590,9 +590,16 @@
       const implantSlot = document.createElement('select');
       for (const selector of [implantItem, implantSlot]) {
         selector.hidden = true;
-        targetLabel.after(selector);
-        selector.addEventListener('change', () => { prepared = null; waiting(false); }, listener);
       }
+      targetLabel.after(implantItem, implantSlot);
+      implantItem.addEventListener('change', () => {
+        implantSlot.hidden = true;
+        implantSlot.replaceChildren();
+        prepared = null;
+        result.textContent = '';
+        waiting(false);
+      }, listener);
+      implantSlot.addEventListener('change', () => { prepared = null; result.textContent = ''; waiting(false); }, listener);
 
       function resetImplantSelection() {
         for (const selector of [implantItem, implantSlot]) {
