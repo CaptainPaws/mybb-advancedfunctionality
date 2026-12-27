@@ -138,6 +138,16 @@ function af_charactersheets_ensure_settings(): void
         json_encode(af_charactersheets_skill_rank_defaults(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         45
     );
+    require_once __DIR__.'/talent_requirements.php';
+    af_charactersheets_ensure_setting(
+        $gid,
+        'af_cs_talent_slot_capacity',
+        af_cs_talent_label('capacity'),
+        af_cs_talent_label('capacity_desc'),
+        'textarea',
+        '{}',
+        46
+    );
     af_charactersheets_ensure_setting(
         $gid,
         'af_charactersheets_knowledge_base_choices',

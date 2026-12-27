@@ -383,10 +383,12 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
     if ($weapons > 1) af_cs_snapshot_issue($issues,'active_weapon_ambiguous','equipment');
     $talents = []; $talentDefinitions = []; $talentKeys = [];
     $excludedTalentSources = [];
-    $talentStates = af_cs_snapshot_mechanical_talents($build['talents']['slots'] ?? [], $inventory, $readSet, $issues, [
+    $talentFacts = [
         'race'=>$definitions['origin']['key'] ?? null,'class'=>$definitions['archetype']['key'] ?? null,'level'=>(int)$level,
         'class_version'=>$definitions['archetype']['version'] ?? null,'tid'=>$tid,'sheet_id'=>$sheetId,
-    ]);
+    ];
+    $talentStates = af_cs_snapshot_mechanical_talents($build['talents']['slots'] ?? [],$inventory,$readSet,$issues,
+        $talentFacts,!$mechanical);
     if (isset($build['talents']['slots']) && !is_array($build['talents']['slots'])) af_cs_snapshot_issue($issues,'talent_slots_invalid','talents');
     foreach (is_array($build['talents']['slots'] ?? null) ? $build['talents']['slots'] : [] as $slot=>$key) {
         if ($key === '') continue;
@@ -456,6 +458,7 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         $abilities[] = ['index'=>$index,'version'=>$reference['definition_version'] ?? $abilityDto['definition_version'],'definition'=>$profile,
             'modifiers_in_character_total'=>false];
     }
+    af_cs_snapshot_development_abilities($abilities,$talentDefinitions,$talentFacts['specialization_abilities'] ?? [],$issues);
     $classification = af_kb_arpg_element_damage($rules,'character',$issues);
     $captured = [];
     foreach (array_merge(array_values($definitions),$equipmentDefinitions,$talentDefinitions) as $sourceDefinition) {
@@ -548,7 +551,7 @@ function af_cs_snapshot_capture_refs(array $value, array &$readSet, array &$issu
 }
 
 /** Resolve only owned talents assigned to slots. A failed prerequisite keeps ownership and slot state. */
-function af_cs_snapshot_mechanical_talents(mixed $slots, array $inventory, array &$readSet, array &$issues, array $facts): array
+function af_cs_snapshot_mechanical_talents(mixed $slots, array $inventory, array &$readSet, array &$issues, array &$facts, bool $includeSpecializations): array
 {
     $states = [];
     foreach ($inventory as $item) {
@@ -585,7 +588,8 @@ function af_cs_snapshot_mechanical_talents(mixed $slots, array $inventory, array
         }
     }
     unset($state);
-    $requirements = new AF_CS_TalentRequirements($rules,$ranks,$slots,af_cs_talent_build_facts($facts,$rules));
+    $facts = af_cs_talent_build_facts($facts,$rules,$includeSpecializations);
+    $requirements = new AF_CS_TalentRequirements($rules,$ranks,$slots,$facts);
     ksort($states,SORT_STRING);
     foreach ($states as $key=>&$state) {
         sort($state['ownership_item_ids'],SORT_NUMERIC);
@@ -597,4 +601,59 @@ function af_cs_snapshot_mechanical_talents(mixed $slots, array $inventory, array
     }
     unset($state);
     return $states;
+}
+
+/** Convert confirmed versioned development grants into the existing KB ability link shape. */
+function af_cs_snapshot_development_abilities(array &$abilities, array $talents, array $grants, array &$issues): void
+{
+    foreach ($talents as $talent) {
+        foreach ((array)($talent['rules']['grants'] ?? []) as $grant) {
+            if (!is_array($grant) || ($grant['type'] ?? null) !== 'ability'
+                || !is_string($grant['key'] ?? null) || !preg_match(AF_KB_KEY_PATTERN,$grant['key'])
+                || !function_exists('af_kb_specialization_pin_valid')
+                || !af_kb_specialization_pin_valid($grant['definition_version'] ?? null)
+                || array_diff(array_keys($grant),['type','key','definition_version'])) {
+                af_cs_snapshot_issue($issues,'talent_grant_unsupported','talents','warning');
+                continue;
+            }
+            $grants[] = $grant + ['source_id'=>'talent:'.$talent['key'],'source_version'=>$talent['version']];
+        }
+        foreach (['effects','triggers','immunities','conditions'] as $field) {
+            if (!empty($talent['rules'][$field])) af_cs_snapshot_issue($issues,'talent_capability_unsupported','talents.'.$field,'warning');
+        }
+    }
+    if (!$grants) return;
+    $seen = [];
+    foreach ($abilities as $ability) {
+        $reference = $ability['definition']['references']['ability_kb_key'] ?? [];
+        if (isset($reference['entry_key'],$reference['fingerprint'])) $seen[$reference['entry_key']] = $reference['fingerprint'];
+    }
+    foreach ($grants as $grant) {
+        $key = $grant['key'];
+        $pin = $grant['definition_version'];
+        if (isset($seen[$key])) {
+            if ($seen[$key] !== $pin['fingerprint']) af_cs_snapshot_issue($issues,'source_version_mismatch','abilities','warning');
+            continue;
+        }
+        $row = af_kb_arpg_acs_lookup('arpg_ability',$key);
+        $definitionIssues = [];
+        if (!$row) {
+            af_cs_snapshot_issue($issues,'ability_definition_unavailable','abilities','warning');
+            continue;
+        }
+        $source = af_kb_arpg_acs_source($row,$definitionIssues);
+        $version = ['revision'=>$row['revision'] ?? $source['rules']['revision'] ?? null,
+            'declared_version'=>$pin['declared_version'],'fingerprint'=>$pin['fingerprint']];
+        $profile = af_kb_arpg_character_ability_profile([
+            'ability_source'=>'arpg_ability','ability_kb_key'=>$key,'ability_fingerprint'=>$pin['fingerprint'],
+            'ability_definition_version'=>$version,
+        ],'development_ability',$definitionIssues);
+        if (!$profile || array_filter($definitionIssues,static fn(array $issue): bool => $issue['severity'] === 'error')) {
+            af_cs_snapshot_issue($issues,'ability_definition_unavailable','abilities','warning');
+            continue;
+        }
+        $seen[$key] = $pin['fingerprint'];
+        $abilities[] = ['index'=>count($abilities),'version'=>$version,'definition'=>$profile,'modifiers_in_character_total'=>false,
+            'grant_source'=>['id'=>$grant['source_id'],'version'=>$grant['source_version']]];
+    }
 }

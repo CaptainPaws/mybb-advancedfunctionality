@@ -52,6 +52,8 @@ return [
         'russian' => [
             'front' => [
                 'af_cs_talent_suspended' => 'В слоте, требования не выполнены',
+                'af_cs_talent_capacity' => 'Вместимость слотов талантов',
+                'af_cs_talent_capacity_desc' => 'Объект JSON с количеством позиций по типам слотов, например {"passive":2}. Допустимые значения от 0 до 32.',
                 'af_cs_talent_changed' => 'Содержимое слота изменилось. Обновите лист и подтвердите замену.',
                 'af_cs_talent_combat_locked' => 'Смена талантов недоступна во время активного боя.',
                 'af_cs_talent_unavailable' => 'Состояние боя временно недоступно.',
@@ -182,6 +184,8 @@ return [
         'english' => [
             'front' => [
                 'af_cs_talent_suspended' => 'Assigned, requirements unmet',
+                'af_cs_talent_capacity' => 'Talent slot capacity',
+                'af_cs_talent_capacity_desc' => 'JSON object with capacities by slot type, for example {"passive":2}. Allowed values are 0 through 32.',
                 'af_cs_talent_changed' => 'The slot has changed. Refresh the sheet and confirm the replacement.',
                 'af_cs_talent_combat_locked' => 'Talents cannot be changed during active combat.',
                 'af_cs_talent_unavailable' => 'Combat state is temporarily unavailable.',

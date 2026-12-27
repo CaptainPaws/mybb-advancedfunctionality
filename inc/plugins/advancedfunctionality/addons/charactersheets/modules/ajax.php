@@ -742,9 +742,9 @@ function af_charactersheets_handle_api_impl(): void
                 $state = af_charactersheets_arpg_talent_state($build,$ownerUid);
                 if (!isset($catalog[$key],$state['owned'][$key])) return 'requirement';
                 $slot = trim($mybb->get_input('slot'));
-                $allowed = trim((string)($catalog[$key]['rules']['slot_type'] ?? 'passive')) ?: 'passive';
-                if ($slot === '') $slot = $allowed;
-                if ($slot !== $allowed) return 'requirement';
+                $allowed = af_cs_talent_slots($catalog[$key]['rules']);
+                if ($slot === '') $slot = $allowed[0] ?? '';
+                if (!in_array($slot,$allowed,true)) return 'requirement';
                 $replaced = (string)($slots[$slot] ?? '');
                 if ($replaced !== $key && $replaced !== $mybb->get_input('replace_talent_key')) return 'changed';
                 $slots = array_filter($slots,static fn($assigned): bool => $assigned !== $key);

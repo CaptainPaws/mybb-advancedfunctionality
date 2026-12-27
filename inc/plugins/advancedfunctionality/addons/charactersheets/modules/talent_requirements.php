@@ -9,10 +9,15 @@ final class AF_CS_TalentRequirements
     private array $visiting = [];
     private array $resolved = [];
     private array $exclusions = [];
+    private array $invalidSlots = [];
 
     public function __construct(private array $rules, private array $ownedRanks, array $slots, private array $facts = [])
     {
         $this->assigned = array_fill_keys(array_values(array_filter($slots,'is_string')),true);
+        foreach ($slots as $slot=>$key) {
+            if (!is_string($key) || !isset($rules[$key])) continue;
+            if (!in_array((string)$slot,af_cs_talent_slots($rules[$key]),true)) $this->invalidSlots[$key] = true;
+        }
         foreach ($this->assigned as $key=>$_) {
             $exclusives = $rules[$key]['mutual_exclusives'] ?? [];
             foreach (is_array($exclusives) ? $exclusives : [] as $row) {
@@ -43,6 +48,7 @@ final class AF_CS_TalentRequirements
         if (!isset($this->rules[$key])) return 'talent_definition_unavailable';
         if (($this->ownedRanks[$key] ?? 0) < $rank) return 'talent_rank_unavailable';
         if ($active && !isset($this->assigned[$key])) return 'talent_inactive';
+        if ($active && isset($this->invalidSlots[$key])) return 'talent_slot_unavailable';
         if ($active && isset($this->exclusions[$key])) return 'talent_mutual_exclusion';
         $rules = $this->rules[$key];
         $requirements = $rules['requirements'] ?? [];
@@ -83,6 +89,21 @@ final class AF_CS_TalentRequirements
     }
 }
 
+/** Stable positions. An unspecified type keeps its historical single slot. */
+function af_cs_talent_slots(array $rules): array
+{
+    global $mybb;
+    $type = trim((string)($rules['slot_type'] ?? 'passive')) ?: 'passive';
+    $capacities = json_decode((string)($mybb->settings['af_cs_talent_slot_capacity'] ?? '{}'),true);
+    $count = is_array($capacities) ? ($capacities[$type] ?? 1) : 1;
+    if (!is_int($count) || $count < 0 || $count > 32) return [$type];
+    $slots = [];
+    for ($position = 1; $position <= $count; $position++) {
+        $slots[] = $position === 1 ? $type : $type.'.'.$position;
+    }
+    return $slots;
+}
+
 function af_cs_talent_label(string $key): string
 {
     global $lang;
@@ -95,9 +116,9 @@ function af_cs_talent_label(string $key): string
 }
 
 /** Resolve extension facts only for a candidate that declares a dependent requirement. */
-function af_cs_talent_build_facts(array $facts, array $rulesByKey): array
+function af_cs_talent_build_facts(array $facts, array $rulesByKey, bool $includeSpecializations = false): array
 {
-    $needsRanks = false;
+    $needsRanks = $includeSpecializations;
     foreach ($rulesByKey as $rules) {
         foreach ((array)($rules['requirements'] ?? []) as $row) {
             if (is_array($row) && in_array($row['type'] ?? $row['kind'] ?? null,['competency','specialization'],true)) {
@@ -138,7 +159,7 @@ function af_cs_talent_build_facts(array $facts, array $rulesByKey): array
             new AF_ACS_SpecializationContext($facts['class'],$facts['level'],$learned,$facts['class_version'] ?? null),
             $accepted['items']);
         if (!$specs->ready()) return $facts;
-        $access = [];
+        $access = $specAbilities = [];
         $allKeys = array_keys($catalog['definitions']);
         foreach ($specs->inputs as $input) {
             $ranks = [];
@@ -146,6 +167,10 @@ function af_cs_talent_build_facts(array $facts, array $rulesByKey): array
                 if ($grant->property->kind === AF_ACS_MechanicalPropertyKind::LearnedRank) {
                     $ranks[] = $grant;
                     $allKeys[] = $grant->property->key;
+                } elseif ($grant->property->kind === AF_ACS_MechanicalPropertyKind::Ability
+                    && str_starts_with($grant->property->key,'kb:')) {
+                    $specAbilities[] = ['key'=>substr($grant->property->key,3),'definition_version'=>$grant->value['definition_version'],
+                        'source_id'=>$input->source->id,'source_version'=>$input->source->version];
                 } elseif ($grant->property->kind === AF_ACS_MechanicalPropertyKind::Permission
                     && str_starts_with($grant->property->key,'talent_access:')) {
                     $access[substr($grant->property->key,14)][] = substr($input->source->id,15);
@@ -159,6 +184,7 @@ function af_cs_talent_build_facts(array $facts, array $rulesByKey): array
                 if (str_starts_with($key,'learned_rank.')) $facts['learned_ranks'][substr($key,13)] = $value['value'];
             }
             $facts['talent_access'] = $access;
+            $facts['specialization_abilities'] = $specAbilities;
         }
     } catch (RuntimeException|DomainException $error) {
         // Missing authoritative facts keep the dependent talent suspended.

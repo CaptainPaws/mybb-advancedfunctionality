@@ -2067,11 +2067,15 @@ function af_charactersheets_arpg_render_talent_tree_html(array $sheet_arpg_vm, b
 
     foreach ($catalog as $id => $node) {
         $rules = $node['rules']; $entry = $node['entry'];
-        $isOwned = isset($state['owned'][$id]); $slot = trim((string)($rules['slot_type'] ?? 'passive'));
-        $isAssigned = in_array((string)$id,$state['slots'],true);
+        $isOwned = isset($state['owned'][$id]);
+        $allowedSlots = af_cs_talent_slots($rules);
+        $assignedSlot = array_search((string)$id,$state['slots'],true);
+        $isAssigned = $assignedSlot !== false;
+        $free = array_diff($allowedSlots,array_keys($state['slots']));
+        $slot = $isAssigned ? (string)$assignedSlot : (reset($free) ?: ($allowedSlots[0] ?? ''));
         $isActive = in_array((string)$id,$activeKeys,true);
         $prereqs = af_charactersheets_arpg_talent_prerequisite_keys($rules);
-        $available = $isOwned && !$isAssigned && $requirements->reason((string)$id,false) === null;
+        $available = $isOwned && !$isAssigned && $slot !== '' && $requirements->reason((string)$id,false) === null;
         $replaced = (string)($state['slots'][$slot] ?? '');
         $replacedTitle = isset($catalog[$replaced])
             ? af_charactersheets_kb_pick_text($catalog[$replaced]['entry'],'title') : '';
