@@ -76,6 +76,44 @@ final class AF_Pets_Collection
         });
     }
 
+    /** Explicit ACP transition to the exact published definition shown at confirmation. */
+    public function adminAdoptSpecies(int $petId, int $owner, int $version, string $fingerprint, string $operation, string $reason): array
+    {
+        global $mybb;
+        self::assertAdmin();
+        $actor = (int)$mybb->user['uid'];
+        self::assertMutation($actor);
+        $reason = trim($reason);
+        if ($reason === '' || my_strlen($reason) > 255) throw new RuntimeException('PETS_INVALID_REASON');
+        return $this->command('adopt_species',$operation,$actor,[$petId,$owner,$version,$fingerprint,$reason],
+            function () use ($petId,$owner,$version,$fingerprint,$reason) {
+                $pet = $this->lockedKennel($owner,$petId,$version);
+                if (self::decode($pet['progress_json'])) throw new RuntimeException('PETS_PROGRESS_MIGRATION_UNAVAILABLE');
+                $before = self::decode($pet['species_json']);
+                $after = self::species($pet['species_key']);
+                if (!$after || $after['max_hp'] === null || !hash_equals($after['definition_version']['fingerprint'],$fingerprint)
+                    || !preg_match('/^1\.[0-9]+$/D',$before['definition_version']['declared_version'] ?? '')) {
+                    throw new RuntimeException('PETS_SPECIES_CHANGED');
+                }
+                if (af_kb_specialization_same_pin($before['definition_version'],$after['definition_version'])) {
+                    throw new RuntimeException('PETS_SPECIES_UNCHANGED');
+                }
+                $maximum = $after['max_hp'];
+                $hp = min($pet['hp_units'],$maximum*self::RECOVERY_SECONDS);
+                $pin = self::speciesPin($after);
+                $table = $this->store->table('af_pets_instances');
+                $this->store->execute("UPDATE {$table} SET species_json=?,hp_units=?,max_hp=?,recovery_at=?,version=version+1
+                    WHERE pet_id=? AND version=?",[self::json($pin),$hp,$maximum,$pet['recovery_at'],$petId,$version]);
+                return ['pet_id'=>$petId,'version'=>$version+1,'reason'=>$reason,'hp'=>intdiv($hp,self::RECOVERY_SECONDS),
+                    'species_before'=>$before['definition_version'],'species_version'=>$after['definition_version']];
+            });
+    }
+
+    private static function speciesPin(array $definition): array
+    {
+        return array_intersect_key($definition,array_flip(['key','definition_version','title','icon_url','rules']));
+    }
+
     private function grant(int $uid, string $species, string $source, string $event, int $index, string $reason, ?array $quotedPin = null): array
     {
         $fingerprint = self::fingerprint([$uid,$species,$reason,$quotedPin]);
@@ -95,7 +133,7 @@ final class AF_Pets_Collection
             throw new RuntimeException('PETS_SOURCE_NOT_AUTHORIZED');
         }
         $max = $definition['max_hp'];
-        $pin = array_intersect_key($definition, array_flip(['key','definition_version','title','icon_url','rules']));
+        $pin = self::speciesPin($definition);
         $petId = $this->store->execute("INSERT INTO {$table}
             (owner_uid,species_key,species_json,pet_name,hp_units,max_hp,recovery_at,life_state,progress_json,version,
              source_system,source_event,grant_index,grant_fingerprint,created_at)
