@@ -146,7 +146,7 @@ final class AssetManager
                 $passport['recommendedPaletteRevision'] = $palette;
             }
         }
-        if ($request->get_input('library_view') === 'svg_studio') {
+        if ($request->get_input('library_view') === 'svg_studio' || $request->get_input('media_context') === 'svg') {
             if ($type !== 'ornament' && $type !== 'svg' && $type !== 'icon') throw new DomainException('atf.resource_role');
             require_once dirname(__DIR__).'/Assets/Decoration.php';
             $passport['decoration'] = \ATF\Assets\Decoration::input($request);
@@ -403,11 +403,16 @@ final class AssetManager
         $form = '<form class="af-acp-panel" method="post" action="'.UI::e(Admin::url('studio_v1',
             $params+$listingContext+['library_view'=>$view,'resource'=>$id,'reviewFamily'=>$request->get_input('reviewFamily', \MyBB::INPUT_INT) ?: $family,
                 'resourceType'=>$request->get_input('resourceType')])).'"';
-        echo '<section class="atf-studio-resource-library"><div class="atf-library-toolbar af-acp-actions">'
-            .UI::link(Admin::url('studio', $params+['library_view'=>'create']), StudioText::raw('asset_create'), true)
-            .UI::link(Admin::url('studio', $params+['library_view'=>'upload']), StudioText::raw('asset_upload'))
+        echo '<section class="atf-studio-resource-library"><div class="atf-library-toolbar af-acp-actions">';
+        if (!$id && $newType === '') {
+            echo UI::link(Admin::url('studio', $params+['library_view'=>'create']), StudioText::raw('asset_create'), true)
+                .($group === 'frames'
+                    ? UI::link(Admin::url('studio', $params+['resource_new'=>'svg']), StudioText::raw('svg_upload'))
+                    : UI::link(Admin::url('studio', $params+['library_view'=>'upload']), StudioText::raw('asset_upload')));
+        }
+        echo '<details><summary>'.$t('catalog_resource_actions').'</summary>'
             .UI::link(Admin::url('studio', $params+['library_view'=>'collections']), StudioText::raw('asset_collections'))
-            .UI::link(Admin::url('studio', $params+['library_view'=>'compatibility']), StudioText::raw('catalog_compatibility')).'</div>';
+            .UI::link(Admin::url('studio', $params+['library_view'=>'compatibility']), StudioText::raw('catalog_compatibility')).'</details></div>';
         if ($pick === '' && in_array($group,['palettes','backgrounds','fonts'],true)) {
             $provider = $group === 'palettes' ? 'presets' : $group;
             echo UI::link(Admin::libraryProviderUrl($provider),StudioText::raw('library_source_editor'));
@@ -416,12 +421,9 @@ final class AssetManager
             }
         }
         if ($pick === '' && $group === 'frames') {
-            echo '<nav class="af-acp-actions" aria-label="'.$t('library_group_frames').'">';
-            foreach (['frame'=>'catalog_type_frame', 'ornament'=>'catalog_type_ornament', 'svg'=>'library_group_svg'] as $type=>$label) {
-                echo UI::link(Admin::url('studio', $params+['resourceType'=>$type]), StudioText::raw($label)).' ';
-            }
-            echo UI::link(Admin::url('studio',$params+['library_view'=>'frame_parts']),StudioText::raw('library_frame_parts')).' '
-                .UI::link(Admin::url('studio',$params+['library_view'=>'svg_studio']),StudioText::raw('svg_studio')).'</nav>';
+            echo '<details'.($view === 'frame_parts' ? ' open' : '').'><summary>'.$t('library_frame_parts').'</summary>';
+            self::frameParts($request, $params);
+            echo '</details>';
         }
         if ($pick !== '') {
             echo '<p role="status">'.$t('library_pick_help').' · '.self::typeLabel($pick).'</p>';
@@ -450,11 +452,6 @@ final class AssetManager
                         StudioText::raw('library_open_expert'));
                 }
             }
-            echo '</section>';
-            return;
-        }
-        if ($view === 'frame_parts' && $pick === '') {
-            self::frameParts($request, $params);
             echo '</section>';
             return;
         }
@@ -1000,11 +997,14 @@ final class AssetManager
         $id = (int)$row['id'];
         $type = $row['type'];
         $passport = json_decode($row['passport_json'] ?? '{}', true, 64, JSON_THROW_ON_ERROR);
-        echo '<h3>'.($id ? UI::e($passport['name'] ?? $row['slug']) : $t('asset_create')).' · '.self::typeLabel($type).'</h3>';
-        if ($id && !$row['revision_no']) echo '<p role="status">'.$t('catalog_no_revision').'</p>';
-        if ($id && (($passport['media']['mime'] ?? '') === 'image/svg+xml'
-            || (!$row['revision_no'] && in_array($type, ['svg','ornament','icon'], true)))) {
-            echo UI::link(Admin::url('studio',$params+['library_view'=>'svg_studio']),StudioText::raw('svg_studio'));
+        $svgCard = ($passport['media']['mime'] ?? '') === 'image/svg+xml'
+            || (!$row['revision_no'] && ($type === 'svg' || ($id && in_array($type, ['ornament','icon'], true))));
+        if ($svgCard) {
+            require_once __DIR__.'/SvgStudio.php';
+            SvgStudio::render($db,$request,$params);
+        } else {
+            echo '<h3>'.($id ? UI::e($passport['name'] ?? $row['slug']) : $t('asset_create')).' · '.self::typeLabel($type).'</h3>';
+            if ($id && !$row['revision_no']) echo '<p role="status">'.$t('catalog_no_revision').'</p>';
         }
         if ($id && in_array($type,Catalog::MEDIA_TYPES,true)) {
             $p = TABLE_PREFIX;
@@ -1014,7 +1014,7 @@ final class AssetManager
                     'fileFolder'=>(int)$file['parent_id']]+array_intersect_key($params,['snapshot'=>true])),StudioText::raw('files_title'));
             }
         }
-        if ($id && $row['revision_id'] && !in_array($type, ['css','javascript'], true)) {
+        if (!$svgCard && $id && $row['revision_id'] && !in_array($type, ['css','javascript'], true)) {
             echo UI::link(Admin::url('studio',$params+['library_view'=>'compatibility','inspectRevision'=>(int)$row['revision_id']]),
                 StudioText::raw('choice_families'));
         }
@@ -1026,15 +1026,16 @@ final class AssetManager
         }
         if ($id && $row['origin'] === 'custom' && StudioV1::allowed('delete')) {
             $archived = $row['state'] === 'archived';
-            echo $form.'><input type="hidden" name="resourceId" value="'.$id.'">'
+            echo '<details><summary>'.$t('catalog_resource_lifecycle').'</summary>'
+                .$form.'><input type="hidden" name="resourceId" value="'.$id.'">'
                 .'<input type="hidden" name="resourceVersion" value="'.(int)$row['revision_no'].'">'.$token
                 .'<label><input type="checkbox" name="confirmLifecycle" value="1" required> '.$t('catalog_confirm').'</label> ';
             foreach ($archived ? ['restore','delete'] : ['archive'] as $action) {
                 echo '<button name="studio_action" value="asset.'.$action.'">'.$t('library_'.$action).'</button> ';
             }
-            echo '</form>';
+            echo '</form></details>';
         }
-        $canEdit = $row['origin'] !== 'system' && !in_array($type, ['css','javascript'], true)
+        $canEdit = !$svgCard && $row['origin'] !== 'system' && !in_array($type, ['css','javascript'], true)
             && !in_array($row['state'], ['archived','quarantined'], true)
             && ($type !== 'template' || StudioV1::allowed('templates'));
         $draftId = $request->get_input('snapshot', \MyBB::INPUT_INT);

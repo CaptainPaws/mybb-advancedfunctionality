@@ -83,7 +83,8 @@ class AF_Admin_Adaptivethemeframework
             if ($value !== '') $params[$key] = $value;
         }
         if (!empty($data['deleted']) && $action === 'asset.delete') unset($params['resource']);
-        if (!$result['ok'] && ($params['library_view'] ?? '') === 'svg_studio') {
+        $svgCard = $mybb->get_input('media_context') === 'svg';
+        if (!$result['ok'] && ($svgCard || ($params['library_view'] ?? '') === 'svg_studio')) {
             $media = $mybb->get_input('mediaId', MyBB::INPUT_INT);
             if ($media > 0) $params['mediaId'] = $media;
         }
@@ -93,8 +94,8 @@ class AF_Admin_Adaptivethemeframework
             'packageJob'=>'packageJob','backupIndexAfter'=>'backupIndexAfter','mediaId'=>'mediaId'] as $key=>$param) {
             if (!empty($data[$key])) $params[$param] = (int)$data[$key];
         }
-        $mediaEditor = $mybb->get_input('media_context') === 'resource' && $action === 'media.submit';
-        if ($mediaEditor) {
+        $mediaEditor = $svgCard || ($mybb->get_input('media_context') === 'resource' && $action === 'media.submit');
+        if ($mediaEditor && empty($params['resource'])) {
             $newType = $mybb->get_input('resource_new');
             if ($newType !== '') $params['resource_new'] = $newType;
         }

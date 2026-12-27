@@ -25,6 +25,8 @@ final class Journal
             || ($step === 'M2' && !StudioV1::allowed('create')) || ($step === 'M3' && !StudioV1::allowed('assets'))) {
             throw new DomainException('atf.migration_permission');
         }
+        require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+        \ATF\Infrastructure\QueueReadiness::ensure($db);
         $table = TABLE_PREFIX.'af_atf_migrations';
         $lock = hash('sha256', $table);
         $query = static fn(string $sql) => $db->write_query($sql, true) ?: throw new RuntimeException('atf.migration_journal');

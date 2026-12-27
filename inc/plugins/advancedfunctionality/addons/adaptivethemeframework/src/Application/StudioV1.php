@@ -331,6 +331,10 @@ final class StudioV1
                 } catch (\Throwable $error) {
                     $status = 503;
                 }
+            } elseif ($action === 'svg.status' && $mybb->request_method === 'get' && self::allowed('assets')) {
+                require_once __DIR__.'/SvgStudio.php';
+                $data = SvgStudio::status($db, (int)$mybb->user['uid'], $mybb->get_input('mediaId', \MyBB::INPUT_INT));
+                $status = $data === null ? 404 : 200;
             } elseif ($action === 'asset.thumbnail' && $mybb->request_method === 'get' && self::allowed('assets')) {
                 try {
                     require_once __DIR__.'/AssetManager.php';
@@ -390,6 +394,8 @@ final class StudioV1
                     'migration.library' => self::allowed('assets') ? 'security' : 'forbidden',
                     'migration.seed' => self::allowed('create') ? 'security' : 'forbidden',
                     'migration.preferences', 'migration.snapshot', 'migration.rollback' => 'security',
+                    'migration.run_queue' => check_admin_permissions(['module'=>'tools','action'=>'tasks'], false)
+                        ? 'security' : 'forbidden',
                     'build.runtime','build.cleanup','families.default' => 'security',
                     'families.system_draft' => self::allowed('edit') ? 'security' : 'forbidden',
                     'families.archive','families.unarchive' => 'edit',
@@ -578,6 +584,15 @@ final class StudioV1
                             } elseif ($action === 'script.grant' || $action === 'script.revoke') {
                                 require_once __DIR__.'/ScriptTrust.php';
                                 $data = ScriptTrust::decide($db, $mybb, $action === 'script.grant');
+                            } elseif ($action === 'migration.run_queue') {
+                                require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
+                                require_once dirname(__DIR__).'/Migration/Inventory.php';
+                                $queue = \ATF\Infrastructure\QueueReadiness::inspect($db);
+                                $issues = array_diff_key($queue['issues'], ['heartbeat'=>true,'task_flag'=>true]);
+                                if ($issues) throw new \DomainException(reset($issues));
+                                require_once MYBB_ROOT.'inc/functions_task.php';
+                                run_task($queue['taskId']);
+                                $data = \ATF\Migration\Inventory::dryRun($db);
                             } elseif ($action === 'migration.rollback') {
                                 if ($mybb->get_input('confirmRestore') !== '1') throw new \DomainException('atf.migration_input');
                                 require_once dirname(__DIR__).'/Migration/ConfigurationRollback.php';
@@ -735,7 +750,7 @@ final class StudioV1
                                 require_once dirname(__DIR__).'/Assets/Media.php';
                                 $media = \ATF\Assets\Media::configured($db);
                                 $data = $action === 'media.submit'
-                                    ? $media->submit($_FILES['media'] ?? [],$mybb->get_input('library_view') === 'svg_studio', true)
+                                    ? $media->submit($_FILES['media'] ?? [],($mybb->get_input('library_view') === 'svg_studio' || $mybb->get_input('media_context') === 'svg'), true)
                                     : $media->reprocessSvg($mybb->get_input('mediaId', \MyBB::INPUT_INT));
                             } elseif ($action === 'media.reject') {
                                 require_once dirname(__DIR__).'/Assets/Media.php';
@@ -875,6 +890,14 @@ final class StudioV1
                             }
                             if ($error->getMessage() === 'atf.library_referenced') {
                                 $data['message'] = StudioText::raw('library_referenced');
+                            }
+                            if (str_starts_with($reason, 'atf.svg_')) {
+                                $key = 'atf_studio_panel_svg_error_'.substr($reason, 8);
+                                if (isset($lang->{$key})) $data['message'] = $lang->{$key};
+                            }
+                            if (str_starts_with($action, 'migration.')) {
+                                $key = 'atf_studio_reason_'.substr($reason, 4);
+                                if (isset($lang->{$key})) $data['message'] = $lang->{$key};
                             }
                             if (str_starts_with($action, 'files.')) {
                                 $data['message'] = StudioText::raw(FileManager::errorLabel($error));

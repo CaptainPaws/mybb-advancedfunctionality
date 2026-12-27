@@ -1568,6 +1568,7 @@ for (const wizard of document.querySelectorAll('[data-atf-create-family]')) {
 for (const migration of document.querySelectorAll('[data-atf-migration]')) {
   const labels = JSON.parse(migration.dataset.atfMigrationLabels || '{}');
   const runButton = migration.querySelector('[data-atf-migration-run]');
+  const queueForm = migration.querySelector('[data-atf-migration-queue]');
   const planStatus = migration.querySelector('[data-atf-migration-status]');
   const overview = migration.querySelector('[data-atf-migration-overview]');
   const checksStep = migration.querySelector('[data-atf-migration-checks]');
@@ -1607,6 +1608,7 @@ for (const migration of document.querySelectorAll('[data-atf-migration]')) {
       else if (entry?.state === 'awaiting_mapping') output.value = output.dataset.awaiting;
       else if (entry?.state === 'running') output.value = output.dataset.partial;
       else if (entry?.state === 'failed' || entry?.state === 'recovery_required') output.value = output.dataset.failed;
+      else output.value = '';
       if (!completed) priorCompleted = false;
     }
     resultStep.hidden = progress.get('M4')?.state !== 'completed';
@@ -1622,7 +1624,7 @@ for (const migration of document.querySelectorAll('[data-atf-migration]')) {
       overview.append(dt,dd);
     }
     overview.hidden = false;
-    const issues = [...(plan.blockers || []),...(plan.prerequisites || []),...(plan.queueIssues || [])];
+    const issues = [...(plan.blockers || []),...(plan.prerequisites || []),...(plan.queueMessages || plan.queueIssues || [])];
     fillList(issuesList,issues);
     readyLine.textContent = issues.length ? readyLine.dataset.blocked : readyLine.dataset.ready;
     const notices = plan.notices || [];
@@ -1638,28 +1640,55 @@ for (const migration of document.querySelectorAll('[data-atf-migration]')) {
     if (expected && !expected.value) expected.value = plan.sourceDigest || '';
     renderStages();
   };
-  const loadPlan = async () => {
-    const result = await afAtfRequest(migration.dataset.atfMigration,{credentials:'same-origin',cache:'no-store'});
-    afAtfRequire(result, !Array.isArray(result.data));
+  const loadPlan = async (runQueue = false) => {
+    const previousDigest = plan?.sourceDigest;
+    let result;
+    if (runQueue) {
+      const body = new FormData(queueForm);
+      body.set('studio_action','migration.run_queue');
+      result = await afAtfRequest(queueForm.action,{method:'POST',body,credentials:'same-origin'});
+    } else {
+      result = await afAtfRequest(migration.dataset.atfMigration,{credentials:'same-origin',cache:'no-store'});
+    }
+    afAtfRequire(result, typeof result.data?.sourceDigest === 'string');
+    if (previousDigest !== result.data.sourceDigest) {
+      accept.checked = false;
+      if (expected && expected.value === previousDigest) expected.value = '';
+    }
     plan = result.data;
     planStatus.value = '';
     afAtfTechDetails(planStatus, null);
     renderPlan();
   };
-  runButton.addEventListener('click',async () => {
+  const invalidatePlan = () => {
+    if (expected && expected.value === plan?.sourceDigest) expected.value = '';
+    blocked = true;
+    plan = null;
+    accept.checked = false;
+    overview.hidden = checksStep.hidden = confirmStep.hidden = stagesStep.hidden = resultStep.hidden = true;
+  };
+  const refreshPlan = async (runQueue) => {
     if (busy) return;
     busy = true;
+    invalidatePlan();
     runButton.disabled = true;
+    if (queueForm) queueForm.querySelector('button').disabled = true;
     planStatus.value = '…';
     try {
-      await loadPlan();
+      await loadPlan(runQueue);
     } catch (error) {
       afAtfShowError(planStatus, error, planStatus.dataset.error);
     } finally {
       busy = false;
       runButton.disabled = false;
+      if (queueForm) queueForm.querySelector('button').disabled = false;
       renderStages();
     }
+  };
+  runButton.addEventListener('click',() => refreshPlan(false));
+  queueForm?.addEventListener('submit',event => {
+    event.preventDefault();
+    refreshPlan(true);
   });
   accept.addEventListener('change',() => {
     stagesStep.hidden = blocked || !accept.checked;
@@ -1677,6 +1706,7 @@ for (const migration of document.querySelectorAll('[data-atf-migration]')) {
       try {
         const body = new FormData(form);
         body.set('workspace','1');
+        body.set('studio_action',event.submitter?.value || form.querySelector('button').value);
         const result = await afAtfRequest(form.action,{method:'POST',body,credentials:'same-origin'});
         afAtfRequire(result);
         const state = result.data.journalState;
@@ -1687,17 +1717,57 @@ for (const migration of document.querySelectorAll('[data-atf-migration]')) {
         try {
           await loadPlan();
         } catch (error) {
+          invalidatePlan();
           afAtfShowError(planStatus, error, planStatus.dataset.error);
         }
         afAtfTechDetails(output, result);
       } catch (error) {
-        afAtfShowError(output, error, output.dataset.failed);
+        invalidatePlan();
+        afAtfShowError(planStatus, error, output.dataset.failed);
       } finally {
         busy = false;
         renderStages();
       }
     });
   }
+}
+
+for (const sourceEditor of document.querySelectorAll('[data-atf-svg-source-editor]')) {
+  if (!window.CodeMirror) continue;
+  const textarea = sourceEditor.querySelector('textarea');
+  let editor;
+  sourceEditor.addEventListener('toggle',() => {
+    if (!sourceEditor.open) return;
+    if (!editor) {
+      editor = window.CodeMirror.fromTextArea(textarea,{mode:'xml',theme:'mybb',lineNumbers:true});
+      editor.getInputField().setAttribute('aria-label',textarea.labels[0]?.textContent.trim() || 'SVG');
+      textarea.required = false;
+    }
+    editor.refresh();
+  });
+}
+
+for (const pending of document.querySelectorAll('[data-atf-svg-status]')) {
+  let checks = 0;
+  const refresh = async () => {
+    try {
+      const result = await afAtfRequest(pending.dataset.atfSvgStatus,{credentials:'same-origin',cache:'no-store'});
+      afAtfRequire(result);
+      if (result.data.finished) {
+        const url = new URL(pending.dataset.atfSvgRefresh,location.href);
+        if (result.data.resourceId) {
+          url.searchParams.set('resource',String(result.data.resourceId));
+          url.searchParams.delete('resource_new');
+        }
+        location.replace(url);
+      } else if (++checks < 120) {
+        setTimeout(refresh,3000);
+      }
+    } catch {
+      // The visible refresh link remains available for manual review.
+    }
+  };
+  setTimeout(refresh,3000);
 }
 
 async function afAtfThumbnail(url, signal) {

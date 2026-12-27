@@ -124,7 +124,7 @@ final class PackageImport
         return $files[$key];
     }
 
-    private static function media(object $passport,array $files,array &$used,int $pixels): void
+    private static function media(object $passport,array $files,array &$used,int $pixels, float $deadline): void
     {
         $facts = $passport->media ?? null;
         if (!$facts instanceof \stdClass || !in_array($facts->mime ?? '', ['image/svg+xml','image/png','image/webp'],true)) {
@@ -135,19 +135,26 @@ final class PackageImport
         if (strlen($derivative) !== ($facts->bytes ?? null)) throw new DomainException('atf.derivative_size');
         if ($facts->mime === 'image/svg+xml') {
             require_once dirname(__DIR__).'/Assets/SvgInspector.php';
-            require_once dirname(__DIR__,4).'/svg-sanitize.php';
             $policy = $facts->policy ?? '';
-            if (!in_array($policy, ['atf-local-svg-v5', \ATF\Assets\Media::SVG_POLICY], true)) {
+            if (!in_array($policy, ['atf-local-svg-v5', 'atf-local-svg-v6', \ATF\Assets\Media::SVG_POLICY], true)) {
                 throw new DomainException('atf.svg_policy');
             }
-            $removed = [];
-            $source = \ATF\Assets\SvgInspector::prepare($original, $removed);
+            $removed = $detail = [];
+            $stage = '';
+            $clean = \ATF\Assets\SvgInspector::derivative($original, $facts->source, $removed, $detail, $deadline, $stage);
             if ($policy === 'atf-local-svg-v5' && isset($removed['doctype'])) throw new DomainException('atf.svg_policy');
-            \ATF\Assets\SvgInspector::inspect($source);
-            $clean = \ATF\Assets\SvgInspector::inspect(af_sanitize_svg($source),'atf-'.substr($facts->source,0,16).'-');
             if ($clean['markup'] !== $derivative) throw new DomainException('atf.svg_policy');
             unset($clean['markup']);
-            if (Compiler::canonicalJson($clean) !== Compiler::canonicalJson($facts->geometry ?? null)) {
+            $reported = $facts->geometry ?? null;
+            $viewBox = $reported->viewBox ?? null;
+            if (!$reported instanceof \stdClass || !is_array($viewBox) || count($viewBox) !== 4
+                || array_filter($viewBox, static fn(mixed $coordinate): bool => !is_float($coordinate) && !is_int($coordinate))) {
+                throw new DomainException('atf.svg_policy');
+            }
+            // The media record can round-trip whole coordinates as JSON integers.
+            $reported = clone $reported;
+            $reported->viewBox = array_map('floatval', $viewBox);
+            if (Compiler::canonicalJson($clean) !== Compiler::canonicalJson($reported)) {
                 throw new DomainException('atf.svg_policy');
             }
         } else {
@@ -224,7 +231,7 @@ final class PackageImport
                 PortableGraph::references($node->passport,$require);
                 if ($node->type === 'typography') self::font($node->passport->font,$files,$used,$fonts);
                 if (in_array($node->type,Catalog::MEDIA_TYPES,true)) {
-                    if ($historical === null || isset($node->passport->media)) self::media($node->passport,$files,$used,$queue->limit('pixels'));
+                    if ($historical === null || isset($node->passport->media)) self::media($node->passport,$files,$used,$queue->limit('pixels'),$deadline);
                 } elseif (isset($node->passport->media)) throw new DomainException('atf.media_type');
             }
             $existing = self::target($db,$node);

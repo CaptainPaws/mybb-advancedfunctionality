@@ -4,8 +4,10 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 function task_af_atf_operations(array $task): void
 {
     global $db, $mybb;
-    $manual = defined('IN_ADMINCP') && $mybb->get_input('action') === 'run'
-        && $mybb->get_input('tid', MyBB::INPUT_INT) === (int)($task['tid'] ?? 0)
+    $taskManager = $mybb->get_input('action') === 'run'
+        && $mybb->get_input('tid', MyBB::INPUT_INT) === (int)($task['tid'] ?? 0);
+    $migration = $mybb->request_method === 'post' && $mybb->get_input('studio_action') === 'migration.run_queue';
+    $manual = defined('IN_ADMINCP') && ($taskManager || $migration)
         && $mybb->get_input('my_post_key') !== '' && verify_post_check($mybb->get_input('my_post_key'), true)
         && check_admin_permissions(['module'=>'tools', 'action'=>'tasks'], false);
     $scheduled = defined('IN_TASK') && !defined('IN_ADMINCP') && (int)($task['nextrun'] ?? PHP_INT_MAX) <= TIME_NOW;

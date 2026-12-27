@@ -363,9 +363,17 @@
 .atf-svg-import form, .atf-svg-settings fieldset, .atf-svg-tools { display:flex; gap:.6rem; flex-wrap:wrap; align-items:end; }
 .atf-svg-studio label { display:flex; flex-direction:column; gap:.25rem; }
 .atf-svg-settings { grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
-.atf-svg-settings fieldset { grid-column:1 / -1; }
+.atf-svg-settings details { grid-column:1 / -1; }
 .atf-svg-settings input[type=number] { width:7rem; }
-.atf-svg-import textarea { width:min(100%,48rem); font-family:monospace; }
+.atf-svg-import form > .atf-svg-source { flex:1 0 100%; min-width:0; }
+.atf-svg-import textarea { width:100%; min-height:18rem; font-family:monospace; resize:vertical; overflow:auto; }
+.atf-svg-source .CodeMirror { width:100%; height:22rem; }
+.atf-svg-current { margin:0; }
+.atf-svg-current img {
+  display:block; box-sizing:border-box; width:100%; height:clamp(10rem,30vw,20rem);
+  padding:1rem; object-fit:contain; background:var(--af-surface-alt,#e4e9ef); border-radius:.5rem;
+}
+.atf-svg-current figcaption { padding-block:.5rem; }
 [data-svg-preview] { overflow:auto; }
 [data-svg-preview] iframe { display:block; height:250px; border:1px solid var(--af-border,#454b56); margin-block:.5rem; }
 [data-svg-preview] output { display:block; }
