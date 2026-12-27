@@ -45,11 +45,11 @@ function af_achron_turn_outbox(int $event, array $episode, array $changes, array
     }
 }
 
-function af_achron_command(int $tid, int $expected, string $action, array $input): int
+function af_achron_command(int $tid, int $expected, string $action, array $input, ?callable $guard = null): int
 {
-    return AF_AchronStorage::transaction(static function () use ($tid, $expected, $action, $input): int {
+    return AF_AchronStorage::transaction(static function () use ($tid, $expected, $action, $input, $guard): int {
         $episode = af_achron_episode_for_thread($tid, true);
-        $thread = af_achron_native_thread($tid);
+        $thread = af_achron_native_thread($tid, $guard !== null);
         $uid = af_achron_uid();
         if (!$episode || !$thread || $uid === 0 || !af_achron_is_game_forum((int)$thread['fid'])
             || !af_achron_can_read_thread($thread, $uid)) {
@@ -57,6 +57,9 @@ function af_achron_command(int $tid, int $expected, string $action, array $input
         }
         if ((int)$episode['revision'] !== $expected) {
             throw new DomainException('stale');
+        }
+        if ($guard !== null) {
+            $guard($episode, $thread);
         }
 
         $id = (int)$episode['id'];
@@ -79,7 +82,7 @@ function af_achron_command(int $tid, int $expected, string $action, array $input
         if (!$manager && !$gm && !in_array($action, ['accept', 'leave', 'skip'], true)) {
             throw new DomainException('forbidden');
         }
-        if ($episode['state'] === 'completed' && $action !== 'reopen') {
+        if ($episode['state'] === 'completed' && !in_array($action, ['reopen', 'repair'], true)) {
             throw new DomainException('forbidden');
         }
 
@@ -157,14 +160,20 @@ function af_achron_command(int $tid, int $expected, string $action, array $input
                 break;
             case 'assign':
             case 'repair':
-                if ($reason === '' || ($participant && !isset($roster[$participant]))
-                    || ($episode['mode'] === 'free' && $participant)
-                    || ($episode['mode'] === 'fixed' && !$participant && $roster)) {
+                if ($reason === '' || ($participant && (!isset($roster[$participant])
+                    || ($action === 'repair' && !isset(af_achron_rosters([$id], $uid)[$id][$participant]))))
+                    || (($episode['mode'] === 'free' || $episode['state'] === 'completed') && $participant)
+                    || ($episode['mode'] === 'fixed' && $episode['state'] !== 'completed' && !$participant && $roster)) {
                     throw new DomainException('invalid_order');
                 }
                 if ($action === 'repair') {
-                    $metadata = af_achron_saved_metadata($thread, (int)$episode['calendar_id'], !empty($episode['legacy']));
-                    $changes = $metadata + ['source_fid' => (int)$thread['fid'], 'issue' => '', 'last_pid' => null, 'last_activity' => null];
+                    $changes = ['issue' => '', 'last_pid' => null, 'last_activity' => null];
+                    $records = AF_AchronStorage::table('post');
+                    $native = AF_AchronStorage::native('posts');
+                    AF_AchronStorage::write("UPDATE $records p LEFT JOIN $native n ON n.pid=p.pid
+                        SET p.disposition='reviewed' WHERE p.episode_id=? AND p.accounted_revision IS NULL AND
+                        (p.disposition IN ('ready','recovered') OR (n.tid=? AND n.visible=1
+                            AND (p.disposition='pending' OR (p.kind='unconfirmed' AND p.disposition='ignored'))))", [$id, $tid]);
                 }
                 if ($action === 'repair' || $current !== ($participant ?: null)) {
                     $changes += af_achron_transition($episode, $participant ?: null);
@@ -201,7 +210,9 @@ function af_achron_command(int $tid, int $expected, string $action, array $input
         $detail['current_before'] = $current;
         $detail['current_after'] = array_key_exists('current_id', $changes) ? $changes['current_id'] : $current;
         $event = af_achron_update($episode, $changes, 'command:'.$id.':'.$expected, $action, $uid, $detail);
-        af_achron_turn_outbox($event, $episode, $changes, $roster, $thread);
+        if ($action !== 'repair') {
+            af_achron_turn_outbox($event, $episode, $changes, $roster, $thread);
+        }
         if ($notice !== '') {
             $recipients = isset($detail['affected_uid']) ? [$detail['affected_uid']] : array_column($roster, 'account_uid');
             foreach (array_unique(array_map('intval', $recipients)) as $recipient) {

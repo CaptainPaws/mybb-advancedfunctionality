@@ -94,7 +94,7 @@ function af_achron_reply_saved(&$handler): void
 
 function af_achron_observe_post(int $pid, string $requested, int $character, ?int $observedTurn, bool $moderation): ?int
 {
-    return AF_AchronStorage::transaction(static function () use ($pid, $requested, $character, $observedTurn, $moderation): ?int {
+    $result = AF_AchronStorage::transaction(static function () use ($pid, $requested, $character, $observedTurn, $moderation): int|array|null {
         $post = AF_AchronStorage::row('SELECT tid,uid,pid,visible,dateline FROM '.AF_AchronStorage::native('posts').' WHERE pid=?', [$pid]);
         if (!$post || (int)$post['visible'] < 0) {
             return null;
@@ -125,6 +125,9 @@ function af_achron_observe_post(int $pid, string $requested, int $character, ?in
             $requested = $seen['kind'];
             $matched = (int)$seen['participant_id'];
             $observedTurn = $seen['observed_turn'] === null ? null : (int)$seen['observed_turn'];
+            if ((int)$seen['author_uid'] !== $author) {
+                $matched = 0;
+            }
         }
         $kind = $requested;
         if ($requested === 'gm' && ($matched === 0 || ($roster[$matched]['role'] ?? '') !== 'gm')
@@ -148,38 +151,50 @@ function af_achron_observe_post(int $pid, string $requested, int $character, ?in
             $current = (int)($episode['current_id'] ?? 0);
             $disposition = 'outside_turn';
             if ($episode['mode'] === 'free' || ($matched === $current && $observedTurn === (int)$episode['turn_sequence'])) {
-                $disposition = 'accounted';
-                $changes = ['last_pid' => $pid, 'last_activity' => (int)$post['dateline']];
-                if ($episode['mode'] !== 'free') {
-                    $next = $episode['mode'] === 'fixed' ? af_achron_next($roster, $current) : null;
-                    $changes += af_achron_transition($episode, $next);
+                $inFlight = AF_AchronStorage::row('SELECT id FROM '.AF_AchronStorage::table('event').' WHERE operation=?',
+                    ['stage-post:'.$episodeId.':'.$episode['revision']]);
+                if (!$inFlight) {
+                    // A failed or interrupted apply leaves verifiable evidence.
+                    return af_achron_stage_post($episode, $thread, $roster, $post, $matched, $observedTurn, $seen !== null);
                 }
+                $changes['issue'] = 'reconcile';
             }
         }
 
-        $revision = $disposition === 'accounted' ? (int)$episode['revision'] + 1 : null;
         if ($seen) {
             AF_AchronStorage::write("UPDATE $table SET disposition=?,kind=?,accounted_revision=? WHERE pid=?",
-                [$disposition, $kind, $revision, $pid]);
+                [$disposition, $kind, null, $pid]);
         } else {
             AF_AchronStorage::write("INSERT INTO $table (pid,episode_id,author_uid,kind,disposition,participant_id,accounted_revision,observed_turn,observed_at)
-                VALUES (?,?,?,?,?,?,?,?,?)", [$pid, $episodeId, $author, $kind, $disposition, $matched ?: null, $revision, $observedTurn, time()]);
+                VALUES (?,?,?,?,?,?,?,?,?)", [$pid, $episodeId, $author, $kind, $disposition, $matched ?: null, null, $observedTurn, time()]);
         }
         if ($disposition === 'pending') {
             return null;
         }
-        $event = af_achron_update($episode, $changes, 'post:'.$pid, 'observe_post', $author,
+        return af_achron_update($episode, $changes, 'post:'.$pid, 'observe_post', $author,
             ['pid' => $pid, 'kind' => $kind, 'disposition' => $disposition, 'participant_id' => $matched ?: null]);
-        af_achron_turn_outbox($event, $episode, $changes, $roster, $thread);
+    });
+    if (!is_array($result)) {
+        return $result;
+    }
+    return AF_AchronStorage::transaction(static function () use ($result, $pid): ?int {
+        $episode = af_achron_episode_for_thread($result['tid'], true);
+        $thread = af_achron_native_thread($result['tid']);
+        $plan = $episode && $thread ? af_achron_staged_plan($episode, $thread, $pid, true) : null;
+        if (!$plan) {
+            return null;
+        }
+        $event = af_achron_apply_staged_post($episode, $plan, false, '');
+        af_achron_turn_outbox($event, $episode, $plan['changes'], $plan['roster'], $thread);
         return $event;
     });
 }
 
 function af_achron_post_history(int $pid, string $reason): void
 {
-    $row = AF_AchronStorage::row('SELECT e.tid,p.accounted_revision FROM '.AF_AchronStorage::table('post').' p JOIN '.
+    $row = AF_AchronStorage::row('SELECT e.tid,p.accounted_revision,p.disposition FROM '.AF_AchronStorage::table('post').' p JOIN '.
         AF_AchronStorage::table('episode').' e ON e.id=p.episode_id WHERE p.pid=?', [$pid]);
-    if (!$row || $row['accounted_revision'] === null) {
+    if (!$row || ($row['accounted_revision'] === null && $row['disposition'] !== 'ready')) {
         return;
     }
     af_achron_sync_episode((int)$row['tid'], 'history_changed', null, ['pid' => $pid, 'cause' => $reason]);
@@ -303,36 +318,48 @@ function af_achron_reclassify(int $tid, int $expected, int $pid, string $kind, s
 }
 
 /** A bounded preview of native posts whose classification was not observed. */
-function af_achron_recovery_preview(array $episode, array $thread): array
+function af_achron_recovery_preview(array $episode, array $thread, bool $diagnostics = false): array
 {
-    if (!af_achron_can_manage($thread)) {
+    if ($diagnostics ? !af_achron_can_read_thread($thread, af_achron_uid()) : !af_achron_can_manage($thread)) {
         throw new DomainException('forbidden');
     }
     $posts = AF_AchronStorage::native('posts');
     $observed = AF_AchronStorage::table('post');
-    return AF_AchronStorage::rows("SELECT n.pid,n.uid,n.dateline FROM $posts n
+    return AF_AchronStorage::rows("SELECT n.pid,n.uid,n.dateline,n.edittime FROM $posts n
         LEFT JOIN $observed p ON p.pid=n.pid
         WHERE n.tid=? AND n.visible=1 AND n.pid<>? AND n.dateline>=? AND p.pid IS NULL
-        ORDER BY n.dateline,n.pid LIMIT 25", [(int)$thread['tid'], (int)$thread['firstpost'], (int)$episode['registered_at']]);
+        ORDER BY n.pid LIMIT 25", [(int)$thread['tid'], (int)$thread['firstpost'], (int)$episode['registered_at']]);
 }
 
-function af_achron_recovery_token(array $episode, array $rows): string
+function af_achron_recovery_token(array $episode, array $rows, string $purpose = 'missing'): string
 {
-    return hash_hmac('sha256', json_encode([(int)$episode['id'], (int)$episode['revision'], $rows], JSON_THROW_ON_ERROR),
+    return hash_hmac('sha256', json_encode([$purpose, (int)$episode['id'], (int)$episode['revision'], $rows], JSON_THROW_ON_ERROR),
         (string)$GLOBALS['mybb']->post_code);
 }
 
-function af_achron_recover_posts(int $tid, int $revision, string $token, string $reason): int
+function af_achron_missing_token(array $episode, array $thread, array $posts): string
 {
-    return AF_AchronStorage::transaction(static function () use ($tid, $revision, $token, $reason): int {
+    return af_achron_recovery_token($episode, [$posts, $thread['fid'], $thread['firstpost'], $thread['replies'], $thread['lastpost']]);
+}
+
+function af_achron_recover_posts(int $tid, int $revision, string $token, string $reason, ?int $episodeId = null): int
+{
+    return AF_AchronStorage::transaction(static function () use ($tid, $revision, $token, $reason, $episodeId): int {
         $episode = af_achron_episode_for_thread($tid, true);
-        $thread = af_achron_native_thread($tid);
-        if (!$episode || !$thread || !af_achron_can_manage($thread) || !af_achron_is_game_forum((int)$thread['fid'])
+        $thread = af_achron_native_thread($tid, true);
+        if (!$episode || ($episodeId !== null && (int)$episode['id'] !== $episodeId) || !$thread
+            || !af_achron_can_manage($thread) || !af_achron_is_game_forum((int)$thread['fid'])
             || trim($reason) === '' || my_strlen($reason) > 400) {
             throw new DomainException('forbidden');
         }
         $posts = af_achron_recovery_preview($episode, $thread);
-        if (!$posts || (int)$episode['revision'] !== $revision || !hash_equals(af_achron_recovery_token($episode, $posts), $token)) {
+        if (!$posts || (int)$episode['revision'] !== $revision || !hash_equals(af_achron_missing_token($episode, $thread, $posts), $token)) {
+            throw new DomainException('stale');
+        }
+        $native = AF_AchronStorage::native('posts');
+        $pids = implode(',', array_map('intval', array_column($posts, 'pid')));
+        AF_AchronStorage::rows("SELECT pid FROM $native WHERE pid IN ($pids) ORDER BY pid FOR UPDATE");
+        if (af_achron_recovery_preview($episode, $thread) !== $posts) {
             throw new DomainException('stale');
         }
         $table = AF_AchronStorage::table('post');

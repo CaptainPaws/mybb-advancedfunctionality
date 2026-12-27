@@ -4,15 +4,20 @@ if (!defined('IN_MYBB')) {
     die('No direct access');
 }
 
-/** Resolve accepted application TIDs to KB IDs and their explicit playing accounts. */
-function af_achron_characters(array $tids, ?int $viewer): array
+function af_achron_workflow_accepted(array $workflow): bool
 {
+    return in_array($workflow['state'] ?? '', [AF_CWF_STATE_ACCEPTED, AF_CWF_STATE_APPROVED, AF_CWF_STATE_TRANSFERRED], true);
+}
+
+/** Resolve accepted application TIDs to KB IDs and their explicit playing accounts. */
+function af_achron_characters(array $tids, ?int $viewer, ?array &$issues = null): array
+{
+    $tids = array_values(array_unique(array_filter(array_map('intval', $tids), static fn(int $tid): bool => $tid > 0)));
+    if ($issues !== null) {
+        $issues = array_fill_keys($tids, 'identity_source_unavailable');
+    }
     if (!$tids || !af_is_addon_enabled('characterworkflow') || !af_is_addon_enabled('knowledgebase')
         || !function_exists('af_cwf_preload_rows') || !function_exists('af_kb_episode_characters')) {
-        return [];
-    }
-    $tids = array_values(array_unique(array_filter(array_map('intval', $tids), static fn(int $tid): bool => $tid > 0)));
-    if (!$tids) {
         return [];
     }
     af_cwf_preload_rows($tids);
@@ -21,21 +26,36 @@ function af_achron_characters(array $tids, ?int $viewer): array
     $links = [];
     foreach ($threads as $thread) {
         $tid = (int)$thread['tid'];
-        $workflow = af_cwf_get_row($tid);
-        if (!in_array($workflow['state'] ?? '', [AF_CWF_STATE_ACCEPTED, AF_CWF_STATE_APPROVED, AF_CWF_STATE_TRANSFERRED], true)
-            || empty($workflow['kb_entry_id']) || (int)$thread['uid'] < 1 || (int)$thread['visible'] !== 1
-            || str_starts_with($thread['closed'], 'moved|')
+        if ((int)$thread['visible'] !== 1 || str_starts_with($thread['closed'], 'moved|')
             || ($viewer !== null && !af_achron_can_read_thread($thread, $viewer))) {
+            continue;
+        }
+        $workflow = af_cwf_get_row($tid);
+        if (!af_achron_workflow_accepted($workflow) || empty($workflow['kb_entry_id']) || (int)$thread['uid'] < 1) {
+            if ($issues !== null) {
+                $issues[$tid] = (int)$thread['uid'] < 1 ? 'identity_missing_account'
+                    : (!af_achron_workflow_accepted($workflow) ? 'identity_revoked' : 'identity_missing_link');
+            }
             continue;
         }
         $links[$tid] = ['account_uid' => (int)$thread['uid'], 'character_id' => (int)$workflow['kb_entry_id']];
     }
-    $entries = af_kb_episode_characters(array_column($links, 'character_id'), $viewer);
+    $kbIssues = $issues === null ? null : [];
+    $entries = af_kb_episode_characters(array_column($links, 'character_id'), $viewer, $kbIssues);
     $result = [];
     foreach ($links as $tid => $link) {
         $entry = $entries[$link['character_id']] ?? null;
         if ($entry && $entry['application_tid'] === $tid && $entry['account_uid'] === $link['account_uid']) {
             $result[$tid] = $link + $entry;
+            if ($issues !== null) {
+                unset($issues[$tid]);
+            }
+        } elseif ($issues !== null) {
+            $issues[$tid] = match (true) {
+                !$entry => $kbIssues[$link['character_id']] ?? 'identity_source_unavailable',
+                $entry['application_tid'] !== $tid => 'identity_missing_link',
+                default => 'identity_owner_mismatch',
+            };
         }
     }
     return $result;

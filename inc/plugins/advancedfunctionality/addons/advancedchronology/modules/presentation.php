@@ -514,7 +514,8 @@ function af_achron_manage_page(): void
         }
     }
     if ($owner && $mybb->get_input('recovery') === '1') {
-        $candidates = af_achron_recovery_preview($row, $row);
+        $native = af_achron_native_thread($tid);
+        $candidates = $native && af_achron_can_manage($native) ? af_achron_recovery_preview($row, $native) : [];
         $html .= '<section class="achron-panel"><h2>'.af_achron_e(af_achron_t('recovery')).'</h2>';
         if ($candidates) {
             $html .= '<ul>';
@@ -523,7 +524,7 @@ function af_achron_manage_page(): void
                 $html .= '<li><a href="'.af_achron_e(get_post_link($postId, $tid)).'#pid'.$postId.'">PID '.$postId.'</a></li>';
             }
             $html .= '</ul>'.af_achron_episode_form($row, 'recover_posts',
-                af_achron_hidden('recovery_token', af_achron_recovery_token($row, $candidates)).
+                af_achron_hidden('recovery_token', af_achron_missing_token($row, $native, $candidates)).
                 af_achron_field('reason', 'reason', '', 'text', 'maxlength="400" required'));
         } else {
             $html .= '<p>'.af_achron_e(af_achron_t('no_recovery_posts')).'</p>';
