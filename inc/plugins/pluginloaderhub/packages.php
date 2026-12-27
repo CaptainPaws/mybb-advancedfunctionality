@@ -39,10 +39,13 @@ final class PLHub_Packages
         ];
     }
 
-    public function saveSettings(bool $override, bool $cleanup): void
+    public function saveSettings(bool $override, bool $cleanup, string $revision): void
     {
-        $this->store->locked(function () use ($override, $cleanup): void {
+        $this->store->locked(function () use ($override, $cleanup, $revision): void {
             $state = $this->writableRegistry();
+            if (!hash_equals(hash('sha256', json_encode($this->settings($state), JSON_THROW_ON_ERROR)), $revision)) {
+                throw new RuntimeException('PLAN_STALE');
+            }
             $state['settings'] = ['override' => $override, 'cleanup' => $cleanup];
             $this->save($state);
         });
@@ -117,6 +120,7 @@ final class PLHub_Packages
                     $this->store->removeTree('staging/'.$id);
                 }
                 $manifest = PLHub_Archive::stage($this->store, $id, $this->store->path('incoming/'.$id.'.zip'));
+                $this->preserveDocuments($id, $manifest['documents']);
                 $this->store->json($manifestPath, ['schema' => 2, 'digest' => $upload['digest']] + $manifest);
             } elseif ($manifest['digest'] !== $upload['digest']) {
                 throw new RuntimeException('PACKAGE_CHANGED');
@@ -124,6 +128,19 @@ final class PLHub_Packages
             $state['uploads'][$id]['status'] = 'analyzed';
             $this->save($state);
         });
+    }
+
+    private function preserveDocuments(string $id, array $documents): void
+    {
+        $this->store->space($this->store->root, array_sum(array_column($documents, 'size')));
+        foreach ($documents as $name => $document) {
+            $source = $this->store->path('staging/'.$id.'/'.$name);
+            $target = $this->store->path('manifests/'.$id.'-documents/'.$name);
+            PLHub_Storage::parents($this->store->root, dirname($target), 0700);
+            if (PLHub_Storage::digest($target) !== $document['hash']) {
+                PLHub_Storage::copy($source, $target, $document['hash'], 0600);
+            }
+        }
     }
 
     private function manifest(array $state, string $id): array
@@ -218,7 +235,8 @@ final class PLHub_Packages
         $name = basename($lower);
         $extension = pathinfo($lower, PATHINFO_EXTENSION);
         $segments = explode('/', $lower);
-        if (preg_match('/\.(?:php[0-9]+|phtml|pht|phar|shtml|cgi|pl|sh|exe|ini|conf|config|htaccess|user\.ini)(?:\.|$)/iD', $relative)
+        if (preg_match('~\.(?:php[0-9]*|phtml|phar)/~iD', $relative)
+            || preg_match('/\.(?:php[0-9]+|phtml|pht|phar|shtml|cgi|pl|sh|exe|ini|conf|config|htaccess|user\.ini)(?:\.|$)/iD', $relative)
             || in_array($name, ['web.config', 'composer.json', 'composer.lock', 'package.json'], true)) {
             throw new RuntimeException('PROTECTED_PATH');
         }
@@ -226,7 +244,7 @@ final class PLHub_Packages
         $unusual = false;
         if (count($segments) === 1) {
             $core = ['announcements', 'attachment', 'archive', 'calendar', 'captcha', 'editpost', 'forumdisplay',
-                'global', 'index', 'managegroup', 'member', 'memberlist', 'misc', 'modcp', 'moderation', 'newreply',
+                'config', 'global', 'index', 'install', 'settings', 'managegroup', 'member', 'memberlist', 'misc', 'modcp', 'moderation', 'newreply',
                 'newthread', 'online', 'polls', 'portal', 'printthread', 'private', 'ratethread', 'report',
                 'reputation', 'rss', 'search', 'sendthread', 'showteam', 'showthread', 'stats', 'syndication',
                 'task', 'usercp', 'usercp2', 'warnings', 'xmlhttp', 'advancedfunctionality_gateway'];
@@ -614,6 +632,16 @@ final class PLHub_Packages
             $state['uploads'][$id]['status'] = 'discarded';
             $this->save($state);
             $this->cleanUpload($id, true);
+        });
+    }
+
+    public function indexLegacy(): void
+    {
+        $this->store->locked(function (): void {
+            $state = $this->writableRegistry();
+            $records = self::legacy();
+            $state['legacy'] = ['observed' => TIME_NOW, 'status' => 'legacy_unverified', 'entries' => $records];
+            $this->save($state);
         });
     }
 

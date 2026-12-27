@@ -145,6 +145,18 @@ final class PLHub_Archive
             fclose($input);
             fclose($output);
         }
+        $head = file_get_contents($target, false, null, 0, 512);
+        if ($head === false) {
+            throw new RuntimeException('FILE_READ');
+        }
+        foreach (["PK\x03\x04", "PK\x05\x06", "7z\xbc\xaf\x27\x1c", "Rar!\x1a\x07", "\x1f\x8b", "BZh", "\xfd7zXZ\0"] as $signature) {
+            if (str_starts_with($head, $signature)) {
+                throw new RuntimeException('ZIP_NESTED');
+            }
+        }
+        if (substr($head, 257, 5) === 'ustar') {
+            throw new RuntimeException('ZIP_NESTED');
+        }
         if (hash_file('crc32b', $target) !== sprintf('%08x', $entry['crc'])) {
             throw new RuntimeException('ZIP_CRC');
         }
@@ -178,14 +190,16 @@ final class PLHub_Archive
         }
         $files = $documents = $plugins = [];
         $declaration = [];
+        $hasDeclaration = false;
         $single = count(array_filter($paths, $meaningful)) === 1;
         foreach ($entries as $path => $entry) {
             if (self::document($path)) {
                 $documents[$path] = ['size' => $entry['size'], 'hash' => $entry['hash']];
-                if (strtolower(basename($path)) === 'pluginloaderhub.json' && $entry['size'] <= 32768) {
-                    if ($declaration) {
+                if (strtolower(basename($path)) === 'pluginloaderhub.json') {
+                    if ($hasDeclaration || $entry['size'] > 32768) {
                         throw new RuntimeException('PACKAGE_METADATA');
                     }
+                    $hasDeclaration = true;
                     $declaration = self::declaration($stage.'/'.$path);
                 }
                 continue;

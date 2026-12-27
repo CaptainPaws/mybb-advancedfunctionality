@@ -23,9 +23,14 @@ function pluginloaderhub_info(): array
 
 function pluginloaderhub_activate(): void
 {
-    if (!defined('IN_ADMINCP') || !is_file(MYBB_ADMIN_DIR.'modules/pluginloaderhub/module_meta.php')
-        || !is_file(MYBB_ADMIN_DIR.'modules/pluginloaderhub/index.php')) {
-        throw new RuntimeException('PLH_ACP_FILES_REQUIRED');
+    global $lang;
+    $entry = defined('MYBB_ADMIN_DIR') ? MYBB_ADMIN_DIR.'modules/pluginloaderhub/index.php' : '';
+    $source = $entry !== '' && is_readable($entry) ? file_get_contents($entry, false, null, 0, 4096) : false;
+    if (!defined('IN_ADMINCP') || !is_string($source) || !str_contains($source, 'PLHub_Admin::dispatch()')
+        || !function_exists('pluginloaderhub_admin_permissions')) {
+        $lang->load('pluginloaderhub', false, true);
+        flash_message($lang->plhub_ACP_FILES_REQUIRED ?? 'Deploy the PluginLoaderHub 2.0 ACP module before activation.', 'error');
+        admin_redirect('index.php?module=config-plugins');
     }
 }
 

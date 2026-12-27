@@ -17,7 +17,7 @@ final class PLHub_Storage
         $forum = realpath(MYBB_ROOT);
         $admin = realpath(MYBB_ADMIN_DIR);
         $documentRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
-        if (!is_string($configured) || !str_starts_with($configured, '/') || !$forum || !$admin || !$documentRoot) {
+        if (!is_string($configured) || !str_starts_with($configured, '/') || !$forum || !$admin || $admin !== rtrim(MYBB_ADMIN_DIR, '/') || !$documentRoot) {
             throw new RuntimeException('STORAGE_UNAVAILABLE');
         }
         $root = rtrim($configured, '/');
@@ -229,6 +229,14 @@ final class PLHub_Storage
             }
             foreach (['incoming', 'staging', 'backups', 'manifests', 'journal', 'tmp'] as $folder) {
                 self::mkdir($this->path($folder), 0700);
+            }
+            foreach (['manifests', 'journal', 'tmp'] as $folder) {
+                foreach (glob($this->path($folder).'/plhub-*.tmp') ?: [] as $file) {
+                    if (preg_match('/\Aplhub-[a-f0-9]{32}\.tmp\z/D', basename($file))
+                        && (!self::file($file) || !unlink($file))) {
+                        throw new RuntimeException('CLEANUP_FAILED');
+                    }
+                }
             }
             return $operation();
         } finally {

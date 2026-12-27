@@ -165,3 +165,6 @@ $l['plhub_PLAN_STALE'] = 'The package or destination changed. Open a fresh previ
 $l['plhub_PLAN_BLOCKED'] = 'Resolve the blocked changes before deployment.';
 $l['plhub_RECOVERY_REQUIRED'] = 'A file operation requires recovery before further mutations.';
 $l['plhub_ATOMIC_STORAGE_REQUIRED'] = 'Place the private work directory on the same filesystem as the destination for atomic replacement.';
+$l['plhub_ACP_FILES_REQUIRED'] = 'Deploy the PluginLoaderHub 2.0 ACP module before activation.';
+$l['plhub_included_documents'] = 'Documents retained in private storage';
+$l['plhub_index_legacy'] = 'Record legacy inventory';

@@ -137,8 +137,14 @@ final class PLHub_Admin
                 break;
             case 'save_settings':
                 self::requirePermission('settings');
-                $manager->saveSettings($mybb->get_input('override') === '1', $mybb->get_input('cleanup') === '1');
+                $manager->saveSettings($mybb->get_input('override') === '1', $mybb->get_input('cleanup') === '1',
+                    $mybb->get_input('revision'));
                 $redirect = self::url('settings');
+                break;
+            case 'index_legacy':
+                self::requirePermission('settings');
+                $manager->indexLegacy();
+                $redirect = self::url('diagnostics');
                 break;
             default:
                 throw new RuntimeException('INVALID_OPERATION');
@@ -223,6 +229,17 @@ final class PLHub_Admin
             .self::html(self::label($label)).'</label> ';
     }
 
+    private static function counts(array $counts): void
+    {
+        echo '<dl style="display:flex; flex-wrap:wrap; gap:8px">';
+        foreach ($counts as $key => $count) {
+            echo '<div class="border_wrapper" style="min-width:9rem; flex:1; padding:.55rem">'
+                .'<dt>'.self::html(self::label($key)).'</dt><dd style="margin:.3rem 0 0;font-size:1.3em">'
+                .(int)$count.'</dd></div>';
+        }
+        echo '</dl>';
+    }
+
     private static function catalog(?PLHub_Packages $manager, array $state): void
     {
         global $cache;
@@ -283,11 +300,7 @@ final class PLHub_Admin
                 $settings,
             ];
         }
-        echo '<p>';
-        foreach ($counts as $key => $count) {
-            echo '<strong>'.self::html(self::label($key)).'</strong> '.(int)$count.' &nbsp; ';
-        }
-        echo '</p>';
+        self::counts($counts);
         if ($manager !== null && pluginloaderhub_admin_allowed('upload')) {
             echo '<p>'.self::link(self::url('wizard'), self::label('install_zip'), true).'</p>';
         }
@@ -364,6 +377,10 @@ final class PLHub_Admin
             foreach ($metadata as $key => $value) {
                 echo '<p><strong>'.self::html(self::label($key)).'</strong> '.self::html($value).'</p>';
             }
+            if ($manifest['documents']) {
+                echo '<p><strong>'.self::html(self::label('included_documents')).'</strong> '
+                    .self::html(implode(', ', array_keys($manifest['documents']))).'</p>';
+            }
             self::dependencies($plan['dependencies']);
         }
         foreach (array_unique($plan['issues']) as $issue) {
@@ -380,11 +397,7 @@ final class PLHub_Admin
             $rows[] = [self::html($row['path']), self::html(self::label($kind)),
                 self::html(isset($row['issue']) ? self::label($row['issue']) : (!empty($row['unusual']) ? self::label('unusual') : '—'))];
         }
-        echo '<p>';
-        foreach ($counts as $key => $count) {
-            echo '<strong>'.self::html(self::label($key)).'</strong> '.(int)$count.' &nbsp; ';
-        }
-        echo '</p>';
+        self::counts($counts);
         self::table('file_plan', ['files', 'operation', 'diagnostics'], $rows);
         echo '<p>'.self::html(self::label('backup_notice')).'</p>';
         echo '<p>'.self::html(self::label('trust_notice')).'</p>';
@@ -451,12 +464,15 @@ final class PLHub_Admin
 
     private static function diagnostics(?PLHub_Packages $manager, array $state): void
     {
-        $legacy = PLHub_Packages::legacy();
+        $legacy = array_unique(array_merge(PLHub_Packages::legacy(), $state['legacy']['entries'] ?? []));
         echo '<p>'.self::html(self::label($manager === null ? 'STORAGE_UNAVAILABLE' : 'storage_ready')).'</p>';
         if ($legacy) {
             echo '<p>'.self::html(self::label('legacy_notice')).'</p>';
             self::table('legacy', ['archive', 'status'], array_map(static fn(string $item): array =>
                 [self::html($item), self::html(self::label('legacy_unverified'))], $legacy));
+            if ($manager !== null && pluginloaderhub_admin_allowed('settings')) {
+                echo self::form('index_legacy', 'index_legacy');
+            }
         }
         if ($state['pending'] !== null && pluginloaderhub_admin_allowed('rollback')) {
             echo self::form('recover', 'recover', ['operation_id' => $state['pending']],
@@ -470,8 +486,9 @@ final class PLHub_Admin
         echo '<p>'.self::html(self::label('storage_config')).'</p>';
         if ($manager !== null) {
             $settings = $manager->settings($state);
-            echo self::form('save_settings', 'save_settings', [],
-                self::checkbox('override', 'setting_override', $settings['override'])
+            echo self::form('save_settings', 'save_settings', [
+                'revision' => hash('sha256', json_encode($settings, JSON_THROW_ON_ERROR)),
+            ], self::checkbox('override', 'setting_override', $settings['override'])
                 .self::checkbox('cleanup', 'setting_cleanup', $settings['cleanup']));
         }
     }
