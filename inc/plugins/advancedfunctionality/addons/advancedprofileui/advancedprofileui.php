@@ -323,14 +323,14 @@ function af_apui_register_atf_profile_providers(): bool
     return $registered;
 }
 
-function af_apui_render_atf_profile_hero(array $context): string
+function af_apui_render_atf_profile_hero(array $context,bool $appearancePreview=false): string
 {
     $i = (array)($context['identity'] ?? []);
     $uidClass = htmlspecialchars_uni((string)($context['appearance']['uid_class'] ?? ''));
     $prepared = defined('IN_ADMINCP') && !empty($context['studio_preview']);
-    $stats = !$prepared && function_exists('af_adaptivethemeframework_render_slot')
-        ? af_adaptivethemeframework_render_slot('profile.stats', $context)
-        : '';
+    $stats = $appearancePreview ? af_apui_render_profile_stats(['member'=>$context['member']??[]])
+        : (!$prepared && function_exists('af_adaptivethemeframework_render_slot')
+            ? af_adaptivethemeframework_render_slot('profile.stats', $context) : '');
     return '<section class="atf-profile-hero ' . $uidClass . '" data-atf-profile-hero="1">'
         . '<div class="atf-profile-hero__avatar">' . af_apui_render_avatar_image((string)($context['avatars']['primary_avatar'] ?? ''), (string)($context['username'] ?? ''), 'atf-profile-hero__avatar-image') . '</div>'
         . '<div class="atf-profile-hero__identity"><div class="atf-profile-hero__stats">' . $stats . '</div>'
@@ -502,26 +502,28 @@ function af_apui_user_stat_routes(int $uid): array
     ];
 }
 
-function af_apui_render_profile_character_workspace(array $context): string
+function af_apui_render_profile_character_workspace(array $context,bool $appearancePreview=false): string
 {
     $uid = (int)($context['uid'] ?? 0);
-    $activeApplication = function_exists('af_characterworkflow_resolve_active_application')
-        ? af_characterworkflow_resolve_active_application($uid)
-        : null;
     $sheetPayload = (array)($context['sheet_payload'] ?? []);
     $approvedCharacterPayload = (array)($context['approved_character_payload'] ?? []);
-    if (empty($approvedCharacterPayload['fields'])) {
-        $approvedCharacterPayload = (array)($GLOBALS['af_apui_approved_character_payload'] ?? []);
+    if ($appearancePreview) {
+        $payload = $approvedCharacterPayload;
+    } else {
+        $activeApplication = function_exists('af_characterworkflow_resolve_active_application')
+            ? af_characterworkflow_resolve_active_application($uid)
+            : null;
+        if (empty($approvedCharacterPayload['fields'])) {
+            $approvedCharacterPayload = (array)($GLOBALS['af_apui_approved_character_payload'] ?? []);
+        }
+        if (empty($approvedCharacterPayload['fields']) && function_exists('af_apui_get_approved_profile_character_payload')) {
+            $approvedCharacterPayload = af_apui_get_approved_profile_character_payload($uid);
+        }
+        if ($activeApplication === null && empty($approvedCharacterPayload['fields'])) return '';
+        $payload = $activeApplication !== null
+            ? af_apui_get_profile_character_payload($uid, $sheetPayload)
+            : $approvedCharacterPayload;
     }
-    if (empty($approvedCharacterPayload['fields']) && function_exists('af_apui_get_approved_profile_character_payload')) {
-        $approvedCharacterPayload = af_apui_get_approved_profile_character_payload($uid);
-    }
-    if ($activeApplication === null && empty($approvedCharacterPayload['fields'])) {
-        return '';
-    }
-    $payload = $activeApplication !== null
-        ? af_apui_get_profile_character_payload($uid, $sheetPayload)
-        : $approvedCharacterPayload;
     $fields = (array)($payload['fields'] ?? []);
     $labels = [
         'character_name_ru' => 'Имя', 'character_origin' => 'Происхождение',
@@ -552,7 +554,7 @@ function af_apui_render_profile_character_workspace(array $context): string
         $rowClass = $key === 'character_element' ? ' af-apui-character-row--element' : '';
         $rows .= '<div class="af-apui-character-row' . $rowClass . '"><dt>' . htmlspecialchars_uni($label) . '</dt><dd>' . $value . '</dd></div>';
     }
-    $applicationUrl = af_apui_resolve_application_url(['uid' => $uid], $sheetPayload);
+    $applicationUrl = $appearancePreview ? '' : af_apui_resolve_application_url(['uid' => $uid], $sheetPayload);
     if ($applicationUrl !== '') {
         $rows .= '<div class="af-apui-character-row af-apui-character-row--application"><dt>Анкета</dt><dd><a class="af-apui-application-link" href="'
             . htmlspecialchars_uni($applicationUrl) . '">Открыть</a></dd></div>';

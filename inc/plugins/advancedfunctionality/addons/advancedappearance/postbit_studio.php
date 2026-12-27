@@ -127,25 +127,27 @@ function af_aa_signature_defaults(): array
         'overlay_mode'=>'darken','overlay_color'=>'#000000','overlay_intensity'=>.4,'overlay_start'=>1,'overlay_end'=>1,'overlay_angle'=>180,
         'text_color'=>'#e7edff'];
 }
-function af_aa_postbit_effective_settings(array $settings): array
+function af_aa_postbit_effective_settings(array $settings,?int $uid=null): array
 {
     if(isset($settings['components']['profile_field_4']))$settings['components']['profile_field_4']=array_replace(af_aa_postbit_profile_field_defaults(4),$settings['components']['profile_field_4']);
     $signature=$settings['components']['signature']??[];
     if (!array_key_exists('background_url',$signature) && !array_key_exists('background_media_id',$signature)) {
         $settings['components']['signature']=$signature+af_aa_signature_defaults();
     }
-    return $settings;
+    return $uid===null?$settings:af_aa_policy_settings($uid,'postbit',$settings);
 }
 
 function af_aa_postbit_compile(int $uid,array $s,bool $preview=false,?string $signatureRoot=null): string
 {
-    $s=af_aa_postbit_effective_settings($s);
+    $s=af_aa_postbit_effective_settings($s,$uid);
     $root=$signatureRoot??af_aa_studio_root($uid,'postbit',$preview);
     // Match the canonical ATF rules without blanket !important declarations.
     $scope=$signatureRoot!==null
         ? static fn($suffix='')=>'body.atf-active .atf-signature-surface'.$root.$suffix.', '.$root.$suffix
         : static fn($suffix='')=>'body.atf-active '.$root.'.af-atf-display[data-element]'.$suffix.', '.$root.$suffix;
-    $css=$scope(' .af-asb-signature .af-asb-signature__button').'{color:var(--atf-post-accent,currentColor);border-color:var(--atf-post-accent,currentColor);}';
+    $css=af_aa_policy_allows(af_aa_atf_scope('postbit',$uid,true),'accent')
+        ?$scope(' .af-asb-signature .af-asb-signature__button').'{color:var(--atf-post-accent,currentColor);border-color:var(--atf-post-accent,currentColor);}'
+        :'';
     foreach ($s['components']??[] as $key=>$v) {
         if ($signatureRoot!==null && !in_array($key,['signature','decoration','signature_title','signature_subtitle','signature_quote','signature_buttons'],true)) continue;
         $selector=af_aa_studio_components('postbit')[$key]??null;

@@ -224,3 +224,9 @@ Production schema/data/access не подключались. В main опубл�
 `admin.php`, `manifest.php`; три targeted tests и этот документ. Этап 4 использует
 API/allowlists и Gallery picker; этап 5 добавляет PID assignment/render contract;
 этап 6 пишет idempotent capacity grants. Gallery/Shop/ATF/MyBB core здесь не меняются.
+
+### Ревизии редактора (1.7.0)
+
+Строки `list` включают `revision`. UI передаёт полученную ревизию для `save` и `draft` существующей записи. Сравнение выполняется на writer connection внутри существующей owner transaction до проверки/закрепления медиа и записи. Устаревшая ревизия возвращает HTTP 409. После `create`, `save` или `draft` API возвращает `id` и новую ревизию. Поле необязательное для прежних клиентов. Ошибка записи не удаляет локальную копию. Схема, assignment, snapshots и slot grants сохраняют прежний контракт.
+
+UI передаёт `create_key` при создании. Повторный запрос с тем же ключом возвращает существующий ID этого владельца и target с `reused:true`, включая повтор после потери ответа. `discard_draft` удаляет только рабочую копию ранее опубликованного личного пресета с той же проверкой ревизии.

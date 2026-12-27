@@ -4,6 +4,17 @@ if (!defined('IN_MYBB')) die('No direct access');
 
 require_once __DIR__.'/postbit_studio.php';
 
+function af_aa_studio_english(): bool
+{
+    global $mybb, $lang;
+    return str_starts_with(strtolower((string)($lang->language ?? $mybb->settings['bblanguage'] ?? 'russian')), 'english');
+}
+
+function af_aa_studio_text(string $ru, string $en): string
+{
+    return af_aa_studio_english() ? $en : $ru;
+}
+
 function af_aa_studio_components(string $target='postbit'): array {
     return array_map(static fn($meta)=>$meta['selector'],af_aa_studio_surface_registry()[$target]['components']??[]);
 }
@@ -47,12 +58,17 @@ function af_aa_studio_validate_components($value, array &$media, string $target=
     }
     return $out;
 }
-function af_aa_studio_validate_canvas($v): array {
-    if (!$v instanceof stdClass || !function_exists('af_elementtheme_normalize_effects')) throw new AF_AA_PersonalException('ElementTheme effects unavailable.',422);
+function af_aa_studio_validate_canvas($v, bool $stored=false): array {
+    if (!$v instanceof stdClass) throw new AF_AA_PersonalException('Invalid effect settings.',422);
     $data=(array)$v;
     if (array_diff(array_keys($data),['preset','intensity','speed','density','opacity','color'])) throw new AF_AA_PersonalException('Unknown effect parameter.',422);
     foreach (['intensity','speed','density','opacity'] as $key) if (isset($data[$key]) && (!is_int($data[$key]) || $data[$key]<0 || $data[$key]>100)) throw new AF_AA_PersonalException('Invalid effect range.',422);
     if (isset($data['color']) && (!is_string($data['color']) || ($data['color']!=='' && !preg_match('/^#[a-fA-F0-9]{6}$/D',$data['color'])))) throw new AF_AA_PersonalException('Invalid effect color.',422);
+    if (!function_exists('af_elementtheme_normalize_effects')) {
+        // A dormant typed payload must not hide the rest of a published preset.
+        if ($stored && (!isset($data['preset']) || is_string($data['preset']) && preg_match('/^[a-z][a-z0-9_]{0,31}$/D',$data['preset']))) return $data;
+        throw new AF_AA_PersonalException('ElementTheme effects unavailable.',422);
+    }
     try {$out=af_elementtheme_normalize_effects($data);}catch(InvalidArgumentException $e){throw new AF_AA_PersonalException($e->getMessage(),422);}
     return array_intersect_key($out,array_flip(['preset','intensity','speed','density','opacity','color']));
 }
@@ -60,25 +76,32 @@ function af_aa_studio_compile(int $uid, array $s, bool $preview=false, string $t
     return af_aa_studio_compile_base($uid,$s,$preview,$target).($target==='postbit'?af_aa_postbit_compile($uid,$s,$preview):'');
 }
 function af_aa_studio_compile_base(int $uid, array $s, bool $preview=false, string $target='postbit',?string $signatureRoot=null): string {
-    if ($target==='postbit') $s=af_aa_postbit_effective_settings($s);
-    $prefix=$preview?'#aa-studio-preview ':'';
+    if ($target==='postbit') $s=af_aa_postbit_effective_settings($s,$uid);
     $root=$signatureRoot??af_aa_studio_root($uid,$target,$preview);
-    $scope=static fn($suffix)=>'body.atf-active '.$root.$suffix.', '.$root.$suffix;
+    $scope=static fn($suffix)=>$target==='theme'&&!$preview?'html '.$root.$suffix:
+        'body.atf-active '.$root.$suffix.', '.$root.$suffix;
     $css='';
-    foreach ($s['components']??[] as $component=>$v) {
+    // Registry order defines the cascade: broad containers precede the more specific controls.
+    $registry=af_aa_studio_surface_registry()[$target]['components'];
+    $components=$s['components']??[];
+    if ($target!=='postbit') $components=array_intersect_key(array_replace(array_fill_keys(array_keys($registry),[]),$components),$components);
+    foreach ($components as $component=>$v) {
         if ($signatureRoot!==null && !in_array($component,['signature','decoration','signature_title','signature_subtitle','signature_quote','signature_buttons'],true)) continue;
         if ($target==='postbit' && in_array($component,['signature_title','signature_subtitle','signature_quote','signature_buttons'],true)) continue;
         if ($target==='postbit' && in_array($component,['topbar','sidebar','message_background'],true)) {
             // Background paint belongs to ATF. Keep unrelated legacy properties readable.
             $v=array_diff_key($v,array_flip(['background_color','background_opacity','background_media_id','background_position','background_size','gradient_color','gradient_angle','darkening']));
         }
-        $selector=af_aa_studio_components($target)[$component]??null;if($selector===null)continue;
-        $suffix=$selector===''?'':' '.$selector;
-        if($target==='theme' && $selector!=='')$suffix.=':not(:where([data-element-surface],[data-element-surface] *))';
-        if($target==='profile' && $selector!=='')$suffix.=':not(:where(.af-cs-page,.af-cs-page *))';
+        $selector=$registry[$component]['selector']??null;if($selector===null)continue;
+        $exclude=match($target) {
+            'theme'=>':not(:where([data-element-surface],[data-element-surface] *, .af-cs-page,.af-cs-page *, .atf-profile,.atf-profile *, .atf-post,.atf-post *))',
+            'profile'=>':not(:where(.af-cs-page,.af-cs-page *))',
+            default=>'',
+        };
+        $suffix=$selector===''?'':' :is('.$selector.')'.$exclude;
         $vars=[];$rules=[];
         $properties=['text_color'=>'color','font_size'=>'font-size','font_weight'=>'font-weight','line_height'=>'line-height',
-            'letter_spacing'=>'letter-spacing','radius'=>'border-radius','padding'=>'padding','background_position'=>'background-position','background_size'=>'background-size'];
+            'letter_spacing'=>'letter-spacing','radius'=>'border-radius','padding'=>'padding','background_position'=>'background-position','background_size'=>'background-size','background_repeat'=>'background-repeat'];
         foreach ($properties as $key=>$property) if (isset($v[$key])) {
             $unit=in_array($key,['font_size','letter_spacing','radius','padding'],true)?'px':'';
             $vars[]='--aa-'.$key.':'.$v[$key].$unit.';';$rules[]=$property.':var(--aa-'.$key.');';
@@ -89,18 +112,60 @@ function af_aa_studio_compile_base(int $uid, array $s, bool $preview=false, stri
         $alpha=$v['background_opacity']??1;
         if (isset($v['background_color'])) {$vars[]='--aa-background:color-mix(in srgb, '.$v['background_color'].' '.($alpha*100).'%, transparent);';$rules[]='background-color:var(--aa-background);';}
         $layers=[];
-        if (isset($v['darkening'])) $layers[]='linear-gradient(rgb(0 0 0 / '.$v['darkening'].'),rgb(0 0 0 / '.$v['darkening'].'))';
+        if (isset($v['overlay_mode']) || isset($v['overlay_intensity'])) {
+            $overlay=af_aa_postbit_overlay_mask($v);
+            if ($overlay!=='none') $layers[]=$overlay;
+        } elseif (isset($v['darkening'])) $layers[]='linear-gradient(rgb(0 0 0 / '.$v['darkening'].'),rgb(0 0 0 / '.$v['darkening'].'))';
         if (isset($v['gradient_color'])) $layers[]='linear-gradient('.($v['gradient_angle']??135).'deg,color-mix(in srgb,'.($v['background_color']??'#000000').' '.($alpha*100).'%,transparent),color-mix(in srgb,'.$v['gradient_color'].' '.($alpha*100).'%,transparent))';
         if (array_key_exists('background_media_id',$v)) {
             $url=$v['background_media_id']!==null && function_exists('ag_resolve_media_url')?ag_resolve_media_url($v['background_media_id'],'full'):'';
             $layers[]=af_aa_css_url_value($url);
         }
-        if ($layers) {$vars[]='--aa-background-image:'.implode(',',$layers).';';$rules[]='background-image:var(--aa-background-image);background-repeat:no-repeat;';}
-        if (isset($v['border_width']) || isset($v['border_color'])) {$vars[]='--aa-border:'.($v['border_width']??1).'px solid '.($v['border_color']??$accent).';';$rules[]='border:var(--aa-border);';}
+        if ($layers) {$vars[]='--aa-background-image:'.implode(',',$layers).';';$rules[]='background-image:var(--aa-background-image);'.(isset($v['background_repeat'])?'':'background-repeat:no-repeat;');}
+        if ($target==='theme' && $component==='page' && !$preview && ($layers || isset($v['background_position']) || isset($v['background_size']) || isset($v['background_repeat']))) {
+            // Use ATF's already present paint host when the selected system background has one.
+            $layerRoot='html:is([data-atf-style-background]:not([data-atf-style-background="default"],[data-atf-style-background="none"]),'
+                .'[data-atf-style-background="default"][data-atf-stock-background],[data-atf-build-family][data-atf-background]:not([data-atf-background="none"])) '
+                .$root.':has(>.atf-background-layer--page)';
+            $layerRules=[];
+            if ($layers) {
+                $css.=$layerRoot.'{background-image:none;}';
+                $layerRules[]='background-image:var(--aa-background-image);';
+            }
+            foreach (['background_position'=>'background-position','background_size'=>'background-size','background_repeat'=>'background-repeat'] as $field=>$property) {
+                if (isset($v[$field])) $layerRules[]=$property.':'.$v[$field].';';
+            }
+            $css.=$layerRoot.'>.atf-background-layer--page::before{'.implode('',$layerRules).'}';
+        }
+        if ($target!=='postbit' && $component==='actions') {
+            if (isset($v['border_color'])) $rules[]='border-color:'.$v['border_color'].';';
+        } elseif (isset($v['border_width']) || isset($v['border_color'])) {
+            $vars[]='--aa-border:'.($v['border_width']??1).'px solid '.($v['border_color']??$accent).';';
+            $rules[]='border:var(--aa-border);';
+        }
         if (isset($v['shadow'])) {$shadow=['none'=>'none','soft'=>'0 4px 12px rgb(0 0 0 / .25)','glow'=>'0 0 12px '.$accent][$v['shadow']];$vars[]='--aa-shadow:'.$shadow.';';$rules[]='box-shadow:var(--aa-shadow);';}
         if (isset($v['decorative_line'])) $rules[]='border-bottom:'.($v['decorative_line']==='none'?'0':'1px '.$v['decorative_line'].' '.$accent).';';
-        $css.=$scope($suffix).'{'.implode('',$vars).implode('',$rules).'}';
-        foreach (['link_color'=>'a','heading_color'=>':is(h1,h2,h3,h4,h5,h6)','button_color'=>':is(button,.button)'] as $key=>$child) if (isset($v[$key])) $css.=$scope($suffix.' '.$child.($target==='profile'?':not(:where(.af-cs-page,.af-cs-page *))':($target==='theme'?':not(:where([data-element-surface],[data-element-surface] *))':''))).'{--aa-'.$key.':'.$v[$key].';color:var(--aa-'.$key.');}';
+        if ($target!=='postbit' && (isset($v['glow_color']) || isset($v['glow_intensity']))) {
+            $rules[]='box-shadow:0 0 '.($v['glow_intensity']??8).'px '.($v['glow_color']??$accent).';';
+        }
+        if ($vars || $rules) $css.=$scope($suffix).'{'.implode('',$vars).implode('',$rules).'}';
+        foreach (['link_color'=>'a','heading_color'=>':is(h1,h2,h3,h4,h5,h6)','button_color'=>':is(button,.button)'] as $key=>$child) {
+            if (isset($v[$key])) $css.=$scope($suffix.' '.$child.$exclude).'{color:'.$v[$key].';}';
+        }
+        if ($target==='profile' && isset($v['icon_color'])) {
+            $css.=$scope($suffix.' :is(i[aria-hidden="true"],svg[aria-hidden="true"])'.$exclude).'{color:'.$v['icon_color'].';}';
+        }
+        if ($target==='profile' && $component==='stats' && isset($v['value_color'])) {
+            $css.=$scope($suffix.' :is(.atf-profile-stat__value,.af-apui-profile-stat__value)'.$exclude).'{color:'.$v['value_color'].';}';
+        }
+        if ($target!=='postbit' && $selector!=='') {
+            $states=['hover_color'=>'color','hover_background_color'=>'background-color','hover_border_color'=>'border-color'];
+            $declaration='';
+            foreach ($states as $key=>$property) {
+                if (isset($v[$key])) $declaration.=$property.':'.$v[$key].';';
+            }
+            if ($declaration!=='') $css.=$scope($suffix.':is(:hover,:focus-visible,.is-active,[aria-selected="true"],[aria-current="page"])').'{'.$declaration.'}';
+        }
     }
     return $css;
 }
@@ -124,6 +189,13 @@ function af_aa_studio_effect_payload(array $uids): string {
     }
     return $out?'<script type="application/json" data-af-appearance-effects-config>'.json_encode($out,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script>':'';
 }
+/** Remove active attributes from trusted preview markup before it enters the document. */
+function af_aa_studio_inert_markup(string $html): string
+{
+    $html=preg_replace('~<(script|iframe|object)\b[^>]*>.*?</\1\s*>~is','',$html);
+    return preg_replace('~\s(?:on[a-z]+|(?:data-)?(?:action|formaction)|data-(?:lazy-url|afcs-tab-url|afcs-arsenal-url|afcs-post-key))=(?:"[^"]*"|\'[^\']*\')~i','',$html);
+}
+
 /** Substitute fixture data into ATF's actual owned source; never accept client template/HTML. */
 function af_aa_studio_preview_markup(int $uid, array $settings=[]): string {
     $path=AF_ADDONS.'adaptivethemeframework/templates/postbit_classic.html';
@@ -179,14 +251,18 @@ function af_aa_studio_preview_markup(int $uid, array $settings=[]): string {
         $built=af_asb_published_html($uid,(string)($user['signature']??''));
         if ($built!=='') $signature=$built;
     }
-    if ($signature==='') $signature='<p>Подпись персонажа · <a href="#">История продолжается</a></p>';
+    if ($signature==='') $signature=af_aa_studio_text(
+        '<p>Подпись персонажа · <a href="#">История продолжается</a></p>',
+        '<p>Character signature · <a href="#">The story continues</a></p>');
     $signatureFrame = function_exists('af_atf_component_frame')
         ? af_atf_component_frame('post-signature') : ($fixture['af_atf_gothic_frame'] ?? '');
     $signatureMarkup=af_adaptivethemeframework_signature_markup($signature,'appearance-preview',$signatureFrame);
     $values=['af_atf_signature_html'=>$signatureMarkup,'af_atf_post_reputation_html'=>$fixture['af_atf_post_reputation_html'],'pid'=>'appearance_preview','uid'=>(string)$uid,'af_aa_user_class'=>'af-aa-postbit-user-'.$uid,'af_atf_element'=>$key,
         'usertitle'=>htmlspecialchars_uni($status),'groupimage'=>'','userstars'=>'',
         'af_atf_primary_avatar'=>$fixture['af_atf_primary_avatar'],'af_atf_secondary_avatar'=>$fixture['af_atf_secondary_avatar'],'af_atf_meta_line'=>'<div class="atf-post__meta-line"><time class="atf-post__date">Сегодня</time><a href="#">#1</a><div class="atf-post__management postbit_buttons"><a class="atf-post__management-action" href="#" aria-label="Ответить"><i class="fa-solid fa-reply" aria-hidden="true"></i></a></div></div>',
-        'message'=>'<h3>На границе миров</h3><p>Свет отражается в воде. Этот текст помогает выбрать шрифт и проверить читаемость оформления.</p><p><a href="#">Пример ссылки</a> и <strong>выделенный текст</strong>.</p>',
+        'message'=>af_aa_studio_text(
+            '<h3>На границе миров</h3><p>Свет отражается в воде. Сравните шрифт и читаемость оформления.</p><p><a href="#">Пример ссылки</a> и <strong>выделенный текст</strong>.</p>',
+            '<h3>Between worlds</h3><p>Light reflects on the water. Compare fonts and readability.</p><p><a href="#">Sample link</a> and <strong>emphasized text</strong>.</p>'),
         'signature'=>$signature];
     foreach ($fixture as $field => $value) {
         if (str_starts_with($field, 'af_atf_frame_') || $field === 'af_atf_gothic_frame') $values[$field] = $value;
@@ -195,46 +271,117 @@ function af_aa_studio_preview_markup(int $uid, array $settings=[]): string {
         'post.author.profile_fields'=>$fixture['af_apui_profile_fields_html']??$fixture['user_details'],'post.author.rail'=>$fixture['af_apui_rail_html']??af_aa_postbit_preview_statistics($user),'post.author.plaque'=>$plaque,'post.author.profile_actions'=>af_adaptivethemeframework_post_context($fixture)['post']['profile_actions_html'],'post.post_counter'=>'#1'];
     $source=file_get_contents($path);
     $source=preg_replace_callback('/\{\$post\[\'([^\']+)\'\](?:\[\'([^\']+)\'\])?\}/',static function($m)use($values,$slots){return isset($m[2])?($slots[$m[2]]??''):($values[$m[1]]??'');},$source);
-    return preg_replace('/\{\$[a-z_]+\}/','',$source);
+    return af_aa_studio_inert_markup(preg_replace('/\{\$[a-z_]+\}/','',$source));
 }
 function af_aa_studio_preview(int $uid,string $json,string $target='postbit'): array {
     af_aa_personal_actor($uid);af_aa_personal_target($target);
     // Validate ownership/approved media, but do not pin or save during preview.
     $s=af_aa_personal_decode($json,$uid,false,true,false,$target);
-    return ['css'=>af_aa_personal_compile_css($uid,$s,true,$target),'canvas'=>af_aa_studio_canvas($uid,$s,$target),'markup'=>$target==='postbit'?af_aa_studio_preview_markup($uid,$s):null];
+    if (function_exists('ag_preload_media_ids')) ag_preload_media_ids(af_aa_personal_media_ids($s));
+    $s=af_aa_policy_settings($uid,$target,$s);
+    return ['css'=>af_aa_personal_compile_css($uid,$s,true,$target),'canvas'=>af_aa_surface_effect_config($uid,$target,$s),
+        'markup'=>$target==='postbit'?af_aa_studio_preview_markup($uid,$s):null];
 }
+/** Readiness used by the workshop. Read-only targets still expose owned presets and reset. */
+function af_aa_workshop_status(int $uid,string $target,?array &$policy=null): string
+{
+    $policy=null;
+    if (!af_aa_personal_schema_available()) return 'schema';
+    try {
+        af_aa_personal_target($target);
+    } catch (AF_AA_PersonalException $e) {
+        return $e->getCode()===503?'provider':'disabled';
+    }
+    if (($target==='postbit' || $target==='theme' || $target==='profile')
+        && (!function_exists('af_adaptivethemeframework_presentation_is_active') || !af_adaptivethemeframework_presentation_is_active())) return 'provider';
+    $policy=af_aa_atf_scope($target,$uid,true);
+    if (!empty($policy['rule']) && $policy['appearance']!=='personal') return 'policy';
+    return 'available';
+}
+
 function af_aa_render_workshop(): void {
     global $mybb,$headerinclude;
     $uid=(int)($mybb->user['uid']??0);
-    try {af_aa_personal_actor($uid);$target=(string)($mybb->get_input('target')?:'postbit');af_aa_personal_target($target,false);$list=af_aa_personal_list($uid,$target);$preview=af_aa_studio_surface_preview_markup($uid,$target);}catch(AF_AA_PersonalException $e){error($e->getMessage());return;}
+    $target=(string)($mybb->get_input('target')?:'postbit');
+    if ($uid<1 || !af_aa_is_enabled() || (isset($mybb->usergroup['canview']) && !$mybb->usergroup['canview'])
+        || !empty($mybb->usergroup['isbannedgroup'])) {error_no_permission();return;}
+    try {
+        af_aa_personal_target($target,false);
+        $state=af_aa_workshop_status($uid,$target,$targetPolicy);
+        $targetCaption=$state==='available' && isset($targetPolicy['rule']['overrides'])?'limited':$state;
+        $list=$state==='schema'?null:af_aa_personal_list($uid,$target);
+        $preview=$state==='available'?af_aa_studio_surface_preview_markup($uid,$target):'';
+        $alternate=$state==='available' && $target==='sheet'?af_aa_studio_surface_preview_markup($uid,$target,'arpg'):'';
+    } catch (AF_AA_PersonalException $e) {error($e->getMessage());return;}
+    $strings=require __DIR__.'/workshop_strings.php';
     $aa_workshop_atf_class = function_exists('af_adaptivethemeframework_presentation_is_active')
         && af_adaptivethemeframework_presentation_is_active() ? ' atf-active atf-profile-page' : '';
-    af_aa_ensure_header_bits();$headerinclude.=af_aa_studio_fonts_link();add_breadcrumb('Мастерская оформления','apstudio.php');
+    af_aa_ensure_header_bits();
+    if ($state==='available') $headerinclude.=af_aa_studio_fonts_link();
+    add_breadcrumb($strings['title'],'apstudio.php');
     $base=rtrim((string)($mybb->settings['bburl']??''),'/').'/inc/plugins/advancedfunctionality/addons/advancedappearance/assets/';
     $version=(string)max(filemtime(__DIR__.'/assets/studio.js'),filemtime(__DIR__.'/assets/studio.css'));
-    foreach(af_aa_studio_surface_registry()[$target]['css'] as $asset) $headerinclude.='<link rel="stylesheet" href="'.htmlspecialchars_uni(rtrim((string)($mybb->settings['bburl']??''),'/').'/inc/plugins/advancedfunctionality/addons/'.$asset.'?v='.substr(hash_file('sha256',AF_ADDONS.$asset),0,16)).'" />';
-    if($target==='postbit'&&!str_contains($headerinclude,'font-awesome-6/css/all.min.css')) {
+    $previewAssets=$state==='available'?af_aa_studio_surface_registry()[$target]['css']:[];
+    foreach ($previewAssets as $asset) {
+        if (!is_readable(AF_ADDONS.$asset)) continue;
+        $url=rtrim((string)($mybb->settings['bburl']??''),'/').'/inc/plugins/advancedfunctionality/addons/'.$asset;
+        $headerinclude.='<link rel="stylesheet" href="'.htmlspecialchars_uni(af_aa_add_ver($url,AF_ADDONS.$asset)).'" />';
+    }
+    if($target==='postbit'&&$state==='available'&&!str_contains($headerinclude,'font-awesome-6/css/all.min.css')) {
         $fa='advancedfontawesome/assets/font-awesome-6/css/all.min.css';
         if(is_file(AF_ADDONS.$fa))$headerinclude.='<link rel="stylesheet" href="'.htmlspecialchars_uni(rtrim((string)$mybb->settings['bburl'],'/').'/inc/plugins/advancedfunctionality/addons/'.$fa).'" data-af-font-awesome="6" />';
     }
     $headerinclude.='<link rel="stylesheet" href="'.htmlspecialchars_uni($base.'studio.css?v='.$version).'" /><script src="'.htmlspecialchars_uni($base.'studio.js?v='.$version).'" defer></script>';
-    $seed=['list'=>$list,'target'=>$target,'surface'=>af_aa_studio_surface_registry()[$target],'uid'=>$uid,'csrf'=>$mybb->post_code,'fields'=>af_aa_studio_fields(),'fonts'=>af_aa_personal_fonts(),'components'=>array_keys(af_aa_studio_components($target)),
-        'canvas_presets'=>$target!=='postbit' && function_exists('af_elementtheme_effect_presets')?af_elementtheme_effect_presets():[],
+    $surface=af_aa_studio_surface_registry()[$target];
+    foreach ($surface['components'] as $key=>&$meta) {
+        $meta['label']=$strings['components'][$key]??$meta['label'];
+        $fields=array_fill_keys($meta['editable_fields']??$meta['fields'],true);
+        $allowed=af_aa_policy_settings($uid,$target,['components'=>[$key=>$fields]]);
+        $meta['editable_fields']=array_keys($allowed['components'][$key]??[]);
+    }
+    unset($meta);
+    $canvasAllowed=af_aa_policy_settings($uid,$target,['canvas'=>[]]);
+    $surface['canvas']=$surface['canvas'] && isset($canvasAllowed['canvas'])
+        && (bool)af_aa_surface_effect_config($uid,$target,['canvas'=>[]]);
+    $gallery=$state==='available' && function_exists('ag_can_view') && ag_can_view()
+        && function_exists('ag_can_upload') && ag_can_upload()
+        && (!function_exists('af_frontend_asset_allowed') || af_frontend_asset_allowed('advancedgallery','pre_output',null,['has_gallery_picker'=>true]));
+    $seed=['gallery'=>$gallery,'list'=>$list,'target'=>$target,'state'=>$state,'surface'=>$surface,'uid'=>$uid,'csrf'=>$mybb->post_code,
+        'fields'=>af_aa_studio_fields(),'fonts'=>af_aa_personal_fonts(),'strings'=>$strings['client'],
+        'canvas_presets'=>$surface['canvas'] && function_exists('af_elementtheme_effect_presets')?af_elementtheme_effect_presets():[],
         'title_limit'=>af_aa_personal_setting('personal_title_limit',80,1,191),'media_limit'=>af_aa_personal_setting('personal_media_limit',8,0,8)];
-    $categories='';foreach(af_aa_personal_targets() as $key=>$meta)$categories.='<a href="apstudio.php?target='.$key.'"'.($key===$target?' aria-current="page"':'').'>'.htmlspecialchars_uni($meta['label']).'</a>';
-    $componentOptions='';foreach(af_aa_studio_surface_registry()[$target]['components'] as $key=>$meta)$componentOptions.='<option value="'.$key.'">'.htmlspecialchars_uni($meta['label']).'</option>';
-    $vars=['aa_workshop_atf_class'=>$aa_workshop_atf_class,'aa_categories'=>$categories,'aa_component_options'=>$componentOptions,'aa_target_label'=>htmlspecialchars_uni(af_aa_personal_targets()[$target]['label']),'aa_target'=>$target,'aa_seed'=>json_encode($seed,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT),'aa_preview'=>$preview,
+    if (str_contains($preview,'class="af-asb-signature') && function_exists('af_asb_prepare_view_assets')) af_asb_prepare_view_assets();
+    $categories='';
+    foreach (af_aa_personal_targets() as $key=>$meta) {
+        $categoryState=$key===$target?$targetCaption:af_aa_workshop_status($uid,$key,$categoryPolicy);
+        if ($categoryState==='available' && isset($categoryPolicy['rule']['overrides'])) $categoryState='limited';
+        $hint=$strings['states'][$categoryState];
+        $categories.='<a href="apstudio.php?target='.$key.'"'.($key===$target?' aria-current="page"':'')
+            .'>'.htmlspecialchars_uni($strings['targets'][$key]).'<small>'.htmlspecialchars_uni($hint).'</small></a>';
+    }
+    $componentOptions='';
+    foreach ($surface['components'] as $key=>$meta) {
+        if ($meta['editable_fields']) $componentOptions.='<option value="'.$key.'">'.htmlspecialchars_uni($meta['label']).'</option>';
+    }
+    $vars=['aa_workshop_atf_class'=>$aa_workshop_atf_class,'aa_categories'=>$categories,'aa_component_options'=>$componentOptions,
+        'aa_ui'=>$strings,'aa_target_label'=>htmlspecialchars_uni($strings['targets'][$target]),'aa_target'=>$target,
+        'aa_target_status'=>htmlspecialchars_uni($strings['states'][$targetCaption]),'aa_gallery_marker'=>$gallery?' data-aa-gallery-picker':'',
+        'aa_seed'=>json_encode($seed,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT),'aa_preview'=>$preview,
+        'aa_alternate_preview'=>$alternate,
         'aa_signature_editor'=>defined('THIS_SCRIPT') && THIS_SCRIPT==='apstudio.php' && basename((string)($_SERVER['SCRIPT_NAME']??THIS_SCRIPT))!=='studio.php' && function_exists('af_asb_studio_link')?af_asb_studio_link():'',
-        'aa_catalog'=>af_aa_is_admin_user()?'<a href="apstudio.php?mode=catalog">Каталог магазина</a>':''];
+        'aa_catalog'=>af_aa_is_admin_user()?'<a href="apstudio.php?mode=catalog">'.htmlspecialchars_uni($strings['catalog']).'</a>':''];
     $html=af_aa_render_template_output('advancedappearance_workshop',$vars);
-    if ($target==='postbit') $html=preg_replace('~<fieldset id="aa-canvas-fieldset">.*?</fieldset>~s','',$html);
+    if (!str_contains($html,'id="aa-restore"') || !str_contains($html,'id="aa-alternate-preview"')) {
+        error(af_aa_studio_text('Обновите шаблон мастерской через ACP.','Update the workshop template in the Admin CP.'));
+        return;
+    }
     output_page($html);exit;
 }
 
 /** Override only ATF's avatar payload after composition; native MyBB/avatar identity stays intact. */
 function af_aa_studio_postbit_avatar(array &$post): void {
     $uid=(int)($post['uid']??0);if ($uid<=0 || !af_aa_is_enabled() || !af_aa_viewer_allows_personal($uid)) return;
-    $row=af_aa_personal_active_row($uid);if (!$row || !function_exists('ag_resolve_media_url')) return;
+    $row=af_aa_personal_active_row($uid);if (!$row) return;
     try {$s=af_aa_personal_decode($row['settings_json'],$uid,true,false,true);}catch(AF_AA_PersonalException $e){return;}
-    af_aa_postbit_apply_images($post,$s);
+    af_aa_postbit_apply_images($post,af_aa_policy_settings($uid,'postbit',$s));
 }
