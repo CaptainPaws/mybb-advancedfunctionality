@@ -108,6 +108,7 @@ final class AF_ACS_CheckExecutionService
             || $context['session_id']!==$session['id'] || $context['encounter_id']!==$submission['encounter_id']) {
             throw new RuntimeException('ACS_PUBLICATION_CONTEXT_MISMATCH');
         }
+        $this->repo->assertPublicationCheckVersion($session,$payload['intent']['intent_id'],$submission['draft_id']);
         $implant=$payload['noncombat_check']['implant_selection']??[];
         return $this->execute($session,[
             'actor_uid'=>$uid,'encounter_id'=>$submission['encounter_id'],'entity_id'=>$payload['intent']['entity_id'],
@@ -236,7 +237,8 @@ final class AF_ACS_CheckExecutionService
             $identity=$saved['attempt_identity'];
             $sample=$retained['tape']['check'];
             if ($saved['attempt_scope']!==$attemptScope || $retained['definition']!==$action->data
-                || $retained['payload']['gameplay_pin']!==$pin || $saved['source_state']!==$revision
+                || array_diff_key($retained['payload']['gameplay_pin'],['session_version'=>true])!==array_diff_key($pin,['session_version'=>true])
+                || $saved['source_state']!==$revision
                 || $saved['facts']!==$inventory['facts'] || $saved['policy_version']!==$policy->version
                 || $saved['probability']!==$prepared->probability || $saved['audience']!==$audience->value
                 || $saved['audience_ids']!==$audienceIds
@@ -263,6 +265,7 @@ final class AF_ACS_CheckExecutionService
             throw new RuntimeException('ACS_PUBLICATION_CONDITIONS_CHANGED');
         }
         if (!$apply) return $session;
+        if ($retained!==null) $intentRecord=$retained['payload']['intent'];
         $eventScope=$encounter===null?[]:$this->repo->sequenceCheckEvent($session,$encounter);
         $receipts=$ownerCosts->confirmBalance($balance['base'],$balance,$uid,$operation,$identity);
         $receipts=array_merge($receipts,$ownerCosts->confirmInventory($inventory,$sid,$id,$uid,$operation));
@@ -280,7 +283,7 @@ final class AF_ACS_CheckExecutionService
             $receipts[] = af_advinv_apply_implant_procedure((int)$uid,(int)$entity['sheet_id'],$implantPlan[$degree],$operation.':implant');
         }
         $receipts=array_merge($receipts,$ownerCosts->confirmBalance($balance['effects'][$degree]??[],$balance,$uid,$operation,$identity));
-        $session['_check_evidence']=['intent'=>$intent->record($operation),'definition'=>$action->data,'attempt_identity'=>$identity,'attempt_scope'=>$attemptScope,'attempt_ordinal'=>$ordinal,
+        $session['_check_evidence']=['intent'=>$intentRecord??$intent->record($operation),'definition'=>$action->data,'attempt_identity'=>$identity,'attempt_scope'=>$attemptScope,'attempt_ordinal'=>$ordinal,
             'check_policy'=>$prepared->definition->policyVersion,'sample'=>$sample,'probability'=>$prepared->probability,'degree'=>$degree,
             'outcome'=>$succeeded?AF_ACS_OutcomeKind::Succeeded->value:AF_ACS_OutcomeKind::Failed->value,'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>$cost->record(),$action->costs),
             'consequences'=>$applied,'resource_changes'=>$changes,'owner_receipts'=>$receipts];
