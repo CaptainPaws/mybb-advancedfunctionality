@@ -453,13 +453,20 @@ final class PLHub_Admin
     {
         $rows = [];
         foreach (array_reverse($state['history']) as $item) {
-            if ($backups && $item['status'] !== 'completed') {
+            if ($backups && empty($item['backups'])) {
                 continue;
             }
             $rows[] = [self::html($item['id']), self::html($item['package']), self::html(self::label('op_'.$item['kind'])),
                 self::html(my_date('relative', $item['time'])), self::html(self::label($item['status']))];
+            if ($backups) {
+                $rows[array_key_last($rows)][] = self::html($item['backups']);
+            }
         }
-        self::table($backups ? 'backups' : 'history', ['deployment', 'package', 'operation', 'date', 'status'], $rows);
+        $headers = ['deployment', 'package', 'operation', 'date', 'status'];
+        if ($backups) {
+            $headers[] = 'files';
+        }
+        self::table($backups ? 'backups' : 'history', $headers, $rows);
     }
 
     private static function diagnostics(?PLHub_Packages $manager, array $state): void

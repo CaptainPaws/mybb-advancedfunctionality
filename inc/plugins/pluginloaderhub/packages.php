@@ -558,6 +558,8 @@ final class PLHub_Packages
         $state['packages'][$id] = $entry;
         $state['history'][$operation] = [
             'id' => $operation, 'package' => $id, 'kind' => $plan['kind'], 'time' => TIME_NOW, 'status' => 'completed',
+            'backups' => count(array_filter($plan['rows'], static fn(array $row): bool =>
+                in_array($row['kind'], ['replace', 'remove'], true) && $row['before'] !== null)),
         ];
         $state['pending'] = null;
         return $state;

@@ -5,7 +5,7 @@
 return [
     'id'       => 'advancedfontawesome',
     'name'     => 'Advanced Font Awesome',
-    'version'  => '1.0.1',
+    'version'  => '1.0.2',
     'author'   => 'CaptainPaws',
     'bootstrap'=> 'advancedfontawesome.php',
 

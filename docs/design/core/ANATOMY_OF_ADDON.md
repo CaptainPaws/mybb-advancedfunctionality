@@ -122,6 +122,9 @@ KB регистрирует `misc_start`, `pre_output_page`, `parse_message_end`
 - Преобразование всего HTML делать идемпотентным; AdvancedMenu проверяет marker, frontend permission и enabled setting (`inc/plugins/advancedfunctionality/addons/advancedmenu/advancedmenu.php:2096`-`2122`).
 - Не считать backend-зависимость разрешением загружать JS/CSS другого аддона (`docs/contracts/FRONTEND_ASSET_MANIFEST_CONTRACT.md:83`-`88`).
 
+
+Для штатной страницы MyBB вне оболочки AF ядро может зарегистрировать отдельную интеграцию в `admin/native-addon-bootstrap.php`. В `admin_load` проверяются активность AF, разрешённый MyBB модуль, действие и enabled аддона. Сам аддон подключается до первого нужного хука и отвечает за идемпотентную регистрацию обработчиков. Действующий пример ограничен формами форумов Advanced Font Awesome. [Интеграция AFO](../../addons/advancedfontawesome/INTEGRATIONS.md)
+
 ## 5. `admin.php`: контроллер внутри AF shell
 
 Пошаговый шаблон:

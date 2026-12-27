@@ -40,3 +40,8 @@
 | [indexredirect](addons/indexredirect/README.md) | Перенаправление главной страницы | [Связи](addons/indexredirect/INTEGRATIONS.md) |
 | [knowledgebase](addons/knowledgebase/README.md) | База знаний и источник канона Meta JSON | [Связи](addons/knowledgebase/INTEGRATIONS.md) |
 | [smarturltitles](addons/smarturltitles/README.md) | URL-заголовки | [Связи](addons/smarturltitles/INTEGRATIONS.md) |
+
+
+## Независимые компоненты MyBB
+
+Основная поставка AF состоит из ядра, внутренних аддонов и их ресурсов. PluginLoaderHub, Plugin Settings Shortcuts и PluginLibrary устанавливаются отдельно. Демонстрационные плагины `hello.php` и `hello_pl.php` в поставку AF не входят. [Распространение, обновление и PluginLibrary](ARCHITECTURE.md#8-независимые-компоненты-mybb)
