@@ -80,3 +80,9 @@ FOUND-03 получает ссылку на эффективный конфиг 
 ### Balance in confirmed noncombat checks
 
 In-session checks accept a definition-pinned token cost in Balance minor units and apply the pinned degree's `balance_debit` or `balance_refund` effects after ACS and Inventory effects. A refund uses `key=check_cost` and is bounded by the check's base debit. Costs, possible effects, ownership and the locked Balance revision are validated before sampling. ACS, Inventory and Balance participate on the same authoritative connection. The gameplay event records the stable effect keys and owner receipts with the intent, pinned definition, sampled degree and audience. Publication Seal and the restricted outside-session route do not make Balance writes.
+
+## ACS-CYBERNETICS-01
+
+`check_preview` может предложить доступные владельческие экземпляры или позиции. Принятый предпросмотр возвращает `implant_confirmation` для актуального плана. `check_execute` повторяет план под блокировкой по `implant_item_id`, `implant_slot`, владельцу и листу, проверяет отпечаток и требует `confirm_overload=1` для плана с критической нагрузкой. Действие категории medical/technical требует capability `inventory.implant`, режима immediate и цели self.
+
+Поддержанные последствия степени результата: `implant_install`, `implant_remove`, `implant_activate`, `implant_deactivate`, `implant_damage`, `implant_repair`. Допускается одно последствие импланта на степень. Обычный урон идёт владельцу HP по действующему контракту. Успешная команда возвращает квитанцию из `owner_receipts` с причинным ключом. Изменения под действующим боевым ограничением блокируются. Подготовленный или опубликованный путь, межпользовательское согласие и временное повреждение пока не поддержаны. [Граница Inventory](ACS_INVENTORY_OWNER_PROTOCOL.md#acs-cybernetics-01)

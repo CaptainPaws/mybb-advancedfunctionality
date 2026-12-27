@@ -2480,6 +2480,13 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
         }
     }
 
+    if ($sheet_render_profile === 'arpg' && ($only_tab === '' || in_array($only_tab,['arpg-main','main'],true))
+        && (int)($mybb->user['uid'] ?? 0) === (int)$sheet['uid'] && af_is_addon_enabled('advancedinventory')
+        && af_is_addon_enabled('advancedcombatsystem') && !empty($accept_row['accepted'])) {
+        require_once __DIR__.'/implants.php';
+        $startingCompetencies .= af_cs_cybernetic_panel($sheet,$character_source['payload']['profile'] ?? []);
+    }
+
     if ($only_tab !== '') {
         $tab = preg_replace('/^arpg-/', '', trim($only_tab));
         if ($tab === 'talents' && $sheet_render_profile === 'arpg') {

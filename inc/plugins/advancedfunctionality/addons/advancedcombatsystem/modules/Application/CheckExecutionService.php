@@ -8,6 +8,7 @@ require_once __DIR__.'/CheckGrantService.php';
 require_once __DIR__.'/CheckOwnerCosts.php';
 require_once __DIR__.'/CheckTargets.php';
 require_once __DIR__.'/CheckStatusService.php';
+require_once __DIR__.'/ImplantProcedures.php';
 require_once __DIR__.'/../Infrastructure/RandomSource.php';
 
 final class AF_ACS_CheckExecutionService
@@ -41,6 +42,20 @@ final class AF_ACS_CheckExecutionService
             'expected_version'=>AF_ACS_Repository::integer($input['expected_version']??null),
             'definition_fingerprint'=>$version,'action_key'=>$actionKey,'entity_id'=>$entityId]
             +(!empty($input['retry_event_id'])?['retry_event_id'=>AF_ACS_Repository::integer($input['retry_event_id'])]:[]);
+        if (!empty($input['implant_confirmation'])) {
+            if (!is_string($input['implant_confirmation']) || !preg_match('/\A[a-f0-9]{64}\z/D',$input['implant_confirmation'])) {
+                throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
+            }
+            $request['implant_confirmation'] = $input['implant_confirmation'];
+        }
+        if (!empty($input['implant_item_id'])) $request['implant_item_id'] = (int)AF_ACS_Repository::integer($input['implant_item_id'],'4294967295');
+        if (!empty($input['implant_slot'])) {
+            if (!is_string($input['implant_slot']) || !preg_match('/\A[a-z][a-z0-9_-]{0,63}\z/D',$input['implant_slot'])) {
+                throw new RuntimeException('ACS_IMPLANT_SLOT_UNAVAILABLE');
+            }
+            $request['implant_slot'] = $input['implant_slot'];
+        }
+        if (($input['confirm_overload'] ?? null) === '1') $request['confirm_overload'] = true;
         if (!empty($input['target_id'])) {
             $request['target_id']=AF_ACS_Repository::integer($input['target_id']);
             $version=$input['target_version']??null;
@@ -171,6 +186,17 @@ final class AF_ACS_CheckExecutionService
         $grants=new AF_ACS_CheckGrantService($this->repo,$this->access);
         $grantPlan=$grants->plan($action,$encounter,$entity['owner_uid']);
         $grantHash=$grantPlan?hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'grants'=>$grantPlan])):null;
+        $implantPlan = (new AF_ACS_ImplantProcedures($this->repo))->plan($action,$entity,$uid,true,$request['implant_item_id'] ?? null,$request['implant_slot'] ?? null);
+        if ($implantPlan) {
+            $revision['implant_plan'] = AF_ACS_ImplantProcedures::fingerprint($implantPlan);
+            $overload = in_array(true,array_column($implantPlan,'overload'),true);
+            if (!hash_equals($revision['implant_plan'],$request['implant_confirmation'] ?? '')
+                || ($overload && empty($request['confirm_overload']))) {
+                throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
+            }
+        } elseif (isset($request['implant_confirmation'])) {
+            throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
+        }
         if (isset($balance['version'])) $revision['balance_owner_version']=(string)$balance['version'];
         if (isset($inventory['version'])) $revision['inventory_owner_version']=$inventory['version'];
         $context=new AF_ACS_OperationContext($uid,$id,$entity['owner_uid'],$gm,$sid,$eid,null,$pin,$revision,[],
@@ -194,6 +220,7 @@ final class AF_ACS_CheckExecutionService
         $conditions=$action->data['retry']==='conditions_changed'
             ? [$competence?->learnedRank->value,$competence?->effective,$inventory['facts'],$revision['group_version']??null,$revision['participant_version']??null]
             : [];
+        if ($implantPlan && $action->data['retry'] === 'conditions_changed') $conditions[] = $revision['implant_plan'];
         $scope=['schema_version'=>1,'session'=>$sid,'encounter'=>$eid,'subject'=>$subject,'action'=>$action->reference->record()];
         if ($action->data['target']!=='self') $scope['target']=$target['id'];
         $attemptScope=hash('sha256',AF_ACS_Repository::json($scope));
@@ -247,6 +274,9 @@ final class AF_ACS_CheckExecutionService
             $changes['awareness']=$this->repo->checkDisclosure($session,$encounter,$entity,$audience,$disclosures[$degree]);
         }
         $receipts=array_merge($receipts,$grants->confirm($grantPlan[$degree]??[],$uid,$sid,$operation,$identity,$degree));
+        if (isset($implantPlan[$degree])) {
+            $receipts[] = af_advinv_apply_implant_procedure((int)$uid,(int)$entity['sheet_id'],$implantPlan[$degree],$operation.':implant');
+        }
         $receipts=array_merge($receipts,$ownerCosts->confirmBalance($balance['effects'][$degree]??[],$balance,$uid,$operation,$identity));
         $session['_check_evidence']=['intent'=>$intent->record($operation),'definition'=>$action->data,'attempt_identity'=>$identity,'attempt_scope'=>$attemptScope,'attempt_ordinal'=>$ordinal,
             'check_policy'=>$prepared->definition->policyVersion,'sample'=>$sample,'probability'=>$prepared->probability,'degree'=>$degree,
@@ -278,7 +308,7 @@ final class AF_ACS_CheckExecutionService
     {
         $r3=$pin[AF_ACS_GameplayPolicy::FIELD]===AF_ACS_GameplayPolicy::R3;
         foreach ($action->data['capabilities'] as $capability) {
-            if (!in_array($capability,['acs.health','acs.object','acs.status','inventory.consume','inventory.tool','inventory.grant','balance.debit','balance.refund'],true) && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+            if (!in_array($capability,['acs.health','acs.object','acs.status','inventory.consume','inventory.tool','inventory.grant','inventory.implant','balance.debit','balance.refund'],true) && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
         }
         $costs=[];
         foreach ($action->costs as $cost) {
@@ -299,7 +329,7 @@ final class AF_ACS_CheckExecutionService
                     $disclosures[$degree][]=$operation;
                     continue;
                 }
-                if (in_array($operation['kind'],['balance_debit','balance_refund','inventory_grant'],true)) continue;
+                if (in_array($operation['kind'],['balance_debit','balance_refund','inventory_grant',...AF_ACS_ImplantProcedures::EFFECTS],true)) continue;
                 if ($operation['kind']==='object' && isset($target['object']) && !isset($operation['amount'])
                     && in_array($operation['key']??null,['activate','deactivate'],true) && empty($disclosures[$degree])) {
                     $effects[$degree][]=['kind'=>'object_operation','entity_id'=>$target['id'],

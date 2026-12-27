@@ -30,6 +30,10 @@ return [
     'lang' => [
         'russian' => [
             'front' => [
+                'af_advinv_implant_active' => 'Установлен, активен',
+                'af_advinv_implant_inactive' => 'Установлен, отключён',
+                'af_advinv_implant_damaged' => 'Установлен, повреждён',
+                'af_advinv_implant_detached' => 'Не установлен',
                 'af_advancedinventory_name' => 'Инвентарь',
                 'af_advancedinventory_description' => 'Самостоятельный инвентарь пользователей.',
                 'af_advancedinventory_title' => 'Инвентарь',
@@ -53,6 +57,10 @@ return [
         ],
         'english' => [
             'front' => [
+                'af_advinv_implant_active' => 'Installed and active',
+                'af_advinv_implant_inactive' => 'Installed and inactive',
+                'af_advinv_implant_damaged' => 'Installed and damaged',
+                'af_advinv_implant_detached' => 'Not installed',
                 'af_advancedinventory_name' => 'Inventory',
                 'af_advancedinventory_description' => 'Standalone user inventory.',
                 'af_advancedinventory_title' => 'Inventory',

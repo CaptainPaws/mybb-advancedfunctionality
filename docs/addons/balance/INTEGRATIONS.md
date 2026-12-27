@@ -24,3 +24,7 @@ Balance принимает `debit`, `refund` и `lookupToken` для `ability_to
 ### ACS check costs and consequences
 
 An authorized in-session ACS check can spend `ability_tokens` and apply a pinned `balance_debit` or `balance_refund` consequence. Amounts are in Balance minor units. A refund with `key=check_cost` refers to that check's debit, with cumulative refunds capped at the original amount. Token operations participate in the existing ACS transaction on the same authoritative connection. Balance locks the recipient's row, validates its version, and returns an immutable ledger receipt. The check retains the receipt and its operation identity in the gameplay event. Standalone integrations use the owner proof and lookup contract above.
+
+## ACS-CYBERNETICS-01
+
+Приобретение импланта проводит расход по существующей валюте Shop. Расходы самостоятельной процедуры используют `CheckOwnerCosts` и существующие debit/lookup. Транзакция подтверждения связывает квитанцию расхода с результатом ACS. [Граница исполнения](../../contracts/ACS_INTENT_EVENT_CONTRACT.md#acs-cybernetics-01)

@@ -346,7 +346,8 @@ function af_advancedcombatsystem_xmlhttp(): void
         elseif($op==='check_preview') {
             $data=af_advancedcombatsystem_encounters()->actionCatalog()->preview(
                 $mybb->get_input('session_id'),$mybb->get_input('tid'),$mybb->get_input('encounter_id')?:null,
-                $mybb->get_input('entity_id'),$mybb->get_input('action_key'),$mybb->get_input('target_id')?:null,$mybb->get_input('target_version')?:null);
+                $mybb->get_input('entity_id'),$mybb->get_input('action_key'),$mybb->get_input('target_id')?:null,$mybb->get_input('target_version')?:null,
+                $mybb->get_input('implant_item_id')?:null,$mybb->get_input('implant_slot')?:null);
         }
         elseif($op==='check_history') {
             $data=af_advancedcombatsystem_encounters()->checkExecution()->history(
@@ -362,7 +363,7 @@ function af_advancedcombatsystem_xmlhttp(): void
         }
         elseif($op==='check_execute') {
             $input=[];
-            foreach (['operation_key','action_key','expected_version','entity_id','target_id','target_version','definition_fingerprint','retry_event_id'] as $field) {
+            foreach (['operation_key','action_key','expected_version','entity_id','target_id','target_version','definition_fingerprint','retry_event_id','implant_confirmation','confirm_overload','implant_item_id','implant_slot'] as $field) {
                 $input[$field]=$mybb->get_input($field);
             }
             $data=af_advancedcombatsystem_encounters()->checkExecution()->command(

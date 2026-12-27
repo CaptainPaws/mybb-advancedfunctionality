@@ -120,6 +120,13 @@ final class AF_ACS_MechanicalSnapshot
                 ['conditions'=>$grant['conditions']]);
         }
 
+        foreach ($snapshot['cybernetics']['installed'] ?? [] as $implant) {
+            if (!$implant['definition']) continue;
+            $id = 'implant:'.$implant['id'];
+            $sources[$id] = (new AF_ACS_MechanicalSource(AF_ACS_MechanicalSourceKind::Implant,$id,
+                $implant['definition']['definition_version']))->reference();
+        }
+
         $energy = $snapshot['energy'] ?? null;
         if ($energy !== null) self::energy($energy, $character, $sources, $properties, $provenance);
         foreach ($snapshot['excluded_talent_sources'] as $source) {

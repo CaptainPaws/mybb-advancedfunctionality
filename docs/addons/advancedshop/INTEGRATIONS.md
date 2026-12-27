@@ -18,3 +18,7 @@ Shop обновляет собственную схему при штатном 
 Сверка использует исходный order ID и line. Она читает Inventory receipts, grants слотов Appearance и связанные проводки Balance, сохраняя историю заказов.
 
 Сверка Inventory может подтвердить или отозвать отдельное сопоставление с доказанным receipt item ID. Lookup и повтор доставки читают оригинальную Shop receipt. [Контракт коррекции](../advancedinventory/INTEGRATIONS.md#коррекция-исторической-связи-shop).
+
+## ACS-CYBERNETICS-01
+
+Покупка импланта использует штатное предложение KB, сверку цены, списание Balance и квитанцию ShopDelivery. Результат доставки — отдельный предмет Inventory qty=1. [Правила интеграции](../../contracts/ARPG_INTEGRATION_CONTRACT.md#владение-проекция-и-публикация)

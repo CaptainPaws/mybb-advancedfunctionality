@@ -199,7 +199,20 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         $required[]=AF_BALANCE_TABLE;
         if (!empty($mybb->settings['af_balance_tx_enable'])) $required[]=AF_BALANCE_TX_TABLE;
         $slotQuantities=[];
+        $implantCurrencies = [];
         foreach($items as $item){
+            if (isset($item['implant_definition'])) {
+                if ($requestedKey === '' || $item['price_each'] <= 0) throw new RuntimeException(af_advancedshop_development_unavailable_label());
+                $slotId = (int)$item['slot_id'];
+                $slotQuery = $db->write_query('SELECT s.price,s.currency,s.stock,s.enabled,s.kb_id,c.enabled AS category_enabled
+                    FROM '.TABLE_PREFIX.'af_shop_slots s JOIN '.TABLE_PREFIX.'af_shop_categories c
+                      ON c.cat_id=s.cat_id AND c.shop_id=s.shop_id WHERE s.slot_id='.$slotId.' FOR UPDATE',true);
+                $slot = $slotQuery ? $db->fetch_array($slotQuery) : null;
+                if (!$slot || empty($slot['enabled']) || empty($slot['category_enabled']) || (int)$slot['stock'] === 0
+                    || (int)$slot['price'] !== $item['price_each'] || (int)$slot['kb_id'] !== $item['kb_id']
+                    || $slot['currency'] !== $item['currency']) throw new RuntimeException(af_advancedshop_development_unavailable_label());
+                $implantCurrencies[$item['currency']] = true;
+            }
             if (isset($item['development'])) continue;
             if ($item['source_type']==='appearance_slot') {
                 $slotQuantities[$item['slot_target']]=($slotQuantities[$item['slot_target']]??0)+(int)$item['qty'];
@@ -226,13 +239,23 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         $ordinaryTotals = $totals;
         foreach ($development['offers'] ?? [] as $offer) $ordinaryTotals['ability_tokens'] -= $offer['price'];
         foreach ($ordinaryTotals as $currency=>$amount) {
-            if ($amount > 0) af_shop_sub_balance($uid,$currency,$amount,'shop_purchase',['order_id'=>$id,'shop'=>$shop['code']]);
+            if ($amount > 0) {
+                $before = isset($implantCurrencies[$currency]) ? af_shop_get_balance($uid,$currency) : null;
+                af_shop_sub_balance($uid,$currency,$amount,'shop_purchase',['order_id'=>$id,'shop'=>$shop['code']]);
+                if ($before !== null && af_shop_get_balance($uid,$currency) !== $before - $amount) {
+                    throw new RuntimeException(af_advancedshop_development_unavailable_label());
+                }
+            }
         }
         foreach ($items as $line=>$item) {
             if (isset($item['development'])) {
                 af_advancedshop_deliver_development($uid,$id,(int)$line,$development['subject'],$item);
             } else {
                 af_advancedshop_grant_inventory_item($uid,$item,$id,(int)$line);
+                if (isset($item['implant_definition']) && !$db->write_query('UPDATE '.TABLE_PREFIX.'af_shop_slots SET stock=stock-1
+                    WHERE slot_id='.(int)$item['slot_id'].' AND stock>0',true)) {
+                    throw new RuntimeException(af_advancedshop_development_unavailable_label());
+                }
             }
         }
         $db->delete_query('af_shop_cart_items','cart_id='.(int)$cart['cart_id']);af_advancedshop_cart_changed((int)$cart['cart_id']);

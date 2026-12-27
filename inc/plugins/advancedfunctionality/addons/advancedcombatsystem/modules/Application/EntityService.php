@@ -159,6 +159,12 @@ final class AF_ACS_EntityService
             });
             $phase='equipment_projection';
             $snapshot['equipment_snapshot']=(new AF_ACS_EquipmentAdapter())->prepare($dto,$inventory,$sid,$actor,$grant);
+            if (!empty($dto['cybernetics']['installed'])) {
+                $phase='competency_projection';
+                $snapshot['pinned_competencies']=$this->source->episodeCompetencies(
+                    (int)$dto['identity']['sheet_id'], $this->source->acceptedSpecializations($dto) ?? [],
+                    (int)$dto['identity']['tid'], $dto['cybernetics']['installed']);
+            }
             if ($grant) $snapshot['registration_context']=['actor_uid'=>$actor,'owner_uid'=>$owner,'session_id'=>$sid,
                 'sheet_id'=>$grant->sheetId,'source_tid'=>$grant->sourceTid];
         }
@@ -200,9 +206,9 @@ final class AF_ACS_EntityService
         return $snapshot;
     }
 
-    public function episodeCompetencies(int $sheetId, array $specializations, ?int $sourceTid = null): ?array
+    public function episodeCompetencies(int $sheetId, array $specializations, ?int $sourceTid = null, array $installedImplants = []): ?array
     {
-        return $this->source->episodeCompetencies($sheetId, $specializations, $sourceTid);
+        return $this->source->episodeCompetencies($sheetId, $specializations, $sourceTid, $installedImplants);
     }
 
     private const CHARACTER_SOURCE_ERRORS = [

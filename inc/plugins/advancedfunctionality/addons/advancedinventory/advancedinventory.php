@@ -83,6 +83,8 @@ function af_advancedinventory_install(): void
         $db->write_query(AF_ADVINV_OwnerSchema::baseStatements(TABLE_PREFIX)['equipped']);
     }
 
+    require_once __DIR__.'/modules/Implants.php';
+    af_advinv_implants_install();
     af_advancedinventory_templates_install_or_update();
     af_advancedinventory_write_schema_markdown();
     if (!af_advancedinventory_alias_sync()) {
@@ -99,6 +101,8 @@ function af_advancedinventory_activate(): void
     if ($blocker !== null) throw new RuntimeException($blocker);
 
     af_advancedinventory_setup_settings(true);
+    require_once __DIR__.'/modules/Implants.php';
+    af_advinv_implants_install();
     af_advancedinventory_templates_install_or_update();
     if (!af_advancedinventory_alias_sync()) {
         af_advancedinventory_alias_sync_notice_on_failure();
@@ -1990,6 +1994,10 @@ function af_advancedinventory_api_update(): void
     }
     require_once __DIR__.'/modules/TalentRanks.php';
     af_advinv_writer_http(fn()=>af_advinv_assert_talent_mutation($uid,af_inv_get_item_for_owner($uid,$itemId) ?: []));
+    $item = af_inv_get_item_for_owner($uid,$itemId);
+    if (($item['subtype'] ?? null) === 'implant') {
+        af_advancedinventory_json(['ok'=>false,'error'=>'INV_IMPLANT_OWNER_REQUIRED'],409);
+    }
     $row = ['qty' => $qty, 'updated_at' => TIME_NOW];
     if ($rawEntity !== '') {
         $row['entity'] = $db->escape_string($entity);
@@ -2096,6 +2104,10 @@ function af_advinv_delete_owner_item_slot(int $ownerUid, array $item): void
     if (($item['kb_type'] ?? null) === 'arpg_talent') {
         require_once __DIR__.'/modules/TalentRanks.php';
         af_advinv_assert_talent_mutation($ownerUid,$item);
+    }
+    if (($item['subtype'] ?? '') === 'implant') {
+        require_once __DIR__.'/modules/Implants.php';
+        af_advinv_assert_implant_detached($itemId);
     }
     $appearanceInfo = af_advinv_resolve_appearance_item($item);
     if (!empty($appearanceInfo['is_visual_item'])) {
@@ -2324,6 +2336,9 @@ function af_advancedinventory_api_sell(): void
 
     require_once __DIR__.'/modules/TalentRanks.php';
     af_advinv_writer_http(fn()=>af_advinv_assert_talent_mutation($ownerUid,$item));
+    if (($item['subtype'] ?? null) === 'implant') {
+        af_advancedinventory_json(['ok'=>false,'error'=>'INV_IMPLANT_OWNER_REQUIRED'],409);
+    }
     $sale = af_advinv_item_sale_profile($item, $sellQty);
     if (empty($sale['can_sell'])) {
         af_advancedinventory_json(['ok' => false, 'error' => 'sell_price_unavailable'], 422);
@@ -3278,7 +3293,7 @@ function af_advinv_add_item_locked(int $uid, array $item): int
         foreach (['entity'=>$entity,'subtype'=>$subtype,'kb_type'=>$kbType,'kb_key'=>$kbKey] as $field=>$value) $where .= ' AND BINARY '.$field."=BINARY '".$db->escape_string($value)."'";
         $where .= " AND BINARY COALESCE(meta_json,'')=BINARY '".$db->escape_string((string)$metaJson)."' AND NOT EXISTS (SELECT 1 FROM ".TABLE_PREFIX."af_advinv_reservations r WHERE r.item_id=".TABLE_PREFIX.AF_ADVINV_TABLE_ITEMS.".id AND r.status='active')";
     }
-    $row = $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty', $where, ['limit' => 1,'order_by'=>'id','order_dir'=>'ASC']));
+    $row = $subtype === 'implant' ? null : $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty', $where, ['limit' => 1,'order_by'=>'id','order_dir'=>'ASC']));
     if ($row) {
         $id = (int)$row['id'];
         $newQty = (int)$row['qty'] + $qty;
@@ -3344,9 +3359,10 @@ function af_inv_remove_item(int $uid, int $itemId, int $qty = 1): bool
     global $db;
     if ($qty<1) return false;
     if (af_advinv_reservation_writers_enabled()) return af_advinv_writer()->decrement($uid,$itemId,$qty);
-    $row = $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty,kb_type,kb_key', 'id=' . (int)$itemId . ' AND uid=' . (int)$uid, ['limit' => 1]));
+    $row = $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty,kb_type,kb_key,subtype', 'id=' . (int)$itemId . ' AND uid=' . (int)$uid, ['limit' => 1]));
     if (!$row) { return false; }
     if ($qty>(int)$row['qty']) return false;
+    if (($row['subtype'] ?? null) === 'implant') throw new RuntimeException('INV_IMPLANT_OWNER_REQUIRED');
     if (($row['kb_type'] ?? null) === 'arpg_talent') {
         require_once __DIR__.'/modules/TalentRanks.php';
         af_advinv_assert_talent_mutation($uid,$row);
@@ -3725,6 +3741,7 @@ function af_inv_legacy_accessory_position(string $slot, array $item): string
 
 function af_inv_candidate_slots_for_item(array $item): array
 {
+    if (($item['subtype'] ?? null) === 'implant') return [];
     $entity = af_advancedinventory_normalize_entity((string)($item['entity'] ?? ''));
     if ($entity !== 'equipment') {
         return [];
@@ -4250,6 +4267,8 @@ function af_advinv_render_workspace(string $entity, array $items, int $selectedI
         return af_advinv_render_abilities_workspace($entity, $items, $data, $ownerUid, $sub, $search, $canManage, $canEditOwner, $equipped);
     }
 
+    require_once __DIR__.'/modules/Implants.php';
+    $items = af_advinv_mark_implant_cards($items,$ownerUid);
     $html = '<div class="af-inv-workspace" data-entity="' . htmlspecialchars_uni($entity) . '">';
     $html .= '<div class="af-inv-slots-pane">';
     if ($canManage) {
@@ -4519,6 +4538,10 @@ function af_advinv_render_preview_card(array $item, bool $active, bool $canManag
         $statusHtml = '<div class="af-inv-preview-status is-inactive">' . (af_inv_is_consumable_item($item) ? 'Предмет готов к быстрому слоту' : 'Предмет готов к экипировке') . '</div>';
     }
 
+    if (isset($item['implant_state'])) {
+        $statusHtml .= '<div class="af-inv-card-status">'
+            .htmlspecialchars_uni(af_advinv_implant_label($item['implant_state'])).'</div>';
+    }
     $actions = af_advinv_render_item_action_controls($item, $canManage, $canEditOwner, $equipped);
 
     $iconHtml = $icon !== ''
@@ -4550,6 +4573,7 @@ function af_advinv_render_item_action_controls(array $item, bool $canManage, boo
 {
     global $mybb;
 
+    if (isset($item['implant_state']) && $item['implant_state'] !== 'detached') return '';
     $itemId = (int)($item['id'] ?? 0);
     $itemOwnerUid = (int)($item['uid'] ?? 0);
     $qty = max(1, (int)($item['qty'] ?? 1));
