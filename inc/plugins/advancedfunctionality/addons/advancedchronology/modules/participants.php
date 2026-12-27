@@ -30,7 +30,7 @@ function af_achron_characters(array $tids, ?int $viewer): array
         }
         $links[$tid] = ['account_uid' => (int)$thread['uid'], 'character_id' => (int)$workflow['kb_entry_id']];
     }
-    $entries = af_kb_episode_characters(array_column($links, 'character_id'), $viewer !== null);
+    $entries = af_kb_episode_characters(array_column($links, 'character_id'), $viewer);
     $result = [];
     foreach ($links as $tid => $link) {
         $entry = $entries[$link['character_id']] ?? null;

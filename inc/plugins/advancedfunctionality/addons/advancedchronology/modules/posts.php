@@ -264,7 +264,7 @@ function af_achron_reclassify(int $tid, int $expected, int $pid, string $kind, s
     return AF_AchronStorage::transaction(static function () use ($tid, $expected, $pid, $kind, $reason): int {
         $episode = af_achron_episode_for_thread($tid, true);
         $thread = af_achron_native_thread($tid);
-        $post = AF_AchronStorage::row('SELECT pid,uid,visible FROM '.AF_AchronStorage::native('posts').' WHERE pid=? AND tid=?', [$pid, $tid]);
+        $post = AF_AchronStorage::row('SELECT pid,uid,visible,dateline FROM '.AF_AchronStorage::native('posts').' WHERE pid=? AND tid=?', [$pid, $tid]);
         $uid = af_achron_uid();
         if (!$episode || !$thread || !$post || !$uid || (int)$post['visible'] !== 1 || !af_achron_can_read_thread($thread, $uid)) {
             throw new DomainException('forbidden');
@@ -272,8 +272,12 @@ function af_achron_reclassify(int $tid, int $expected, int $pid, string $kind, s
         $fid = (int)$thread['fid'];
         $perms = af_achron_forum_permissions($fid, $uid);
         $moderator = is_moderator($fid, 'caneditposts');
-        $own = (int)$post['uid'] === $uid && !empty($perms['caneditposts']);
-        if ((!$moderator && !$own) || ($kind === 'gm' && !$moderator && !af_achron_can_manage($thread))
+        $mybb = $GLOBALS['mybb'];
+        $forum = get_forum($fid);
+        $minutes = (int)($mybb->usergroup['edittimelimit'] ?? 0);
+        $own = (int)$post['uid'] === $uid && !empty($perms['caneditposts']) && !empty($forum['open'])
+            && (string)$thread['closed'] === '0' && ($minutes <= 0 || (int)$post['dateline'] >= time() - $minutes * 60);
+        if (!empty($mybb->user['suspendposting']) || (!$moderator && !$own) || ($kind === 'gm' && !$moderator && !af_achron_can_manage($thread))
             || !in_array($kind, ['ic', 'ooc', 'gm'], true) || trim($reason) === '' || my_strlen($reason) > 400) {
             throw new DomainException('forbidden');
         }

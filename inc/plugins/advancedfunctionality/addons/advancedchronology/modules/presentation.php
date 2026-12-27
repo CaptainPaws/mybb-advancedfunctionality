@@ -442,7 +442,7 @@ function af_achron_manage_page(): void
     }
 
     $title = af_achron_t('manage');
-    add_breadcrumb($row['subject'], get_thread_link($tid));
+    add_breadcrumb(af_achron_e($row['subject']), get_thread_link($tid));
     add_breadcrumb($title);
     $html = '<div class="achron" data-achron-page="manage"><h1>'.af_achron_e($title).'</h1>';
     if ($message !== '') {

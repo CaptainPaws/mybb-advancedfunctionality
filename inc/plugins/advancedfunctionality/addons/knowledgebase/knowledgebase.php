@@ -12443,12 +12443,30 @@ function af_kb_extract_character_contract(array $entry): array
  * Batch projection for Chronology's accepted-application lookup.
  * The consumer must also prove the explicit Workflow link and native ACL.
  */
-function af_kb_episode_characters(array $ids, bool $checkViewer): array
+function af_kb_episode_characters(array $ids, ?int $viewerUid): array
 {
-    global $db;
+    global $db, $mybb;
+
+    $checkViewer = $viewerUid !== null;
+    if ($checkViewer && $viewerUid === (int)($mybb->user['uid'] ?? 0)) {
+        if (!af_kb_can_view()) {
+            return [];
+        }
+    } elseif ($checkViewer && (int)af_kb_get_setting('af_kb_public_catalog', 1) !== 1) {
+        $viewer = get_user($viewerUid);
+        if (!$viewer || $viewerUid <= 0) {
+            return [];
+        }
+        $groups = $viewer['usergroup'].','.($viewer['additionalgroups'] ?? '');
+        $permissions = usergroup_permissions($groups);
+        $editors = array_filter(array_map('intval', explode(',', (string)af_kb_get_setting('af_kb_editor_groups', ''))));
+        if (empty($permissions['cancp']) && !array_intersect($editors, array_map('intval', explode(',', $groups)))) {
+            return [];
+        }
+    }
 
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
-    if (!$ids || ($checkViewer && !af_kb_can_view()) || !$db->table_exists('af_kb_entries')) {
+    if (!$ids || !$db->table_exists('af_kb_entries')) {
         return [];
     }
 
