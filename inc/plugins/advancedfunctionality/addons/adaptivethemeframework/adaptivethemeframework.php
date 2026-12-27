@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.43');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.44');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -3182,6 +3182,11 @@ function af_adaptivethemeframework_activate(): bool
 
 function af_adaptivethemeframework_upgrade(): bool
 {
+    try {
+        af_adaptivethemeframework_ensure_ownership_schema();
+    } catch (Throwable $error) {
+        return af_adaptivethemeframework_activation_failure($error);
+    }
     af_adaptivethemeframework_ensure_page_settings();
     return af_atf_studio_upgrade() && af_atf_config_migrate() && af_atf_forum_image_schema() && af_adaptivethemeframework_acquire_templates();
 }
@@ -3435,6 +3440,8 @@ function af_adaptivethemeframework_ownership_columns(): array
     ];
 }
 
+require_once __DIR__.'/template-storage.php';
+
 function af_adaptivethemeframework_ensure_ownership_schema(): bool
 {
     global $db;
@@ -3442,12 +3449,15 @@ function af_adaptivethemeframework_ensure_ownership_schema(): bool
         return true;
     }
     $table = AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME;
-    af_adaptivethemeframework_activation_stage('ensure_schema');
-    if (!$db->table_exists($table)) {
+    af_adaptivethemeframework_activation_stage('template_storage_preflight');
+    $tables = af_atf_template_storage_tables();
+    $exists = $db->table_exists($table);
+    // A new owner table is created explicitly below. Validate existing tables before schema changes.
+    af_atf_require_template_storage($exists ? $tables : array_values(array_diff($tables, [TABLE_PREFIX.$table])));
+    if (!$exists) {
         af_adaptivethemeframework_activation_stage('create_ownership_table');
         $collation = $db->build_create_table_collation();
-        // Do not force MyISAM: the server/project default may provide transactional DDL/DML.
-        $db->write_query("CREATE TABLE " . TABLE_PREFIX . $table . " (
+        if (!$db->write_query("CREATE TABLE " . TABLE_PREFIX . $table . " (
             id int unsigned NOT NULL AUTO_INCREMENT,
             template_name varchar(120) NOT NULL DEFAULT '', template_sid int NOT NULL DEFAULT 0,
             template_tid int unsigned NOT NULL DEFAULT 0, previous_exists tinyint(1) NOT NULL DEFAULT 0,
@@ -3459,7 +3469,10 @@ function af_adaptivethemeframework_ensure_ownership_schema(): bool
             updated_at int unsigned NOT NULL DEFAULT 0, restored_at int unsigned NOT NULL DEFAULT 0,
             PRIMARY KEY (id), UNIQUE KEY template_lease (template_sid, template_name),
             KEY ownership_state (ownership_state), KEY template_tid (template_tid)
-        ){$collation}");
+        ) ENGINE=InnoDB{$collation}", true)) {
+            throw new RuntimeException('ATF_TEMPLATE_STORAGE_UNAVAILABLE: '.TABLE_PREFIX.$table
+                .'. Could not create the InnoDB table. Verify database privileges.');
+        }
     } else {
         foreach (af_adaptivethemeframework_ownership_columns() as $column => $definition) {
             af_adaptivethemeframework_activation_stage('inspect_column[' . $column . ']');
@@ -3492,6 +3505,7 @@ function af_adaptivethemeframework_ensure_ownership_schema(): bool
         }
     }
     af_adaptivethemeframework_activation_stage('validate_schema');
+    af_atf_require_template_storage($tables);
     if (!$db->table_exists($table)) {
         throw new RuntimeException('ownership table does not exist after schema migration');
     }
@@ -3561,12 +3575,13 @@ function af_adaptivethemeframework_acquire_templates(): bool
         // file, fail before the first template lease/write instead of leaving a
         // partially acquired ATF ownership state.
         af_adaptivethemeframework_validate_template_seeds();
+        af_adaptivethemeframework_ensure_ownership_schema();
     } catch (Throwable $error) {
         return af_adaptivethemeframework_activation_failure($error);
     }
 
     foreach (af_adaptivethemeframework_template_seeds() as $name => $path) {
-        if (!af_adaptivethemeframework_acquire_template($name, $path)) {
+        if (!af_adaptivethemeframework_acquire_template($name, $path, true)) {
             return false;
         }
     }
@@ -3602,10 +3617,7 @@ function af_adaptivethemeframework_ownership_conflict(
 function af_atf_legacy_lease_transaction(callable $work): mixed
 {
     global $db;
-    $writer = $db->write_link ?? null;
-    if (!$writer instanceof mysqli || !preg_match('/\A[A-Za-z0-9_]*\z/D', (string)TABLE_PREFIX)) {
-        throw new RuntimeException('ATF_TEMPLATE_TRANSACTION_UNAVAILABLE');
-    }
+    $tables = af_atf_template_storage_tables();
 
     $autocommit = $db->write_query('SELECT @@autocommit AS enabled', true);
     // MySQL rejects SET TRANSACTION while a transaction is already active.
@@ -3616,20 +3628,13 @@ function af_atf_legacy_lease_transaction(callable $work): mixed
     }
 
     try {
-        $tables = [TABLE_PREFIX . 'templates', TABLE_PREFIX . 'templatesets',
-            TABLE_PREFIX . AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME];
-        sort($tables, SORT_STRING);
         foreach ($tables as $table) {
-            if (!$db->write_query("SELECT 1 FROM {$table} LIMIT 0 FOR UPDATE", true)) {
-                throw new RuntimeException('ATF_TEMPLATE_STORAGE_UNAVAILABLE');
+            if (!$db->write_query("SELECT 1 FROM `{$table}` LIMIT 0 FOR UPDATE", true)) {
+                throw new RuntimeException('ATF_TEMPLATE_STORAGE_UNAVAILABLE: '.$table
+                    .'. Open AdvancedFunctionality > ATF template storage.');
             }
         }
-        $names = "'" . implode("','", $tables) . "'";
-        $storage = $db->write_query("SELECT COUNT(*) AS verified FROM information_schema.TABLES
-            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ({$names}) AND ENGINE='InnoDB'", true);
-        if (!$storage || (int)$db->fetch_field($storage, 'verified') !== count($tables)) {
-            throw new RuntimeException('ATF_TEMPLATE_STORAGE_NOT_TRANSACTIONAL');
-        }
+        af_atf_require_template_storage($tables);
         $result = $work();
         if (!$db->write_query('COMMIT', true)) {
             throw new RuntimeException('ATF_TEMPLATE_COMMIT_UNCONFIRMED');
@@ -3653,7 +3658,7 @@ function af_atf_legacy_lease_row(string $table, string $where): array
     return $db->fetch_array($result) ?: [];
 }
 
-function af_adaptivethemeframework_acquire_template(string $templateName, string $seedPath): bool
+function af_adaptivethemeframework_acquire_template(string $templateName, string $seedPath, bool $schemaReady = false): bool
 {
     global $db;
     if (!is_object($db)) {
@@ -3661,9 +3666,7 @@ function af_adaptivethemeframework_acquire_template(string $templateName, string
     }
     try {
         $templateNameSql = $db->escape_string($templateName);
-        if (!af_adaptivethemeframework_ensure_ownership_schema()) {
-            throw new RuntimeException('ownership schema validation failed');
-        }
+        if (!$schemaReady) af_adaptivethemeframework_ensure_ownership_schema();
         af_adaptivethemeframework_activation_stage('validate_template_seed[template=' . $templateName . ']');
         $seed = @file_get_contents($seedPath);
         $seed = is_string($seed) ? $seed : '';
@@ -3871,7 +3874,7 @@ function af_adaptivethemeframework_release_templates(): bool
     if (!is_object($db)) {
         return false;
     }
-    if (!$db->table_exists($table)) {
+    if (!$db->table_exists($table) && !af_is_addon_enabled(AF_ADAPTIVETHEMEFRAMEWORK_ID)) {
         return true;
     }
 
@@ -3879,6 +3882,8 @@ function af_adaptivethemeframework_release_templates(): bool
         (ownership_state='manual_override' AND restored_at=0)";
     $ok = true;
     try {
+        af_adaptivethemeframework_activation_stage('template_storage_preflight');
+        af_atf_require_template_storage(af_atf_template_storage_tables());
         $candidates = $db->write_query('SELECT id,template_sid,template_name FROM ' . TABLE_PREFIX . $table
             . ' WHERE ' . $states . ' ORDER BY id', true);
         if (!$candidates) {
