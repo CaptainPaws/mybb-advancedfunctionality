@@ -22,10 +22,21 @@ final class AF_ACS_CheckStatusService
                 $profile=$dto['data']['ability_profile']['effects']??[];
                 if (!$dto || count($profile)!==1 || !empty($dto['data']['definition']['costs'])
                     || !empty($dto['data']['definition']['form_requirement'])) throw new RuntimeException('ACS_CHECK_CAPABILITY');
-                $definition=AF_ACS_KnowledgeBaseAdapter::statusEffect($dto,reset($profile));
+                $component=reset($profile);
+                if ($r3 && in_array($component['parameters']['effect_type']??null,['cleanse','dispel'],true)) {
+                    $removal=AF_ACS_KnowledgeBaseAdapter::removalEffect($dto,$component);
+                    if ($removal['trigger']!=='on_cast' || $removal['policy']['chance']!==100) {
+                        throw new RuntimeException('ACS_CHECK_CAPABILITY');
+                    }
+                    $plan[$degree][$index]=['dto'=>$dto,'definition_ref'=>$removal['effect_definition_ref'],
+                        'operation'=>['kind'=>'status_remove','session_id'=>$session['id'],'encounter_id'=>$encounter['id'],
+                            'target'=>$actor['id'],'policy'=>$removal['policy']]];
+                    continue;
+                }
+                $definition=AF_ACS_KnowledgeBaseAdapter::statusEffect($dto,$component);
                 $spec=$definition['instance'];unset($definition['instance']);
                 if ($definition['polarity']!=='positive' || $definition['trigger']!=='on_cast'
-                    || $spec['scope']!=='session' || !empty($spec['upkeep']) || !empty($spec['periodic'])
+                    || $spec['scope']!=='session' || !empty($spec['upkeep']) || (!$r3 && !empty($spec['periodic']))
                     || array_diff(array_keys($spec['mechanical_parameters']),$r3?['blocks_ordinary_actions','competition']:['blocks_ordinary_actions'])) {
                     throw new RuntimeException('ACS_CHECK_CAPABILITY');
                 }

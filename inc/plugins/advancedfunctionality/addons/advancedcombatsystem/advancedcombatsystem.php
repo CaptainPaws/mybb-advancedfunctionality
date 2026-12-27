@@ -355,7 +355,7 @@ function af_advancedcombatsystem_xmlhttp(): void
         }
         elseif($op==='check_seal') {
             $input=[];
-            foreach (['operation_key','action_key','expected_version','entity_id','target_id','target_version','definition_fingerprint','retry_event_id','prose'] as $field) {
+            foreach (['operation_key','action_key','expected_version','entity_id','target_id','target_version','definition_fingerprint','retry_event_id','prose','implant_confirmation','implant_item_id','implant_slot'] as $field) {
                 $input[$field]=$mybb->get_input($field);
             }
             $data=af_advancedcombatsystem_encounters()->checkExecution()->seal(

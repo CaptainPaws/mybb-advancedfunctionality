@@ -108,12 +108,13 @@ final class AF_ACS_CheckExecutionService
             || $context['session_id']!==$session['id'] || $context['encounter_id']!==$submission['encounter_id']) {
             throw new RuntimeException('ACS_PUBLICATION_CONTEXT_MISMATCH');
         }
+        $implant=$payload['noncombat_check']['implant_selection']??[];
         return $this->execute($session,[
             'actor_uid'=>$uid,'encounter_id'=>$submission['encounter_id'],'entity_id'=>$payload['intent']['entity_id'],
             'action_key'=>$payload['pin']['key'],'definition_fingerprint'=>$payload['pin']['fingerprint'],
             'publication_fid'=>$context['fid'],'target_id'=>$payload['intent']['targets'][0],
             'target_version'=>$payload['intent']['state_revision']['target_revision']??null,
-        ],$payload['intent']['intent_id'],false,$retained,$apply);
+        ]+$implant,$payload['intent']['intent_id'],false,$retained,$apply);
     }
 
     private function execute(array $session,array $request,string $operation,bool $seal=false,?array $retained=null,bool $apply=true): array
@@ -254,7 +255,8 @@ final class AF_ACS_CheckExecutionService
                     'inventory_plan'=>$inventory['consume'],'resource_hash'=>$resourceState===null?null:hash('sha256',AF_ACS_Repository::json($resourceState)),
                     'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>$cost->record(),$action->costs),
                     'degree'=>$degree,'outcome'=>$succeeded?'succeeded':'failed','audience'=>$audience->value,'audience_ids'=>$audienceIds,
-                    'policy_version'=>$policy->version,'probability'=>$prepared->probability,'consequences'=>$action->data['consequences'][$degree]??[]],$sample);
+                    'policy_version'=>$policy->version,'probability'=>$prepared->probability,'consequences'=>$action->data['consequences'][$degree]??[]]
+                +($implantPlan?['implant_selection'=>array_intersect_key($request,array_flip(['implant_confirmation','implant_item_id','implant_slot']))]:[]),$sample);
             return $session;
         }
         if ($retained!==null && ($saved['degree']!==$degree || $saved['outcome']!==($succeeded?'succeeded':'failed'))) {

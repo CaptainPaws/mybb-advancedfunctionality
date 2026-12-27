@@ -58,7 +58,7 @@ trait AF_ACS_CheckResourcePersistence
         if ($statuses) {
             $snapshots=[];
             foreach ($statuses as $index=>$entry) {
-                $ref=$entry['operation']['effect_definition_ref'];
+                $ref=$entry['operation']['effect_definition_ref']??$entry['definition_ref'];
                 $snapshots[$index]=$this->insertSnapshot($session['id'],['source_system'=>'knowledgebase','source_key'=>$ref['key'],
                     'contract_id'=>'ic-acs.check-status.v1','contract_version'=>'1'],
                     ['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'definition'=>$entry['dto']]);
