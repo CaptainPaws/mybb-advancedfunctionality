@@ -613,6 +613,11 @@ class AF_Admin
                 echo '<p><a href="index.php?module=advancedfunctionality&amp;af_view=environment">'
                     .htmlspecialchars_uni($lang->af_lc_environment).'</a></p>';
             }
+            if (function_exists('pluginloaderhub_admin_allowed') && pluginloaderhub_admin_allowed('index')
+                && is_file(MYBB_ADMIN_DIR.'modules/pluginloaderhub/index.php')) {
+                echo '<p><a href="index.php?module=pluginloaderhub">'
+                    .htmlspecialchars_uni($lang->af_external_plugins ?? 'External plugins').'</a></p>';
+            }
             $addons = self::discoverAddons();
             $data = AF_Admin_Environment::read()['data'];
             $settings = AF_Admin_Lifecycle::settings();
@@ -2266,6 +2271,7 @@ function af_ensure_core_languages(bool $force = false): void
             'af_open_settings' => 'Открыть параметры',
             'af_addon_enabled' => 'Аддон включён.',
             'af_afo_bridge_modified' => 'Откройте список плагинов MyBB, проверьте изменённый мост AdvancedFontAwesome и отключите его штатным действием.',
+            'af_external_plugins' => 'Внешние плагины',
             'af_task_sync_failed' => 'Синхронизация задач MyBB не завершена ({1}). Сведения сохранены в диагностике жизненного цикла AF.',
             'af_task_plugin_active' => 'AF активирован. ',
             'af_task_plugin_inactive' => 'AF отключён. ',
@@ -2468,6 +2474,7 @@ function af_ensure_core_languages(bool $force = false): void
             'af_open_settings' => 'Open settings',
             'af_addon_enabled' => 'Addon enabled.',
             'af_afo_bridge_modified' => 'Review the modified AdvancedFontAwesome bridge and deactivate it using the MyBB plugin list.',
+            'af_external_plugins' => 'External plugins',
             'af_task_sync_failed' => 'MyBB task synchronization did not complete ({1}). See the AF lifecycle diagnostic.',
             'af_task_plugin_active' => 'AF is active. ',
             'af_task_plugin_inactive' => 'AF is inactive. ',
