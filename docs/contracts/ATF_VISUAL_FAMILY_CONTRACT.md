@@ -186,3 +186,7 @@ Studio native catalog exposes `atf.rules.*` for the document shell, header,
 navigation, sidebar, search, section, rule, question, answer and empty state.
 AdvancedRules owns the route, markup and access to drafts in ACP. Studio keeps
 its existing publication and preview permissions.
+
+## AdvancedChronology
+
+`chronology.php` и `episodechecker.php` используют ATF Page Shell. Панель эпизода регистрируется в `thread.before_posts`. Нативный каталог `atf.achron.*` описывает шкалу и её группу, карточку, статус, участников, индикатор хода, сводку, фильтры, календарную навигацию и панель темы. Три поверхности используют активное семейство и существующие роли рамок. [Матрица](../addons/advancedchronology/INTEGRATIONS.md#atf)

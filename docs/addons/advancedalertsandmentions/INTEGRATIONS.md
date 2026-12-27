@@ -9,3 +9,7 @@
 - [ACS_INTEGRATION_CONTRACTS.md](../../contracts/ACS_INTEGRATION_CONTRACTS.md)
 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
+
+## AdvancedChronology
+
+AAM 1.1.5 расширяет существующие транзакционные квитанции событиями `achron_*`. Пакет включает ID эпизода и события, но не включает пользовательский контент. AAM перепроверяет намерение через владельческий адаптер в транзакции доставки. При показе уведомления ссылка формируется для текущего зрителя после проверки ACL. Действующие типы и сообщения ACS используют прежний контракт. [Доставка и восстановление](../advancedchronology/INTEGRATIONS.md#aam-aas-и-advancedmenu)

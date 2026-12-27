@@ -10,6 +10,7 @@
 | [advancedappearance](addons/advancedappearance/README.md) | Appearance Studio и настройка внешнего вида | [Связи](addons/advancedappearance/INTEGRATIONS.md) |
 | [advancedbuddylist](addons/advancedbuddylist/README.md) | Список друзей/игнорируемых на данных MyBB | [Связи](addons/advancedbuddylist/INTEGRATIONS.md) |
 | [advancedcharacters](addons/advancedcharacters/README.md) | Каталог и карточки персонажей | [Связи](addons/advancedcharacters/INTEGRATIONS.md) |
+| [advancedchronology](addons/advancedchronology/README.md) | Игровые даты, хронология и персональный Episode Checker | [Связи](addons/advancedchronology/INTEGRATIONS.md) |
 | [advancedcombatsystem](addons/advancedcombatsystem/README.md) | Боевая система и интеграционные адаптеры | [Связи](addons/advancedcombatsystem/INTEGRATIONS.md) |
 | [advancededitor](addons/advancededitor/README.md) | Редактор, медиа и sticker pack | [Связи](addons/advancededitor/INTEGRATIONS.md) |
 | [advancedelementtheme](addons/advancedelementtheme/README.md) | Темы элементов KB | [Связи](addons/advancedelementtheme/INTEGRATIONS.md) |
