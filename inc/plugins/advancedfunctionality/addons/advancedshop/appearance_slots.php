@@ -152,15 +152,67 @@ function af_advancedshop_assert_transactional_tables(array $tables): void
     }
 }
 
+/** Shop-owned proof of a line whose debit and delivery share this transaction. */
+function af_advancedshop_pet_paid_line(int $uid, int $orderId, int $line): array
+{
+    global $db, $mybb;
+    if ($uid !== (int)($mybb->user['uid'] ?? 0) || $orderId < 1 || $line < 0) throw new RuntimeException('PETS_ORDER_UNCONFIRMED');
+    AF_ADVINV_WriterBoundary::assertOwnedTransaction($db->write_link,$uid);
+    $query = $db->write_query('SELECT uid,items_json FROM '.TABLE_PREFIX.'af_shop_orders WHERE order_id='.$orderId." AND status='paid' FOR UPDATE",true);
+    $order = $query ? $db->fetch_array($query) : null;
+    $item = $order && (int)$order['uid'] === $uid ? (af_advancedshop_json_decode_assoc($order['items_json'])[$line] ?? null) : null;
+    if (!is_array($item) || ($item['kb_type'] ?? '') !== 'arpg_pet' || !isset($item['pet_definition'])) {
+        throw new RuntimeException('PETS_ORDER_UNCONFIRMED');
+    }
+    return $item;
+}
+
+function af_advancedshop_is_pet_line(array $item): bool
+{
+    return $item['kb_type'] === 'arpg_pet' && $item['source_type'] === 'kb';
+}
+
+function af_advancedshop_pet_cart_permit(string $checkoutKey, array $items): string
+{
+    global $mybb;
+    $quoted = [];
+    foreach ($items as $line=>$item) {
+        $quoted[$line] = array_intersect_key($item,array_flip(['slot_id','shop_id','kb_id','kb_key','qty','price_each','currency','pet_definition']));
+    }
+    return hash_hmac('sha256',json_encode(['pet_cart_v1',$checkoutKey,$quoted],JSON_THROW_ON_ERROR),
+        (string)$mybb->user['loginkey']);
+}
+
+function af_advancedshop_lock_pet_line(array $item, string $requestedKey): array
+{
+    global $db;
+    if ($requestedKey === '' || $item['qty'] < 1 || $item['qty'] > 1000 || $item['price_each'] < 0
+        || !af_is_addon_enabled('advancedpets') || !af_advinv_reservation_writers_enabled()) {
+        throw new RuntimeException('PETS_CHECKOUT_UNAVAILABLE');
+    }
+    $query = $db->write_query('SELECT s.price,s.currency,s.stock,s.enabled,s.kb_id,s.kb_key,s.kb_type,c.enabled AS category_enabled
+        FROM '.TABLE_PREFIX.'af_shop_slots s JOIN '.TABLE_PREFIX.'af_shop_categories c ON c.cat_id=s.cat_id AND c.shop_id=s.shop_id
+        WHERE s.slot_id='.(int)$item['slot_id'].' FOR UPDATE',true);
+    $slot = $query ? $db->fetch_array($query) : null;
+    if (!$slot || empty($slot['enabled']) || empty($slot['category_enabled']) || (int)$slot['price'] !== $item['price_each']
+        || $slot['currency'] !== $item['currency'] || (int)$slot['kb_id'] !== $item['kb_id'] || $slot['kb_key'] !== $item['kb_key']
+        || $slot['kb_type'] !== 'arpg_pet' || ((int)$slot['stock'] >= 0 && (int)$slot['stock'] < $item['qty'])) {
+        throw new RuntimeException('PETS_CHECKOUT_CHANGED');
+    }
+    require_once AF_ADDONS.'advancedpets/advancedpets.php';
+    $collection = af_advancedpets_collection();
+    return ['pet_definition'=>$collection->shopQuote($item['kb_key']),'pet_limited_stock'=>(int)$slot['stock'] >= 0];
+}
+
 /** Shared checkout service. Cart and balance are reread after locking, before charging. */
-function af_advancedshop_checkout_order(int $uid, array $shop, string $requestedKey='', string $developmentPermit=''): array
+function af_advancedshop_checkout_order(int $uid, array $shop, string $requestedKey='', string $developmentPermit='', string $petPermit=''): array
 {
     global $db,$mybb;
     if ($uid!==(int)($mybb->user['uid']??0) || !af_advancedshop_can_buy() || !af_advancedshop_can_view_shop()
         || !empty($mybb->usergroup['isbannedgroup'])) throw new RuntimeException('Not allowed');
     if ($requestedKey!=='' && !preg_match('/^[a-f0-9]{64}$/D',$requestedKey)) throw new RuntimeException('Invalid checkout key.');
     af_advancedshop_require_balance_runtime();
-    return af_advancedshop_order_transaction($uid,function()use($db,$mybb,$uid,$shop,$requestedKey,$developmentPermit){
+    return af_advancedshop_order_transaction($uid,function()use($db,$mybb,$uid,$shop,$requestedKey,$developmentPermit,$petPermit){
         if ($requestedKey!=='') {
             $prior=$db->fetch_array($db->simple_select('af_shop_orders','*',"uid={$uid} AND checkout_key='".$db->escape_string($requestedKey)."' AND shop_id=".(int)$shop['shop_id'],['limit'=>1]));
             if ($prior) {
@@ -198,6 +250,13 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         if (!defined('AF_BALANCE_TABLE')) throw new RuntimeException('Balance is unavailable.');
         $required[]=AF_BALANCE_TABLE;
         if (!empty($mybb->settings['af_balance_tx_enable'])) $required[]=AF_BALANCE_TX_TABLE;
+        $petLines = array_filter($items,'af_advancedshop_is_pet_line');
+        uasort($petLines,static fn(array $left,array $right): int => $left['slot_id'] <=> $right['slot_id']);
+        foreach ($petLines as $line=>$item) $items[$line] += af_advancedshop_lock_pet_line($item,$requestedKey);
+        $petLines = array_intersect_key($items,$petLines);
+        if ($petLines && !hash_equals(af_advancedshop_pet_cart_permit($key,$petLines),$petPermit)) {
+            throw new RuntimeException('PETS_CHECKOUT_CHANGED');
+        }
         $slotQuantities=[];
         $implantCurrencies = [];
         foreach($items as $item){
@@ -213,7 +272,7 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
                     || $slot['currency'] !== $item['currency']) throw new RuntimeException(af_advancedshop_development_unavailable_label());
                 $implantCurrencies[$item['currency']] = true;
             }
-            if (isset($item['development'])) continue;
+            if (isset($item['development']) || isset($item['pet_definition'])) continue;
             if ($item['source_type']==='appearance_slot') {
                 $slotQuantities[$item['slot_target']]=($slotQuantities[$item['slot_target']]??0)+(int)$item['qty'];
                 $required[]='af_aa_slot_grants';
@@ -250,6 +309,12 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         foreach ($items as $line=>$item) {
             if (isset($item['development'])) {
                 af_advancedshop_deliver_development($uid,$id,(int)$line,$development['subject'],$item);
+            } elseif (isset($item['pet_definition'])) {
+                af_advancedpets_collection()->deliverShopLine($uid,$id,(int)$line);
+                if (!empty($item['pet_limited_stock']) && !$db->write_query('UPDATE '.TABLE_PREFIX.'af_shop_slots SET stock=stock-'.(int)$item['qty']
+                    .' WHERE slot_id='.(int)$item['slot_id'].' AND stock>='.(int)$item['qty'],true)) {
+                    throw new RuntimeException('PETS_CHECKOUT_CHANGED');
+                }
             } else {
                 af_advancedshop_grant_inventory_item($uid,$item,$id,(int)$line);
                 if (isset($item['implant_definition']) && !$db->write_query('UPDATE '.TABLE_PREFIX.'af_shop_slots SET stock=stock-1

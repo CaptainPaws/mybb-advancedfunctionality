@@ -81,6 +81,13 @@ final class AF_ADVINV_WriterBoundary
         }
     }
 
+    public static function assertOwnedTransaction(mysqli $connection, int $owner): void
+    {
+        if (!in_array($owner,self::$transactions[spl_object_id($connection)] ?? [],true)) {
+            throw new RuntimeException('INV_WRITER_BOUNDARY_REQUIRED');
+        }
+    }
+
     /** Same InnoDB owner row as standalone writers. The parent owns COMMIT and releases the row locks. */
     public function participateGrant(int $uid,callable $work): mixed
     {

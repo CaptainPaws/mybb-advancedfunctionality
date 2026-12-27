@@ -1078,6 +1078,19 @@ function af_advancedshop_activate(): void
     if (function_exists('rebuild_settings')) { rebuild_settings(); }
 }
 
+function af_advancedshop_upgrade(): bool
+{
+    global $db;
+    // Keep custom theme rows intact. The default cart template carries the pet quote.
+    $file = AF_ADVSHOP_TPL_DIR.'advancedshop_cart.html';
+    if (!is_readable($file)) return false;
+    $template = file_get_contents($file);
+    if ($template === false || $template === '') return false;
+    $db->update_query('templates',['template'=>$db->escape_string($template),'dateline'=>TIME_NOW],
+        "title='advancedshop_cart' AND sid=-2");
+    return true;
+}
+
 function af_advancedshop_deactivate(): void
 {
     foreach (['shop', 'shop_manage'] as $alias) {
@@ -2042,7 +2055,7 @@ function af_advancedshop_render_cart(): void
     add_breadcrumb($lang->af_advancedshop_cart_title ?? 'Cart', af_advancedshop_url('shop_cart', ['shop' => (string)$shop['code']]));
     $cart=af_advancedshop_order_transaction((int)$mybb->user['uid'],function()use($shop,$mybb){$cart=af_advancedshop_get_or_create_cart((int)$shop['shop_id'],(int)$mybb->user['uid']);$cart['checkout_key']=af_advancedshop_cart_key((int)$cart['cart_id']);return $cart;});
     $checkout_key=htmlspecialchars_uni($cart['checkout_key']);
-    $development_quote = $development_error = '';
+    $development_quote = $development_error = $pet_quote = $pet_error = '';
     $offers = [];
     $cartId = (int)$cart['cart_id'];
     $hasCompetencies = $db->fetch_field($db->query('SELECT 1 AS found FROM '.TABLE_PREFIX.'af_shop_cart_items ci
@@ -2060,6 +2073,24 @@ function af_advancedshop_render_cart(): void
             $offers = array_column($development['offers'],null,'slot_id');
         } catch (Throwable $error) {
             $development_error = af_advancedshop_development_unavailable_label();
+        }
+    }
+    $hasPets = $db->fetch_field($db->query('SELECT 1 AS found FROM '.TABLE_PREFIX.'af_shop_cart_items ci
+        JOIN '.TABLE_PREFIX.'af_shop_slots s ON s.slot_id=ci.slot_id
+        WHERE ci.cart_id='.$cartId." AND s.kb_type='arpg_pet' LIMIT 1"),'found');
+    if ($hasPets) {
+        try {
+            if (!af_is_addon_enabled('advancedpets')) throw new RuntimeException('PETS_CHECKOUT_UNAVAILABLE');
+            require_once AF_ADDONS.'advancedpets/advancedpets.php';
+            $collection = af_advancedpets_collection();
+            [$lines] = af_advancedshop_checkout_collect_items($cartId);
+            $petLines = array_filter($lines,'af_advancedshop_is_pet_line');
+            foreach ($petLines as &$item) $item['pet_definition'] = $collection->shopQuote($item['kb_key']);
+            unset($item);
+            if (!$petLines) throw new RuntimeException('PETS_CHECKOUT_UNAVAILABLE');
+            $pet_quote = af_advancedshop_pet_cart_permit($cart['checkout_key'],$petLines);
+        } catch (Throwable) {
+            $pet_error = af_advancedshop_pick_lang('Покупка питомца сейчас недоступна.','Pet checkout is currently unavailable.');
         }
     }
     [$itemsHtml, $totalByCurrency] = af_advancedshop_build_cart_items($cart,$offers);
@@ -2089,6 +2120,7 @@ function af_advancedshop_render_cart(): void
         }
         $totalsSummary[] = '0';
     }
+    if ($pet_error !== '') $development_error = $pet_error;
     $can_checkout = $insufficientLines || $development_error !== '' ? 'disabled="disabled"' : '';
     $msg = $insufficientLines
         ? '<div class="af-shop-error">' . htmlspecialchars_uni(($lang->af_advancedshop_error_not_enough_money ?? 'Not enough money') . ': ' . implode(', ', $insufficientLines)) . '</div>'
@@ -2247,8 +2279,17 @@ function af_advancedshop_checkout(): void
     $uid=(int)($mybb->user['uid']??0);
     if ($uid<=0) af_advancedshop_json_err('auth',403);
     $shop=af_advancedshop_current_shop();
-    try {$order=af_advancedshop_checkout_order($uid,$shop,(string)$mybb->get_input('checkout_key'),(string)$mybb->get_input('development_quote'));}
-    catch(Throwable $e){af_advancedshop_json_err('Покупка не завершена: '.$e->getMessage(),409);return;}
+    try {$order=af_advancedshop_checkout_order($uid,$shop,(string)$mybb->get_input('checkout_key'),(string)$mybb->get_input('development_quote'),(string)$mybb->get_input('pet_quote'));}
+    catch(Throwable $e){
+        $message = match ($e->getMessage()) {
+            'PETS_CHECKOUT_CHANGED' => af_advancedshop_pick_lang('Условия покупки питомца изменились. Обновите корзину.','The pet offer changed. Reload the cart.'),
+            'PETS_ORDER_UNCONFIRMED','PETS_CHECKOUT_UNAVAILABLE','PETS_SPECIES_UNAVAILABLE','PETS_SPECIES_CHANGED' =>
+                af_advancedshop_pick_lang('Покупка питомца сейчас недоступна.','Pet checkout is currently unavailable.'),
+            default => $e instanceof mysqli_sql_exception ? af_advancedshop_pick_lang('Обновите корзину и проверьте заказ.','Reload the cart and check the order.') : $e->getMessage(),
+        };
+        af_advancedshop_json_err($message,409);
+        return;
+    }
     $orderId=(int)$order['order_id'];$items=af_advancedshop_json_decode_assoc($order['items_json']);$totalsByCurrency=[];
     foreach($items as $item){$currency=af_advancedshop_normalize_currency_slug($item['currency']);
         $totalsByCurrency[$currency]=($totalsByCurrency[$currency]??0)+(int)$item['qty']*(int)$item['price_each'];}
@@ -2269,6 +2310,9 @@ function af_advancedshop_checkout(): void
     $successTarget = ($hasAbilityItems && !$hasRegularItems) ? 'abilities' : 'inventory';
     $hasSlots=(bool)array_filter($items,static fn($item)=>$item['source_type']==='appearance_slot');
     if ($hasSlots && count(array_filter($items,static fn($item)=>$item['source_type']!=='appearance_slot'))===0) $successTarget='appearance';
+
+    $petItems = array_filter($successItems,static fn(array $item): bool => $item['destination'] === 'pets');
+    if ($petItems && count($petItems) === count($successItems)) $successTarget = 'pets';
 
     af_advancedshop_json_ok([
         'shop_code' => (string)$shop['code'],
@@ -2295,6 +2339,7 @@ function af_advancedshop_checkout(): void
             'inventory' => af_advancedshop_inventory_url($uid),
             'abilities' => af_advancedshop_abilities_url($uid),
             'appearance' => $hasSlots?'apstudio.php':'',
+            'pets' => $petItems?'pets.php':'',
         ],
     ]);
 }
@@ -2640,6 +2685,7 @@ function af_advancedshop_checkout_item_is_ability(array $item): bool
 
 function af_advancedshop_checkout_item_destination(array $item): string
 {
+    if (($item['kb_type'] ?? '') === 'arpg_pet' && isset($item['pet_definition'])) return 'pets';
     if (($item['source_type']??'')==='appearance_slot') return 'appearance';
     return af_advancedshop_checkout_item_is_ability($item) ? 'abilities' : 'inventory';
 }
@@ -2730,6 +2776,7 @@ function af_advancedshop_grant_inventory_item(int $uid, array $item, int $orderI
 /** Internal delivery implementation; modern mode requires the shared owner lock. */
 function af_advancedshop_grant_inventory_item_locked(int $uid, array $item, int $orderId=0, int $line=0): int
 {
+    if (($item['kb_type'] ?? '') === 'arpg_pet') throw new RuntimeException('PETS_CHECKOUT_UNAVAILABLE');
     if (isset($item['implant_definition'])) {
         if (!af_is_addon_enabled('knowledgebase') || !af_advinv_reservation_writers_enabled()) {
             throw new RuntimeException(af_advancedshop_development_unavailable_label());
