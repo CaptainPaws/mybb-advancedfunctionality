@@ -18,6 +18,7 @@ require_once AF_KB_BASE . 'modules/arpg_editor.php';
 require_once AF_KB_BASE . 'modules/arpg_bestiary.php';
 require_once AF_KB_BASE . 'modules/arpg_competency.php';
 require_once AF_KB_BASE . 'modules/arpg_specialization.php';
+require_once AF_KB_BASE . 'modules/arpg_implants.php';
 require_once AF_KB_BASE . 'modules/arpg_starting_competencies.php';
 define('AF_KB_MARK', '<!--af_kb_assets-->');
 define('AF_KB_RULES_SCHEMA', 'af_kb.rules.v1');
@@ -7353,6 +7354,14 @@ function af_kb_validate_arpg_entry_by_type(string $type, array $payload, array &
                 $errors[] = 'Base EP must be a finite non-negative number: rules.' . $key;
             }
         }
+    }
+    if ($type === 'arpg_item' && (isset($payload['rules']['implant']) || ($payload['rules']['item_kind'] ?? null) === 'implant')
+        && !af_kb_implant_rules_valid($payload['rules'])) {
+        $errors[] = af_kb_is_ru() ? 'Проверьте определение импланта в rules.implant.' : 'Check the implant definition in rules.implant.';
+    }
+    if ($type === 'arpg_origin' && array_key_exists('anatomy',$payload['rules'])
+        && !af_kb_anatomy_rules_valid($payload['rules']['anatomy'])) {
+        $errors[] = af_kb_is_ru() ? 'Проверьте анатомический шаблон в rules.anatomy.' : 'Check the anatomical template in rules.anatomy.';
     }
     if ($type === 'arpg_ability') {
         $payload['rules'] = af_kb_arpg_omit_empty_ability_timing($payload['rules']);

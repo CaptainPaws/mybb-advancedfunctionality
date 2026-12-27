@@ -3278,7 +3278,7 @@ function af_advinv_add_item_locked(int $uid, array $item): int
         foreach (['entity'=>$entity,'subtype'=>$subtype,'kb_type'=>$kbType,'kb_key'=>$kbKey] as $field=>$value) $where .= ' AND BINARY '.$field."=BINARY '".$db->escape_string($value)."'";
         $where .= " AND BINARY COALESCE(meta_json,'')=BINARY '".$db->escape_string((string)$metaJson)."' AND NOT EXISTS (SELECT 1 FROM ".TABLE_PREFIX."af_advinv_reservations r WHERE r.item_id=".TABLE_PREFIX.AF_ADVINV_TABLE_ITEMS.".id AND r.status='active')";
     }
-    $row = $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty', $where, ['limit' => 1,'order_by'=>'id','order_dir'=>'ASC']));
+    $row = $subtype === 'implant' ? null : $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty', $where, ['limit' => 1,'order_by'=>'id','order_dir'=>'ASC']));
     if ($row) {
         $id = (int)$row['id'];
         $newQty = (int)$row['qty'] + $qty;
@@ -3725,6 +3725,7 @@ function af_inv_legacy_accessory_position(string $slot, array $item): string
 
 function af_inv_candidate_slots_for_item(array $item): array
 {
+    if (($item['subtype'] ?? null) === 'implant') return [];
     $entity = af_advancedinventory_normalize_entity((string)($item['entity'] ?? ''));
     if ($entity !== 'equipment') {
         return [];

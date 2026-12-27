@@ -2460,6 +2460,23 @@ function af_advancedshop_resolve_inventory_target(array $slotRow, array $kbProfi
     ];
 }
 
+/** Read the live KB item before admitting an implant into the existing order. */
+function af_advancedshop_implant_line(array $row): ?array
+{
+    if ($row['kb_type'] !== 'arpg_item' || !af_is_addon_enabled('knowledgebase')) return null;
+    require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
+    $leaf = af_kb_arpg_extract_rules_leaf(af_kb_decode_json((string)($row['kb_payload'] ?? '')));
+    if (($leaf['item_kind'] ?? null) !== 'implant' && !array_key_exists('implant',$leaf)) return null;
+    require_once AF_ADDONS.'advancedinventory/modules/WriterBoundary.php';
+    $entry = af_kb_arpg_acs_lookup('arpg_item',(string)$row['kb_key']);
+    $implant = $entry ? af_kb_implant_definition($entry) : null;
+    if (!$implant || !$implant['rules']['shop'] || !af_advinv_reservation_writers_enabled()
+        || (int)$entry['id'] !== (int)$row['kb_id'] || (int)$row['qty'] !== 1) {
+        throw new RuntimeException(af_advancedshop_development_unavailable_label());
+    }
+    return $implant['definition_version'];
+}
+
 function af_advancedshop_checkout_collect_items(int $cartId): array
 {
     global $db,$mybb;
@@ -2470,10 +2487,12 @@ function af_advancedshop_checkout_collect_items(int $cartId): array
     $titleRuCol = $kbCols['title_ru'] ?? null;
     $titleEnCol = $kbCols['title_en'] ?? null;
     $titleCol = $kbCols['title'] ?? null;
+    $payloadCol = $kbCols['data_json'] ?? $kbCols['meta_json'] ?? null;
     $q = $db->query("SELECT ci.qty, s.slot_id, s.shop_id, sh.code AS shop_code, s.cat_id, s.source_type, s.source_ref_id, s.kb_id, s.kb_type, s.kb_key, s.meta_json, s.price, s.currency
         , " . ($titleRuCol ? ('e.' . $titleRuCol) : "''") . " AS kb_title_ru
         , " . ($titleEnCol ? ('e.' . $titleEnCol) : "''") . " AS kb_title_en
         , " . ($titleCol ? ('e.' . $titleCol) : "''") . " AS kb_title
+        , " . ($payloadCol ? ('e.' . $payloadCol) : "''") . " AS kb_payload
         FROM " . TABLE_PREFIX . "af_shop_cart_items ci
         INNER JOIN " . TABLE_PREFIX . "af_shop_slots s ON(s.slot_id=ci.slot_id)
         INNER JOIN " . TABLE_PREFIX . af_advancedshop_shops_table() . " sh ON(sh.shop_id=s.shop_id)
@@ -2506,6 +2525,7 @@ function af_advancedshop_checkout_collect_items(int $cartId): array
                 $title = 'Item #' . (int)$row['slot_id'];
             }
         }
+        $implantPin = af_advancedshop_implant_line($row);
         $items[] = [
             'slot_id' => (int)$row['slot_id'],
             'shop_id' => (int)$row['shop_id'],
@@ -2523,7 +2543,7 @@ function af_advancedshop_checkout_collect_items(int $cartId): array
             'title' => $title,
             'price_each' => $price,
             'currency' => af_advancedshop_normalize_currency_slug((string)$row['currency']),
-        ];
+        ] + ($implantPin !== null ? ['implant_definition'=>$implantPin] : []);
         $currencySlug = af_advancedshop_normalize_currency_slug((string)$row['currency']);
         $totalsByCurrency[$currencySlug] = (int)($totalsByCurrency[$currencySlug] ?? 0) + ($qty * $price);
     }
@@ -2668,6 +2688,24 @@ function af_advancedshop_grant_inventory_item(int $uid, array $item, int $orderI
 /** Internal delivery implementation; modern mode requires the shared owner lock. */
 function af_advancedshop_grant_inventory_item_locked(int $uid, array $item, int $orderId=0, int $line=0): int
 {
+    if (isset($item['implant_definition'])) {
+        if (!af_is_addon_enabled('knowledgebase') || !af_advinv_reservation_writers_enabled()) {
+            throw new RuntimeException(af_advancedshop_development_unavailable_label());
+        }
+        require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
+        $entry = af_kb_arpg_acs_lookup('arpg_item',(string)$item['kb_key']);
+        $implant = $entry ? af_kb_implant_definition($entry) : null;
+        if (!$implant || !$implant['rules']['shop'] || (int)$entry['id'] !== (int)$item['kb_id']
+            || $item['qty'] !== 1 || $implant['definition_version'] !== $item['implant_definition']) {
+            throw new RuntimeException(af_advancedshop_development_unavailable_label());
+        }
+        return af_inv_add_item($uid,[
+            'entity'=>'resources','slot'=>'resources','subtype'=>'implant','kb_type'=>'arpg_item','kb_key'=>$implant['key'],
+            'qty'=>1,'title'=>af_kb_pick_text($entry,'title'),
+            'meta_json'=>json_encode(['implant_purchase'=>['order_id'=>$orderId,'line'=>$line,'definition_version'=>$implant['definition_version']],
+                'shop'=>['slot_id'=>(int)$item['slot_id'],'price_each'=>(int)$item['price_each']]],JSON_THROW_ON_ERROR),
+        ]);
+    }
     if (af_advancedshop_normalize_kb_type((string)($item['kb_type'] ?? '')) === 'arpg_competency') {
         throw new RuntimeException(af_advancedshop_development_unavailable_label());
     }
