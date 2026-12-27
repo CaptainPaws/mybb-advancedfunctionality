@@ -32,8 +32,9 @@ trait AF_ACS_ParticipationPersistence
     public function returnParticipation(array $session,array $enc,string $op,array $request):array
     {
         $this->commandWrite();$policy=$this->participationPolicy($enc);
-        $p=$this->sql('SELECT p.*,s.life_state,e.kind FROM '.$this->table('participants').' p JOIN '.$this->table('entities').' e ON e.id=p.entity_id AND e.session_id=? JOIN '.$this->table('entity_states').' s ON s.entity_id=e.id WHERE p.encounter_id=? AND p.entity_id=? FOR UPDATE',[$session['id'],$enc['id'],$request['entity_id']])['rows'][0]??null;
+        $p=$this->sql('SELECT p.*,s.life_state,e.kind,e.spawn_key FROM '.$this->table('participants').' p JOIN '.$this->table('entities').' e ON e.id=p.entity_id AND e.session_id=? JOIN '.$this->table('entity_states').' s ON s.entity_id=e.id WHERE p.encounter_id=? AND p.entity_id=? FOR UPDATE',[$session['id'],$enc['id'],$request['entity_id']])['rows'][0]??null;
         if(!$p||(string)$p['participant_version']!==$request['participant_version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
+        if (str_starts_with($p['spawn_key'] ?? '', 'pet-battle:')) throw new RuntimeException('ACS_PET_BINDING_CONFLICT');
         if($p['life_state']==='dead'||($op==='rejoin_encounter'&&($p['life_state']!=='active'||!in_array($p['participation'],$policy['rejoin_from'],true)))||($op==='release'&&$p['participation']!=='captured'))throw new RuntimeException('ACS_PARTICIPATION_STATE_CONFLICT');
         if($p['kind']==='summon'&&($this->summonProjection($session['id'],$enc['id'])[$request['entity_id']]['status']??null)!=='active')throw new RuntimeException('ACS_PARTICIPATION_STATE_CONFLICT');
         foreach(['encounter_version','next_event_sequence'] as $field)self::integer($enc[$field],'18446744073709551614');self::integer($p['participant_version'],'18446744073709551614');

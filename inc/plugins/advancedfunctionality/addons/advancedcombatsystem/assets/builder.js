@@ -21,7 +21,7 @@
   }
   const planning = context => context.mode === 'pre_round' && context.encounter_status === 'preparation';
   const canEdit = context => planning(context) || context.turn.status === 'pending';
-  const availableAP = (context, actorId) => planning(context) ? (context.actors.find(a => a.id === actorId)?.available_ap ?? context.turn.ap) : context.turn.ap;
+  const availableAP = (context, actorId) => context.actors?.find(a => a.id === actorId)?.available_ap ?? context.turn.ap;
   if (typeof module !== 'undefined' && module.exports) module.exports = { DraftModel, planning, canEdit, availableAP };
   if (typeof document === 'undefined') return;
 
@@ -175,7 +175,8 @@
       const box = part('actor-details'), performer = actor(field('actor').value); box.replaceChildren();
       if (!performer) { box.append(node('p','Выберите разрешённого исполнителя своей группы.')); return; }
       const kinds = {character:'Персонаж',pet:'Питомец',summon:'Призыв',npc:'NPC',monster:'Монстр'};
-      box.append(node('p',performer.name + ' · ' + (kinds[performer.kind] || 'Исполнитель') + ' · общий AP группы: ' + availableAP(ctx,performer.id)));
+      const apLabel = ctx.individual_ap ? (performer.ap_payer === performer.id ? 'личный AP' : 'AP хозяина') : 'общий AP группы';
+      box.append(node('p',performer.name + ' · ' + (kinds[performer.kind] || 'Исполнитель') + ' · ' + apLabel + ': ' + availableAP(ctx,performer.id)));
       const state = performer.state || {};
       box.append(node('p',state.hp ? 'HP: ' + state.hp.current + ' / ' + state.hp.maximum : 'Сведения о здоровье и ресурсах ограничены сервером.'));
       Object.entries(state.resources || {}).forEach(([key,value]) => box.append(node('p',key + ': ' + value.current + ' / ' + value.maximum)));
@@ -331,7 +332,7 @@
     function overview() {
       part('overview').replaceChildren(); const line = node('div'); line.className = 'acs-summary';
       if (planning(ctx)) { line.append(node('span', 'Подготовка до первого раунда · один исполнитель и одна фиксированная цель на подготовку.')); line.append(node('span', 'Доступно выбранной группе: ' + budget() + ' AP. Подтверждение запишет commitment первого раунда.')); }
-      else ['Раунд: ' + ctx.round, 'Группа: ' + ctx.turn.group_id, 'AP: ' + ctx.turn.ap + ' / ' + ctx.turn.maximum_ap, 'Ход: ' + (statuses[ctx.turn.status] || 'Недоступен'), ctx.encounter_status === 'paused' ? 'Столкновение на паузе' : 'Столкновение активно', 'Черновик: ' + (model.id ? '#' + model.id + ', версия ' + model.version : 'новый') + (model.dirty ? ' — не сохранён' : '')].forEach(t => line.append(node('span', t)));
+      else ['Раунд: ' + ctx.round, 'Группа: ' + ctx.turn.group_id, ...(!ctx.individual_ap ? ['AP: ' + ctx.turn.ap + ' / ' + ctx.turn.maximum_ap] : []), 'Ход: ' + (statuses[ctx.turn.status] || 'Недоступен'), ctx.encounter_status === 'paused' ? 'Столкновение на паузе' : 'Столкновение активно', 'Черновик: ' + (model.id ? '#' + model.id + ', версия ' + model.version : 'новый') + (model.dirty ? ' — не сохранён' : '')].forEach(t => line.append(node('span', t)));
       part('overview').append(line);
       if (editing !== null) part('overview').append(node('p','Редактируется действие ' + (editing + 1) + '. Примените изменение или отмените редактирование на шаге «Цели».'));
       if (!planning(ctx)) part('overview').append(node('p', 'Участники группы: ' + (ctx.turn.members || []).map(m => m.name).join(', ')));
@@ -366,7 +367,13 @@
       const locked = frozen || autosaveBlocked || loading || saving || !!model.pending || !editable || (!planning(ctx) && ctx.encounter_status !== 'active') || model.dirty || editing !== null;
       const remaining = planning(ctx) ? (sealView ? Math.min(budget(), ctx.turn.maximum_ap - sealView.quota_used) : budget()) : (sealView ? sealView.quota_budget - sealView.quota_used : ctx.turn.ap);
       const newCost = model.actions.slice(model.sealedCount).reduce((n, a) => n + (ability(a)?.ap_cost || 0), 0);
-      command('seal').disabled = locked || !ctx.targets.length || model.actions.length <= model.sealedCount || newCost > remaining || (!planning(ctx) && model.sealedCount === 0 && currentValidation()?.state !== 'valid');
+      const spending = new Map();
+      if (ctx.individual_ap) for (const action of model.actions) {
+        const payer = actor(action.actor_id)?.ap_payer ?? action.actor_id;
+        spending.set(payer,(spending.get(payer) ?? 0) + (ability(action)?.ap_cost ?? 0));
+      }
+      const overBudget = ctx.individual_ap ? [...spending].some(([id,cost]) => cost > availableAP(ctx,id)) : newCost > remaining;
+      command('seal').disabled = locked || !ctx.targets.length || model.actions.length <= model.sealedCount || overBudget || (!planning(ctx) && model.sealedCount === 0 && currentValidation()?.state !== 'valid');
       command('cancel-seal').disabled = locked || !model.sealedCount;
       command('publish-prepared').disabled = locked || !sealView?.confirmed || !sealView?.summary?.actions?.[0]?.prepared_action;
       command('confirm-seal').disabled = locked || model.actions.length !== model.sealedCount || !sealView?.confirmable || sealView?.blocked || sealView?.confirmed;
@@ -496,12 +503,13 @@
     function renderPreview(dto) {
       part('preview').replaceChildren(node('p', dto.label + '. Сценарий: ' + ({ hit: 'попадания без крита', crit: 'критические попадания', miss: 'промахи' }[dto.scenario])));
       const list = node('ol'); dto.actions.forEach((a, i) => {
-        const li = node('li'), p = a.probabilities; if (a.cover) li.append(node('p', 'Назначение укрытия проверено; реальное состояние не изменено.')); else if (a.spatial) li.append(node('p', 'Пространственное действие проверено по последовательному виртуальному состоянию; реальные позиции не изменены.')); else if (a.cooperation) li.append(node('p', 'Совместное действие: стоимость проверена. Помощь и вклад станут действительными после боевой публикации.')); else if (a.interaction) li.append(node('p', 'Взаимодействие: стоимость проверена. Бросок и исход будут определены при seal по закреплённой формуле KB.')); else if (a.operation) li.append(node('p', a.operation === 'search' ? 'Поиск: вероятность обнаружения ' + p.P_hit + '%. Бросок будет запечатан отдельно.' : (a.operation === 'share' ? 'Передача известных сведений разрешённой аудитории.' : 'Воздействие на окружение по правилам действия.'))); else if (a.item) li.append(node('p', 'Предмет #' + a.item.item_id + ': ' + (a.item.operation === 'consume' ? 'использовать' : 'сменить оружие') + ', ' + a.item.qty + ' шт., 1 AP. Эффект не зависит от сценария попадания.')); else li.append(node('p', 'Действие ' + (i + 1) + ': P попадания ' + p.P_hit + '%, P крита при попадании ' + p.P_crit + '%. Условный урон: ' + a.damage + '.'));
+        const li = node('li'), p = a.probabilities; if (a.pet) li.append(node('p', a.pet.operation === 'summon' ? 'Вступление питомца не раньше раунда ' + a.pet.eligible_round + '.' : 'Возврат питомца после подтверждённого отзыва.')); else if (a.cover) li.append(node('p', 'Назначение укрытия проверено; реальное состояние не изменено.')); else if (a.spatial) li.append(node('p', 'Пространственное действие проверено по последовательному виртуальному состоянию; реальные позиции не изменены.')); else if (a.cooperation) li.append(node('p', 'Совместное действие: стоимость проверена. Помощь и вклад станут действительными после боевой публикации.')); else if (a.interaction) li.append(node('p', 'Взаимодействие: стоимость проверена. Бросок и исход будут определены при seal по закреплённой формуле KB.')); else if (a.operation) li.append(node('p', a.operation === 'search' ? 'Поиск: вероятность обнаружения ' + p.P_hit + '%. Бросок будет запечатан отдельно.' : (a.operation === 'share' ? 'Передача известных сведений разрешённой аудитории.' : 'Воздействие на окружение по правилам действия.'))); else if (a.item) li.append(node('p', 'Предмет #' + a.item.item_id + ': ' + (a.item.operation === 'consume' ? 'использовать' : 'сменить оружие') + ', ' + a.item.qty + ' шт.')); else li.append(node('p', 'Действие ' + (i + 1) + ': P попадания ' + p.P_hit + '%, P крита при попадании ' + p.P_crit + '%. Условный урон: ' + a.damage + '.'));
         a.components.forEach(c => li.append(node('p', 'Компонент ' + (c.source_index + 1) + ': ' + ({ physical: 'физический', elemental: 'стихийный', true: 'истинный' }[c.damage_type] || 'урон') + ', защита ' + c.effective_defense + ', после защиты ' + c.post_defense + ', распределено ' + c.allocated + '.')));
         li.append(node('p', 'Стоимость: ' + a.costs.map(c => c.amount + ' ' + (c.kind === 'ap' ? 'AP' : 'ресурса')).join(', '))); list.append(li);
       }); part('preview').append(list, node('h4', 'Виртуальное состояние — не сохранено'));
       dto.virtual_entities.forEach(e => part('preview').append(node('p', (ctx.actors.find(a => a.id === e.entity_id)?.name || ctx.targets.find(t => t.id === e.entity_id)?.name || 'Участник') + ': HP ' + e.hp + ' / ' + e.max_hp)));
       Object.entries(dto.virtual_groups).forEach(([id, g]) => part('preview').append(node('p', 'Группа ' + id + ': виртуальные AP ' + g.ap.current + ' / ' + g.ap.maximum)));
+      Object.entries(dto.virtual_individual_ap || {}).forEach(([id, ap]) => part('preview').append(node('p', (actor(id)?.name || 'Участник') + ': виртуальные AP ' + ap.current + ' / ' + ap.maximum)));
     }
     async function preview() {
       await ensureCurrent('before-preview');

@@ -17,7 +17,7 @@ final class AF_ACS_DraftService
         $roles=array_column($this->repo->roles($sid,$uid),'role');
         if(!array_intersect($roles,['owner','gm','assistant_gm','player']))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');
         $encounter=$this->repo->encounter($sid,$eid);
-        $policy = $write && $encounter ? ['gameplay_pin'=>AF_ACS_GameplayPolicy::pin($view['session'], $encounter)] : [];
+        $policy = $write && $encounter ? ['gameplay_pin'=>AF_ACS_GameplayPolicy::pin($view['session'], $encounter, classicPets:true)] : [];
         if($turnId==='0'){
             $editable=$encounter&&$view['session']['status']==='active'&&$encounter['status']==='preparation'&&$encounter['round_number']==='0'&&$encounter['start_operation_id']===null&&!$this->repo->firstRound($eid);
             if($write&&!$editable)throw new RuntimeException('ACS_DRAFT_TURN_UNAVAILABLE');

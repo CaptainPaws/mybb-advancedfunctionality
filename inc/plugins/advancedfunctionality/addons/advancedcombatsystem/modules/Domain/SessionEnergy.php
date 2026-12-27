@@ -7,14 +7,18 @@ final class AF_ACS_SessionEnergy
 {
     public const VERSIONS = ['cs-arpg-max-ep-base.v1', 'cs-arpg-max-ep-b2.v1'];
 
-    /** The retained summon lifecycle provides authority only while the summon depends on a living source. */
+    /** Shared pools require a verified permanent-pet binding or an active dependent summon. */
     public static function poolOwner(array $state, string $actor): ?string
     {
         if (isset($state['session_energy'][$actor])) return $actor;
-        $summon=$state['summons'][$actor]??null;
-        if (!$summon || $summon['status']!=='active' || $summon['independent'] || $summon['pending_independent']) return null;
-        $owner=$summon['source_entity_id'];
+        $owner = $state['permanent_pet_owners'][$actor] ?? null;
+        if ($owner === null) {
+            $summon=$state['summons'][$actor]??null;
+            if (!$summon || $summon['status']!=='active' || $summon['independent'] || $summon['pending_independent']) return null;
+            $owner=$summon['source_entity_id'];
+        }
         if (!isset($state['session_energy'][$owner]) || ($state['entities'][$owner]['life_state']??null)!=='active'
+            || isset($state['permanent_pet_owners'][$actor]) && ($state['participants'][$owner]['participation']??null)!=='engaged'
             || ($state['entities'][$actor]['group_id']??null)!==($state['entities'][$owner]['group_id']??null)) return null;
         return $owner;
     }

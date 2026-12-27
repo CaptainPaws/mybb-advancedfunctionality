@@ -34,7 +34,7 @@ final class AF_Pets_PermanentPetSource implements AF_ACS_PermanentPetSource
 
         $identity = ['source_type'=>'permanent_pet','source_key'=>$sourceKey,'owner_uid'=>$actorUid,
             'definition_version'=>$species['definition_version'],'instance_version'=>$pet['version'],
-            'character_name'=>$pet['name'],'bestiary'=>$reference];
+            'character_name'=>$pet['name'],'bestiary'=>$reference,'progress'=>$pet['progress']];
         $identity['source_fingerprint'] = af_kb_arpg_acs_fingerprint($identity);
         $dto = [
             'schema_version'=>1,'contract_id'=>'IC-ACS.permanent-pet-preparation.v1',
@@ -63,7 +63,7 @@ final class AF_Pets_PermanentPetSource implements AF_ACS_PermanentPetSource
     private static function unavailable(array $pet): ?string
     {
         if ($pet['phase'] !== 'kennel') return 'pet_battle_busy';
-        if ($pet['life_state'] !== 'alive' || empty($pet['species']['rules']['combat_allowed'])
+        if ($pet['life_state'] !== 'alive' || !empty($pet['progress']) || empty($pet['species']['rules']['combat_allowed'])
             || $pet['max_hp'] < 1) return 'pet_combat_unavailable';
         if (!$pet['meets_hp_threshold']) return 'pet_hp_below_threshold';
         return null;

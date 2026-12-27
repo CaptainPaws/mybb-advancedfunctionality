@@ -147,7 +147,7 @@ final class AF_ACS_ClockService
                 $entity=$this->repository->entity($sid,$row['entity_id']);$group=$this->repository->clockGroup($sid,$row['control_group_id']);
                 if(!$entity || !$group || json_decode($entity['layers_json'],true)!==['schema_version'=>1,'layers'=>[]] || json_decode($group['config_json'],true)!==['schema_version'=>1])throw new RuntimeException('ACS_CLOCK_DEPENDENCY_BLOCKED');
                 return $this->repository->applyEntityStart($s,$encounter,$row,$request['actor_uid']);
-            });
+            },$op==='entity_start' ? fn($s,$event)=>$this->repository->settlePetsAtEncounterEvent($s,$event) : null);
         return isset($key)?($this->repository->boundary($key,$sid)??throw new RuntimeException('ACS_RECOVERY_REQUIRED')):$result;
     }
 }

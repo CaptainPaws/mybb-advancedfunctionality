@@ -12,6 +12,7 @@ require_once __DIR__.'/PreparedItemService.php';
 require_once __DIR__.'/EffectSummary.php';
 
 require_once __DIR__.'/../Domain/Spawn.php';
+require_once __DIR__.'/PermanentPetService.php';
 
 /** Explicit UI queries and a single ordered virtual simulation. No mechanics commands. */
 
@@ -165,6 +166,11 @@ final class AF_ACS_BuilderService
             $choices=array_merge($choices,(new AF_ACS_CoverService($this->repo,$this->access))->catalog($sid,$eid,$actor['id']));
             $choices=array_merge($choices,(new AF_ACS_SpatialService($this->repo,$this->access))->catalog($sid,$eid,$actor['id']));
             $choices=array_merge($choices,(new AF_ACS_ObjectInteractionService($this->repo,$this->access))->catalog($sid,$eid,$actor['id'],$draft));
+            try {
+                $choices = array_merge($choices, (new AF_ACS_PermanentPetService($this->repo,$this->access))->catalog($scope['encounter'],$actor['id']));
+            } catch (RuntimeException $error) {
+                $notice = $notice ?: self::message($error);
+            }
             foreach ($retained[$actor['id']]??[] as $choice) if (!in_array($choice['key'],array_column($choices,'key'),true)) $choices[]=$choice;
             $actors[]=['id'=>$actor['id'],'name'=>$actor['name'],'choices'=>$choices,'catalog_notice'=>$notice];
         }
@@ -189,11 +195,34 @@ final class AF_ACS_BuilderService
         $targets=array_merge($targets,array_values($objectTargets));
         // Public metadata only for the already authorized group; no raw assignments or status sources.
         $individuals=array_column($this->repo->individualTurns([$selected]),null,'entity_id');$summons=$this->repo->summonProjection($sid,$eid);$summonRows=[];
+        $individualAP = AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($scope['encounter'])) !== null;
         foreach($actors as &$a){$member=$scope['actors'][$a['id']];$individual=$individuals[$a['id']]??null;$grant=$this->repo->controllerFor($sid,$a['id'],$this->access->uid());
             $ready=$grant!==null&&$scope['encounter']['status']==='active'&&$chosen['status']==='pending'&&($member['active']??false)&&$individual&&$individual['start_done']==='1'&&$individual['end_done']==='0'&&AF_ACS_Effects::ordinaryActionAllowed(['summons'=>$summons,'status_instances'=>$behavior],$a['id']);
             $a['kind']=$member['kind'];$a['supported']=(bool)$ready;$a['availability']=$scope['encounter']['status']==='paused'?'encounter_paused':($ready?'ready':($grant===null?'permission_changed':($chosen['status']!=='pending'?'turn_closed':(!($member['active']??false)?'entity_inactive':(($individual['start_done']??'0')!=='1'?'start_required':'status_blocked')))));
             $a['reason']=match($a['availability']){'ready'=>'','encounter_paused'=>'Столкновение приостановлено.','permission_changed'=>'Разрешение управления изменилось. Обновите панель.','turn_closed'=>'Групповой ход закрыт. Новый ход не создаётся.','entity_inactive'=>'Существо не может выполнять обычное действие.','start_required'=>'Не выполнена граница начала индивидуального хода.',default=>'Обычные действия существа ограничены текущим состоянием.'};
             $a['state']=$this->actorPresentation($sid,$eid,$a['id'],$scope['gm'],$behavior);
+            if ($individualAP) {
+                $payer = $a['id'];
+                $summon = $summons[$a['id']] ?? null;
+                if ($summon && $summon['status'] === 'active' && !$summon['independent'] && !$summon['pending_independent']) {
+                    $payer = $summon['source_entity_id'];
+                }
+                $account = isset($individuals[$payer]) ? $this->repo->individualAP($scope['round']['id'],$payer) : null;
+                $a['ap_payer'] = $payer;
+                $a['available_ap'] = $account['ap']['current'] ?? 0;
+                $a['maximum_ap'] = $account['ap']['maximum'] ?? 0;
+                if ($member['kind'] === 'pet' && ($a['state']['hp'] ?? null) !== null) {
+                    try {
+                        $entity = $this->repo->entity($sid,$a['id']);
+                        $owner = $entity ? $this->repo->permanentPetOwner($entity,$eid) : null;
+                        $pool = $owner && $owner['life_state'] === 'active' && $this->repo->reactionParticipant($sid,$eid,$owner['id'])
+                            ? $this->repo->characterEnergy($sid,$owner) : null;
+                        if ($pool !== null) $a['state']['resources']['ep'] = ['current'=>$pool['current'],'maximum'=>$pool['maximum']];
+                    } catch (RuntimeException) {
+                        // A passive actor projection does not authorize spending or prevent an AP-only action.
+                    }
+                }
+            }
             $a['advanced_state']=AF_ACS_EffectSummary::actor($behavior,$a['id'],$eid,array_column(array_filter($a['choices'],static fn($c)=>!empty($c['supported'])),'key'));
             $a['control']=$grant?['mode'=>$grant['mode'],'via'=>isset($grant['control_overlay'])?'temporary_control':(isset($grant['delegation_id'])?'delegation':(isset($grant['source_control_proof'])?'source':'assignment')),'assignment_version'=>(string)$grant['assignment_version']]+(isset($grant['delegation_version'])?['delegation_version'=>(string)$grant['delegation_version']]:[]):['via'=>'unavailable'];
         }unset($a);
@@ -202,7 +231,7 @@ final class AF_ACS_BuilderService
         }
         $this->catalogPresentation($actors,$targets,$sid);
         $token=hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'session'=>$scope['session']['session_version'],'encounter'=>$scope['encounter']['encounter_version'],'round'=>$scope['round']['round_version'],'turns'=>$versions,'selected'=>$selected,'audience'=>$scope['audience_stamp']]));
-        return ['session_version'=>$scope['session']['session_version'],'session_id'=>$sid,'encounter_id'=>$eid,'tid'=>$scope['session']['tid'],'author_uid'=>$this->access->uid(),'round'=>(string)$scope['round']['round_number'],'encounter_status'=>$scope['encounter']['status'],'turns'=>$turns,'turn'=>$chosen,'actors'=>$actors,'targets'=>$targets,'cover'=>(new AF_ACS_CoverService($this->repo,$this->access))->view($sid,$eid,array_column($actors,'id')),'spatial'=>(new AF_ACS_SpatialService($this->repo,$this->access))->view($sid,$eid),'known_subjects'=>$scope['known_subjects'],'objectives'=>(new AF_ACS_CooperationService($this->repo,$this->access))->progress($sid,$eid,array_column($actors,'id')),'prepared_actions'=>$this->preparedView($sid,$eid,$actors),'summons'=>$summonRows,'can_manage'=>$scope['gm'],'scope_token'=>$token,'draft_id'=>$draft,'sequence_limit'=>20,'preview_scope'=>$scope['gm']?'gm':'own_draft_only','publication_enabled'=>false];
+        return ['session_version'=>$scope['session']['session_version'],'session_id'=>$sid,'encounter_id'=>$eid,'tid'=>$scope['session']['tid'],'author_uid'=>$this->access->uid(),'round'=>(string)$scope['round']['round_number'],'encounter_status'=>$scope['encounter']['status'],'turns'=>$turns,'turn'=>$chosen,'actors'=>$actors,'targets'=>$targets,'cover'=>(new AF_ACS_CoverService($this->repo,$this->access))->view($sid,$eid,array_column($actors,'id')),'spatial'=>(new AF_ACS_SpatialService($this->repo,$this->access))->view($sid,$eid),'known_subjects'=>$scope['known_subjects'],'objectives'=>(new AF_ACS_CooperationService($this->repo,$this->access))->progress($sid,$eid,array_column($actors,'id')),'prepared_actions'=>$this->preparedView($sid,$eid,$actors),'summons'=>$summonRows,'can_manage'=>$scope['gm'],'scope_token'=>$token,'draft_id'=>$draft,'sequence_limit'=>20,'preview_scope'=>$scope['gm']?'gm':'own_draft_only','publication_enabled'=>false,'individual_ap'=>$individualAP];
     }
     /** Planning admission only: the zero scope key is not a persisted turn identity. */
     private function preRoundContext(array $scope,?string $selected):array
@@ -242,13 +271,16 @@ final class AF_ACS_BuilderService
         $q=new AF_ACS_QueryService($this->repo,$this->access);$prepared=[];$ordered=[];$context=null;$definitions=[];$itemSpecs=[];$itemAbilities=[];$objectAbilities=[];$actionAbilities=[];$objectBehavior=[];$spatialAbilities=[];$itemVirtual=['items'=>[],'equipment'=>[]];$warnings=[];
         $intents=[];$authorizedEntities=[];
         $rawScope=$q->builderScope($sid,$eid);
-        $gameplayPin=AF_ACS_GameplayPolicy::pin($rawScope['session'], $rawScope['encounter']);
+        $gameplayPin=AF_ACS_GameplayPolicy::pin($rawScope['session'], $rawScope['encounter'], classicPets:($scope['mode']??null)!=='pre_round');
         $behavior=$this->repo->statusProjection($sid)['instances'];$pairs=[];foreach($this->repo->allRelations($eid) as $r){$pairs[$r['side_a']][$r['side_b']]=$r['relationship'];$pairs[$r['side_b']][$r['side_a']]=$r['relationship'];}
         foreach($input['actions'] as $actionIndex=>$action){
             $participation=null;$isParticipation=str_starts_with((string)($action['ability_key']??''),'participation:');$spatial=null;$isCover=str_starts_with((string)($action['ability_key']??''),'cover:');$isSpatial=$isCover||str_starts_with((string)($action['ability_key']??''),'spatial:');$object=null;$isObject=AF_ACS_ObjectInteraction::isAction((string)($action['ability_key']??''));$isSelfAction=false;$isSpawn=false;$isItem=AF_ACS_ItemActionService::isItem((string)($action['ability_key']??''));$item=null;
             if(!is_array($action)||array_diff(array_keys($action),['actor_id','ability_key','targets','parameters'])||!is_string($action['ability_key']??null)||!is_array($action['targets']??null)||!array_is_list($action['targets'])||!$action['targets']||count($action['targets'])>100||count(array_unique($action['targets']))!==count($action['targets']))throw new RuntimeException('builder_input_invalid');
             if(($action['parameters']??[])!==[]&&array_keys($action['parameters'])!==['prepared_items'])throw new RuntimeException('builder_parameters_unsupported');
             $actor=AF_ACS_Repository::integer($action['actor_id']??null);
+            $dto = null;
+            $isPet = AF_ACS_PermanentPetService::action($action['ability_key']) !== null;
+            $pet = null;
             $category=$isItem?(str_starts_with($action['ability_key'],'item:consume:')?'item_consume':'equipment_change'):'ordinary';
             $grant=$this->repo->controllerFor($sid,$actor,$this->access->uid(),$category);AF_ACS_Control::action($grant,$action['ability_key']);if(!$grant)throw new RuntimeException('ACS_DELEGATION_ACTION_DENIED');
             if (isset($gameplayPin['rules_revision']) && !isset($authorizedEntities[$actor])) {
@@ -267,12 +299,18 @@ final class AF_ACS_BuilderService
             if($isParticipation){$participation=(new AF_ACS_ParticipationService($this->repo,$this->access))->prepare($sid,$eid,$actor,$action['ability_key'],$action['targets'],$sealedDraft);$definitions[$actionIndex]=$participation['definition'];$spatialAbilities[$actor][$action['ability_key']]=$participation['ability'];$isSpatial=true;$spatial=$participation;}
             if($isSpatial&&!$isParticipation){$spatial=($isCover?new AF_ACS_CoverService($this->repo,$this->access):new AF_ACS_SpatialService($this->repo,$this->access))->prepare($sid,$eid,$actor,$action['ability_key'],$action['targets'],$sealedDraft);$definitions[$actionIndex]=$spatial['definition'];$spatialAbilities[$actor][$action['ability_key']]=$spatial['ability'];}
             if($isObject){$object=(new AF_ACS_ObjectInteractionService($this->repo,$this->access))->prepare($sid,$eid,$actor,$action['ability_key'],$sealedDraft,$actionIndex);if($action['targets']!==[$object['definition']['object_interaction']['entity_id']])throw new RuntimeException('preview_target_forbidden');$definitions[$actionIndex]=$object['definition'];$objectAbilities[$actor][$action['ability_key']]=$object['inspection']['context']['abilities'][$actor][$action['ability_key']];$actionAbilities[$actionIndex]=$objectAbilities[$actor][$action['ability_key']];$objectBehavior[$actor][$action['targets'][0]]=['kind'=>'object','relationship'=>'neutral','active'=>true];}
-            if(!$isItem&&!$isObject&&!$isSpatial){$dto=$q->sealDefinition($sid,$actor,$action['ability_key'],$rawScope['encounter']);$isSpawn=AF_ACS_Spawn::hasAbility($dto);$isSelfAction=AF_ACS_Awareness::hasAbility($dto)||AF_ACS_Environment::hasMassAbility($dto);}
+            if ($isPet) {
+                $pet = (new AF_ACS_PermanentPetService($this->repo,$this->access))->prepare($rawScope['encounter'],$gameplayPin,$actor,$action['ability_key'],$action['targets'],$sealedDraft);
+                $definitions[$actionIndex] = $pet['definition'];
+                $spatialAbilities[$actor][$action['ability_key']] = $pet['ability'];
+                $isSelfAction = true;
+            }
+            if(!$isItem&&!$isObject&&!$isSpatial&&!$isPet){$dto=$q->sealDefinition($sid,$actor,$action['ability_key'],$rawScope['encounter']);$isSpawn=AF_ACS_Spawn::hasAbility($dto);$isSelfAction=AF_ACS_Awareness::hasAbility($dto)||AF_ACS_Environment::hasMassAbility($dto);}
             if(($scope['mode']??null)!=='pre_round'&&isset($dto['data']['definition']['prepared_action']['start_execution']))throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
             if(($scope['mode']??null)==='pre_round'&&($isItem||$isObject||$isSpatial||(AF_ACS_PreparedAction::contract($dto['data']['definition']['prepared_action']??null)['pre_round']['allowed']??false)!==true))throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
             if(($isItem||$isObject||$isSpatial||!isset($dto['data']['definition']['prepared_action']))&&($action['parameters']??[])!==[])throw new RuntimeException('builder_parameters_unsupported');
             if(($isSpawn||$isSelfAction) && $action['targets']!==[$actor])throw new RuntimeException('ACS_SPAWN_TARGET_UNSUPPORTED');
-            $behaviorPolicy=$isSpatial?$spatial['ability']['target_policy']:($isObject?['kind'=>'object_only']:($isItem?['kind'=>'self_only']:AF_ACS_Control::targetPolicy($dto['data']['definition'])));
+            $behaviorPolicy=$isSpatial?$spatial['ability']['target_policy']:($isObject?['kind'=>'object_only']:(($isItem||$isPet)?['kind'=>'self_only']:AF_ACS_Control::targetPolicy($dto['data']['definition'])));
             $relationMap=[];$side=$rawScope['actors'][$actor]['side_id']??null;
             foreach($rawScope['targets'] as $t)$relationMap[$actor][$t['id']]=$actor===$t['id']?'self':($side===$t['side_id']?'allied':($pairs[$side][$t['side_id']]??'neutral'));
             $behaviorCandidates=AF_ACS_QueryService::behaviorCandidates($rawScope['targets'],$actor,$relationMap);if($isObject)$behaviorCandidates[$action['targets'][0]]=['kind'=>'object','relationship'=>'neutral','active'=>true];
@@ -282,7 +320,7 @@ final class AF_ACS_BuilderService
             if(!in_array($actor,array_column($scope['actors'],'id'),true))throw new RuntimeException('ACS_DRAFT_UNAVAILABLE');
             $visible=($isItem||$isSpawn||$isSelfAction||$isCover)&&$target===$actor;foreach($scope['targets'] as $t)if($t['id']===$target&&in_array($actor,$t['actors'],true))$visible=true;
             if(!$visible)throw new RuntimeException('preview_target_forbidden');
-            $p=$isSpatial?$spatial['inspection']:($isObject?$object['inspection']:$q->inspect($sid,$eid,$actor,$target,$sealedDraft,true));
+            $p=$pet['inspection']??($isSpatial?$spatial['inspection']:($isObject?$object['inspection']:$q->inspect($sid,$eid,$actor,$target,$sealedDraft,true)));
             $compiled=$p['context']['abilities'][$actor][$action['ability_key']]??null;
             if(isset($compiled['effect_operation'])){if(count($action['targets'])!==1)throw new RuntimeException('ACS_EFFECT_OPERATION_UNSUPPORTED');$compiled=$q->bindCopy($sid,$eid,$actor,$target,$compiled,$p['context']);$p['context']['abilities'][$actor][$action['ability_key']]=$compiled;$actionAbilities[$actionIndex]=$compiled;$definitions[$actionIndex]=$dto;if(isset($compiled['copy_binding']))$definitions[$actionIndex]['copy_binding']=$compiled['copy_binding'];}
             if(isset($compiled['granted_use'])){$definitions[$actionIndex]=$dto;$actionAbilities[$actionIndex]=$compiled;}
@@ -317,7 +355,7 @@ final class AF_ACS_BuilderService
             }
             if(($p['choices'][$action['ability_key']]['supported']??false)!==true){$reason=$p['choices'][$action['ability_key']]['reason']??'';throw new RuntimeException(is_string($reason)&&preg_match('/\A(?:ACS_[A-Z_]+|[a-z][a-z0-9_]{1,95})\z/D',$reason)?$reason:'builder_parameters_unsupported');}
             if($context===null)$context=$p['context'];else foreach(['entities','groups'] as $f)$context['state'][$f]=array_replace($context['state'][$f],$p['context']['state'][$f]);
-            foreach (['individual_ap','session_energy'] as $field) {
+            foreach (['individual_ap','session_energy','permanent_pet_owners'] as $field) {
                 if (isset($p['context']['state'][$field])) $context['state'][$field]=array_replace($context['state'][$field]??[],$p['context']['state'][$field]);
             }
             if(isset($p['context']['state']['participants']))$context['state']['participants']=array_replace($context['state']['participants']??[],$p['context']['state']['participants']);
@@ -349,6 +387,10 @@ final class AF_ACS_BuilderService
         }
         // Repeated object keys can have different sealed owner reservations at each action index.
         $context['action_abilities']=$actionAbilities;
+        if (isset($gameplayPin[AF_ACS_GameplayPolicy::RUNTIME_FIELD])) {
+            if (($context['state']['spatial']['pin'] ?? null) !== null) throw new RuntimeException('ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE');
+            $context += array_intersect_key($gameplayPin,[AF_ACS_GameplayPolicy::FIELD=>true,AF_ACS_GameplayPolicy::RUNTIME_FIELD=>true]);
+        }
         foreach($spatialAbilities as $actor=>$abilities)$context['abilities'][$actor]=array_replace($context['abilities'][$actor]??[],$abilities);
         foreach($objectAbilities as $actor=>$abilities){$context['abilities'][$actor]=array_replace($context['abilities'][$actor]??[],$abilities);$context['behavior_targets'][$actor]=array_replace($context['behavior_targets'][$actor]??[],$objectBehavior[$actor]);}
         foreach ($itemAbilities as $actor=>$abilities) $context['abilities'][$actor]=array_replace($context['abilities'][$actor]??[],$abilities);

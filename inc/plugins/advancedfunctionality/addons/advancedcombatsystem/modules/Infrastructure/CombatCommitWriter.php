@@ -81,15 +81,15 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         if (!is_string($s['confirmation_hash']) || !preg_match('/\A[a-f0-9]{64}\z/D',$s['confirmation_hash'])) { throw new RuntimeException('ACS_CONFIRMATION_REQUIRED'); }
         $pin = $this->preparation->gameplayPin($row['session_id'], $row['encounter_id']);
         $policy = $pin[AF_ACS_GameplayPolicy::FIELD];
-        AF_ACS_GameplayPolicy::assertPinned($s['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id'], $pin['rules_revision'] ?? null);
+        AF_ACS_GameplayPolicy::assertPinned($s['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id'], $pin['rules_revision'] ?? null, classicPets:true);
         $dependencies = json_decode($d['dependency_json'], true, 64, JSON_THROW_ON_ERROR);
-        AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id'], $pin['rules_revision'] ?? null);
+        AF_ACS_GameplayPolicy::assertPinned($dependencies['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id'], $pin['rules_revision'] ?? null, classicPets:true);
         $actions=[];$tape=[];$seals=[];
         foreach ($this->preparation->sealRows($row['draft_id'],true) as $a) {
             $payload=$this->preparation->sealPayload($a);$random=$this->preparation->sealTape((string)$a['id']);
             if (!hash_equals($payload['tape_hash'],hash('sha256',self::json(['schema_version'=>1,'tape'=>$random])))) { throw new RuntimeException('ACS_SEAL_TAPE_INVALID'); }
             $this->preparation->verifySealDefinition($row['session_id'],$a,$payload);
-            AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id'], $pin['rules_revision'] ?? null);
+            AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $policy, $pin['config_snapshot_id'], $pin['rules_revision'] ?? null, classicPets:true);
             $seals[]=['id'=>(string)$a['id'],'sealed_hash'=>$a['sealed_hash'],'payload'=>$payload,'tape'=>$random];
             $actions[]=$payload['action'];$tape[]=$random;
         }
@@ -279,6 +279,20 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         $changes['objectives']=$this->persistObjectives($row['session_id'],$row['encounter_id'],$resolved->serverInitial()['objectives']??[],$resolved->serverState()['objectives']??[],$event);
         $spawns=$this->commitSpawns($row,$event,$prepared,$resolved->serverPlan());
         if($spawns){$changes['spawns']=$spawns;$changes['summon_admissions']=$this->preparation->admitSummons($row['session_id'],$row['encounter_id']);}
+        $recalls = [];
+        foreach ($resolved->serverPlan()['actions'] as $index=>$step) {
+            $pet = $step['permanent_pet'] ?? null;
+            if ($pet === null) continue;
+            $definition = $prepared['definitions'][$index] ?? [];
+            if (($definition['permanent_pet_action'] ?? null) !== $pet) throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
+            if ($pet['operation'] === 'summon') {
+                $changes['pet_summons'][] = $this->bindPermanentPet($row,$encounter,$pet,$definition,$event,$index,$now);
+            } else {
+                $recalls[$pet['pet_entity_id']] = $pet;
+            }
+        }
+        $returns = $this->settlePermanentPets($encounter,$event,$now,false,$recalls);
+        if ($returns) $changes['pet_returns'] = $returns;
         $boundaryHistory=[];$turnIds=[];
         foreach($f['individuals'] as $individual)if((string)$individual['turn_id']===$row['turn_id'])$turnIds[]=(string)$individual['id'];
         foreach($f['boundaries'] as $boundary){if($boundary['status']!=='committed'||!in_array($boundary['kind'],['clock.entity_start','clock.ap_refresh'],true))continue;
@@ -327,7 +341,9 @@ final class AF_ACS_CombatCommitWriter extends AF_ACS_Repository
         $receipt=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'rng_version'=>'uniform53-v1','status'=>'COMMITTED','submission_id'=>$row['submission_id'],'session_id'=>$row['session_id'],AF_ACS_GameplayPolicy::FIELD=>$policy,
             'turn_id'=>$row['turn_id'],'pid'=>$row['pid'],'fid'=>$fid,'post_link_id'=>$link,'event_id'=>$event,'state_version'=>$row['state_version'],
             'result_hash'=>$resultHash,'dependency_hash'=>$controls['dependency_hash'],'simulation_hash'=>$controls['simulation_hash'],
-            'confirmation_hash'=>$controls['confirmation_hash'],'owner_receipts'=>$controls['owner_receipts']??[],'owner_effects'=>$ownerEffects,'outbox_key'=>$messageKey]+array_intersect_key($frozenSnapshot['gameplay_pin']??[], ['rules_revision'=>true]);if($spawns)$receipt['spawns']=$spawns;$json=self::json($receipt);
+            'confirmation_hash'=>$controls['confirmation_hash'],'owner_receipts'=>$controls['owner_receipts']??[],'owner_effects'=>$ownerEffects,'outbox_key'=>$messageKey]+array_intersect_key($frozenSnapshot['gameplay_pin']??[], ['rules_revision'=>true,AF_ACS_GameplayPolicy::RUNTIME_FIELD=>true]);if($spawns)$receipt['spawns']=$spawns;
+        $receipt += array_intersect_key($changes, ['pet_summons'=>true,'pet_returns'=>true]);
+        $json=self::json($receipt);
         $this->sql('INSERT INTO '.$this->table('combat_receipts').' (submission_id,turn_id,pid,request_hash,sealed_hash,receipt_hash,receipt_json,created_at) VALUES (?,?,?,?,?,?,?,?)',
             [$row['submission_id'],$row['turn_id'],$row['pid'],$row['request_hash'],hash('sha256',$row['sealed_json']),hash('sha256',$json),$json,$now]);
         $this->sql('UPDATE '.$this->table('submissions').' SET result_json=? WHERE submission_id=?',[$json,$row['submission_id']]);

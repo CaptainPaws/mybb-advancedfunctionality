@@ -65,12 +65,14 @@ function af_pets_render_page(): void
         $page = $collection->page($actor,$mybb->get_input('after',MyBB::INPUT_INT),$filter);
         $rows = '';
         foreach ($page['items'] as $pet) {
+            $hp = $pet['phase'] === 'kennel' ? $pet['hp'].' / '.$pet['max_hp'] : '—';
             $rows .= '<tr><td class="trow1"><a href="pets.php?pet_id='.$pet['pet_id'].'">'.htmlspecialchars_uni($pet['name'])
                 .'</a></td><td class="trow1">'.htmlspecialchars_uni($pet['species']['title']).'</td><td class="trow1">'
-                .$pet['hp'].' / '.$pet['max_hp'].'</td><td class="trow1">'.htmlspecialchars_uni(af_pets_state_label($pet,$labels)).'</td></tr>';
+                .$hp.'</td><td class="trow1">'.htmlspecialchars_uni(af_pets_state_label($pet,$labels)).'</td></tr>';
         }
         if ($rows === '') $rows = '<tr><td class="trow1" colspan="4">'.htmlspecialchars_uni($labels['empty']).'</td></tr>';
-        $body = '<p><a href="kb.php?type=arpg_pet">'.htmlspecialchars_uni($labels['catalog']).'</a></p>'
+        $catalog = af_pets_kb_link(null,$labels['catalog']);
+        $body = '<p>'.$catalog.'</p>'
             .'<form method="get" action="pets.php"><label>'.htmlspecialchars_uni($labels['state']).' <select name="phase">';
         foreach ([''=>'all','kennel'=>'kennel','pending'=>'pending','active'=>'active','return_pending'=>'return_pending'] as $key=>$label) {
             $body .= '<option value="'.$key.'"'.($key === $filter ? ' selected' : '').'>'.htmlspecialchars_uni($labels[$label]).'</option>';
@@ -100,11 +102,22 @@ function af_pets_render_card(AF_Pets_Collection $collection, int $actor, array $
     global $mybb;
     $id = $pet['pet_id'];
     $name = htmlspecialchars_uni($pet['name']);
-    $key = rawurlencode($pet['species']['key']);
+    $species = af_pets_kb_link($pet['species']['key'],$pet['species']['title']);
     $body = '<p><a href="pets.php">'.htmlspecialchars_uni($labels['collection']).'</a></p><section class="tborder">'
-        .'<h2 class="thead">'.$name.'</h2><div class="trow1"><p><a href="kb.php?type=arpg_pet&amp;key='.$key.'">'
-        .htmlspecialchars_uni($pet['species']['title']).'</a> · '.htmlspecialchars_uni($pet['species']['definition_version']['declared_version'])
-        .' · #'.$id.'</p><p>'.htmlspecialchars_uni(af_pets_state_label($pet,$labels)).' · '.$pet['hp'].' / '.$pet['max_hp'].' HP</p>';
+        .'<h2 class="thead">'.$name.'</h2><div class="trow1"><p>'.$species.' · '.htmlspecialchars_uni($pet['species']['definition_version']['declared_version'])
+        .' · #'.$id.'</p><p>'.htmlspecialchars_uni(af_pets_state_label($pet,$labels));
+    if ($pet['phase'] === 'kennel') {
+        $body .= ' · '.$pet['hp'].' / '.$pet['max_hp'].' HP</p>';
+    } else {
+        $battle = af_pets_combat_projection($collection,$actor,$id);
+        $text = isset($battle['hp']) ? $battle['hp'].' / '.$battle['max_hp'].' HP' : $labels['combat_hp_unavailable'];
+        $body .= ' · '.htmlspecialchars_uni($text).'</p>';
+        if (isset($battle['url'])) $body .= '<p><a href="'.htmlspecialchars_uni($battle['url']).'">'.htmlspecialchars_uni($labels['combat_link']).'</a></p>';
+        if ($pet['phase'] === 'pending' && isset($battle['eligible_round'])) {
+            $body .= '<p>'.htmlspecialchars_uni(sprintf($labels['eligible_round'],$battle['eligible_round'])).'</p>';
+        }
+        $body .= '<p>'.htmlspecialchars_uni($labels['combat_owner_restricted']).'</p>';
+    }
     $body .= '<p>'.htmlspecialchars_uni($labels['source']).' '.htmlspecialchars_uni($labels['source_'.$pet['source_system']] ?? $pet['source_system']).'</p>';
     if ($pet['recovery_seconds'] > 0) {
         $minutes = intdiv($pet['recovery_seconds'] + 59,60);
@@ -170,6 +183,42 @@ function af_pets_render_card(AF_Pets_Collection $collection, int $actor, array $
         }
     }
     return $body.'</div></section>';
+}
+
+function af_pets_kb_link(?string $key, string $label): string
+{
+    $text = htmlspecialchars_uni($label);
+    if (!af_is_addon_enabled('knowledgebase')) return $text;
+    require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
+    $url = af_kb_url(['type'=>'arpg_pet'] + ($key===null?[]:['key'=>$key]));
+    return '<a href="'.htmlspecialchars_uni($url).'">'.$text.'</a>';
+}
+
+function af_pets_combat_projection(AF_Pets_Collection $collection, int $actor, int $id): array
+{
+    if (!af_is_addon_enabled('advancedcombatsystem')) return [];
+    require_once AF_ADDONS.'advancedcombatsystem/modules/Application/SessionService.php';
+    require_once AF_ADDONS.'advancedcombatsystem/modules/Infrastructure/EncounterRepository.php';
+    global $db;
+    try {
+        $bound = $collection->battleContext($actor,$id);
+        if (!$bound) return [];
+        $repo = new AF_ACS_EncounterRepository($db);
+        $access = new AF_ACS_SessionAccess;
+        $view = (new AF_ACS_SessionService($repo,$access))->view($bound['session_id']);
+        $encounter = $repo->encounter($bound['session_id'],$bound['encounter_id']);
+        if (!$encounter || !in_array($encounter['status'],['active','paused','pending_resolution'],true)) return [];
+        $url = 'showthread.php?tid='.$view['session']['tid'].'&acs_encounter='.$encounter['id'];
+        if ($bound['phase'] !== 'active') return ['url'=>$url,'eligible_round'=>$bound['eligible_round']];
+        $entity = $repo->entity($bound['session_id'],$bound['entity_id']);
+        if (!$entity || $entity['owner_uid'] !== (string)$actor || (string)$entity['kind'] !== 'pet') return [];
+        $binding = json_decode($entity['definition_json'],true,64,JSON_THROW_ON_ERROR)['permanent_pet'] ?? [];
+        if (($binding['phase']??null) !== 'active' || $binding['reservation'] !== $bound['reservation']
+            || $binding['pet_id'] !== $id || $binding['encounter_id'] !== $encounter['id']) return [];
+        return ['url'=>$url,'hp'=>$entity['hp'],'max_hp'=>$entity['hp_max']];
+    } catch (Throwable) {
+        return [];
+    }
 }
 
 function af_pets_post_fields(array $pet, string $action): string

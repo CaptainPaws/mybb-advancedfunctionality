@@ -556,7 +556,10 @@ final class AF_ACS_EncounterService
                     }
                 }
                 return $this->repository->change($session,$encounter,$op,$change);
-            },$outcomeCommand?fn($s,$event)=>$this->repository->recordEndDecision($s,$event):null,
+            },($outcomeCommand || in_array($op,['terminate','partial_withdraw'],true)) ? function ($session,$event) use ($outcomeCommand) {
+                $session = $this->repository->settlePetsAtEncounterEvent($session,$event);
+                return $outcomeCommand ? $this->repository->recordEndDecision($session,$event) : $session;
+            } : null,
             phase:$transactionPhase);
     }
 }

@@ -83,7 +83,7 @@ trait AF_ACS_ClockPersistence
     }
     public function processEntityStart(array $session,array $encounter,array $individual,string $actor): array
     {
-        AF_ACS_GameplayPolicy::pin($session, $encounter);
+        AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:true);
         $this->commandWrite();$key=AF_ACS_Clock::entityStart($individual['id']);$changed=[];
         if((string)$individual['start_done']!=='0' || (string)$individual['end_done']!=='0')throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');
         $expiredPrepared=$this->expirePrepared($session,$encounter,$individual,$key);
@@ -105,7 +105,7 @@ trait AF_ACS_ClockPersistence
     }
     public function processEntityEnd(array $session,array $encounter,array $individual,string $actor):array
     {
-        AF_ACS_GameplayPolicy::pin($session, $encounter);
+        AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:true);
         $this->commandWrite();$key=AF_ACS_Clock::entityEnd($individual['id']);
         if($old=$this->boundary($key,$session['id'])){if((string)$individual['end_done']!=='1')throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');return $old;}
         if((string)$individual['start_done']!=='1'||(string)$individual['end_done']!=='0'||!$this->boundary(AF_ACS_Clock::entityStart($individual['id']),$session['id']))throw new RuntimeException('ACS_CLOCK_BOUNDARY_STATE');
@@ -302,7 +302,10 @@ trait AF_ACS_ClockPersistence
                     $entity=$this->entity($sid,$individual['entity_id']);
                     if(!$entity || json_decode($entity['layers_json'],true)!==['schema_version'=>1,'layers'=>[]])throw new RuntimeException('ACS_CLOCK_DEPENDENCY_BLOCKED');
                     if ($characterBudget !== null) {
-                        $budget=AF_ACS_IndividualAP::openingBudget($characterBudget,$entity['kind']);
+                        $pet = $entity['kind'] === 'pet' ? (json_decode($entity['definition_json'],true,64,JSON_THROW_ON_ERROR)['permanent_pet'] ?? null) : null;
+                        $confirmedPet = ($pet['phase'] ?? null) === 'active' && $pet['encounter_id'] === $eid
+                            && $pet['active_round'] <= (int)$round['round_number'];
+                        $budget=AF_ACS_IndividualAP::openingBudget($characterBudget,$entity['kind'],$confirmedPet);
                         $spent=$confirmed['by_entity'][$individual['entity_id']]??0;
                         if ($budget === null && $spent>0) throw new RuntimeException('ACS_PRE_ROUND_OVERCOMMIT');
                         if ($budget !== null) {

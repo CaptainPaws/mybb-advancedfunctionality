@@ -31,6 +31,17 @@ final class AF_ACS_IndividualAP
         };
     }
 
+    public static function payer(array $state, string $actor): ?string
+    {
+        if (isset($state['individual_ap'][$actor])) return $actor;
+        $summon = $state['summons'][$actor] ?? null;
+        if (!$summon || $summon['status'] !== 'active' || $summon['independent'] || $summon['pending_independent']) return null;
+        $owner = $summon['source_entity_id'];
+        if (!isset($state['individual_ap'][$owner]) || ($state['entities'][$owner]['life_state'] ?? null) !== 'active'
+            || ($state['entities'][$actor]['group_id'] ?? null) !== ($state['entities'][$owner]['group_id'] ?? null)) return null;
+        return $owner;
+    }
+
     public static function delta(array $before, array $after): int
     {
         $spent = $before['ap']['current'] - $after['ap']['current'];
