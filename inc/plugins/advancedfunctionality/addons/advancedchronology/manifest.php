@@ -14,7 +14,7 @@ $routes = [['script' => 'chronology.php'], ['script' => 'episodechecker.php']];
 return [
     'id' => 'advancedchronology',
     'name' => 'AdvancedChronology',
-    'version' => '1.0.0',
+    'version' => '1.0.1',
     'author' => 'CaptainPaws',
     'authorsite' => 'https://github.com/CaptainPaws',
     'description' => 'In-world episode chronology, turn tracking, and Episode Checker.',
