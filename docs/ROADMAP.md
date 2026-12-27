@@ -834,3 +834,29 @@ MNT-UAT-01–10 и дополнения COMPLETE-02/03 выполняются п
 | AA-02-F | Данные, права и системные состояния сохраняются. Рабочие зоны Inventory зависят от доступности поставщика | Сверены owner contract, готовность поставщика и selector guards | Смена провайдеров и ATF policy на стенде | AWAITING_MANUAL_ACCEPTANCE |
 | AA-02-G | Проверены прямые интеграции AA-COMPLETE-01. Исправлен вызов списка слотов при отключённом Inventory | Статическая сверка; diff и lint | Регрессионная приёмка ожидается | AWAITING_MANUAL_ACCEPTANCE |
 | AA-02-H | Обновлены матрицы, версии и инструкция штатного Update | Проверка изменений документации | AA-UAT-01–18, включая дополнения — NOT_RUN, нужна разрешённая изолированная установка | BLOCKED_ENVIRONMENT |
+
+### AF-POST-SYNC-01 — AJAX Post Synchronization
+
+**PARTIAL · OWNER_ACCEPTANCE_PENDING / NOT_VERIFIED.** Базовая синхронизация проверена на локальной MyBB. Installed-сценарии и полнота игровых представлений указаны в UAT.
+
+| Этап | Результат |
+|---|---|
+| 01.A — аудит | Force Refresh, MyBB 1.8.41, конвейер AF и owner contracts описаны в контракте. |
+| 01.B — core contract | События и провайдеры v1. |
+| 01.C — native Quick Reply / Quick Edit | Адаптеры штатных подтверждений MyBB. |
+| 01.D — fragment rendering | Встроенный renderer APC, ATF и APUI сохраняют размещение. |
+| 01.E — secure data delivery | Ограниченный XMLHTTP route, session/CSRF/ACL и fail-closed. |
+| 01.F — DOM synchronization | Поля по области и сущности, последовательное применение и повтор чтения. |
+| 01.G — основные интеграции | MyBB postnum, APC, APUI, Balance и AdvancedEditor. Installed UAT требуется. |
+| 01.H — игровые интеграции | ACHRON и подтверждённая ACS квитанция. Installed ACS/APETS/Inventory UAT зависит от действующих capability и owner gates. |
+| 01.I — матрица | 38 манифестов и независимые компоненты. Статусы по каждому в контракте. |
+| 01.J — производительность | Сравнение с Force Refresh на пяти ответах в локальной MyBB опубликовано в контракте. Замеры на данных владельца ожидаются. |
+| 01.K — диагностика | Существующий раздел окружения Core и настройка `af_post_sync_enabled`. |
+| 01.L — переход | Force Refresh DEPRECATED / RETIREMENT_PENDING. Прежняя настройка сохранена для контролируемого отката. |
+| 01.M — тесты и приёмка | OWNER_ACCEPTANCE_PENDING / NOT_VERIFIED для installed production. |
+
+[Контракт, аудит и UAT 01–55](contracts/AF_POST_SYNC_CONTRACT.md)
+
+### AF-POST-SYNC-02 — Force Refresh Retirement
+
+**BLOCKED / OWNER_ACCEPTANCE_PENDING.** Зависит от успешной приёмки AF-POST-SYNC-01 владельцем. [План миграции и удаления](addons/forcerefresh/INTEGRATIONS.md)

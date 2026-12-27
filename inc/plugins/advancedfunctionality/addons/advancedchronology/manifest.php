@@ -14,11 +14,15 @@ $routes = [['script' => 'chronology.php'], ['script' => 'episodechecker.php']];
 return [
     'id' => 'advancedchronology',
     'name' => 'AdvancedChronology',
-    'version' => '1.0.0',
+    'version' => '1.1.0',
     'author' => 'CaptainPaws',
     'authorsite' => 'https://github.com/CaptainPaws',
     'description' => 'In-world episode chronology, turn tracking, and Episode Checker.',
     'bootstrap' => 'advancedchronology.php',
+    'post_sync' => [
+        'chronology' => ['scope' => 'tid', 'operations' => ['reply', 'edit', 'visibility'],
+            'read' => 'af_achron_post_sync_read', 'available' => 'af_achron_post_sync_available'],
+    ],
     'admin' => ['slug' => 'advancedchronology', 'title' => 'AdvancedChronology', 'controller' => 'admin.php'],
     'frontend' => [
         'mode' => 'contextual',

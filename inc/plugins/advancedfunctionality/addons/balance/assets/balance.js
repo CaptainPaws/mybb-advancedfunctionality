@@ -218,6 +218,7 @@
 
         var pid = toInt(p.pid || p.post_id || 0);
         if (!pid) return;
+        if (window.AFPostSync && findPostContainer(pid)?.querySelector('[data-af-sync-area="balance"]')) return;
 
         // После quick edit: подтягиваем свежий баланс и обновляем постбит
         fetchSnapshot(pid);

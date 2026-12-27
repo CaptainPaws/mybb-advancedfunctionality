@@ -177,3 +177,7 @@ links; deploy the complete update to remove the old declarations themselves.
 ## XMLHTTP and manifest ownership
 
 A manifest may declare exact terminal AF actions in xmlhttp_actions. A single claim selects the owner's existing handler. The generic af_addon_api target is resolved against the server manifest. Owners that support direct dispatch without the legacy XMLHTTP bootstrap declare xmlhttp_addon_api. Native actions, unknown extension actions and ambiguous claims keep the compatible initialization path. The owner continues to enforce authentication, ACL, CSRF and its response contract.
+
+### Core AF Post Sync
+
+Внутренний Core-ресурс использует тот же resolver с контекстом HTML `showthread.php` и response fact `has_post_sync_surface`, затем существующую очередь JS. Он не входит в addon discovery. Force Refresh завершил доставку legacy JS в переходном релизе. [Правила поставки и Post Sync](AF_POST_SYNC_CONTRACT.md)

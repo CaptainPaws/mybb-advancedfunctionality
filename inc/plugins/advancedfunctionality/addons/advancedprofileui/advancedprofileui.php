@@ -1751,18 +1751,19 @@ function af_apui_postbit_compose_userdetails(array &$post): void
     $tooltipReputation = htmlspecialchars_uni('Репутация');
     $tooltipPosts = htmlspecialchars_uni('Постов');
     $routes = af_apui_user_stat_routes($uid);
-    $linkedStat = static function (string $class, string $url, string $title, string $icon, string $value): string {
+    $linkedStat = static function (string $class, string $url, string $title, string $icon, string $value, string $attrs = ''): string {
         $tag = $url !== '' ? 'a' : 'span';
         $href = $url !== '' ? ' href="' . htmlspecialchars_uni($url) . '"' : '';
         return '<' . $tag . ' class="af-apui-stat-item ' . $class . '"' . $href
             . ' title="' . $title . '" data-af-title="' . $title . '">'
             . '<span class="af-apui-stat-item__icon"><i class="' . $icon . '" aria-hidden="true"></i></span>'
-            . '<span class="af-apui-stat-item__value">' . htmlspecialchars_uni($value) . '</span>'
+            . '<span class="af-apui-stat-item__value"' . $attrs . '>' . htmlspecialchars_uni($value) . '</span>'
             . '</' . $tag . '>';
     };
 
-    $isQuickReplyContext = (defined('THIS_SCRIPT') && strtolower((string)THIS_SCRIPT) === 'newreply.php') || defined('IN_XMLHTTP');
-    $afApcPostbitHtml = $isQuickReplyContext ? '' : '<af_apc_uid_' . $uid . '>';
+    $afApcPostbitHtml = (string)($post['af_apc_postbit_html'] ?? '');
+    $nativeSync = $uid > 0 && af_post_sync_enabled()
+        ? ' data-af-sync-area="native" data-af-sync-uid="' . $uid . '" data-af-sync-field="postnum"' : '';
 
     $sheetPayload = af_apui_get_charactersheet_postbit_payload($uid);
 
@@ -1812,7 +1813,7 @@ function af_apui_postbit_compose_userdetails(array &$post): void
 
     $statsHtml =
         '<div class="author_statistics af-apui-postbit-userdetails">'
-        . $linkedStat('af-apui-stat-item--messages', $routes['messages'], $tooltipMessages, 'fa-solid fa-comments', $postsValue)
+        . $linkedStat('af-apui-stat-item--messages', $routes['messages'], $tooltipMessages, 'fa-solid fa-comments', $postsValue, $nativeSync)
         . $linkedStat('af-apui-stat-item--threads', $routes['threads'], $tooltipThreads, 'fa-solid fa-copy', $threadsValue)
         . $linkedStat('af-apui-stat-item--reputation', $routes['reputation'], $tooltipReputation, 'fa-solid fa-heart', $reputationValue)
         . '<span class="af-apui-stat-item af-apui-stat-item--posts" title="' . $tooltipPosts . '" data-af-title="' . $tooltipPosts . '" data-af-balance-posts="1" data-pid="' . $pid . '" data-uid="' . $uid . '"><span class="af-apui-stat-item__icon"><i class="fa-solid fa-feather-pointed" aria-hidden="true"></i></span><span class="af-apui-stat-item__value"><span class="af-apc-slot" data-af-apc-slot="1" data-uid="' . $uid . '">' . $afApcPostbitHtml . '</span></span></span>'

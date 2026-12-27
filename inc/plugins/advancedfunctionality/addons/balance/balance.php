@@ -334,7 +334,7 @@ function af_balance_templates_install_or_update(): void
     }
 }
 
-function af_balance_get_postbit_data(int $uid): array
+function af_balance_get_postbit_data(int $uid, bool $readOnly = false): array
 {
     global $mybb;
     static $requestCache = [];
@@ -368,7 +368,7 @@ function af_balance_get_postbit_data(int $uid): array
         return $requestCache[$uid];
     }
 
-    $bal = af_balance_get($uid);
+    $bal = af_balance_get($uid, !$readOnly);
     $expScaled = (int)($bal['exp'] ?? 0);
 
     $levelData = af_balance_compute_level_from_scaled($expScaled);
@@ -397,6 +397,23 @@ function af_balance_get_postbit_data(int $uid): array
     return $result;
 }
 
+
+function af_balance_post_sync_available(array $context): bool
+{
+    return af_balance_is_installed();
+}
+
+function af_balance_post_sync_read(array $context): array
+{
+    $data = af_balance_get_postbit_data($context['uid'], true);
+    return [
+        'credits' => trim($data['credits_display'] . ' ' . $data['currency_symbol']),
+        'level' => (string)$data['level'],
+        'ability' => trim($data['ability_tokens_display'] . ' ' . $data['ability_tokens_symbol']),
+        'exp' => $data['exp_display'] . ' / ' . $data['exp_need_display'],
+        'progress' => (string)$data['progress_percent'],
+    ];
+}
 
 function af_balance_default_labels(): array
 {
@@ -819,14 +836,16 @@ function af_balance_owner_delta(int $uid, string $kind, int $scaled, bool $clamp
     return [(int)$r['old_value'],(int)$r['new_value']];
 }
 
-function af_balance_get(int $uid): array
+function af_balance_get(int $uid, bool $createMissing = true): array
 {
     global $db;
     if ($uid <= 0) return ['uid'=>0,'exp'=>0,'credits'=>0,'ability_tokens'=>0];
     $row = $db->fetch_array($db->simple_select(AF_BALANCE_TABLE, '*', 'uid='.(int)$uid, ['limit'=>1]));
     if (!$row) {
         // Idempotent zero-row creation also cooperates with the owner gateway.
-        $db->write_query('INSERT INTO '.TABLE_PREFIX.AF_BALANCE_TABLE.' (uid,updated_at) VALUES ('.$uid.','.TIME_NOW.') ON DUPLICATE KEY UPDATE uid=uid');
+        if ($createMissing) {
+            $db->write_query('INSERT INTO '.TABLE_PREFIX.AF_BALANCE_TABLE.' (uid,updated_at) VALUES ('.$uid.','.TIME_NOW.') ON DUPLICATE KEY UPDATE uid=uid');
+        }
         return ['uid'=>$uid,'exp'=>0,'credits'=>0,'ability_tokens'=>0];
     }
     return ['uid'=>$uid,'exp'=>(int)$row['exp'],'credits'=>(int)$row['credits'],'ability_tokens'=>(int)($row['ability_tokens'] ?? 0)];
@@ -1176,15 +1195,16 @@ function af_balance_xmlhttp(): void
             exit;
         }
 
-        $row = $db->fetch_array($db->simple_select('posts', 'pid,uid', 'pid=' . (int)$pid, ['limit' => 1]));
-        $uid = (int)($row['uid'] ?? 0);
+        $post = get_post($pid);
+        $scope = $post ? af_post_sync_context((int)$post['tid'], $pid, 'edit') : null;
+        $uid = (int)($scope['uid'] ?? 0);
         if ($uid <= 0) {
             echo json_encode(['success' => false, 'error' => 'Post not found'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             exit;
         }
 
-        $bal = af_balance_get($uid);
-        $data = af_balance_get_postbit_data($uid);
+        $bal = af_balance_get($uid, false);
+        $data = af_balance_get_postbit_data($uid, true);
 
         echo json_encode([
             'success' => true,

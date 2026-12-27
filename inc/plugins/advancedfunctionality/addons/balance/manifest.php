@@ -8,10 +8,14 @@ return [
     'id'          => 'balance',
     'name'        => 'Баланс',
     'description' => 'EXP + кредиты (игровая валюта): баланс, автоплатежи, ручные начисления и лог транзакций.',
-    'version'     => '1.0.1',
+    'version'     => '1.1.0',
     'author'      => 'CaptainPaws',
     'website'     => 'https://github.com/CaptainPaws',
     'bootstrap'   => 'balance.php',
+    'post_sync' => [
+        'balance' => ['scope' => 'uid', 'operations' => ['reply', 'edit'],
+            'read' => 'af_balance_post_sync_read', 'available' => 'af_balance_post_sync_available'],
+    ],
 
     'frontend' => [
         'mode' => 'contextual',

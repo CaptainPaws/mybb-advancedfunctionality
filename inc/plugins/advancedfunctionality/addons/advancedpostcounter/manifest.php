@@ -6,8 +6,12 @@ return [
     'author'      => 'CaptainPaws',
     'authorsite'  => '',
     'description' => 'Считает посты пользователя только в выбранных форумах (опционально с дочерними) и показывает число в постбите и профиле.',
-    'version'     => '1.0.0',
+    'version'     => '1.1.0',
     'bootstrap'   => 'advancedpostcounter.php',
+    'post_sync' => [
+        'apc' => ['scope' => 'uid', 'operations' => ['reply', 'visibility'],
+            'read' => 'af_apc_post_sync_read', 'available' => 'af_apc_post_sync_available'],
+    ],
 
 
     'frontend' => [

@@ -30,6 +30,7 @@ define('AF_THEME_BUNDLE_NAME', 'advancedstyles.css');
 
 require_once AF_BASE.'config/store.php';
 require_once AF_BASE.'tasks.php';
+require_once AF_BASE.'post-sync.php';
 
 
 
@@ -50,7 +51,7 @@ function advancedfunctionality_info()
         'website'       => '',
         'author'        => 'CaptainPaws',
         'authorsite'    => 'https://github.com/CaptainPaws',
-        'version'       => '1.2.3',
+        'version'       => '1.3.0',
         'compatibility' => '18*',
         'codename'      => AF_PLUGIN_ID
     ];
@@ -79,6 +80,7 @@ function advancedfunctionality_install()
     $gid = af_ensure_settinggroup('af_core', 'Advanced functionality', 'Основные настройки экосистемы аддонов');
     af_ensure_setting('af_core', 'af_core_admin_link', 'Ссылка в админке', 'Показывать пункт "Расширенный функционал" в меню Конфигурация.', 'yesno', '1', 1);
     af_install_acp_theme_setting();
+    af_install_post_sync_setting();
     rebuild_settings();
 
     // 3.1) Инфраструктура theme stylesheets для AF-аддонов
@@ -2147,7 +2149,7 @@ function af_ensure_core_languages(bool $force = false): void
         AF_LANG_RU.'advancedfunctionality.lang.php',
         [
             'af' => 'Advanced functionality',
-        ] + af_character_catalog_language('russian'),
+        ] + af_character_catalog_language('russian') + af_post_sync_language('russian'),
         $force
     );
 
@@ -2352,7 +2354,7 @@ function af_ensure_core_languages(bool $force = false): void
             'af_theme_stylesheets_msg_force_resync' => 'Принудительная пересинхронизация завершена.',
             'af_theme_stylesheets_msg_restore_safe' => 'Безопасное восстановление завершено.',
             'af_theme_stylesheets_msg_hash_status' => 'Статус обновлён.',
-        ],
+        ] + af_post_sync_language('russian'),
         $force
     );
 
@@ -2361,7 +2363,7 @@ function af_ensure_core_languages(bool $force = false): void
         AF_LANG_EN.'advancedfunctionality.lang.php',
         [
             'af' => 'Advanced functionality',
-        ] + af_character_catalog_language('english'),
+        ] + af_character_catalog_language('english') + af_post_sync_language('english'),
         $force
     );
 
@@ -2566,7 +2568,7 @@ function af_ensure_core_languages(bool $force = false): void
             'af_theme_stylesheets_msg_force_resync' => 'Force resync completed.',
             'af_theme_stylesheets_msg_restore_safe' => 'Safe restore completed.',
             'af_theme_stylesheets_msg_hash_status' => 'Status refreshed.',
-        ],
+        ] + af_post_sync_language('english'),
         $force
     );
 }
@@ -2703,6 +2705,11 @@ $plugins->add_hook('postbit_pm', 'advancedfunctionality_apf_postbit_provider', 2
 
 // XMLHTTP роутинг (аналог MyAlerts)
 $plugins->add_hook('xmlhttp', 'af_xmlhttp_router', -1);
+$plugins->add_hook('showthread_start', 'af_post_sync_prepare_native');
+$plugins->add_hook('newreply_do_newreply_end', 'af_post_sync_prepare_native');
+if (defined('THIS_SCRIPT') && in_array(THIS_SCRIPT, ['showthread.php', 'newreply.php'], true)) {
+    $plugins->add_hook('postbit', 'af_post_sync_mark_post', PHP_INT_MAX);
+}
 if (defined('IN_ADMINCP') && IN_ADMINCP) {
     $plugins->add_hook('admin_load', 'af_bootstrap_native_acp_addons');
     $plugins->add_hook('admin_page_output_header', 'af_acp_theme_header', 30);
@@ -2719,6 +2726,12 @@ function af_install_acp_theme_setting(): void
         'yesno', '1', 2, true);
 }
 
+function af_install_post_sync_setting(): void
+{
+    af_ensure_setting('af_core', 'af_post_sync_enabled', 'AF Post Sync',
+        af_post_sync_text('af_post_sync_setting_desc'), 'yesno', '1', 3, true);
+}
+
 function af_acp_theme_settings_upgrade(): void
 {
     global $mybb, $cache, $lang;
@@ -2729,8 +2742,14 @@ function af_acp_theme_settings_upgrade(): void
     $lang->setting_af_core_acp_theme = $russian ? 'Единый стиль административной панели' : 'Unified ACP style';
     $lang->setting_af_core_acp_theme_desc = $russian ? 'Оформление AF поверх выбранной темы ACP.'
         : 'Apply the AF styles to the selected ACP theme.';
+    $gid = af_find_gid('af_core');
+    if ($gid && $mybb->get_input('gid', MyBB::INPUT_INT) === $gid && !isset($mybb->settings['af_post_sync_enabled'])) {
+        af_install_post_sync_setting();
+        rebuild_settings();
+    }
+    $lang->setting_af_post_sync_enabled = 'AF Post Sync';
+    $lang->setting_af_post_sync_enabled_desc = af_post_sync_text('af_post_sync_setting_desc');
     if (!isset($mybb->settings['af_core_acp_theme'])) {
-        $gid = af_find_gid('af_core');
         if ($gid && $mybb->get_input('gid', MyBB::INPUT_INT) === $gid) {
             af_install_acp_theme_setting();
             rebuild_settings();
@@ -3118,6 +3137,7 @@ function af_render_preoutput_assets(string $page): string
     af_prune_queued_css_by_theme_mode();
 
     // 2) Вклеиваем ассеты (CSS/JS) всех включённых аддонов
+    $page = af_post_sync_assets($page);
     $page = af_inject_enabled_addon_assets($page);
 
     // 2.1) Bundle must observe the final, permission-filtered owner output.
@@ -6724,6 +6744,10 @@ function af_xmlhttp_router(): void
     global $mybb, $lang;
 
     $action = (string)$mybb->get_input('action');
+    if ($action === AF_POST_SYNC_ACTION) {
+        af_post_sync_xmlhttp();
+        return;
+    }
     $requested = (string)$mybb->get_input('addon');
     $owner = af_xmlhttp_route_owner($action, $requested);
     if ($owner === null) {
@@ -6751,6 +6775,9 @@ function af_xmlhttp_router(): void
 /** null means legacy/native dispatch; an empty string means an invalid explicit target. */
 function af_xmlhttp_route_owner(string $action, string $requestedAddon = ''): ?string
 {
+    if ($action === AF_POST_SYNC_ACTION) {
+        return AF_PLUGIN_ID;
+    }
     if ($action !== 'af_addon_api' && !str_starts_with($action, 'af_')) {
         return null;
     }

@@ -52,3 +52,5 @@ Stage 4 записывает POSTING перед передачей управл�
 Внешний Clock и переходы progress без согласованного сопоставления степеней закрыты. Владельческие эффекты, стадии и критерии приёмки перечислены в [матрице ACS-GAMEPLAY-CORE-03](../../design/acs/ACS_EXTENSION_ROADMAP.md#acs-gameplay-core-03).
 
 В **Совместимости окружения** Core использует read-only Migrations::status() и показывает подтверждённую ревизию, текущий шаг и объект. Штатное обновление вызывает af_advancedcombatsystem_upgrade() с правом ACS lifecycle, а незавершённая миграция при включении использует механизм #1366. [Обновление MyBB и восстановление](../../ARCHITECTURE.md#обновление-mybb-и-восстановление).
+
+AF-POST-SYNC-01. Подтверждённый COMMITTED receipt публикует acs:publication-confirmed. Панель читает существующий авторизованный fragment; Builder сохраняет версии, recovery и черновик по своему контракту. Installed gates действуют. [Контракт Post Sync](../../contracts/AF_POST_SYNC_CONTRACT.md)
