@@ -170,7 +170,7 @@ final class AF_ACS_KnowledgeBaseAdapter
         return true;
     }
 
-    public function readDefinition(string $type, string $key, int $actorUid, ?int $abilityIndex = null, bool $reportUnexpected = false): array
+    public function readDefinition(string $type, string $key, int $actorUid, ?int $abilityIndex = null, bool $reportUnexpected = false, ?array $exactBestiaryVersion = null): array
     {
         try {
             if (!$this->available($actorUid)) return $this->failure('access_denied');
@@ -179,10 +179,12 @@ final class AF_ACS_KnowledgeBaseAdapter
             if ($abilityIndex !== null && $type !== 'character') return $this->failure('unexpected_ability_index');
             $sourceKey = $key;
             if ($type === 'arpg_element') $sourceKey = af_kb_arpg_read_element($key)['source_key'];
-            $entry = af_kb_arpg_acs_lookup($type,$sourceKey);
+            if ($exactBestiaryVersion !== null && $type !== 'arpg_bestiary') return $this->failure('unsupported_entry_type');
+            $entry = $exactBestiaryVersion === null ? af_kb_arpg_acs_lookup($type,$sourceKey)
+                : af_kb_find_definition_version('arpg_bestiary',$key,$exactBestiaryVersion);
             if (!$entry || empty($entry['active'])) return $this->failure('definition_not_found');
             if (!$this->visible($entry,$actorUid)) return $this->failure('definition_access_denied');
-            $dto = af_kb_arpg_read_definition($type,$key,$abilityIndex);
+            $dto = $exactBestiaryVersion === null ? af_kb_arpg_read_definition($type,$key,$abilityIndex) : af_kb_arpg_normalize_entry($entry);
             if ($type === 'arpg_element') {
                 // Taxonomy owns a dedicated validator; the generic mechanics recognizer
                 // does not recognize minimal legacy element definitions.

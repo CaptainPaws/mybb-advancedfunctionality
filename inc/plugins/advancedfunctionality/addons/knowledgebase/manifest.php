@@ -17,7 +17,7 @@ return [
             ],
         ],
     ],
-    'version'     => '1.0.8',
+    'version'     => '1.0.9',
     'author'      => 'AdvancedFunctionality',
     'authorsite'  => '',
     'description' => 'Единая база знаний для сущностей (type/key).',

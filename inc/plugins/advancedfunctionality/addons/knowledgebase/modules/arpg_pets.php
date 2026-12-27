@@ -7,7 +7,8 @@ function af_kb_pet_bestiary(array $reference, bool $publish = false): ?array
     if (!af_kb_implant_token($reference['key'] ?? null)) return null;
     $pin = $reference['definition_version'] ?? null;
     if (!$publish && !af_kb_specialization_pin_valid($pin)) return null;
-    $row = af_kb_arpg_acs_lookup('arpg_bestiary', $reference['key']);
+    $row = $publish ? af_kb_arpg_acs_lookup('arpg_bestiary', $reference['key'])
+        : af_kb_find_definition_version('arpg_bestiary',$reference['key'],$pin);
     if (!$row || empty($row['active']) || !af_kb_entry_visible_in_context($row, 'entry', false)) return null;
     $definition = af_kb_arpg_normalize_entry($row);
     $rules = $definition['normalized']['definition'] ?? [];
