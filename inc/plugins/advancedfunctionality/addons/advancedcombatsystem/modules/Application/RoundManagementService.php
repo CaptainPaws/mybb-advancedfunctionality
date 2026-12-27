@@ -88,7 +88,8 @@ final class AF_ACS_RoundManagementService
                     if($policy['mode']==='notify')return $this->repository->recordDeadlineNotice($s,$e,$t,$request['actor_uid']);
                 }
                 return $this->repository->closeTurn($s,$e,$t,$op==='gm_forfeit'?'forfeited':'passed',$request['actor_uid']);
-            },phase:$phase);
+            },in_array($op,['gm_skip','gm_forfeit','deadline_process','round_next'],true)
+                ? fn($s,$event)=>$this->repository->settlePetsAtEncounterEvent($s,$event) : null, phase:$phase);
         $canonical??=$result['boundary_key']??null;
         return $canonical?($this->repository->boundary($canonical,$sid)??throw new RuntimeException('ACS_RECOVERY_REQUIRED')):$result;
     }

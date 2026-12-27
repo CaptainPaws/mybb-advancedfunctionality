@@ -37,7 +37,9 @@ final class AF_ACS_EntityRepository extends AF_ACS_SessionRepository
         foreach ($registration['resources'] as $key=>$resource) {
             $this->sql('INSERT INTO '.$this->table('resources').' (entity_id,resource_key,current_value,maximum_value,is_integer,resource_version,definition_json) VALUES (?,?,?,?,?,?,?)',[$id,self::key($key,64),$resource['current'],$resource['maximum'],$resource['is_integer']?1:0,1,self::json(['schema_version'=>1,'source'=>$resource])]);
         }
-        $this->sql('INSERT INTO '.$this->table('controllers').' (session_id,entity_id,controller_uid,mode,status,assignment_version,valid_from,valid_until,permissions_json) VALUES (?,?,?,?,?,?,?,NULL,?)',[$sid,$id,$registration['controller_uid'],'exclusive','active',1,time(),self::json(['schema_version'=>1,'scope'=>'initial_assignment','combat_operations_enabled'=>false])]);
+        $pin = AF_ACS_GameplayPolicy::pin($session, classicPets:true);
+        $combatEnabled = ($pin[AF_ACS_GameplayPolicy::RUNTIME_FIELD] ?? null) === AF_ACS_GameplayPolicy::CLASSIC_PETS;
+        $this->sql('INSERT INTO '.$this->table('controllers').' (session_id,entity_id,controller_uid,mode,status,assignment_version,valid_from,valid_until,permissions_json) VALUES (?,?,?,?,?,?,?,NULL,?)',[$sid,$id,$registration['controller_uid'],'exclusive','active',1,time(),self::json(['schema_version'=>1,'scope'=>'initial_assignment','combat_operations_enabled'=>$combatEnabled])]);
         $session['_command_result']=['entity_id'=>$id,'snapshot_id'=>$snapshot,'snapshot_hash'=>hash('sha256',self::json($registration['snapshot'])),'control_group_id'=>$group]
             +$this->initializeSessionEnergy($session,$registration,$snapshot);
         return $session;

@@ -41,7 +41,7 @@ final class AF_ACS_VersionQuery
         try {
             $policy = AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($e ?? $fence));
             if ($e) $e['session_id']=$sid;
-            $pin=AF_ACS_GameplayPolicy::pin($fence, $e);
+            $pin=AF_ACS_GameplayPolicy::pin($fence, $e, classicPets:true);
             $policyStatus = 'available';
         } catch (RuntimeException|JsonException $error) {
             $policyStatus = $error instanceof JsonException ? 'ACS_GAMEPLAY_POLICY_UNKNOWN' : $error->getMessage();

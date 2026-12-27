@@ -270,6 +270,8 @@ final class AF_ACS_Resolver
     {
         $out=[];if(isset($step['participation']))$out['participation']=$step['participation'];if(isset($step['effect_responses']))$out['effect_response_hash']=hash('sha256',serialize($step['effect_responses']));if(isset($step['strikes'])&&array_filter($step['strikes'],static fn($s)=>isset($s['effect_responses'])))$out['effect_response_hash']=hash('sha256',serialize(array_column($step['strikes'],'effect_responses')));if(isset($step['effect_operation']))$out['effect_operation_hash']=hash('sha256',serialize($step['effect_operation']));if(isset($step['granted_use']))$out['granted_use']=$step['granted_use'];if(isset($step['prepared_action']))$out['prepared_action']=$step['prepared_action'];if(isset($step['cover']))$out['cover']=$step['cover'];if(isset($step['spatial']))$out['spatial']=$step['spatial'];if(isset($step['cooperation']))$out['cooperation']=$step['cooperation'];if(isset($step['object_interaction']))$out['interaction']=array_intersect_key($step['object_interaction'],array_flip(['entity_id','key','outcome','progress']));if(in_array($step['scenario'],['search','share','environment'],true))$out['operation']=$step['scenario'];if (isset($step['item_action'])) $out['item']=array_intersect_key($step['item_action'],array_flip(['operation','item_id','qty']));
         if(isset($step['spawns']))$out['spawn_hash']=hash('sha256',serialize($step['spawns']));
+        if (isset($step['permanent_pet'])) $out['pet'] = array_intersect_key($step['permanent_pet'],
+            ['operation'=>true,'pet_id'=>true,'eligible_round'=>true]);
         foreach(['original_target','resolved_target'] as $k)if(isset($step[$k]))$out[$k]=$step[$k];
         if(isset($step['strikes']))foreach($step['strikes'] as $strike)$out['strikes'][]=array_intersect_key($strike,array_flip(['original_target','resolved_target','scenario','rolls','probabilities']))+['damage'=>$strike['allocation']['integer_budget']];return $out;
     }
@@ -281,7 +283,7 @@ final class AF_ACS_Resolver
     }
     public static function resolve(array $context,array $orderedActions,array $fixedRandomTape=[],string $mode='preview',?AF_ACS_PreparedPhase $preparedPhase=null): AF_ACS_ResolverResult
     {
-        if(array_diff(array_keys($context),['schema_version','state','stats','defenses','element_catalog','turns','encounter_status','abilities','allowed_targets','modifier_stages','source_snapshots','penetration','reflections','relationships','status_immunities','status_scope','entity_end_boundaries','reactions','reaction_turns','reaction_kinds','reaction_causes','reaction_rolls','redirect_targets','item_specs','item_state','spawn_counts','spawn_sources','control_context','behavior_targets','perception_actors','action_abilities','prepared_execution','pre_round','start_execution','effect_response_rolls','participation_visible',AF_ACS_GameplayPolicy::FIELD]))self::fail('resolver_context_unsupported');
+        if(array_diff(array_keys($context),['schema_version','state','stats','defenses','element_catalog','turns','encounter_status','abilities','allowed_targets','modifier_stages','source_snapshots','penetration','reflections','relationships','status_immunities','status_scope','entity_end_boundaries','reactions','reaction_turns','reaction_kinds','reaction_causes','reaction_rolls','redirect_targets','item_specs','item_state','spawn_counts','spawn_sources','control_context','behavior_targets','perception_actors','action_abilities','prepared_execution','pre_round','start_execution','effect_response_rolls','participation_visible',AF_ACS_GameplayPolicy::FIELD,AF_ACS_GameplayPolicy::RUNTIME_FIELD]))self::fail('resolver_context_unsupported');
         if($preparedPhase&&($mode!=='seal'||(isset($context['prepared_execution'])||!empty($context['pre_round']))))self::fail('ACS_PREPARED_UNSUPPORTED');
         if(!in_array($mode,['preview','seal'],true))self::fail('resolver_mode_unsupported');
         if($mode==='preview'&&$fixedRandomTape!==[])self::fail('preview_random_tape_forbidden');
@@ -292,6 +294,8 @@ final class AF_ACS_Resolver
         if(($context['schema_version']??null)!==1||($context['encounter_status']??null)!==($start?'ambush_ready':($preRound?'preparation':'active'))||!array_is_list($orderedActions)||!$orderedActions)self::fail('resolver_context_invalid');
         if(AF_ACS_EffectResponses::has($context['state']))$context['state']['effect_response_scope']=$context['status_scope']??throw new DomainException('ACS_EFFECT_RESPONSE_SCOPE_REQUIRED');
         $checked=AF_ACS_Effects::simulate($context['state'],['costs'=>[],'effects'=>[]]);$state=$checked->serverState();$initial=$checked->serverDependencies();$initialTrace=$checked->serverTrace();$redirectCandidates=$context['redirect_targets']??[];$plans=[];$spawnCounts=$context['spawn_counts']??[];$spawnPlan=[];$itemState=$context['item_state']??null;$slots=$context['reaction_turns']??[];$reactionUpdates=[];$visited=[];
+        $petSlots = [];
+        $petInstances = [];
         foreach($orderedActions as $i=>$action){
             if(AF_ACS_EffectResponses::has($state))$state['effect_response_scope']=$context['status_scope']??throw new DomainException('ACS_EFFECT_RESPONSE_SCOPE_REQUIRED');
             $context['state']=$state;
@@ -311,6 +315,34 @@ final class AF_ACS_Resolver
             AF_ACS_Behavior::check($state['status_instances']??[],$actor,isset($ability['granted_use'])?$ability['source_ref']['key']:$key,isset($context['item_specs'][$i])?($context['item_specs'][$i]['operation']==='consume'?'item_consume':'equipment_change'):(isset($ability['spawns'])?'spawn':'ordinary'),$targets,$behaviorCandidates,$ability['target_policy']??['kind'=>isset($ability['spawns'])||isset($context['item_specs'][$i])?'self_only':'any_entity'],($context['status_scope']??[])+['minimum_targets'=>$ability['target_count']['min']??1]);
             if(!isset($ability['participation_action']))foreach($targets as $selected)if(isset($state['participants'][$selected])&&$state['participants'][$selected]['participation']!=='engaged')self::fail('resolver_target_forbidden');
             if(!isset($ability['cover_action'])&&!isset($ability['spatial_action'])&&isset($state['spatial']))foreach($targets as $rangeTarget)AF_ACS_Spatial::check($state['spatial'],$actor,$rangeTarget,$ability['range']??null);
+            if (isset($ability['permanent_pet_action'])) {
+                $pet = $ability['permanent_pet_action'];
+                $kind = $pet['operation'];
+                $id = $pet['pet_id'];
+                $cost = $kind === 'summon' ? 1 : 0;
+                if (($context[AF_ACS_GameplayPolicy::RUNTIME_FIELD] ?? null) !== AF_ACS_GameplayPolicy::CLASSIC_PETS
+                    || AF_ACS_GameplayPolicy::version($context) !== AF_ACS_GameplayPolicy::R3
+                    || $causal !== null || $preRound || $start || $targets !== [$actor]
+                    || !in_array($actor,$context['allowed_targets'][$actor]??[],true)
+                    || !in_array($kind,['summon','recall'],true) || $key !== "pet:{$kind}:{$id}" || $pet['character_entity_id'] !== $actor
+                    || $ability['costs'] !== [['kind'=>'ap','amount'=>$cost]] || ($mode === 'seal' && $fixedRandomTape[$i] !== AF_ACS_PreparedAction::TAPE)
+                    || ($state['entities'][$actor]['hp'] ?? 0) <= 0 || isset($petSlots[$pet['character_key']]) || isset($petInstances[$id])) {
+                    self::fail('ACS_PET_ACTION_CONFLICT');
+                }
+                $petSlots[$pet['character_key']] = $petInstances[$id] = true;
+                $trace = [];
+                $effects = [];
+                if ($kind === 'recall' && ($state['participants'][$pet['pet_entity_id']]['participation'] ?? null) === 'engaged') {
+                    $effects[] = ['kind'=>'participation','entity_id'=>$pet['pet_entity_id'],'from'=>'engaged','to'=>'withdrawn',
+                        'r3_encounter_id'=>$pet['encounter_id']];
+                }
+                $state = self::apply($state, $effects, $actor, $ability['costs'], $trace);
+                $plans[] = ['action_index'=>$i,'actor_id'=>$actor,'targets'=>$targets,'scenario'=>'pet_'.$kind,'rolls'=>null,
+                    'ability_ref'=>$ability['source_ref'],'costs'=>$ability['costs'],
+                    'probabilities'=>['P_hit'=>null,'P_crit'=>null,'can_crit'=>false],
+                    'allocation'=>['integer_budget'=>0,'components'=>[]],'effects_trace'=>$trace,'permanent_pet'=>$pet];
+                continue;
+            }
             if(isset($ability['participation_action'])){
                 if($causal!==null||$preRound||$start)self::fail('ACS_PARTICIPATION_UNSUPPORTED');
                 $spec=$ability['participation_action'];$r=AF_ACS_Participation::plan($context,$state,$actor,$targets,$spec,$mode==='seal'?$fixedRandomTape[$i]:null,$mode);

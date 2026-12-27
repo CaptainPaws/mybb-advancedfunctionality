@@ -13,12 +13,14 @@ require_once __DIR__.'/SpawnPersistence.php';
 require_once __DIR__.'/EpisodeModePersistence.php';
 require_once __DIR__.'/IndividualAPPersistence.php';
 require_once __DIR__.'/SessionEnergyPersistence.php';
+require_once __DIR__.'/PermanentPetPersistence.php';
 
 /** Internal persistence API. No endpoint; authorization belongs to callers. */
 class AF_ACS_Repository
 {
     use AF_ACS_CoverPersistence, AF_ACS_SpatialPersistence, AF_ACS_CooperationPersistence, AF_ACS_SummonPersistence, AF_ACS_ObjectPersistence, AF_ACS_AwarenessPersistence, AF_ACS_SpawnPersistence;
     use AF_ACS_EpisodeModePersistence, AF_ACS_IndividualAPPersistence, AF_ACS_SessionEnergyPersistence;
+    use AF_ACS_PermanentPetPersistence;
     protected mysqli $connection;
     protected AF_ACS_TransactionManager $transactions;
     protected string $prefix;

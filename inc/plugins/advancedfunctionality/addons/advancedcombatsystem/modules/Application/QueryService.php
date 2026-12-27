@@ -24,6 +24,11 @@ final class AF_ACS_QueryService
         if(in_array($e['kind'],['character','pet'],true)&&($e['owner_uid']===null||$e['group_owner']!==$e['owner_uid']||$e['group_kind']!=='player'||(string)($s['identity']['owner_uid']??'')!==$e['owner_uid']))self::fail('preview_source_invalid');
         if(in_array($e['kind'],['npc','monster'],true)&&($e['owner_uid']!==null||$e['group_owner']!==null||$e['group_kind']!=='independent'))self::fail('preview_source_invalid');
         if($e['kind']==='character'&&!af_is_addon_enabled('charactersheets'))self::fail('preview_dependency_unavailable');
+        if (str_starts_with($e['spawn_key'] ?? '', 'pet-battle:')) {
+            $binding = $p['permanent_pet'] ?? [];
+            if (($binding['contract_id'] ?? null) !== 'acs.pet-integration.v1' || ($binding['encounter_id'] ?? null) !== ($encounter['id'] ?? null)
+                || ($binding['character_entity_id'] ?? null) !== (string)$e['source_entity_id']) self::fail('ACS_PET_BINDING_CONFLICT');
+        }
         $actual=json_decode($e['stats_json'],true,32,JSON_THROW_ON_ERROR);
         $baseline = $selected['id'] === $e['template_snapshot_id']
             ? $s
@@ -46,7 +51,10 @@ final class AF_ACS_QueryService
         $sessionView=(new AF_ACS_SessionService($this->repo,$this->access))->view($sid);
         if (($this->repo->episodeMode($sessionView['session']['tid'])['mode'] ?? null) === 'normal') { self::fail('ACS_EPISODE_NORMAL'); }
         $encounter=$this->repo->encounter($sid,$eid);if(!$encounter)self::fail('preview_target_forbidden');
-        AF_ACS_GameplayPolicy::pin($sessionView['session'], $encounter);
+        $pin = AF_ACS_GameplayPolicy::pin($sessionView['session'], $encounter, classicPets:!$encounterStart);
+        if (isset($pin[AF_ACS_GameplayPolicy::RUNTIME_FIELD]) && $encounter['status'] === 'ambush_ready') {
+            self::fail('ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE');
+        }
         $view=['session'=>$sessionView['session'],'encounter'=>$encounter];$gm=$sessionView['can_manage'];
         if($view['session']['status']!=='active'||!in_array($view['encounter']['status'],$encounterStart?['ambush_ready']:['active','preparation'],true))self::fail('preview_encounter_not_active');
         $audience=new AF_ACS_AudienceService($this->repo,$this->access,$sid,$eid);
@@ -90,6 +98,19 @@ final class AF_ACS_QueryService
             if(($m['passive']||$m['triggers'])&&$row&&$row['control_group_id']===$sources[$actor]['row']['control_group_id'])$sources[$object['source_entity_id']]=$this->source($sid,$object['source_entity_id'],$view['encounter']);
         }
         $individualPolicy=AF_ACS_IndividualAP::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))!==null;
+        $petOwners = [];
+        if ($individualPolicy) foreach ($sources as $petId=>$source) {
+            if ((string)$petId === $actor && $source['row']['owner_uid'] !== $this->access->uid()) continue;
+            try { $owner = $this->repo->permanentPetOwner($source['row'],$eid); }
+            catch (RuntimeException $error) {
+                if (!in_array($error->getMessage(),['ACS_RULESET_CAPABILITY','ACS_COMBAT_CONTROL_DENIED'],true)) throw $error;
+                continue;
+            }
+            if (!$owner) continue;
+            $ownerId = $owner['id'];
+            $sources[$ownerId] ??= $this->source($sid,$ownerId,$view['encounter']);
+            $petOwners[(string)$petId] = $ownerId;
+        }
         $individualAP=[];
         foreach($preRound?[]:$this->repo->allRoundTurns($round['id']) as $turn){
             foreach($sources as $id=>$source){$id=(string)$id;if($source['row']['control_group_id']!==$turn['control_group_id'])continue;
@@ -164,6 +185,7 @@ final class AF_ACS_QueryService
         if ($individualPolicy) {
             $state['individual_ap']=$individualAP;
             $state['session_energy']=[];
+            if ($petOwners) $state['permanent_pet_owners'] = $petOwners;
             foreach ([$actor=>'actor_', $target=>($target===$actor?'actor_':'target_')] as $id=>$prefix) {
                 $versions[$prefix.'individual_ap_version']=(string)($individualAP[$id]['version']??0);
             }
@@ -184,12 +206,15 @@ final class AF_ACS_QueryService
             if($responseDefs=AF_ACS_EffectResponses::resourceDefinitions($source['resources']['rows']))$state['effect_response_resources'][$id]=$responseDefs;
             $res=[];foreach($s['resistances']??[] as $key=>$r)$res[$key]=['scope'=>'elemental','unit'=>'RES','value'=>$r['value']];
             $defenses[$id]=['def'=>$stat['def'],'resistances'=>$res,'immunities'=>[],'vulnerabilities'=>[]];
-            if(in_array($s['contract_id']??null,['IC-CS.combat-preparation.v1','IC-KB.read.v1'],true)&&(($s['element_registry_version']??null)==='primary-elements-17-v1'||($s['capabilities']['canonical_elements_17']['readiness']??null)==='READY'))$catalog=AF_ACS_Damage::retainedCatalog($source['mechanical_snapshot']['payload_json'],$source['mechanical_snapshot']['content_hash']);
+            if(in_array($s['contract_id']??null,['IC-CS.combat-preparation.v1','IC-KB.read.v1','IC-ACS.permanent-pet-preparation.v1'],true)&&(($s['element_registry_version']??null)==='primary-elements-17-v1'||($s['capabilities']['canonical_elements_17']['readiness']??null)==='READY'))$catalog=AF_ACS_Damage::retainedCatalog($source['mechanical_snapshot']['payload_json'],$source['mechanical_snapshot']['content_hash']);
             foreach($this->repo->allCooldowns($sid,$id) as $cd)if((int)$cd['remaining_turns']>0)self::fail('preview_cooldown_contract_unavailable');
         }
         $relationships=[];$redirectTargets=[];$members=array_column($selection['members'],null,'entity_id');$relations=[];foreach($this->repo->allRelations($eid) as $rel){$relations[$rel['side_a'].':'.$rel['side_b']]=$rel['relationship'];$relations[$rel['side_b'].':'.$rel['side_a']]=$rel['relationship'];}
         foreach($sources as $aId=>$_)foreach($sources as $bId=>$_){$aId=(string)$aId;$bId=(string)$bId;$sa=$members[$aId]['side_id']??null;$sb=$members[$bId]['side_id']??null;$rel=$sa!==null&&$sb!==null?($sa===$sb?'allied':($relations[$sa.':'.$sb]??null)):null;$relationships[$aId][$bId]=$aId===$bId?'self':($rel==='allied'?'ally':$rel);if($aId!==$bId&&isset($selection['targets'][$bId],$reactionTurns[$bId]))$redirectTargets[$aId][]=$bId;}
         if($catalog===null)self::fail('preview_retained_registry_unavailable');
+        if ($petOwners) $versions['permanent_pet_energy'] = hash('sha256', serialize([
+            $petOwners, array_intersect_key($state['session_energy'], array_fill_keys($petOwners,true)),
+        ]));
         $controlContext=['controller_uid'=>$this->access->uid(),'assignments'=>[]];foreach($sources as $sourceId=>$unused){ $base=$this->repo->controllers($sid,(string)$sourceId);if($base)$controlContext['assignments'][(string)$sourceId]=AF_ACS_AuthorizationService::assignment($base)['assignment_version'];}
         $versions['target_assignment_version']=$controlContext['assignments'][$target]??null;
         // Full visible target universe is independent of fixed submitted targets.
@@ -214,9 +239,11 @@ final class AF_ACS_QueryService
             }
         }
         [$abilities,$choices]=$this->pinnedAbilities($sources[$actor],$individualPolicy);
+        $runtime = AF_ACS_GameplayPolicy::configuration($view['encounter'])[AF_ACS_GameplayPolicy::RUNTIME_FIELD] ?? null;
+        $runtimeContext = $runtime === null ? [] : [AF_ACS_GameplayPolicy::FIELD=>AF_ACS_GameplayPolicy::R3,AF_ACS_GameplayPolicy::RUNTIME_FIELD=>$runtime];
         return ['selection'=>$selection,'versions'=>$versions,'choices'=>$choices,'context'=>['participation_visible'=>$participationVisible,'perception_actors'=>$perceptionActors,'behavior_targets'=>$behaviorTargets,'control_context'=>$controlContext,'schema_version'=>1,'state'=>$state,'stats'=>$stats,'defenses'=>$defenses,'element_catalog'=>$catalog,'turns'=>$turns,
             'encounter_status'=>$encounterStart?'ambush_ready':($preRound?'preparation':'active'),'pre_round'=>$preRound&&!$encounterStart,'start_execution'=>$encounterStart,'abilities'=>[$actor=>$abilities],'allowed_targets'=>[$actor=>[$target]],'relationships'=>$relationships,'status_immunities'=>$statusImmunities,'status_scope'=>['session_id'=>$sid,'encounter_id'=>$eid],'entity_end_boundaries'=>$endBoundaries,'reactions'=>$reactions['entries'],'reaction_turns'=>$reactionTurns,'reaction_kinds'=>$reactionKinds,'redirect_targets'=>$redirectTargets]
-            + ($individualPolicy?[AF_ACS_GameplayPolicy::FIELD=>AF_ACS_GameplayPolicy::R3]:[])];
+            + $runtimeContext + ($individualPolicy?[AF_ACS_GameplayPolicy::FIELD=>AF_ACS_GameplayPolicy::R3]:[])];
     }
     /** Own controls may be listed without exposing GM-only targets or their counts. */
     public function builderScope(string $sid,string $eid):array

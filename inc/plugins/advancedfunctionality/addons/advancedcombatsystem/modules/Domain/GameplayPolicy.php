@@ -8,6 +8,8 @@ final class AF_ACS_GameplayPolicy
     public const LEGACY = 'acs.gameplay.legacy.v1';
     public const R3 = 'acs.gameplay.r3.v1';
     public const FIELD = 'gameplay_policy_version';
+    public const RUNTIME_FIELD = 'gameplay_runtime';
+    public const CLASSIC_PETS = 'acs.gameplay.r3.classic-pets.v1';
 
     /** Missing means historical; an explicit null or unsupported value fails closed. */
     public static function version(array $data): string
@@ -27,19 +29,32 @@ final class AF_ACS_GameplayPolicy
         return $config;
     }
 
-    public static function executable(array $data): string
+    public static function classicPetsAvailable(): bool
+    {
+        require_once __DIR__.'/../Bootstrap/PublicationTestGate.php';
+        return AF_ACS_PublicationTestGate::allowed();
+    }
+
+    public static function executable(array $data, bool $classicPets = false): string
     {
         $version = self::version($data);
-        if ($version !== self::LEGACY) throw new RuntimeException('ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE');
+        $runtime = $data[self::RUNTIME_FIELD] ?? null;
+        if ($version === self::LEGACY && !array_key_exists(self::RUNTIME_FIELD,$data)) return $version;
+        if (!$classicPets || $version !== self::R3 || $runtime !== self::CLASSIC_PETS || !self::classicPetsAvailable()) {
+            throw new RuntimeException('ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE');
+        }
         return $version;
     }
 
     /** Server-only binding to the effective configuration and original state revision. */
-    public static function pin(array $session, ?array $encounter = null): array
+    public static function pin(array $session, ?array $encounter = null, bool $classicPets = false): array
     {
-        $version = self::executable(self::configuration($session));
+        $sessionConfig = self::configuration($session);
+        $version = self::executable($sessionConfig, $classicPets);
         $config = $encounter === null ? [] : self::configuration($encounter);
-        if ($encounter !== null && self::executable($config) !== $version) {
+        $runtime = $sessionConfig[self::RUNTIME_FIELD] ?? null;
+        if ($encounter !== null && (self::executable($config, $classicPets) !== $version
+            || ($config[self::RUNTIME_FIELD] ?? null) !== $runtime)) {
             throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');
         }
         return [
@@ -47,7 +62,8 @@ final class AF_ACS_GameplayPolicy
             'config_snapshot_id' => $encounter === null ? null : (string)$encounter['config_snapshot_id'],
             'session_version' => (string)$session['session_version'],
             'encounter_version' => $encounter === null ? null : (string)$encounter['encounter_version'],
-        ] + (($rules = AF_ACS_EpisodeRules::fromConfiguration($config)) === null ? [] : [
+        ] + ($runtime === null ? [] : [self::RUNTIME_FIELD=>$runtime])
+          + (($rules = AF_ACS_EpisodeRules::fromConfiguration($config)) === null ? [] : [
             'rules_revision'=>$rules['revision'], 'session_id'=>(string)$encounter['session_id'], 'encounter_id'=>(string)$encounter['id'],
             'source_set_hash'=>hash('sha256', json_encode($rules['sources'], JSON_THROW_ON_ERROR)),
         ]);
@@ -61,10 +77,11 @@ final class AF_ACS_GameplayPolicy
         };
     }
 
-    public static function assertPinned(array $stored, string $expected, ?string $configSnapshotId = null, ?string $rulesRevision = null): void
+    public static function assertPinned(array $stored, string $expected, ?string $configSnapshotId = null, ?string $rulesRevision = null, bool $classicPets = false): void
     {
         if (($stored['rules_revision'] ?? null) !== $rulesRevision) throw new RuntimeException('ACS_RULESET_CONFLICT');
-        if (self::executable($stored) !== $expected
+        if (self::executable($stored, $classicPets) !== $expected
+            || ($expected === self::R3 && $configSnapshotId !== null && !isset($stored['config_snapshot_id']))
             || ($configSnapshotId !== null && isset($stored['config_snapshot_id']) && $stored['config_snapshot_id'] !== $configSnapshotId)) {
             throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');
         }

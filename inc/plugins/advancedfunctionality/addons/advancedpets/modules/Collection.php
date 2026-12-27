@@ -23,10 +23,10 @@ final class AF_Pets_Collection
         return $this->listInstances($actor, $after, $phase);
     }
 
-    public function summary(int $actor): array
+    public function summary(int $actor, ?int $sheetId = null): array
     {
         self::assertActor($actor);
-        return $this->listInstances($actor,0,'',3)['items'];
+        return $this->listInstances($actor,0,'',3,$sheetId)['items'];
     }
 
     public function adminPage(int $owner, int $after): array
@@ -35,20 +35,26 @@ final class AF_Pets_Collection
         return $this->listInstances($owner, $after);
     }
 
-    private function listInstances(int $owner, int $after, string $phase = '', int $limit = self::PAGE_SIZE): array
+    private function listInstances(int $owner, int $after, string $phase = '', int $limit = self::PAGE_SIZE, ?int $sheetId = null): array
     {
         $pets = $this->store->table('af_pets_instances');
         $battle = $this->store->table('af_pets_battle');
         $filter = $owner > 0 ? ' AND p.owner_uid=?' : '';
         $params = $owner > 0 ? [max(0,$after),$owner] : [max(0,$after)];
+        $priority = '';
+        if ($sheetId !== null) {
+            $filter .= ' AND (b.character_key=? OR b.pet_id IS NULL)';
+            $params[] = $sheetId;
+            $priority = 'b.pet_id IS NULL, ';
+        }
         if ($phase === 'kennel') {
             $filter .= ' AND b.pet_id IS NULL';
         } elseif (in_array($phase,['pending','active','return_pending'],true)) {
             $filter .= ' AND b.phase=?';
             $params[] = $phase;
         }
-        $rows = $this->store->rows("SELECT p.*,b.phase FROM {$pets} p LEFT JOIN {$battle} b ON b.pet_id=p.pet_id
-            WHERE p.pet_id>?{$filter} ORDER BY p.pet_id LIMIT ".($limit+1), $params);
+        $rows = $this->store->rows("SELECT p.*,b.phase,b.character_key FROM {$pets} p LEFT JOIN {$battle} b ON b.pet_id=p.pet_id
+            WHERE p.pet_id>?{$filter} ORDER BY {$priority}p.pet_id LIMIT ".($limit+1), $params);
         $more = count($rows) > $limit;
         if ($more) array_pop($rows);
         return ['items'=>array_map($this->project(...), $rows), 'next_after'=>$more ? (int)end($rows)['pet_id'] : null];
@@ -66,6 +72,28 @@ final class AF_Pets_Collection
                 WHERE pet_id=? ORDER BY created_at DESC,operation_key DESC LIMIT 50",[$petId]),
             'reserve'=>$this->store->rows("SELECT * FROM {$battle} WHERE pet_id=?",[$petId])[0] ?? null,
         ];
+    }
+
+    public function adminReceipt(string $operation): ?array
+    {
+        self::assertAdmin();
+        if (!preg_match('/\A[a-zA-Z0-9_.:-]{1,128}\z/D',$operation)) throw new RuntimeException('PETS_OPERATION_INVALID');
+        $table = $this->store->table('af_pets_operations');
+        return $this->store->rows("SELECT * FROM {$table} WHERE operation_key=?",[$operation])[0] ?? null;
+    }
+
+    public function battleContext(int $actor, int $petId): ?array
+    {
+        self::assertActor($actor);
+        $pets = $this->store->table('af_pets_instances');
+        $battle = $this->store->table('af_pets_battle');
+        $row = $this->store->rows("SELECT b.session_id,b.encounter_id,b.phase,b.operation_key,b.snapshot_json
+            FROM {$battle} b JOIN {$pets} p ON p.pet_id=b.pet_id WHERE p.pet_id=? AND p.owner_uid=?",[$petId,$actor])[0] ?? null;
+        if (!$row) return null;
+        $snapshot = self::decode($row['snapshot_json']);
+        return ['session_id'=>(string)$row['session_id'],'encounter_id'=>(string)$row['encounter_id'],
+            'reservation'=>$row['operation_key'],'phase'=>$row['phase'],'entity_id'=>$snapshot['entity_id']??null,
+            'eligible_round'=>$snapshot['eligible_round']??null];
     }
 
     public function adminGrant(int $uid, string $species, string $operation, string $reason): array
@@ -403,8 +431,9 @@ final class AF_Pets_Collection
                 $pin = self::decode($pet['species_json']);
                 $definition = self::species($pet['species_key'], $pin['definition_version']);
                 $maximum = (int)$pet['max_hp'];
+                $progress = self::decode($pet['progress_json']);
                 if (!$definition || empty($definition['rules']['combat_allowed']) || $definition['max_hp'] !== $maximum
-                    || $pet['life_state'] !== 'alive' || $maximum < 1 || $pet['hp_units']*2 < $maximum*self::RECOVERY_SECONDS) {
+                    || $progress || $pet['life_state'] !== 'alive' || $maximum < 1 || $pet['hp_units']*2 < $maximum*self::RECOVERY_SECONDS) {
                     throw new RuntimeException('PETS_BATTLE_UNAVAILABLE');
                 }
                 $blocked = $this->battleSlotBlocker($petId,$characterKey,$encounter,$round,true);
@@ -412,7 +441,7 @@ final class AF_Pets_Collection
                 $snapshot = [
                     'owner_uid'=>$owner, 'species_key'=>$pet['species_key'], 'species_version'=>$pin['definition_version'],
                     'bestiary'=>$definition['rules']['bestiary'], 'eligible_round'=>$round+1, 'max_hp'=>$maximum,
-                    'hp'=>intdiv($pet['hp_units'], self::RECOVERY_SECONDS), 'name'=>$pet['pet_name'],
+                    'hp'=>intdiv($pet['hp_units'], self::RECOVERY_SECONDS), 'hp_units'=>$pet['hp_units'], 'name'=>$pet['pet_name'], 'progress'=>$progress,
                 ];
                 $pets = $this->store->table('af_pets_instances');
                 if ($this->store->execute("UPDATE {$pets} SET hp_units=?,recovery_at=?,version=version+1 WHERE pet_id=? AND version=?",
@@ -551,7 +580,7 @@ final class AF_Pets_Collection
         $pets = $this->store->table('af_pets_instances');
         if ($lock) return $this->store->rows("SELECT * FROM {$pets} WHERE pet_id=? FOR UPDATE",[$petId])[0] ?? null;
         $battle = $this->store->table('af_pets_battle');
-        return $this->store->rows("SELECT p.*,b.phase FROM {$pets} p LEFT JOIN {$battle} b ON p.pet_id=b.pet_id WHERE p.pet_id=?",[$petId])[0] ?? null;
+        return $this->store->rows("SELECT p.*,b.phase,b.character_key FROM {$pets} p LEFT JOIN {$battle} b ON p.pet_id=b.pet_id WHERE p.pet_id=?",[$petId])[0] ?? null;
     }
 
     private function lockedKennel(int $actor, int $petId, int $version): array
@@ -590,6 +619,8 @@ final class AF_Pets_Collection
             'species'=>self::decode($pet['species_json']),'version'=>(int)$pet['version'],
             'hp'=>intdiv($current['hp_units'], self::RECOVERY_SECONDS),'max_hp'=>$maximum,'recovery_seconds'=>$seconds,
             'life_state'=>$pet['life_state'],'phase'=>$pet['phase'] ?? 'kennel',
+            'character_key'=>$pet['character_key'] ?? null,
+            'progress'=>self::decode($pet['progress_json']),
             'meets_hp_threshold'=>$current['hp_units']*2 >= (int)$pet['max_hp']*self::RECOVERY_SECONDS,
             'source_system'=>$pet['source_system'],'created_at'=>(int)$pet['created_at'],
         ];

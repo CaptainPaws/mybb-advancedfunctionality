@@ -105,7 +105,9 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
     public function insertSession(string $tid, string $owner, array $config): array
     {
         $this->commandWrite();
-        $config[AF_ACS_GameplayPolicy::FIELD] = AF_ACS_GameplayPolicy::LEGACY;
+        $config[AF_ACS_GameplayPolicy::FIELD] = isset($config[AF_ACS_GameplayPolicy::RUNTIME_FIELD])
+            ? AF_ACS_GameplayPolicy::R3 : AF_ACS_GameplayPolicy::LEGACY;
+        AF_ACS_GameplayPolicy::executable($config, classicPets:true);
         $id=$this->sql('INSERT INTO '.$this->table('sessions').' (tid,owner_uid,status,session_version,next_sequence,schema_version,config_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',[$tid,$owner,'active','1','1',1,self::json($config),time(),time()])['id'];
         $this->assign($id,$owner,'owner');return $this->session($id);
     }
@@ -196,7 +198,18 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
                     ? ($this->sql('SELECT id, session_id, config_json, config_snapshot_id, encounter_version FROM '.$this->table('encounters')
                         .' WHERE session_id=? AND id=? FOR UPDATE', [$id, $request['encounter_id']])['rows'][0] ?? null)
                     : null;
-                AF_ACS_GameplayPolicy::pin($session, $encounter);
+                $classicPets = in_array($kind, [
+                    'entity.register', 'encounter.create', 'encounter.side_create', 'encounter.side_rename', 'encounter.side_accent',
+                    'encounter.side_delete', 'encounter.relation_set', 'encounter.participant_add', 'encounter.participant_remove',
+                    'encounter.participant_visibility', 'encounter.participant_side', 'encounter.side_change', 'encounter.controller_assign',
+                    'encounter.controller_set', 'encounter.round_start', 'encounter.round_next', 'encounter.gm_skip', 'encounter.gm_forfeit',
+                    'encounter.pause', 'encounter.resume', 'encounter.deadline_set', 'encounter.extend_deadline', 'encounter.deadline_process',
+                    'encounter.clock_entity_start', 'encounter.clock_ap_refresh', 'encounter.clock_combat_reset', 'encounter.partial_withdraw',
+                    'encounter.participation_set', 'encounter.end_conditions_set', 'encounter.outcome_confirm', 'encounter.outcome_continue',
+                    'encounter.terminate', 'encounter.reaction_register', 'encounter.reaction_cancel',
+                    'encounter.prepared_register', 'encounter.prepared_cancel', 'encounter.prepared_release',
+                ], true);
+                AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:$classicPets);
             }
             $this->inCommand=true;
             try {$session=$apply($session);} finally {$this->inCommand=false;}

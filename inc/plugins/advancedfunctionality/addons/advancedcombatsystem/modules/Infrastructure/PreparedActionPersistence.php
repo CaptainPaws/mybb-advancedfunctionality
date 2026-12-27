@@ -11,8 +11,8 @@ trait AF_ACS_PreparedActionPersistence
     public function registerPrepared(array $session,array $encounter,array $draft,array $seal,array $ability,array $dependencies): array
     {
         $this->commandWrite();
-        $pin = AF_ACS_GameplayPolicy::pin($session, $encounter);
         $preRound=$draft['turn_id']==='0';if($preRound)$this->preRoundEncounter($session['id'],$encounter['id']);
+        $pin = AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:!$preRound);
         $turn=$preRound?null:$this->clockTurn($session['id'],$draft['turn_id']);
         if (!$preRound&&(!$turn || $turn['status']!=='pending' || $turn['encounter_id']!==$encounter['id'] || $encounter['status']!=='active')) throw new RuntimeException('ACS_SEAL_TURN_UNAVAILABLE');
         $this->assertNoObligations($session['id'],$encounter['id'],$draft['turn_id'],false,$draft['id']);
@@ -26,7 +26,7 @@ trait AF_ACS_PreparedActionPersistence
         if ($seal['status']!=='sealed' || (int)$seal['ap_cost']!==$cost || $payload['pin']!==$ability['source_ref'] || $this->sealTape((string)$seal['id'])!==AF_ACS_PreparedAction::TAPE) throw new RuntimeException('ACS_SEAL_PIN_CHANGED');
         if (isset($pin['rules_revision'])) $this->assertEpisodeCharacterOwner($entity,true);
         $this->verifySealDefinition($session['id'],$seal,$payload);
-        AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD], $pin['config_snapshot_id'], $pin['rules_revision'] ?? null);
+        AF_ACS_GameplayPolicy::assertPinned($payload['gameplay_pin'] ?? [], $pin[AF_ACS_GameplayPolicy::FIELD], $pin['config_snapshot_id'], $pin['rules_revision'] ?? null, classicPets:!$preRound);
         if (isset($payload['intent']) && ($payload['intent']['type'] ?? null) !== 'encounter.prepared_register') {
             throw new RuntimeException('ACS_PREPARED_UNSUPPORTED');
         }
@@ -38,7 +38,13 @@ trait AF_ACS_PreparedActionPersistence
             :AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment']));
         if ($available<$cost) throw new RuntimeException('effects_cost_unaffordable');
         $epCosts=$r3?array_values(array_filter($contract['additional_costs'],static fn(array $cost)=>$cost['kind']==='resource'&&$cost['key']==='ep')):[];
-        $energy=$epCosts?$this->characterEnergy($session['id'],$entity):null;
+        $payer = $entity;
+        if ($epCosts && $entity['kind'] === 'pet') {
+            $payer = $this->permanentPetOwner($entity,$encounter['id'],true);
+            if (!$payer || $entity['owner_uid'] !== $draft['author_uid'] || $payer['life_state'] !== 'active' || (float)$payer['hp'] <= 0
+                || !$this->reactionParticipant($session['id'],$encounter['id'],$payer['id'])) throw new RuntimeException('ACS_ENERGY_UNAVAILABLE');
+        }
+        $energy=$epCosts?$this->characterEnergy($session['id'],$payer):null;
         if ($epCosts && $energy===null) throw new RuntimeException('ACS_ENERGY_UNAVAILABLE');
         AF_ACS_OperationCost::assertEnergyBinding($payload['cost_plan']??[],$energy);
         $epPrepare=0;
@@ -74,7 +80,7 @@ trait AF_ACS_PreparedActionPersistence
             $remaining=$energy;
             $remaining['current']-=$epPrepare;
             ++$remaining['version'];
-            $this->persistEnergyChanges($session['id'],[$entity['id']=>$energy],[$entity['id']=>$remaining]);
+            $this->persistEnergyChanges($session['id'],[$payer['id']=>$energy],[$payer['id']=>$remaining]);
         }
         foreach($contract['additional_costs'] as $extra)if($extra['kind']==='resource'&&$extra['timing']==='on_prepare'&&(!$r3||$extra['key']!=='ep')) {
             $resource=null;foreach($this->entityResources($entity['id']) as $r)if($r['resource_key']===$extra['key'])$resource=$r;

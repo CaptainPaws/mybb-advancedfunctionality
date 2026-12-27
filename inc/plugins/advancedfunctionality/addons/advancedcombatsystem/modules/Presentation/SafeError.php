@@ -14,6 +14,13 @@ final class AF_ACS_SafeError
                 [$candidate,'DEPENDENCY_ERROR',str_starts_with($language, 'russian')
                     ? 'Игровая политика этого эпизода недоступна. Обратитесь к GM.'
                     : 'The gameplay policy for this episode is unavailable. Contact the GM.'],
+            'pet_battle_busy','PETS_BATTLE_BUSY' => [$candidate,'STATE_CONFLICT',str_starts_with($language,'russian') ? 'Питомец уже занят в столкновении.' : 'This pet is already committed to an encounter.'],
+            'pet_character_slot_busy','PET_CHARACTER_SLOT_BUSY' => [$candidate,'STATE_CONFLICT',str_starts_with($language,'russian') ? 'У персонажа уже есть боевой питомец.' : 'This character already has a combat pet.'],
+            'pet_recall_cooldown','PET_RECALL_COOLDOWN' => [$candidate,'STATE_CONFLICT',str_starts_with($language,'russian') ? 'Срок повторного вызова в этом столкновении ещё не наступил.' : 'This encounter’s recall cooldown is still active.'],
+            'pet_hp_below_threshold' => [$candidate,'STATE_CONFLICT',str_starts_with($language,'russian') ? 'Для вызова нужно не менее 50% максимальных HP.' : 'Summoning requires at least 50% of maximum HP.'],
+            'ACS_PET_BINDING_CONFLICT','ACS_PET_ACTION_CONFLICT','pet_combat_unavailable','PETS_BATTLE_UNAVAILABLE',
+            'permanent_pet_source_unavailable','pet_bestiary_version_unavailable','pet_species_version_unavailable' =>
+                [$candidate,'STATE_CONFLICT',str_starts_with($language,'russian') ? 'Боевой вызов или возврат питомца сейчас недоступен.' : 'This pet’s summon or return is currently unavailable.'],
             'ACS_DRAFT_VERSION_CONFLICT','ACS_DRAFT_ALREADY_EXISTS'=>[$candidate,'STATE_CONFLICT','Черновик изменён в другой вкладке. Локальный текст и действия сохранены; сравните версии перед восстановлением.'],
             'ACS_OPERATION_KEY_CONFLICT'=>[$candidate,'STATE_CONFLICT','Прежний ключ связан с другим запросом. Проверьте исход сохранённой операции; новый ключ автоматически не создаётся.'],
             'ACS_DRAFT_READ_ONLY','ACS_DRAFT_TURN_UNAVAILABLE','ACS_SEAL_TURN_UNAVAILABLE','preview_turn_unavailable'=>[$candidate,'STATE_CONFLICT','Ход недоступен или изменился. Обновите состояние; текст, действия и запечатанные значения сохранены.'],

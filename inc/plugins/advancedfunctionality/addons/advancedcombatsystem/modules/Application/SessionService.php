@@ -119,6 +119,13 @@ final class AF_ACS_SessionService
         if($operation==='create') {
             $request['tid']=AF_ACS_Repository::integer($input['tid']??null,'4294967295');
             $request['owner_uid']=AF_ACS_Repository::integer($input['owner_uid']??$actor,'4294967295');
+            $runtime = $input[AF_ACS_GameplayPolicy::RUNTIME_FIELD] ?? '';
+            if ($runtime !== '') {
+                if ($runtime !== AF_ACS_GameplayPolicy::CLASSIC_PETS || !AF_ACS_GameplayPolicy::classicPetsAvailable()) {
+                    throw new RuntimeException('ACS_GAMEPLAY_POLICY_RUNTIME_UNAVAILABLE');
+                }
+                $request[AF_ACS_GameplayPolicy::RUNTIME_FIELD] = $runtime;
+            }
         } else {
             $request['session_id']=AF_ACS_Repository::integer($input['session_id']??null);
             $request['expected_version']=AF_ACS_Repository::integer($input['expected_version']??null,'18446744073709551614');
@@ -147,7 +154,8 @@ final class AF_ACS_SessionService
                     if ($firstForTopic && $this->repository->hasTopicSession($request['tid'])) {
                         throw new RuntimeException('ACS_ATF_SESSION_EXISTS');
                     }
-                    return $this->repository->insertSession($request['tid'],$request['owner_uid'],$this->access->defaults());
+                    $config = $this->access->defaults() + array_intersect_key($request, [AF_ACS_GameplayPolicy::RUNTIME_FIELD=>true]);
+                    return $this->repository->insertSession($request['tid'],$request['owner_uid'],$config);
                 }
                 if (in_array($operation,['request_close','close','reopen','archive'],true)) return $this->repository->lifecycle($session,$operation,$phase);
                 $id=(string)$session['id'];$uid=$request['uid'];

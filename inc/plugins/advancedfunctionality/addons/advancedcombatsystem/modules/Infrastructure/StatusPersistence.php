@@ -204,13 +204,68 @@ trait AF_ACS_StatusPersistence
         $r3=AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($encounter))===AF_ACS_GameplayPolicy::R3;
         if(!in_array($encounter['status'],$r3?['completed','terminated']:['completed'],true)
             ||$encounter['completed_at']===null||$encounter['session_id']!==$session['id'])throw new RuntimeException('ACS_STATUS_BOUNDARY_INVALID');
-        $this->statusRows($session['id'],true);$projection=$this->statusProjection($session['id']);
-        $state=['schema_version'=>1,'entities'=>[],'groups'=>[],'barriers'=>[],'next_barrier_order'=>0,
+        [$state,$resources] = $this->combatCleanupState($session['id'],$encounter['id']);
+        $result = AF_ACS_Effects::simulate($state, ['costs'=>[],'effects'=>[['kind'=>'status_combat_end','encounter_id'=>$encounter['id']]]]);
+        return $this->saveCombatCleanup($session['id'],$state,$result->serverState(),$resources);
+    }
+
+    public function clearPetCombatEffects(array $encounter, string $entity): void
+    {
+        $this->transactions->assertInternalBoundary();
+        $sid = (string)$encounter['session_id'];
+        $eid = (string)$encounter['id'];
+        [$state,$resources] = $this->combatCleanupState($sid,$eid);
+        $pools = $this->barrierProjection($sid,$eid);
+        $state['barriers'] = $pools['pools'];
+        $after = $state;
+        $events = [];
+        AF_ACS_Effects::leaveCombat($after,$entity,$eid,$events);
+        $this->saveCombatCleanup($sid,$state,$after,$resources);
+        $this->persistBarriers($sid,$eid,$state['barriers'],$after['barriers'],[]);
+    }
+
+    private function combatCleanupState(string $sid, string $eid): array
+    {
+        $this->statusRows($sid,true);
+        $projection = $this->statusProjection($sid);
+        $state = ['schema_version'=>1,'entities'=>[],'groups'=>[],'barriers'=>[],'next_barrier_order'=>0,
             'status_instances'=>$projection['instances'],'next_status_order'=>$projection['next_order']];
-        $resources=[];foreach($projection['instances'] as $form)if($form['status']==='active'&&$form['encounter_id']===$encounter['id']&&isset($form['spec']['mechanical_parameters']['transform'])){$id=$form['target_entity_id'];$row=$this->entity($session['id'],$id);$loaded=$this->statusResources($id,$row);$resources[$id]=$loaded['rows']['hp'];$state['groups'][$row['control_group_id']]=['ap'=>['current'=>0,'maximum'=>0],'version'=>1];$state['entities'][$id]=['hp'=>(int)$row['hp'],'max_hp'=>(int)$row['hp_max'],'life_state'=>$row['life_state'],'recovery_blocked'=>false,'group_id'=>$row['control_group_id'],'resources'=>$loaded['values'],'source_ref'=>['key'=>'entity-'.$id,'version'=>'registration-1','fingerprint'=>'sha256:'.$row['content_hash']],'version'=>(int)$row['state_version']];$registration=self::registrationView(json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR));try{$state['form_equipment'][$id]=AF_ACS_Equipment::formContributions($registration,$this->itemEquipment($session['id'],$id),$this->custodyRows($session['id']),$id);}catch(Throwable){$state['form_equipment'][$id]=null;}}
-        $result=AF_ACS_Effects::simulate($state,['costs'=>[],'effects'=>[['kind'=>'status_combat_end','encounter_id'=>$encounter['id']]]]);
-        foreach($result->serverState()['entities'] as $id=>$value){$old=$state['entities'][$id];if($old===$value)continue;$hp=$resources[$id];if($this->sql('UPDATE '.$this->table('entity_states').' SET hp=?,hp_max=?,life_state=?,state_version=? WHERE entity_id=? AND state_version=?',[$value['hp'],$value['max_hp'],$value['life_state'],$value['version'],(string)$id,$old['version']])['affected']!==1||$this->sql('UPDATE '.$this->table('resources').' SET current_value=?,maximum_value=?,resource_version=resource_version+1 WHERE id=? AND resource_version=?',[$value['hp'],$value['max_hp'],$hp['id'],$hp['resource_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');}
-        return $this->persistStatusInstances($session['id'],$state['status_instances'],$result->serverState()['status_instances'],[]);
+        $resources = [];
+        foreach ($projection['instances'] as $form) {
+            $id = $form['target_entity_id'];
+            if ($form['status'] !== 'active' || $form['encounter_id'] !== $eid
+                || !isset($form['spec']['mechanical_parameters']['transform']) || isset($resources[$id])) continue;
+            $row = $this->entity($sid,$id);
+            $loaded = $this->statusResources($id,$row);
+            $resources[$id] = $loaded['rows']['hp'];
+            $group = $row['control_group_id'];
+            $state['groups'][$group] = ['ap'=>['current'=>0,'maximum'=>0],'version'=>1];
+            $state['entities'][$id] = ['hp'=>(int)$row['hp'],'max_hp'=>(int)$row['hp_max'],'life_state'=>$row['life_state'],
+                'recovery_blocked'=>false,'group_id'=>$group,'resources'=>$loaded['values'],
+                'source_ref'=>['key'=>'entity-'.$id,'version'=>'registration-1','fingerprint'=>'sha256:'.$row['content_hash']],
+                'version'=>(int)$row['state_version']];
+            $registration = self::registrationView(json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR));
+            try {
+                $state['form_equipment'][$id] = AF_ACS_Equipment::formContributions($registration,$this->itemEquipment($sid,$id),$this->custodyRows($sid),$id);
+            } catch (Throwable) {
+                $state['form_equipment'][$id] = null;
+            }
+        }
+        return [$state,$resources];
+    }
+
+    private function saveCombatCleanup(string $sid, array $before, array $after, array $resources): array
+    {
+        foreach ($after['entities'] as $id=>$value) {
+            $old = $before['entities'][$id];
+            if ($old === $value) continue;
+            $hp = $resources[$id];
+            if ($this->sql('UPDATE '.$this->table('entity_states').' SET hp=?,hp_max=?,life_state=?,state_version=? WHERE entity_id=? AND state_version=?',
+                [$value['hp'],$value['max_hp'],$value['life_state'],$value['version'],(string)$id,$old['version']])['affected'] !== 1
+                || $this->sql('UPDATE '.$this->table('resources').' SET current_value=?,maximum_value=?,resource_version=resource_version+1 WHERE id=? AND resource_version=?',
+                    [$value['hp'],$value['max_hp'],$hp['id'],$hp['resource_version']])['affected'] !== 1) throw new RuntimeException('ACS_VERSION_CONFLICT');
+        }
+        return $this->persistStatusInstances($sid,$before['status_instances'],$after['status_instances'],[]);
     }
     /** Caller owns the existing ACS lock/transaction and event journal. Never starts or commits a transaction. */
     protected function persistStatusInstances(string $sid,array $before,array $after,array $snapshotIds):array

@@ -153,10 +153,10 @@ trait AF_ACS_SealPersistence
         if (($snapshot['gameplay_pin'] ?? null) !== ($payload['gameplay_pin'] ?? null)) {
             throw new RuntimeException('ACS_GAMEPLAY_POLICY_CONFLICT');
         }
-        $policy = AF_ACS_GameplayPolicy::executable($payload['gameplay_pin'] ?? []);
+        $policy = AF_ACS_GameplayPolicy::executable($payload['gameplay_pin'] ?? [], classicPets:true);
         if (isset($payload['intent'])) {
             $intent = $payload['intent'];
-            AF_ACS_GameplayPolicy::assertPinned($intent['gameplay_pin'] ?? [], $policy, rulesRevision:$payload['gameplay_pin']['rules_revision'] ?? null);
+            AF_ACS_GameplayPolicy::assertPinned($intent['gameplay_pin'] ?? [], $policy, rulesRevision:$payload['gameplay_pin']['rules_revision'] ?? null, classicPets:true);
             if (($intent['schema_version'] ?? null) !== 1 || $intent['session_id'] !== $sid
                 || $intent['attempt_key'] !== $row['seal_operation_key']
                 || $intent['entity_id'] !== $payload['action']['actor_id']
@@ -217,7 +217,7 @@ trait AF_ACS_SealPersistence
         // Seal.action holds the canonical targets and parameters. Keep the revision independent of private input payloads.
         unset($intentRecord['targets'], $intentRecord['parameters'], $intentRecord['state_revision']['prepared_items']);
         $payload=['schema_version'=>1,'engine_version'=>AF_ACS_Resolver::VERSION,'numeric_policy'=>AF_ACS_Numeric::POLICY,'rng_version'=>'uniform53-v1','tape_hash'=>hash('sha256',self::json(['schema_version'=>1,'tape'=>$tape])),'history_index'=>$historyIndex,'ap_cost'=>$cost,'action'=>$action,'pin'=>$pin,'definition_snapshot_id'=>$snapshot,'gameplay_pin'=>$gameplayPin,
-            'intent'=>$intentRecord, 'cost_plan'=>$costPlan];if($tape===AF_ACS_PreparedAction::TAPE)$payload[str_starts_with($action['ability_key'],'participation:')?'no_random':'deferred']=true;$json=self::json($payload);
+            'intent'=>$intentRecord, 'cost_plan'=>$costPlan];if($tape===AF_ACS_PreparedAction::TAPE)$payload[(str_starts_with($action['ability_key'],'participation:')||isset($definition['permanent_pet_action']))?'no_random':'deferred']=true;$json=self::json($payload);
         $id=$this->sql('INSERT INTO '.$this->table('sealed_actions').' (draft_id,action_index,actor_entity_id,definition_snapshot_id,seal_operation_key,ap_cost,zero_ap_limit_key,status,sealed_hash,payload_json,created_at) VALUES (?,?,?,?,?,?,NULL,?,?,?,?)',[$draft['id'],$historyIndex,$action['actor_id'],$snapshot,$key.':action:'.$historyIndex,$cost,'sealed',hash('sha256',$json),$json,time()])['id'];
         if($tape===AF_ACS_PreparedAction::TAPE)return $id;
         $tapes=isset($tape['targets'])?$tape['targets']:[''=>$tape];

@@ -481,7 +481,7 @@ final class AF_ACS_Effects
         AF_ACS_FormLayers::transition($before,$state,$events);
     }
     /** Confirmed departure ends combat effects on the target and effects requiring the source. */
-    private static function leaveCombat(array &$state,string $entity,string $encounter,array &$events):void
+    public static function leaveCombat(array &$state,string $entity,string $encounter,array &$events):void
     {
         $before=$state;
         foreach ($state['status_instances']??[] as $id=>$row) {
@@ -631,7 +631,7 @@ final class AF_ACS_Effects
     }
     private static function state(array $state): array
     {
-        self::fields($state,['schema_version','entities','groups','barriers','next_barrier_order','status_instances','next_status_order','summons','objects','objectives','spatial','cover','awareness','awareness_attempts','perception_subjects','form_equipment','effect_response_scope','effect_response_resources','participants','individual_ap','session_energy']);
+        self::fields($state,['schema_version','entities','groups','barriers','next_barrier_order','status_instances','next_status_order','summons','objects','objectives','spatial','cover','awareness','awareness_attempts','perception_subjects','form_equipment','effect_response_scope','effect_response_resources','participants','individual_ap','session_energy','permanent_pet_owners']);
         if(($state['schema_version']??null)!==1)self::fail('effects_schema_invalid');
         foreach(['entities','groups','barriers'] as $field)if(!is_array($state[$field]??null))self::fail('effects_schema_invalid');
         foreach($state['participants']??[] as $id=>$p){
@@ -670,6 +670,10 @@ final class AF_ACS_Effects
             if(!isset($state['groups'][self::id($e['group_id']??null)]))self::fail('effects_group_missing');
             if(self::integer($e['version']??null)<1||!is_array($e['resources']??null))self::fail('effects_resource_invalid');
             foreach($e['resources'] as $key=>$resource){if(!is_string($key)||!preg_match('/\A[a-zA-Z][a-zA-Z0-9_.-]{0,63}\z/D',$key)||in_array(strtolower($key),['hp','ap'],true))self::fail('effects_resource_invalid');self::resource($resource);}
+        }
+        foreach ($state['permanent_pet_owners'] ?? [] as $pet=>$owner) {
+            if (!isset($state['entities'][$pet],$state['entities'][$owner]) || (string)$pet === $owner
+                || $state['entities'][$pet]['group_id'] !== $state['entities'][$owner]['group_id']) self::fail('effects_resource_invalid');
         }
         if(array_key_exists('status_instances',$state)||array_key_exists('next_status_order',$state)){
             if(!is_array($state['status_instances']??null)||self::integer($state['next_status_order']??null)<1)self::fail('status_state_invalid');
@@ -726,13 +730,15 @@ final class AF_ACS_Effects
             } elseif($kind==='ap'){
                 if(array_key_exists('resource',$cost))self::fail('effects_cost_invalid');
                 if (isset($v['individual_ap'])) {
-                    if (!isset($v['individual_ap'][$actor]) && $amount===0) {
+                    require_once __DIR__.'/IndividualAP.php';
+                    $payer = AF_ACS_IndividualAP::payer($v,$actor);
+                    if ($payer===null && $amount===0) {
                         $events[]=['type'=>'cost_paid','entity_id'=>$actor,'kind'=>'ap','resource'=>null,'amount'=>0,'is_damage'=>false];
                         unset($e);
                         continue;
                     }
-                    if (!isset($v['individual_ap'][$actor])) self::fail('effects_cost_unaffordable');
-                    $account=&$v['individual_ap'][$actor];
+                    if ($payer===null) self::fail('effects_cost_unaffordable');
+                    $account=&$v['individual_ap'][$payer];
                 } else {
                     $account=&$v['groups'][$e['group_id']];
                 }

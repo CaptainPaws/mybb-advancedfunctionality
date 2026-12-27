@@ -2649,14 +2649,15 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
         && is_callable('af_is_addon_enabled') && af_is_addon_enabled('advancedpets')
         && is_readable(MYBB_ROOT.'pets.php') && function_exists('af_advancedpets_collection')) {
         try {
-            $pets = af_advancedpets_collection()->summary($sheet_owner_uid);
+            $pets = af_advancedpets_collection()->summary($sheet_owner_uid,$sheet_id);
             $labels = af_pets_labels();
             $sheet_inner .= '<section class="af-cs-muted"><h3><a href="pets.php">'
                 .htmlspecialchars_uni($labels['collection']).'</a></h3>';
             if ($pets) {
                 $sheet_inner .= '<ul>';
                 foreach ($pets as $pet) {
-                    $sheet_inner .= '<li><a href="pets.php?pet_id='.$pet['pet_id'].'">'.htmlspecialchars_uni($pet['name']).'</a></li>';
+                    $sheet_inner .= '<li><a href="pets.php?pet_id='.$pet['pet_id'].'">'.htmlspecialchars_uni($pet['name']).'</a>'
+                        .($pet['character_key'] !== null ? ' · '.htmlspecialchars_uni($labels[$pet['phase']] ?? $labels['unavailable']) : '').'</li>';
                 }
                 $sheet_inner .= '</ul>';
             }

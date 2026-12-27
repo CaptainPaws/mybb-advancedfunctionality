@@ -177,7 +177,7 @@ final class AF_ACS_SessionsPage
     {
         global $mybb;
         $input=[];
-        foreach (['operation_key','reason','tid','owner_uid','session_id','expected_version','uid','role','kind','source_key','name','initial_hp','preparation_fingerprint'] as $key) {
+        foreach (['operation_key','reason','tid','owner_uid','session_id','expected_version','uid','role','kind','source_key','name','initial_hp','preparation_fingerprint',AF_ACS_GameplayPolicy::RUNTIME_FIELD] as $key) {
             $input[$key]=$mybb->get_input($key);
         }
         AF_ACS_GmIntent::requireConfirmation($operation);
@@ -287,6 +287,10 @@ final class AF_ACS_SessionsPage
             self::disclosure('Создать сессию',$mybb->request_method==='post');
             self::form($url,'create',[]);
             echo '<label>ID темы <input type="number" min="1" name="tid" required></label><label>UID владельца <input type="number" min="1" name="owner_uid" value="'.self::esc($access->uid()).'" required></label>';
+            if (AF_ACS_GameplayPolicy::classicPetsAvailable()) {
+                $label = ($GLOBALS['mybb']->settings['bblanguage'] ?? '') === 'russian' ? 'ACS R3 Classic с питомцами' : 'ACS R3 Classic with pets';
+                echo '<label><input type="checkbox" name="'.AF_ACS_GameplayPolicy::RUNTIME_FIELD.'" value="'.AF_ACS_GameplayPolicy::CLASSIC_PETS.'"> '.self::esc($label).'</label>';
+            }
             self::submit('Создать сессию');
             echo '</details>';
         }

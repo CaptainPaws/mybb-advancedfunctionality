@@ -52,7 +52,7 @@ final class AF_ACS_RecoveryService
                 $pin=$this->preparation->gameplayPin($row['session_id'], $row['encounter_id']);
                 $frozen=json_decode($row['sealed_json'],true,64,JSON_THROW_ON_ERROR);
                 AF_ACS_GameplayPolicy::assertPinned($frozen['gameplay_pin']??[],$pin[AF_ACS_GameplayPolicy::FIELD],
-                    $pin['config_snapshot_id'],$pin['rules_revision']??null);
+                    $pin['config_snapshot_id'],$pin['rules_revision']??null, classicPets:true);
             } catch (RuntimeException|JsonException $error) {
                 $result['gameplay_policy_status'] = AF_ACS_GameplayPolicy::diagnostic($error) ?? 'ACS_GAMEPLAY_POLICY_UNKNOWN';
                 $result['can_resume_as_author'] = false;

@@ -33,8 +33,13 @@ final class AF_ACS_Damage
             }
             $cs=($s['contract_id']??null)==='IC-CS.combat-preparation.v1'&&($s['element_registry_version']??null)==='primary-elements-17-v1'&&($s['element_alias_policy']??null)==='wind-air-v1';
             $kb=($s['contract_id']??null)==='IC-KB.read.v1'&&($s['definition_version']['schema']??null)==='af_kb.arpg.rules.v1'&&($s['capabilities']['canonical_elements_17']['readiness']??null)==='READY'&&($s['capabilities']['legacy_element_aliases']['readiness']??null)==='READY';
+            $pet=($s['contract_id']??null)==='IC-ACS.permanent-pet-preparation.v1'
+                && ($p['permanent_pet']['contract_id']??null)==='acs.pet-integration.v1'
+                && ($s['bestiary_definition_version']['schema']??null)==='af_kb.arpg.rules.v1'
+                && ($s['capabilities']['canonical_elements_17']['readiness']??null)==='READY'
+                && ($s['capabilities']['legacy_element_aliases']['readiness']??null)==='READY';
             if((($p['contract_id']??null)!=='IC-ACS.entity-registration.v1'&&!$spawn)||($p['schema_version']??null)!==1||($s['schema_version']??null)!==1||($p['numeric_policy']??null)!==AF_ACS_Numeric::POLICY||($s['ready']??null)!==true
-                ||(!$cs&&!$kb)
+                ||(!$cs&&!$kb&&!$pet)
                 ||!is_array($s['resistances']??null)||count($s['resistances'])!==17)self::fail('damage_element_contract_unavailable');
             $elements=[];foreach($s['resistances'] as $key=>$row){
                 if(!is_string($key)||!is_array($row))self::fail('damage_element_contract_unavailable');self::nonnegative($row['value']??null);

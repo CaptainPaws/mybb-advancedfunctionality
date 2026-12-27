@@ -136,7 +136,8 @@ final class AF_ACS_SealService
                 foreach(array_slice($actions,count($active)) as $offset=>$a){$c=$p['action_costs'][count($active)+$offset]??($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['costs']??null);
                     $ap=is_array($c)?array_values(array_filter($c,static fn($cost)=>$cost['kind']==='ap')):[];if(count($ap)!==1||(!AF_ACS_ObjectInteraction::isAction($a['ability_key'])&&!isset($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['prepared_action'])&&!isset($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['granted_use'])&&count(array_filter($c,static fn($entry)=>$energy===null || !in_array($entry['kind'],['resource','ep'],true)
                         || ($entry['kind']==='resource' && ($entry['resource']??null)!=='ep')))!==1)||!is_int($ap[0]['amount'])||($ap[0]['amount']<0||$ap[0]['amount']===0&&$a['ability_key']!=='participation:surrender'
-                        && !(isset($p['context']['state']['individual_ap']) && str_starts_with($a['ability_key'],'item:consume:'))))throw new RuntimeException('ACS_SEAL_ZERO_AP_UNSUPPORTED');$cost+=$ap[0]['amount'];$costs[]=$ap[0]['amount'];}
+                        && !(isset($p['context']['state']['individual_ap']) && (str_starts_with($a['ability_key'],'item:consume:')
+                            || ($p['context']['abilities'][$a['actor_id']][$a['ability_key']]['permanent_pet_action']['operation']??null)==='recall'))))throw new RuntimeException('ACS_SEAL_ZERO_AP_UNSUPPORTED');$cost+=$ap[0]['amount'];$costs[]=$ap[0]['amount'];}
                 foreach(array_slice($actions,count($active)) as $a)if($a['ability_key']==='participation:surrender'){
                     foreach($this->repo->turnSealedActions($d['turn_id']) as $past)if((string)$past['actor_entity_id']===$a['actor_id']&&(json_decode($past['payload_json'],true)['action']['ability_key']??null)==='participation:surrender')throw new RuntimeException('ACS_SURRENDER_SEAL_LIMIT');
                 }
@@ -145,14 +146,22 @@ final class AF_ACS_SealService
                     if($used+$cost>$p['scope']['turn']['ap'])throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
                 } else {
                     $quota=$d['turn_id']==='0'?[$actions[0]['actor_id']=>$used]:$this->repo->individualSealQuota($d['turn_id']);
+                    $state = $p['context']['state'];
+                    foreach ($quota as $executor=>$spent) {
+                        $payer = AF_ACS_IndividualAP::payer($state,(string)$executor);
+                        if ($payer !== null && $payer !== (string)$executor) {
+                            $quota[$payer] = (int)($quota[$payer]??0) + (int)$spent;
+                            unset($quota[$executor]);
+                        }
+                    }
                     if ($d['turn_id']==='0' && isset($individual[$actions[0]['actor_id']])) {
                         // The pre-round ledger already includes published seals. Compare the seal quota against the full cap.
                         $individual[$actions[0]['actor_id']]['ap']['current']=$individual[$actions[0]['actor_id']]['ap']['maximum'];
                     }
                     foreach(array_slice($actions,count($active)) as $index=>$a) {
-                        $actor=$a['actor_id'];
-                        $quota[$actor]=(int)($quota[$actor]??0)+$costs[$index];
-                        if ($quota[$actor]>($individual[$actor]['ap']['current']??0)) throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
+                        $payer=AF_ACS_IndividualAP::payer($state,$a['actor_id']) ?? $a['actor_id'];
+                        $quota[$payer]=(int)($quota[$payer]??0)+$costs[$index];
+                        if ($quota[$payer]>($individual[$payer]['ap']['current']??0)) throw new RuntimeException('ACS_SEAL_QUOTA_EXHAUSTED');
                     }
                 }
                 $history=$this->repo->sealRows($d['id']);if(count($history)+count($actions)-count($active)>200)throw new RuntimeException('ACS_SEAL_HISTORY_LIMIT');$next=$history?(int)end($history)['action_index']+1:0;

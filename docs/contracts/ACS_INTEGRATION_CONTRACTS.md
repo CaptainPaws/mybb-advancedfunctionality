@@ -522,3 +522,11 @@ without replacing the source or recalculating through Resolver.
 ## APETS-COMBAT-01 — источник постоянного питомца
 
 Фабрика `af_advancedcombatsystem_entities()` устанавливает опциональный AdvancedPets provider, сохраняя поддержку явно переданного поставщика. `RegistrationSource` проверяет `IC-ACS.permanent-pet-preparation.v1`, идентичность владельца, ключ экземпляра и fingerprint. Для DTO с привязкой AdvancedPets прямой legacy-переход записи закрыт. [Граница допуска и возврата](../design/acs/ACS_R3_PET_INTEGRATION_CONTRACT.md#доступность-в-apets-combat-01)
+
+## APETS-COMBAT-02 — публикация постоянного питомца
+
+Capability `acs.gameplay.r3.classic-pets.v1` связывает согласованные пины R3 Classic, Builder, Seal, Writer, Clock и Recovery. Она требует действующего `PublicationTestGate`. Legacy остаётся профилем обычного создания. Неподдержанные сценарии R3 закрыты.
+
+`pet:summon:<id>` закрепляет определение `acs.pet-integration.v1` и исходный причинный ключ. `pet:recall:<id>` закрепляет конкретный резерв. Публикационный writer подтверждает резерв, событие и расход AP в одной транзакции MyBB/InnoDB. Терминальная квитанция имеет дополнительные поля `pet_summons` и `pet_returns` только при соответствующем результате. Они содержат ссылки на причинные события и квитанции AdvancedPets. Clock записывает `pet_admissions` в существующую квитанцию следующего раунда. При потере ответа lookup проверяет исходный ключ. Подтверждённые выходы используют серверное время события и актуальный авторитетный боевой HP.
+
+См. [границы владельцев](../design/acs/ACS_R3_PET_INTEGRATION_CONTRACT.md#доступность-в-apets-combat-02) и [ограничения исходников](../design/acs/ACS_EXTENSION_ROADMAP.md#apets-combat-02).

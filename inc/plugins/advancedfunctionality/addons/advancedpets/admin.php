@@ -34,6 +34,8 @@ final class AF_Admin_Advancedpets
             $owner = $mybb->get_input('owner',MyBB::INPUT_INT);
             $page = $collection->adminPage($owner,$mybb->get_input('after',MyBB::INPUT_INT));
             $pet = $id > 0 ? $collection->adminRead($id) : null;
+            $operation = trim($mybb->get_input('receipt_key'));
+            $lookup = $operation !== '' ? $collection->adminReceipt($operation) : null;
         } catch (Throwable $error) {
             $code = $error->getMessage();
             return self::display('<p>'.(preg_match('/^PETS_[A-Z_]+$/D',$code) ? $code : 'PETS_STORAGE_UNAVAILABLE').'</p>');
@@ -44,6 +46,15 @@ final class AF_Admin_Advancedpets
             .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="advancedpets">'
             .'<label>Pet ID <input type="number" name="pet_id" min="1"></label> '
             .'<label>Owner UID <input type="number" name="owner" min="1"></label> <button type="submit">Search</button></form>';
+        $labels = af_pets_labels();
+        $html .= '<form method="get" action="index.php">'
+            .'<input type="hidden" name="module" value="advancedfunctionality"><input type="hidden" name="af_view" value="advancedpets">'
+            .'<label>'.htmlspecialchars_uni($labels['receipt_key']).' <input name="receipt_key" maxlength="128" value="'.htmlspecialchars_uni($operation).'" required></label> '
+            .'<button type="submit">'.htmlspecialchars_uni($labels['receipt_lookup']).'</button></form>';
+        if ($operation !== '') {
+            $html .= $lookup ? '<pre>'.htmlspecialchars_uni((string)json_encode($lookup,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE)).'</pre>'
+                : '<p>'.htmlspecialchars_uni($labels['receipt_missing']).'</p>';
+        }
         if ($pet) {
             $html .= '<h3>#'.$pet['pet_id'].' '.htmlspecialchars_uni($pet['name']).'</h3><p>Owner UID '.$pet['owner_uid']
                 .' · '.$pet['hp'].' / '.$pet['max_hp'].' HP · '.htmlspecialchars_uni($pet['phase']).' · '

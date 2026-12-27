@@ -194,7 +194,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     {
         $session = $this->session($sid) ?? throw new RuntimeException('ACS_SESSION_UNAVAILABLE');
         $encounter = $this->encounter($sid, $eid) ?? throw new RuntimeException('ACS_ENCOUNTER_UNAVAILABLE');
-        return AF_ACS_GameplayPolicy::pin($session, $encounter);
+        return AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:true);
     }
 
     public function canJoinCheck(string $encounter,string $entity): bool
@@ -281,7 +281,9 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     {
         $this->commandWrite();$sid=$session['id'];
         $config=$defaults+['title'=>$title,AF_ACS_EpisodeRules::FIELD=>AF_ACS_EpisodeRules::initial()];
-        $config[AF_ACS_GameplayPolicy::FIELD] = AF_ACS_GameplayPolicy::pin($session)[AF_ACS_GameplayPolicy::FIELD];
+        $pin = AF_ACS_GameplayPolicy::pin($session, classicPets:true);
+        unset($config[AF_ACS_GameplayPolicy::RUNTIME_FIELD]);
+        $config = array_replace($config, array_intersect_key($pin, [AF_ACS_GameplayPolicy::FIELD=>true,AF_ACS_GameplayPolicy::RUNTIME_FIELD=>true]));
         $budget=AF_ACS_IndividualAP::fromConfiguration($config);
         if ($budget !== null) $config['character_ap_budget']=$budget;
         elseif (array_key_exists('character_ap_budget',$config)) throw new RuntimeException('ACS_AP_STATE_INVALID');
@@ -382,7 +384,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
 
     public function change(array $session,array $encounter,string $op,array $request): array
     {
-        AF_ACS_GameplayPolicy::pin($session, $encounter);
+        AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:true);
         $this->commandWrite();$id=$encounter['id'];$result=[];
         if($op==='side_create') {
             $policy=['schema_version'=>1];
@@ -404,6 +406,8 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
             else $this->sql('INSERT INTO '.$this->table('side_relationships').' (encounter_id,side_a,side_b,relationship,relation_version) VALUES (?,?,?,?,1)',[$id,$a,$b,$request['relationship']]);
             $result['relation_version']=(string)$this->sql('SELECT relation_version FROM '.$this->table('side_relationships').' WHERE encounter_id=? AND side_a=? AND side_b=?',[$id,$a,$b])['rows'][0]['relation_version'];
         } elseif($op==='participant_add') {
+            $entity = $this->entity($session['id'], $request['entity_id']);
+            if (str_starts_with($entity['spawn_key'] ?? '', 'pet-battle:')) throw new RuntimeException('ACS_PET_BINDING_CONFLICT');
             if($this->sql('SELECT id FROM '.$this->table('participants').' WHERE encounter_id=? AND entity_id=?',[$id,$request['entity_id']])['rows'])throw new RuntimeException('ACS_PARTICIPANT_EXISTS');
             $result['participant_id']=$this->sql('INSERT INTO '.$this->table('participants').' (encounter_id,entity_id,side_id,participation,registered_sequence,participant_version,visibility_json) VALUES (?,?,?,?,?,1,?)',[$id,$request['entity_id'],$request['side_id'],'engaged',$encounter['next_event_sequence'],self::json(['schema_version'=>1,'scope'=>'gm'])])['id'];
         } elseif ($op==='participant_remove') {
@@ -418,6 +422,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
             $presence=$this->legacyPresencePolicy($encounter);
             $entity=$this->entity($session['id'],$request['entity_id']);$participant=$this->sql('SELECT * FROM '.$this->table('participants').' WHERE encounter_id=? AND entity_id=? FOR UPDATE',[$id,$request['entity_id']])['rows'][0]??null;
             $rejoin=$op==='rejoin_encounter';
+            if ($rejoin && str_starts_with($entity['spawn_key'] ?? '', 'pet-battle:')) throw new RuntimeException('ACS_PET_BINDING_CONFLICT');
             if(!$entity||!$participant||!in_array($entity['kind'],['character','pet','npc','monster','summon'],true)||$entity['life_state']!=='active'||$participant['participation']!==($rejoin?'withdrawn':'engaged'))throw new RuntimeException('ACS_PRESENCE_STATE_CONFLICT');
             if($entity['kind']==='summon'&&($this->summonProjection($session['id'],$id)[$entity['id']]['status']??null)!=='active')throw new RuntimeException('ACS_PRESENCE_STATE_CONFLICT');
             $this->assertNoObligations($session['id'],$id);
@@ -474,7 +479,7 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
     }
     public function openFirstRound(array $session,array $encounter,array $sources,string $actor,?string $startOperation=null): array
     {
-        AF_ACS_GameplayPolicy::pin($session, $encounter);
+        AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:true);
         $this->commandWrite();
         if(($startOperation===null?($encounter['status']!=='preparation'||$encounter['start_operation_id']!==null):($encounter['status']!=='ambush_ready'||$encounter['start_operation_id']!==$startOperation)) || $encounter['round_number']!=='0' || $this->firstRound($encounter['id']))throw new RuntimeException('ACS_FIRST_ROUND_EXISTS');
         $this->assertAmbushExecutionSupported($session['id'],$encounter['id']);

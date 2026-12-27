@@ -133,7 +133,7 @@ trait AF_ACS_RoundManagementPersistence
     }
     public function closeTurn(array $session,array $encounter,array $turn,string $state,string $actor,bool $preRoundExhausted=false): array
     {
-        AF_ACS_GameplayPolicy::pin($session, $encounter);
+        AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:true);
         $this->commandWrite();if($encounter['status']!=='active' || $turn['status']!=='pending' || !in_array($state,['passed','forfeited'],true))throw new RuntimeException('ACS_ROUND_STATE_CONFLICT');
         if($preRoundExhausted&&($encounter['round_number']!=='1'||(int)$turn['ap_budget']!==3||(int)$turn['ap_spent']!==0||(int)$turn['ap_budget']!==(int)$turn['pre_round_ap_commitment']||$state!=='passed'))throw new RuntimeException('ACS_AP_STATE_INVALID');
         $this->assertNoObligations($session['id'],$encounter['id'],$turn['id']);$rows=$this->checkTurnBoundaries($session['id'],$turn);
@@ -170,7 +170,7 @@ trait AF_ACS_RoundManagementPersistence
 
     public function nextRound(array $session,array $encounter,array $oldRound,array $sources,string $actor,int $now): array
     {
-        $pin=AF_ACS_GameplayPolicy::pin($session, $encounter);
+        $pin=AF_ACS_GameplayPolicy::pin($session, $encounter, classicPets:true);
         $this->commandWrite();
         $revision=$pin['rules_revision']??null;
         $this->assertNoObligations($session['id'],$encounter['id'],currentRulesRevision:(int)$revision>1 ? $revision : null);
@@ -179,6 +179,7 @@ trait AF_ACS_RoundManagementPersistence
         $endStatuses=$this->processStatusBoundary($session,$encounter,'round_end',$oldRound['id'],$actor,null,$entityIds);
         $this->admitSummons($session['id'],$encounter['id'],true);
         $n=(int)self::integer((string)$oldRound['round_number'],'2147483646')+1;self::integer((string)$oldRound['round_version'],'18446744073709551614');
+        $petAdmissions = $this->admitPermanentPets($session,$encounter,$n);
         if($this->sql('UPDATE '.$this->table('rounds').' SET status=?,closed_at=?,round_version=round_version+1 WHERE id=? AND round_version=?',['closed',$now,$oldRound['id'],$oldRound['round_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
         $session=$this->openRoundProjection($session,$encounter,$this->rosterSources($session['id'],$encounter['id']),$actor,$n,false,$now);$new=$this->currentRound($this->encounter($session['id'],$encounter['id']));
         $boundaryContext=$encounter;$boundaryContext['status']='active';$boundaryContext['round_number']=(string)$n;
@@ -186,6 +187,7 @@ trait AF_ACS_RoundManagementPersistence
             $row=$this->clockEntityTurn($session['id'],$individual['id']);$this->processEntityStart($session,$boundaryContext,$row,$actor);
         }
         $key='round:'.$oldRound['id'].':next';$session['_command_result']+=['previous_round_id'=>(string)$oldRound['id'],'boundary_key'=>$key,'end_statuses'=>$endStatuses];
+        if ($petAdmissions) $session['_command_result']['pet_admissions'] = $petAdmissions;
         $this->recordBoundary($key,'round.next',$session['id'],$encounter['id'],$actor,['previous_round_id'=>(string)$oldRound['id']],$session['_command_result']);return $session;
     }
     public function recordDeadlineNotice(array $session,array $encounter,array $turn,string $actor): array

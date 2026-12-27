@@ -181,6 +181,12 @@ trait AF_ACS_CombatCommitPersistence
         $group=(string)$turn['control_group_id'];$ap=$before['groups'][$group]['ap']['current']-$after['groups'][$group]['ap']['current'];
         if ($ap<0 || $ap>AF_ACS_Clock::availableAP((int)$turn['ap_budget'],(int)$turn['ap_spent'],(int)$turn['pre_round_ap_commitment'])) { throw new RuntimeException('ACS_AP_STATE_INVALID'); }
         foreach ($after['groups'] as $id=>$state) { if ((string)$id!==$group && $state!==$before['groups'][$id]) { throw new RuntimeException('ACS_COMBAT_GROUP_WRITER_UNSUPPORTED'); } }
+        foreach ($after['session_energy'] ?? [] as $entity=>$pool) {
+            if ($pool === ($before['session_energy'][$entity] ?? null)) continue;
+            $owner = self::indexed($f['entities'])[$entity] ?? throw new RuntimeException('ACS_ENERGY_UNAVAILABLE');
+            if ($owner['kind'] !== 'character' || (string)$owner['sheet_id'] !== $pool['sheet_id']) throw new RuntimeException('ACS_ENERGY_UNAVAILABLE');
+            $this->assertEpisodeCharacterOwner($owner,true);
+        }
         $energy=$this->persistEnergyChanges($row['session_id'],$before['session_energy']??[],$after['session_energy']??[]);
         $participation=$this->persistParticipation($before['participants']??[],$after['participants']??[],$row['encounter_id']);
         $reactionVersions=$this->projectReactions($f,$result);
