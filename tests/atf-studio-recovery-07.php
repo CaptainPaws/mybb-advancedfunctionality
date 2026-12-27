@@ -406,6 +406,7 @@ try {
     verify($error->getMessage() === 'atf.policy_target','Out of bounds geometry returned an unrelated error');
 }
 require_once $atf.'src/Packages/PackageImport.php';
+require_once $atf.'src/Build/Compiler.php';
 require_once $atf.'src/Assets/Media.php';
 $sourceHash = hash('sha256',$legacyOrnament);
 $removed = $detail = [];
