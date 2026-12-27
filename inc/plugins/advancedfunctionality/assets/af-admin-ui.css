@@ -1,10 +1,13 @@
 /* Shared AF administration components. Existing AGE selectors remain supported. */
-:is(.af-age-root,.af-acp-root) {
+:is(.af-age-root,.af-acp-root), html:has(head > #af-acp-theme) {
     --age-bg: #12141b; --age-panel: #1c1f28; --age-secondary: #242733;
     --age-border: #383b48; --age-text: #f1eef5; --age-muted: #bbb7c8;
     --age-accent: #9d2c72; --age-highlight: #f598d0; --age-success: #8cdeb0;
     --age-warning: #f2d38b; --age-error: #ff9fae; --age-gap: 14px;
     --age-radius: 9px; --age-icon: 21px;
+    --af-acp-field: #151720; --af-acp-shadow: 0 8px 22px #0005;
+}
+:is(.af-age-root,.af-acp-root) {
     color-scheme: dark; color: var(--age-text); background: var(--age-bg);
     border: 1px solid var(--age-border); border-radius: 12px; padding: clamp(12px, 2vw, 24px);
     min-width: 0; max-width: 1380px; overflow-wrap: anywhere; line-height: 1.5;
@@ -74,3 +77,219 @@
 
 :is(.af-age-root,.af-acp-root) :is(.af-age-button,.af-acp-button,.button,button,input,select,textarea)[hidden] { display:none; }
 :is(.af-age-root,.af-acp-root) input[type=range] { accent-color:var(--age-accent); }
+
+/* MyBB shell and native components. The head marker is emitted only by active AF. */
+html:has(head > #af-acp-theme) > body {
+    background: var(--age-bg);
+    color: var(--age-text);
+    font: 14px/1.5 system-ui, sans-serif;
+    margin: 0;
+}
+html:has(head > #af-acp-theme) #container {
+    background: var(--age-bg);
+    color: var(--age-text);
+    width: auto;
+    min-width: 0;
+    padding-inline: clamp(8px, 2vw, 24px);
+}
+html:has(head > #af-acp-theme) #container > :is(#logo, #welcome, #menu, #footer),
+html:has(head > #af-acp-theme) #page > :is(#left_menu, #content) {
+    background-color: var(--age-bg);
+    color: var(--age-text);
+    border-color: var(--age-border);
+}
+html:has(head > #af-acp-theme) #page {
+    display: grid;
+    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--age-gap);
+    background: none;
+}
+html:has(head > #af-acp-theme) #page > :is(#left_menu, #content) {
+    float: none;
+    width: auto;
+    min-width: 0;
+    margin-inline: 0;
+}
+html:has(head > #af-acp-theme) :is(#menu, #left_menu) ul {
+    background: var(--age-panel);
+    border-color: var(--age-border);
+}
+html:has(head > #af-acp-theme) #menu > ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    height: auto;
+}
+html:has(head > #af-acp-theme) :is(#menu, #left_menu, #welcome, .breadcrumb, #footer) a,
+html:has(head > #af-acp-theme) #inner > :is(p, nav, .pagination) a {
+    color: var(--age-highlight);
+}
+html:has(head > #af-acp-theme) :is(#menu, #left_menu) :is(a, .active a) {
+    background-color: transparent;
+    border-color: var(--age-border);
+}
+html:has(head > #af-acp-theme) :is(#menu, #left_menu) :is(.active > a, a:hover) {
+    background: var(--age-secondary);
+}
+html:has(head > #af-acp-theme) :is(.breadcrumb, #inner > h2, #inner > h3) {
+    color: var(--age-text);
+    background: none;
+    border-color: var(--age-border);
+}
+html:has(head > #af-acp-theme) :is(#inner, .modal) :is(.border_wrapper, .popup_menu, .tableborder):not(:where(
+    .af-acp-preview-surface *, .atf-acp *, [class*="atf-studio"] *, .CodeMirror *, .sceditor-container *
+)) {
+    color: var(--age-text);
+    background: var(--age-panel);
+    border: 1px solid var(--age-border);
+    border-radius: var(--age-radius);
+    max-inline-size: 100%;
+    overflow-x: auto;
+}
+html:has(head > #af-acp-theme) #inner :is(.border_wrapper, .tableborder):has(.popup_menu) { overflow: visible; }
+html:has(head > #af-acp-theme) :is(#inner, .modal) :is(.border_wrapper, .tableborder) :is(.title, table.general, th, td, .description):not(:where(
+    .af-acp-preview-surface *, .atf-acp *, [class*="atf-studio"] *, .CodeMirror *, .sceditor-container *
+)) {
+    color: var(--age-text);
+    background: var(--age-panel);
+    border-color: var(--age-border);
+}
+html:has(head > #af-acp-theme) #inner :is(.border_wrapper, .tableborder) :is(.title, th):not(:where(.atf-acp *, [class*="atf-studio"] *)) {
+    background: var(--age-secondary);
+}
+html:has(head > #af-acp-theme) :is(#inner, .modal) :is(.border_wrapper, .popup_menu, .pagination) a:not(:where(
+    .af-acp-preview-surface *, .atf-acp *, [class*="atf-studio"] *, .CodeMirror *, .sceditor-container *
+)) { color: var(--age-highlight); }
+html:has(head > #af-acp-theme) #inner :is(ul.tabs, .nav_tabs > ul) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: var(--age-bg);
+    border-color: var(--age-border);
+    height: auto;
+}
+html:has(head > #af-acp-theme) #inner :is(ul.tabs, .nav_tabs, .pagination) a {
+    background: var(--age-panel);
+    color: var(--age-highlight);
+    border-color: var(--age-border);
+    border-radius: 6px;
+}
+html:has(head > #af-acp-theme) #inner :is(ul.tabs, .nav_tabs, .pagination) :is(.active a, a.active, .pagination_current) {
+    color: white;
+    background: var(--age-accent);
+}
+html:has(head > #af-acp-theme) :is(#inner, .modal) :is(form .textbox, form .text_input, form textarea, form select):not(:where(
+    .af-acp-preview-surface *, .atf-acp *, [class*="atf-studio"] *, .CodeMirror *, .sceditor-container *
+)) {
+    background: var(--af-acp-field);
+    color: var(--age-text);
+    border: 1px solid var(--age-border);
+    border-radius: 6px;
+    max-inline-size: 100%;
+    padding: .45em .6em;
+}
+html:has(head > #af-acp-theme) :is(#inner, .modal) :is(.submit_button, input[type=checkbox], input[type=radio]):not(:where(
+    .af-acp-preview-surface *, .atf-acp *, [class*="atf-studio"] *, .CodeMirror *, .sceditor-container *
+)) { accent-color: var(--age-accent); }
+html:has(head > #af-acp-theme) :is(#inner, .modal) .submit_button:not(:where(
+    .af-acp-preview-surface *, .atf-acp *, [class*="atf-studio"] *, .CodeMirror *, .sceditor-container *
+)) {
+    border: 1px solid var(--age-border);
+    border-radius: 7px;
+    background: var(--age-accent);
+    color: white;
+    padding: .5em .8em;
+}
+html:has(head > #af-acp-theme) :is(#inner, .modal) .submit_button:hover:not(:disabled) { filter: brightness(1.15); }
+html:has(head > #af-acp-theme) :is(#inner, .modal) :disabled { cursor: not-allowed; opacity: .65; }
+html:has(head > #af-acp-theme) :is(#menu, #left_menu, #inner, .modal) :focus-visible:not(:where(
+    .af-acp-preview-surface *, .atf-acp *, [class*="atf-studio"] *, .CodeMirror *, .sceditor-container *
+)) { outline: 2px solid var(--age-highlight); outline-offset: 2px; }
+html:has(head > #af-acp-theme) :is(#flash_message, #inner > .error, #inner > .notice, #inner > .success) {
+    border: 1px solid var(--age-border);
+    border-inline-start-width: 3px;
+    border-radius: var(--age-radius);
+    background: var(--age-panel);
+    color: var(--age-text);
+    padding: .65rem .9rem;
+}
+html:has(head > #af-acp-theme) :is(#flash_message.error, #inner > .error) { border-inline-start-color: var(--age-error); }
+html:has(head > #af-acp-theme) :is(#flash_message.success, #inner > .success) { border-inline-start-color: var(--age-success); }
+html:has(head > #af-acp-theme) :is(#flash_message.notice, #inner > .notice) { border-inline-start-color: var(--age-warning); }
+html:has(head > #af-acp-theme) .modal {
+    background: var(--age-bg);
+    border-color: var(--age-border);
+    border-radius: var(--age-radius);
+    color: var(--age-text);
+    box-shadow: var(--af-acp-shadow);
+}
+html:has(head > #af-acp-theme[data-settings-group]) form[id="change"] {
+    max-inline-size: 70rem;
+}
+html:has(head > #af-acp-theme[data-settings-group]) form[id="change"] .border_wrapper :is(td, .title) {
+    padding: .85rem 1rem;
+    border-bottom: 1px solid var(--age-border);
+}
+html:has(head > #af-acp-theme[data-settings-group]) form[id="change"] :is(.description, .smalltext) { color: var(--age-muted); }
+html:has(head > #af-acp-theme[data-settings-group]) form[id="change"] .form_button_wrapper { text-align: end; }
+.af-acp-root.af-addon-catalog { max-inline-size: 73rem; }
+.af-addon-catalog .af-addon-summary { flex: 1; min-width: 0; }
+.af-addon-catalog .af-addon-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.af-addon-catalog .af-addon-footer .af-lifecycle-controls { justify-content: flex-end; align-items: center; }
+.af-addon-catalog .af-lifecycle-controls details { margin: 0; }
+.af-addon-catalog .af-acp-actions input[type=search] { flex: 1 1 14rem; }
+@media (max-width: 850px) {
+    html:has(head > #af-acp-theme) #page { grid-template-columns: minmax(0, 1fr); }
+    html:has(head > #af-acp-theme) #page #left_menu { margin-block-end: .5rem; }
+}
+
+html:has(head > #af-acp-theme) :is(#logo, #welcome, #menu ul, #left_menu .title, #left_menu ul.menu) {
+    background-image: none;
+}
+html:has(head > #af-acp-theme) #logo {
+    display: flex;
+    align-items: center;
+    height: auto;
+    min-height: 3.5rem;
+    padding-inline: .8rem;
+}
+html:has(head > #af-acp-theme) #logo h1 { margin: 0; font-size: 1.2rem; }
+html:has(head > #af-acp-theme) .breadcrumb .active { color: var(--age-text); }
+html:has(head > #af-acp-theme) #logo h1 .invisible {
+    display: inline;
+    clip: auto;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    position: static;
+    color: var(--age-text);
+}
+html:has(head > #af-acp-theme) #menu li a.active,
+html:has(head > #af-acp-theme) #left_menu ul.menu li.active a,
+html:has(head > #af-acp-theme) #inner .nav_tabs .tab_description {
+    color: var(--age-text);
+    background: var(--age-secondary);
+    border-color: var(--age-border);
+}
+html:has(head > #af-acp-theme) #inner .nav_tabs li a { height: auto; }
+html:has(head > #af-acp-theme) .af-plhub input[name=storage_path] { width: min(100%, 46rem); }
+html:has(head > #af-acp-theme) .af-plhub code { overflow-wrap: anywhere; }
+
+@media (min-width: 900px) {
+    html:has(head > #af-acp-theme[data-settings-group]) form[id="change"] td:has(
+        > label ~ .form_row > :is(input.text_input, input[type=number], select)
+    ) {
+        display: grid;
+        grid-template-columns: minmax(12rem, 1fr) minmax(10rem, 22rem);
+        column-gap: 1rem;
+        align-items: center;
+    }
+    html:has(head > #af-acp-theme[data-settings-group]) form[id="change"] td:has(
+        > label ~ .form_row > :is(input.text_input, input[type=number], select)
+    ) > .form_row {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        justify-self: end;
+    }
+}

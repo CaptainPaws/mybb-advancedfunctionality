@@ -378,14 +378,16 @@ final class AF_Admin_Lifecycle
         $view = self::URL.'&addon='.rawurlencode($id).'&af_view=';
         $action = $state['enabled'] ? 'disable' : 'enable';
         $html = '<div class="af-lifecycle-controls">';
+        $gid = AF_Admin::findSettingsGroup('af_'.$id);
+        if ($gid && check_admin_permissions(['module'=>'config','action'=>'settings'], false)) {
+            $html .= '<a class="af-acp-button" aria-label="'.htmlspecialchars_uni($lang->af_open_settings)
+                .'" title="'.htmlspecialchars_uni($lang->af_open_settings).'" href="index.php?module=config-settings&amp;action=change&amp;gid='
+                .$gid.'">'.AF_Admin_UI::icon('settings').'</a>';
+        }
         if (!self::blockers($meta, $state, $settings, $action)) {
             $html .= self::form($id, $action, $state['enabled'] ? $lang->af_btn_disable : $lang->af_btn_enable);
         }
         $html .= '<details><summary class="submit_button">'.htmlspecialchars_uni($lang->af_lc_actions).'</summary><ul>';
-        $gid = AF_Admin::findSettingsGroup('af_'.$id);
-        if ($gid && check_admin_permissions(['module'=>'config','action'=>'settings'], false)) {
-            $html .= '<li>'.self::link($lang->af_open_settings, 'index.php?module=config-settings&action=change&gid='.$gid).'</li>';
-        }
         if (!empty($meta['admin']['slug']) && ($state['enabled'] || $id === 'advancedcombatsystem')) {
             $html .= '<li>'.self::link($lang->af_lc_owner_acp, self::URL.'&af_view='.rawurlencode($meta['admin']['slug'])).'</li>';
         }

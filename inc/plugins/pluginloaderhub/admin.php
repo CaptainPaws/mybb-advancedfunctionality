@@ -19,6 +19,11 @@ final class PLHub_Admin
         global $mybb, $page, $lang;
         pluginloaderhub_load_language();
         $action = $mybb->get_input('action') ?: 'index';
+        require_once __DIR__.'/storage-setup.php';
+        if ($action === 'storage') {
+            PLHub_Storage_Setup::dispatch();
+            return;
+        }
         $error = '';
         $manager = null;
         $state = ['packages' => [], 'uploads' => [], 'history' => [], 'pending' => null];
@@ -50,6 +55,11 @@ final class PLHub_Admin
         }
         $page->add_breadcrumb_item('PluginLoaderHub', self::url('index'));
         $page->output_header('PluginLoaderHub '.PLUGINLOADERHUB_VERSION);
+        $shared = is_callable(['AF_Admin_UI', 'globalEnabled']) && AF_Admin_UI::globalEnabled();
+        echo '<section class="'.($shared ? 'af-acp-root ' : '').'af-plhub">';
+        if ($shared) {
+            AF_Admin_UI::heading('installation', 'PluginLoaderHub', self::label('description'));
+        }
         $tabs = [];
         foreach (self::TABS as $tab => $permission) {
             if (pluginloaderhub_admin_allowed($permission)) {
@@ -60,21 +70,29 @@ final class PLHub_Admin
         if ($error !== '') {
             $page->output_error(self::html($error));
         }
+        if (($manager === null || $action === 'settings' || $action === 'diagnostics') && PLHub_Storage_Setup::allowed()) {
+            echo '<p>'.self::link(PLHub_Storage_Setup::URL, self::label('storage_setup'), true).'</p>';
+        }
         if ($state['pending'] !== null) {
             $page->output_error(self::html(self::label('RECOVERY_REQUIRED').' '.$state['pending']));
         }
 
-        match ($action) {
-            'index' => self::catalog($manager, $state),
-            'wizard' => self::wizard($manager, $state),
-            'packages' => self::packages($manager, $state),
-            'dependencies' => self::dependencies(PLHub_Packages::dependencies()),
-            'history' => self::history($state, false),
-            'backups' => self::history($state, true),
-            'diagnostics' => self::diagnostics($manager, $state),
-            'settings' => self::settings($manager, $state),
-            'preview' => $plan !== null ? self::preview($plan) : null,
-        };
+        if ($manager !== null || in_array($action, ['index', 'dependencies', 'diagnostics'], true)) {
+            match ($action) {
+                'index' => self::catalog($manager, $state),
+                'wizard' => self::wizard($manager, $state),
+                'packages' => self::packages($manager, $state),
+                'dependencies' => self::dependencies(PLHub_Packages::dependencies()),
+                'history' => self::history($state, false),
+                'backups' => self::history($state, true),
+                'diagnostics' => self::diagnostics($manager, $state),
+                'settings' => self::settings($manager, $state),
+                'preview' => $plan !== null ? self::preview($plan) : null,
+            };
+        } else {
+            echo '<p>'.self::html(self::label('storage_registry_unknown')).'</p>';
+        }
+        echo '</section>';
         $page->output_footer();
     }
 
@@ -235,7 +253,7 @@ final class PLHub_Admin
         foreach ($counts as $key => $count) {
             echo '<div class="border_wrapper" style="min-width:9rem; flex:1; padding:.55rem">'
                 .'<dt>'.self::html(self::label($key)).'</dt><dd style="margin:.3rem 0 0;font-size:1.3em">'
-                .(int)$count.'</dd></div>';
+                .self::html($count === null ? self::label('storage_registry_unknown') : (string)$count).'</dd></div>';
         }
         echo '</dl>';
     }
@@ -255,19 +273,20 @@ final class PLHub_Admin
         }
         $active = $cache->read('plugins')['active'] ?? [];
         $rows = [];
-        $files = glob(MYBB_ROOT.'inc/plugins/*.php') ?: [];
-        $links = function_exists('plugin_settings_shortcuts_links')
-            ? plugin_settings_shortcuts_links(array_map(static fn(string $file): string => basename($file, '.php'), $files))
-            : [];
-        foreach ($files as $file) {
+        $metadataById = [];
+        foreach (glob(MYBB_ROOT.'inc/plugins/*.php') ?: [] as $file) {
             $id = basename($file, '.php');
-            if (!preg_match('/\A[a-zA-Z0-9_]+\z/D', $id) || is_link($file)) {
-                continue;
+            if (preg_match('/\A[a-zA-Z0-9_]+\z/D', $id) && !is_link($file)) {
+                $metadata = PLHub_Archive::pluginInfo($file, $id);
+                if ($metadata !== null) {
+                    $metadataById[$id] = $metadata;
+                }
             }
-            $metadata = PLHub_Archive::pluginInfo($file, $id);
-            if ($metadata === null) {
-                continue;
-            }
+        }
+        $links = function_exists('plugin_settings_shortcuts_links')
+            ? plugin_settings_shortcuts_links(array_keys($metadataById), $metadataById)
+            : [];
+        foreach ($metadataById as $id => $metadata) {
             $packageId = $owners[strtolower($id)] ?? null;
             $type = match (true) {
                 $packageId !== null => 'managed',
@@ -294,13 +313,13 @@ final class PLHub_Admin
                 '<strong>'.self::html($metadata['name'] ?? $id).'</strong><br /><small>'
                     .self::html($id.' · '.($metadata['version'] ?? self::label('unknown'))).'</small>',
                 self::html(self::label(isset($active[$id]) ? 'active' : ($id === 'pluginlibrary' ? 'available' : 'inactive'))),
-                self::html(self::label($type)),
+                self::html(self::label($manager === null && in_array($type, ['manual', 'unmanaged'], true) ? 'unknown' : $type)),
                 self::html($fileStatus === '' ? '—' : self::label($fileStatus)),
                 self::html($dependencyIssue ? self::label('attention') : '—'),
                 $settings,
             ];
         }
-        self::counts($counts);
+        self::counts($manager === null ? array_fill_keys(array_keys($counts), null) : $counts);
         if ($manager !== null && pluginloaderhub_admin_allowed('upload')) {
             echo '<p>'.self::link(self::url('wizard'), self::label('install_zip'), true).'</p>';
         }
@@ -472,7 +491,9 @@ final class PLHub_Admin
     private static function diagnostics(?PLHub_Packages $manager, array $state): void
     {
         $legacy = array_unique(array_merge(PLHub_Packages::legacy(), $state['legacy']['entries'] ?? []));
-        echo '<p>'.self::html(self::label($manager === null ? 'STORAGE_UNAVAILABLE' : 'storage_ready')).'</p>';
+        if ($manager !== null) {
+            echo '<p>'.self::html(self::label('storage_ready')).'</p>';
+        }
         if ($legacy) {
             echo '<p>'.self::html(self::label('legacy_notice')).'</p>';
             self::table('legacy', ['archive', 'status'], array_map(static fn(string $item): array =>
@@ -490,7 +511,6 @@ final class PLHub_Admin
 
     private static function settings(?PLHub_Packages $manager, array $state): void
     {
-        echo '<p>'.self::html(self::label('storage_config')).'</p>';
         if ($manager !== null) {
             $settings = $manager->settings($state);
             echo self::form('save_settings', 'save_settings', [

@@ -26,11 +26,13 @@ if(!defined("IN_MYBB"))
 
 /* --- Plugin API: --- */
 
+const PLUGINLIBRARY_AF_COMPAT_REVISION = '1.0.0';
+
 function pluginlibrary_info()
 {
     return array(
         "name"          => "PluginLibrary",
-        "description"   => "A collection of useful functions for other plugins.",
+        "description"   => "Optional library available to other plugins. Upstream API 13 · AF PHP Compatibility Edition ".PLUGINLIBRARY_AF_COMPAT_REVISION.".",
         "website"       => "http://mods.mybb.com/view/pluginlibrary",
         "author"        => "Andreas Klauer",
         "authorsite"    => "mailto:Andreas.Klauer@metamorpher.de",
@@ -1097,7 +1099,7 @@ class PluginLibrary
         {
             if($encode)
             {
-                $value = urlencode($value);
+                $value = urlencode($value ?? '');
             }
 
             $append .= "{$separator}{$key}={$value}";
@@ -1260,6 +1262,13 @@ class PluginLibrary
             return null;
         }
 
+        if(!is_string($xml))
+        {
+            $error = array('line' => -1, 'code' => -1, 'error' => -1,
+                           'message' => 'Expected XML text.');
+            return null;
+        }
+
         $parser = xml_parser_create();
 
         if(xml_parse_into_struct($parser, $xml, $values))
@@ -1325,7 +1334,12 @@ class PluginLibrary
                         break;
 
                     case 'value-complete':
-                        // Set value
+                        if($value['level'] === 1)
+                        {
+                            // xml_export() also emits a single scalar as the document root.
+                            $stack = array($value['value']);
+                            break;
+                        }
                         if(count($stack) < 2)
                         {
                             $stack = array();

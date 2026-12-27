@@ -10,29 +10,113 @@ final class PLHub_Storage
     public readonly string $forum;
     public readonly string $admin;
 
+    public const CONFIG_KEY = 'plhub_storage_configuration';
+
     public function __construct()
     {
-        global $mybb;
+        $root = self::configuration()['path'];
+        $plan = self::inspect($root);
+        $this->root = $plan['path'];
+        $this->forum = $plan['forum'];
+        $this->admin = $plan['admin'];
+    }
+
+    public static function configuration(): array
+    {
+        global $mybb, $db;
         $configured = $mybb->config['pluginloaderhub']['storage'] ?? '';
+        if ($configured !== '') {
+            return ['path' => $configured, 'server' => true];
+        }
+        $query = $db->simple_select('datacache', 'cache', "title='".self::CONFIG_KEY."'");
+        $record = $db->fetch_field($query, 'cache');
+        $values = is_string($record) ? my_unserialize($record) : [];
+        if (!is_array($values)) {
+            throw new RuntimeException('STORAGE_CONFIGURATION_WRITE');
+        }
+        return ['path' => $values['path'] ?? '', 'server' => false];
+    }
+
+    public static function roots(): array
+    {
         $forum = realpath(MYBB_ROOT);
-        $admin = realpath(MYBB_ADMIN_DIR);
-        $documentRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
-        if (!is_string($configured) || !str_starts_with($configured, '/') || !$forum || !$admin || $admin !== rtrim(MYBB_ADMIN_DIR, '/') || !$documentRoot) {
-            throw new RuntimeException('STORAGE_UNAVAILABLE');
+        if (!$forum || !is_dir($forum)) {
+            throw new RuntimeException('STORAGE_FORUM_ROOT');
         }
-        $root = rtrim($configured, '/');
-        if ($root === '' || realpath($root) !== $root || !is_dir($root) || !is_writable($root)
-            || (fileperms($root) & 0077) !== 0) {
-            throw new RuntimeException('STORAGE_UNAVAILABLE');
+        $admin = defined('MYBB_ADMIN_DIR') ? realpath(MYBB_ADMIN_DIR) : false;
+        if (!$admin || !is_dir($admin) || $admin !== rtrim(MYBB_ADMIN_DIR, '/')) {
+            throw new RuntimeException('STORAGE_ACP_ROOT');
         }
-        foreach ([$forum, $admin, $documentRoot] as $public) {
+        $document = $_SERVER['DOCUMENT_ROOT'] ?? '';
+        $public = is_string($document) && str_starts_with($document, '/') ? realpath($document) : false;
+        if (!$public || !is_dir($public) || !self::within($forum, $public)) {
+            throw new RuntimeException('STORAGE_DOCUMENT_ROOT');
+        }
+        return ['forum' => $forum, 'admin' => $admin, 'public' => $public];
+    }
+
+    /** Read-only inspection, also used immediately before committing a setup plan. */
+    public static function inspect(mixed $path, bool $allowMissing = false): array
+    {
+        if ($path === '') {
+            throw new RuntimeException('STORAGE_NOT_CONFIGURED');
+        }
+        $root = is_string($path) ? rtrim($path, '/') : '';
+        if ($root === '' || $root[0] !== '/' || strlen($root) > 4096
+            || preg_match('~[\x00-\x1f\x7f\\\\]|//|(?:^|/)\.{1,2}(?:/|$)~D', $root)) {
+            throw new RuntimeException('STORAGE_INVALID_PATH');
+        }
+        $roots = self::roots();
+        foreach ($roots as $public) {
             if (self::within($root, $public) || self::within($public, $root)) {
                 throw new RuntimeException('STORAGE_PUBLIC');
             }
         }
-        $this->root = $root;
-        $this->forum = $forum;
-        $this->admin = $admin;
+        clearstatcache(true);
+        $parent = '';
+        $last = null;
+        foreach (explode('/', substr($root, 1)) as $part) {
+            $parent .= '/'.$part;
+            if (is_link($parent)) {
+                throw new RuntimeException('STORAGE_SYMLINK');
+            }
+            if (!file_exists($parent)) {
+                if (!is_executable(dirname($parent))) {
+                    throw new RuntimeException('STORAGE_INACCESSIBLE');
+                }
+                break;
+            }
+            if (!is_dir($parent) || !is_executable($parent)) {
+                throw new RuntimeException('STORAGE_INACCESSIBLE');
+            }
+            $last = $parent;
+        }
+        $exists = $last === $root;
+        if (!$exists && (!$allowMissing || $last !== dirname($root))) {
+            throw new RuntimeException('STORAGE_MISSING');
+        }
+        $check = $exists ? $root : $last;
+        $stat = @stat($check);
+        if ($stat === false || realpath($check) !== $check || !is_readable($check)) {
+            throw new RuntimeException('STORAGE_INACCESSIBLE');
+        }
+        if (($stat['mode'] & ($exists ? 0077 : 0022)) !== 0) {
+            throw new RuntimeException('STORAGE_MODE');
+        }
+        if (!is_writable($check)) {
+            throw new RuntimeException('STORAGE_WRITE');
+        }
+        foreach ([$roots['forum'], $roots['admin']] as $destination) {
+            $device = @stat($destination);
+            if ($device === false || $device['dev'] !== $stat['dev']) {
+                throw new RuntimeException('STORAGE_FILESYSTEM');
+            }
+        }
+        $free = @disk_free_space($check);
+        if ($free === false || $free < 16777216) {
+            throw new RuntimeException('STORAGE_SPACE');
+        }
+        return $roots + ['path' => $root, 'exists' => $exists, 'device' => $stat['dev'], 'inode' => $stat['ino']];
     }
 
     public static function within(string $path, string $parent): bool

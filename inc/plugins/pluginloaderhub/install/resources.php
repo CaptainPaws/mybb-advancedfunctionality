@@ -6,7 +6,7 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')) {
 
 return [
     'owner' => 'pluginloaderhub',
-    'version' => '2.1.0',
+    'version' => '2.1.1',
     'files' => [
         'admin/index.php' => [
             'target' => '@acp/modules/pluginloaderhub/index.php',
@@ -18,11 +18,11 @@ return [
         ],
         'languages/english/admin/pluginloaderhub.lang.php' => [
             'target' => '@plugin/install/languages/english/admin/pluginloaderhub.lang.php',
-            'sha256' => '82399f74fab22fc55f3f0f23b71305a943e05552f8ec0bddbdf5a83dd43c4a58',
+            'sha256' => 'b997d4ca0997e2d09bc421050d390d5af019abc5f46ba8188a5ed0f2c2683e37',
         ],
         'languages/russian/admin/pluginloaderhub.lang.php' => [
             'target' => '@plugin/install/languages/russian/admin/pluginloaderhub.lang.php',
-            'sha256' => '12c503227b57622f0d196baaed3111271e5d541f5cb4fbc95a63f25943fab1a3',
+            'sha256' => '47e027b8dc364eb01fd9315ceec049d1010b2453cd5830d810ac22f381a77732',
         ],
     ],
 ];
