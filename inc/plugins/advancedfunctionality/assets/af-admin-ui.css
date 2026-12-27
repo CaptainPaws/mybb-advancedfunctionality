@@ -314,7 +314,8 @@ html:has(head > #af-acp-theme) .af-acp-shell #logo h1 {
     font-size: .9rem;
 }
 html:has(head > #af-acp-theme) .af-acp-shell #menu > ul { display: grid; gap: .2rem; border: 0; }
-html:has(head > #af-acp-theme) .af-acp-shell #menu #left_menu li { display: block; }
+html:has(head > #af-acp-theme) .af-acp-shell #menu #left_menu li,
+html:has(head > #af-acp-theme) .af-acp-shell #menu #left_menu li > a { display: block; float: none; }
 .af-acp-shell #menu #left_menu .left_menu_box:first-child > .title { display: none; }
 .af-acp-shell #menu #left_menu .left_menu_box:first-child { margin: .2rem 0 .5rem; }
 .af-acp-shell #menu > ul > li > a .af-acp-icon, .af-acp-appearance .af-acp-icon {
@@ -722,6 +723,7 @@ html:has(#af-acp-theme[data-route="config-settings"]) #inner form#settings_searc
 }
 html:has(#af-acp-theme[data-route="config-settings"]) #inner form#settings_search .text_input {
     inline-size: min(100%, 30rem);
+    text-align: start;
 }
 html:has(#af-acp-theme[data-route="config-settings"]) #search_results:not(:has(*)) { display: none; }
 
