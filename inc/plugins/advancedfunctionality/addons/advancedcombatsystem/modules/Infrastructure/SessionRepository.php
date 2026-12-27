@@ -27,6 +27,19 @@ class AF_ACS_SessionRepository extends AF_ACS_Repository
         finally { $this->inCommand=false; }
     }
 
+    /** Sealing advances the session cursor exactly once before the publication reads it. */
+    public function assertPublicationCheckVersion(array $session,string $operation,string $draft): void
+    {
+        $this->commandWrite();
+        $row=$this->sql('SELECT result_json FROM '.$this->table('operations')
+            ." WHERE operation_key=? AND session_id=? AND kind='check.sealed' AND status='committed'",
+            [$operation,$session['id']])['rows'][0]??null;
+        $result=$row===null?[]:json_decode($row['result_json'],true,32,JSON_THROW_ON_ERROR);
+        if (($result['draft_id']??null)!==$draft || ($result['session_version']??null)!==$session['session_version']) {
+            throw new RuntimeException('ACS_PUBLICATION_CONDITIONS_CHANGED');
+        }
+    }
+
     private function sessionRow(array $row): array
     {
         if((string)$row['schema_version']!=='1')throw new RuntimeException('ACS_SESSION_SCHEMA_UNSUPPORTED');

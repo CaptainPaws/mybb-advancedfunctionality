@@ -31,11 +31,19 @@ final class AF_ACS_ImplantProcedures
         }
         if (!$procedures) return [];
         // Cross-owner procedures need a separate durable patient consent grant.
-        if ($action->mode !== AF_ACS_ExecutionMode::Immediate || $action->data['target'] !== 'self'
+        $published=$action->mode===AF_ACS_ExecutionMode::Post;
+        if ((!$published && $action->mode !== AF_ACS_ExecutionMode::Immediate) || $action->data['target'] !== 'self'
             || !in_array($action->data['category'],['medical','technical'],true)
             || !in_array('inventory.implant',$action->data['capabilities'],true) || $actor !== $entity['owner_uid'] || !af_is_addon_enabled('advancedinventory')
             || !af_is_addon_enabled('knowledgebase') || !af_is_addon_enabled('charactersheets')) {
             throw new RuntimeException('ACS_CHECK_CAPABILITY');
+        }
+        if ($published) {
+            foreach ($procedures as $effect) {
+                if (!in_array($effect['kind'],['implant_damage','implant_deactivate','implant_repair'],true)) {
+                    throw new RuntimeException('ACS_CHECK_CAPABILITY');
+                }
+            }
         }
 
         global $db;
@@ -150,7 +158,7 @@ final class AF_ACS_ImplantProcedures
                     'position_capacity'=>$positionRule['capacity'] ?? null,
                     'position_used'=>$snapshot['cybernetics']['occupied'][$position] ?? 0,
                     'load_before'=>$loadBefore['used'],'load_after'=>$load['used'],'capacity'=>$load['capacity'],
-                    'overload'=>$load['state'] === 'critical'];
+                    'overload'=>$load['state'] === 'critical' && $operation==='install'];
             }
             return $plans;
         };

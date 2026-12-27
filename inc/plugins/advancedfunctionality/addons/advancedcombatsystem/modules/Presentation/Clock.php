@@ -57,15 +57,41 @@ final class AF_ACS_ClockPage
     }
     public static function rest(array $view,string $url,AF_ACS_ClockService $clock): void
     {
+        global $mybb;
         $data=$clock->overview($view['session']['id']);echo '<h3>Отдых группы</h3>';
+        $selected=$mybb->get_input('clock_rest_group');
+        $kind=$mybb->get_input('clock_rest_kind');
         if(!$data['rest_allowed'])echo '<p>'.self::esc($data['rest_reason']).'</p>';
         if($view['session']['status']==='active')foreach($data['groups'] as $group) {
             echo '<h4>Группа #'.self::esc($group['id']).' · '.($group['owner_uid']===null?'NPC / монстр':'владелец UID '.self::esc($group['owner_uid'])).'</h4>';
-            if($group['short_available']) {self::form($url,'rest_short',$view,['control_group_id'=>$group['id']]);echo '<button type="submit">Короткий отдых: 25% максимального HP</button></form>';}
-            if($data['full_rest_allowed']) {self::form($url,'rest_full',$view,['control_group_id'=>$group['id']]);echo '<label><input type="checkbox" name="confirm_full" value="1" required> Разрешаю полный отдых группы до максимума HP</label><button type="submit">Полноценный отдых</button></form>';}
+            if ($data['r3_rest']) echo '<p>Коротких отдыхов осталось: '.self::esc($group['short_remaining']).' из 2</p>';
+            foreach (['short'=>$group['short_available'],'full'=>$data['full_rest_allowed']] as $option=>$allowed) {
+                if (!$allowed) continue;
+                $full=$option==='full';
+                $label=$full?'Полный отдых':'Короткий отдых';
+                if ($selected!==(string)$group['id'] || $kind!==$option) {
+                    echo '<p><a href="'.self::esc($url.'&clock_rest_group='.rawurlencode((string)$group['id']).'&clock_rest_kind='.$option).'">Предпросмотр: '.$label.'</a></p>';
+                    continue;
+                }
+                try {
+                    $preview=$clock->restPreview($view['session']['id'],$selected,$full);
+                } catch (RuntimeException $error) {
+                    echo '<p>'.self::esc($error->getMessage()).'</p>';
+                    continue;
+                }
+                echo '<ul>';
+                foreach ($preview['resources'] as $row) echo '<li>Существо #'.self::esc($row['entity_id']).' · HP '.self::esc($row['before']).' → '.self::esc($row['after']).' / '.self::esc($row['maximum']).'</li>';
+                foreach ($preview['energy'] as $row) echo '<li>Лист #'.self::esc($row['sheet_id']).' · EP '.self::esc($row['before']).' → '.self::esc($row['after']).' / '.self::esc($row['maximum']).'</li>';
+                echo '</ul>';
+                self::form($url,'rest_'.$option,$view,['control_group_id'=>$group['id']]);
+                if ($full) echo '<label><input type="checkbox" name="confirm_full" value="1" required> Разрешаю полный отдых группы</label>';
+                echo '<button type="submit">'.$label.'</button></form>';
+            }
         }
         if($view['encounter']['status']==='completed') {self::form($url,'combat_reset',$view);echo '<button type="submit">Сбросить боевые кулдауны завершённого столкновения</button></form>';}
-        echo '<p>Короткий отдых — один раз на группу между завершённым и следующим боем. Присутствующие постоянные питомцы восстанавливаются вместе с персонажем; dead не воскрешаются. Прочие ресурсы без подтверждённого KB-контракта восстановления не изменяются.</p><h3>Подтверждённые восстановления</h3><ul>';
+        echo $data['r3_rest'] ? '<p>Короткий отдых восстанавливает 25% максимума HP и доступного EP. Полный отдых сохраняет квоту коротких отдыхов.</p>'
+            : '<p>Короткий отдых — один раз на группу между завершённым и следующим боем.</p>';
+        echo '<h3>Подтверждённые восстановления</h3><ul>';
         foreach($data['history'] as $row) {$r=json_decode($row['result_json'],true);echo '<li>Событие #'.self::esc($row['id']).' · '.($row['event_type']==='session.rest_short'?'Короткий':'Полноценный').' отдых · группа #'.self::esc($r['control_group_id']).' · UID '.self::esc($row['actor_uid']).'</li>';}
         echo '</ul>';
     }

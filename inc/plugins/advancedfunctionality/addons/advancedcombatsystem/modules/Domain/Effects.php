@@ -12,6 +12,7 @@ require_once __DIR__.'/FormLayers.php';
 require_once __DIR__.'/AbilityOperations.php';
 require_once __DIR__.'/EffectResponses.php';
 require_once __DIR__.'/Participation.php';
+require_once __DIR__.'/GameplayPolicy.php';
 
 /** A single action on a detached virtual state. No globals, time, RNG, SQL or user callbacks. */
 final class AF_ACS_Effects
@@ -161,17 +162,31 @@ final class AF_ACS_Effects
         if(!empty($a['auto_hit']))self::fail('reaction_ability_override_unsupported');
         if(($a['type']??'active')!=='active'||!is_array($a['effects']??null)||!array_is_list($a['effects']))self::fail('reaction_effect_unsupported');
         $ref=$t['effect_ref']??[];self::fields($ref,['type','key','effect_index']);$index=AF_ACS_Numeric::integer($ref['effect_index']??null,0,2147483647);
-        if(($ref['type']??null)!=='arpg_ability'||($ref['key']??null)!==$snapshot['ability']['ref']['key']||($a['schema']??null)!=='af_kb.arpg.rules.v1'||!in_array($a['targeting']??null,['self','single_ally','multiple','all_allies'],true))self::fail('reaction_effect_unsupported');
+        $counter=($a['application_mode']??null)==='counterattack';
+        if(($ref['type']??null)!=='arpg_ability'||($ref['key']??null)!==$snapshot['ability']['ref']['key']||($a['schema']??null)!=='af_kb.arpg.rules.v1'||!in_array($a['targeting']??null,$counter?['single_enemy']:['self','single_ally','multiple','all_allies'],true))self::fail('reaction_effect_unsupported');
+        $range=$counter?AF_ACS_Spatial::range($a['range']??null):null;
+        if ($counter) unset($a['application_mode'],$a['range']);
         foreach(['resources','cost_value','cost_resource','conditions','application_conditions','usage_limits','timing','formula_refs','formula_ref','math_modifiers','modifiers','base_stats','reflection','lifesteal','triggers','max_charges','cooldown','cooldown_value','cast_time','duration','duration_value','range','action_cost','stacking','upgrade_requirements','application_mode','summon','grants','immunities','formula_profile','damage_value','heal_value','shield_value'] as $field)if(!empty($a[$field]))self::fail('reaction_ability_override_unsupported');
         $e=$a['effects'][$index]??null;if(!is_array($e))self::fail('reaction_effect_unsupported');
-        self::fields($e,['kind','effect_type','target','targeting','value','value_mode','can_crit','notes','categories','limit','mass','chance','chance_scope','remove_stacks','control_type','scope','scope_key','absorbs','barrier_priority','duration_value','duration_unit','costs_per_target']);
+        self::fields($e,['kind','effect_type','target','targeting','value','value_mode','can_crit','notes','categories','limit','mass','chance','chance_scope','remove_stacks','control_type','scope','scope_key','absorbs','barrier_priority','duration_value','duration_unit','costs_per_target',...($counter?['damage_type','damage_element']:[])]);
         foreach(['target','targeting'] as $field)if(array_key_exists($field,$e)&&$e[$field]!==$a['targeting'])self::fail('reaction_effect_unsupported');
         if(array_key_exists('can_crit',$e)&&!is_bool($e['can_crit'])||array_key_exists('can_crit',$a)&&!is_bool($a['can_crit']))self::fail('reaction_effect_unsupported');
         $kind=$e['effect_type']??$e['kind']??null;
         if(isset($e['kind'],$e['effect_type'])&&$e['kind']!==$e['effect_type']||($e['can_crit']??false)!==false||($a['can_crit']??false)!==false)self::fail('reaction_effect_unsupported');
         $selection=$a['targeting'];$extraCosts=[];$targetCount=null;
         if(array_key_exists('target_count',$a)){if(!is_array($a['target_count'])||array_diff(array_keys($a['target_count']),['min','max']))self::fail('reaction_target_count_unsupported');$min=AF_ACS_Numeric::integer($a['target_count']['min']??null,1,100);$max=AF_ACS_Numeric::integer($a['target_count']['max']??null,$min,100);$targetCount=['min'=>$min,'max'=>$max];}
-        if($kind==='control'&&($e['control_type']??null)==='intercept'){
+        if ($counter) {
+            if ($t['event']!=='after_damage' || $kind!=='damage' || count($a['effects'])!==1 || $index!==0
+                || array_diff(array_keys($e),['kind','effect_type','target','targeting','value','value_mode','can_crit','notes','damage_type','damage_element'])
+                || ($e['value_mode']??'flat')!=='flat' || $targetCount!==null || !empty($a['passive_effects'])) self::fail('reaction_counterattack_unsupported');
+            $type=$e['damage_type']??$a['damage_type']??null;
+            $element=$e['damage_element']??$a['damage_element']??null;
+            $amount=AF_ACS_Numeric::number($e['value']??null);
+            if (!in_array($type,['physical','elemental','true'],true) || $amount<0
+                || ($type==='elemental' ? !is_string($element) || $element==='' : $element!==null)) self::fail('reaction_counterattack_unsupported');
+            $effect=['kind'=>'counterattack','amount'=>$amount,'damage_type'=>$type,'damage_element'=>$element,'range'=>$range];
+            $probability=100;$selection='self';
+        }elseif($kind==='control'&&($e['control_type']??null)==='intercept'){
             if($selection!=='single_ally'||!in_array($t['event'],['on_targeted','before_hit'],true)||array_diff(array_keys($e),['kind','effect_type','target','targeting','control_type','chance','can_crit','notes']))self::fail('reaction_intercept_unsupported');
             $probability=array_key_exists('chance',$e)?AF_ACS_Numeric::number($e['chance']):100;if($probability<0||$probability>100)self::fail('reaction_intercept_unsupported');$effect=['kind'=>'intercept'];
         }elseif($kind==='shield'){
@@ -191,7 +206,12 @@ final class AF_ACS_Effects
         if(in_array($kind,['heal','cleanse','dispel'],true)&&($selection!=='self'||array_intersect(array_keys($e),['control_type','scope','scope_key','absorbs','barrier_priority','duration_value','duration_unit','costs_per_target'])))self::fail('reaction_effect_unsupported');
         $passives=self::passiveSpec($a,$snapshot['passives']??[],$t['limits']);
         $costs=self::reactionCosts($a['costs']??[]);
+        if ($counter && array_filter($costs,static fn($cost)=>($cost['resource']??null)!=='ep')) self::fail('reaction_counterattack_unsupported');
         return ['phase'=>$t['event'],'priority'=>$priority,'condition'=>$predicate,'effect'=>$effect,'probability'=>$probability,'costs'=>$costs,'trigger_ref'=>$snapshot['trigger']['ref'],'ability_ref'=>$snapshot['ability']['ref'],'effect_ref'=>$ref]+($selection!=='self'?['selection'=>$selection,'per_target_costs'=>$extraCosts]:[])+($passives?['passives'=>$passives]:[])+($targetCount!==null?['target_count'=>$targetCount]:[]);
+    }
+    public static function reactionNeedsSample(array $spec):bool
+    {
+        return $spec['probability']<100 || $spec['effect']['kind']==='counterattack';
     }
     private static function passiveRefs(array $ability):array
     {
@@ -278,6 +298,18 @@ final class AF_ACS_Effects
         if($per>$max||($spec['repeat_rule']!=='stack'&&($per!==1||$max!==1)))self::fail('status_stack_contract_invalid');
         foreach(['cleansable','dispellable'] as $field)if(!is_bool($spec[$field]??null))self::fail('status_removal_policy_invalid');
         if(!is_array($spec['mechanical_parameters']??null))self::fail('status_mechanics_invalid');
+        if (array_key_exists('competition',$spec['mechanical_parameters'])) {
+            $competition=$spec['mechanical_parameters']['competition'];
+            if (!is_array($competition) || array_diff(array_keys($competition),['metric','strength'])
+                || !is_string($competition['metric']??null)
+                || !preg_match('/\A[a-z][a-z0-9_.-]{0,95}\z/D',$competition['metric'])
+                || $spec['repeat_rule']==='independent' || $spec['source_scope']!=='shared') {
+                self::fail('status_competition_policy_invalid');
+            }
+            AF_ACS_Numeric::number($competition['strength']??null);
+        }
+        if (array_key_exists('source_bound',$spec['mechanical_parameters'])
+            && !is_bool($spec['mechanical_parameters']['source_bound'])) self::fail('status_source_binding_invalid');
         if(array_key_exists('blocks_ordinary_actions',$spec['mechanical_parameters'])&&!is_bool($spec['mechanical_parameters']['blocks_ordinary_actions']))self::fail('status_control_contract_invalid');
         if(($spec['mechanical_parameters']['blocks_ordinary_actions']??false)===true&&($spec['duration']['unit']!=='target_turn'||(!empty($spec['periodic'])&&($spec['duration_event']??null)!=='on_turn_end')))self::fail('status_control_timing_unsupported');
         if(array_intersect(array_keys($spec['mechanical_parameters']),['invisible','hidden','concealed','reveal_on_action']))self::fail('ACS_AWARENESS_UNSUPPORTED');
@@ -366,18 +398,41 @@ final class AF_ACS_Effects
         if(!isset($state['status_instances'],$state['next_status_order']))self::fail('status_state_missing');
         $before=$state;$kind=$op['kind'];
         if($kind==='status_apply'){
-            self::fields($op,['kind','session_id','encounter_id','source','target','spec','effect_definition_ref','status_definition_ref','action_index','control_context','response_requirement']);
+            self::fields($op,['kind','session_id','encounter_id','source','target','spec','effect_definition_ref','status_definition_ref','action_index','control_context','response_requirement',AF_ACS_GameplayPolicy::FIELD]);
             self::statusSpec($op['spec']);self::id($op['session_id']);self::id($op['encounter_id']);self::integer($op['action_index']);self::ref($op['status_definition_ref']);
             $ref=$op['effect_definition_ref'];self::fields($ref,['type','key','version','fingerprint','effect_index']);
             if(!in_array($ref['type']??null,['arpg_ability','arpg_item','arpg_bestiary'],true))self::fail('status_definition_missing');
             self::ref(array_intersect_key($ref,array_flip(['key','version','fingerprint'])));AF_ACS_Numeric::integer($ref['effect_index']??null,0,2147483647);$spec=$op['spec'];$source=self::id($op['source']);$target=self::id($op['target']);
             if(!isset($state['entities'][$source],$state['entities'][$target])||$state['entities'][$target]['life_state']==='dead')self::fail('status_entity_unavailable');
             if(array_intersect(array_keys($spec['mechanical_parameters']),['reflect_effect','absorb_effect'])){if($source!==$target)self::fail('ACS_EFFECT_RESPONSE_UNSUPPORTED');$absorb=$spec['mechanical_parameters']['absorb_effect']??null;if(($absorb['mode']??null)==='resource'&&(!isset($state['entities'][$source]['resources'][$absorb['resource']])||($state['effect_response_resources'][$source][$absorb['resource']]??null)!==$absorb['definition_hash']))self::fail('ACS_EFFECT_RESPONSE_RESOURCE_UNPROVEN');}
+            $r3=AF_ACS_GameplayPolicy::version($op)===AF_ACS_GameplayPolicy::R3;
+            if (!$r3 && isset($spec['mechanical_parameters']['competition'])) self::fail('status_competition_policy_unavailable');
             $matches=[];
             foreach($state['status_instances'] as $id=>$row)if($row['status']==='active'&&$row['session_id']===$op['session_id']&&$row['target_entity_id']===$target
                 &&$row['spec']['effect_key']===$spec['effect_key']&&$row['spec']['scope']===$spec['scope']&&($spec['scope']!=='combat'||$row['encounter_id']===$op['encounter_id'])
-                &&($spec['source_scope']==='shared'||$row['source_entity_id']===$source))$matches[]=(string)$id;
+                &&($spec['source_scope']==='shared'||$row['source_entity_id']===$source)
+                &&(!$r3||$row['spec']['repeat_rule']!=='independent'))$matches[]=(string)$id;
             if($spec['repeat_rule']!=='independent'&&count($matches)>1)self::fail('status_identity_ambiguous');
+            if ($r3 && $matches && $spec['repeat_rule']!=='independent') {
+                $id=$matches[0];$row=&$state['status_instances'][$id];
+                if ($row['spec']['source_scope']!==$spec['source_scope']
+                    || $row['status_definition_ref']['key']!==$op['status_definition_ref']['key']) self::fail('status_reapply_conflict');
+                if ($row['status_definition_ref']!==$op['status_definition_ref']) {
+                    $active=$row['spec']['mechanical_parameters']['competition']??null;
+                    $incoming=$spec['mechanical_parameters']['competition']??null;
+                    if ($active===null || $incoming===null || $active['metric']!==$incoming['metric']) {
+                        self::fail('status_competition_metric_unavailable');
+                    }
+                    $stronger=$incoming['strength']>$active['strength'];
+                    $events[]=['type'=>$stronger?'status_competition_replaced':'status_competition_retained',
+                        'id'=>$id,'incoming_ref'=>$ref,'status_definition_ref'=>$op['status_definition_ref'],'metric'=>$incoming['metric']];
+                    if (!$stronger) {unset($row);return;}
+                    $row['status']='removed';$row['stacks']=0;self::bump($row);$matches=[];
+                } elseif (array_diff_key($row['spec'],['duration'=>true])!==array_diff_key($spec,['duration'=>true])) {
+                    self::fail('status_reapply_conflict');
+                }
+                unset($row);
+            }
             if($matches&&$spec['repeat_rule']!=='independent'){
                 $id=$matches[0];$row=&$state['status_instances'][$id];
                 if($row['spec']['source_scope']!==$spec['source_scope']||$row['duration_unit']!==$spec['duration']['unit']||$row['status_definition_ref']['key']!==$op['status_definition_ref']['key'])self::fail('status_reapply_conflict');
@@ -424,6 +479,38 @@ final class AF_ACS_Effects
             }unset($row);
         }else self::fail('status_operation_unsupported');
         AF_ACS_FormLayers::transition($before,$state,$events);
+    }
+    /** Confirmed departure ends combat effects on the target and effects requiring the source. */
+    private static function leaveCombat(array &$state,string $entity,string $encounter,array &$events):void
+    {
+        $before=$state;
+        foreach ($state['status_instances']??[] as $id=>$row) {
+            if ($row['status']!=='active' || $row['encounter_id']!==$encounter) continue;
+            $onTarget=$row['target_entity_id']===$entity && $row['spec']['scope']==='combat';
+            $bound=$row['source_entity_id']===$entity && (($row['spec']['mechanical_parameters']['source_bound']??false)
+                || (isset($row['spec']['upkeep']) && !$row['spec']['upkeep']['autonomous']));
+            if (!$onTarget && !$bound) continue;
+            $ended=&$state['status_instances'][$id];
+            $ended['status']='removed';$ended['stacks']=0;self::bump($ended);
+            $events[]=['type'=>'status_combat_ended','id'=>(string)$id];
+            unset($ended);
+        }
+        AF_ACS_FormLayers::transition($before,$state,$events);
+        foreach ($state['barriers'] as $id=>&$pool) {
+            if ($pool['status']!=='active') continue;
+            if ($pool['source_entity_id']===$entity && $pool['duration']['unit']==='own_turn') {
+                $pool['status']='expired';self::bump($pool);
+                $events[]=['type'=>'barrier_source_departed','pool_id'=>(string)$id,'entity_id'=>$entity];
+                continue;
+            }
+            if (!in_array($entity,$pool['targets'],true)
+                || in_array($entity,$pool['departed_targets']??[],true)) continue;
+            $pool['departed_targets'][]=$entity;
+            if (count($pool['departed_targets'])===count($pool['targets'])) $pool['status']='expired';
+            self::bump($pool);
+            $events[]=['type'=>'barrier_target_departed','pool_id'=>(string)$id,'entity_id'=>$entity];
+        }
+        unset($pool);
     }
     /** S1.1–S1.3: applicability only. Never creates an instance or executes status payloads. */
     public static function status(array $definition,array $event,?array $roll=null,string $mode='preview'): AF_ACS_StatusEvaluation
@@ -519,11 +606,15 @@ final class AF_ACS_Effects
     }
     private static function pool(array $p,array $entities): void
     {
-        self::fields($p,['source_entity_id','source_ref','scope','scope_key','targets','strength','maximum_strength','barrier_priority','applied_order','status','version','absorbs','duration','last_duration_boundary']);
+        self::fields($p,['source_entity_id','source_ref','scope','scope_key','targets','strength','maximum_strength','barrier_priority','applied_order','status','version','absorbs','duration','last_duration_boundary','departed_targets']);
         if(!isset($entities[self::id($p['source_entity_id']??null)]))self::fail('effects_entity_missing');self::ref($p['source_ref']??null);
         if(!in_array($p['scope']??null,['per_target','shared_pool'],true) || !is_string($p['scope_key']??null) || $p['scope_key']===''
             || !is_array($p['targets']??null) || !array_is_list($p['targets']) || !$p['targets'])self::fail('effects_barrier_invalid');
         $seen=[];foreach($p['targets'] as $id){$id=self::id($id);if(!isset($entities[$id])||isset($seen[$id]))self::fail('effects_barrier_invalid');$seen[$id]=true;}
+        $departed=$p['departed_targets']??[];
+        if (!is_array($departed) || !array_is_list($departed)
+            || array_diff_key(array_fill_keys($departed,true),$seen) || count(array_unique($departed))!==count($departed)
+            || ($p['status']==='active' && count($departed)===count($seen))) self::fail('effects_barrier_invalid');
         if($p['scope']==='per_target' && (count($seen)!==1 || $p['scope_key']!==(string)$p['targets'][0]))self::fail('effects_barrier_invalid');
         $strength=self::integer($p['strength']??null);$maximum=self::integer($p['maximum_strength']??null);
         if($strength>$maximum || !in_array($p['status']??null,['active','destroyed','replaced','expired'],true)
@@ -697,9 +788,19 @@ final class AF_ACS_Effects
         foreach($action['effects'] as $op){
             if(!is_array($op)||!is_string($op['kind']??null))self::fail('effects_operation_invalid');$kind=$op['kind'];
             if($kind==='participation'){
-                self::fields($op,['kind','entity_id','from','to']);$id=self::id($op['entity_id']);$old=$v['participants'][$id]??null;
+                self::fields($op,['kind','entity_id','from','to','r3_encounter_id']);$id=self::id($op['entity_id']);$old=$v['participants'][$id]??null;
                 if(!$old||$old['participation']!==$op['from']||!($op['from']==='engaged'&&in_array($op['to'],['surrendered','escaped','withdrawn','captured'],true)||$op['from']==='surrendered'&&$op['to']==='captured'))self::fail('ACS_PARTICIPATION_STATE_CONFLICT');
                 $v['participants'][$id]['participation']=$op['to'];++$v['participants'][$id]['version'];$events[]=['type'=>'participation','entity_id'=>$id,'before'=>$old['participation'],'after'=>$op['to']];
+                if (isset($op['r3_encounter_id'])) self::leaveCombat($v,$id,self::id($op['r3_encounter_id']),$events);
+            } elseif ($kind==='confirm_death') {
+                self::fields($op,['kind','entity_id','r3_encounter_id']);
+                $id=self::id($op['entity_id']);$encounter=self::id($op['r3_encounter_id']);
+                if (($v['entities'][$id]['life_state']??null)!=='incapacitated' || $v['entities'][$id]['hp']!==0) {
+                    self::fail('ACS_PARTICIPATION_FINISH_DENIED');
+                }
+                $v['entities'][$id]['life_state']='dead';self::bump($v['entities'][$id]);
+                $signals[]=['type'=>'life_transition','entity_id'=>$id,'from'=>'incapacitated','to'=>'dead'];
+                self::leaveCombat($v,$id,$encounter,$events);
             }elseif($kind==='object_damage'){
                 self::fields($op,['kind','entity_id','expected_version','amount','damage_type']);$id=self::id($op['entity_id']??null);
                 if(!isset($v['objects'][$id]))self::fail('ACS_OBJECT_UNAVAILABLE');$old=$v['objects'][$id];
@@ -728,7 +829,7 @@ final class AF_ACS_Effects
                         usort($queue,static fn($a,$b)=>$v['barriers'][$a]['barrier_priority']<=>$v['barriers'][$b]['barrier_priority'] ?: $v['barriers'][$a]['applied_order']<=>$v['barriers'][$b]['applied_order'] ?: self::order($a,$b));
                         if($c['damage_type']!=='true')foreach($queue as $poolId){
                             $p=&$v['barriers'][$poolId];
-                            if(!$left||$p['status']!=='active'||!in_array($id,array_map('strval',$p['targets']),true)||!in_array($c['damage_type'],$p['absorbs'],true)){unset($p);continue;}
+                            if(!$left||$p['status']!=='active'||!in_array($id,array_map('strval',$p['targets']),true)||!in_array($c['damage_type'],$p['absorbs'],true)||in_array($id,$p['departed_targets']??[],true)){unset($p);continue;}
                             $take=min($left,$p['strength']);$p['strength']-=$take;$left-=$take;$absorbed+=$take;if($take)self::bump($p);
                             if($p['strength']===0)$p['status']='destroyed';
                             $events[]=['type'=>'barrier_absorb','pool_id'=>(string)$poolId,'entity_id'=>$id,'source_index'=>$c['source_index'],'amount'=>$take];unset($p);

@@ -201,9 +201,9 @@ final class AF_ACS_QueryService
         foreach($sources as $id=>$source)try{$state['form_equipment'][$id]=AF_ACS_Equipment::formContributions($source['registration'],$this->repo->itemEquipment($sid,(string)$id),$this->repo->custodyRows($sid),(string)$id);}catch(Throwable){$state['form_equipment'][$id]=null;}
         $perceptionActors=[];foreach($sources as $id=>$source)if(isset($members[$id]))$perceptionActors[$id]=['entity_id'=>(string)$id,'group_id'=>$source['row']['control_group_id'],'side_id'=>$members[$id]['side_id'],'encounter_id'=>$eid];
         $participationVisible=[];
-        if($participation){$participationAudience=new AF_ACS_AudienceService($this->repo,$this->access,$sid,$eid);$state['participants']=[];$proof=[];foreach($selection['members'] as $m){$id=$m['entity_id'];if(!isset($sources[$id]))continue;
+        if($participation||$individualPolicy){$participationAudience=$participation?new AF_ACS_AudienceService($this->repo,$this->access,$sid,$eid):null;$state['participants']=[];$proof=[];foreach($selection['members'] as $m){$id=$m['entity_id'];if(!isset($sources[$id]))continue;
             $state['participants'][$id]=['participation'=>$m['participation'],'version'=>self::int($m['participant_version']),'side_id'=>$m['side_id'],'group_id'=>$m['control_group_id']];
-            $participationVisible[$id]=$participationAudience->canTarget($id,$actor);
+            if ($participationAudience!==null) $participationVisible[$id]=$participationAudience->canTarget($id,$actor);
             $proof[$id]=[$m['participant_version'],$sources[$id]['row']['entity_version'],$sources[$id]['row']['state_version'],$sources[$id]['row']['content_hash'],$sources[$id]['resources']['fingerprint']];
         }$versions['participation_dependencies']=hash('sha256',serialize($proof));}
         if ($rules = AF_ACS_EpisodeRules::fromConfiguration(AF_ACS_GameplayPolicy::configuration($view['encounter']))) {
@@ -215,7 +215,8 @@ final class AF_ACS_QueryService
         }
         [$abilities,$choices]=$this->pinnedAbilities($sources[$actor],$individualPolicy);
         return ['selection'=>$selection,'versions'=>$versions,'choices'=>$choices,'context'=>['participation_visible'=>$participationVisible,'perception_actors'=>$perceptionActors,'behavior_targets'=>$behaviorTargets,'control_context'=>$controlContext,'schema_version'=>1,'state'=>$state,'stats'=>$stats,'defenses'=>$defenses,'element_catalog'=>$catalog,'turns'=>$turns,
-            'encounter_status'=>$encounterStart?'ambush_ready':($preRound?'preparation':'active'),'pre_round'=>$preRound&&!$encounterStart,'start_execution'=>$encounterStart,'abilities'=>[$actor=>$abilities],'allowed_targets'=>[$actor=>[$target]],'relationships'=>$relationships,'status_immunities'=>$statusImmunities,'status_scope'=>['session_id'=>$sid,'encounter_id'=>$eid],'entity_end_boundaries'=>$endBoundaries,'reactions'=>$reactions['entries'],'reaction_turns'=>$reactionTurns,'reaction_kinds'=>$reactionKinds,'redirect_targets'=>$redirectTargets]];
+            'encounter_status'=>$encounterStart?'ambush_ready':($preRound?'preparation':'active'),'pre_round'=>$preRound&&!$encounterStart,'start_execution'=>$encounterStart,'abilities'=>[$actor=>$abilities],'allowed_targets'=>[$actor=>[$target]],'relationships'=>$relationships,'status_immunities'=>$statusImmunities,'status_scope'=>['session_id'=>$sid,'encounter_id'=>$eid],'entity_end_boundaries'=>$endBoundaries,'reactions'=>$reactions['entries'],'reaction_turns'=>$reactionTurns,'reaction_kinds'=>$reactionKinds,'redirect_targets'=>$redirectTargets]
+            + ($individualPolicy?[AF_ACS_GameplayPolicy::FIELD=>AF_ACS_GameplayPolicy::R3]:[])];
     }
     /** Own controls may be listed without exposing GM-only targets or their counts. */
     public function builderScope(string $sid,string $eid):array

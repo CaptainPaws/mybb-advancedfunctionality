@@ -132,6 +132,22 @@ final class AF_ACS_EncountersPage
                     $delegationOp=$mybb->get_input('op');if(!in_array($delegationOp,['delegation_grant','delegation_revoke'],true))throw new RuntimeException('ACS_DELEGATION_UNAVAILABLE');AF_ACS_GmIntent::requireConfirmation($delegationOp);
                     $request=[];foreach(['session_id','expected_version','operation_key','reason','owner_uid','delegate_uid','entity_ids','control_group_id','permitted_actions','valid_from','valid_until','duration_seconds','delegation_id','delegation_version'] as $f)if(array_key_exists($f,$_POST))$request[$f]=in_array($f,['entity_ids','permitted_actions'],true)?$_POST[$f]:$mybb->get_input($f);
                     $service->delegations()->command(substr($delegationOp,11),$request);$outcome=$committed;$session=$service->context($sid,$tid);$notice='<p role="status">Делегирование подтверждено сервером.</p>';
+                } elseif ($op==='participation_set') {
+                    $request=[];
+                    foreach (['session_id','encounter_id','expected_version','encounter_version','reason','operation_key'] as $field) {
+                        $request[$field]=$mybb->get_input($field);
+                    }
+                    $rejoin=[];
+                    foreach (['surrendered','escaped','withdrawn'] as $state) {
+                        if ($mybb->get_input('gm_rejoin_'.$state)==='1') $rejoin[]=$state;
+                    }
+                    $request['participation_policy']=['schema'=>AF_ACS_Participation::SCHEMA,
+                        'spatial'=>$mybb->get_input('gm_participation_space'),'obstacles'=>'none',
+                        'pursuit'=>'capable_hostile','release_to'=>'surrendered','rejoin_from'=>$rejoin]
+                        +($mybb->get_input('gm_allow_finish')==='1'?['finishing'=>'gm_confirmed_death']:[]);
+                    $service->command($op,$request,$lifecyclePhase);
+                    $outcome=$committed;
+                    $notice='<p role="status">Правила участия сохранены в снимке столкновения.</p>';
                 }elseif(in_array($op,['end_conditions_set','outcome_confirm','outcome_continue'],true)){
                     require_once __DIR__.'/EndConditionController.php';$request=[];foreach(['session_id','encounter_id','expected_version','encounter_version','reason','operation_key',...($op==='end_conditions_set'?[]:['resolution_id']),...($op==='outcome_confirm'?['outcome']:[])] as $f)$request[$f]=$mybb->get_input($f);if($op==='end_conditions_set'){$conditions=[];if($mybb->get_input('gm_last_side')==='1')$conditions[]='last_active_side';if($mybb->get_input('gm_no_sides')==='1')$conditions[]='no_active_sides';$mutual=match($mybb->get_input('gm_mutual')){'draw'=>['draw'],'inconclusive'=>['inconclusive'],'both'=>['draw','inconclusive'],default=>throw new RuntimeException('ACS_END_INPUT_INVALID')};$request['end_conditions']=json_encode(['schema'=>'ic-acs.end-conditions.v1','conditions'=>$conditions,'allow_continuation'=>$mybb->get_input('gm_continue')==='1','mutual_outcomes'=>$mutual],JSON_THROW_ON_ERROR);}AF_ACS_EndConditionController::handle($service,$op,$request,'post',$lifecyclePhase);$outcome=$committed;$session=$service->context($sid,$tid);$notice=$op==='end_conditions_set'?'<p role="status">Условия завершения сохранены в снимке. Бой не запущен.</p>':($op==='outcome_continue'?'<p role="status">Бой продолжен по разрешённой политике.</p>':'<p role="status">Исход подтверждён. Закрытие сессии выполняется отдельно.</p>');
                 }elseif($op==='readiness') {

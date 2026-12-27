@@ -76,7 +76,13 @@ trait AF_ACS_EndConditionPersistence
         self::integer($encounter['encounter_version'],'18446744073709551614');self::integer($encounter['next_event_sequence'],'18446744073709551614');
         $status=$op==='outcome_confirm'?'completed':'active';
         if($this->sql('UPDATE '.$this->table('encounters').' SET status=?,completed_at=?,encounter_version=encounter_version+1,next_event_sequence=next_event_sequence+1 WHERE id=? AND encounter_version=? AND status=?',[$status,$status==='completed'?time():null,$encounter['id'],$encounter['encounter_version'],'pending_resolution'])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
-        $session['_command_result']=['encounter_id'=>$encounter['id'],'encounter_sequence'=>$encounter['next_event_sequence'],'encounter_version'=>$this->encounter($session['id'],$encounter['id'])['encounter_version'],'resolution_id'=>(string)$pending['id'],'pending_event_id'=>(string)$pending['pending_event_id'],'config_snapshot_id'=>(string)$pending['config_snapshot_id'],'candidate_hash'=>$pending['candidate_hash'],'trigger_event_id'=>(string)$pending['trigger_event_id'],'status'=>$status,'outcome'=>$op==='outcome_confirm'?['kind'=>$request['outcome'],'winner_side_id'=>$candidate['winner_side_id']]:null,'obligations_preserved'=>true];return $session;
+        $updated=$this->encounter($session['id'],$encounter['id']);
+        $session['_command_result']=['encounter_id'=>$encounter['id'],'encounter_sequence'=>$encounter['next_event_sequence'],'encounter_version'=>$updated['encounter_version'],'resolution_id'=>(string)$pending['id'],'pending_event_id'=>(string)$pending['pending_event_id'],'config_snapshot_id'=>(string)$pending['config_snapshot_id'],'candidate_hash'=>$pending['candidate_hash'],'trigger_event_id'=>(string)$pending['trigger_event_id'],'status'=>$status,'outcome'=>$op==='outcome_confirm'?['kind'=>$request['outcome'],'winner_side_id'=>$candidate['winner_side_id']]:null,'obligations_preserved'=>true];
+        if ($status==='completed' && AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($encounter))===AF_ACS_GameplayPolicy::R3) {
+            $session['_command_result']['cleanup']=['statuses'=>$this->expireCombatStatuses($session,$updated),
+                'barriers'=>$this->expireCombatBarriers($session,$updated)];
+        }
+        return $session;
     }
     public function recordEndDecision(array $session,string $event):array
     {

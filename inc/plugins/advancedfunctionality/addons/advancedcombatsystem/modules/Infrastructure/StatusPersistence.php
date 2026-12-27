@@ -201,7 +201,9 @@ trait AF_ACS_StatusPersistence
     protected function expireCombatStatuses(array $session,array $encounter):array
     {
         $this->commandWrite();
-        if($encounter['status']!=='completed'||$encounter['completed_at']===null||$encounter['session_id']!==$session['id'])throw new RuntimeException('ACS_STATUS_BOUNDARY_INVALID');
+        $r3=AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($encounter))===AF_ACS_GameplayPolicy::R3;
+        if(!in_array($encounter['status'],$r3?['completed','terminated']:['completed'],true)
+            ||$encounter['completed_at']===null||$encounter['session_id']!==$session['id'])throw new RuntimeException('ACS_STATUS_BOUNDARY_INVALID');
         $this->statusRows($session['id'],true);$projection=$this->statusProjection($session['id']);
         $state=['schema_version'=>1,'entities'=>[],'groups'=>[],'barriers'=>[],'next_barrier_order'=>0,
             'status_instances'=>$projection['instances'],'next_status_order'=>$projection['next_order']];
