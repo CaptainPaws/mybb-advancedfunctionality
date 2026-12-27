@@ -238,7 +238,11 @@ final class PLHub_Admin
         }
         $active = $cache->read('plugins')['active'] ?? [];
         $rows = [];
-        foreach (glob(MYBB_ROOT.'inc/plugins/*.php') ?: [] as $file) {
+        $files = glob(MYBB_ROOT.'inc/plugins/*.php') ?: [];
+        $links = function_exists('plugin_settings_shortcuts_links')
+            ? plugin_settings_shortcuts_links(array_map(static fn(string $file): string => basename($file, '.php'), $files))
+            : [];
+        foreach ($files as $file) {
             $id = basename($file, '.php');
             if (!preg_match('/\A[a-zA-Z0-9_]+\z/D', $id) || is_link($file)) {
                 continue;
@@ -268,7 +272,7 @@ final class PLHub_Admin
             if ($fileStatus === 'LOCAL_CHANGE' || $dependencyIssue) {
                 ++$counts['attention'];
             }
-            $settings = self::settingsLink($id);
+            $settings = self::settingsLink($id, $links[$id] ?? []);
             $rows[] = [
                 '<strong>'.self::html($metadata['name'] ?? $id).'</strong><br /><small>'
                     .self::html($id.' · '.($metadata['version'] ?? self::label('unknown'))).'</small>',
@@ -290,7 +294,7 @@ final class PLHub_Admin
         self::table('catalog', ['extension', 'status', 'origin', 'files', 'dependencies', 'controls'], $rows);
     }
 
-    private static function settingsLink(string $id): string
+    private static function settingsLink(string $id, array $links): string
     {
         if ($id === 'pluginloaderhub' && pluginloaderhub_admin_allowed('settings')) {
             return self::link(self::url('settings'), self::label('settings'));
@@ -300,13 +304,7 @@ final class PLHub_Admin
             && check_admin_permissions(['module' => 'advancedfunctionality', 'action' => 'index'], false)) {
             return self::link('index.php?module=advancedfunctionality', self::label('settings'));
         }
-        if (function_exists('plugin_settings_shortcuts_links')) {
-            $links = plugin_settings_shortcuts_links([$id])[$id] ?? [];
-            if ($links) {
-                return implode(' · ', array_map(static fn(array $link): string => self::link($link['url'], $link['label']), $links));
-            }
-        }
-        return '—';
+        return $links ? implode(' · ', array_map(static fn(array $link): string => self::link($link['url'], $link['label']), $links)) : '—';
     }
 
     private static function wizard(?PLHub_Packages $manager, array $state): void
