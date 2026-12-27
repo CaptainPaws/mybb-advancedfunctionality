@@ -266,8 +266,8 @@ final class RecipeEditor
             }
             echo '</select></label>';
             if ($snapshot && $catalog) {
-                echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',['studio_area'=>'library','library_view'=>'svg_studio',
-                    'snapshot'=>$snapshot]),StudioText::raw('svg_studio'));
+                echo UI::link(\AF_Admin_Adaptivethemeframework::url('studio',['studio_area'=>'library','resource_group'=>'frames',
+                    'resource_new'=>'svg','snapshot'=>$snapshot]),StudioText::raw('svg_upload'));
             }
             echo '<label>'.$t('builder_load').' <select name="frameRevision"><option value="0">'.$t('catalog_none').'</option>';
             if ($source && !isset($saved[$source])) echo '<option selected value="'.$source.'">'.$t('forum_preview_missing_resource').'</option>';

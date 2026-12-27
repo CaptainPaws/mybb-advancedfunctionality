@@ -406,6 +406,31 @@ try {
     verify($error->getMessage() === 'atf.policy_target','Out of bounds geometry returned an unrelated error');
 }
 require_once $atf.'src/Packages/PackageImport.php';
+require_once $atf.'src/Build/Compiler.php';
+require_once $atf.'src/Assets/Media.php';
+$sourceHash = hash('sha256',$legacyOrnament);
+$removed = $detail = [];
+$stage = '';
+$checked = \ATF\Assets\SvgInspector::derivative($legacyOrnament,$sourceHash,$removed,$detail,microtime(true)+5,$stage);
+$bytes = $checked['markup'];
+unset($checked['markup']);
+$mediaHash = hash('sha256',$bytes);
+$portable = json_decode(json_encode(['media'=>['source'=>$sourceHash,'sha256'=>$mediaHash,
+    'bytes'=>strlen($bytes),'mime'=>'image/svg+xml','policy'=>\ATF\Assets\Media::SVG_POLICY,'geometry'=>$checked]],
+    JSON_THROW_ON_ERROR), false, 32, JSON_THROW_ON_ERROR);
+$blobs = ['blobs/'.$sourceHash.'.bin'=>$legacyOrnament,'blobs/'.$mediaHash.'.bin'=>$bytes];
+$used = [];
+$verifyMedia = new ReflectionMethod(\ATF\Packages\PackageImport::class,'media');
+$verifyMedia->invokeArgs(null,[$portable,$blobs,&$used,4000000,microtime(true)+5]);
+verify(count($used) === 2, 'Portable verification did not check both SVG blobs');
+$portable->media->geometry->viewBox[2] = 101;
+try {
+    $verifyMedia->invokeArgs(null,[$portable,$blobs,&$used,4000000,microtime(true)+5]);
+    verify(false,'Portable verification accepted a changed SVG viewBox');
+} catch (DomainException $error) {
+    verify($error->getMessage() === 'atf.svg_policy','Changed SVG viewBox returned an unrelated error');
+}
+
 $incoming = (object)['families'=>(object)['entry'=>(object)['config'=>$styled]]];
 $plan = ['source'=>['category:7'=>'Old category','forum:12'=>'Old category / Old forum'],
     'destination'=>['category:40'=>'New category','forum:41'=>'New category / New forum']];

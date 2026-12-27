@@ -34,7 +34,13 @@ final class Inventory
             if (!$row) $plan['prerequisites'][] = $key.'.unavailable';
         }
         require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
-        $plan['queueIssues'] = array_keys(\ATF\Infrastructure\QueueReadiness::inspect($db)['issues']);
+        global $lang;
+        $queue = \ATF\Infrastructure\QueueReadiness::inspect($db);
+        $plan['queueIssues'] = array_keys($queue['issues']);
+        $plan['queueMessages'] = array_map(
+            static fn(string $issue): string => $lang->{'atf_studio_reason_'.substr($issue, 4)} ?? $issue,
+            array_values($queue['issues'])
+        );
         $plan['targets'] = [];
         foreach (['systemFamilies'=>"SELECT slug,origin,status FROM {$p}af_atf_families WHERE origin='system'
             OR slug IN ('gothic','grimdark','fantasy','cyberpunk','astral','minimal') ORDER BY slug",

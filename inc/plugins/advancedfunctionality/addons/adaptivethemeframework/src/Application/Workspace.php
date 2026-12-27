@@ -373,9 +373,7 @@ final class Workspace
             $library = ['studio_area'=>'library','snapshot'=>(int)$selected['id']];
             echo UI::link(Admin::url('studio',$library),$lang->atf_studio_catalog_library);
             echo '<details><summary>'.StudioText::label('workspace_library_tools').'</summary><ul>';
-            foreach (['svg_studio'=>'svg_studio','files'=>'files_title'] as $key=>$label) {
-                echo '<li>'.UI::link(Admin::url('studio',$library+['library_view'=>$key]),StudioText::raw($label)).'</li>';
-            }
+            echo '<li>'.UI::link(Admin::url('studio',$library+['library_view'=>'files']),StudioText::raw('files_title')).'</li>';
             foreach (['frames'=>'library_group_frames','materials'=>'catalog_type_material','effects'=>'library_group_effects'] as $key=>$label) {
                 echo '<li>'.UI::link(Admin::url('studio',$library+['resource_group'=>$key]),StudioText::raw($label)).'</li>';
             }
@@ -729,6 +727,10 @@ final class Workspace
                 <button type="button" data-atf-migration-run>'.$text('migration_plan').'</button>
                 <output data-atf-migration-status aria-live="polite" data-error="'.$text('migration_plan_failed').'"></output>
                 <dl data-atf-migration-overview hidden></dl></fieldset></li>';
+            if (check_admin_permissions(['module'=>'tools','action'=>'tasks'], false)) {
+                echo $form.' data-atf-migration-queue>'.$hidden
+                    .'<button name="studio_action" value="migration.run_queue">'.$text('migration_run_queue').'</button></form>';
+            }
             echo '<li data-atf-migration-checks hidden><fieldset><legend>'.$text('migration_step_checks').'</legend>
                 <p data-atf-migration-ready role="status" data-blocked="'.$text('migration_blocked')
                     .'" data-ready="'.$text('migration_ready').'"></p>

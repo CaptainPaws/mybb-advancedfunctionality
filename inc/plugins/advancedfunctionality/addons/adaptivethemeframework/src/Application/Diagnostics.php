@@ -155,6 +155,8 @@ final class Diagnostics
             !$runtime['production'] => ['diag_awaiting', 'diag_production_activate', false],
             default => ['diag_available', 'diag_production_help', true],
         };
+        $migration = UI::link(Admin::url('studio', ['studio_area'=>'manage','manage_view'=>'migration',
+            'snapshot'=>$snapshotId]), StudioText::raw('diag_open_migration'));
         $items = [
             ['editor', $schema && $preview, $editorReason, $t('diag_editor_continues'),
                 !$schema && $checks['schema']['enabled'] ? $repair('upgrade', 'diag_update_schema') : $recheck],
@@ -164,31 +166,53 @@ final class Diagnostics
                 $repair('storage', 'diag_storage_recheck') ?: $recheck],
             ['worker', !$queue['issues'], $queue['issues'] ? self::message(reset($queue['issues']), false)
                 : ($queue['warnings'] ? self::message(reset($queue['warnings']), false) : $t('diag_worker_help')),
-                $t('diag_worker_continues'), $workerActions ?: $recheck],
+                $t('diag_worker_continues'), ($queue['issues'] ? ($workerActions ?: $recheck).' ' : '').$migration],
             ['media', $mediaReason === 'diag_media_help', $t($mediaReason), $t('diag_media_continues'),
                 match ($mediaReason) {
                     'diag_media_storage' => $repair('storage', 'diag_storage_recheck') ?: $recheck,
                     'diag_media_worker' => $workerActions ?: $recheck,
                     default => $recheck,
                 }],
+        ];
+        $optional = [
             ['trusted_preview', $trusted['available'], $trusted['available'] ? $t('expert_preview_isolated') : $t('diag_optional_origin'),
                 $t('diag_trusted_continues'), $schema
                     ? UI::link('#atf-studio-trust-status', StudioText::raw('expert_trust')) : $recheck],
             ['production', $production[2], $t($production[1]), $t('diag_production_continues'),
                 $schema ? $publication : $recheck],
         ];
-        echo '<h2>'.$t('diag_readiness_title').'</h2><div class="atf-studio-diagnostics-grid">';
-        foreach ($items as [$id,$ready,$hint,$continues,$action]) {
-            $limited = $id === 'worker' && $ready && $queue['warnings'];
-            $status = $id === 'production' ? $production[0] : ($limited ? 'diag_worker_limited'
-                : ($ready ? 'diag_available' : 'diag_blocked'));
-            echo '<section class="af-acp-panel"><h3>'.$t('diag_overview_'.$id).'</h3>'
-                .UI::badge(StudioText::raw($status), $ready && !$limited ? 'success' : 'pending')
-                .'<p>'.$hint.'</p>';
-            if (!$ready) echo '<p>'.$continues.'</p><div class="af-acp-actions">'.$action.'</div>';
-            echo '</section>';
+        echo '<h2>'.$t('diag_readiness_title').'</h2>';
+        foreach ([$items,$optional] as $index=>$cards) {
+            if ($index === 1) echo '<h3>'.$t('diag_optional_features').'</h3>';
+            echo '<div class="atf-studio-diagnostics-grid">';
+            foreach ($cards as [$id,$ready,$hint,$continues,$action]) {
+                $limited = $id === 'worker' && $ready && $queue['warnings'];
+                $status = match ($id) {
+                    'production' => $production[0],
+                    'trusted_preview' => $ready ? 'diag_available' : 'diag_trust_not_configured',
+                    default => $limited ? 'diag_worker_limited' : ($ready ? 'diag_available' : 'diag_blocked'),
+                };
+                echo '<section class="af-acp-panel"><h4>'.$t('diag_overview_'.$id).'</h4>'
+                    .UI::badge(StudioText::raw($status), $ready && !$limited ? 'success' : 'pending')
+                    .'<p>'.$hint.'</p>';
+                if (!$ready) echo '<p>'.$continues.'</p>';
+                if ($id === 'production') {
+                    echo '<ul><li>'.$t('diag_runtime_state').' · '.$t($runtime['production'] ? 'diag_runtime_on' : 'diag_runtime_off').'</li>'
+                        .'<li>'.$t($runtime['publishedAppearance'] === null ? 'diag_production_read'
+                            : ($runtime['publishedAppearance'] ? 'diag_has_publications' : 'diag_no_publications')).'</li></ul>'
+                        .'<details><summary>'.$t('diag_runtime_steps').'</summary><ol>';
+                    foreach (['build','check','publish','visibility','activate'] as $step) {
+                        echo '<li>'.$t('diag_runtime_step_'.$step).'</li>';
+                    }
+                    echo '</ol></details>';
+                }
+                if (!$ready || in_array($id,['worker','production'],true)) echo '<div class="af-acp-actions">'.$action.'</div>';
+                echo '</section>';
+            }
+            echo '</div>';
         }
-        echo '</div>';
+        echo '<p>'.$t('diag_safety').' · '.$t('diag_safety_'.$runtime['safeMode']).' · '
+            .$t('diag_component_count').' '.(int)$checks['registry']['contracts'].'</p>';
         self::storageDestination($storage,$snapshot['uploads'],$mybb);
     }
 
@@ -248,7 +272,7 @@ final class Diagnostics
             echo '<p>'.$t('expert_preview_isolated').'</p>';
         } else {
             $unmet = array_keys(array_filter($status['conditions'], static fn(bool $ok): bool => !$ok));
-            echo '<p>'.$t('expert_scripts_disabled').'</p><details><summary>'.$t('catalog_technical').'</summary><p>'
+            echo '<p>'.$t('diag_trust_unavailable').'</p><details><summary>'.$t('catalog_technical').'</summary><p>'
                 .UI::e(ScriptTrust::PREVIEW_BLOCKED.' · '.implode(', ', $unmet)).'</p></details>';
         }
         $table = TABLE_PREFIX.'af_atf_script_trust';

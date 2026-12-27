@@ -11,7 +11,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 final class Media
 {
-    public const SVG_POLICY = 'atf-local-svg-v6';
+    public const SVG_POLICY = 'atf-local-svg-v7';
 
     private const TYPES = [
         'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
@@ -48,7 +48,7 @@ final class Media
         $bytes = $storage->readPrivate($derivative['sha256'], 4194304);
         if (strlen($bytes) !== $derivative['bytes']) throw new DomainException('atf.derivative_size');
         if ($mime === 'image/svg+xml') {
-            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3','atf-local-svg-v4','atf-local-svg-v5',self::SVG_POLICY], true)) {
+            if (!in_array($derivative['policy'] ?? null, ['atf-gradient-svg-v2','atf-local-svg-v3','atf-local-svg-v4','atf-local-svg-v5','atf-local-svg-v6',self::SVG_POLICY], true)) {
                 throw new DomainException('atf.svg_policy');
             }
             require_once __DIR__.'/SvgInspector.php';
@@ -95,14 +95,17 @@ final class Media
     {
         if (!defined('IN_ADMINCP') || !\ATF\Application\StudioV1::allowed('assets')
             || !\ATF\Application\StudioV1::allowed('templates')
-            || strlen($bytes) > min(524288, $this->queue->limit('upload')) || !class_exists(\finfo::class)
-            || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) !== 'image/svg+xml') {
+            || $bytes === '') {
             throw new DomainException('atf.svg_source');
         }
         require_once dirname(__DIR__).'/Infrastructure/QueueReadiness.php';
         \ATF\Infrastructure\QueueReadiness::ensure($this->db);
+        require_once __DIR__.'/SvgInspector.php';
+        $limit = min(SvgInspector::MAX_BYTES, $this->storage->maximumBytes(), $this->queue->limit('upload'));
+        if (strlen($bytes) > $limit) throw new DomainException('atf.svg_size');
+        self::checkSvgMime($bytes);
         $digest = hash('sha256', $bytes);
-        $this->storage->archive($this->storage->stage($bytes, 524288), $digest);
+        $this->storage->archive($this->storage->stage($bytes, $limit), $digest);
         return $this->schedule(['sha256'=>$digest, 'mime'=>'image/svg+xml', 'bytes'=>strlen($bytes)], [], true);
     }
 
@@ -205,29 +208,25 @@ final class Media
         }
         if ($svgJob) {
             require_once __DIR__.'/SvgInspector.php';
-            require_once dirname(__DIR__, 4).'/svg-sanitize.php';
-            $originalBytes = $this->storage->readPrivate($row['original_hash'], 524288);
             $removed = $detail = [];
+            $stage = 'read_original';
             try {
-                $source = SvgInspector::prepare($originalBytes,$removed);
-                SvgInspector::inspect($source,null,$detail);
-                $clean = af_sanitize_svg($source);
-                $geometry = SvgInspector::inspect($clean, 'atf-'.substr($row['original_hash'], 0, 16).'-');
-            } catch (DomainException $error) {
-                $report = $this->db->escape_string(json_encode(['error'=>$error->getMessage(),'detail'=>$detail,
-                    'removed'=>$removed], JSON_THROW_ON_ERROR));
+                $originalBytes = $this->storage->readPrivate($row['original_hash'], SvgInspector::MAX_BYTES);
+                $geometry = SvgInspector::derivative($originalBytes, $row['original_hash'], $removed, $detail,
+                    $deadline, $stage);
+                $clean = $geometry['markup'];
+                unset($geometry['markup']);
+                $stage = 'store_derivative';
+                $digest = hash('sha256', $clean);
+                $this->storage->archive($this->storage->stage($clean, SvgInspector::MAX_BYTES), $digest);
+            } catch (\Throwable $error) {
+                $code = $error instanceof DomainException ? $error->getMessage() : 'atf.svg_processing';
+                $report = $this->db->escape_string(json_encode(['error'=>$code,'stage'=>$stage,'detail'=>$detail,
+                    'removed'=>$removed] + array_intersect_key($stored, ['acceptance'=>true]), JSON_THROW_ON_ERROR));
                 $this->db->write_query("UPDATE {$table} SET derivative='{$report}' WHERE id={$id}
                     AND original_hash='{$row['original_hash']}' AND state IN ('quarantined','isolated')",true);
                 throw $error;
             }
-            $clean = $geometry['markup'];
-            unset($geometry['markup']);
-            SvgInspector::inspect($clean);
-            if (microtime(true) >= $deadline) {
-                throw new DomainException('atf.svg_deadline');
-            }
-            $digest = hash('sha256', $clean);
-            $this->storage->archive($this->storage->stage($clean, 524288), $digest);
             $result = ['source' => $row['original_hash'], 'sha256' => $digest,
                 'bytes' => strlen($clean), 'mime' => 'image/svg+xml',
                 'policy' => self::SVG_POLICY, 'geometry' => $geometry, 'removed'=>$removed];
@@ -263,6 +262,9 @@ final class Media
             throw new DomainException('atf.upload_denied');
         }
         $tmp = $file['tmp_name'] ?? null;
+        if ($svgOnly && in_array($file['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+            throw new DomainException('atf.svg_size');
+        }
         if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($tmp) || !is_uploaded_file($tmp)
             || !is_string($file['name'] ?? null)
             || !preg_match('/^[\p{L}\p{N}_ -]{1,120}\.([a-z0-9]{2,5})$/iuD', $file['name'], $match)) {
@@ -283,17 +285,31 @@ final class Media
             'svg' => 524288, default => 4194304,
         });
         $size = filesize($tmp);
+        if ($ext === 'svg' && $size > $limit) throw new DomainException('atf.svg_size');
         if (!$size || $size > $limit || !class_exists(\finfo::class)
-            || (new \finfo(FILEINFO_MIME_TYPE))->file($tmp) !== $mime) {
+            || ($ext !== 'svg' && (new \finfo(FILEINFO_MIME_TYPE))->file($tmp) !== $mime)) {
             throw new DomainException('atf.upload_content');
         }
         $bytes = file_get_contents($tmp, false, null, 0, $limit + 1);
         if ($bytes === false || strlen($bytes) !== $size) {
             throw new DomainException('atf.incomplete_upload');
         }
+        if ($ext === 'svg') self::checkSvgMime($bytes);
         $digest = hash('sha256', $bytes);
         $this->storage->archive($this->storage->stage($bytes, $limit), $digest);
         return ['sha256' => $digest, 'bytes' => $size, 'mime' => $mime, 'status' => 'quarantined'];
+    }
+
+    private static function checkSvgMime(string $bytes): void
+    {
+        // libmagic can classify SVG with a prolog as generic XML or text. Only the worker
+        // parses these private bytes and it requires a safe SVG root and derivative.
+        if (!class_exists(\finfo::class) || !preg_match('//u', $bytes) || str_contains($bytes, "\0")
+            || !preg_match('/^\s*</', str_starts_with($bytes, "\xEF\xBB\xBF") ? substr($bytes,3) : $bytes)
+            || !in_array((new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes),
+                ['image/svg+xml','application/xml','text/xml','text/plain'], true)) {
+            throw new DomainException('atf.svg_source');
+        }
     }
 
     /** Worker only. This output still needs publication review and a public storage gate. */
