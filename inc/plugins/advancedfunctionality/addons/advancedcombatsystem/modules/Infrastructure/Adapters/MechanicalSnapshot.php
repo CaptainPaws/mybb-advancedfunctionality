@@ -125,6 +125,9 @@ final class AF_ACS_MechanicalSnapshot
         foreach ($snapshot['excluded_talent_sources'] as $source) {
             self::excludedTalent($source, $sources[$source['id']], $provenance);
         }
+        foreach ($snapshot['development_modifiers'] ?? [] as $property=>$trace) {
+            $provenance[$property] = [...($provenance[$property] ?? []),...$trace['provenance']];
+        }
         return ['properties'=>$properties, 'provenance'=>$provenance, 'sources'=>$sources, 'talents'=>$snapshot['talent_states'],
             'baseline_fingerprint'=>$snapshot['fingerprint'], 'baseline_policy'=>$snapshot['calculation_policy'],
             'energy_status'=>$energy['status'] ?? 'not_configured', 'diagnostics'=>$snapshot['diagnostics']];

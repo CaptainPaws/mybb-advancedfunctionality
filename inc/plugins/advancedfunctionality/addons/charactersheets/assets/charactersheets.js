@@ -1485,22 +1485,54 @@
           if (tree.__afArpgTalentBound) return;
           tree.__afArpgTalentBound = true;
           var canEditTalents = tree.getAttribute('data-afcs-arpg-can-edit') === '1';
+          var talentBoard = tree.closest('.af-cs-arpg-talent-board') || tree;
+          var resetTalents = talentBoard.querySelector('[data-afcs-talent-reset]');
+          if (canEditTalents && resetTalents) {
+            resetTalents.addEventListener('click', function () {
+              if (!window.confirm(resetTalents.getAttribute('data-afcs-talent-confirm'))) return;
+              afCsAjax('reset_talent_slots', {
+                slot_revision: resetTalents.getAttribute('data-afcs-talent-reset')
+              }).then(function () { window.location.reload(); });
+            });
+          }
+          var talentDetails = talentBoard.querySelector('[data-afcs-talent-details]');
+          var selectedTalent = null;
+          var talentCommit = talentDetails && talentDetails.querySelector('[data-afcs-talent-change]');
+          function changeTalent(node) {
+            var active = node.getAttribute('data-afcs-arpg-talent-active') === '1';
+            var prompt = node.getAttribute('data-afcs-arpg-talent-confirm') || '';
+            if (!window.confirm(prompt)) return;
+            afCsAjax(active ? 'unequip_talent' : 'equip_talent', {
+              key: node.getAttribute('data-afcs-arpg-talent-id') || '',
+              slot: node.getAttribute('data-afcs-arpg-talent-slot') || '',
+              replace_talent_key: node.getAttribute('data-afcs-arpg-talent-replaces') || ''
+            }).then(function () { window.location.reload(); });
+          }
+          if (talentCommit) talentCommit.addEventListener('click', function () {
+            if (selectedTalent && canEditTalents) changeTalent(selectedTalent);
+          });
           tree.querySelectorAll('[data-afcs-arpg-talent-node]').forEach(function (node) {
             node.addEventListener('click', function () {
-              var title = node.querySelector('span');
-              var detail = node.getAttribute('title') || 'Описание не указано.';
-              if (!node.classList.contains('is-owned')) {
-                window.alert((title ? title.textContent + '\n\n' : '') + detail + '\n\nТалант не куплен. Приобретите его в Advanced Shop.');
+              var editable = canEditTalents && node.classList.contains('is-owned');
+              if (!talentDetails) {
+                if (editable) changeTalent(node);
                 return;
               }
-              if (!canEditTalents) { window.alert(detail); return; }
-              var active = node.getAttribute('data-afcs-arpg-talent-active') === '1';
-              var prompt = active ? 'Снять этот талант?' : 'Установить талант в слот ' + (node.getAttribute('data-afcs-arpg-talent-slot') || 'passive') + '?';
-              if (!window.confirm(prompt + '\n\n' + detail)) return;
-              afCsAjax(active ? 'unequip_talent' : 'equip_talent', {
-                key: node.getAttribute('data-afcs-arpg-talent-id') || '',
-                slot: node.getAttribute('data-afcs-arpg-talent-slot') || ''
-              }).then(function () { window.location.reload(); });
+              selectedTalent = node;
+              var detailsLink = talentDetails.querySelector('[data-afcs-talent-kb]');
+              var shopLink = talentDetails.querySelector('[data-afcs-talent-shop]');
+              var reason = talentDetails.querySelector('[data-afcs-talent-reason]');
+              detailsLink.setAttribute('href', node.getAttribute('data-afcs-talent-kb-url') || '');
+              detailsLink.setAttribute('data-kb-key', node.getAttribute('data-afcs-arpg-talent-id') || '');
+              shopLink.setAttribute('href', node.getAttribute('data-afcs-talent-shop-url') || '');
+              shopLink.textContent = node.getAttribute('data-afcs-talent-shop-price') || '';
+              shopLink.hidden = !shopLink.textContent;
+              reason.textContent = node.getAttribute('data-afcs-talent-reason-text') || '';
+              reason.hidden = !reason.textContent;
+              talentCommit.textContent = node.getAttribute('data-afcs-talent-change-label') || '';
+              talentCommit.hidden = !editable;
+              talentDetails.hidden = false;
+              detailsLink.focus();
             });
           });
         });

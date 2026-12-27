@@ -36,7 +36,7 @@ final class AF_ACS_EpisodeRules
             }
         }
         ksort($definitions);
-        $projection = array_intersect_key($source, array_flip(['characteristics','base_characteristics','energy','calculation_policy','element_registry_version']));
+        $projection = array_intersect_key($source, array_flip(['characteristics','base_characteristics','energy','calculation_policy','element_registry_version','status_immunities','development_modifiers']));
         $projection['resistances'] = array_map(static fn(array $row) => $row['value'], $source['resistances'] ?? []);
         if (isset($source['definition_version']['fingerprint'])) $projection['template'] = $source['definition_version']['fingerprint'];
         if (isset($source['identity']['source_fingerprint'])) $projection['owner_definition'] = $source['identity']['source_fingerprint'];

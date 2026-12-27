@@ -177,7 +177,7 @@ final class AF_ACS_QueryService
             }
             require_once __DIR__.'/ItemActionService.php';$stat=AF_ACS_ItemActionService::loadoutStats($this->repo,$sid,$id,$source['registration'],$stat,$revised||$individualPolicy,$individualPolicy);
             foreach(['accuracy','speed','crit_rate','crit_dmg','def'] as $name)AF_ACS_Numeric::number($stat[$name]??null);$stats[$id]=$stat;
-            $statusImmunities[$id]=$s['data']['definition']['immunities']??[];
+            $statusImmunities[$id]=$s['status_immunities']??$s['data']['definition']['immunities']??[];
             $ref=['key'=>'entity-'.$id,'version'=>'registration-1','fingerprint'=>'sha256:'.$source['mechanical_snapshot']['content_hash']];
             if(!isset($state['groups'][$row['control_group_id']]))$state['groups'][$row['control_group_id']]=['ap'=>['current'=>0,'maximum'=>0],'version'=>1];
             $state['entities'][$id]=['hp'=>self::int($row['hp']),'max_hp'=>self::int($row['hp_max']),'life_state'=>$row['life_state'],'recovery_blocked'=>false,'group_id'=>$row['control_group_id'],'resources'=>$source['resources']['values'],'source_ref'=>$ref,'version'=>self::int($row['state_version'])];

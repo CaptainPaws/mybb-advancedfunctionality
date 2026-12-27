@@ -4,12 +4,15 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 enum AF_CWF_CharacterOperationType: string
 {
+    case SpecializationChange = 'acs.specialization.change';
+    case CompetencyDevelopment = 'acs.competency.development';
     case LegacyCompetencies = 'acs.starting_competencies.legacy_grant';
 }
 
 enum AF_CWF_CharacterOperationAction: string
 {
     case Submit = 'submit';
+    case Grant = 'grant';
     case Approve = 'approve';
     case Reject = 'reject';
     case Correct = 'acs.starting_competencies.correction';
@@ -94,6 +97,7 @@ final class AF_CWF_CharacterOperationStore
         $validEvent = match ($state) {
             AF_CWF_CharacterOperationState::Pending => $action === AF_CWF_CharacterOperationAction::Submit && $row['mode'] === 'manual',
             AF_CWF_CharacterOperationState::Completed => match ($action) {
+                AF_CWF_CharacterOperationAction::Grant => $type === AF_CWF_CharacterOperationType::CompetencyDevelopment && $row['mode'] === 'manual',
                 AF_CWF_CharacterOperationAction::Submit => $row['mode'] === 'auto',
                 AF_CWF_CharacterOperationAction::Approve => $row['mode'] === 'manual',
                 AF_CWF_CharacterOperationAction::Correct => (int)$row['revision'] > 1,
@@ -126,7 +130,7 @@ final class AF_CWF_CharacterOperationStore
         $expected = $previous?->revision ?? 0;
         $revision = $expected + 1;
         $time = TIME_NOW;
-        $initiator = $action === AF_CWF_CharacterOperationAction::Submit ? $actor : $previous->initiator;
+        $initiator = in_array($action,[AF_CWF_CharacterOperationAction::Submit,AF_CWF_CharacterOperationAction::Grant],true) ? $actor : $previous->initiator;
         $version = AF_CWF_CharacterOperation::VERSION;
         $modeSql = self::literal($mode);
         $stateSql = self::literal($state->value);
@@ -148,6 +152,21 @@ final class AF_CWF_CharacterOperationStore
         self::query("INSERT INTO `{$history}`
             (tid,operation_type,revision,action,state,actor_uid,reason,diagnostic,payload,dateline) VALUES ({$fields})");
         return $revision;
+    }
+
+    /** The latest approved revision remains effective while subsequent requests are reviewed. */
+    public static function latestApproval(int $tid, AF_CWF_CharacterOperationType $type): ?array
+    {
+        global $db;
+        $table = TABLE_PREFIX.self::HISTORY;
+        $key = self::literal($type->value);
+        $row = $db->fetch_array(self::query("SELECT revision,payload FROM `{$table}`
+            WHERE tid={$tid} AND operation_type={$key} AND state='completed' AND action='approve'
+            ORDER BY revision DESC LIMIT 1"));
+        if (!$row) return null;
+        $payload = json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+        if (!is_array($payload)) throw new RuntimeException('operation_recovery_required');
+        return ['revision'=>(int)$row['revision'],'payload'=>$payload];
     }
 
     /** Reviewers can retrieve only a bounded window of the selected operation's history. */

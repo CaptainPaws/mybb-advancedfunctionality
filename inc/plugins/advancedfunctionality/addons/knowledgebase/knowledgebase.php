@@ -988,7 +988,7 @@ function af_kb_default_arpg_type_definitions(): array
             'arpg_faction' => ['rules.standing_model', 'rules.vendor_access_text', 'rules.story_flags_text', 'rules.description_text'],
             'arpg_lore' => ['rules.linked_entities_text', 'rules.timeline_text', 'rules.source_text'],
             'arpg_ability' => ['rules.type', 'rules.subtype', 'rules.slot', 'rules.damage_type', 'rules.targeting', 'rules.range', 'rules.cast_time', 'rules.max_charges', 'rules.level_cap', 'rules.resources', 'rules.effects', 'rules.modifiers', 'rules.triggers', 'rules.conditions', 'rules.stacking', 'rules.upgrade_requirements'],
-            'arpg_talent' => ['rules.tree', 'rules.tier', 'rules.rank', 'rules.slot_type', 'rules.node_label', 'rules.rank_weight', 'rules.socket_cost', 'rules.effects', 'rules.passive_effects', 'rules.modifiers', 'rules.grants', 'rules.requirements', 'rules.mutual_exclusives'],
+            'arpg_talent' => ['rules.tree', 'rules.tier', 'rules.rank', 'rules.max_rank', 'rules.slot_type', 'rules.node_label', 'rules.rank_weight', 'rules.socket_cost', 'rules.effects', 'rules.passive_effects', 'rules.modifiers', 'rules.grants', 'rules.requirements', 'rules.mutual_exclusives'],
             'arpg_item' => ['rules.item_kind', 'rules.equip_slot', 'rules.rarity', 'rules.subtype', 'rules.level_min', 'rules.level_max', 'rules.progression_stage', 'rules.level_cap', 'rules.base_stats', 'rules.modifiers', 'rules.effects', 'rules.passive_effects', 'rules.triggers', 'rules.grants', 'rules.upgrade_steps'],
             'arpg_bestiary' => ['rules.family', 'rules.archetype', 'rules.faction', 'rules.rank', 'rules.threat_tier', 'rules.level', 'rules.combat_stats.hp', 'rules.combat_stats.atk', 'rules.combat_stats.def', 'rules.combat_stats.speed', 'rules.combat_stats.crit_rate', 'rules.combat_stats.crit_dmg', 'rules.combat_stats.element_damage_bonus', 'rules.combat_stats.mastery', 'rules.combat_stats.healing_bonus', 'rules.combat_stats.shield_strength', 'rules.combat_stats.status_hit', 'rules.combat_stats.luck', 'rules.resists', 'rules.weaknesses', 'rules.ability_keys', 'rules.loot'],
             'arpg_mechanics' => ['rules.service_kind', 'rules.category', 'rules.visibility.catalog', 'rules.visibility.search', 'rules.visibility.internal', 'rules.entries'],
@@ -1087,6 +1087,7 @@ function af_kb_default_arpg_type_definitions(): array
                 ['path' => 'rules.tree', 'type' => 'string', 'required' => true, 'default' => 'offense'],
                 ['path' => 'rules.tier', 'type' => 'number', 'required' => true, 'default' => 1],
                 ['path' => 'rules.rank', 'type' => 'string', 'required' => true, 'default' => 'rare'],
+                ['path' => 'rules.max_rank', 'type' => 'number', 'required' => false, 'default' => 1],
                 ['path' => 'rules.slot_type', 'type' => 'string', 'required' => true, 'default' => 'passive'],
                 ['path' => 'rules.node_label', 'type' => 'string', 'required' => true, 'default' => ''],
                 ['path' => 'rules.rank_weight', 'type' => 'number', 'required' => true, 'default' => 1],
@@ -6983,7 +6984,7 @@ function af_kb_validate_arpg_public_entity(string $entityKind, array $payload, a
         'faction' => ['rules.type_profile', 'rules.standing_model', 'rules.vendor_access_text', 'rules.story_flags_text', 'rules.description_text'],
         'lore' => ['rules.type_profile', 'rules.linked_entities_text', 'rules.timeline_text', 'rules.source_text'],
         'ability' => ['rules.type_profile', 'rules.type', 'rules.subtype', 'rules.slot', 'rules.damage_type', 'rules.targeting', 'rules.range', 'rules.cast_time', 'rules.max_charges', 'rules.level_cap', 'rules.resources', 'rules.effects', 'rules.modifiers', 'rules.triggers', 'rules.conditions', 'rules.stacking', 'rules.upgrade_requirements'],
-        'talent' => ['rules.type_profile', 'rules.tree', 'rules.tier', 'rules.rank', 'rules.slot_type', 'rules.node_label', 'rules.rank_weight', 'rules.socket_cost', 'rules.effects', 'rules.passive_effects', 'rules.modifiers', 'rules.grants', 'rules.requirements', 'rules.mutual_exclusives'],
+        'talent' => ['rules.type_profile', 'rules.tree', 'rules.tier', 'rules.rank', 'rules.max_rank', 'rules.slot_type', 'rules.node_label', 'rules.rank_weight', 'rules.socket_cost', 'rules.effects', 'rules.passive_effects', 'rules.modifiers', 'rules.grants', 'rules.requirements', 'rules.mutual_exclusives'],
         'item' => ['rules.type_profile', 'rules.item_kind', 'rules.equip_slot', 'rules.rarity', 'rules.subtype', 'rules.level_min', 'rules.level_max', 'rules.progression_stage', 'rules.level_cap', 'rules.base_stats', 'rules.modifiers', 'rules.effects', 'rules.passive_effects', 'rules.triggers', 'rules.grants', 'rules.upgrade_steps'],
         'bestiary' => ['rules.type_profile', 'rules.family', 'rules.archetype', 'rules.faction', 'rules.rank', 'rules.threat_tier', 'rules.level', 'rules.combat_stats.hp', 'rules.combat_stats.atk', 'rules.combat_stats.def', 'rules.combat_stats.speed', 'rules.combat_stats.crit_rate', 'rules.combat_stats.crit_dmg', 'rules.combat_stats.element_damage_bonus', 'rules.combat_stats.mastery', 'rules.combat_stats.healing_bonus', 'rules.combat_stats.shield_strength', 'rules.combat_stats.status_hit', 'rules.combat_stats.luck', 'rules.resists', 'rules.weaknesses', 'rules.ability_keys', 'rules.loot'],
     ];
@@ -7065,6 +7066,9 @@ function af_kb_validate_arpg_public_entity(string $entityKind, array $payload, a
     }
 
     if ($entityKind === 'talent') {
+        if (isset($payload['rules']['max_rank']) && !af_kb_talent_max_rank($payload['rules'])) {
+            $errors[] = 'ARPG talent requires an integer rules.max_rank between 1 and 32.';
+        }
         foreach (['tree', 'rank', 'slot_type'] as $requiredTextKey) {
             if (trim((string)($payload['rules'][$requiredTextKey] ?? '')) === '') {
                 $errors[] = 'ARPG talent requires non-empty "rules.' . $requiredTextKey . '".';
@@ -9050,6 +9054,12 @@ function af_kb_arpg_acs_resistances($values, string $path, array &$diagnostics):
  * One public normalizer for stored ARPG rows. Character ability index is zero-based,
  * never slot_index. It reads the untouched character_abilities row, not the lossy UI adapter.
  */
+function af_kb_talent_max_rank(array $rules): int
+{
+    $rank = $rules['max_rank'] ?? 1;
+    return is_int($rank) && $rank >= 1 && $rank <= 32 ? $rank : 0;
+}
+
 function af_kb_arpg_normalize_entry(array $entry, ?int $abilityIndex = null): array
 {
     $diagnostics = [];

@@ -407,13 +407,22 @@ function af_charactersheets_arpg_talent_state(array $build, int $uid): array
         $q = $db->simple_select('af_advinv_items', 'id,kb_key,qty', "uid={$uid} AND entity='abilities' AND subtype='talent' AND kb_type='arpg_talent' AND qty>0");
         while ($row = $db->fetch_array($q)) {
             $key = trim((string)$row['kb_key']);
-            if ($key !== '') $owned[$key] = ['item_id' => (int)$row['id'], 'qty' => (int)$row['qty']];
+            if ($key !== '') {
+                $owned[$key] ??= ['item_id'=>(int)$row['id'],'qty'=>(int)$row['qty'],'item_ids'=>[]];
+                $owned[$key]['item_ids'][] = (int)$row['id'];
+            }
         }
     }
     $slots = [];
     foreach ((array)af_charactersheets_deep_get($build, 'talents.slots', []) as $slot => $key) {
         $slot = trim((string)$slot); $key = trim((string)$key);
         if ($slot !== '' && $key !== '' && isset($owned[$key])) $slots[$slot] = $key;
+    }
+    if ($owned) {
+        require_once AF_ADDONS.'advancedinventory/modules/TalentRanks.php';
+        $ranks = af_advinv_talent_ranks($uid,array_map(static fn(array $row): array=>$row['item_ids'],$owned));
+        foreach ($owned as $key=>&$item) $item['rank'] = $ranks[$key];
+        unset($item);
     }
     return ['owned' => $owned, 'slots' => $slots];
 }
@@ -427,18 +436,35 @@ function af_charactersheets_arpg_talent_catalog(): array
     while ($entry = $db->fetch_array($q)) {
         $key = trim((string)($entry['key'] ?? ''));
         if ($key === '') continue;
+        if (function_exists('af_kb_entry_visible_in_context') && !af_kb_entry_visible_in_context($entry,'entry',false)) continue;
+        if (isset($rows[$key])) {
+            $rows[$key] = [];
+            continue;
+        }
         $rules = af_charactersheets_arpg_extract_entry_rules($entry);
         $rows[$key] = ['key' => $key, 'entry' => $entry, 'rules' => $rules];
     }
-    return $rows;
+    return array_filter($rows);
 }
 
-function af_charactersheets_arpg_collect_talent_rule_sources(array $build, int $uid, ?array &$epSources = null): array
+function af_cs_talent_requirements(array $state, array $catalog, array $facts = []): AF_CS_TalentRequirements
+{
+    require_once __DIR__.'/talent_requirements.php';
+    $rules = array_column($catalog,'rules','key');
+    $owned = array_map(static fn(array $item): int => $item['rank'],$state['owned']);
+    return new AF_CS_TalentRequirements($rules,$owned,$state['slots'],af_cs_talent_build_facts($facts,array_intersect_key($rules,$owned)));
+}
+
+function af_charactersheets_arpg_collect_talent_rule_sources(array $build, int $uid, ?array &$epSources = null, array $facts = []): array
 {
     $state = af_charactersheets_arpg_talent_state($build, $uid);
     $sources = [];
+    if (!$state['slots']) return [];
+    $catalog = af_charactersheets_arpg_talent_catalog();
+    $requirements = af_cs_talent_requirements($state,$catalog,$facts);
     foreach ($state['slots'] as $key) {
-        $entry = af_charactersheets_kb_get_entry('arpg_talent', $key);
+        if ($requirements->reason($key) !== null) continue;
+        $entry = $catalog[$key]['entry'];
         if ($epSources !== null) {
             $source = af_charactersheets_ep_source($entry, 'talent:' . $key, 'talent');
             if ($source !== null) $epSources[] = $source;
@@ -1414,7 +1440,9 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
         if ($source !== null) $epSources[] = $source;
     }
     $equipmentRuleSources = af_charactersheets_arpg_collect_equipment_rule_sources($build, $uid, $epSources);
-    $talentRuleSources = af_charactersheets_arpg_collect_talent_rule_sources($build, $uid, $epSources);
+    $talentFacts = ['race'=>$originResolved['resolved_key'],'class'=>$archetypeResolved['resolved_key'],'level'=>$level,
+        'tid'=>(int)($sheet['tid'] ?? 0),'sheet_id'=>(int)($sheet['id'] ?? 0)];
+    $talentRuleSources = af_charactersheets_arpg_collect_talent_rule_sources($build, $uid, $epSources, $talentFacts);
     $energy = af_charactersheets_calculate_max_ep($epSources, $sourceRules);
     $manualStats = (array)($sourceRules['character_stats'] ?? []);
     if (function_exists('af_kb_build_arpg_character_stats_from_sources')) {
@@ -1437,6 +1465,16 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
         foreach (['character_accuracy','character_status_resist'] as $field) {
             if (!array_key_exists($field,$baseStats)) unset($character_stats[$field]);
         }
+    }
+    if ($has_kb_character && af_is_addon_enabled('advancedcombatsystem') && af_is_addon_enabled('characterworkflow')) {
+        require_once __DIR__.'/talent_requirements.php';
+        require_once __DIR__.'/development_modifiers.php';
+        $developmentFacts = af_cs_talent_build_facts($talentFacts,[],true);
+        $typedTalents = array_values(array_filter($epSources,static fn(array $source): bool => $source['kind'] === 'talent'));
+        $development = af_cs_apply_development_modifiers($character_stats,$typedTalents,$developmentFacts['specialization_inputs'] ?? []);
+        $character_stats = $development['stats'];
+        $specializationEnergy = af_cs_specialization_ep_sources($developmentFacts['specialization_inputs'] ?? []);
+        if ($specializationEnergy) $energy = af_charactersheets_calculate_max_ep([...$epSources,...$specializationEnergy],$sourceRules);
     }
     $statSources = [];
     if (function_exists('af_kb_build_arpg_character_stats_from_sources')) {
@@ -1638,6 +1676,7 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
         'mode' => 'arpg',
         'render_profile' => 'arpg',
         'sheet_id' => (int)($sheet['id'] ?? 0),
+        'talent_facts' => $talentFacts,
         'uid' => (int)($sheet['uid'] ?? 0),
         'level' => $level,
         'exp_label' => (string)($sheet_view['level_exp_label'] ?? ''),
@@ -2018,7 +2057,19 @@ function af_charactersheets_arpg_render_talent_tree_html(array $sheet_arpg_vm, b
         $tierIndex++;
     }
     $canvasHeight = max(360, 205 + (155 * max(1, $tierCount - 1)));
-    $activeKeys = array_values($state['slots']);
+    $requirements = af_cs_talent_requirements($state,$catalog,$sheet_arpg_vm['talent_facts'] ?? []);
+    $activeKeys = array_values(array_filter($state['slots'],static fn(string $key): bool => $requirements->reason($key) === null));
+    $offers = [];
+    if ($canEdit && af_is_addon_enabled('advancedshop') && function_exists('af_advancedshop_talent_offers')) {
+        $nextRanks = [];
+        foreach ($catalog as $key=>$node) {
+            $current = $state['owned'][$key]['rank'] ?? 0;
+            if ((isset($state['owned'][$key]) && $current === 0) || !function_exists('af_kb_talent_max_rank')
+                || $current >= af_kb_talent_max_rank($node['rules'])) continue;
+            $nextRanks[$key] = $current + 1;
+        }
+        $offers = af_advancedshop_talent_offers($nextRanks);
+    }
 
     $html = '<section class="af-cs-arpg-talent-board"><div class="af-cs-arpg-talent-toolbar">'
         . '<div><span class="af-cs-arpg-talent-kicker">ПУТЬ РАЗВИТИЯ</span><h3>Древо талантов</h3></div>'
@@ -2051,29 +2102,64 @@ function af_charactersheets_arpg_render_talent_tree_html(array $sheet_arpg_vm, b
 
     foreach ($catalog as $id => $node) {
         $rules = $node['rules']; $entry = $node['entry'];
-        $isOwned = isset($state['owned'][$id]); $slot = trim((string)($rules['slot_type'] ?? 'passive'));
-        $isActive = in_array($id, $state['slots'], true);
+        $isOwned = isset($state['owned'][$id]);
+        $allowedSlots = af_cs_talent_slots($rules);
+        $assignedSlot = array_search((string)$id,$state['slots'],true);
+        $isAssigned = $assignedSlot !== false;
+        $free = array_diff($allowedSlots,array_keys($state['slots']));
+        $slot = $isAssigned ? (string)$assignedSlot : (reset($free) ?: ($allowedSlots[0] ?? ''));
+        $isActive = in_array((string)$id,$activeKeys,true);
         $prereqs = af_charactersheets_arpg_talent_prerequisite_keys($rules);
-        $available = $isOwned && !array_diff($prereqs, $activeKeys);
+        $available = $isOwned && !$isAssigned && $slot !== '' && $requirements->reason((string)$id,false) === null;
+        $replaced = (string)($state['slots'][$slot] ?? '');
+        $replacedTitle = isset($catalog[$replaced])
+            ? af_charactersheets_kb_pick_text($catalog[$replaced]['entry'],'title') : '';
+        $prompt = af_cs_talent_label($isAssigned ? 'remove_confirm' : ($replaced !== '' ? 'replace_confirm' : 'equip_confirm'));
+        $prompt = strtr($prompt,['{slot}'=>$slot,'{old}'=>$replacedTitle,'{new}'=>af_charactersheets_kb_pick_text($entry,'title')]);
         $isRoot = !$prereqs;
         $title = trim(af_charactersheets_kb_pick_text($entry, 'title')) ?: $id;
         $description = trim(strip_tags(af_charactersheets_kb_pick_text($entry, 'description')));
         $initial = function_exists('mb_substr') ? mb_substr($title, 0, 1) : substr($title, 0, 1);
         $position = $positions[$id] ?? ['x' => 500, 'y' => 110];
-        $stateLabel = $isActive ? 'Активен' : ($available ? 'Доступен' : ($isOwned ? 'Получен' : 'Заблокирован'));
+        $progress = function_exists('af_kb_talent_max_rank') ? af_kb_talent_max_rank($rules) : 1;
+        $ownedRank = $state['owned'][$id]['rank'] ?? 0;
+        $progressText = $progress > 1 ? ' · '.$ownedRank.'/'.$progress : '';
+        $stateLabel = $isActive ? 'Активен' : ($isAssigned ? af_cs_talent_label('suspended') :
+            ($available ? 'Доступен' : ($isOwned ? 'Получен' : 'Заблокирован')));
         $html .= '<button type="button" class="af-cs-arpg-talent-node' . ($isOwned ? ' is-owned' : ' is-locked') . ($available ? ' is-available' : '') . ($isActive ? ' is-active' : '') . ($isRoot ? ' is-root' : '') . '"'
             . ' style="left:' . ((float)$position['x'] / 10) . '%;top:' . (float)$position['y'] . 'px;"'
             . ' data-afcs-arpg-talent-node="1"'
             . ' data-afcs-arpg-talent-id="' . htmlspecialchars_uni($id) . '"'
-            . ' data-afcs-arpg-talent-slot="' . htmlspecialchars_uni($slot) . '" data-afcs-arpg-talent-active="' . ($isActive ? '1' : '0') . '"'
+            . ' data-afcs-arpg-talent-slot="' . htmlspecialchars_uni($slot) . '" data-afcs-arpg-talent-active="' . ($isAssigned ? '1' : '0') . '"'
+            . ' data-afcs-talent-kb-url="' . htmlspecialchars_uni(function_exists('af_kb_url') ? af_kb_url(['type'=>'arpg_talent','key'=>(string)$id]) : '') . '"'
+            . ' data-afcs-talent-shop-url="' . htmlspecialchars_uni($offers[$id]['url'] ?? '') . '"'
+            . ' data-afcs-talent-shop-price="' . htmlspecialchars_uni(isset($offers[$id]) ? af_cs_talent_label('next_price').' '.$offers[$id]['price'] : '') . '"'
+            . ' data-afcs-talent-change-label="' . htmlspecialchars_uni(af_cs_talent_label($isAssigned ? 'remove' : 'assign')) . '"'
+            . ' data-afcs-talent-reason-text="' . htmlspecialchars_uni($isAssigned && !$isActive ? af_cs_talent_label($requirements->reason((string)$id) ?? 'requirement') : '') . '"'
+            . ' data-afcs-arpg-talent-replaces="' . htmlspecialchars_uni($replaced) . '"'
+            . ' data-afcs-arpg-talent-confirm="' . htmlspecialchars_uni($prompt) . '"'
             . ' title="' . htmlspecialchars_uni($description) . '" aria-label="' . htmlspecialchars_uni($title . '. ' . $stateLabel) . '">'
             . '<span class="af-cs-arpg-talent-orbit" aria-hidden="true"></span><span class="af-cs-arpg-talent-glyph">' . htmlspecialchars_uni($isRoot ? '◆' : $initial) . '</span>'
-            . '<span class="af-cs-arpg-talent-name">' . htmlspecialchars_uni($title) . '</span><small>' . htmlspecialchars_uni($stateLabel) . ' · ' . htmlspecialchars_uni($slot) . '</small>'
+            . '<span class="af-cs-arpg-talent-name">' . htmlspecialchars_uni($title) . '</span><small>' . htmlspecialchars_uni($stateLabel.$progressText) . ' · ' . htmlspecialchars_uni($slot) . '</small>'
             . '</button>';
     }
 
     if (!$catalog) $html .= '<div class="af-cs-arpg-tree-empty">Таланты ещё не добавлены в базу знаний.</div>';
-    $html .= '</div></div><p class="af-cs-arpg-talent-help">Выберите узел, чтобы прочитать описание или изменить активный талант. Связи показывают необходимые предыдущие таланты.</p></section>';
+    $html .= '</div></div>';
+    if ($catalog && function_exists('af_kb_url')) {
+        $html .= '<div data-afcs-talent-details hidden><a class="af-kb-chip atf-button" data-afcs-talent-kb'
+            .' data-kb-type="arpg_talent">'.htmlspecialchars_uni(af_cs_talent_label('details')).'</a> '
+            .'<a class="atf-button atf-button--secondary" data-afcs-talent-shop hidden></a> '
+            .'<button type="button" class="atf-button" data-afcs-talent-change hidden></button>'
+            .'<p data-afcs-talent-reason hidden></p></div>';
+    }
+    $storedSlots = (array)($build['talents']['slots'] ?? []);
+    if ($canEdit && $storedSlots) {
+        $html .= '<button type="button" class="atf-button" data-afcs-talent-reset="'.af_cs_talent_slot_revision($storedSlots).'"'
+            .' data-afcs-talent-confirm="'.htmlspecialchars_uni(af_cs_talent_label('reset_confirm')).'">'
+            .htmlspecialchars_uni(af_cs_talent_label('reset_slots')).'</button>';
+    }
+    $html .= '<p class="af-cs-arpg-talent-help">Выберите узел, чтобы прочитать описание или изменить активный талант. Связи показывают необходимые предыдущие таланты.</p></section>';
     return $html;
 }
 
@@ -2403,6 +2489,12 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
         && af_is_addon_enabled('advancedcombatsystem')) {
         af_charactersheets_require_modules(['starting_competencies']);
         $startingCompetencies = af_cs_starting_competencies_html($sheet);
+        if (function_exists('af_cwf_specialization_change_url') && af_cwf_is_enabled()
+            && !empty(af_charactersheets_get_accept_row((int)$sheet['tid'])['accepted'])) {
+            $startingCompetencies .= '<p><a class="atf-button" href="'
+                .htmlspecialchars_uni(af_cwf_specialization_change_url((int)$sheet['tid'])).'">'
+                .htmlspecialchars_uni(af_cwf_cmp_label('specialization_change')).'</a></p>';
+        }
     }
 
     if ($only_tab !== '') {

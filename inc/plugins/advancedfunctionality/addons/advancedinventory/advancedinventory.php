@@ -1988,6 +1988,8 @@ function af_advancedinventory_api_update(): void
         af_advinv_writer_http(fn()=>af_advinv_writer()->update($uid,$itemId,$qty,$rawEntity!==''?$entity:'',$slot));
         af_advancedinventory_json(['ok'=>true]);
     }
+    require_once __DIR__.'/modules/TalentRanks.php';
+    af_advinv_writer_http(fn()=>af_advinv_assert_talent_mutation($uid,af_inv_get_item_for_owner($uid,$itemId) ?: []));
     $row = ['qty' => $qty, 'updated_at' => TIME_NOW];
     if ($rawEntity !== '') {
         $row['entity'] = $db->escape_string($entity);
@@ -2090,6 +2092,10 @@ function af_advinv_delete_owner_item_slot(int $ownerUid, array $item): void
     if (af_advinv_reservation_writers_enabled()) {
         af_advinv_writer()->delete($ownerUid,[$itemId]);
         return;
+    }
+    if (($item['kb_type'] ?? null) === 'arpg_talent') {
+        require_once __DIR__.'/modules/TalentRanks.php';
+        af_advinv_assert_talent_mutation($ownerUid,$item);
     }
     $appearanceInfo = af_advinv_resolve_appearance_item($item);
     if (!empty($appearanceInfo['is_visual_item'])) {
@@ -2316,6 +2322,8 @@ function af_advancedinventory_api_sell(): void
         af_advancedinventory_json($result);
     }
 
+    require_once __DIR__.'/modules/TalentRanks.php';
+    af_advinv_writer_http(fn()=>af_advinv_assert_talent_mutation($ownerUid,$item));
     $sale = af_advinv_item_sale_profile($item, $sellQty);
     if (empty($sale['can_sell'])) {
         af_advancedinventory_json(['ok' => false, 'error' => 'sell_price_unavailable'], 422);
@@ -3336,9 +3344,13 @@ function af_inv_remove_item(int $uid, int $itemId, int $qty = 1): bool
     global $db;
     if ($qty<1) return false;
     if (af_advinv_reservation_writers_enabled()) return af_advinv_writer()->decrement($uid,$itemId,$qty);
-    $row = $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty', 'id=' . (int)$itemId . ' AND uid=' . (int)$uid, ['limit' => 1]));
+    $row = $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty,kb_type,kb_key', 'id=' . (int)$itemId . ' AND uid=' . (int)$uid, ['limit' => 1]));
     if (!$row) { return false; }
     if ($qty>(int)$row['qty']) return false;
+    if (($row['kb_type'] ?? null) === 'arpg_talent') {
+        require_once __DIR__.'/modules/TalentRanks.php';
+        af_advinv_assert_talent_mutation($uid,$row);
+    }
     $left = (int)$row['qty'] - $qty;
     if ($left <= 0) {
         $db->delete_query(AF_ADVINV_TABLE_ITEMS, 'id=' . (int)$row['id'] . ' AND uid=' . (int)$uid);

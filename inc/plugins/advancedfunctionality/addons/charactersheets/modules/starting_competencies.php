@@ -19,7 +19,8 @@ function af_cs_starting_competency_sources(int $tid, int $sheetId, ?string $clas
         $sources = AF_ACS_StartingCompetencies::sources($record,$sheetId,'accepted-application:'.$tid);
     }
     try {
-        return [...$sources,...AF_CWF_LegacyCompetencies::sources($tid,$sheetId)];
+        require_once AF_ADDONS.'characterworkflow/modules/competency_development.php';
+        return [...$sources,...AF_CWF_LegacyCompetencies::sources($tid,$sheetId),...AF_CWF_CompetencyDevelopment::sources($tid,$sheetId)];
     } catch (RuntimeException $error) {
         throw new AF_ACS_FormulaError('legacy_starting_operation_unavailable','competence');
     }
@@ -120,14 +121,21 @@ function af_cs_starting_competencies_html(array $sheet): string
         }
     }
 
-    if (!$original && $status === '') return '';
+    require_once AF_ADDONS.'characterworkflow/modules/competency_development.php';
+    try {
+        $developed = (bool)AF_CWF_CompetencyDevelopment::sources($tid,(int)$sheet['id']);
+    } catch (RuntimeException $error) {
+        $developed = false;
+        $status = 'operation_recovery_required';
+    }
+    if (!$original && $status === '' && !$developed) return '';
     $html = '<section class="af-cs-arpg-panel"><h2>'.htmlspecialchars_uni(af_atf_cmp_label('title')).'</h2>';
     if ($status !== '') {
         require_once AF_ADDONS.'characterworkflow/modules/legacy_competencies_frontend.php';
         $html .= '<p role="status">'.htmlspecialchars_uni(af_cwf_cmp_label($status)).'</p>';
     }
-    if ($original || $operation?->state === AF_CWF_CharacterOperationState::Completed) {
-        return $html.af_cs_starting_competencies_summary($sheet,(int)$mybb->user['uid']).'</section>';
+    if ($original || $developed || $operation?->state === AF_CWF_CharacterOperationState::Completed) {
+        $html .= af_cs_starting_competencies_summary($sheet,(int)$mybb->user['uid']);
     }
     if ($available) {
         $html .= af_cwf_cmp_picker((int)$sheet['id'],$tid);
@@ -138,7 +146,13 @@ function af_cs_starting_competencies_html(array $sheet): string
 function af_cs_starting_competencies_summary(array $sheet, int $uid): string
 {
     $projection = null;
-    if (af_atf_spec_stored((int)$sheet['tid']) !== '') {
+    require_once AF_ADDONS.'characterworkflow/modules/specialization_changes.php';
+    try {
+        $specializations = af_cwf_current_specializations((int)$sheet['tid'],(int)$sheet['id']);
+    } catch (RuntimeException $error) {
+        return '';
+    }
+    if ($specializations !== null) {
         $combined = af_charactersheets_preview_specializations((int)$sheet['id'],$uid);
         if ($combined->jsonSerialize()['ready']) {
             $public = af_atf_spec_present_preview(null,$combined->serverData()['mechanics'])['competencies'];

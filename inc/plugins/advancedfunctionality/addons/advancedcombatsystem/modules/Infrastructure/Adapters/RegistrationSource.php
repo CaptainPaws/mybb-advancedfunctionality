@@ -94,10 +94,9 @@ class AF_ACS_RegistrationSource
         require_once AF_ADDONS.'knowledgebase/modules/arpg_specialization.php';
         $tid = (int)$snapshot['identity']['tid'];
         if (empty(af_charactersheets_get_accept_row($tid)['accepted'])) return null;
-        $raw = af_atf_spec_stored($tid);
-        if ($raw === '') return null;
-        $selection = af_atf_spec_decode($raw);
-        if ($selection === null) throw new RuntimeException('ACS_RULESET_SOURCE_UNAVAILABLE');
+        require_once AF_ADDONS.'characterworkflow/modules/specialization_changes.php';
+        $selection = af_cwf_current_specializations($tid,(int)$snapshot['identity']['sheet_id']);
+        if ($selection === null) return null;
         $items = [];
         foreach ($selection['items'] as $pin) {
             if (!is_array($pin) || !af_kb_specialization_key($pin['key'] ?? null)
@@ -111,7 +110,7 @@ class AF_ACS_RegistrationSource
                 'definition'=>$applicable ? $definition['rules'] : null,
                 'exclusion_reason'=>$applicable ? null : 'specialization_definition_unavailable'];
         }
-        return ['class'=>$selection['class'],'items'=>$items];
+        return ['class'=>$selection['class'],'items'=>$items] + array_intersect_key($selection,['revision'=>true]);
     }
 
     /** Project only owner-proven rank grants; leave unsupported/conditional input in provenance. */

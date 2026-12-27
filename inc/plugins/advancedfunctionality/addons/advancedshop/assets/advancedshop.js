@@ -683,7 +683,7 @@
 
       var shop3 = (checkout.closest('[data-shop]') || document.body).getAttribute('data-shop') || 'game';
 
-      withLoading(checkout, post(buildActionUrl('shop_checkout', 'shop=' + encodeURIComponent(shop3)), {checkout_key:checkout.getAttribute('data-checkout-key')||''})).then(function(res) {
+      withLoading(checkout, post(buildActionUrl('shop_checkout', 'shop=' + encodeURIComponent(shop3)), {checkout_key:checkout.getAttribute('data-checkout-key')||'', development_quote:checkout.getAttribute('data-development-quote')||''})).then(function(res) {
         if (res.ok) {
           persistCheckoutSuccess(res);
           window.location.reload();
@@ -1332,7 +1332,8 @@
       stock: (byId(sourcePrefix(prefix + '-stock')) || {}).value || -1,
       limit_per_user: (byId(sourcePrefix(prefix + '-limit')) || {}).value || 0,
       enabled: (byId(sourcePrefix(prefix + '-enabled')) || {}).checked ? 1 : 0,
-      sortorder: (byId(sourcePrefix(prefix + '-sortorder')) || {}).value || 0
+      sortorder: (byId(sourcePrefix(prefix + '-sortorder')) || {}).value || 0,
+      development_rank: (byId(sourcePrefix(prefix + '-development-rank')) || {}).value || 0
     };
   }
 
@@ -1811,6 +1812,10 @@
         + '<div class="af-kb-picker-filters">'
         + '<label>Price <input type="number" id="' + sourcePrefix(prefix + '-price') + '" value="' + escapeHtml(row.price_major || '0.00') + '" min="0" step="0.01"></label>'
         + '<label>Currency <select id="' + sourcePrefix(prefix + '-currency') + '">' + currencyOptions + '</select></label>'
+        + (['arpg_competency', 'arpg_talent'].includes(kbType)
+          ? '<label>' + escapeHtml(slotsRoot.getAttribute('data-development-rank-label') || '')
+            + ' <input type="number" id="' + sourcePrefix(prefix + '-development-rank') + '" value="'
+            + escapeHtml(String(row.development_rank || 0)) + '" min="0" max="32" step="1"></label>' : '')
         + '<label>Stock <input type="number" id="' + sourcePrefix(prefix + '-stock') + '" value="' + escapeHtml(String(row.stock == null ? -1 : row.stock)) + '"></label>'
         + '<label>Limit/user <input type="number" id="' + sourcePrefix(prefix + '-limit') + '" value="' + escapeHtml(String(row.limit_per_user || 0)) + '" min="0"></label>'
         + '<label>Sort <input type="number" id="' + sourcePrefix(prefix + '-sortorder') + '" value="' + escapeHtml(String(row.sortorder || 0)) + '"></label>'

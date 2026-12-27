@@ -44,6 +44,7 @@ function af_characterworkflow_init(): void
 
     if (is_object($plugins)) {
         $plugins->add_hook('misc_start', 'af_cwf_legacy_competencies_misc');
+        $plugins->add_hook('misc_start', 'af_cwf_specialization_change_misc');
         // These are the moderation boundaries at which an application stops
         // being active.  Hard-delete fires before the thread disappears;
         // soft-delete/unapprove are the forum's reject/cancel operations.
@@ -78,6 +79,29 @@ function af_cwf_legacy_competencies_misc(): void
     af_charactersheets_require_modules(['starting_competencies']);
     require_once __DIR__.'/modules/legacy_competencies_frontend.php';
     af_cwf_cmp_write_request();
+}
+
+function af_cwf_specialization_change_url(int $tid, bool $staff = false): string
+{
+    global $mybb;
+    return rtrim($mybb->settings['bburl'],'/').'/misc.php?action=af_cwf_specialization_change&tid='.$tid.($staff ? '&review=1' : '');
+}
+
+function af_cwf_specialization_change_misc(): void
+{
+    global $mybb;
+    if ($mybb->get_input('action') !== 'af_cwf_specialization_change') return;
+    if (!function_exists('af_charactersheets_require_modules') || !af_is_addon_enabled('charactersheets')) {
+        error_no_permission();
+        return;
+    }
+    af_charactersheets_require_modules(['specializations','combat_snapshot','frontend']);
+    require_once __DIR__.'/modules/specialization_changes_frontend.php';
+    if (!AF_CWF_LegacyCompetencies::enabled()) {
+        error_no_permission();
+        return;
+    }
+    af_cwf_specialization_change_page($mybb->get_input('tid',MyBB::INPUT_INT),$mybb->get_input('review',MyBB::INPUT_INT) === 1);
 }
 
 function af_characterworkflow_uninstall(): void

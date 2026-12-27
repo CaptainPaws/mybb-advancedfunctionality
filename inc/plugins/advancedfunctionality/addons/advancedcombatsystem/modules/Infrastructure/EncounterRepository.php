@@ -91,6 +91,21 @@ final class AF_ACS_EncounterRepository extends AF_ACS_SessionRepository
         $row=$this->sql('SELECT * FROM '.$this->table('encounters').' WHERE session_id=? AND id=?'.($lock?' FOR UPDATE':''),[self::integer($sid),self::integer($id)])['rows'][0]??null;
         return $row?$this->ids($row,['id','session_id','encounter_version','next_event_sequence','round_number','config_snapshot_id','created_at']):null;
     }
+    /** Called from the sheet write transaction. Lock matching encounters through the loadout change. */
+    public function assertTalentLoadoutEditable(int $uid, int $sheetId): void
+    {
+        $rows = $this->sql('SELECT c.status,c.id FROM '.$this->table('entities').' e
+            JOIN '.$this->table('participants').' p ON p.entity_id=e.id
+            JOIN '.$this->table('encounters').' c ON c.id=p.encounter_id AND c.session_id=e.session_id
+            JOIN '.$this->table('sessions').' s ON s.id=e.session_id
+            WHERE e.owner_uid=? AND e.sheet_id=? AND p.participation=? AND s.status=?
+            AND c.status IN (?,?) ORDER BY c.id FOR UPDATE',
+            [$uid,$sheetId,'engaged','active','preparation','active'])['rows'];
+        foreach ($rows as $row) {
+            if ($row['status'] === 'active') throw new RuntimeException('ACS_TALENT_LOADOUT_LOCKED');
+        }
+    }
+
     public function encounters(string $sid,string $after='0'): array
     {
         return array_map(fn($r)=>$this->ids($r,['id','session_id','encounter_version','round_number','config_snapshot_id']),$this->sql('SELECT * FROM '.$this->table('encounters').' WHERE session_id=? AND id>? ORDER BY id LIMIT 100',[self::integer($sid),self::integer($after,zero:true)])['rows']);

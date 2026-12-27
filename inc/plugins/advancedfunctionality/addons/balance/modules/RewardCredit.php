@@ -189,9 +189,39 @@ final class AF_BALANCE_RewardCredit
         return $this->mutate($intent,$this->authorizeToken($intent),'acs.token:'.$intent['operation'].':'.$intent['source_ref'],true);
     }
 
+    /** Shop has already locked the owner and created the order in this transaction. */
+    public function participateShopDebit(array $intent): array
+    {
+        $intent = $this->tokenIntent($intent);
+        if ($intent['operation'] !== 'debit' || !str_starts_with($intent['operation_key'],'shop:development:')) {
+            throw new RuntimeException('BALANCE_TOKEN_UNAUTHORIZED');
+        }
+        $this->assertShopWriter($intent['uid']);
+        return $this->mutate($intent,$this->authorizeToken($intent),'shop.token:'.$intent['source_ref'],true);
+    }
+
+    public function tokenBalanceForShop(int $uid): array
+    {
+        $this->assertShopWriter($uid);
+        return $this->lockedTokenBalance($uid);
+    }
+
+    private function assertShopWriter(int $uid): void
+    {
+        if (!function_exists('af_advinv_writer') || ($GLOBALS['db']->write_link ?? null) !== $this->link) {
+            throw new RuntimeException('BALANCE_AMBIENT_TRANSACTION');
+        }
+        af_advinv_writer()->held($uid);
+    }
+
     public function tokenBalanceForAcs(int $uid): array
     {
         AF_ACS_TransactionManager::assertOwnedConnection($this->link);
+        return $this->lockedTokenBalance($uid);
+    }
+
+    private function lockedTokenBalance(int $uid): array
+    {
         $this->assertStorage();
         $balance=$this->row('SELECT ability_tokens,owner_version FROM '.$this->table(''). ' WHERE uid=? FOR UPDATE',[$uid]);
         return ['balance'=>(int)($balance['ability_tokens']??0),'version'=>(int)($balance['owner_version']??1)];
@@ -320,9 +350,11 @@ final class AF_BALANCE_RewardCredit
             $new=$old+$delta;$version=$expected_version+1;
             $this->query('UPDATE '.$this->table('')." SET `$kind`=?,owner_version=?,updated_at=? WHERE uid=? AND owner_version=?",[$new,$version,time(),$uid,$expected_version]);
             $meta=self::json(['operation_key'=>$operation_key,'source_ref'=>$source_ref,'payload_hash'=>$hash]);
-            $reason=$operation==='credit'?'acs_reward':'acs_token_'.$operation;
-            $this->query('INSERT INTO '.$this->table('_tx')." (uid,kind,amount,balance_after,reason,source,ref_type,ref_id,meta_json,actor_uid,created_at) VALUES (?,?,?,?,?,'acs',?,0,?,?,?)",
-                [$uid,$kind,$delta,$new,$reason,$operation==='credit'?'reward':'token',$meta,$intent['actor_uid']??0,time()]);
+            $isShop = str_starts_with($scope,'shop.token:');
+            $source = $isShop ? 'shop' : 'acs';
+            $reason = $isShop ? 'shop_development' : ($operation === 'credit' ? 'acs_reward' : 'acs_token_'.$operation);
+            $this->query('INSERT INTO '.$this->table('_tx')." (uid,kind,amount,balance_after,reason,source,ref_type,ref_id,meta_json,actor_uid,created_at) VALUES (?,?,?,?,?,?,?,0,?,?,?)",
+                [$uid,$kind,$delta,$new,$reason,$source,$operation==='credit'?'reward':'token',$meta,$intent['actor_uid']??0,time()]);
             $tx=(string)$this->link->insert_id;
             $result=$intent + ['payload_hash'=>$hash,'status'=>'committed','balance_before'=>$old,'balance_after'=>$new,'owner_version'=>$version,'tx_id'=>$tx,'authority_hash'=>hash('sha256',$authorityJson)];
             $json=self::json($result); $resultHash=hash('sha256',$json);

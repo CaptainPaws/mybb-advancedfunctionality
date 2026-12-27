@@ -88,6 +88,7 @@ function af_charactersheets_handle_api_impl(): void
         'set_active_weapon',
         'equip_talent',
         'unequip_talent',
+        'reset_talent_slots',
         'reset_attributes',
         'reset_skills',
     ], true)) {
@@ -709,42 +710,82 @@ function af_charactersheets_handle_api_impl(): void
         $augmentations['slots'] = $slots;
         $build['augmentations'] = $augmentations;
         af_charactersheets_update_sheet_json($sheet_id, $base, $build, $progress);
-    } elseif ($do === 'equip_talent' || $do === 'unequip_talent') {
+    } elseif (in_array($do,['equip_talent','unequip_talent','reset_talent_slots'],true)) {
         if (!$can_edit_loadout) {
             af_charactersheets_json_response(['success' => false, 'error' => 'Permission denied']);
         }
-        $ownerUid = (int)($sheet['uid'] ?? 0);
-        $key = trim((string)$mybb->get_input('key'));
-        $catalog = af_charactersheets_arpg_talent_catalog();
-        $state = af_charactersheets_arpg_talent_state($build, $ownerUid);
-        $talents = (array)($build['talents'] ?? []);
-        $slots = (array)($talents['slots'] ?? []);
-        if ($do === 'unequip_talent') {
-            foreach ($slots as $slotCode => $activeKey) if ((string)$activeKey === $key) unset($slots[$slotCode]);
-        } else {
-            if ($key === '' || empty($catalog[$key]) || empty($state['owned'][$key])) {
-                af_charactersheets_json_response(['success' => false, 'error' => 'Talent is not owned']);
-            }
-            $rules = (array)$catalog[$key]['rules'];
-            $slot = trim((string)$mybb->get_input('slot'));
-            $allowedSlot = trim((string)($rules['slot_type'] ?? 'passive')) ?: 'passive';
-            if ($slot === '') $slot = $allowedSlot;
-            if ($slot !== $allowedSlot) af_charactersheets_json_response(['success' => false, 'error' => 'Talent is not allowed in this slot']);
-            $missing = array_diff(af_charactersheets_arpg_talent_prerequisite_keys($rules), array_values($state['slots']));
-            if ($missing) af_charactersheets_json_response(['success' => false, 'error' => 'Talent prerequisites are not active']);
-            foreach ((array)($rules['mutual_exclusives'] ?? []) as $exclusive) {
-                $exclusiveKey = is_array($exclusive) ? (string)($exclusive['key'] ?? $exclusive['talent_key'] ?? '') : (string)$exclusive;
-                if ($exclusiveKey !== '' && in_array($exclusiveKey, array_values($state['slots']), true)) {
-                    af_charactersheets_json_response(['success' => false, 'error' => 'Mutually exclusive talent is active']);
+        require_once __DIR__.'/talent_requirements.php';
+        global $db;
+        if ($mybb->request_method !== 'post') af_charactersheets_json_error('invalid_method',af_cs_talent_label('requirement'),[],405);
+        $ownerUid = (int)$sheet['uid'];
+        $write = static function () use ($db,$mybb,$sheet,$ownerUid,$sheet_id,$do): ?string {
+            $table = TABLE_PREFIX.AF_CS_SHEETS_TABLE;
+            $result = $db->write_query("SELECT * FROM `{$table}` WHERE id={$sheet_id} FOR UPDATE",true);
+            $fresh = $result ? $db->fetch_array($result) : null;
+            if (!$fresh || $fresh['build_json'] !== $sheet['build_json'] || (int)$fresh['uid'] !== $ownerUid
+                || $fresh['tid'] !== $sheet['tid']) return 'changed';
+            if (af_is_addon_enabled('advancedcombatsystem') || $db->table_exists('af_acs_encounters')) {
+                try {
+                    require_once AF_ADDONS.'advancedcombatsystem/advancedcombatsystem.php';
+                    af_advancedcombatsystem_assert_talent_loadout_editable($ownerUid,$sheet_id);
+                } catch (RuntimeException $error) {
+                    return $error->getMessage() === 'ACS_TALENT_LOADOUT_LOCKED' ? 'combat_locked' : 'unavailable';
                 }
             }
-            // A slot is replaced only by this explicit equip request.
-            foreach ($slots as $slotCode => $activeKey) if ((string)$activeKey === $key) unset($slots[$slotCode]);
-            $slots[$slot] = $key;
+            $build = af_charactersheets_json_decode((string)$fresh['build_json']);
+            $slots = (array)($build['talents']['slots'] ?? []);
+            $key = trim($mybb->get_input('key'));
+            if ($do !== 'reset_talent_slots' && $key === '') return 'requirement';
+            if ($do === 'reset_talent_slots') {
+                if (!hash_equals(af_cs_talent_slot_revision($slots),$mybb->get_input('slot_revision'))) return 'changed';
+                $slots = [];
+            } elseif ($do === 'unequip_talent') {
+                $slots = array_filter($slots,static fn($assigned): bool => $assigned !== $key);
+            } else {
+                $catalog = af_charactersheets_arpg_talent_catalog();
+                $state = af_charactersheets_arpg_talent_state($build,$ownerUid);
+                if (!isset($catalog[$key],$state['owned'][$key])) return 'requirement';
+                $slot = trim($mybb->get_input('slot'));
+                $allowed = af_cs_talent_slots($catalog[$key]['rules']);
+                if ($slot === '') $slot = $allowed[0] ?? '';
+                if (!in_array($slot,$allowed,true)) return 'requirement';
+                $replaced = (string)($slots[$slot] ?? '');
+                if ($replaced !== $key && $replaced !== $mybb->get_input('replace_talent_key')) return 'changed';
+                $slots = array_filter($slots,static fn($assigned): bool => $assigned !== $key);
+                $slots[$slot] = $key;
+                $state['slots'] = array_intersect($slots,array_keys($state['owned']));
+                $facts = [];
+                if (!empty($catalog[$key]['rules']['requirements'])) {
+                    af_charactersheets_require_modules(['combat_snapshot']);
+                    if (af_is_addon_enabled('knowledgebase') && af_is_addon_enabled('advancedinventory')) {
+                        require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
+                        $snapshot = af_cs_snapshot_read($fresh,['mechanical_projection'=>'acs-mechanical-properties.v1']);
+                        $facts = af_cs_talent_snapshot_facts($snapshot);
+                    }
+                }
+                if (af_cs_talent_requirements($state,$catalog,$facts)->reason($key) !== null) return 'requirement';
+            }
+            $build['talents']['slots'] = $slots;
+            $json = $db->escape_string(af_charactersheets_json_encode($build));
+            if (!$db->write_query("UPDATE `{$table}` SET build_json='{$json}',updated_at=".TIME_NOW." WHERE id={$sheet_id}",true)) {
+                throw new RuntimeException('CS_TALENT_WRITE_FAILED');
+            }
+            return null;
+        };
+        require_once AF_ADDONS.'advancedinventory/modules/WriterBoundary.php';
+        if (af_advinv_reservation_writers_enabled()) {
+            $failure = af_advinv_writer()->run([$ownerUid],$write);
+        } else {
+            if (!$db->write_query('START TRANSACTION',true)) throw new RuntimeException('CS_TALENT_WRITE_FAILED');
+            try {
+                $failure = $write();
+                if (!$db->write_query('COMMIT',true)) throw new RuntimeException('CS_TALENT_WRITE_FAILED');
+            } catch (Throwable $error) {
+                $db->write_query('ROLLBACK',true);
+                throw $error;
+            }
         }
-        $talents['slots'] = $slots;
-        $build['talents'] = $talents;
-        af_charactersheets_update_sheet_json($sheet_id, $base, $build, $progress);
+        if ($failure !== null) af_charactersheets_json_error('talent_'.$failure,af_cs_talent_label($failure),[],409);
     } elseif ($do === 'equip_equipment' || $do === 'unequip_equipment' || $do === 'set_active_weapon') {
         if (!$can_edit_loadout) {
             af_charactersheets_json_response(['success' => false, 'error' => 'Permission denied']);
