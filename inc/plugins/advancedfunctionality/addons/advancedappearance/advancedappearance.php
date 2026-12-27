@@ -210,6 +210,7 @@ function af_aa_register_hooks(): void
 
     // Финальный инжект runtime CSS в готовую страницу
     $plugins->add_hook('pre_output_page', 'af_aa_pre_output_page', 1);
+    $plugins->add_hook('pre_output_page', 'af_aa_theme_pre_output', 115);
 }
 af_aa_register_hooks();
 
@@ -2128,7 +2129,8 @@ function af_aa_policy_settings(int $uid,string $target,array $settings): array
             'overlay_end','overlay_angle','haze_color','haze_intensity','haze_opacity','haze_angle','background_position','background_size','background_repeat','background_saturation','hover_background_color',
             'author_tint','author_bg_media_id','name_bg_media_id','plaque_bg_media_id'],
         'frame'=>['border_width','border_color','radius','shadow','effect_preset','decorative_line','glow_intensity','gem_glow'],
-        'ornament'=>['image_url','image_media_id','image_fit','image_position','image_scale','avatar_media_id'],
+        'ornament'=>['image_url','image_media_id','image_fit','image_position','image_scale','avatar_media_id',
+            'label_text','font_family','font_size','font_weight','font_style','text_align','line_height','letter_spacing','padding'],
         'motion'=>['canvas'],
     ];
     foreach ($groups as $aspect=>$keys) {
@@ -2454,6 +2456,7 @@ function af_aa_prime_runtime_cache(array $uids): void
         . " AND enabled='1'"
     );
 
+    $media=[];
     while ($row = $db->fetch_array($queryPresets)) {
         $pid = (int)($row['id'] ?? 0);
         if ($pid <= 0) {
@@ -2465,7 +2468,12 @@ function af_aa_prime_runtime_cache(array $uids): void
         $row['sortorder'] = (int)($row['sortorder'] ?? 0);
 
         $GLOBALS['af_aa_preset_cache_runtime'][$pid] = $row;
+        if ((int)($row['schema_version']??0)===2) {
+            $settings=json_decode((string)$row['settings_json'],true);
+            if (is_array($settings)) $media=array_merge($media,af_aa_personal_media_ids($settings));
+        }
     }
+    if ($media && function_exists('ag_preload_media_ids')) ag_preload_media_ids($media);
 }
 
 function af_aa_decode_and_sanitize_preset_settings(string $json, array $defaults, string $targetKey = ''): array
@@ -3479,36 +3487,16 @@ function af_aa_alias_is_owned(string $filePath, string $signature): bool
 
 function af_aa_is_admin_user(int $uid = 0): bool
 {
-    global $db, $mybb;
-
-    $uid = $uid > 0 ? $uid : (int)($mybb->user['uid'] ?? 0);
-    if ($uid <= 0) {
-        return false;
+    global $mybb;
+    $actor=(int)($mybb->user['uid']??0);
+    if ($actor<1 || ($uid>0 && $uid!==$actor) || empty($mybb->usergroup['cancp'])) return false;
+    if (function_exists('is_super_admin') && is_super_admin($actor)) return true;
+    if (!function_exists('get_admin_permissions') && function_exists('af_admin_absdir')) {
+        $functions=af_admin_absdir().'/inc/functions.php';
+        if (is_readable($functions)) require_once $functions;
     }
-
-    if (function_exists('is_super_admin') && is_super_admin($uid)) {
-        return true;
-    }
-
-    $usergroup = (int)($mybb->user['usergroup'] ?? 0);
-    if ($uid === (int)($mybb->user['uid'] ?? 0) && $usergroup === 4) {
-        return true;
-    }
-
-    $additional = array_filter(array_map('intval', explode(',', (string)($mybb->user['additionalgroups'] ?? ''))));
-    if ($uid === (int)($mybb->user['uid'] ?? 0) && in_array(4, $additional, true)) {
-        return true;
-    }
-
-    if ($db->table_exists('adminoptions')) {
-        $query = $db->simple_select('adminoptions', 'uid', "uid='" . $uid . "'", ['limit' => 1]);
-        $found = (int)$db->fetch_field($query, 'uid');
-        if ($found > 0) {
-            return true;
-        }
-    }
-
-    return false;
+    return function_exists('get_admin_permissions')
+        && in_array(get_admin_permissions($actor)['advancedfunctionality']['index']??null,[1,'1',true],true);
 }
 
 function af_aa_get_front_defaults(): array
@@ -4816,8 +4804,10 @@ function af_aa_render_apstudio_page(): void
         error_no_permission();
     }
 
-    af_aa_ensure_schema();
-    af_aa_ensure_front_templates();
+    if (!af_aa_personal_schema_available()) {
+        error(af_aa_studio_text('Обновите AdvancedAppearance через ACP.', 'Update AdvancedAppearance in the Admin CP.'));
+        return;
+    }
 
     $do = af_aa_resolve_preset_do((string)$mybb->get_input('do'));
     $baseUrl = 'apstudio.php?mode=catalog&do=' . rawurlencode($do);
@@ -4847,6 +4837,7 @@ function af_aa_render_apstudio_page(): void
     $editPreset = [];
     if ($editId > 0) {
         $editPreset = af_aa_get_preset_row($editId);
+        if ((int)($editPreset['owner_uid'] ?? 0) !== 0) $editPreset = [];
         if (!empty($editPreset)) {
             $rowDo = af_aa_do_for_target((string)($editPreset['target_key'] ?? ''));
             if ($rowDo !== $do) {
@@ -4901,8 +4892,10 @@ function af_aa_render_fittingroom_page(): void
         error_no_permission();
     }
 
-    af_aa_ensure_schema();
-    af_aa_ensure_front_templates();
+    if (!af_aa_personal_schema_available()) {
+        error(af_aa_studio_text('Обновите AdvancedAppearance через ACP.', 'Update AdvancedAppearance in the Admin CP.'));
+        return;
+    }
 
     $do = af_aa_resolve_preset_do((string)$mybb->get_input('do'));
     $rows = af_aa_fetch_presets_for_do($do, true);

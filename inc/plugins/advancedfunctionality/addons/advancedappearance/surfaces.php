@@ -4,25 +4,67 @@ if (!defined('IN_MYBB')) die('No direct access');
 
 function af_aa_studio_surface_registry(): array
 {
+    static $registry;
+    if ($registry!==null) return $registry;
     $background=['background_color','gradient_color','gradient_angle','background_opacity','darkening','background_position','background_size','background_media_id'];
-    $all=array_values(array_diff(array_keys(af_aa_studio_fields()),array_keys(af_aa_postbit_fields())));
-    $entry=static fn($label,$selector,$fields=null)=>['label'=>$label,'selector'=>$selector,'fields'=>$fields??$all];
-    return [
+    $background=array_merge($background,['overlay_mode','overlay_intensity','background_repeat']);
+    $legacy=array_values(array_diff(array_keys(af_aa_studio_fields()),array_keys(af_aa_postbit_fields())));
+    $type=['text_color','font_family','font_weight','font_size','line_height','letter_spacing'];
+    $frame=['border_color','border_width','radius','shadow','glow_color','glow_intensity','decorative_line'];
+    $panel=array_merge($background,$frame);
+    $interactive=array_merge($type,['hover_color','hover_background_color','hover_border_color']);
+    $entry=static fn($ru,$en,$selector,$editable,$previous=[])=>[
+        'label'=>af_aa_studio_text($ru,$en),'selector'=>$selector,'editable_fields'=>$editable,
+        'fields'=>array_values(array_unique(array_merge($editable,$previous))),
+    ];
+    return $registry=[
         'postbit'=>af_aa_postbit_surface(),
-        'profile'=>['purpose'=>'appearance_profile_bg','css'=>['adaptivethemeframework/assets/surfaces/profile.css'],'canvas'=>true,'components'=>[
-            'page'=>$entry('Фон страницы','',$background),'hero'=>$entry('Hero','.atf-profile__hero'),
-            'banner'=>$entry('Баннер','.atf-profile-hero'),'cards'=>$entry('Карточки',':is(.atf-profile__panel:not([data-panel="sheet"]),.atf-profile-native,.atf-profile-signature)'),
-            'navigation'=>$entry('Навигация','.atf-profile-nav'),'infobox'=>$entry('Инфобокс',':is(.af-apui-character-infobox,.atf-profile-native)'),
-            'headings'=>$entry('Заголовки',':is(.atf-profile-hero__name,.atf-profile-signature__title)')]],
+        'profile'=>['purpose'=>'appearance_profile_bg','css'=>['adaptivethemeframework/assets/surfaces/profile.css','adaptivethemeframework/assets/surfaces/signature.css','advancedprofileui/assets/advancedprofileui.css'],'canvas'=>true,'components'=>[
+            'page'=>$entry('Фон профиля','Profile background','',$background),
+            'hero'=>$entry('Верхняя панель','Hero','.atf-profile__hero',$panel,$legacy),
+            'banner'=>$entry('Баннер','Banner','.atf-profile-hero',array_merge($panel,['accent_color','icon_color']),$legacy),
+            'avatar'=>$entry('Рамка аватара','Avatar frame','.atf-profile-hero__avatar',$frame),
+            'headings'=>$entry('Имя и заголовки','Name and headings',':is(.atf-profile-hero__name,.atf-profile-signature__title)',$type,$legacy),
+            'metadata'=>$entry('Второстепенный текст','Secondary text',':is(.atf-profile-hero__meta,.atf-profile-hero__rank,.atf-profile-native__label)',$type),
+            'navigation'=>$entry('Навигация','Navigation','.atf-profile-nav',$panel,$legacy),
+            'tabs'=>$entry('Вкладки','Tabs','.atf-profile-nav__item',$interactive),
+            'cards'=>$entry('Карточки','Cards',':is(.atf-profile__panel:not([data-panel="sheet"]),.atf-profile-native,.atf-profile-signature)',$panel,$legacy),
+            'card_headings'=>$entry('Заголовки карточек','Card headings',':is(.atf-profile__panel:not([data-panel="sheet"]) h2,.atf-profile-native h2,.atf-profile-native__label)',$type),
+            'infobox'=>$entry('Инфобокс и панели','Infobox and panels',':is(.af-apui-character-infobox,.atf-profile-native)',$panel,$legacy),
+            'fields'=>$entry('Профильные данные','Profile fields',':is(.atf-profile-native__value,.af-apui-character-row dd)',array_merge($type,['link_color'])),
+            'stats'=>$entry('Статистика','Statistics',':is(.atf-profile-stat,.af-apui-profile-stat)',array_merge($type,['icon_color','value_color'])),
+            'signature'=>$entry('Подпись','Signature',':is(.atf-profile-signature__body:not(:has(.atf-post__signature)),.atf-profile-signature__body .atf-post__signature)',array_merge($panel,$type,['link_color','heading_color'])),
+        ]],
         'sheet'=>['purpose'=>'appearance_sheet_bg','css'=>['charactersheets/assets/charactersheets.css'],'canvas'=>true,'components'=>[
-            'page'=>$entry('Фон листа','',$background),'hero'=>$entry('Панель персонажа',':is(.af-cs-summary,.af-cs-arpg-top__right)'),
-            'panels'=>$entry('Декоративные панели',':is(.af-cs-section,.af-cs-panel,.af-cs-tab,.af-cs-arpg-panel)'),
-            'text'=>$entry('Текст',':is(.af-cs-tab,.af-cs-summary,.af-cs-arpg-top__right)'),
-            'headings'=>$entry('Заголовки',':is(h1,h2,h3,.af-cs-section-title)')]],
-        'theme'=>['purpose'=>'appearance_theme_bg','css'=>['adaptivethemeframework/assets/surfaces/forum.css','adaptivethemeframework/assets/surfaces/navigation.css'],'canvas'=>false,'components'=>[
-            'page'=>$entry('Фон интерфейса','',$background),'cards'=>$entry('Карточки форума',':is(.atf-forum-category,.atf-forum-row,.atf-thread-row)'),
-            'navigation'=>$entry('Навигация',':is(.atf-breadcrumbs,.atf-forumdisplay__toolbar,.atf-pagination)'),
-            'headings'=>$entry('Заголовки',':is(.atf-forum-category__title,.atf-forum-row__title)')]],
+            'page'=>$entry('Фон листа','Sheet background','',$background),
+            'hero'=>$entry('Верхняя панель','Summary',':is(.af-cs-summary,.af-cs-arpg-top__right)',$panel,$legacy),
+            'portrait'=>$entry('Рамка портрета','Portrait frame','.af-cs-portrait',$frame),
+            'panels'=>$entry('Панели','Panels',':is(.af-cs-section,.af-cs-panel,.af-cs-tab,.af-cs-arpg-panel)',$panel,$legacy),
+            'text'=>$entry('Текст','Text',':is(.af-cs-tab,.af-cs-summary,.af-cs-arpg-top__right)',['font_family','font_size','line_height'],$legacy),
+            'headings'=>$entry('Имя и заголовки','Name and headings',':is(h1,h2,h3,.af-cs-section-title,.af-cs-name-ru__main)',$type,$legacy),
+            'attributes'=>$entry('Характеристики','Attributes',':is(.af-cs-attrs,.af-cs-arpg-panel--stats)',$panel),
+            'tabs'=>$entry('Вкладки','Tabs','.af-cs-tabs__nav button:not(:disabled)',$interactive),
+            'resources'=>$entry('Панель ресурсов','Resources',':is(.af-cs-stats,.af-cs-arpg-wallet)',$frame),
+            'abilities'=>$entry('Способности','Abilities',':is(.af-cs-abilities,[data-afcs-tab-content="arpg-abilities"])',$panel),
+            'talents'=>$entry('Таланты','Talents',':is(.af-cs-feats,[data-afcs-tab-content="arpg-talents"])',$panel),
+            'equipment'=>$entry('Экипировка','Equipment',':is(.af-cs-equipment-wrap,[data-afcs-tab-content="arpg-equipment"])',$panel),
+            'inventory'=>$entry('Карточка инвентаря в листе','Sheet inventory card','.af-cs-equipment-item-card',$frame),
+            'actions'=>$entry('Кнопки верхней панели','Summary buttons','.af-cs-header-actions :is(a,button:not(:disabled))',
+                ['hover_border_color','hover_background_color','border_color','radius']),
+            'links'=>$entry('Ссылки в описании','Description links','[data-afcs-main-refresh] p a',$interactive),
+        ]],
+        'theme'=>['purpose'=>'appearance_theme_bg','css'=>['adaptivethemeframework/assets/surfaces/forum.css','adaptivethemeframework/assets/surfaces/index.css','adaptivethemeframework/assets/surfaces/navigation.css'],'canvas'=>false,'components'=>[
+            'page'=>$entry('Фон интерфейса','Interface background','',$background),
+            'cards'=>$entry('Карточки форума','Forum cards',':is(.atf-forum-category,.atf-forum-card,.atf-forum-row,.atf-thread-row)',$panel,$legacy),
+            'categories'=>$entry('Категории форума','Forum categories','.atf-forum-category__header',$panel),
+            'topics'=>$entry('Строки тем','Topic rows','.atf-topic-card',$panel),
+            'navigation'=>$entry('Панели навигации','Navigation panels',':is(.atf-breadcrumbs,.atf-forumdisplay__toolbar,.atf-topic-list__actions,.atf-pagination,.pagination)',$panel,$legacy),
+            'breadcrumbs'=>$entry('Хлебные крошки','Breadcrumbs','.atf-breadcrumbs a',$interactive),
+            'pagination'=>$entry('Страницы','Pagination',':is(.atf-pagination,.pagination) :is(a,.pagination_current)',$interactive),
+            'headings'=>$entry('Заголовки','Headings',':is(.atf-forum-category__title,.atf-forum-card__title,.atf-forum-row__title,.atf-topic-card__title)',$type,$legacy),
+            'links'=>$entry('Ссылки в заголовках','Title links',':is(.atf-forum-category__title a,.atf-forum-card__title a,.atf-forum-row__title a,.atf-topic-card__title a)',$interactive),
+            'buttons'=>$entry('Кнопки списка тем','Topic list buttons',':is(.atf-forumdisplay__toolbar,.atf-topic-list__actions,.atf-topic-list__forum-actions) :is(a,button:not(:disabled))',$interactive),
+        ]],
     ];
 }
 
@@ -33,7 +75,7 @@ function af_aa_studio_root(int $uid,string $target,bool $preview=false): string
         'postbit'=>'.atf-post.af-aa-postbit-user-'.$uid,
         'profile'=>'.atf-profile.af-aa-profile-user-'.$uid,
         'sheet'=>'.af-cs-page[data-af-apui-owner-uid="'.$uid.'"]',
-        'theme'=>$preview?'.aa-theme-preview':'body.af-aa-theme-viewer-'.$uid,
+        'theme'=>$preview?'.aa-theme-preview':'body.atf-active.af-aa-theme-viewer-'.$uid.':not([data-af-layout="content-only"])',
         default=>throw new AF_AA_PersonalException('Unknown surface.',422),
     };
 }
@@ -46,7 +88,7 @@ function af_aa_surface_settings(int $uid,string $target): ?array
     catch(AF_AA_PersonalException $e){return null;}
 }
 
-function af_aa_surface_effect_block(int $uid,string $target,array $settings): string
+function af_aa_surface_effect_config(int $uid,string $target,array $settings): array
 {
     $config=af_aa_studio_canvas($uid,$settings,$target);
     $viewer = function_exists('af_atf_viewer_policy') ? af_atf_viewer_policy() : null;
@@ -61,8 +103,15 @@ function af_aa_surface_effect_block(int $uid,string $target,array $settings): st
             }
         }
     }
+    return $config;
+}
+
+function af_aa_surface_effect_block(int $uid,string $target,array $settings): string
+{
+    $config=af_aa_surface_effect_config($uid,$target,$settings);
+    if (!$config) return '';
     return '<script type="application/json" data-af-appearance-surface-effects-config>'
-        .json_encode($config?:new stdClass(),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script>';
+        .json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script>';
 }
 
 /** CharacterSheets calls this after its permission-checked renderer, including AJAX/lazy fragments. */
@@ -70,8 +119,15 @@ function af_aa_surface_fragment(string $html,int $uid,string $target): string
 {
     if ($target!=='sheet' || $uid<1 || $html==='') return $html;
     $settings=af_aa_surface_settings($uid,$target);if ($settings===null) return $html;
+    if (function_exists('ag_preload_media_ids')) ag_preload_media_ids(af_aa_personal_media_ids($settings));
     $css=af_aa_personal_compile_css($uid,$settings,false,$target);
-    $payload='<style data-aa-surface="sheet-'.$uid.'">'.$css.'</style>'.af_aa_surface_effect_block($uid,$target,$settings);
+    static $fontsDelivered=false;
+    $fonts='';
+    if (!$fontsDelivered && str_contains($css,'--aa-font-family:"')) {
+        $fonts=af_aa_studio_fonts_link();
+        $fontsDelivered=$fonts!=='';
+    }
+    $payload=$fonts.'<style data-aa-surface="sheet-'.$uid.'">'.$css.'</style>'.af_aa_surface_effect_block($uid,$target,$settings);
     return preg_replace_callback('~<div\b[^>]*\bclass=["\'][^"\']*\baf-cs-page\b[^"\']*["\'][^>]*>~i',
         static fn($m)=>$m[0].$payload,$html,1);
 }
@@ -79,7 +135,7 @@ function af_aa_surface_fragment(string $html,int $uid,string $target): string
 /** Profile belongs to the viewed owner; UI theme belongs exclusively to this request's viewer. */
 function af_aa_surfaces_pre_output(string &$page): void
 {
-    global $mybb,$memprofile;
+    global $memprofile;
     if (!af_aa_is_enabled() || defined('IN_ADMINCP') || af_aa_is_preview_script() || !str_contains($page,'</head>')) return;
     if (function_exists('af_frontend_asset_allowed') && !af_frontend_asset_allowed(AF_AA_ID,'runtime_css',null,['has_appearance_runtime'=>true])) return;
     $css='';$profileUid=(int)($memprofile['uid']??0);
@@ -91,22 +147,36 @@ function af_aa_surfaces_pre_output(string &$page): void
             $page=preg_replace_callback('~<main\b[^>]*\bdata-profile-uid=["\']'.$profileUid.'["\'][^>]*>~i',static fn($m)=>$m[0].$payload,$page,1);
         }
     }
+    if ($css!=='') {
+        $fonts=!str_contains($page,'data-aa-local-fonts') && str_contains($css,'--aa-font-family:') ? af_aa_studio_fonts_link() : '';
+        $page=str_replace('</head>',$fonts.'<style data-aa-personal-surfaces>'.$css.'</style></head>',$page);
+    }
+}
+
+/** Wait for ATF to finish promoting native shells and adding its background layer. */
+function af_aa_theme_pre_output(string &$page): void
+{
+    global $mybb;
+    if (!af_aa_is_enabled() || defined('IN_ADMINCP') || af_aa_is_preview_script() || !str_contains($page,'</head>')
+        || !preg_match('~<body\b[^>]*class=["\'][^"\']*\batf-active\b~i',$page)) return;
+    if (function_exists('af_frontend_asset_allowed') && !af_frontend_asset_allowed(AF_AA_ID,'runtime_css',null,['has_appearance_runtime'=>true])) return;
     $uid=(int)($mybb->user['uid']??0);
-    $themePolicy = af_aa_atf_scope('theme',$uid,$uid > 0 && (bool)af_aa_personal_active_row($uid,'theme'));
-    if (!empty($themePolicy['rule'])) {
-        $page = preg_replace_callback('~<body\b[^>]*\bclass=["\'][^"\']*\batf-active\b[^"\']*["\'][^>]*>~i',
-            static fn($m)=>\ATF\Contracts\RuntimeV1::decoratePolicy($m[0],'personal','theme',$themePolicy['rule'],
-                $themePolicy['personalMotion'],$themePolicy['appearance']),$page,1) ?? $page;
-    }
-    if ($uid>0 && preg_match('~<body\b[^>]*class=["\'][^"\']*\batf-active\b~i',$page) && ($s=af_aa_surface_settings($uid,'theme'))!==null) {
-        $class='af-aa-theme-viewer-'.$uid;
-        $page=preg_replace_callback('~<body\b[^>]*>~i',static function($m)use($class){
-            $tag=$m[0];if (str_contains($tag,$class)) return $tag;
-            return preg_match('~\bclass=(["\'])~i',$tag)?preg_replace('~\bclass=(["\'])~i','class=$1'.$class.' ',$tag,1):substr($tag,0,-1).' class="'.$class.'">';
-        },$page,1);
-        $css.=af_aa_personal_compile_css($uid,$s,false,'theme');
-    }
-    if ($css!=='') $page=str_replace('</head>','<style data-aa-personal-surfaces>'.$css.'</style></head>',$page);
+    $settings=$uid>0?af_aa_surface_settings($uid,'theme'):null;
+    if ($settings===null) return;
+    $themePolicy=af_aa_atf_scope('theme',$uid,true);
+    $class='af-aa-theme-viewer-'.$uid;
+    $page=preg_replace_callback('~<body\b[^>]*>~i',static function($m)use($class,$themePolicy){
+        $tag=$m[0];
+        if (str_contains($tag,$class)) return $tag;
+        $tag=af_aa_add_class_to_opening_tag($tag,$class);
+        if (empty($themePolicy['rule'])) return $tag;
+        return \ATF\Contracts\RuntimeV1::decoratePolicy($tag,'personal','theme',$themePolicy['rule'],
+            $themePolicy['personalMotion'],$themePolicy['appearance']);
+    },$page,1);
+    $css=af_aa_personal_compile_css($uid,$settings,false,'theme');
+    if ($css==='') return;
+    $fonts=!str_contains($page,'data-aa-local-fonts') && str_contains($css,'--aa-font-family:')?af_aa_studio_fonts_link():'';
+    $page=str_replace('</head>',$fonts.'<style data-aa-personal-theme>'.$css.'</style></head>',$page);
 }
 
 /** Server templates only, inert fixture data; never evaluate user input or load a real sheet calculator. */
@@ -136,7 +206,7 @@ function af_aa_studio_template_fragment(string $path,array $values,bool $embedde
     return $source;
 }
 
-function af_aa_studio_surface_preview_markup(int $uid,string $target): string
+function af_aa_studio_surface_preview_markup(int $uid,string $target,string $variant='dnd'): string
 {
     if ($target==='postbit') return af_aa_studio_preview_markup($uid);
     $user=get_user($uid);$name=htmlspecialchars_uni($user['username']??'Персонаж');
@@ -145,30 +215,68 @@ function af_aa_studio_surface_preview_markup(int $uid,string $target): string
         if (!function_exists('af_apui_render_atf_profile_hero') || !function_exists('af_adaptivethemeframework_render_profile_main'))
             throw new AF_AA_PersonalException('Activate ATF and AdvancedProfileUI first.',503);
         $context=['uid'=>$uid,'username'=>$name,'appearance'=>['uid_class'=>'af-aa-profile-user-'.$uid],
-            'identity'=>['formattedname'=>$name,'usertitle'=>'Путешественник','memregdate'=>'01.01.2025','memlastvisitdate'=>'Сегодня','timeonline'=>'12 часов'],
+            'owner_uid'=>$uid,'identity'=>['formattedname'=>$name,'usertitle'=>'Путешественник','memregdate'=>'01.01.2025','memlastvisitdate'=>'Сегодня','timeonline'=>'12 часов'],
             'member'=>['postnum'=>128,'threadnum'=>12,'reputation'=>24],
             'avatars'=>['primary_avatar'=>rtrim((string)($GLOBALS['mybb']->settings['bburl']??''),'/').'/images/default_avatar.png'],
-            'native'=>['signature'=>'<p>История продолжается…</p>','profilefields'=>'<tr><td>Мир</td><td>Варп</td></tr>'],
-            'sections'=>['info'=>'Пример информации']];
+            'native'=>['signature'=>'<p>'.af_aa_studio_text('История продолжается…','The story continues…').'</p>',
+                'profilefields'=>'<tr><td>'.af_aa_studio_text('Мир','World').'</td><td>Warp</td></tr>'],
+            'approved_character_payload'=>['fields'=>['character_name_ru'=>['html'=>$name]]],
+            'sections'=>['info'=>'Preview']];
+        if (function_exists('af_asb_published_html') && ($signature=af_asb_published_html($uid,(string)($user['signature']??'')))!=='') {
+            $context['native']['signature']=$signature;
+        }
         $values=['memprofile'=>['uid'=>$uid],'atf_profile_context'=>['appearance'=>['uid_class'=>'af-aa-profile-user-'.$uid,'element_theme_key'=>htmlspecialchars_uni($element)]],
-            'atf_profile_hero'=>af_apui_render_atf_profile_hero($context),'atf_profile_navigation'=>af_apui_render_atf_profile_navigation($context),
+            'atf_profile_hero'=>af_apui_render_atf_profile_hero($context,true),'atf_profile_navigation'=>af_apui_render_atf_profile_navigation($context),
+            'atf_profile_before_content'=>function_exists('af_apui_render_profile_character_workspace')?af_apui_render_profile_character_workspace($context,true):'',
             'atf_profile_main'=>af_adaptivethemeframework_render_profile_main($context)];
-        return af_aa_studio_template_fragment('adaptivethemeframework/templates/member_profile.html',$values);
+        return af_aa_studio_inert_markup(af_aa_studio_template_fragment('adaptivethemeframework/templates/member_profile.html',$values));
     }
     if ($target==='sheet') {
-        return af_aa_studio_template_fragment('charactersheets/templates/charactersheet_inner.html',[
+        $block=static fn($file,$values)=>af_aa_studio_template_fragment('charactersheets/templates/blocks/'.$file.'.html',$values);
+        $description='<p>'.af_aa_studio_text('Пример описания','Sample description').' · <a href="#">'.af_aa_studio_text('ссылка','link').'</a></p>';
+        $values=[
             'sheet_owner_uid'=>$uid,'sheet_element_theme_key'=>htmlspecialchars_uni($element),'sheet_title'=>$name,'sheet_name_ru'=>$name,
-            'sheet_mode_attr'=>'dnd','sheet_id'=>0,'sheet_portrait_url'=>rtrim((string)($GLOBALS['mybb']->settings['bburl']??''),'/').'/images/default_avatar.png',
-            'sheet_level'=>'5','sheet_class'=>'Путешественник','sheet_race'=>'Человек','sheet_info_table_html'=>'<tr><td>Класс</td><td>Путешественник</td></tr>',
-            'sheet_attributes_html'=>'<div>Сила 12 · Ловкость 14 · Выносливость 13</div>','sheet_mechanics_title'=>'Особенности','sheet_mechanics_html'=>'<p>Пример описания и <a href="#">ссылки</a>. Механики не меняются.</p>']);
+            'sheet_mode_attr'=>$variant,'sheet_id'=>0,'sheet_portrait_url'=>rtrim((string)($GLOBALS['mybb']->settings['bburl']??''),'/').'/images/default_avatar.png',
+            'sheet_level_value'=>'5','sheet_info_table_html'=>'<tr><td>XP</td><td>120</td></tr>',
+            'sheet_header_actions_html'=>'<a class="button" href="#">'.af_aa_studio_text('Действия','Actions').'</a>',
+            'sheet_attributes_html'=>$block('attributes',[]).$block('stats_bars',['stats_html'=>'<p>HP 12 / 18</p>']),
+            'sheet_mechanics_title'=>af_aa_studio_text('Особенности','Features'),'sheet_mechanics_html'=>$description.$block('feats',['feats_html'=>'<p>'.af_aa_studio_text('Пример таланта','Sample feat').'</p>']),
+        ];
+        if ($variant==='arpg') {
+            $values['sheet_arpg_identity_block_html']=$block('arpg_identity',$values+['sheet_level_percent'=>45,'sheet_arpg_wallet_credits'=>120,'sheet_arpg_wallet_tokens'=>2]);
+            $values['sheet_arpg_stats_block_html']=$block('arpg_stats_panel',['sheet_arpg_stats_panel_html'=>'<p>HP 12 / 18</p>']);
+            $values['sheet_arpg_description_block_html']=$description;
+        }
+        $path=$variant==='arpg'?'charactersheet_inner_arpg':'charactersheet_inner';
+        $html=af_aa_studio_template_fragment('charactersheets/templates/'.$path.'.html',$values);
+        // Fill only the existing lazy containers. Studio never invokes game or inventory endpoints.
+        foreach (['abilities'=>'abilities','arpg-abilities'=>'abilities','arpg-talents'=>'feats','equipment'=>'equipment','arpg-equipment'=>'equipment'] as $tab=>$file) {
+            $html=preg_replace_callback('~(<div\b[^>]*data-afcs-tab-content="'.$tab.'"[^>]*>)(?=\s*</div>)~',
+                static fn($m)=>$m[1].$block($file,[$file.'_html'=>$file==='equipment'
+                    ?'<div class="af-cs-augment-card af-cs-equipment-item-card">'.$description.'</div>' : $description]),$html);
+        }
+        return preg_replace('~\sdata-afcs-(?:sheet(?:-id)?|lazy)(?==|\s|>)(?:="[^"]*")?~i','',af_aa_studio_inert_markup($html));
     }
     if ($target==='theme') {
-        $forum=['fid'=>0,'name'=>'Истории миров','description'=>'Пример интерфейса форума'];
+        $forum=['fid'=>0,'name'=>af_aa_studio_text('Истории миров','Stories of worlds'),'description'=>af_aa_studio_text('Пример интерфейса форума','Sample forum')];
         $category=af_aa_studio_template_fragment('adaptivethemeframework/templates/forumbit_depth1_cat.html',[
             'forum'=>$forum,'forum_url'=>'#','sub_forums'=>af_aa_studio_template_fragment('adaptivethemeframework/templates/forumbit_depth2_forum.html',[
                 'forum'=>$forum,'forum_url'=>'#','threads'=>'12','posts'=>'128'])]);
-        $main=af_aa_studio_template_fragment('adaptivethemeframework/templates/index.html',['forums'=>$category]);
-        return '<div class="aa-theme-preview">'.$main.'</div>';
+        $dir='adaptivethemeframework/templates/';
+        $main=af_aa_studio_template_fragment($dir.'index.html',['forums'=>$category]);
+        $language=['thread'=>af_aa_studio_text('Тема','Topic'),'replies'=>af_aa_studio_text('Ответы','Replies'),'views'=>af_aa_studio_text('Просмотры','Views'),
+            'markforum_read'=>af_aa_studio_text('Отметить прочитанным','Mark as read')];
+        $row=af_aa_studio_template_fragment($dir.'forumdisplay_thread.html',[
+            'thread'=>['tid'=>0,'threadlink'=>'#','subject'=>af_aa_studio_text('История продолжается','The story continues'),'replies'=>12,'views'=>128],
+            'language'=>$language,
+        ],false);
+        $topics=af_aa_studio_template_fragment($dir.'forumdisplay_threadlist.html',[
+            'threads'=>$row,'sorturl'=>'#','language'=>$language,
+            'multipage'=>'<div class="pagination"><span class="pagination_current">1</span> <a class="pagination_page" href="#">2</a></div>',
+        ],false);
+        $crumb=af_aa_studio_template_fragment($dir.'nav_bit.html',['navbit'=>['url'=>'#','name'=>af_aa_studio_text('Форум','Forum')]]);
+        $nav=af_aa_studio_template_fragment($dir.'nav.html',['nav'=>$crumb]);
+        return '<div class="aa-theme-preview">'.$nav.$main.$topics.'</div>';
     }
     throw new AF_AA_PersonalException('Unknown target.',422);
 }

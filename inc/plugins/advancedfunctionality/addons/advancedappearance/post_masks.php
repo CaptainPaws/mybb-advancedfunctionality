@@ -20,9 +20,7 @@ function af_aa_mask_available(): bool {
 }
 function af_aa_mask_ids(array $ids): array {return array_values(array_unique(array_filter(array_map('intval',$ids),static fn($id)=>$id>0)));}
 function af_aa_mask_media_ids(array $s): array {
-    $ids=[];foreach(['author_bg_media_id','name_bg_media_id','plaque_bg_media_id','avatar_media_id'] as $key) if(!empty($s[$key])) $ids[]=$s[$key];
-    foreach($s['components']??[] as $fields) foreach(['background_media_id','image_media_id'] as $key) if(!empty($fields[$key])) $ids[]=$fields[$key];
-    return af_aa_mask_ids($ids);
+    return af_aa_mask_ids(af_aa_personal_media_ids($s));
 }
 /** One assignment/post query and one Gallery provider query for the whole page. */
 function af_aa_mask_preload(array $pids): void {
@@ -236,14 +234,14 @@ function af_aa_mask_runtime_payload(int $pid,int $uid): array {
     $top=(int)($row['mask_topbar_media_id']??0);$side=(int)($row['mask_sidebar_media_id']??0);
     $s = af_aa_policy_settings($uid,'postbit',$s);
     if (!af_aa_policy_allows(af_aa_atf_scope('postbit',$uid,true),'ornament')) $top = $side = 0;
-    $topUrl=$top?ag_resolve_media_url($top,'full'):'';
+    $topUrl=$top && function_exists('ag_resolve_media_url')?ag_resolve_media_url($top,'full'):'';
     $topHtml='<img src="'.htmlspecialchars_uni($topUrl?:$native).'" alt="'.htmlspecialchars_uni($user['username']??'').'" loading="lazy" decoding="async" />';
     // A standalone runtime request has neither APF's postbit hook payload nor ATF's author cache.
     // Supply the same APF-owned URL used by the initial postbit; the ATF renderer stays query-free.
     $secondaryPost=['uid'=>$uid,'username'=>$user['username']??''];
     if(function_exists('af_apf_get_secondary_avatar')) $secondaryPost['af_apf_secondary_avatar_url']=af_apf_get_secondary_avatar($uid);
     $sideHtml=function_exists('af_adaptivethemeframework_resolve_post_secondary_avatar')?af_adaptivethemeframework_resolve_post_secondary_avatar($secondaryPost):'';
-    if($side && ($url=ag_resolve_media_url($side,'full'))!=='') $sideHtml='<img src="'.htmlspecialchars_uni($url).'" alt="'.htmlspecialchars_uni($user['username']??'').'" loading="lazy" decoding="async" />';
+    if($side && function_exists('ag_resolve_media_url') && ($url=ag_resolve_media_url($side,'full'))!=='') $sideHtml='<img src="'.htmlspecialchars_uni($url).'" alt="'.htmlspecialchars_uni($user['username']??'').'" loading="lazy" decoding="async" />';
     $avatarPost=['username'=>$user['username']??'','af_atf_primary_avatar'=>$topHtml,'af_atf_secondary_avatar'=>$sideHtml];
     af_aa_postbit_apply_images($avatarPost,$s);
     if (!$top) $topHtml=$avatarPost['af_atf_primary_avatar'];
@@ -270,8 +268,10 @@ function af_aa_mask_api(): void {
             if(!is_string($in['mask_json']??null))throw new AF_AA_PersonalException('Mask payload required.',422);
             $p=af_aa_mask_prepare($uid,$pid,$in['mask_json']);$s=$p['snapshot']??[];
             if(!empty($p['topbar_avatar_media_id']))$s['avatar_media_id']=$p['topbar_avatar_media_id'];
+            $s=af_aa_policy_settings($uid,'postbit',$s);
+            $sidebarAllowed=af_aa_policy_allows(af_aa_atf_scope('postbit',$uid,true),'ornament');
             $result=['css'=>af_aa_personal_compile_css($uid,$s,true),'canvas'=>af_aa_studio_canvas($uid,$s),
-                'sidebar_url'=>!empty($p['sidebar_avatar_media_id'])?ag_resolve_media_url($p['sidebar_avatar_media_id'],'full'):''];
+                'sidebar_url'=>$sidebarAllowed && !empty($p['sidebar_avatar_media_id']) && function_exists('ag_resolve_media_url')?ag_resolve_media_url($p['sidebar_avatar_media_id'],'full'):''];
         } elseif($op==='runtime'&&$pid) $result=af_aa_mask_runtime_payload($pid,$uid);
         else throw new AF_AA_PersonalException('Unknown mask operation.',422);
         echo json_encode(['ok'=>true,'data'=>$result],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR);

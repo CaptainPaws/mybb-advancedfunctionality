@@ -86,7 +86,7 @@ function af_aa_personal_schema_available(): bool
     if (!array_key_exists('af_aa_personal_schema_ready', $GLOBALS)) {
         $GLOBALS['af_aa_personal_schema_ready']=af_aa_personal_field_exists('owner_uid')
             && af_aa_personal_field_exists('schema_version') && af_aa_personal_field_exists('draft_json')
-            && af_aa_personal_field_exists('publication_state') && $db->table_exists('af_aa_slot_grants');
+            && af_aa_personal_field_exists('publication_state') && $db->table_exists(AF_AA_ASSIGNMENTS_TABLE_NAME) && $db->table_exists('af_aa_slot_grants');
     }
     return $GLOBALS['af_aa_personal_schema_ready'];
 }
@@ -151,9 +151,9 @@ function af_aa_personal_target(string $target, bool $write=true): array
     if (!$meta) throw new AF_AA_PersonalException('Unknown target.',422);
     if ($write) {
         $allowed=array_map('trim',explode(',',(string)($mybb->settings['af_advancedappearance_personal_types']??'postbit')));
+        if (!$meta['implemented'] || !in_array($target,$allowed,true)) throw new AF_AA_PersonalException('This surface is disabled in the Admin CP.',422);
         $dependencies=['profile'=>['adaptivethemeframework','advancedprofileui'],'sheet'=>['charactersheets'],'theme'=>['adaptivethemeframework']];
         if (function_exists('af_is_addon_enabled')) foreach($dependencies[$target]??[] as $addon) if(!af_is_addon_enabled($addon)) throw new AF_AA_PersonalException('Surface provider is disabled: '.$addon,503);
-        if (!$meta['implemented'] || !in_array($target,$allowed,true)) throw new AF_AA_PersonalException('Personal target is not enabled/implemented.',422);
     }
     return $meta;
 }
@@ -246,7 +246,7 @@ function af_aa_personal_slots(int $uid, string $target): array
         "owner_uid='{$uid}' AND schema_version=2 AND target_key='".$db->escape_string($target)."'"),'n');
     $capacity=min($max,$free+$purchased);
     return ['system'=>1,'free'=>$free,'purchased'=>$purchased,'maximum'=>$max,'capacity'=>$capacity,
-        'used'=>$used,'available'=>max(0,$capacity-$used),'total_with_system'=>1+$capacity];
+        'used'=>$used,'overflow'=>max(0,$used-$capacity),'available'=>max(0,$capacity-$used),'total_with_system'=>1+$capacity];
 }
 
 function af_aa_personal_title(string $title): string
@@ -258,6 +258,22 @@ function af_aa_personal_title(string $title): string
 }
 
 /** Strict sparse schema; stored=true uses fixed structural limits, not newly lowered ACP write quotas. */
+/** IDs in sparse settings shared by runtime preloading and PID snapshots. */
+function af_aa_personal_media_ids(array $settings): array
+{
+    $ids=[];
+    foreach (['author_bg_media_id','name_bg_media_id','plaque_bg_media_id','avatar_media_id'] as $key) {
+        if (is_int($settings[$key]??null) && $settings[$key]>0) $ids[]=$settings[$key];
+    }
+    foreach ((array)($settings['components']??[]) as $fields) {
+        if (!is_array($fields)) continue;
+        foreach (['background_media_id','image_media_id'] as $key) {
+            if (is_int($fields[$key]??null) && $fields[$key]>0) $ids[]=$fields[$key];
+        }
+    }
+    return $ids;
+}
+
 function af_aa_personal_decode(string $json, int $uid, bool $publish, bool $checkMedia=true, bool $stored=false, string $target='postbit'): array
 {
     af_aa_personal_target($target,false);
@@ -274,7 +290,7 @@ function af_aa_personal_decode(string $json, int $uid, bool $publish, bool $chec
             $settings[$key]=af_aa_studio_validate_components($value,$media,$target);
         } elseif ($key==='canvas') {
             if ($target==='postbit') unset($settings[$key]);
-            else $settings[$key]=af_aa_studio_validate_canvas($value);
+            else $settings[$key]=af_aa_studio_validate_canvas($value,$stored);
         } elseif ($key==='display_title') {
             if (!is_string($value)) throw new AF_AA_PersonalException('Invalid title.',422);
             $settings[$key]=$stored?$value:af_aa_personal_title($value);
@@ -317,38 +333,62 @@ function af_aa_personal_encode(array $settings): string {
     return json_encode((object)$settings,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
 }
 
-function af_aa_personal_owned_row(int $uid, int $id): array
+function af_aa_personal_owned_row(int $uid, int $id, bool $writer=false): array
 {
     global $db;
     af_aa_personal_actor($uid);
     if ($id<=0) throw new AF_AA_PersonalException('The system preset is immutable.',422);
-    $row=$db->fetch_array($db->simple_select(AF_AA_PRESETS_TABLE_NAME,'*',"id='{$id}' AND owner_uid='{$uid}' AND schema_version=2",['limit'=>1]));
+    $where="id='{$id}' AND owner_uid='{$uid}' AND schema_version=2";
+    $query=$writer ? $db->write_query('SELECT * FROM '.AF_AA_PRESETS_TABLE.' WHERE '.$where.' LIMIT 1')
+        : $db->simple_select(AF_AA_PRESETS_TABLE_NAME,'*',$where,['limit'=>1]);
+    $row=$db->fetch_array($query);
     if (!$row) throw new AF_AA_PersonalException('Preset not found.',404);
     foreach (['id','owner_uid','schema_version','enabled','sortorder'] as $key) $row[$key]=(int)$row[$key];
     return $row;
 }
 
-function af_aa_personal_create(int $uid, string $target, string $title, string $json='{}', bool $draft=false): int
+function af_aa_personal_create(int $uid, string $target, string $title, string $json='{}', bool $draft=false, ?string &$revision=null, ?string $createKey=null, bool &$reused=false): int
 {
     global $db;
     af_aa_personal_actor($uid);af_aa_personal_target($target);$title=af_aa_personal_title($title);
-    return af_aa_personal_transaction($uid,static function () use ($db,$uid,$target,$title,$json,$draft): int {
+    return af_aa_personal_transaction($uid,static function () use ($db,$uid,$target,$title,$json,$draft,&$revision,$createKey,&$reused): int {
+        $slug='user-'.$uid.'-'.($createKey===null?bin2hex(random_bytes(12)):'workshop-'.$createKey);
+        if ($createKey!==null) {
+            $where="owner_uid='{$uid}' AND schema_version=2 AND target_key='".$db->escape_string($target)."' AND slug='".$db->escape_string($slug)."'";
+            $existing=$db->fetch_array($db->write_query('SELECT * FROM '.AF_AA_PRESETS_TABLE.' WHERE '.$where.' LIMIT 1'));
+            if ($existing) {
+                $reused=true;$revision=af_aa_personal_revision($existing);
+                return (int)$existing['id'];
+            }
+        }
         if (!af_aa_personal_slots($uid,$target)['available']) throw new AF_AA_PersonalException('No free preset slots.',409);
         $settings=af_aa_personal_decode($json,$uid,!$draft,true,false,$target);
-        $data=['slug'=>$db->escape_string('user-'.$uid.'-'.bin2hex(random_bytes(12))), 'title'=>$db->escape_string($title),
+        $data=['slug'=>$db->escape_string($slug), 'title'=>$db->escape_string($title),
             'description'=>$db->escape_string($draft?'':($settings['description']??'')),'preview_image'=>'','target_key'=>$db->escape_string($target),
             'settings_json'=>$db->escape_string($draft?'{}':af_aa_personal_encode($settings)), 'owner_uid'=>$uid,'schema_version'=>2,
             'publication_state'=>$draft?'draft':'ready','enabled'=>1,'sortorder'=>0,'created_at'=>TIME_NOW,'updated_at'=>TIME_NOW];
         if ($draft) $data['draft_json']=$db->escape_string(af_aa_personal_encode($settings));
-        return (int)$db->insert_query(AF_AA_PRESETS_TABLE_NAME,$data);
+        $id=(int)$db->insert_query(AF_AA_PRESETS_TABLE_NAME,$data);
+        $revision=af_aa_personal_revision(af_aa_personal_owned_row($uid,$id,true));
+        return $id;
     });
 }
 
-function af_aa_personal_save(int $uid, int $id, string $json, bool $draft=false): void
+/** Compare the stored editor state under the existing owner lock, including same-second changes. */
+function af_aa_personal_revision(array $row): string
+{
+    $keys=['id','title','description','settings_json','draft_json','publication_state','enabled','updated_at'];
+    return hash('sha256',serialize(array_map(static fn($key)=>isset($row[$key])?(string)$row[$key]:null,$keys)));
+}
+
+function af_aa_personal_save(int $uid, int $id, string $json, bool $draft=false, ?string $revision=null): string
 {
     global $db;
-    af_aa_personal_transaction($uid,static function () use ($db,$uid,$id,$json,$draft): void {
-        $row=af_aa_personal_owned_row($uid,$id);af_aa_personal_target($row['target_key']);
+    return af_aa_personal_transaction($uid,static function () use ($db,$uid,$id,$json,$draft,$revision): string {
+        $row=af_aa_personal_owned_row($uid,$id,true);af_aa_personal_target($row['target_key']);
+        if ($revision!==null && $revision!==af_aa_personal_revision($row)) {
+            throw new AF_AA_PersonalException('Preset changed in another session. Reopen it before saving.',409);
+        }
         $settings=af_aa_personal_decode($json,$uid,!$draft,true,false,$row['target_key']);
         $data=['updated_at'=>TIME_NOW];
         if ($draft) $data['draft_json']=$db->escape_string(af_aa_personal_encode($settings));
@@ -358,6 +398,23 @@ function af_aa_personal_save(int $uid, int $id, string $json, bool $draft=false)
         }
         $db->update_query(AF_AA_PRESETS_TABLE_NAME,$data,"id='{$id}' AND owner_uid='{$uid}'");
         if (!$draft) $db->write_query('UPDATE '.AF_AA_PRESETS_TABLE." SET draft_json=NULL WHERE id='{$id}' AND owner_uid='{$uid}'");
+        return af_aa_personal_revision(af_aa_personal_owned_row($uid,$id,true));
+    });
+}
+
+/** Discard only the unfinished copy of an already published personal preset. */
+function af_aa_personal_discard_draft(int $uid,int $id,?string $revision): string
+{
+    global $db;
+    return af_aa_personal_transaction($uid,static function() use($db,$uid,$id,$revision): string {
+        $row=af_aa_personal_owned_row($uid,$id,true);
+        if ($row['publication_state']!=='ready') throw new AF_AA_PersonalException('This preset has no published version.',409);
+        if ($revision!==null && $revision!==af_aa_personal_revision($row)) {
+            throw new AF_AA_PersonalException('Preset changed in another session. Reopen it before saving.',409);
+        }
+        if ($row['draft_json']===null) return af_aa_personal_revision($row);
+        $db->write_query('UPDATE '.AF_AA_PRESETS_TABLE." SET draft_json=NULL, updated_at=".TIME_NOW." WHERE id='{$id}' AND owner_uid='{$uid}'");
+        return af_aa_personal_revision(af_aa_personal_owned_row($uid,$id,true));
     });
 }
 
@@ -511,14 +568,15 @@ function af_aa_personal_list(int $uid, string $target): array
     $rows=[];$q=$db->simple_select(AF_AA_PRESETS_TABLE_NAME,'*',"owner_uid='{$uid}' AND schema_version=2 AND target_key='".$db->escape_string($target)."'",['order_by'=>'id']);
     while($row=$db->fetch_array($q)) {
         foreach (['id','owner_uid','schema_version','enabled','sortorder'] as $key) $row[$key]=(int)$row[$key];
+        $row['revision']=af_aa_personal_revision($row);
         $rows[]=$row;
     }
     $assignment=$meta['implemented']?af_aa_get_active_assignment('user',$uid,$meta['assignment_target']):[];
     $selected=af_aa_get_preset_by_id((int)($assignment['preset_id']??0));
     $selection=['kind'=>'system','id'=>0,'title'=>'По умолчанию'];
-    if ($selected && (int)($selected['owner_uid']??0)===0 && $selected['target_key']===$meta['assignment_target']) {
+    if (!empty($selected['enabled']) && (int)($selected['owner_uid']??0)===0 && $selected['target_key']===$meta['assignment_target']) {
         $selection=['kind'=>'catalog','id'=>(int)$selected['id'],'title'=>$selected['title']];
-    } elseif ($selected && (int)($selected['owner_uid']??0)===$uid && ($selected['target_key']??'')===$target
+    } elseif (!empty($selected['enabled']) && (int)($selected['owner_uid']??0)===$uid && ($selected['target_key']??'')===$target
         && (int)($selected['schema_version']??0)===2 && ($selected['publication_state']??'')==='ready') {
         $selection=['kind'=>'personal','id'=>(int)$selected['id'],'title'=>$selected['title']];
     }
@@ -542,7 +600,7 @@ function af_aa_personal_api(): void
             if (!$body instanceof stdClass) throw new AF_AA_PersonalException('Request must be an object.',422);
             $input=(array)$body+$_GET;
         }
-        foreach (['operation','target','title','settings_json','my_post_key'] as $field) {
+        foreach (['operation','target','title','settings_json','my_post_key','revision','create_key'] as $field) {
             if (isset($input[$field]) && !is_string($input[$field])) throw new AF_AA_PersonalException('Invalid request field: '.$field,422);
         }
         foreach (['id','uid'] as $field) if (isset($input[$field]) && ((!is_int($input[$field]) && !is_string($input[$field]))
@@ -555,15 +613,37 @@ function af_aa_personal_api(): void
         }
         if (in_array($operation,['save','draft'],true) && $id>0 && !array_key_exists('settings_json',$input)) throw new AF_AA_PersonalException('settings_json required.',422);
         $json=$input['settings_json']??'{}';$title=$input['title']??'';
+        $revision=$input['revision']??null;
+        if ($revision!==null && !preg_match('/^[a-f0-9]{64}$/D',$revision)) {
+            throw new AF_AA_PersonalException('Invalid preset revision.',422);
+        }
+        $createKey=$input['create_key']??null;
+        if ($createKey!==null && !preg_match('/^[a-f0-9]{32}$/D',$createKey)) {
+            throw new AF_AA_PersonalException('Invalid create key.',422);
+        }
+        if ($id>0 && isset($input['target']) && in_array($operation,['get','draft','save','discard_draft','rename','clone','delete'],true)
+            && af_aa_personal_owned_row($uid,$id)['target_key']!==$target) {
+            throw new AF_AA_PersonalException('Preset not found for this surface.',404);
+        }
         switch ($operation) {
             case 'preview':$result=af_aa_studio_preview($uid,$json,$target);break;
             case 'list':$result=af_aa_personal_list($uid,$target);break;
             case 'get':$result=$id===0?af_aa_personal_system_preset($target):af_aa_personal_owned_row($uid,$id);break;
-            case 'create':$result=['id'=>af_aa_personal_create($uid,$target,$title,$json)];break;
+            case 'create':
             case 'draft':
-                if ($id===0) $result=['id'=>af_aa_personal_create($uid,$target,$title,$json,true)];
-                else {af_aa_personal_save($uid,$id,$json,true);$result=['id'=>$id];}break;
-            case 'save':af_aa_personal_save($uid,$id,$json);$result=['id'=>$id];break;
+            case 'save':
+                $draft=$operation==='draft';
+                $reused=false;
+                if ($operation==='create' || ($draft && $id===0)) {
+                    $id=af_aa_personal_create($uid,$target,$title,$json,$draft,$revision,$createKey,$reused);
+                } else {
+                    $revision=af_aa_personal_save($uid,$id,$json,$draft,$revision);
+                }
+                $result=['id'=>$id,'revision'=>$revision,'reused'=>$reused];
+                break;
+            case 'discard_draft':
+                $result=['id'=>$id,'revision'=>af_aa_personal_discard_draft($uid,$id,$revision)];
+                break;
             case 'rename':af_aa_personal_rename($uid,$id,$title);$result=['id'=>$id];break;
             case 'clone':$result=['id'=>af_aa_personal_clone($uid,$id,$title)];break;
             case 'delete':af_aa_personal_delete($uid,$id);$result=['deleted'=>$id];break;
