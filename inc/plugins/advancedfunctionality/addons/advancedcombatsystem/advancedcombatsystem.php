@@ -181,12 +181,18 @@ function af_advancedcombatsystem_sessions(): AF_ACS_SessionService
     require_once __DIR__.'/modules/Application/SessionService.php';
     return new AF_ACS_SessionService(new AF_ACS_SessionRepository($db),new AF_ACS_SessionAccess);
 }
-/** Explicit service composition. A future pet plugin may supply its typed owner adapter. */
+/** Explicit service composition with an optional owner adapter. */
 function af_advancedcombatsystem_entities(?AF_ACS_PermanentPetSource $pets=null): AF_ACS_EntityService
 {
     global $db;
     if(!af_is_addon_enabled('advancedcombatsystem') || !empty($GLOBALS['af_acs_deactivated']))throw new RuntimeException('ACS_DISABLED');
     require_once __DIR__.'/modules/Application/EntityService.php';
+    if ($pets === null && af_is_addon_enabled('advancedpets')
+        && is_readable(AF_ADDONS.'advancedpets/modules/PermanentPetSource.php')) {
+        require_once AF_ADDONS.'advancedpets/advancedpets.php';
+        require_once AF_ADDONS.'advancedpets/modules/PermanentPetSource.php';
+        $pets = new AF_Pets_PermanentPetSource();
+    }
     return new AF_ACS_EntityService(new AF_ACS_EntityRepository($db),new AF_ACS_SessionAccess,new AF_ACS_RegistrationSource($pets));
 }
 
@@ -448,6 +454,11 @@ function af_acs_registration_diagnostic_groups(array $issues): array
         'element_resistance_alias_collision'=>'Уберите дублирующие ключи одного элемента в сопротивлениях KB.',
 
         'permanent_pet_source_unavailable'=>'Плагин постоянных питомцев ещё не подключён.',
+        'pet_battle_busy'=>'Питомец занят в столкновении.',
+        'pet_combat_unavailable'=>'Экземпляр недоступен для боевого участия.',
+        'pet_hp_below_threshold'=>'Для вызова питомца требуется не менее половины максимального HP.',
+        'pet_bestiary_version_unavailable'=>'Закреплённая версия бестиария недоступна.',
+        'pet_admission_required'=>'Постоянного питомца можно подключить только через боевой допуск R3.',
         'source_changed_during_read'=>'Источник изменился во время проверки. Проверьте его повторно.',
         'status_resistance_alias_conflict'=>'Конфликт значений сопротивления статусам.',
         'custom_ability_effects_missing'=>'Требует настройки для ACS. Добавьте эффект собственной способности.',

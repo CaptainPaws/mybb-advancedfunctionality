@@ -2645,6 +2645,12 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
     }
     $sheet_inner = af_charactersheets_canonicalize_assets_html($sheet_inner);
     if (function_exists('af_aa_surface_fragment')) $sheet_inner=af_aa_surface_fragment($sheet_inner,$sheet_owner_uid,'sheet');
+    if ((int)($mybb->user['uid'] ?? 0) === $sheet_owner_uid && $sheet_owner_uid > 0
+        && is_callable('af_is_addon_enabled') && af_is_addon_enabled('advancedpets')
+        && is_readable(MYBB_ROOT.'pets.php') && function_exists('af_pets_labels')) {
+        $labels = af_pets_labels();
+        $sheet_inner .= '<div class="af-cs-muted"><a href="pets.php">'.htmlspecialchars_uni($labels['collection']).'</a></div>';
+    }
     if ($wrap_surface) {
         $attributes = ' data-element="' . $sheet_element_theme_key . '" data-element-surface="sheet" data-af-element-effect-host="sheet"';
         $sheet_inner = '<div class="af-aa-context af-aa-context--sheet af-apui-surface-body atf-active"' . $attributes . '>' . $sheet_inner . '</div>';

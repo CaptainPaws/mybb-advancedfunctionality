@@ -16,6 +16,7 @@ class AF_ACS_RegistrationSource
             if(!af_is_addon_enabled('knowledgebase'))return $this->blocked('dependency_unavailable');
             require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
             $dto=$this->pets->read($key,$actor);
+            if (($dto['ready'] ?? null) === false && !empty($dto['diagnostics'])) return $dto;
             if(($dto['schema_version']??null)!==1 || ($dto['contract_id']??null)!=='IC-ACS.permanent-pet-preparation.v1'
                 || ($dto['persistent']??null)!==false || ($dto['executable']??null)!==false
                 || !AF_ACS_CapabilityValidator::fingerprint($dto['fingerprint']??null)
