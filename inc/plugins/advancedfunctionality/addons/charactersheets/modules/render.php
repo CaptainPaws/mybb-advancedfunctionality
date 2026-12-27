@@ -407,13 +407,22 @@ function af_charactersheets_arpg_talent_state(array $build, int $uid): array
         $q = $db->simple_select('af_advinv_items', 'id,kb_key,qty', "uid={$uid} AND entity='abilities' AND subtype='talent' AND kb_type='arpg_talent' AND qty>0");
         while ($row = $db->fetch_array($q)) {
             $key = trim((string)$row['kb_key']);
-            if ($key !== '') $owned[$key] = ['item_id' => (int)$row['id'], 'qty' => (int)$row['qty']];
+            if ($key !== '') {
+                $owned[$key] ??= ['item_id'=>(int)$row['id'],'qty'=>(int)$row['qty'],'item_ids'=>[]];
+                $owned[$key]['item_ids'][] = (int)$row['id'];
+            }
         }
     }
     $slots = [];
     foreach ((array)af_charactersheets_deep_get($build, 'talents.slots', []) as $slot => $key) {
         $slot = trim((string)$slot); $key = trim((string)$key);
         if ($slot !== '' && $key !== '' && isset($owned[$key])) $slots[$slot] = $key;
+    }
+    if ($owned) {
+        require_once AF_ADDONS.'advancedinventory/modules/TalentRanks.php';
+        $ranks = af_advinv_talent_ranks($uid,array_map(static fn(array $row): array=>$row['item_ids'],$owned));
+        foreach ($owned as $key=>&$item) $item['rank'] = $ranks[$key];
+        unset($item);
     }
     return ['owned' => $owned, 'slots' => $slots];
 }
@@ -427,17 +436,22 @@ function af_charactersheets_arpg_talent_catalog(): array
     while ($entry = $db->fetch_array($q)) {
         $key = trim((string)($entry['key'] ?? ''));
         if ($key === '') continue;
+        if (function_exists('af_kb_entry_visible_in_context') && !af_kb_entry_visible_in_context($entry,'entry',false)) continue;
+        if (isset($rows[$key])) {
+            $rows[$key] = [];
+            continue;
+        }
         $rules = af_charactersheets_arpg_extract_entry_rules($entry);
         $rows[$key] = ['key' => $key, 'entry' => $entry, 'rules' => $rules];
     }
-    return $rows;
+    return array_filter($rows);
 }
 
 function af_cs_talent_requirements(array $state, array $catalog, array $facts = []): AF_CS_TalentRequirements
 {
     require_once __DIR__.'/talent_requirements.php';
     $rules = array_column($catalog,'rules','key');
-    $owned = array_fill_keys(array_keys($state['owned']),1);
+    $owned = array_map(static fn(array $item): int => $item['rank'],$state['owned']);
     return new AF_CS_TalentRequirements($rules,$owned,$state['slots'],af_cs_talent_build_facts($facts,array_intersect_key($rules,$owned)));
 }
 
@@ -1452,6 +1466,14 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
             if (!array_key_exists($field,$baseStats)) unset($character_stats[$field]);
         }
     }
+    if ($has_kb_character && af_is_addon_enabled('advancedcombatsystem') && af_is_addon_enabled('characterworkflow')) {
+        require_once __DIR__.'/talent_requirements.php';
+        require_once __DIR__.'/development_modifiers.php';
+        $developmentFacts = af_cs_talent_build_facts($talentFacts,[],true);
+        $typedTalents = array_values(array_filter($epSources,static fn(array $source): bool => $source['kind'] === 'talent'));
+        $development = af_cs_apply_development_modifiers($character_stats,$typedTalents,$developmentFacts['specialization_inputs'] ?? []);
+        $character_stats = $development['stats'];
+    }
     $statSources = [];
     if (function_exists('af_kb_build_arpg_character_stats_from_sources')) {
         $profile = ['character_level'=>$level];
@@ -2086,6 +2108,9 @@ function af_charactersheets_arpg_render_talent_tree_html(array $sheet_arpg_vm, b
         $description = trim(strip_tags(af_charactersheets_kb_pick_text($entry, 'description')));
         $initial = function_exists('mb_substr') ? mb_substr($title, 0, 1) : substr($title, 0, 1);
         $position = $positions[$id] ?? ['x' => 500, 'y' => 110];
+        $progress = function_exists('af_kb_talent_max_rank') ? af_kb_talent_max_rank($rules) : 1;
+        $ownedRank = $state['owned'][$id]['rank'] ?? 0;
+        $progressText = $progress > 1 ? ' · '.$ownedRank.'/'.$progress : '';
         $stateLabel = $isActive ? 'Активен' : ($isAssigned ? af_cs_talent_label('suspended') :
             ($available ? 'Доступен' : ($isOwned ? 'Получен' : 'Заблокирован')));
         $html .= '<button type="button" class="af-cs-arpg-talent-node' . ($isOwned ? ' is-owned' : ' is-locked') . ($available ? ' is-available' : '') . ($isActive ? ' is-active' : '') . ($isRoot ? ' is-root' : '') . '"'
@@ -2097,11 +2122,17 @@ function af_charactersheets_arpg_render_talent_tree_html(array $sheet_arpg_vm, b
             . ' data-afcs-arpg-talent-confirm="' . htmlspecialchars_uni($prompt) . '"'
             . ' title="' . htmlspecialchars_uni($description) . '" aria-label="' . htmlspecialchars_uni($title . '. ' . $stateLabel) . '">'
             . '<span class="af-cs-arpg-talent-orbit" aria-hidden="true"></span><span class="af-cs-arpg-talent-glyph">' . htmlspecialchars_uni($isRoot ? '◆' : $initial) . '</span>'
-            . '<span class="af-cs-arpg-talent-name">' . htmlspecialchars_uni($title) . '</span><small>' . htmlspecialchars_uni($stateLabel) . ' · ' . htmlspecialchars_uni($slot) . '</small>'
+            . '<span class="af-cs-arpg-talent-name">' . htmlspecialchars_uni($title) . '</span><small>' . htmlspecialchars_uni($stateLabel.$progressText) . ' · ' . htmlspecialchars_uni($slot) . '</small>'
             . '</button>';
     }
 
     if (!$catalog) $html .= '<div class="af-cs-arpg-tree-empty">Таланты ещё не добавлены в базу знаний.</div>';
+    $storedSlots = (array)($build['talents']['slots'] ?? []);
+    if ($canEdit && $storedSlots) {
+        $html .= '<button type="button" class="atf-button" data-afcs-talent-reset="'.af_cs_talent_slot_revision($storedSlots).'"'
+            .' data-afcs-talent-confirm="'.htmlspecialchars_uni(af_cs_talent_label('reset_confirm')).'">'
+            .htmlspecialchars_uni(af_cs_talent_label('reset_slots')).'</button>';
+    }
     $html .= '</div></div><p class="af-cs-arpg-talent-help">Выберите узел, чтобы прочитать описание или изменить активный талант. Связи показывают необходимые предыдущие таланты.</p></section>';
     return $html;
 }

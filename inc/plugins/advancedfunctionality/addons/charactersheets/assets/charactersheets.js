@@ -1485,6 +1485,15 @@
           if (tree.__afArpgTalentBound) return;
           tree.__afArpgTalentBound = true;
           var canEditTalents = tree.getAttribute('data-afcs-arpg-can-edit') === '1';
+          var resetTalents = tree.querySelector('[data-afcs-talent-reset]');
+          if (canEditTalents && resetTalents) {
+            resetTalents.addEventListener('click', function () {
+              if (!window.confirm(resetTalents.getAttribute('data-afcs-talent-confirm'))) return;
+              afCsAjax('reset_talent_slots', {
+                slot_revision: resetTalents.getAttribute('data-afcs-talent-reset')
+              }).then(function () { window.location.reload(); });
+            });
+          }
           tree.querySelectorAll('[data-afcs-arpg-talent-node]').forEach(function (node) {
             node.addEventListener('click', function () {
               var title = node.querySelector('span');

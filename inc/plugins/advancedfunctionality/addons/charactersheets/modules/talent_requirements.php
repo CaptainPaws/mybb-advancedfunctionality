@@ -46,7 +46,9 @@ final class AF_CS_TalentRequirements
     private function check(string $key, bool $active, int $rank): ?string
     {
         if (!isset($this->rules[$key])) return 'talent_definition_unavailable';
-        if (($this->ownedRanks[$key] ?? 0) < $rank) return 'talent_rank_unavailable';
+        $ownedRank = $this->ownedRanks[$key] ?? 0;
+        $maximum = function_exists('af_kb_talent_max_rank') ? af_kb_talent_max_rank($this->rules[$key]) : 1;
+        if ($ownedRank < $rank || $ownedRank > $maximum) return 'talent_rank_unavailable';
         if ($active && !isset($this->assigned[$key])) return 'talent_inactive';
         if ($active && isset($this->invalidSlots[$key])) return 'talent_slot_unavailable';
         if ($active && isset($this->exclusions[$key])) return 'talent_mutual_exclusion';
@@ -104,6 +106,12 @@ function af_cs_talent_slots(array $rules): array
     return $slots;
 }
 
+function af_cs_talent_slot_revision(array $slots): string
+{
+    ksort($slots,SORT_STRING);
+    return hash('sha256',json_encode($slots,JSON_THROW_ON_ERROR));
+}
+
 function af_cs_talent_label(string $key): string
 {
     global $lang;
@@ -153,7 +161,7 @@ function af_cs_talent_build_facts(array $facts, array $rulesByKey, bool $include
             if (str_starts_with($key,'learned_rank.')) $learned[substr($key,13)] = AF_ACS_CompetenceRank::from($value['value']);
         }
         $facts['learned_ranks'] = array_map(static fn(AF_ACS_CompetenceRank $rank): int => $rank->value,$learned);
-        $accepted = af_cwf_current_specializations($facts['tid'],$facts['sheet_id']);
+        $accepted = $facts['proposed_specializations'] ?? af_cwf_current_specializations($facts['tid'],$facts['sheet_id']);
         if ($accepted === null || $accepted['class'] !== $facts['class']) return $facts;
         $specs = (new AF_ACS_SpecializationService())->validate(
             new AF_ACS_SpecializationContext($facts['class'],$facts['level'],$learned,$facts['class_version'] ?? null),
@@ -185,6 +193,7 @@ function af_cs_talent_build_facts(array $facts, array $rulesByKey, bool $include
             }
             $facts['talent_access'] = $access;
             $facts['specialization_abilities'] = $specAbilities;
+            $facts['specialization_inputs'] = $specs->inputs;
         }
     } catch (RuntimeException|DomainException $error) {
         // Missing authoritative facts keep the dependent talent suspended.

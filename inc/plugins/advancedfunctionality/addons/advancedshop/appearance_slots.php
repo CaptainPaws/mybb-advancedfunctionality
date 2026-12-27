@@ -181,12 +181,12 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         [$items,$totals]=af_advancedshop_checkout_collect_items((int)$cart['cart_id']);
         if (!$items || !$totals) throw new RuntimeException('empty');
         $development = [];
-        $competencies = array_filter($items,static fn(array $item): bool => $item['kb_type'] === 'arpg_competency');
+        $competencies = array_filter($items,'af_advancedshop_is_development_product');
         if ($competencies) {
-            require_once __DIR__.'/competency_products.php';
+            require_once __DIR__.'/development_products.php';
             try {
-                $development = af_advancedshop_competency_quote($uid,$competencies,true);
-                if ($requestedKey === '' || !hash_equals(af_advancedshop_competency_cart_permit($key,$development['offers']),$developmentPermit)) {
+                $development = af_advancedshop_development_quote($uid,$competencies,true);
+                if ($requestedKey === '' || !hash_equals(af_advancedshop_development_cart_permit($key,$development['offers']),$developmentPermit)) {
                     throw new RuntimeException('operation_state_changed');
                 }
             } catch (RuntimeException $error) {
@@ -230,7 +230,7 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         }
         foreach ($items as $line=>$item) {
             if (isset($item['development'])) {
-                af_advancedshop_deliver_competency($uid,$id,(int)$line,$development['subject'],$item['development']);
+                af_advancedshop_deliver_development($uid,$id,(int)$line,$development['subject'],$item);
             } else {
                 af_advancedshop_grant_inventory_item($uid,$item,$id,(int)$line);
             }

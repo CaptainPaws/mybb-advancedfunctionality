@@ -80,6 +80,13 @@ final class AF_CWF_SpecializationChanges
         $after = af_cs_preview_specializations_snapshot($snapshot,$selection);
         if (!$after->jsonSerialize()['ready']) return ['error'=>af_atf_spec_message($after->serverData()['diagnostics'])];
         $result = $after->serverData();
+        if (array_filter($snapshot['talent_states'] ?? [],static fn(array $talent): bool => $talent['active_slot'] !== null)) {
+            $candidateSnapshot = af_cs_snapshot_read($sheet,['mechanical_projection'=>AF_ACS_MechanicalResult::VERSION,
+                'proposed_specializations'=>['class'=>$class,'items'=>$selection]]);
+            $candidate = af_cs_preview_specializations_snapshot($candidateSnapshot,$selection);
+            if (!$candidate->jsonSerialize()['ready']) return ['error'=>af_atf_spec_message($candidate->serverData()['diagnostics'])];
+            $result = $candidate->serverData();
+        }
         $beforePins = $baseline['specialization_versions'];
         $afterPins = $result['specialization_versions'];
         ksort($beforePins,SORT_STRING);

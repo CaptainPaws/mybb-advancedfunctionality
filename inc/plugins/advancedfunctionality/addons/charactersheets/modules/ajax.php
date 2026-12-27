@@ -88,6 +88,7 @@ function af_charactersheets_handle_api_impl(): void
         'set_active_weapon',
         'equip_talent',
         'unequip_talent',
+        'reset_talent_slots',
         'reset_attributes',
         'reset_skills',
     ], true)) {
@@ -709,7 +710,7 @@ function af_charactersheets_handle_api_impl(): void
         $augmentations['slots'] = $slots;
         $build['augmentations'] = $augmentations;
         af_charactersheets_update_sheet_json($sheet_id, $base, $build, $progress);
-    } elseif ($do === 'equip_talent' || $do === 'unequip_talent') {
+    } elseif (in_array($do,['equip_talent','unequip_talent','reset_talent_slots'],true)) {
         if (!$can_edit_loadout) {
             af_charactersheets_json_response(['success' => false, 'error' => 'Permission denied']);
         }
@@ -734,8 +735,11 @@ function af_charactersheets_handle_api_impl(): void
             $build = af_charactersheets_json_decode((string)$fresh['build_json']);
             $slots = (array)($build['talents']['slots'] ?? []);
             $key = trim($mybb->get_input('key'));
-            if ($key === '') return 'requirement';
-            if ($do === 'unequip_talent') {
+            if ($do !== 'reset_talent_slots' && $key === '') return 'requirement';
+            if ($do === 'reset_talent_slots') {
+                if (!hash_equals(af_cs_talent_slot_revision($slots),$mybb->get_input('slot_revision'))) return 'changed';
+                $slots = [];
+            } elseif ($do === 'unequip_talent') {
                 $slots = array_filter($slots,static fn($assigned): bool => $assigned !== $key);
             } else {
                 $catalog = af_charactersheets_arpg_talent_catalog();
