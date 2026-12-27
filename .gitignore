@@ -1,1 +1,6 @@
 /engine/target/
+
+/inc/plugins/pluginloaderhub/packages/
+/inc/plugins/pluginloaderhub/tmp/
+/inc/plugins/pluginloaderhub/.backup/
+/inc/plugins/pluginloaderhub/.deploy.*.json
