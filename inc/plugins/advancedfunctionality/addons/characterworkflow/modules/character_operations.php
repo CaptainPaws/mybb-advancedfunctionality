@@ -5,12 +5,14 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 enum AF_CWF_CharacterOperationType: string
 {
     case SpecializationChange = 'acs.specialization.change';
+    case CompetencyDevelopment = 'acs.competency.development';
     case LegacyCompetencies = 'acs.starting_competencies.legacy_grant';
 }
 
 enum AF_CWF_CharacterOperationAction: string
 {
     case Submit = 'submit';
+    case Grant = 'grant';
     case Approve = 'approve';
     case Reject = 'reject';
     case Correct = 'acs.starting_competencies.correction';
@@ -95,6 +97,7 @@ final class AF_CWF_CharacterOperationStore
         $validEvent = match ($state) {
             AF_CWF_CharacterOperationState::Pending => $action === AF_CWF_CharacterOperationAction::Submit && $row['mode'] === 'manual',
             AF_CWF_CharacterOperationState::Completed => match ($action) {
+                AF_CWF_CharacterOperationAction::Grant => $type === AF_CWF_CharacterOperationType::CompetencyDevelopment && $row['mode'] === 'manual',
                 AF_CWF_CharacterOperationAction::Submit => $row['mode'] === 'auto',
                 AF_CWF_CharacterOperationAction::Approve => $row['mode'] === 'manual',
                 AF_CWF_CharacterOperationAction::Correct => (int)$row['revision'] > 1,
@@ -127,7 +130,7 @@ final class AF_CWF_CharacterOperationStore
         $expected = $previous?->revision ?? 0;
         $revision = $expected + 1;
         $time = TIME_NOW;
-        $initiator = $action === AF_CWF_CharacterOperationAction::Submit ? $actor : $previous->initiator;
+        $initiator = in_array($action,[AF_CWF_CharacterOperationAction::Submit,AF_CWF_CharacterOperationAction::Grant],true) ? $actor : $previous->initiator;
         $version = AF_CWF_CharacterOperation::VERSION;
         $modeSql = self::literal($mode);
         $stateSql = self::literal($state->value);
