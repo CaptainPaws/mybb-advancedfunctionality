@@ -2039,7 +2039,9 @@ function af_kb_templates_install_or_update(): void
 
     foreach ($files as $file) {
         $name = basename($file, '.html');
-        if ($name === '') {
+        // Retired catalog templates may still exist in older deployments.
+        // Leave saved copies and administrator themes untouched on Update.
+        if ($name === '' || in_array($name, ['knowledgebase_list_character', 'knowledgebase_list_character_entry'], true)) {
             continue;
         }
         $tpl = @file_get_contents($file);
@@ -3396,46 +3398,53 @@ function af_kb_character_matches_filters(array $entry, array $filters): bool
     return true;
 }
 
-function af_kb_render_character_filters(array $filters, array $optionSets, string $query): string
+function af_kb_character_catalog_route(): array
 {
-    $showcase = defined('AF_CHARACTERS_PAGE_ALIAS');
-    $canonicalKb = defined('THIS_SCRIPT') && THIS_SCRIPT === 'kb.php';
-    $base = $showcase ? 'characters.php?' : ($canonicalKb ? 'kb.php?type=character' : 'misc.php?action=kb&amp;type=character');
-    $queryPart = $query !== '' ? '&amp;q=' . rawurlencode($query) : '';
-    $dimensionPart = '';
-    foreach (['gender', 'origin', 'variant', 'element'] as $name) {
-        $value = (string)($filters[$name] ?? '');
-        if ($value !== '') {
-            $dimensionPart .= '&amp;' . $name . '=' . rawurlencode($value);
-        }
-    }
-    $activeKind = (string)($filters['kind'] ?? '');
-    $tabs = '<a class="af-kb-character-filter-tab' . ($activeKind === '' ? ' is-active' : '') . '" href="' . $base . $dimensionPart . $queryPart . '">Все</a>';
-    foreach (['canon' => 'Каноны', 'original' => 'Авторские'] as $key => $label) {
-        $persisted = $key === 'canon' ? 'canons' : 'originals';
-        $tabs .= '<a class="af-kb-character-filter-tab' . ($activeKind === $persisted ? ' is-active' : '') . '" href="' . $base . '&amp;kind=' . $key . $dimensionPart . $queryPart . '">' . $label . '</a>';
+    if (defined('AF_CHARACTERS_PAGE_ALIAS')) return ['characters.php', []];
+    if (defined('THIS_SCRIPT') && THIS_SCRIPT === 'kb.php') return ['kb.php', ['type' => 'character']];
+    return ['misc.php', ['action' => 'kb', 'type' => 'character']];
+}
+
+function af_kb_character_catalog_model(array $filters, array $options, string $query): array
+{
+    require_once dirname(__DIR__, 2) . '/presentation/character-catalog/catalog.php';
+    [$script, $route] = af_kb_character_catalog_route();
+    $url = static fn(array $params): string => $script . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+    $kind = match ($filters['kind'] ?? '') { 'canons' => 'canon', 'originals' => 'original', default => '' };
+    $dimensions = array_filter(array_diff_key($filters, ['kind' => true]), static fn($value): bool => $value !== '');
+    $tabParams = $route + $dimensions + ($query !== '' ? ['q' => $query] : []);
+    $tabs = [];
+    foreach (['' => af_character_catalog_text('all'), 'canon' => af_character_catalog_text('canon'),
+                 'original' => af_character_catalog_text('original')] as $key => $label) {
+        $tabs[] = ['url' => $url($tabParams + ($key !== '' ? ['kind' => $key] : [])),
+            'label' => $label, 'active' => $kind === $key];
     }
 
-    $variantMap = [];
-    foreach (array_keys((array)($optionSets['origin'] ?? [])) as $originKey) {
-        $variantMap[(string)$originKey] = af_kb_character_filter_options('variant', af_kb_is_ru(), (string)$originKey);
+    // Keep existing deep-link dimensions when the visible controls are changed.
+    $extraDimensions = array_intersect_key($dimensions, array_flip(['archetype', 'faction', 'age']));
+    $fields = [];
+    foreach ([
+        'gender' => af_character_catalog_text('gender'),
+        'origin' => af_character_catalog_text('origin'),
+        'variant' => af_character_catalog_text('variant'),
+        'element' => af_character_catalog_text('element'),
+    ] as $name => $label) {
+        $variant = $name === 'variant';
+        if (!$variant && empty($options[$name]) && empty($filters[$name])) continue;
+        $fields[] = ['name' => $name, 'label' => $label, 'value' => (string)($filters[$name] ?? ''),
+            'options' => ['' => $label] + (array)($options[$name] ?? []), 'variant' => $variant,
+            'hidden' => $variant && (empty($filters['origin']) || empty($options['variant']))];
     }
-    $variantMapJson = htmlspecialchars_uni((string)json_encode($variantMap, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-    $html = '<div class="af-kb-character-filters' . ' af-characters-filters' . '" data-af-character-variants="' . $variantMapJson . '"><nav class="af-kb-character-filter-tabs" aria-label="Тип персонажа">' . $tabs . '</nav>'
-        . '<form class="af-kb-character-filter-fields" method="get" action="' . ($showcase ? 'characters.php' : ($canonicalKb ? 'kb.php' : 'misc.php')) . '">'
-        . ($showcase ? '' : ($canonicalKb ? '' : '<input type="hidden" name="action" value="kb" />') . '<input type="hidden" name="type" value="character" />')
-        . '<input type="hidden" name="kind" value="' . htmlspecialchars_uni($activeKind === 'canons' ? 'canon' : ($activeKind === 'originals' ? 'original' : '')) . '" />'
-        . ($query !== '' ? '<input type="hidden" name="q" value="' . htmlspecialchars_uni($query) . '" />' : '');
-    foreach (['gender' => 'Пол', 'origin' => 'Происхождение', 'variant' => 'Подтип происхождения', 'element' => 'Стихия'] as $name => $label) {
-        $disabled = $name === 'variant' && (empty($filters['origin']) || empty($optionSets['variant']));
-        $html .= '<label' . ($name === 'variant' ? ' data-af-character-variant-field' : '') . ($disabled ? ' hidden' : '') . '><span>' . $label . '</span><select name="' . $name . '"' . ($disabled ? ' disabled="disabled"' : '') . '><option value="">Все</option>';
-        foreach ((array)($optionSets[$name] ?? []) as $value => $optionLabel) {
-            $selected = ($filters[$name] ?? '') === $value ? ' selected="selected"' : '';
-            $html .= '<option value="' . htmlspecialchars_uni((string)$value) . '"' . $selected . '>' . htmlspecialchars_uni((string)$optionLabel) . '</option>';
-        }
-        $html .= '</select></label>';
+    $variants = [];
+    foreach (array_keys((array)($options['origin'] ?? [])) as $origin) {
+        $variants[(string)$origin] = af_kb_character_filter_options('variant', af_kb_is_ru(), (string)$origin);
     }
-    return $html . '<a class="af-kb-btn af-character-filter-reset" data-af-character-reset href="' . ($showcase ? 'characters.php' : ($canonicalKb ? 'kb.php?type=character' : 'misc.php?action=kb&amp;type=character')) . '" title="Сбросить фильтры" aria-label="Сбросить фильтры"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></a></form></div>';
+
+    return [
+        'action' => $script, 'hidden' => $route + ['kind' => $kind] + $extraDimensions, 'tabs' => $tabs, 'fields' => $fields,
+        'search' => ['name' => 'q', 'value' => $query], 'reset' => $url($route), 'filtered' => (bool)$dimensions,
+        'attributesHtml' => ' data-af-character-variants="' . htmlspecialchars_uni((string)json_encode($variants)) . '"',
+    ];
 }
 
 function af_kb_render_character_element_value(string $elementKey, bool $isRu): string
@@ -12528,135 +12537,81 @@ function af_kb_render_character_status_link(array $availability, bool $isRu, str
 function af_kb_catalog_entry_card(array $entry, array $typeRow, array $labels = [], string $linkLabel = ''): string
 {
     global $lang;
-
-    $entryType = (string)($entry['type'] ?? '');
-    $isCharacter = $entryType === 'character';
-
-    $profile = [];
-    if ($isCharacter) {
-        $data = af_kb_extract_character_contract($entry);
-        $profile = (array)($data['profile'] ?? []);
-        $title = trim((string)($profile['character_name_ru'] ?? $profile['character_name'] ?? ''));
-    } else {
-        $title = trim((string)af_kb_pick_text($entry, 'title'));
-    }
-    if ($title === '') {
-        $title = (string)($entry['key'] ?? 'character');
+    if (($entry['type'] ?? '') === 'character') {
+        require_once dirname(__DIR__, 2) . '/presentation/character-catalog/catalog.php';
+        return af_character_catalog_render_card('kb', af_kb_character_card_model($entry, $labels));
     }
 
-    $short = $isCharacter
-        ? trim((string)af_kb_pick_text($entry, 'short'))
-        : trim((string)af_kb_pick_text($entry, 'short'));
-
-    $pic = $isCharacter ? af_kb_sanitize_url((string)($profile['character_pic'] ?? '')) : '';
-    $kb_card_data_attr = '';
-    if ($isCharacter) {
-        // A character portrait is distinct from the entry/category icon. Keep
-        // the portrait placeholder when no actual character image is set.
-        $entryBgStyle = '';
-        $elementKey = trim((string)($profile['character_element'] ?? ''));
-        $elementThemeKey = $elementKey !== '' && af_is_addon_enabled('advancedelementtheme') && function_exists('af_elementtheme_resolve_key')
-            ? af_elementtheme_resolve_key($elementKey)
-            : '';
-        if ($elementThemeKey !== '') {
-            $kb_card_data_attr = ' data-element="' . htmlspecialchars_uni($elementThemeKey) . '"';
-        }
-    } elseif ($pic === '') {
-        $entryUi = af_kb_get_entry_ui($entry);
-        $fallbackTypeIcon = af_kb_sanitize_url((string)($typeRow['icon_url'] ?? ''));
-        $pic = af_kb_sanitize_url((string)($entryUi['icon_url'] ?? '')) ?: $fallbackTypeIcon;
-        $entryBgStyle = af_kb_build_bg_style((string)($entryUi['background_tab_url'] ?? ''));
-    } else {
-        $entryUi = af_kb_get_entry_ui($entry);
-        $entryBgStyle = '';
-    }
-
+    $title = trim((string)af_kb_pick_text($entry, 'title'));
+    if ($title === '') $title = (string)($entry['key'] ?? 'character');
+    $short = trim((string)af_kb_pick_text($entry, 'short'));
     $meta = [];
-    if ($isCharacter) {
-        $catalogProfile = $profile;
-        $catalogProfile['character_origin'] = trim((string)($profile['character_origin'] ?? ''));
-        if ($catalogProfile['character_origin'] === '') {
-            $catalogProfile['character_origin'] = trim((string)($profile['character_race'] ?? ''));
-        }
-        $catalogProfile['character_class'] = trim((string)($profile['character_archetype'] ?? '')) ?: (string)($profile['character_class'] ?? '');
-        foreach (['character_gen', 'character_origin', 'character_origin_variant', 'character_class', 'character_faction', 'category'] as $field) {
-            $value = trim((string)($catalogProfile[$field] ?? ''));
-            if ($value === '') {
-                continue;
-            }
-            $value = af_kb_character_profile_resolved_value($field, $value, true);
-            $meta[] = '<span class="af-kb-char-chip">' . htmlspecialchars_uni($value) . '</span>';
-        }
-    } else {
-        $itemKind = trim((string)($entry['item_kind'] ?? ''));
-        if ($itemKind !== '') {
-            $meta[] = htmlspecialchars_uni($itemKind);
-        }
-        $typeTitle = trim((string)af_kb_pick_text($typeRow, 'title'));
-        if ($typeTitle !== '' && !$labels) {
-            $meta[] = htmlspecialchars_uni($typeTitle);
-        }
+    $itemKind = trim((string)($entry['item_kind'] ?? ''));
+    if ($itemKind !== '') $meta[] = $itemKind;
+    $typeTitle = trim((string)af_kb_pick_text($typeRow, 'title'));
+    if ($typeTitle !== '' && !$labels) $meta[] = $typeTitle;
+    $entryUi = af_kb_get_entry_ui($entry);
+    $cardImageUrl = af_kb_sanitize_url((string)($entry['banner_url'] ?? ''));
+    if ($cardImageUrl === '') {
+        $cardImageUrl = af_kb_sanitize_url((string)($entryUi['background_url'] ?? ''));
     }
-
-    $url = defined('MYBB_ROOT')
-        ? af_kb_url(['type' => (string)$entry['type'], 'key' => (string)$entry['key']])
-        : 'misc.php?action=kb&type=' . rawurlencode((string)$entry['type']) . '&key=' . rawurlencode((string)$entry['key']);
-    foreach ($labels as $label) {
-        $meta[] = htmlspecialchars_uni($label);
-    }
-    $kb_entry_url = htmlspecialchars_uni($url);
-    $kb_character_title = htmlspecialchars_uni($title);
-    $englishName = $isCharacter ? trim((string)($profile['character_name'] ?? '')) : '';
-    $kb_character_name_en = $englishName !== '' && $englishName !== $title
-        ? htmlspecialchars_uni($englishName)
+    $kb_category_entry_image = $cardImageUrl !== ''
+        ? '<img class="af-kb-entry-card__image" src="' . htmlspecialchars_uni($cardImageUrl) . '" alt="" loading="lazy" />'
         : '';
-    $kb_character_pic = $pic !== '' ? '<img src="' . htmlspecialchars_uni($pic) . '" alt="" loading="lazy" />' : '<div class="af-kb-char-card__pic-placeholder"></div>';
-    $kb_character_short = $short !== '' ? af_kb_parse_message($short) : '';
-    $kb_character_meta = $meta ? implode($isCharacter ? '' : ' • ', $meta) : '';
-    $kb_character_element = $isCharacter ? af_kb_render_character_element_value((string)($profile['character_element'] ?? ''), true) : '';
-    if (strpos($kb_character_element, '<img ') === false) $kb_character_element = '';
-    if ($kb_character_element !== '') $kb_character_element = '<span class="af-kb-char-card__element">' . $kb_character_element . '</span>';
-    $kb_character_status_badge = '';
-    $kb_character_status_link = '';
-    if ($isCharacter) {
-        $availability = af_kb_get_character_availability_payload($entry);
-        $kb_character_status_badge = af_kb_render_character_status_badge($availability, true);
-        $kb_character_status_link = af_kb_render_character_status_link($availability, true, 'catalog');
-    }
+    $entryIconHtml = af_kb_build_icon_html(
+        (string)($entryUi['icon_url'] ?? ''),
+        (string)($entryUi['icon_class'] ?? '')
+    );
+    $kb_category_entry_icon = $entryIconHtml !== ''
+        ? '<span class="af-kb-entry-card__icon" aria-hidden="true">' . $entryIconHtml . '</span>'
+        : '';
+    $kb_category_entry_title = htmlspecialchars_uni($title);
+    $kb_category_entry_type = implode(' • ', array_map('htmlspecialchars_uni', array_merge($meta, $labels)));
+    $kb_category_entry_short = $short !== '' ? af_kb_parse_message($short) : '';
+    $kb_category_entry_url = htmlspecialchars_uni(af_kb_url(['type' => (string)$entry['type'], 'key' => (string)$entry['key']]));
+    $kb_category_entry_label = htmlspecialchars_uni(
+        $linkLabel !== '' ? $linkLabel : ($lang->af_kb_catalog_article ?? (af_kb_is_ru() ? 'Статья' : 'Article'))
+    );
 
-    if (!$isCharacter) {
-        $entryUi = af_kb_get_entry_ui($entry);
-        $cardImageUrl = af_kb_sanitize_url((string)($entry['banner_url'] ?? ''));
-        if ($cardImageUrl === '') {
-            $cardImageUrl = af_kb_sanitize_url((string)($entryUi['background_url'] ?? ''));
-        }
-        $kb_category_entry_image = $cardImageUrl !== ''
-            ? '<img class="af-kb-entry-card__image" src="' . htmlspecialchars_uni($cardImageUrl) . '" alt="" loading="lazy" />'
-            : '';
-        $entryIconHtml = af_kb_build_icon_html(
-            (string)($entryUi['icon_url'] ?? ''),
-            (string)($entryUi['icon_class'] ?? '')
-        );
-        $kb_category_entry_icon = $entryIconHtml !== ''
-            ? '<span class="af-kb-entry-card__icon" aria-hidden="true">' . $entryIconHtml . '</span>'
-            : '';
-        $kb_category_entry_title = htmlspecialchars_uni($title);
-        $kb_category_entry_type = $kb_character_meta;
-        $kb_category_entry_short = $kb_character_short;
-        $kb_category_entry_url = $kb_entry_url;
-        $kb_category_entry_label = htmlspecialchars_uni(
-            $linkLabel !== '' ? $linkLabel : ($lang->af_kb_catalog_article ?? (af_kb_is_ru() ? 'Статья' : 'Article'))
-        );
-
-        eval("\$card = \"" . af_kb_get_template('knowledgebase_list_category_entry') . "\";");
-        return $card;
-    }
-
-    $kb_card_style = $entryBgStyle !== '' ? ' style="' . $entryBgStyle . '"' : '';
-    $kb_card_bg_class = $entryBgStyle !== '' ? ' af-kb-char-card--with-bg' : '';
-
-    eval("\$card = \"" . af_kb_get_template('knowledgebase_list_character_entry') . "\";");
+    eval("\$card = \"" . af_kb_get_template('knowledgebase_list_category_entry') . "\";");
     return $card;
+}
+
+function af_kb_character_card_model(array $entry, array $labels): array
+{
+    $isRu = af_kb_is_ru();
+    $data = af_kb_extract_character_contract($entry);
+    $profile = (array)($data['profile'] ?? []);
+    $nameRu = trim((string)($profile['character_name_ru'] ?? ''));
+    $nameEn = trim((string)($profile['character_name'] ?? ''));
+    $title = $isRu ? ($nameRu ?: $nameEn) : ($nameEn ?: $nameRu);
+    if ($title === '') $title = trim((string)af_kb_pick_text($entry, 'title')) ?: (string)$entry['key'];
+    $subtitle = $isRu ? $nameEn : $nameRu;
+
+    $profile['character_origin'] = trim((string)($profile['character_origin'] ?? '')) ?: (string)($profile['character_race'] ?? '');
+    $profile['character_class'] = trim((string)($profile['character_archetype'] ?? '')) ?: (string)($profile['character_class'] ?? '');
+    $chips = [];
+    foreach (['character_gen', 'character_origin', 'character_origin_variant', 'character_class', 'character_faction', 'category'] as $field) {
+        $value = trim((string)($profile[$field] ?? ''));
+        if ($value !== '') $chips[] = af_kb_character_profile_resolved_value($field, $value, $isRu);
+    }
+    $element = trim((string)($profile['character_element'] ?? ''));
+    $elementKey = $element !== '' && af_is_addon_enabled('advancedelementtheme') && function_exists('af_elementtheme_resolve_key')
+        ? af_elementtheme_resolve_key($element) : '';
+    $elementHtml = $element !== '' ? af_kb_render_character_element_value($element, $isRu) : '';
+    $availability = af_kb_get_character_availability_payload($entry);
+    $short = trim((string)af_kb_pick_text($entry, 'short'));
+    $excerpt = $short !== '' ? trim(html_entity_decode(strip_tags(af_kb_parse_message($short)), ENT_QUOTES, 'UTF-8')) : '';
+
+    return [
+        'url' => af_kb_url(['type' => 'character', 'key' => (string)$entry['key']]),
+        'title' => $title, 'subtitle' => $title !== $subtitle ? $subtitle : '', 'excerpt' => $excerpt,
+        'image' => af_kb_sanitize_url((string)($profile['character_pic'] ?? '')),
+        'elementKey' => $elementKey, 'elementHtml' => str_contains($elementHtml, '<img ') ? $elementHtml : '',
+        'statusHtml' => af_kb_render_character_status_badge($availability, $isRu),
+        'footerHtml' => af_kb_render_character_status_link($availability, $isRu, 'catalog'),
+        'chips' => array_merge($chips, $labels),
+    ];
 }
 
 function af_kb_character_catalog_card(array $entry, array $typeRow): string
@@ -13529,21 +13484,30 @@ function af_kb_handle_view(): void
         $entries = [];
         $join = !empty($catFilterIds) ? ' LEFT JOIN ' . TABLE_PREFIX . 'af_kb_entry_categories ec ON ec.entry_id=e.id ' : '';
         $hasCharacterFilters = $isCharacterList && count(array_filter($characterFilters, static fn($value): bool => $value !== '')) > 0;
-        $limit = $hasCharacterFilters ? '' : ' LIMIT ' . $start . ',' . $perpage;
+        // Match the result count to the same visibility checks as the visible cards.
+        // Legacy visibility may be in several JSON sources, so count in the existing
+        // row pass when SQL alone cannot give an authorized total.
+        $canEditCatalog = af_kb_can_edit();
+        $countVisibleCharacters = $isCharacterList && (!$canEditCatalog || $hasCharacterFilters);
+        $visibleCount = 0;
+        $limit = $countVisibleCharacters ? '' : ' LIMIT ' . $start . ',' . $perpage;
         $sql = 'SELECT DISTINCT e.* FROM ' . TABLE_PREFIX . 'af_kb_entries e' . $join . ' WHERE ' . $where . ' ORDER BY e.sortorder ASC, e.title_ru ASC, e.title_en ASC' . $limit;
         $q = $db->write_query($sql);
         while ($row = $db->fetch_array($q)) {
-            if (!af_kb_entry_visible_in_context($row, $query !== '' ? 'search' : 'catalog', af_kb_can_edit())) {
+            if (!af_kb_entry_visible_in_context($row, $query !== '' ? 'search' : 'catalog', $canEditCatalog)) {
                 continue;
             }
             if ($hasCharacterFilters && !af_kb_character_matches_filters($row, $characterFilters)) {
                 continue;
             }
+            if ($countVisibleCharacters) {
+                $position = $visibleCount++;
+                if ($position < $start || $position >= $start + $perpage) continue;
+            }
             $entries[] = $row;
         }
-        if ($hasCharacterFilters) {
-            $total = count($entries);
-            $entries = array_slice($entries, $start, $perpage);
+        if ($countVisibleCharacters) {
+            $total = $visibleCount;
         } else {
             $totalRow = $db->fetch_array($db->write_query('SELECT COUNT(DISTINCT e.id) AS cnt FROM ' . TABLE_PREFIX . 'af_kb_entries e' . $join . ' WHERE ' . $where));
             $total = (int)($totalRow['cnt'] ?? 0);
@@ -13560,8 +13524,8 @@ function af_kb_handle_view(): void
         foreach ($entries as $row) {
             $rows .= af_kb_catalog_entry_card($row, (array)$typeRow);
         }
-        if ($rows === '') {
-            $rows = '<div class="af-kb-empty">' . ($total === 0 && !$hasCharacterFilters ? 'Персонажи пока не добавлены.' : 'По выбранным фильтрам персонажи не найдены.') . '</div>';
+        if ($rows === '' && !$isCharacterList) {
+            $rows = '<div class="af-kb-empty">' . ($total === 0 ? 'Персонажи пока не добавлены.' : 'По выбранным фильтрам персонажи не найдены.') . '</div>';
         }
 
         if (function_exists('add_breadcrumb')) {
@@ -13572,14 +13536,14 @@ function af_kb_handle_view(): void
         $typeIconHtml = $typeRow ? af_kb_build_icon_html($typeRow['icon_url'] ?? '', $typeRow['icon_class'] ?? '') : '';
         $kb_type_icon = $typeIconHtml !== '' ? '<span class="af-kb-icon">' . $typeIconHtml . '</span>' : '';
         $kb_page_title = htmlspecialchars_uni($typeTitle);
-        if (defined('AF_CHARACTERS_PAGE_ALIAS')) $kb_page_title = 'Персонажи';
+        if ($isCharacterList) {
+            require_once dirname(__DIR__, 2) . '/presentation/character-catalog/catalog.php';
+            $kb_page_title = htmlspecialchars_uni(af_character_catalog_text('characters'));
+        }
         $kb_type_title = htmlspecialchars_uni($typeTitle);
         $kb_type_heading = '<h1>' . $kb_type_icon . $kb_type_title . '</h1>';
         $kb_type_description = af_kb_parse_message($typeDesc);
         $kb_type_value = htmlspecialchars_uni($type);
-        $kb_character_owner_class = $isCharacterList ? 'af-characters-catalog' : '';
-        $kb_character_form_action = defined('AF_CHARACTERS_PAGE_ALIAS') ? 'characters.php' : 'misc.php';
-        $kb_character_form_hidden = defined('AF_CHARACTERS_PAGE_ALIAS') ? '' : '<input type="hidden" name="action" value="kb" /><input type="hidden" name="type" value="' . $kb_type_value . '" />';
         $kb_query = htmlspecialchars_uni($query);
         $kb_entries_rows = $rows;
         $kb_entries_style = '';
@@ -13606,10 +13570,12 @@ function af_kb_handle_view(): void
         }
         $kb_sidebar_html = $sidebar_enabled ? '<aside class="af-kb-sidebar">' . $kb_categories_tree_sidebar . '</aside>' : '';
         $kb_topcats_html = $top_enabled ? '<div class="af-kb-topcats">' . $kb_categories_tree . '</div>' : '';
-        $kb_character_filters = $isCharacterList
-            ? af_kb_render_character_filters($characterFilters, $characterOptionSets, $query)
-            : '';
-        $paginationUrl = defined('AF_CHARACTERS_PAGE_ALIAS') ? 'characters.php?' : 'misc.php?action=kb&type=' . urlencode($type);
+        if ($isCharacterList) {
+            [$characterScript, $characterRoute] = af_kb_character_catalog_route();
+            $paginationUrl = $characterScript . '?' . http_build_query($characterRoute);
+        } else {
+            $paginationUrl = 'misc.php?action=kb&type=' . urlencode($type);
+        }
         $kb_category_search_extra = '';
         if ($type === 'arpg_ability' && $mybb->get_input('manage') === '1') {
             $paginationUrl .= '&manage=1';
@@ -13636,16 +13602,18 @@ function af_kb_handle_view(): void
         $kb_pagination = $total > $perpage && function_exists('multipage')
             ? multipage($total, $perpage, $page, $paginationUrl)
             : '';
-        $kb_character_results = '<div class="af-kb-entries af-kb-entries--cards' . $kb_entries_class . '"' . $kb_entries_style . '>'
-            . $kb_entries_rows
-            . '</div><div class="af-kb-pagination">' . $kb_pagination . '</div>'
-            . '<div class="af-kb-character-results-error" role="status" aria-live="polite" hidden>Не удалось обновить список персонажей.</div>';
-
-        // The fragment is produced only after the normal Character query, visibility
-        // checks, card renderer, empty state, and pagination have all run.
-        if ($isCharacterList && $isAjax) {
-            echo $kb_character_results;
-            exit;
+        if ($isCharacterList) {
+            $filtered = $hasCharacterFilters || $query !== '';
+            $characterResults = af_character_catalog_render_results('kb', [
+                'cardsHtml' => $entries ? $rows : '', 'count' => $total, 'paginationHtml' => $kb_pagination,
+                'empty' => $filtered
+                    ? af_character_catalog_text('no_matches')
+                    : af_character_catalog_text('no_characters'),
+            ]);
+            if ($isAjax) {
+                echo $characterResults;
+                exit;
+            }
         }
         $kb_can_edit = af_kb_can_edit() ? '1' : '0';
         $actions = [];
@@ -13688,9 +13656,18 @@ function af_kb_handle_view(): void
         if ($catalogMenu !== '' && af_kb_frontend_asset_allowed('page_runtime')) $kb_type_actions .= af_kb_character_detail_menu_script();
         $kb_page_bg = '';
         $kb_body_style = af_kb_build_body_bg_style($typeRow ? ($typeRow['bg_url'] ?? '') : '');
-        $af_kb_content = '';
-        $listTemplate = $isCharacterList ? 'knowledgebase_list_character' : 'knowledgebase_list';
-        eval("\$af_kb_content = \"" . af_kb_get_template($listTemplate) . "\";");
+        if ($isCharacterList) {
+            af_character_catalog_assets();
+            $af_kb_content = af_character_catalog_render('kb',
+                af_kb_character_catalog_model($characterFilters, $characterOptionSets, $query) + [
+                    'title' => af_character_catalog_text('characters'),
+                    'actionsHtml' => '<div class="af-kb-actions">' . $kb_type_actions . $kb_help_link . '</div>',
+                    'resultsHtml' => $characterResults, 'count' => $total,
+                ]);
+        } else {
+            $af_kb_content = '';
+            eval("\$af_kb_content = \"" . af_kb_get_template('knowledgebase_list') . "\";");
+        }
         eval("\$page = \"" . af_kb_get_template('knowledgebase_page') . "\";");
         output_page($page);
         exit;
@@ -16090,5 +16067,6 @@ function af_kb_character_actions_menu(string $actions, string $id): string
     $actions = str_replace('class="af-kb-btn"', 'role="menuitem" class="af-ac-character-menu__item af-kb-btn"', $actions);
     $actions = str_replace('class="af-kb-help-link"', 'role="menuitem" class="af-ac-character-menu__item af-kb-help-link"', $actions);
     $id = htmlspecialchars_uni($id);
-    return '<div class="af-ac-character-menu"><button class="af-ac-character-menu__toggle" id="' . $id . '-toggle" type="button" aria-label="Действия управления" aria-haspopup="menu" aria-expanded="false" aria-controls="' . $id . '"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button><div class="af-ac-character-menu__panel" data-af-kb-dropdown id="' . $id . '" role="menu" aria-labelledby="' . $id . '-toggle" hidden>' . $actions . '</div></div>';
+    $menuLabel = htmlspecialchars_uni(af_kb_is_ru() ? 'Действия управления' : 'Management actions');
+    return '<div class="af-ac-character-menu"><button class="af-ac-character-menu__toggle" id="' . $id . '-toggle" type="button" aria-label="' . $menuLabel . '" aria-haspopup="menu" aria-expanded="false" aria-controls="' . $id . '"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button><div class="af-ac-character-menu__panel" data-af-kb-dropdown id="' . $id . '" role="menu" aria-labelledby="' . $id . '-toggle" hidden>' . $actions . '</div></div>';
 }

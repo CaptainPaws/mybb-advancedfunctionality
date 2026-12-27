@@ -189,6 +189,32 @@ final class VisualContract
         'atf.menu.navigation'=>['advancedmenu','panel','index.php',['rail','drawer'], 'af_advancedmenu_render_frontend_nav'],
         'atf.fastnews.block'=>['fastnews','panel','index.php',['content'], 'af_fastnews_build_block'],
         'atf.kb.page'=>['knowledgebase','panel','kb.php',['content'], 'af_kb_render_fullpage'],
+        'atf.kb.catalog.surface'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render'],
+        'atf.kb.catalog.toolbar'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render'],
+        'atf.kb.catalog.filter-panel'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render'],
+        'atf.kb.catalog.grid'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render_results'],
+        'atf.kb.catalog.card'=>['knowledgebase','card','kb.php',[], 'af_character_catalog_render_card'],
+        'atf.kb.catalog.media'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render_card'],
+        'atf.kb.catalog.content'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render_card'],
+        'atf.kb.catalog.status'=>['knowledgebase','badge','kb.php',[], 'af_character_catalog_render_card'],
+        'atf.kb.catalog.chips'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render_card'],
+        'atf.kb.catalog.footer'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render_card'],
+        'atf.kb.catalog.primary-action'=>['knowledgebase','button','kb.php',[], 'af_character_catalog_render_card'],
+        'atf.kb.catalog.pagination'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render_results'],
+        'atf.kb.catalog.empty-state'=>['knowledgebase','panel','kb.php',[], 'af_character_catalog_render_results'],
+        'atf.wanted.catalog.surface'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render'],
+        'atf.wanted.catalog.toolbar'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render'],
+        'atf.wanted.catalog.filter-panel'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render'],
+        'atf.wanted.catalog.grid'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render_results'],
+        'atf.wanted.catalog.card'=>['advancedwanted','card','wanted.php',[], 'af_character_catalog_render_card'],
+        'atf.wanted.catalog.media'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render_card'],
+        'atf.wanted.catalog.content'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render_card'],
+        'atf.wanted.catalog.status'=>['advancedwanted','badge','wanted.php',[], 'af_character_catalog_render_card'],
+        'atf.wanted.catalog.chips'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render_card'],
+        'atf.wanted.catalog.footer'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render_card'],
+        'atf.wanted.catalog.primary-action'=>['advancedwanted','button','wanted.php',[], 'af_character_catalog_render_card'],
+        'atf.wanted.catalog.pagination'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render_results'],
+        'atf.wanted.catalog.empty-state'=>['advancedwanted','panel','wanted.php',[], 'af_character_catalog_render_results'],
         'atf.shop.page'=>['advancedshop','panel','shop.php',['content'], 'af_advancedshop_render_shop_page'],
         'atf.inventory.page'=>['advancedinventory','panel','inventory.php',['content'], 'af_advancedinventory_render_inventory'],
         'atf.charactersheet.application'=>['charactersheets','panel','charactersheets.php',['content'], 'af_charactersheets_build_application_content_html'],
@@ -250,6 +276,11 @@ final class VisualContract
                 'type'=>self::TYPES[$role], 'criticality'=>'protected', 'frameRole'=>'none',
                 'variants'=>['default'], 'sizes'=>['default'], 'states'=>['default'], 'tokens'=>[],
                 'slots'=>array_fill_keys($names, ['required'=>true,'max'=>1,'protected'=>true,'kind'=>'native'])];
+            if (str_contains($id, '.catalog.')) {
+                $contract['frameRole'] = match (substr($id, strrpos($id, '.') + 1)) {
+                    'surface' => 'page', 'card' => 'card', 'footer' => 'separator', default => 'none',
+                };
+            }
             if ($presentation !== null) {
                 // Only the outer presentation is editable. MyBB owns the entire inner structure.
                 $contract['type'] = 'primitive';

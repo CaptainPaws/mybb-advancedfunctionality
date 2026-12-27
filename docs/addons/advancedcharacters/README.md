@@ -6,3 +6,5 @@
 - [Интеграции и контракты](INTEGRATIONS.md) · [ROADMAP](../../ROADMAP.md) · [AGENTS](../../../AGENTS.md) · [Core](../../ARCHITECTURE.md).
 
 Срез 42065223; runtime не проверялся.
+
+`characters.php` открывает тот же каталог, что и `kb.php?type=character`. Отдельный аддон предоставляет маршрут и стили досье. [Маршрут и доставка](INTEGRATIONS.md#общий-каталог-aw-ach-ui-01).

@@ -44,7 +44,7 @@ html[data-atf-visual-family="fantasy"] body.atf-active .atf-frame:is(.atf-frame-
 html[data-atf-visual-family="fantasy"] body.atf-active .atf-frame--portrait {
   --atf-svg-corner: min(40px, var(--atf-frame-corner-cap));
 }
-html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-forum-card, .atf-modal-framed):has(> .atf-frame:not(.atf-frame--plain)) {
+html[data-atf-visual-family="fantasy"] body.atf-active :is(.atf-forum-card, .atf-modal-framed, .atf-framed-card):has(> .atf-frame:not(.atf-frame--plain)) {
   --atf-surface-frame-clip: none;
   --atf-surface-frame-radius: 4px;
 }

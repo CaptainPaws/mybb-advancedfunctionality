@@ -6,3 +6,5 @@ Wanted-заявки; маршрут `wanted.php`.
 - [Интеграции и контракты](INTEGRATIONS.md) · [ROADMAP](../../ROADMAP.md) · [AGENTS](../../../AGENTS.md) · [Core](../../ARCHITECTURE.md).
 
 Срез 42065223; runtime не проверялся.
+
+`wanted.php` использует общее представление каталога AF. Создание, редактирование, детальная запись и BBCode `[wanted=…]` обслуживаются AdvancedWanted. [Поля карточки и фильтры](INTEGRATIONS.md#общий-каталог-aw-ach-ui-01).
