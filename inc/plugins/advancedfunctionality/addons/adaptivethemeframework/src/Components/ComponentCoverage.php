@@ -31,7 +31,7 @@ final class ComponentCoverage
             if ($entry['source'] === null) {
                 continue;
             }
-            $adapters[] = [
+            $record = [
                 'surface'=>$id,
                 'owner'=>$entry['contract']['owner'],
                 'route'=>(string)$entry['route'],
@@ -42,6 +42,12 @@ final class ComponentCoverage
                 'reason'=>'coverage_adapter_note',
                 'active'=>(bool)$entry['active'],
             ];
+            $adapters[] = $record;
+            if ($id === 'atf.kb.catalog.surface') {
+                $adapters[] = array_replace($record, ['route'=>'characters.php',
+                    'active'=>$record['active'] && af_adaptivethemeframework_owner_is_enabled('advancedcharacters')]);
+                $adapters[] = array_replace($record, ['route'=>'misc.php?action=kb&type=character']);
+            }
         }
         $exclusions = [];
         foreach (self::EXCLUSIONS as $row) {

@@ -310,12 +310,12 @@ function af_wanted_render_field_value(array $field,string $value,array $all=[]):
  }
  return af_wanted_h($display);
 }
-function af_wanted_entry_title(int $id,array $fields,array $values): string {
+function af_wanted_entry_title(int $id,array $fields,array $values,string $fallback='Персонаж без имени'): string {
  foreach($fields as $field) {
    if(empty($field['active'])||empty($field['settings']['is_title']))continue;
    $value=trim((string)($values[(int)$field['id']]??''));if($value!=='')return $value;
  }
- return 'Персонаж без имени';
+ return $fallback;
 }
 function af_wanted_primary_image(array $fields,array $values): string {
  foreach($fields as $field) {
@@ -475,13 +475,23 @@ function af_wanted_render_page(): void {
    echo af_wanted_catalog();
    exit;
  }
- $title='Нужные персонажи';add_breadcrumb($title,'wanted.php');
- $createAction=$action===''&&af_wanted_can('create')?'<a class="af-wanted-button af-wanted-create" href="wanted.php?action=create"><i class="fa-solid fa-plus" aria-hidden="true"></i><span>Создать нужного персонажа</span></a>':'';
- $pageHead=$action===''?'<header class="af-wanted-page-head"><div class="af-kb-header"><h1>'.$title.'</h1><p class="af-wanted-page-description">Ищите персонажей для своих историй, знакомьтесь с действующими заявками и выбирайте удобный способ отклика.</p></div>'.$createAction.'</header><span class="af-section-separator" aria-hidden="true"></span>':'';
- $body='<div class="pun atf-page-shell"><main class="af-wanted'.($action==='view'?' af-wanted--detail-page':'').'">'.$pageHead;
+ $title=af_wanted_catalog_title();
+ add_breadcrumb($title,'wanted.php');
+ $pageClass = match ($action) {
+     'view' => 'af-wanted af-wanted--detail-page',
+     'create', 'edit' => 'af-wanted',
+     default => 'af-wanted-catalog-page',
+ };
+ $body='<div class="pun atf-page-shell"><main class="'.$pageClass.'">';
  if($action==='create'||$action==='edit'){if(!af_wanted_can($action==='create'?'create':'edit',$entry))error_no_permission();$fields=af_wanted_fields();$vals=$entry?af_wanted_values([$id])[$id]??[]:[];$byKey=[];foreach($fields as $f)$byKey[$f['field_key']]=$vals[(int)$f['id']]??'';$body.='<section class="af-wanted-panel"><h2>'.($id?'Изменить Wanted #'.$id:'Новая заявка Wanted').'</h2><form class="af-wanted-form" method="post" action="wanted.php?action=save'.($id?'&id='.$id:'').'"><input type="hidden" name="my_post_key" value="'.af_wanted_h((string)$mybb->post_code).'">';foreach($fields as $f){$settings=(array)($f['settings']??[]);$dependent=($f['type']==='kb_dynamic'&&($settings['source']??'')==='origin_variant');$available=$dependent?af_wanted_options($f,$byKey):[];$hidden=$dependent&&!$available;$body.='<div class="af-wanted-field af-wanted-field--'.af_wanted_h((string)$f['type']).($hidden?' is-hidden':'').'"'.($hidden?' hidden':'').'><label>'.af_wanted_h($f['title']).(!empty($f['required'])?' *':'').'</label>'.af_wanted_field_control($f,$vals[(int)$f['id']]??'',$byKey).'</div>';}$body.='<div class="af-wanted-form-actions"><button class="af-wanted-button" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Сохранить</span></button><a class="af-wanted-button" href="'.($id?'wanted.php?action=view&amp;id='.$id:'wanted.php').'"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Отмена</span></a></div></form></section>'.af_wanted_dependency_script($fields);
  } elseif($action==='view'){if(!$entry)error('Wanted не найден.');$body.=af_wanted_render_detail($entry,true);
- } else {$body.=af_wanted_catalog();if(af_wanted_frontend_asset_allowed('catalog'))$body.='<script defer src="inc/plugins/advancedfunctionality/addons/advancedwanted/assets/advancedwanted_catalog.js"></script>';}
+ } else {
+     af_character_catalog_assets();
+     $body .= af_wanted_catalog();
+     if (af_wanted_frontend_asset_allowed('catalog')) {
+         af_add_js_once('inc/plugins/advancedfunctionality/addons/advancedwanted/assets/advancedwanted_catalog.js', ['scope' => 'front']);
+     }
+ }
  $body.='</main></div>';
  if (function_exists('af_front_output_template_string')) {
      af_front_output_template_string($title,'{$wanted_body}',['wanted_body'=>$body]);
@@ -540,6 +550,7 @@ function af_wanted_status_chip(array $entry): string {
 }
 function af_wanted_catalog(): string {
  global $db,$mybb;
+ require_once dirname(__DIR__, 2) . '/presentation/character-catalog/catalog.php';
  af_wanted_normalize_expired_reservations();
  $tab=$mybb->get_input('tab')==='archive'?'archive':'active';$where=[$tab==='archive'?"e.status='archived'":"e.status IN ('open','reserved','application')"];$params=['tab'=>$tab];
  $status=$mybb->get_input('status');if($tab==='active'&&in_array($status,['open','reserved','application'],true)){$where[]="e.status='".$db->escape_string($status)."'";$params['status']=$status;}
@@ -548,23 +559,124 @@ function af_wanted_catalog(): string {
  $sort=$mybb->get_input('sort')==='oldest'?'oldest':'newest';$params['sort']=$sort;$order=$sort==='oldest'?'e.created_at ASC':'e.created_at DESC';$per=max(1,min(100,(int)($mybb->settings['af_wanted_per_page']??12)));$page=max(1,(int)$mybb->get_input('page'));$start=($page-1)*$per;$condition=implode(' AND ',$where);
  $count=(int)$db->fetch_field($db->write_query('SELECT COUNT(*) c FROM '.TABLE_PREFIX.AF_WANTED_ENTRIES.' e WHERE '.$condition),'c');$entries=[];$q=$db->write_query('SELECT e.*,u.username,ru.username reserved_name,au.username accepted_name FROM '.TABLE_PREFIX.AF_WANTED_ENTRIES.' e LEFT JOIN '.TABLE_PREFIX.'users u ON u.uid=e.author_uid LEFT JOIN '.TABLE_PREFIX.'users ru ON ru.uid=e.reserved_by_uid LEFT JOIN '.TABLE_PREFIX.'users au ON au.uid=e.accepted_uid WHERE '.$condition.' ORDER BY '.$order.' LIMIT '.$start.','.$per);while($r=$db->fetch_array($q))$entries[]=$r;$values=af_wanted_values(array_column($entries,'id'));
  $query=http_build_query($params);$tabParams=$params;unset($tabParams['status']);$tabParams['tab']='active';$activeUrl='wanted.php?'.http_build_query($tabParams);$tabParams['tab']='archive';$archiveUrl='wanted.php?'.http_build_query($tabParams);
- $h='<section id="af-wanted-catalog" class="af-wanted-catalog" data-af-wanted-catalog><div class="af-wanted-toolbar"><nav class="af-wanted-tabs" aria-label="Разделы Wanted"><a class="af-wanted-tab'.($tab==='active'?' is-active':'').'" href="'.af_wanted_h($activeUrl).'"><i class="fa-solid fa-crosshairs" aria-hidden="true"></i><span>Активный поиск</span></a><a class="af-wanted-tab'.($tab==='archive'?' is-active':'').'" href="'.af_wanted_h($archiveUrl).'"><i class="fa-solid fa-box-archive" aria-hidden="true"></i><span>Архив</span></a></nav></div>';
- $h.='<form class="af-wanted-filters" method="get" action="wanted.php"><input type="hidden" name="tab" value="'.$tab.'"><div class="af-wanted-filter-fields af-kb-character-filter-fields"><label class="af-wanted-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span class="af-wanted-sr-only">Поиск</span><input class="af-wanted-input" type="search" name="search" value="'.af_wanted_h($search).'" placeholder="Поиск по персонажам..."></label>';if($tab==='active'){$h.='<label>Статус <select class="af-wanted-select" name="status"><option value="">Все</option>';foreach(['open'=>'Свободные','reserved'=>'Придержанные','application'=>'С анкетой'] as $k=>$l)$h.='<option value="'.$k.'"'.($status===$k?' selected':'').'>'.$l.'</option>';$h.='</select></label>';}foreach($filters as [$f,$v]){$settings=(array)$f['settings'];$dependsOn=($f['type']==='kb_dynamic'&&($settings['source']??'')==='origin_variant')?(string)($settings['depends_on']??'origin'):'';$h.='<label>'.af_wanted_h($f['title']).' <select class="af-wanted-select" name="'.af_wanted_h($f['field_key']).'"'.($dependsOn!==''?' data-depends-on="'.af_wanted_h($dependsOn).'"':'').'><option value="">Все</option>';foreach(af_wanted_options($f,$mybb->input) as $k=>$l)$h.='<option value="'.af_wanted_h($k).'"'.($v===$k?' selected':'').'>'.af_wanted_h($l).'</option>';$h.='</select></label>';}$h.='<label>Сортировка <select class="af-wanted-select" name="sort"><option value="newest">Новые сначала</option><option value="oldest"'.($sort==='oldest'?' selected':'').'>Старые сначала</option></select></label><div class="af-wanted-filter-actions"><button class="af-wanted-button" type="submit"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Применить</span></button><a class="af-wanted-button af-wanted-button--quiet" href="wanted.php?tab='.$tab.'"><span>Сбросить</span></a></div></div></form><div class="af-wanted-results af-kb-character-results" aria-live="polite"><div class="af-wanted-results-meta"><span>Найдено: <strong>'.(int)$count.'</strong></span></div><div class="af-wanted-grid af-kb-entries af-kb-entries--cards">';
- foreach($entries as $e){
-   $entryId=(int)$e['id'];$ev=$values[$entryId]??[];$byKey=[];
-   foreach($fields as $field)$byKey[$field['field_key']]=$ev[(int)$field['id']]??'';
-   $cardTitle=af_wanted_entry_title($entryId,$fields,$ev);$imageUrl=af_wanted_primary_image($fields,$ev);
-   $image=$imageUrl!==''?af_wanted_render_field_value(['type'=>'image'],$imageUrl):'<div class="af-kb-char-card__pic-placeholder" aria-hidden="true"></div>';
-   $details='';foreach($fields as $f){$v=$ev[(int)$f['id']]??'';$settings=(array)($f['settings']??[]);if($v===''||empty($settings['show_card'])||!in_array($f['type'],['select','radio','kb_dynamic'],true))continue;if($f['type']==='kb_dynamic'&&($settings['source']??'')==='origin_variant'&&!af_wanted_options($f,$byKey))continue;$details.='<span class="af-wanted-chip">'.af_wanted_render_field_value($f,$v,$byKey).'</span>';}
-   $cardStatus=$e['status']==='reserved'?'<span class="af-wanted-status af-wanted-status--reserved">'.af_wanted_h(af_wanted_status_label('reserved')).'</span>':af_wanted_status_chip($e);
-   $excerpt='';foreach($fields as $field){$settings=(array)($field['settings']??[]);if(($field['type']??'')!=='textarea'||empty($settings['show_card']))continue;$plain=trim(preg_replace('/\s+/u',' ',strip_tags((string)($ev[(int)$field['id']]??'')))??'');if($plain==='')continue;$excerpt='<p class="af-wanted-card__excerpt">'.af_wanted_h($plain).'</p>';break;}
-   $created=(int)($e['created_at']??0);$author=build_profile_link(af_wanted_h((string)$e['username']),(int)$e['author_uid']);
-   $views=(int)($e['views']??0);
-   $h.='<article class="af-wanted-card af-kb-char-card"><div class="af-kb-char-card__pic">'.$image.'<div class="af-wanted-card__image-overlay">'.$cardStatus.'</div></div><div class="af-wanted-card__body af-kb-char-card__body"><h2>'.af_wanted_h($cardTitle).'</h2><div class="af-wanted-card__fields">'.$details.'</div>'.$excerpt.'<div class="af-wanted-card__byline"><span>Автор: '.$author.'</span>'.($created?'<time datetime="'.af_wanted_h(gmdate('c',$created)).'">'.af_wanted_h(my_date('d.m.Y',$created)).'</time>':'').'</div>';
-   if($e['status']==='archived'&&!empty($e['accepted_uid']))$h.='<p class="af-wanted-card__accepted">Игрок: '.build_profile_link(af_wanted_h((string)$e['accepted_name']),(int)$e['accepted_uid']).'</p>';
-   $h.='<footer class="af-wanted-card__footer"><span class="af-wanted-card__views"><i class="fa-solid fa-eye" aria-hidden="true"></i><span>'.number_format($views,0,'.',' ').'</span></span><a class="af-wanted-button af-wanted-card__more" href="wanted.php?action=view&id='.$entryId.'"><span>Подробнее</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></footer></div></article>';
+ $controls = [];
+ if ($tab === 'active') {
+     $statusLabel = af_character_catalog_text('status');
+     $controls[] = ['name' => 'status', 'label' => $statusLabel, 'value' => $status, 'options' => [
+         '' => $statusLabel, 'open' => af_character_catalog_text('open'),
+         'reserved' => af_character_catalog_text('reserved'),
+         'application' => af_character_catalog_text('application'),
+     ]];
  }
- $h.='</div>';if($count>$per&&function_exists('multipage'))$h.='<nav class="af-wanted-pagination" aria-label="Страницы">'.multipage($count,$per,$page,'wanted.php?'.$query).'</nav>';return $h.'</div></section>';
+ foreach ($filters as [$field, $value]) {
+     $settings = (array)$field['settings'];
+     $name = (string)$field['field_key'];
+     $title = (string)$field['title'];
+     $control = ['name' => $name, 'label' => $title, 'value' => $value];
+     if (in_array($field['type'], ['select', 'kb_dynamic', 'radio', 'checkbox'], true)) {
+         $options = $field['type'] === 'checkbox'
+             ? ['1' => af_character_catalog_text('yes'), '0' => af_character_catalog_text('no')]
+             : af_wanted_options($field, $mybb->input);
+         $control['options'] = ['' => $title] + $options;
+         if ($field['type'] === 'kb_dynamic' && ($settings['source'] ?? '') === 'origin_variant') {
+             $control['dependsOn'] = (string)($settings['depends_on'] ?? 'origin');
+             $control['hidden'] = !$options;
+         }
+     }
+     $controls[] = $control;
+ }
+ $sortLabel = af_character_catalog_text('sort');
+ $controls[] = ['name' => 'sort', 'label' => $sortLabel, 'value' => $sort, 'options' => [
+     'newest' => af_character_catalog_text('newest'),
+     'oldest' => af_character_catalog_text('oldest'),
+ ]];
+
+ $cards = '';
+ foreach ($entries as $entry) {
+     $cards .= af_character_catalog_render_card('wanted', af_wanted_catalog_card_model($entry, $fields, $values[(int)$entry['id']] ?? []));
+ }
+
+ $filtered = (bool)array_diff_key($params, ['tab' => true, 'sort' => true]);
+ $results = af_character_catalog_render_results('wanted', [
+     'count' => $count, 'cardsHtml' => $cards,
+     'paginationHtml' => $count > $per && function_exists('multipage')
+         ? multipage($count, $per, $page, 'wanted.php?' . $query) : '',
+     'empty' => $filtered
+         ? af_character_catalog_text('no_matches')
+         : af_character_catalog_text('no_requests'),
+ ]);
+ $actions = af_wanted_can('create')
+     ? '<a class="af-character-catalog__button" href="wanted.php?action=create"><i class="fa-solid fa-plus" aria-hidden="true"></i> '
+         . af_wanted_h(af_character_catalog_text('create_request')) . '</a>'
+     : '';
+ return af_character_catalog_render('wanted', [
+     'title' => af_wanted_catalog_title(), 'action' => 'wanted.php', 'hidden' => ['tab' => $tab],
+     'tabs' => [
+         ['url' => $activeUrl, 'label' => af_character_catalog_text('active'), 'active' => $tab === 'active'],
+         ['url' => $archiveUrl, 'label' => af_character_catalog_text('archive'), 'active' => $tab === 'archive'],
+     ],
+     'search' => ['name' => 'search', 'value' => $search], 'fields' => $controls, 'filtered' => $filtered || $sort === 'oldest',
+     'reset' => 'wanted.php?tab=' . $tab, 'count' => $count, 'actionsHtml' => $actions, 'resultsHtml' => $results,
+ ]);
+}
+
+function af_wanted_catalog_title(): string {
+ require_once dirname(__DIR__, 2) . '/presentation/character-catalog/catalog.php';
+ return af_character_catalog_text('wanted');
+}
+
+function af_wanted_catalog_card_model(array $entry, array $fields, array $values): array {
+ $byKey = [];
+ foreach ($fields as $field) $byKey[$field['field_key']] = $values[(int)$field['id']] ?? '';
+ $id = (int)$entry['id'];
+ $chips = [];
+ $excerpt = '';
+ foreach ($fields as $field) {
+     $value = $values[(int)$field['id']] ?? '';
+     $settings = (array)($field['settings'] ?? []);
+     if ($value === '' || empty($settings['show_card'])) continue;
+     if ($field['type'] === 'textarea' && $excerpt === '') {
+         $excerpt = trim(preg_replace('/\s+/u', ' ', strip_tags((string)$value)) ?? '');
+     }
+     if (!in_array($field['type'], ['select', 'radio', 'kb_dynamic'], true)) continue;
+     if ($field['type'] === 'kb_dynamic' && ($settings['source'] ?? '') === 'origin_variant'
+         && !af_wanted_options($field, $byKey)) continue;
+     $display = trim(af_wanted_display_value($field, $value, $byKey));
+     if ($display !== '') $chips[] = $display;
+ }
+ $status = (string)$entry['status'];
+ $statusText = match ($status) {
+     'open' => af_character_catalog_text('status_open'),
+     'reserved' => af_character_catalog_text('status_reserved'),
+     'application' => af_character_catalog_text('status_application'),
+     'archived' => af_character_catalog_text('status_archived'),
+     default => '',
+ };
+ $statusHtml = $statusText === '' ? '' : '<span class="af-wanted-status af-wanted-status--'
+     . af_wanted_h($status) . '">' . af_wanted_h($statusText) . '</span>';
+ $metadata = '';
+ if (!empty($entry['username'])) {
+     $metadata .= '<span>' . af_wanted_h(af_character_catalog_text('author')) . ': '
+         . build_profile_link(af_wanted_h((string)$entry['username']), (int)$entry['author_uid']) . '</span>';
+ }
+ $created = (int)($entry['created_at'] ?? 0);
+ if ($created > 0) {
+     $metadata .= '<time datetime="' . af_wanted_h(gmdate('c', $created)) . '">'
+         . af_wanted_h(my_date('d.m.Y', $created)) . '</time>';
+ }
+ if ($status === 'archived' && !empty($entry['accepted_uid']) && !empty($entry['accepted_name'])) {
+     $metadata .= '<span>' . af_wanted_h(af_character_catalog_text('player')) . ': '
+         . build_profile_link(af_wanted_h((string)$entry['accepted_name']), (int)$entry['accepted_uid']) . '</span>';
+ }
+ $views = isset($entry['views']) ? '<span class="af-character-catalog__views"><i class="fa-solid fa-eye" aria-hidden="true"></i> '
+     . '<span class="af-character-catalog__sr">' . af_wanted_h(af_character_catalog_text('views')) . ': </span>'
+     . my_number_format((int)$entry['views']) . '</span>' : '';
+ $title = af_wanted_entry_title($id, $fields, $values, af_character_catalog_text('unnamed'));
+ return [
+     'url' => 'wanted.php?action=view&id=' . $id, 'title' => $title,
+     'image' => af_wanted_primary_image($fields, $values), 'chips' => $chips, 'excerpt' => $excerpt,
+     'statusHtml' => $statusHtml, 'metadataHtml' => $metadata, 'footerHtml' => $views,
+ ];
 }
 function af_wanted_link_application(int $wantedId,int $tid,int $uid): bool {
  global $db;

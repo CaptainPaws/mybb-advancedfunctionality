@@ -161,3 +161,18 @@ ATF устанавливает `data-atf-visual-family="<id>"` на `html` пу�
 Обычная страница и полноэкранный HTML-документ с `data-af-layout="content-only"` получают семейство и пресет от стандартного обработчика ATF. У фрагмента, в том числе вновь добавленного в модалку, токены наследуются от документа назначения. Фрагмент не должен повторно подключать семейный CSS или добавлять спрайт. Полностью отдельный документ не наследует CSS из родителя. Его штатный полный HTML требует своего подключения ATF.
 
 [Матрица покрытия и исключения R1.4](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/audits/ATF_VISUAL_UNIFICATION_AUDIT.md#5-покрытие-после-atf-vf-08-r14)
+
+## Каталоги персонажей и Wanted
+
+`wanted.php`, `characters.php`, `kb.php?type=character` и `misc.php?action=kb&type=character` входят в общий AF-каталог. `pun atf-page-shell` оформляется штатным декоратором страницы. Вложенные компоненты используют `af_atf_component_frame()` для `card`, `navigation` и `separator`. Фильтры раскрываются внутри панели формы. Подложка карточки использует общий ATF-хост `atf-framed-card` и наследует семейные геометрию, заливку, границы и радиусы. Общая CSS-структура потребляет токены `--atf-family-*`, `--atf-ui-*` и `--atf-color-*`.
+
+Theme Studio регистрирует защищённые native adapters `atf.kb.catalog.*` и `atf.wanted.catalog.*`. Суффиксы — `surface`, `toolbar`, `filter-panel`, `grid`, `card`, `media`, `content`, `status`, `chips`, `footer`, `primary-action`, `pagination`, `empty-state`. Реестр покрытия показывает статус Adapter. Визуальную смену проверяют на маршрутах каталога в разрешённом runtime или предпросмотре. [Матрица AW-ACH-UAT](../ROADMAP.md#aw-ach-ui-01).
+
+| Семейство | Источник рамок для обеих витрин |
+|---|---|
+| Gothic | Базовый WARP или интегрированный Gothic согласно текущей политике. |
+| Grimdark | Композиции и спрайт Grimdark. |
+| Fantasy | Композиции Fantasy, скруглённая подложка и разделитель с плетением. |
+| Cyberpunk | Композиции Cyberpunk и подложка со штатным HUD-скосом. |
+| Astral | Композиции и спрайт Astral. |
+| Minimal | CSS-профиль Minimal и штатный контур без декоративного семейного спрайта. |

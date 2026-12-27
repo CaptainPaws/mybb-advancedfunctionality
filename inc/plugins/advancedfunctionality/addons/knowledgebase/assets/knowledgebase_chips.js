@@ -320,18 +320,18 @@
     }
 
     function initCharacterAjaxFilters() {
-        var results = document.getElementById('kb-character-results');
-        var filters = document.querySelector('.af-kb-character-filters');
-        var form = filters ? filters.querySelector('.af-kb-character-filter-fields') : null;
-        if (!results || !filters || !form) {
-            return;
-        }
-
-        var searchForm = document.querySelector('.af-ac-search');
-        var searchInput = searchForm ? searchForm.querySelector('input[name="q"]') : null;
+        var catalog = document.querySelector('[data-af-character-catalog="kb"]');
+        if (!catalog) return;
+        var results = catalog.querySelector('[data-af-catalog-results]');
+        var form = catalog.querySelector('.af-character-catalog__form');
+        if (!results || !form) return;
+        var searchInput = form.elements.q;
+        var tabs = catalog.querySelectorAll('.af-character-catalog__tabs a');
+        var mobileCount = catalog.querySelector('[data-af-catalog-mobile-count]');
+        var filterNames = ['kind', 'gender', 'origin', 'variant', 'element', 'archetype', 'faction', 'age'];
         var searchTimer = null;
         var variantMap = {};
-        try { variantMap = JSON.parse(filters.getAttribute('data-af-character-variants') || '{}'); } catch (ignore) {}
+        try { variantMap = JSON.parse(catalog.getAttribute('data-af-character-variants') || '{}'); } catch (ignore) {}
         var controller = null;
         var sequence = 0;
 
@@ -340,7 +340,7 @@
             var field = select ? select.closest('[data-af-character-variant-field]') : null;
             if (!select || !field) return;
             var choices = origin && variantMap[origin] ? variantMap[origin] : {};
-            select.innerHTML = '<option value="">Все</option>';
+            select.options.length = 1;
             Object.keys(choices).forEach(function (key) {
                 var option = document.createElement('option');
                 option.value = key;
@@ -370,31 +370,26 @@
 
         function syncControls(url) {
             if (searchInput) searchInput.value = url.searchParams.get('q') || '';
-            ['kind', 'gender', 'origin', 'variant', 'element', 'archetype', 'faction', 'age'].forEach(function (name) {
+            filterNames.forEach(function (name) {
                 var control = form.elements[name];
                 if (control) control.value = url.searchParams.get(name) || '';
             });
             var kind = url.searchParams.get('kind') || '';
             updateVariantControl(url.searchParams.get('origin') || '', url.searchParams.get('variant') || '');
-            filters.querySelectorAll('.af-kb-character-filter-tab').forEach(function (tab) {
-                var tabKind = new URL(tab.href, window.location.href).searchParams.get('kind') || '';
-                tab.classList.toggle('is-active', tabKind === kind);
+            tabs.forEach(function (tab) {
+                var tabUrl = new URL(tab.href, window.location.href);
+                var tabKind = tabUrl.searchParams.get('kind') || '';
+                tabUrl.search = url.search;
+                tabUrl.searchParams.delete('page');
+                if (tabKind) tabUrl.searchParams.set('kind', tabKind);
+                else tabUrl.searchParams.delete('kind');
+                tab.href = tabUrl.href;
+                if (tabKind === kind) tab.setAttribute('aria-current', 'page');
+                else tab.removeAttribute('aria-current');
             });
         }
 
-        function showError() {
-            var error = results.querySelector('.af-kb-character-results-error');
-            if (!error) {
-                error = document.createElement('div');
-                error.className = 'af-kb-character-results-error';
-                error.setAttribute('role', 'status');
-                results.appendChild(error);
-            }
-            error.textContent = 'Не удалось обновить список персонажей.';
-            error.hidden = false;
-        }
-
-        function load(url, push) {
+        function load(url, push, focusResults) {
             var target = pageUrl(url);
             window.clearTimeout(searchTimer);
             if (!window.fetch || !window.history) { window.location.assign(target.href); return; }
@@ -415,12 +410,18 @@
                 return response.text();
             }).then(function (html) {
                 if (requestSequence !== sequence) return;
-                results.innerHTML = html;
+                var fragment = document.createElement('template');
+                fragment.innerHTML = html;
+                var count = fragment.content.querySelector('[data-af-catalog-count]');
+                if (!count) throw new Error('Invalid catalog response');
+                mobileCount.textContent = count.textContent;
+                results.replaceChildren(fragment.content);
+                if (focusResults) count.focus();
                 syncControls(target);
                 if (push) window.history.pushState({ afKbCharacter: true }, '', target.href);
             }).catch(function (error) {
                 if (error && error.name === 'AbortError') return;
-                if (requestSequence === sequence) showError();
+                if (requestSequence === sequence) window.location.assign(target.href);
             }).then(function () {
                 if (requestSequence === sequence) {
                     results.classList.remove('is-loading');
@@ -431,7 +432,7 @@
 
         function urlFromForm() {
             var url = pageUrl(window.location.href);
-            ['kind', 'gender', 'origin', 'variant', 'element', 'archetype', 'faction', 'age'].forEach(function (name) {
+            filterNames.forEach(function (name) {
                 var control = form.elements[name];
                 var value = control && !control.disabled ? String(control.value || '') : '';
                 if (value) url.searchParams.set(name, value);
@@ -458,38 +459,24 @@
             event.preventDefault();
             load(urlFromForm(), true);
         });
-        filters.addEventListener('click', function (event) {
-            var reset = event.target.closest('[data-af-character-reset]');
-            if (reset) {
-                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                var resetUrl = pageUrl(reset.href);
-                syncControls(resetUrl);
-                load(resetUrl, true);
-                return;
-            }
-            var tab = event.target.closest('.af-kb-character-filter-tab');
-            if (!tab) return;
-            event.preventDefault();
-            var tabUrl = pageUrl(tab.href);
-            form.elements.kind.value = tabUrl.searchParams.get('kind') || '';
-            load(urlFromForm(), true);
-        });
-        results.addEventListener('click', function (event) {
-            var link = event.target.closest('.af-kb-pagination a');
+        catalog.addEventListener('click', function (event) {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            var link = event.target.closest('[data-af-catalog-reset], .af-character-catalog__tabs a, .af-character-catalog__pagination a');
             if (!link) return;
             event.preventDefault();
-            load(pageUrl(link.href), true);
+            if (link.matches('.af-character-catalog__tabs a')) {
+                form.elements.kind.value = new URL(link.href).searchParams.get('kind') || '';
+                load(urlFromForm(), true);
+            } else {
+                load(link.href, true, link.matches('.af-character-catalog__pagination a'));
+            }
         });
-        if (searchInput) {
-            searchInput.addEventListener('input', function () {
-                if (controller) controller.abort();
-                sequence += 1;
-                window.clearTimeout(searchTimer);
-                searchTimer = window.setTimeout(function () { load(urlFromForm(), true); }, 300);
-            });
-            searchForm.addEventListener('submit', function (event) { event.preventDefault(); load(urlFromForm(), true); });
-        }
+        searchInput.addEventListener('input', function () {
+            if (controller) controller.abort();
+            sequence += 1;
+            window.clearTimeout(searchTimer);
+            searchTimer = window.setTimeout(function () { load(urlFromForm(), true); }, 300);
+        });
         var initialUrl = pageUrl(window.location.href);
         syncControls(initialUrl);
         if (window.history && initialUrl.href !== window.location.href) window.history.replaceState({ afKbCharacter: true }, '', initialUrl.href);

@@ -2192,12 +2192,14 @@ function af_ensure_setting(string $group_name, string $name, string $title, stri
  */
 function af_ensure_core_languages(bool $force = false): void
 {
+    require_once AF_BASE . 'presentation/character-catalog/language.php';
+
     // RU фронт
     af_write_lang_file(
         AF_LANG_RU.'advancedfunctionality.lang.php',
         [
             'af' => 'Advanced functionality',
-        ],
+        ] + af_character_catalog_language('russian'),
         $force
     );
 
@@ -2400,7 +2402,7 @@ function af_ensure_core_languages(bool $force = false): void
         AF_LANG_EN.'advancedfunctionality.lang.php',
         [
             'af' => 'Advanced functionality',
-        ],
+        ] + af_character_catalog_language('english'),
         $force
     );
 

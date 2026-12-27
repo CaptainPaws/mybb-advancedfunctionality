@@ -28,7 +28,7 @@ function af_characters_pre_output_page(string &$page): void
         return;
     }
 
-    $hasCatalog = strpos($page, 'af-characters-catalog') !== false;
+    $hasCatalog = str_contains($page, 'data-af-character-catalog="kb"');
     $hasDetail = strpos($page, 'af-ac-character-detail') !== false;
     if (!$hasCatalog && !$hasDetail) {
         return;
@@ -39,8 +39,8 @@ function af_characters_pre_output_page(string &$page): void
         : af_frontend_asset_allowed(AF_CHARACTERS_ID, 'character_catalog_stylesheet', null, ['has_character_catalog' => true]);
     if (!$assetAllowed) return;
 
-    // Only Character surfaces opt out of ATF's outer KB panel.
-    $page = preg_replace_callback('~(<(?:div|main)\b[^>]*\bclass\s*=\s*)([\x22\x27])([^\x22\x27]*\baf-kb-page\b[^\x22\x27]*)\2~i', static function (array $m): string {
+    // Keep the dossier wrapper hook for existing detail theme overrides.
+    if ($hasDetail) $page = preg_replace_callback('~(<(?:div|main)\b[^>]*\bclass\s*=\s*)([\x22\x27])([^\x22\x27]*\baf-kb-page\b[^\x22\x27]*)\2~i', static function (array $m): string {
         $classes = preg_split('/\s+/', trim($m[3]));
         if (!in_array('af-kb-page', $classes, true) || in_array('af-kb-page--characters', $classes, true)) return $m[0];
         return $m[1] . $m[2] . $m[3] . ' af-kb-page--characters' . $m[2];
@@ -64,7 +64,7 @@ function af_characters_pre_output_page(string &$page): void
     $href = '';
     if (!empty($delivery['use_theme_stylesheet']) && !empty($delivery['theme_href'])) {
         $href = (string)$delivery['theme_href'];
-    } elseif (!empty($delivery['include_file'])) {
+    } elseif ($hasDetail && !empty($delivery['include_file'])) {
         $bburl = rtrim((string)($mybb->settings['bburl'] ?? ''), '/');
         if ($bburl !== '') {
             $file = __DIR__ . '/' . $source;
@@ -106,7 +106,17 @@ function af_characters_remove_page_alias(): void
 function af_characters_render_page(): void
 {
     global $mybb;
-    if (!function_exists('af_kb_render_kb_page')) error('KnowledgeBase is unavailable.');
+    if (!function_exists('af_kb_render_kb_page')) {
+        require_once dirname(__DIR__, 2) . '/presentation/character-catalog/catalog.php';
+        $title = af_character_catalog_text('characters');
+        af_character_catalog_assets();
+        $catalog = af_character_catalog_render('kb', [
+            'title' => $title,
+            'unavailable' => af_character_catalog_text('unavailable'),
+        ]);
+        af_front_output_template_string($title, '<main class="pun atf-page-shell">{$catalog}</main>', ['catalog' => $catalog]);
+        return;
+    }
     $mybb->input['action'] = 'kb';
     $mybb->input['type'] = 'character';
     af_kb_render_kb_page();

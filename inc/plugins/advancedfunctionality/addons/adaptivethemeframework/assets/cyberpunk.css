@@ -126,7 +126,7 @@ html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-frame--category::b
 }
 
 /* Use the HUD's actual 9/16 diagonal for its existing backing surfaces. */
-html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-forum-card, .atf-modal-framed):has(> .atf-frame:not(.atf-frame--plain)) {
+html[data-atf-visual-family="cyberpunk"] body.atf-active :is(.atf-forum-card, .atf-modal-framed, .atf-framed-card):has(> .atf-frame:not(.atf-frame--plain)) {
   --atf-surface-frame-cut: 9px;
 }
 html[data-atf-visual-family="cyberpunk"] body.atf-active .atf-modal-framed:has(> .atf-frame--compact) {
