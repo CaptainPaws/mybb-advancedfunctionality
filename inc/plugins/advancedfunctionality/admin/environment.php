@@ -195,6 +195,11 @@ final class AF_Admin_Environment
             if (af_advinv_reservation_writers_enabled()) {
                 (new AF_ADVINV_OwnerProtocol($db->write_link))->assertStorage();
             }
+        } elseif ($id === 'characterworkflow' && is_readable($meta['bootstrap'] ?? '')) {
+            require_once $meta['bootstrap'];
+            if (!af_cwf_schema_ready() || (method_exists($db, 'index_exists') && !$db->index_exists(AF_CWF_TABLE, 'wanted_id'))) {
+                $details['issues'][] = 'AF_CWF_SCHEMA_NOT_READY';
+            }
         } elseif ($id === 'advancedshop' && is_readable($meta['bootstrap'] ?? '')) {
             require_once $meta['bootstrap'];
             if (!af_advancedshop_slots_schema_ready()) $details['issues'][] = 'SHOP_SLOTS_SCHEMA_NOT_READY';
@@ -335,6 +340,8 @@ final class AF_Admin_Environment
         $changes = self::transitions($record, $current, $owners);
         if ($save) {
             $data['last_check'] = ['time' => TIME_NOW, 'transitions' => $changes, 'core' => $current,
+                'owners' => array_map(static fn(array $owner): array => array_intersect_key($owner,
+                    array_flip(['installation','installed','schema','engines','issues'])), $owners),
                 'result' => $blocked ? 'PARTIAL' : 'PREFLIGHT_CHECKED'];
             if (!$blocked && $current['target'] === 'TARGET_FAMILY') {
                 // Keep the last known pre-rollback reference until the owner has

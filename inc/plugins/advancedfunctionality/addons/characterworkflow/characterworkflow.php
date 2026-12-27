@@ -42,8 +42,6 @@ function af_characterworkflow_init(): void
 {
     global $plugins;
 
-    af_cwf_ensure_schema();
-
     if (is_object($plugins)) {
         $plugins->add_hook('misc_start', 'af_cwf_legacy_competencies_misc');
         // These are the moderation boundaries at which an application stops
@@ -104,6 +102,19 @@ function af_characterworkflow_uninstall(): void
     }
 }
 
+/** Check only when a workflow consumer needs the owner. Schema writes stay in install/upgrade. */
+function af_cwf_schema_ready(): bool
+{
+    global $db;
+    static $ready = null;
+    if ($ready === null) {
+        $ready = is_object($db) && $db->table_exists(AF_CWF_TABLE)
+            && $db->field_exists('wanted_id', AF_CWF_TABLE)
+            && $db->field_exists('source_fid', AF_CWF_TABLE);
+    }
+    return $ready;
+}
+
 function af_cwf_ensure_schema(): void
 {
     global $db;
@@ -155,7 +166,7 @@ function af_cwf_upsert_row(int $tid, array $data): void
 {
     global $db;
 
-    if ($tid <= 0 || !is_object($db) || !$db->table_exists(AF_CWF_TABLE)) {
+    if ($tid <= 0 || !af_cwf_schema_ready()) {
         return;
     }
 
@@ -221,7 +232,8 @@ function af_cwf_ensure_settings(): void
 function af_cwf_is_enabled(): bool
 {
     global $mybb;
-    return !isset($mybb->settings['af_characterworkflow_enabled']) || !empty($mybb->settings['af_characterworkflow_enabled']);
+    return (!isset($mybb->settings['af_characterworkflow_enabled']) || !empty($mybb->settings['af_characterworkflow_enabled']))
+        && af_cwf_schema_ready();
 }
 
 function af_cwf_csv_to_ids(string $csv): array
@@ -506,6 +518,7 @@ function af_cwf_detect_character_kind(int $tid, int $uid, array $acceptRow = [])
 
 function af_cwf_get_context(int $tid, array $thread = [], array $acceptRow = []): array
 {
+    if (!af_cwf_schema_ready()) return [];
     global $db;
     if ($tid <= 0) {
         return [];
@@ -693,6 +706,7 @@ function af_cwf_can_request_revision(int $tid, array $thread = [], array $accept
 
 function af_cwf_accept_character_application(int $tid, int $actorUid, array $context = []): array
 {
+    if (!af_cwf_schema_ready()) return ['ok'=>false, 'code'=>'AF_CWF_SCHEMA_NOT_READY'];
     global $db;
 
     $thread = is_array($context['thread'] ?? null) ? (array)$context['thread'] : [];
@@ -781,6 +795,7 @@ function af_cwf_application_thread_deleted($handler): void
 
 function af_cwf_create_acceptance_greeting_post(int $tid, array $thread = [], int $actorUid = 0): int
 {
+    if (!af_cwf_schema_ready()) return 0;
     global $db, $mybb, $session;
 
     if ($tid <= 0 || !is_object($db)) {
@@ -839,6 +854,7 @@ function af_cwf_create_acceptance_greeting_post(int $tid, array $thread = [], in
 
 function af_cwf_transfer_character_application(int $tid, int $actorUid, array $context = []): array
 {
+    if (!af_cwf_schema_ready()) return ['ok'=>false, 'code'=>'AF_CWF_SCHEMA_NOT_READY'];
     global $db;
 
     $thread = is_array($context['thread'] ?? null) ? (array)$context['thread'] : [];

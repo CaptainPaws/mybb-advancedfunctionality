@@ -621,7 +621,16 @@ class AF_Admin
                 $state = AF_Admin_Lifecycle::state($meta, $data, $settings);
                 $name = htmlspecialchars_uni($meta['name']);
                 $description = htmlspecialchars_uni($meta['description'] ?? '');
-                $table->construct_cell('<strong>'.$name.'</strong><br><span class="smalltext">'.$description.'</span>');
+                $author = '';
+                if (!empty($meta['author'])) {
+                    $authorName = htmlspecialchars_uni($meta['author']);
+                    $author = '<br>'.htmlspecialchars_uni($lang->af_author).' '.$authorName;
+                    if (!empty($meta['authorsite'])) {
+                        $author = '<br>'.htmlspecialchars_uni($lang->af_author).' <a href="'
+                            .htmlspecialchars_uni($meta['authorsite']).'" target="_blank" rel="noopener">'.$authorName.'</a>';
+                    }
+                }
+                $table->construct_cell('<strong>'.$name.'</strong><br><span class="smalltext">'.$description.$author.'</span>');
                 $version = [
                     $lang->af_lc_source.' '.($state['version'] ?? $lang->af_lc_unknown),
                     $lang->af_lc_installed.' '.($state['installed'] ?? $lang->af_lc_unknown),
