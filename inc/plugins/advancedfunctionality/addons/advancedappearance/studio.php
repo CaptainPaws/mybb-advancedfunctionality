@@ -92,21 +92,47 @@ function af_aa_studio_compile_base(int $uid, array $s, bool $preview=false, stri
             // Background paint belongs to ATF. Keep unrelated legacy properties readable.
             $v=array_diff_key($v,array_flip(['background_color','background_opacity','background_media_id','background_position','background_size','gradient_color','gradient_angle','darkening']));
         }
-        $selector=$registry[$component]['selector']??null;if($selector===null)continue;
+        $meta=$registry[$component]??null;
+        if ($meta===null || (!empty($meta['requires_inventory']) && !af_aa_sheet_inventory_available())) continue;
+        $selector=$meta['selector'];
+        $equipment=!empty($meta['equipment_zone']);
+        $inventoryEmbed=!empty($meta['inventory_embed']);
+        $componentCss='';
+        $componentScope=$scope;
+        if ($equipment) {
+            // The scope limit prevents an outer sheet from styling a nested sheet, even in a lazy modal.
+            $parent=$inventoryEmbed?' .af-cs-arsenal[data-owner="'.$uid.'"]':'';
+            $componentScope=static fn($suffix)=>':scope.af-cs-page[data-af-apui-owner-uid="'.$uid.'"]'.$parent.$suffix;
+        }
         $exclude=match($target) {
             'theme'=>':not(:where([data-element-surface],[data-element-surface] *, .af-cs-page,.af-cs-page *, .atf-profile,.atf-profile *, .atf-post,.atf-post *))',
             'profile'=>':not(:where(.af-cs-page,.af-cs-page *))',
             default=>'',
         };
         $suffix=$selector===''?'':' :is('.$selector.')'.$exclude;
-        $vars=[];$rules=[];
-        $properties=['text_color'=>'color','font_size'=>'font-size','font_weight'=>'font-weight','line_height'=>'line-height',
-            'letter_spacing'=>'letter-spacing','radius'=>'border-radius','padding'=>'padding','background_position'=>'background-position','background_size'=>'background-size','background_repeat'=>'background-repeat'];
+        $vars=[];$rules=[];$textVars=[];$textRules=[];
+        $textProperties=['text_color'=>'color','font_size'=>'font-size','font_weight'=>'font-weight',
+            'line_height'=>'line-height','letter_spacing'=>'letter-spacing'];
+        $properties=$textProperties+['radius'=>'border-radius','padding'=>'padding','background_position'=>'background-position',
+            'background_size'=>'background-size','background_repeat'=>'background-repeat'];
         foreach ($properties as $key=>$property) if (isset($v[$key])) {
             $unit=in_array($key,['font_size','letter_spacing','radius','padding'],true)?'px':'';
-            $vars[]='--aa-'.$key.':'.$v[$key].$unit.';';$rules[]=$property.':var(--aa-'.$key.');';
+            $definition='--aa-'.$key.':'.$v[$key].$unit.';';
+            $rule=$property.':var(--aa-'.$key.');';
+            if (isset($meta['text_selector'],$textProperties[$key])) {
+                $textVars[]=$definition;$textRules[]=$rule;
+            } else {
+                $vars[]=$definition;$rules[]=$rule;
+            }
         }
-        if (isset($v['font_family']) && $v['font_family']!=='inherit') {$vars[]='--aa-font-family:'.af_aa_personal_fonts()[$v['font_family']].';';$rules[]='font-family:var(--aa-font-family);';}
+        if (isset($v['font_family']) && $v['font_family']!=='inherit') {
+            $family='--aa-font-family:'.af_aa_personal_fonts()[$v['font_family']].';';
+            if (isset($meta['text_selector'])) {
+                $textVars[]=$family;$textRules[]='font-family:var(--aa-font-family);';
+            } else {
+                $vars[]=$family;$rules[]='font-family:var(--aa-font-family);';
+            }
+        }
         $accent=$v['accent_color']??'var(--atf-post-accent,var(--af-element-accent,#789abc))';
         if (isset($v['accent_color'])) $vars[]='--atf-owner-'.$target.'-accent:'.$accent.';--atf-post-accent:'.$accent.';--af-element-accent:'.$accent.';--af-profile-accent:'.$accent.';--af-cs-accent:'.$accent.';--atf-color-accent:'.$accent.';';
         $alpha=$v['background_opacity']??1;
@@ -129,34 +155,64 @@ function af_aa_studio_compile_base(int $uid, array $s, bool $preview=false, stri
                 .$root.':has(>.atf-background-layer--page)';
             $layerRules=[];
             if ($layers) {
-                $css.=$layerRoot.'{background-image:none;}';
+                $componentCss.=$layerRoot.'{background-image:none;}';
                 $layerRules[]='background-image:var(--aa-background-image);';
             }
             foreach (['background_position'=>'background-position','background_size'=>'background-size','background_repeat'=>'background-repeat'] as $field=>$property) {
                 if (isset($v[$field])) $layerRules[]=$property.':'.$v[$field].';';
             }
-            $css.=$layerRoot.'>.atf-background-layer--page::before{'.implode('',$layerRules).'}';
+            $componentCss.=$layerRoot.'>.atf-background-layer--page::before{'.implode('',$layerRules).'}';
         }
-        if ($target!=='postbit' && $component==='actions') {
-            if (isset($v['border_color'])) $rules[]='border-color:'.$v['border_color'].';';
+        $frameShadows=[];
+        if ($equipment || ($target!=='postbit' && $component==='actions')) {
+            if (isset($v['border_color'])) {
+                if (!$equipment || !empty($meta['button'])) $rules[]='border-color:'.$v['border_color'].';';
+                else $frameShadows[]='inset 0 0 0 1px '.$v['border_color'];
+            }
         } elseif (isset($v['border_width']) || isset($v['border_color'])) {
             $vars[]='--aa-border:'.($v['border_width']??1).'px solid '.($v['border_color']??$accent).';';
             $rules[]='border:var(--aa-border);';
         }
-        if (isset($v['shadow'])) {$shadow=['none'=>'none','soft'=>'0 4px 12px rgb(0 0 0 / .25)','glow'=>'0 0 12px '.$accent][$v['shadow']];$vars[]='--aa-shadow:'.$shadow.';';$rules[]='box-shadow:var(--aa-shadow);';}
-        if (isset($v['decorative_line'])) $rules[]='border-bottom:'.($v['decorative_line']==='none'?'0':'1px '.$v['decorative_line'].' '.$accent).';';
-        if ($target!=='postbit' && (isset($v['glow_color']) || isset($v['glow_intensity']))) {
-            $rules[]='box-shadow:0 0 '.($v['glow_intensity']??8).'px '.($v['glow_color']??$accent).';';
+        if (isset($v['shadow'])) {
+            $shadow=['none'=>'none','soft'=>'0 4px 12px rgb(0 0 0 / .25)','glow'=>'0 0 12px '.$accent][$v['shadow']];
+            if ($equipment) {
+                if ($shadow!=='none') $frameShadows[]=$shadow;
+            } else {
+                $vars[]='--aa-shadow:'.$shadow.';';$rules[]='box-shadow:var(--aa-shadow);';
+            }
         }
-        if ($vars || $rules) $css.=$scope($suffix).'{'.implode('',$vars).implode('',$rules).'}';
-        foreach (['link_color'=>'a','heading_color'=>':is(h1,h2,h3,h4,h5,h6)','button_color'=>':is(button,.button)'] as $key=>$child) {
-            if (isset($v[$key])) $css.=$scope($suffix.' '.$child.$exclude).'{color:'.$v[$key].';}';
+        if (isset($v['decorative_line'])) {
+            if ($equipment) {
+                $paint=$v['border_color']??'currentColor';
+                $line=match($v['decorative_line']) {
+                    'solid'=>'linear-gradient('.$paint.','.$paint.')',
+                    'dashed'=>'repeating-linear-gradient(90deg,'.$paint.' 0 5px,transparent 5px 9px)',
+                    default=>'none',
+                };
+                $componentCss.=$componentScope($suffix.' '.$meta['heading_selector'])
+                    .'{background-image:'.$line.';background-repeat:no-repeat;background-size:100% 1px;background-position:bottom;}';
+            } else {
+                $rules[]='border-bottom:'.($v['decorative_line']==='none'?'0':'1px '.$v['decorative_line'].' '.$accent).';';
+            }
+        }
+        if ($target!=='postbit' && (isset($v['glow_color']) || isset($v['glow_intensity']))) {
+            $glow='0 0 '.($v['glow_intensity']??8).'px '.($v['glow_color']??$accent);
+            if ($equipment) $frameShadows[]=$glow;
+            else $rules[]='box-shadow:'.$glow.';';
+        }
+        if ($equipment && ($frameShadows || isset($v['shadow']))) {
+            $rules[]='box-shadow:'.($frameShadows?implode(',',$frameShadows):'none').';';
+        }
+        if ($textRules) $componentCss.=$componentScope($suffix.' '.$meta['text_selector']).'{'.implode('',$textVars).implode('',$textRules).'}';
+        if ($vars || $rules) $componentCss.=$componentScope($suffix).'{'.implode('',$vars).implode('',$rules).'}';
+        foreach (['link_color'=>'a','heading_color'=>($meta['heading_selector']??':is(h1,h2,h3,h4,h5,h6)'),'button_color'=>':is(button,.button)'] as $key=>$child) {
+            if (isset($v[$key])) $componentCss.=$componentScope($suffix.' '.$child.$exclude).'{color:'.$v[$key].';}';
         }
         if ($target==='profile' && isset($v['icon_color'])) {
-            $css.=$scope($suffix.' :is(i[aria-hidden="true"],svg[aria-hidden="true"])'.$exclude).'{color:'.$v['icon_color'].';}';
+            $componentCss.=$componentScope($suffix.' :is(i[aria-hidden="true"],svg[aria-hidden="true"])'.$exclude).'{color:'.$v['icon_color'].';}';
         }
         if ($target==='profile' && $component==='stats' && isset($v['value_color'])) {
-            $css.=$scope($suffix.' :is(.atf-profile-stat__value,.af-apui-profile-stat__value)'.$exclude).'{color:'.$v['value_color'].';}';
+            $componentCss.=$componentScope($suffix.' :is(.atf-profile-stat__value,.af-apui-profile-stat__value)'.$exclude).'{color:'.$v['value_color'].';}';
         }
         if ($target!=='postbit' && $selector!=='') {
             $states=['hover_color'=>'color','hover_background_color'=>'background-color','hover_border_color'=>'border-color'];
@@ -164,8 +220,14 @@ function af_aa_studio_compile_base(int $uid, array $s, bool $preview=false, stri
             foreach ($states as $key=>$property) {
                 if (isset($v[$key])) $declaration.=$property.':'.$v[$key].';';
             }
-            if ($declaration!=='') $css.=$scope($suffix.':is(:hover,:focus-visible,.is-active,[aria-selected="true"],[aria-current="page"])').'{'.$declaration.'}';
+            $interaction=$equipment?':is(:hover,:focus-visible,:active)':':is(:hover,:focus-visible,.is-active,[aria-selected="true"],[aria-current="page"])';
+            if ($declaration!=='') $componentCss.=$componentScope($suffix.$interaction).'{'.$declaration.'}';
         }
+        if ($equipment && $componentCss!=='') {
+            $limit=$inventoryEmbed?':scope .af-cs-page':':scope .af-cs-page, :scope .af-inv-page';
+            $componentCss='@scope ('.$root.') to ('.$limit.') {'.$componentCss.'}';
+        }
+        $css.=$componentCss;
     }
     return $css;
 }
@@ -336,6 +398,7 @@ function af_aa_render_workshop(): void {
     foreach ($surface['components'] as $key=>&$meta) {
         $meta['label']=$strings['components'][$key]??$meta['label'];
         $fields=array_fill_keys($meta['editable_fields']??$meta['fields'],true);
+        if (!empty($meta['requires_inventory']) && !af_aa_sheet_inventory_available()) $fields=[];
         $allowed=af_aa_policy_settings($uid,$target,['components'=>[$key=>$fields]]);
         $meta['editable_fields']=array_keys($allowed['components'][$key]??[]);
     }

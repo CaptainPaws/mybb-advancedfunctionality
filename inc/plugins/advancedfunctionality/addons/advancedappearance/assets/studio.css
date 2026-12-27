@@ -66,3 +66,16 @@ body:not(.atf-active) .aa-studio {
 .aa-preview :is(.af-cs-page,.atf-profile) {overflow-wrap:anywhere}
 
 #aa-preview-area-status:empty {display:none}
+
+/* Keep the existing popup chrome inside the fitting room viewport. */
+.aa-preview .af-cs-augment-popover {position:relative;max-width:100%;z-index:auto}
+.aa-preview .af-inv-support-modal__dialog {
+  padding:16px;
+  background:#111827;
+  color:#fff;
+  border:1px solid rgba(255,255,255,.15);
+  border-radius:16px;
+}
+.aa-preview .af-inv-support-modal__header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.aa-preview .af-cs-equipment-ui--public .af-cs-equipment-top-row {grid-template-columns:minmax(0,1fr)}
+.aa-preview .af-cs-equipment-slot-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
