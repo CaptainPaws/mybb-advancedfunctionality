@@ -26,7 +26,7 @@ return [
             ],
         ],
     ],
-    'version'     => '1.1.4',
+    'version'     => '1.1.5',
     'compatibility' => '18*',
     'author'   => 'CaptainPaws',
     'website'     => 'https://github.com/CaptainPaws',

@@ -12439,6 +12439,39 @@ function af_kb_extract_character_contract(array $entry): array
     ];
 }
 
+/**
+ * Batch projection for Chronology's accepted-application lookup.
+ * The consumer must also prove the explicit Workflow link and native ACL.
+ */
+function af_kb_episode_characters(array $ids, bool $checkViewer): array
+{
+    global $db;
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+    if (!$ids || ($checkViewer && !af_kb_can_view()) || !$db->table_exists('af_kb_entries')) {
+        return [];
+    }
+
+    $type = $checkViewer ? af_kb_find_type_row('character') : null;
+    $result = [];
+    $query = $db->simple_select('af_kb_entries', '*',
+        "type='character' AND active=1 AND id IN (".implode(',', $ids).')');
+    while ($entry = $db->fetch_array($query)) {
+        if ($checkViewer && !af_kb_http_entry_visible($entry, 'entry', false, $type)) {
+            continue;
+        }
+        $rules = kb_parse_rules($entry);
+        $meta = (array)($rules['character_meta'] ?? []);
+        $owner = (int)($meta['availability']['owner_uid'] ?? 0);
+        $tid = (int)($meta['source_tid'] ?? 0);
+        $name = trim(af_kb_pick_text($entry, 'title'));
+        if ($owner > 0 && $tid > 0 && $name !== '') {
+            $result[(int)$entry['id']] = ['application_tid' => $tid, 'account_uid' => $owner, 'name' => $name];
+        }
+    }
+    return $result;
+}
+
 function af_kb_character_status_labels(bool $isRu): array
 {
     return [

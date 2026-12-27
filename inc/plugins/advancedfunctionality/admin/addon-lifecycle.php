@@ -12,7 +12,7 @@ final class AF_Admin_Lifecycle
         self::ATF, 'advancedalertsandmentions', 'advancedappearance', 'advancedbuddylist',
         'advancedcharacters', 'advancedcombatsystem', 'advancedelementtheme', 'advancedgallery',
         'advancedmessenger', 'advancedprofileui', 'advancedsignaturebuilder', 'advancedwanted',
-        'advancedrules', 'characterworkflow', 'fastnews',
+        'advancedrules', 'advancedchronology', 'characterworkflow', 'fastnews',
     ];
 
     // Only owner callbacks reviewed for data retention. Presence of an uninstall function is insufficient.
@@ -26,6 +26,7 @@ final class AF_Admin_Lifecycle
         'advancedprofilefields' => ['advancedappearance', 'advancedprofileui', self::ATF, 'advancedmessenger'],
         'advancedprofileui' => [self::ATF],
         'advancedrules' => [],
+        'advancedchronology' => [],
         'fakeonline' => [],
     ];
 
@@ -38,6 +39,7 @@ final class AF_Admin_Lifecycle
         'advancedprofilefields' => 'af_apf_values',
         'advancedshop' => 'af_shop_shops',
         'advancedrules' => 'af_rules_documents',
+        'advancedchronology' => 'af_achron_meta',
         'balance' => 'af_balance',
         'fakeonline' => 'af_fakeonline_state',
     ];

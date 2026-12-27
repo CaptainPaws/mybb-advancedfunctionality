@@ -1086,7 +1086,7 @@ function af_advancedmenu_icon_parse(string $raw): array
 
 function af_advancedmenu_render_item(array $item): string
 {
-    global $templates;
+    global $templates, $plugins;
 
     $location = ($item['location'] === 'panel') ? 'panel' : 'top';
     $slug     = (string)$item['slug'];
@@ -1095,6 +1095,12 @@ function af_advancedmenu_render_item(array $item): string
     if ($expandedUrl === null) return '';
     $url      = htmlspecialchars_uni(af_advancedmenu_normalize_url($expandedUrl));
     $activeClass = af_advancedmenu_url_is_active((string)$item['url']) ? ' is-active' : '';
+
+    $badge = ['url' => af_advancedmenu_normalize_url($expandedUrl), 'count' => 0, 'label' => ''];
+    $plugins->run_hooks('af_advancedmenu_custom_badge', $badge);
+    $badgeHtml = (int)$badge['count'] > 0
+        ? '<span class="af-am-badge" aria-label="'.htmlspecialchars_uni((string)$badge['label']).'">'.(int)$badge['count'].'</span>'
+        : '';
 
     // ПОДСКАЗКА (tooltip)
     // Делаем "двойной" вывод:
@@ -1160,6 +1166,7 @@ function af_advancedmenu_render_item(array $item): string
         $af_am_url      = $url;
         $af_am_icon     = $iconHtml;
         $af_am_active_class = $activeClass;
+        $af_am_badge = $badgeHtml;
 
         // ВАЖНО: оставляем переменную как ты уже делала, но теперь она несёт и data и title.
         $af_am_hint_attr = $hintAttr;
@@ -1173,7 +1180,7 @@ function af_advancedmenu_render_item(array $item): string
     }
 
     // fallback HTML (если нет шаблона)
-    return '<li class="af-am-item af-am-'.$location.' af-am-'.$slug.$activeClass.'"><a class="af-am-link" href="'.$url.'"'.$hintAttr.'>'.$iconHtml.'<span class="af-am-title">'.$title.'</span></a></li>';
+    return '<li class="af-am-item af-am-'.$location.' af-am-'.$slug.$activeClass.'"><a class="af-am-link" href="'.$url.'"'.$hintAttr.'>'.$iconHtml.'<span class="af-am-title">'.$title.'</span>'.$badgeHtml.'</a></li>';
 }
 
 function af_advancedmenu_resolve_target(string $location): string
