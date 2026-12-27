@@ -175,7 +175,7 @@ final class Diagnostics
                 }],
         ];
         $optional = [
-            ['trusted_preview', $trusted['available'], $trusted['available'] ? $t('expert_preview_isolated') : $t('diag_optional_origin'),
+            ['trusted_preview', $trusted['available'], $trusted['available'] ? $t('expert_preview_isolated') : $t('diag_trust_unavailable'),
                 $t('diag_trusted_continues'), $schema
                     ? UI::link('#atf-studio-trust-status', StudioText::raw('expert_trust')) : $recheck],
             ['production', $production[2], $t($production[1]), $t('diag_production_continues'),
@@ -263,23 +263,43 @@ final class Diagnostics
 
     private static function scriptTrust(object $db, object $mybb): void
     {
-        if (!StudioV1::allowed('security') || !$db->table_exists('af_atf_script_trust')) return;
         require_once __DIR__.'/ScriptTrust.php';
         $t = [StudioText::class, 'label'];
         $status = ScriptTrust::previewStatus();
+        $groupId = af_find_gid(Operations::SETTINGS_GROUP);
+        $draftId = $mybb->get_input('snapshot', \MyBB::INPUT_INT);
+        $conditions = $status['conditions'];
+        $hasPermission = StudioV1::allowed('preview') && StudioV1::allowed('javascript') && StudioV1::allowed('edit');
         echo '<details id="atf-studio-trust-status"><summary>'.$t('expert_trust').'</summary>';
         if ($status['available']) {
             echo '<p>'.$t('expert_preview_isolated').'</p>';
         } else {
-            $unmet = array_keys(array_filter($status['conditions'], static fn(bool $ok): bool => !$ok));
+            $unmet = array_keys(array_filter($conditions, static fn(bool $ok): bool => !$ok));
             echo '<p>'.$t('diag_trust_unavailable').'</p><details><summary>'.$t('catalog_technical').'</summary><p>'
                 .UI::e(ScriptTrust::PREVIEW_BLOCKED.' · '.implode(', ', $unmet)).'</p></details>';
         }
+        echo '<ul><li>'.$t($conditions['storageVerified'] ? 'script_storage_available' : 'script_storage_unavailable').'</li>'
+            .'<li>'.$t($hasPermission ? 'script_permission_available' : 'script_permission_required').'</li>'
+            .'<li>'.$t($status['available'] && $hasPermission ? 'script_launch_available' : 'script_launch_unavailable').'</li>'
+            .'<li>'.$t(StudioV1::enabled('trusted_js_enabled') ? 'script_public_enabled' : 'script_public_disabled').'</li>'
+            .'<li>'.$t('diag_safety').' · '.$t('diag_safety_'.\ATF\Runtime\Safety::mode()).'</li></ul>';
+        if (!$conditions['ownerPermission']) echo '<p>'.$t('script_owner_disabled').'</p>';
+        if ($groupId > 0 && check_admin_permissions(['module'=>'config','action'=>'settings'], false)) {
+            echo UI::link('index.php?module=config-settings&action=change&gid='.$groupId,StudioText::raw('script_settings'));
+        }
+        if (StudioV1::allowed('javascript')) {
+            echo ' '.UI::link(Admin::url('studio',$draftId ? ['snapshot'=>$draftId] : []).($draftId ? '#atf-studio-trusted' : ''),
+                StudioText::raw('script_open_editor'));
+        }
+        if (!StudioV1::allowed('security') || !$db->table_exists('af_atf_script_trust')) {
+            echo '</details>';
+            return;
+        }
         $table = TABLE_PREFIX.'af_atf_script_trust';
-        $query = $db->write_query("SELECT revision_id,digest,build_hash,allowed FROM {$table} ORDER BY id DESC LIMIT 100",true);
+        $query = $db->write_query("SELECT revision_id,digest,build_hash,module_version,allowed FROM {$table} ORDER BY id DESC LIMIT 100",true);
         $seen = [];
         while ($query && ($entry = $db->fetch_array($query))) {
-            $identity = $entry['revision_id'].':'.$entry['digest'].':'.$entry['build_hash'];
+            $identity = $entry['revision_id'].':'.$entry['digest'].':'.$entry['build_hash'].':'.$entry['module_version'];
             if (isset($seen[$identity])) continue;
             $seen[$identity] = true;
             if (!(int)$entry['allowed']) continue;
@@ -287,6 +307,7 @@ final class Diagnostics
                 <input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">
                 <input type="hidden" name="revisionId" value="'.(int)$entry['revision_id'].'">
                 <input type="hidden" name="digest" value="'.UI::e($entry['digest']).'">
+                <input type="hidden" name="moduleVersion" value="'.UI::e($entry['module_version']).'">
                 <input type="hidden" name="buildHash" value="'.UI::e($entry['build_hash']).'">
                 <code>#'.(int)$entry['revision_id'].' · '.UI::e($entry['digest']).' · '.UI::e($entry['build_hash']).'</code>
                 <button name="studio_action" value="script.revoke">'.$t('expert_revoke').'</button></form>';

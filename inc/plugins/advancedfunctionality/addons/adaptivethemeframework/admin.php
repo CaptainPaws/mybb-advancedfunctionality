@@ -106,6 +106,9 @@ class AF_Admin_Adaptivethemeframework
         }
         $job = (int)($data['operationId'] ?? 0);
         if ($job && isset($data['snapshotId'])) $params['result'] = $job;
+        if (in_array($action,['script.grant','script.revoke'],true) && $mybb->get_input('operationId',MyBB::INPUT_INT) > 0) {
+            $params['result'] = $mybb->get_input('operationId',MyBB::INPUT_INT);
+        }
         $message = $result['ok'] ? ($data['validationMessage'] ?? $lang->atf_studio_result_done) : ($data['message'] ?? match ($result['code']) {
             403=>$lang->atf_studio_result_denied,
             409=>$lang->atf_studio_result_conflict,

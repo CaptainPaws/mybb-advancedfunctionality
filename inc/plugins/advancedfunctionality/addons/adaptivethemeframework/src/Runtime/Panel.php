@@ -59,7 +59,7 @@ final class Panel
             JOIN {$p}af_atf_build_acceptances pa ON pa.operation_id=pi.operation_id AND pa.build_hash=pi.build_hash
             WHERE jp.family_id=f.id AND jp.generation<j.generation AND jp.operation_id<>j.operation_id
             AND NOT ".$invalid('jp.operation_id','pi.choices')." ORDER BY jp.generation DESC LIMIT 1)" : 'j.operation_id';
-        $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,i.operation_id,j.generation,b.css_digest,COALESCE(vs.version,0) AS visibility_version
+        $rows = self::query("SELECT f.slug,f.name,i.choices,i.build_hash,i.operation_id,b.snapshot_id,j.generation,b.css_digest,COALESCE(vs.version,0) AS visibility_version
             FROM {$p}af_atf_families f JOIN {$p}af_atf_publications j ON j.family_id=f.id
             AND j.generation=(SELECT MAX(generation) FROM {$p}af_atf_publications WHERE family_id=f.id)
             JOIN {$p}af_atf_appearance_index i ON i.operation_id={$operation}
@@ -75,6 +75,8 @@ final class Panel
             if (count($index) >= 64) throw new DomainException('atf.panel_limit');
             $index[$slug] = json_decode($row['choices'], true, 16, JSON_THROW_ON_ERROR);
             $index[$slug]['css'] = $row['css_digest'];
+            $index[$slug]['scriptBuild'] = $row['build_hash'];
+            $index[$slug]['scriptSnapshot'] = (int)$row['snapshot_id'];
             $index[$slug]['operation'] = (int)$row['operation_id'];
             $index[$slug]['allowNoBackground'] = $allowNoBackground;
             $ids[$index[$slug]['id']] = $slug;
@@ -296,7 +298,13 @@ final class Panel
                 }
             }
         }
-        return compact('attrs','link','header','slug','profile','animations','motion','decoration','decorationAssets','policies','forumAssets');
+        $document = compact('attrs','link','header','slug','profile','animations','motion','decoration','decorationAssets','policies','forumAssets');
+        if (!$previous && Safety::mode() === 'normal' && Safety::publicScriptsEnabled() && !empty($family['scriptModules'])) {
+            $document['scriptBuild'] = $family['scriptBuild'];
+            $document['scriptSnapshot'] = $family['scriptSnapshot'];
+            $document['scriptModules'] = array_column($family['scriptModules'], null, 'version');
+        }
+        return $document;
     }
 
     private static function assetUrl(array $family, string $file, bool $check = false, bool $previous = false): string

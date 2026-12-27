@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.46');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.47');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -526,6 +526,10 @@ function af_adaptivethemeframework_sidebar_save_request(): array
 function af_adaptivethemeframework_save_presentation_preference(): void
 {
     global $db, $mybb;
+    if ($mybb->get_input('action') === 'atf_studio_script') {
+        require_once __DIR__.'/src/Runtime/ScriptAssets.php';
+        \ATF\Runtime\ScriptAssets::respond($db,$mybb);
+    }
     if ($mybb->get_input('action') === 'atf_studio_asset') {
         require_once __DIR__.'/src/Runtime/PublicAssets.php';
         \ATF\Runtime\PublicAssets::respond($db,$mybb->get_input('file'),$mybb->request_method);
@@ -2198,7 +2202,14 @@ function af_adaptivethemeframework_pre_output(string &$page): void
 
 function af_atf_visual_document_assets(string &$page): void
 {
-    if (!af_atf_visual_api_enabled() || af_should_skip_preoutput() || stripos($page, '</head>') === false) return;
+    if (defined('IN_ADMINCP') || af_should_skip_preoutput() || stripos($page, '</head>') === false) return;
+    require_once __DIR__.'/src/Runtime/ScriptAssets.php';
+    global $db;
+    if (defined('THIS_SCRIPT') && !str_contains($page,'data-atf-trusted-script')) {
+        $trusted = \ATF\Runtime\ScriptAssets::tags($db, basename(THIS_SCRIPT,'.php'));
+        if ($trusted !== '') $page = (string)preg_replace_callback('~</head>~i', static fn(): string => $trusted.'</head>', $page, 1);
+    }
+    if (!af_atf_visual_api_enabled()) return;
     require_once __DIR__.'/src/Runtime/VisualAssets.php';
     if (!\ATF\Runtime\VisualAssets::enabled()) return;
     global $lang;

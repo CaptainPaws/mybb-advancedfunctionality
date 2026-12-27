@@ -1098,6 +1098,12 @@ final class Workspace
                 echo $form.'>'.$hidden.'<input type="hidden" name="restoreRevision" value="'.(int)$row['revision_no'].'">'
                     .'<button name="studio_action" value="families.restore">'.$text('workspace_restore').'</button></form>';
             }
+            if ($row['state'] !== 'draft' && $selected['state'] === 'draft' && $selected['family_status'] !== 'archived'
+                && StudioV1::allowed('edit') && StudioV1::allowed('javascript')) {
+                echo $form.'>'.$hidden.'<input type="hidden" name="restoreRevision" value="'.(int)$row['revision_no'].'">'
+                    .'<label><input type="checkbox" name="confirmed" value="1" required> '.StudioText::label('script_restore_confirm').'</label>'
+                    .'<button name="studio_action" value="script.restore">'.StudioText::label('script_restore').'</button></form>';
+            }
         }
         echo '</details>';
         if (!($selected['state'] === 'draft' && StudioV1::allowed('edit') && StudioV1::allowed('assets'))) {
