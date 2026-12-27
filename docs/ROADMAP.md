@@ -252,6 +252,11 @@ AdvancedPets остаётся самостоятельным проектом с
 
 [Развёртывание и приёмка PluginLoaderHub](addons/pluginloaderhub/README.md) · [AFO и миграция моста](addons/advancedfontawesome/README.md) · [Быстрые ссылки](addons/plugin_settings_shortcuts/README.md) · [PluginLibrary и поставка](ARCHITECTURE.md#8-независимые-компоненты-mybb)
 
+
+### AF-EXTERNAL-SELF-INSTALL-01 — автономная поставка служебных плагинов
+
+Статус `IMPLEMENTED / OWNER_ACCEPTANCE_PENDING`. PluginLoaderHub и Plugin Settings Shortcuts обновлены до 2.1.0. PluginLoaderHub устанавливает и восстанавливает два ACP-маршрутизатора по декларации ресурсов. Для изменённых файлов предусмотрено подтверждение и резервная копия. MyLanguage загружает RU/EN напрямую из каталогов плагинов. Ручная приёмка на MyBB 1.8.41 / PHP 8.5.12 остаётся у владельца. [Миграция PluginLoaderHub](addons/pluginloaderhub/README.md) · [Миграция Plugin Settings Shortcuts](addons/plugin_settings_shortcuts/README.md)
+
 ### AF-MNT-COMPLETE-01 — комплексная стабилизация AdvancedFunctionality
 
 P0. Исправления по исходникам частично завершены. База работы [615fdf11](https://github.com/CaptainPaws/mybb-advancedfunctionality/commit/615fdf11362fa7a2a62ef6fc890260a1d2b37707) после #1354. В ветку включён последующий #1355 с политикой проверок ACS. Приёмка установки отложена до проверки владельцем по матрице ниже.

@@ -4,18 +4,40 @@ if (!defined('IN_MYBB')) {
     die('No direct access');
 }
 
+function plugin_settings_shortcuts_load_language(): void
+{
+    global $lang;
+    static $loaded = false;
+    if ($loaded) {
+        return;
+    }
+    $previous = $lang->path;
+    $lang->set_path(__DIR__.'/plugin_settings_shortcuts/install/languages');
+    try {
+        $lang->load('plugin_settings_shortcuts', false, true);
+        $loaded = true;
+    } finally {
+        $lang->set_path($previous);
+    }
+}
+
 function plugin_settings_shortcuts_info(): array
 {
     global $lang;
     if (defined('IN_ADMINCP')) {
-        $lang->load('plugin_settings_shortcuts', false, true);
+        plugin_settings_shortcuts_load_language();
+    }
+    $description = $lang->pss_description ?? 'Add shortcuts to settings in the MyBB plugin list.';
+    if (plugin_settings_shortcuts_active() && is_super_admin($GLOBALS['mybb']->user['uid'])) {
+        $description .= '<br /><a href="index.php?module=config-plugins&amp;action=pss_resources">'
+            .htmlspecialchars_uni($lang->pss_resources ?? 'Plugin Settings Shortcuts resources').'</a>';
     }
     return [
         'name' => 'Plugin Settings Shortcuts',
-        'description' => $lang->pss_description ?? 'Add shortcuts to settings in the MyBB plugin list.',
+        'description' => $description,
         'author' => 'CaptainPaws',
         'authorsite' => 'https://github.com/CaptainPaws',
-        'version' => '2.0',
+        'version' => '2.1.0',
         'compatibility' => '18*',
         'codename' => 'plugin_settings_shortcuts',
     ];
@@ -24,6 +46,32 @@ function plugin_settings_shortcuts_info(): array
 function plugin_settings_shortcuts_is_installed(): bool
 {
     return true;
+}
+
+function plugin_settings_shortcuts_resources_valid(): bool
+{
+    $source = __DIR__.'/plugin_settings_shortcuts/';
+    $file = $source.'install/resources.php';
+    $manifest = is_readable($file) ? require $file : null;
+    if (($manifest['owner'] ?? null) !== 'plugin_settings_shortcuts' || $manifest['version'] !== '2.1.0') {
+        return false;
+    }
+    foreach ($manifest['files'] as $path => $resource) {
+        if (!is_readable($source.$path) || hash_file('sha256', $source.$path) !== $resource['sha256']) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function plugin_settings_shortcuts_activate(): void
+{
+    if (!plugin_settings_shortcuts_resources_valid()) {
+        plugin_settings_shortcuts_load_language();
+        flash_message(htmlspecialchars_uni($GLOBALS['lang']->pss_resources_error
+            ?? 'Restore the complete Plugin Settings Shortcuts package in inc/plugins/.'), 'error');
+        admin_redirect('index.php?module=config-plugins');
+    }
 }
 
 if (defined('IN_ADMINCP') && IN_ADMINCP) {
@@ -66,8 +114,9 @@ function plugin_settings_shortcuts_label(array $descriptor): string
     global $lang;
     $languageKey = $descriptor['label_key'] ?? '';
     $translated = is_string($languageKey) && preg_match('/\A[a-z0-9_]+\z/D', $languageKey) ? ($lang->{$languageKey} ?? null) : null;
-    $label = $translated ?? $descriptor['label'] ?? $lang->pss_settings;
-    return is_string($label) ? $label : $lang->pss_settings;
+    $fallback = $lang->pss_settings ?? 'Settings';
+    $label = $translated ?? $descriptor['label'] ?? $fallback;
+    return is_string($label) ? $label : $fallback;
 }
 
 /** Validate a descriptor and resolve its current URL and ACP permission. */
@@ -145,15 +194,14 @@ function plugin_settings_shortcuts_links(array $ids, array $metadata = []): arra
     if (!plugin_settings_shortcuts_active()) {
         return [];
     }
-    $lang->load('plugin_settings_shortcuts', false, true);
-    $lang->load('pluginloaderhub', false, true);
+    plugin_settings_shortcuts_load_language();
     $manual = $cache->read('plugin_settings_shortcuts_routes')['routes'] ?? [];
     $registered = $GLOBALS['pss_declared_routes'] ?? [];
     $known = [
         'advancedfunctionality' => [['url' => 'index.php?module=advancedfunctionality', 'label_key' => 'pss_af']],
         'plugin_settings_shortcuts' => [['url' => 'index.php?module=config-plugins&action=pss_routes', 'label_key' => 'pss_routes']],
     ];
-    if (function_exists('pluginloaderhub_pss_routes')) {
+    if (function_exists('pluginloaderhub_active') && pluginloaderhub_active()) {
         $known['pluginloaderhub'] = pluginloaderhub_pss_routes();
     }
     $aliases = ['advancedfunctionality' => ['af_core'], 'pluginloaderhub' => ['pluginloaderhub']];
@@ -202,32 +250,49 @@ function plugin_settings_shortcuts_footer(): void
     $metadata = array_column(array_merge($a_plugins ?? [], $i_plugins ?? []), null, 'codename');
     $links = plugin_settings_shortcuts_links(array_keys($metadata), $metadata);
     $config = [
-        'links' => $links, 'settings' => $lang->pss_settings, 'groups' => $lang->pss_groups,
+        'links' => $links, 'settings' => $lang->pss_settings ?? 'Settings',
+        'groups' => $lang->pss_groups ?? '{1} settings links',
         'tables' => [
             ['title' => trim(strip_tags($lang->active_plugin)), 'ids' => array_column($a_plugins ?? [], 'codename')],
             ['title' => trim(strip_tags($lang->inactive_plugin)), 'ids' => array_column($i_plugins ?? [], 'codename')],
             ['title' => trim(strip_tags($lang->plugins)), 'ids' => []],
         ],
-        'routeLabel' => $lang->pss_routes,
+        'routeLabel' => $lang->pss_routes ?? 'Manage settings shortcuts',
         'routeEditor' => is_super_admin($mybb->user['uid']) ? 'index.php?module=config-plugins&action=pss_routes' : '',
     ];
     echo '<script type="application/json" id="pss-config">'
         .json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE)
-        .'</script><script src="../inc/plugins/plugin_settings_shortcuts/admin.js?v=2.0" defer></script>';
+        .'</script><script src="../inc/plugins/plugin_settings_shortcuts/admin.js?v=2.1.0" defer></script>';
 }
 
 function plugin_settings_shortcuts_manual(): void
 {
     global $mybb, $page, $lang, $cache;
+    $action = $mybb->get_input('action');
     if ($page->active_module !== 'config' || $page->active_action !== 'plugins'
-        || $mybb->get_input('action') !== 'pss_routes' || !plugin_settings_shortcuts_active()) {
+        || !in_array($action, ['pss_routes', 'pss_resources'], true) || !plugin_settings_shortcuts_active()) {
         return;
     }
     if (!is_super_admin($mybb->user['uid'])) {
         http_response_code(403);
         exit($lang->access_denied);
     }
-    $lang->load('plugin_settings_shortcuts');
+    plugin_settings_shortcuts_load_language();
+    if ($action === 'pss_resources') {
+        $page->output_header($lang->pss_resources ?? 'Plugin Settings Shortcuts resources');
+        if (plugin_settings_shortcuts_resources_valid()) {
+            echo '<p>'.htmlspecialchars_uni($lang->pss_resources_ok).'</p>';
+        } else {
+            $page->output_error(htmlspecialchars_uni($lang->pss_resources_error
+                ?? 'Restore the complete Plugin Settings Shortcuts package in inc/plugins/.'));
+        }
+        $page->output_footer();
+        return;
+    }
+    if (!isset($lang->pss_routes)) {
+        flash_message('Restore the Plugin Settings Shortcuts language resources in inc/plugins/.', 'error');
+        admin_redirect('index.php?module=config-plugins');
+    }
     $url = 'index.php?module=config-plugins&action=pss_routes';
     $routes = $cache->read('plugin_settings_shortcuts_routes')['routes'] ?? [];
     $revision = hash('sha256', serialize($routes));
