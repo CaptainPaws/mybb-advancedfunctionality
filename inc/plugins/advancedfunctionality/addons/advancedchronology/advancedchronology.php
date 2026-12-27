@@ -250,21 +250,14 @@ function af_achron_my_turn_count(): int
     if ($uid <= 0 || !AF_AchronStorage::ready() || !af_achron_config()['checker']) {
         return $count = 0;
     }
-    $rows = AF_AchronStorage::rows('SELECT p.application_tid,p.account_uid,p.character_id'.
-        af_achron_from().' JOIN '.AF_AchronStorage::table('participant')." p ON p.id=e.current_id AND p.episode_id=e.id
-        WHERE ".af_achron_read_where()." AND e.state='active' AND e.mode IN ('fixed','gm') AND e.issue=''
-        AND t.closed='0' AND p.status='active' AND p.account_uid=? LIMIT 65", [$uid]);
-    if (count($rows) > 64) {
+    $bindings = af_achron_checker_bindings([$uid]);
+    if (!$bindings) {
         return $count = 0;
     }
-    $count = 0;
-    $characters = af_achron_characters(array_column($rows, 'application_tid'), $uid);
-    foreach ($rows as $member) {
-        $character = $characters[(int)$member['application_tid']] ?? [];
-        if (($character['character_id'] ?? 0) === (int)$member['character_id']
-            && ($character['account_uid'] ?? 0) === (int)$member['account_uid']) {
-            $count++;
-        }
-    }
-    return $count;
+    $valid = af_achron_binding_predicate($bindings, 'p');
+    $row = AF_AchronStorage::row('SELECT COUNT(*) AS total'.af_achron_from().' JOIN '.
+        AF_AchronStorage::table('participant')." p ON p.id=e.current_id AND p.episode_id=e.id
+        WHERE ".af_achron_read_where()." AND e.state='active' AND e.mode IN ('fixed','gm') AND e.issue=''
+        AND t.closed='0' AND p.status='active' AND p.account_uid=? AND $valid", [$uid]);
+    return $count = (int)$row['total'];
 }

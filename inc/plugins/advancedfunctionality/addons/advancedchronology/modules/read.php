@@ -126,79 +126,106 @@ function af_achron_chronology_data(array $filters, ?int $episodeId = null, ?int 
     return ['rows' => array_slice($rows, 0, $pageSize), 'options' => $options, 'more' => $more, 'page' => $page];
 }
 
-function af_achron_checker_data(array $filters, int $limit = 250): array
+/**
+ * Authorize the distinct character bindings once, independently of the number
+ * of episodes. Numeric tuples retain the triple proven by the owner APIs.
+ */
+function af_achron_checker_bindings(array $accounts): array
+{
+    if (!$accounts) {
+        return [];
+    }
+    $table = AF_AchronStorage::table('participant');
+    $rows = AF_AchronStorage::rows("SELECT DISTINCT application_tid,account_uid,character_id FROM $table
+        WHERE account_uid IN (".implode(',', array_map('intval', $accounts)).") AND status IN ('active','invited')");
+    $characters = af_achron_characters(array_column($rows, 'application_tid'), af_achron_uid());
+    $result = [];
+    foreach ($rows as $binding) {
+        $tid = (int)$binding['application_tid'];
+        $character = $characters[$tid] ?? [];
+        if (($character['character_id'] ?? 0) === (int)$binding['character_id']
+            && ($character['account_uid'] ?? 0) === (int)$binding['account_uid']) {
+            $result[$tid] = $character;
+        }
+    }
+    return $result;
+}
+
+function af_achron_binding_predicate(array $characters, string $alias): string
+{
+    if (!$characters) {
+        return '1=0';
+    }
+    $tuples = [];
+    foreach ($characters as $tid => $character) {
+        $tuples[] = '(' . (int)$tid . ',' . $character['account_uid'] . ',' . $character['character_id'] . ')';
+    }
+    return "($alias.application_tid,$alias.account_uid,$alias.character_id) IN (".implode(',', $tuples).')';
+}
+
+function af_achron_checker_data(array $filters): array
 {
     $accounts = af_achron_account_ids(($filters['account'] ?? '') !== 'current');
+    $characters = af_achron_checker_bindings($accounts);
     $summary = ['all' => 0, 'mine' => 0, 'waiting' => 0, 'paused' => 0];
-    if (!$accounts) {
-        return ['rows' => [], 'summary' => $summary, 'rosters' => [], 'characters' => [], 'bounded' => false];
-    }
-    $where = af_achron_read_where()." AND e.state IN ('active','paused') AND EXISTS (SELECT 1 FROM ".
-        AF_AchronStorage::table('participant')." p WHERE p.episode_id=e.id AND p.account_uid IN (".implode(',', $accounts).
-        ") AND p.status IN ('active','invited'))";
+    $page = max(1, min(10000, (int)($filters['page'] ?? 1)));
+    $model = ['rows' => [], 'summary' => $summary, 'rosters' => [], 'characters' => array_column($characters, 'name', 'application_tid'),
+        'page' => $page, 'more' => false];
+
     $selected = (int)($filters['character'] ?? 0);
-    $selection = [];
-    $characters = [];
-    if ($selected > 0) {
-        $possible = AF_AchronStorage::rows('SELECT DISTINCT p.application_tid'.af_achron_from().' JOIN '.
-            AF_AchronStorage::table('participant')." p ON p.episode_id=e.id AND p.status IN ('active','invited')
-            WHERE ".$where.' AND p.account_uid IN ('.implode(',', $accounts).') ORDER BY p.application_tid DESC LIMIT 100');
-        foreach (af_achron_characters(array_column($possible, 'application_tid'), af_achron_uid()) as $tid => $character) {
-            $characters[$tid] = $character['name'];
-        }
-        $character = af_achron_characters([$selected], af_achron_uid())[$selected] ?? null;
-        if (!$character || !in_array($character['account_uid'], $accounts, true)) {
-            $where .= ' AND 1=0';
-        } else {
-            $where .= ' AND EXISTS (SELECT 1 FROM '.AF_AchronStorage::table('participant').
-                " cp WHERE cp.episode_id=e.id AND cp.status IN ('active','invited') AND cp.application_tid=?
-                AND cp.character_id=? AND cp.account_uid=?)";
-            $selection = [$selected, $character['character_id'], $character['account_uid']];
-        }
+    $allowed = $selected > 0 ? array_intersect_key($characters, [$selected => true]) : $characters;
+    if (!$allowed) {
+        return $model;
     }
-    $rows = AF_AchronStorage::rows('SELECT '.af_achron_read_fields().af_achron_from().af_achron_joins().
-        ' WHERE '.$where.' ORDER BY e.waiting_since DESC,e.id DESC LIMIT '.($limit + 1), $selection);
-    $bounded = count($rows) > $limit;
-    $rows = array_slice($rows, 0, $limit);
-    $rosters = af_achron_rosters(array_column($rows, 'id'), af_achron_uid(), true);
-    $result = [];
+
+    $participants = AF_AchronStorage::table('participant');
+    $allowedOwn = af_achron_binding_predicate($allowed, 'p');
+    $allowedTurn = af_achron_binding_predicate($allowed, 'c');
+    $where = af_achron_read_where()." AND e.state IN ('active','paused') AND EXISTS (SELECT 1 FROM $participants p
+        WHERE p.episode_id=e.id AND p.status IN ('active','invited') AND $allowedOwn)";
+    $isOwnTurn = "e.state='active' AND e.issue='' AND t.closed='0' AND e.mode IN ('fixed','gm')
+        AND EXISTS (SELECT 1 FROM $participants c WHERE c.id=e.current_id AND c.episode_id=e.id
+            AND c.status='active' AND $allowedTurn)";
+    $group = "CASE WHEN e.state='paused' THEN 'paused' WHEN ($isOwnTurn) THEN 'mine' ELSE 'waiting' END";
+    $counts = AF_AchronStorage::rows("SELECT $group AS turn_group,COUNT(*) AS total".af_achron_from().
+        ' WHERE '.$where.' GROUP BY turn_group');
+    foreach ($counts as $count) {
+        $summary[$count['turn_group']] = (int)$count['total'];
+        $summary['all'] += (int)$count['total'];
+    }
+
     $status = (string)($filters['status'] ?? '');
-    $staleBefore = time() - 3600 * af_achron_config()['stale_hours'];
+    $activity = 'COALESCE(e.waiting_since, e.last_activity, e.registered_at)';
+    $arguments = [];
+    if (in_array($status, ['mine', 'waiting', 'paused'], true)) {
+        $where .= " AND ($group)=?";
+        $arguments[] = $status;
+    } elseif ($status === 'stale') {
+        $where .= " AND $activity<=?";
+        $arguments[] = time() - 3600 * af_achron_config()['stale_hours'];
+    }
+    $size = (int)af_achron_config()['page_size'];
+    $offset = ($page - 1) * $size;
+    $rows = AF_AchronStorage::rows('SELECT '.af_achron_read_fields().", $group AS turn_group".
+        af_achron_from().af_achron_joins().' WHERE '.$where.
+        " ORDER BY FIELD(turn_group,'mine','waiting','paused'),$activity,e.id LIMIT ".($size + 1)." OFFSET $offset", $arguments);
+    $model['more'] = count($rows) > $size;
+    $rows = array_slice($rows, 0, $size);
+    $rosters = af_achron_rosters(array_column($rows, 'id'), af_achron_uid(), true);
     foreach ($rows as $row) {
         $roster = $rosters[(int)$row['id']] ?? [];
         $own = array_filter($roster, static fn(array $member): bool =>
-            in_array((int)$member['account_uid'], $accounts, true) && in_array($member['status'], ['active', 'invited'], true));
+            isset($allowed[(int)$member['application_tid']]) && in_array($member['status'], ['active', 'invited'], true));
         if (!$own) {
             continue;
         }
-        foreach ($own as $member) {
-            $characters[(int)$member['application_tid']] = $member['name'];
-        }
-        if ($selected && !in_array($selected, array_map('intval', array_column($own, 'application_tid')), true)) {
-            continue;
-        }
-        $current = $roster[(int)($row['current_id'] ?? 0)] ?? [];
-        $myTurn = $row['state'] === 'active' && $row['issue'] === '' && (string)$row['closed'] === '0'
-            && $row['mode'] !== 'free' && ($current['status'] ?? '') === 'active'
-            && isset($own[(int)($row['current_id'] ?? 0)])
-            && ($selected === 0 || (int)$current['application_tid'] === $selected);
-        $group = $row['state'] === 'paused' ? 'paused' : ($myTurn ? 'mine' : 'waiting');
-        $summary[$group]++;
-        $summary['all']++;
-        $activity = (int)($row['waiting_since'] ?? $row['last_activity'] ?? $row['registered_at']);
-        if (($status === 'stale' && $activity > $staleBefore)
-            || (in_array($status, ['mine', 'waiting', 'paused'], true) && $group !== $status)) {
-            continue;
-        }
-        $row['group'] = $group;
+        $row['group'] = $row['turn_group'];
         $row['own'] = $own;
-        $row['activity'] = $activity;
-        $result[] = $row;
+        $model['rows'][] = $row;
     }
-    $priority = ['mine' => 0, 'waiting' => 1, 'paused' => 2];
-    usort($result, static fn(array $a, array $b): int =>
-        [$priority[$a['group']], $a['activity'], (int)$a['id']] <=> [$priority[$b['group']], $b['activity'], (int)$b['id']]);
-    return ['rows' => $result, 'summary' => $summary, 'rosters' => $rosters, 'characters' => $characters, 'bounded' => $bounded];
+    $model['summary'] = $summary;
+    $model['rosters'] = $rosters;
+    return $model;
 }
 
 /**

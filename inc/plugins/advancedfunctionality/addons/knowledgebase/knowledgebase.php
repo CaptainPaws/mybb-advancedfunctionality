@@ -12490,6 +12490,26 @@ function af_kb_episode_characters(array $ids, ?int $viewerUid): array
     return $result;
 }
 
+/** Bounded catalog search used by the authorized episode participant picker. */
+function af_kb_episode_character_search(string $query): array
+{
+    global $db;
+
+    $query = trim($query);
+    if (my_strlen($query) < 2 || !af_kb_can_view() || !$db->table_exists('af_kb_entries')) {
+        return [];
+    }
+    $escaped = $db->escape_string(strtr(my_substr($query, 0, 100), ['!' => '!!', '%' => '!%', '_' => '!_']));
+    $result = $db->simple_select('af_kb_entries', 'id',
+        "type='character' AND active=1 AND (title_ru LIKE '%$escaped%' ESCAPE '!' OR title_en LIKE '%$escaped%' ESCAPE '!')",
+        ['order_by' => 'id', 'order_dir' => 'DESC', 'limit' => 25]);
+    $ids = [];
+    while ($row = $db->fetch_array($result)) {
+        $ids[] = (int)$row['id'];
+    }
+    return af_kb_episode_characters($ids, (int)($GLOBALS['mybb']->user['uid'] ?? 0));
+}
+
 function af_kb_character_status_labels(bool $isRu): array
 {
     return [

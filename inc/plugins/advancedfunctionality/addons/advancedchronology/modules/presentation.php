@@ -224,14 +224,7 @@ function af_achron_checker_view(array $model, array $filters): string
         af_achron_select('account', 'account', ['' => af_achron_t('linked_accounts'), 'current' => af_achron_t('current_account')], $filters['account']).
         af_achron_select('character', 'character', [0 => af_achron_t('all_characters')] + $model['characters'], (string)$filters['character']).
         '<button class="achron-button">'.af_achron_e(af_achron_t('apply')).'</button></form></div>';
-    if ($model['bounded']) {
-        $html .= '<p role="status">'.af_achron_e(af_achron_t('preview_limit')).'</p>';
-    }
-
-    $size = (int)af_achron_config()['page_size'];
-    $page = max(1, min(10000, (int)$filters['page']));
-    $offset = ($page - 1) * $size;
-    $rows = array_slice($model['rows'], $offset, $size);
+    $rows = $model['rows'];
     foreach ($rows as $row) {
         $current = $row['issue'] !== '' || $row['state'] !== 'active' || (string)$row['closed'] !== '0'
             ? 0 : (int)$row['current_id'];
@@ -269,7 +262,7 @@ function af_achron_checker_view(array $model, array $filters): string
     if (!$rows) {
         $html .= '<p class="achron-empty">'.af_achron_e(af_achron_t('episodes_empty')).'</p>';
     }
-    return $html.af_achron_pager('episodechecker.php', $filters, $page, count($model['rows']) > $offset + $size);
+    return $html.af_achron_pager('episodechecker.php', $filters, $model['page'], $model['more']);
 }
 
 function af_achron_render_page(string $surface): void
@@ -452,8 +445,20 @@ function af_achron_manage_page(): void
     if ($row['state'] !== 'completed') {
         $html .= '<section class="achron-panel"><h2>'.af_achron_e(af_achron_t('participants')).'</h2>';
         if ($manager) {
-            $html .= af_achron_episode_form($row, 'invite',
-                af_achron_field('application', 'application', '', 'number', 'min="1" required').
+            $query = $mybb->get_input('character_query');
+            $html .= '<form class="achron-action" method="get" action="chronology.php">'.
+                af_achron_hidden('action', 'manage').af_achron_hidden('tid', (string)$tid).
+                af_achron_field('character_query', 'character_search', $query, 'search', 'minlength="2" maxlength="100" required').
+                '<button class="achron-button">'.af_achron_e(af_achron_t('search')).'</button></form>';
+            $matches = function_exists('af_kb_episode_character_search') ? af_kb_episode_character_search($query) : [];
+            $eligible = af_achron_characters(array_column($matches, 'application_tid'), $uid);
+            $choices = array_column($eligible, 'name', 'application_tid');
+            if ($query !== '' && !$choices) {
+                $html .= '<p>'.af_achron_e(af_achron_t('identity_unconfirmed')).'</p>';
+            }
+            $target = $choices ? af_achron_select('application', 'character', $choices, '')
+                : af_achron_field('application', 'application', '', 'number', 'min="1" required');
+            $html .= af_achron_episode_form($row, 'invite', $target.
                 af_achron_select('role', 'role', ['player' => af_achron_t('player'), 'gm' => af_achron_t('gm')], 'player'));
         }
         foreach ($roster as $member) {
