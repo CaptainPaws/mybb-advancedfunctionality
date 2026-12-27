@@ -34,3 +34,7 @@ ACS-SPEC-01 регистрирует тип arpg_specialization и исполь�
 ## ACS-CMP-02 — Стартовые компетенции
 
 Для ACS-CMP-02 архетип может предоставить `rules.starting_competencies` с отдельным лимитом, автоматическими выдачами и доступными вариантами. Ссылки проверяются и пинуются штатным редактором KB. [Контракт и ручная приёмка](../../contracts/ACS_MECHANICAL_PROPERTIES_CONTRACT.md#acs-cmp-02--стартовые-компетенции).
+
+## ACS-CYBERNETICS-01
+
+В существующих `arpg_item` и `arpg_origin` валидируются типизированные `rules.implant` и `rules.anatomy`. Категории представлены расширяемыми ключами. [Схемы и значения](../../contracts/ARPG_INTEGRATION_CONTRACT.md#каталог-и-анатомия)
