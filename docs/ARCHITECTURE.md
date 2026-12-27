@@ -61,6 +61,9 @@ MyBB загружает `inc/plugins/advancedfunctionality.php`; файл про
 
 Bootstrap выполняется один раз за запрос через `$GLOBALS['af_addons_bootstrapped']` (`inc/plugins/advancedfunctionality.php:2322-2328`). HTML-pipeline пропускается для AJAX/JSON по `af_disable_pre_output`, `Content-Type`, `ajax=1`, XHR/`Accept` или `AF_NO_PRE_OUTPUT` (`inc/plugins/advancedfunctionality.php:2960-2998`).
 
+
+На штатных страницах ACP ядро обрабатывает `admin_load` после ACL MyBB. `native-addon-bootstrap.php` проверяет состояние активного AF и включает точечный bootstrap только для заявленной страницы. AFO использует его на формах добавления и редактирования форума. Остальные точки входа аддонов продолжают работать через свои действующие механизмы. [Интеграция AFO](addons/advancedfontawesome/INTEGRATIONS.md)
+
 ### 3.2. Discovery и manifest
 
 Discovery сканирует непосредственные подкаталоги `AF_ADDONS`, включает `manifest.php`, принимает массив с непустыми `id`/`name`, добавляет `path`, нормализует `bootstrap` и сортирует результат по `name` (`inc/plugins/advancedfunctionality.php:3001-3021`).
@@ -209,3 +212,30 @@ Uninstall ядра намеренно сохраняет `af_theme_stylesheets` 
 ## 7. Карта документации
 
 [docs/README](README.md) · [MODULES](MODULES.md) · [ROADMAP](ROADMAP.md) · [Core API map](audits/CORE_API_MAP.md) · [Anatomy of addon](design/core/ANATOMY_OF_ADDON.md) · [Frontend asset contract](contracts/FRONTEND_ASSET_MANIFEST_CONTRACT.md). Предметные контракты — из INTEGRATIONS целевого аддона. Исторический audit finding не доказывает текущий дефект.
+
+
+## 8. Независимые компоненты MyBB
+
+Штатный MyBB управляет состоянием плагинов и вызывает их методы жизненного цикла. PluginLoaderHub 2.0 управляет файлами внешних ZIP-пакетов. Plugin Settings Shortcuts 2.0 добавляет переходы к их параметрам. Оба компонента работают как самостоятельные плагины. AF сохраняет собственный механизм внутренних аддонов. [PluginLoaderHub](addons/pluginloaderhub/README.md) · [Plugin Settings Shortcuts](addons/plugin_settings_shortcuts/README.md)
+
+### PluginLibrary
+
+Необязательная PluginLibrary остаётся в `inc/plugins/pluginlibrary.php` с классом `PluginLibrary`, глобальным `$PL` и значением версии 13. Версия в актуальном main соответствовала оригиналу Андреаса Клауэра. Точечные изменения сохраняют лицензию и публичные сигнатуры. Из PHP 8-форка применимы исправление интерполяции и проверки необязательных значений. Изменения имени, codename, типизированных сигнатур и версии из `14-dev` не перенесены. [Оригинал cb290191](https://github.com/frostschutz/MyBB-PluginLibrary/tree/cb290191d78fb306701ef71169f98b2cd76c569c) · [Форк 6980f1ff](https://github.com/mybbgroup/MyBB-PluginLibrary/tree/6980f1ffb7fab36629b71be1a9f857d6670309d1)
+
+| API | Контракт |
+| --- | --- |
+| `settings`, `settings_delete` | Группы и параметры MyBB, сохранение действующих значений при обновлении. |
+| `templates`, `templates_delete` | Группы и master templates MyBB. |
+| `stylesheet`, `stylesheet_delete`, `stylesheet_deactivate` | Стили и кеш тем через существующий API MyBB. |
+| `cache_read`, `cache_update`, `cache_delete` | Именованный кеш библиотеки. |
+| `is_member`, `url_append` | Проверка членства и параметры URL. |
+| `xml_export`, `xml_import` | XML-формат библиотеки. Для импорта нужна PHP XML. Ошибки импорта доступны через аргумент по ссылке. |
+| `edit_core` | Исторический API сторонних плагинов. При вызове с `$apply` может изменять файлы. AF, PluginLoaderHub и Plugin Settings Shortcuts его не вызывают. |
+
+Ручная приёмка владельца включает штатный список MyBB без PluginLibrary, обнаружение необязательного файла без активации, проверку существующего зависимого плагина и его используемых методов API на PHP 8.5.12. Проверьте работу AF и ACP без обоих демонстрационных файлов. Диагностика PluginLoaderHub отдельно показывает наличие библиотеки, определённую версию и статус соответствия заявленному требованию.
+
+### Состав поставки и демонстрационные плагины
+
+Основной комплект включает ядро AF, внутренние аддоны и их собственные ресурсы. Для PluginLoaderHub, Plugin Settings Shortcuts и PluginLibrary используйте отдельные наборы файлов. Для PluginLibrary достаточно её PHP-файла. Защитные заглушки соответствующих каталогов сохраняются.
+
+На существующем форуме сначала проверьте, активированы ли `hello.php` и `hello_pl.php` и используются ли их данные. Деактивируйте только выбранные плагины штатным действием. При согласованном удалении данных выполните штатную деинсталляцию, затем удалите выбранные файлы после проверки зависимостей. Штатный `hello.php`, поставляемый самим MyBB, можно оставить в дистрибутиве движка.

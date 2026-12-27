@@ -53,11 +53,55 @@
     return iconListPromise;
   }
 
+  function nativeField(cfg) {
+    var forms = Array.from(document.forms);
+    var form = forms.find(function (candidate) {
+      var url = new URL(candidate.action, location.href);
+      var route = new URL(cfg.nativeForm, location.href);
+      return candidate.method === 'post' && url.pathname === route.pathname &&
+        url.searchParams.get('module') === route.searchParams.get('module') &&
+        url.searchParams.get('action') === route.searchParams.get('action');
+    });
+    if (!form || form.elements.af_fa_icon) return null;
+
+    var root = document.createElement('fieldset');
+    root.className = 'af-afo-admin';
+    var title = root.appendChild(document.createElement('legend'));
+    title.textContent = cfg.label;
+    var row = root.appendChild(document.createElement('div'));
+    row.className = 'af-afo-admin-row';
+    var input = row.appendChild(document.createElement('input'));
+    input.name = 'af_fa_icon';
+    input.className = 'textbox af-afo-admin-input';
+    input.maxLength = 255;
+    input.value = cfg.icon;
+    input.setAttribute('aria-label', cfg.label);
+    ['pick', 'clear'].forEach(function (action) {
+      var button = row.appendChild(document.createElement('button'));
+      button.type = 'button';
+      button.className = 'button button_small';
+      button.dataset.action = action;
+      button.textContent = cfg.texts[action];
+    });
+    var preview = row.appendChild(document.createElement('span'));
+    preview.className = 'af-afo-admin-preview-box';
+    var description = root.appendChild(document.createElement('div'));
+    description.className = 'smalltext';
+    description.textContent = cfg.description;
+    var controls = form.querySelector('.form_button_wrapper');
+    if (controls) {
+      controls.before(root);
+    } else {
+      form.appendChild(root);
+    }
+    return root;
+  }
+
   function init() {
-    var root = document.querySelector('.af-afo-admin');
+    var cfg = getConfig();
+    var root = cfg.nativeForm ? nativeField(cfg) : document.querySelector('.af-afo-admin');
     if (!root) return;
 
-    var cfg = getConfig();
     var texts = cfg.texts || {};
     var defaultStyle = String(cfg.defaultStyle || 'fa-solid');
     var minSearchLength = Number(cfg.minSearchLength || 2);
@@ -70,7 +114,12 @@
     function updatePreview(row, value) {
       var box = row.querySelector('.af-afo-admin-preview-box');
       if (!box) return;
-      box.innerHTML = value ? '<i class="' + value + '"></i>' : '';
+      box.textContent = '';
+      if (value) {
+        var icon = box.appendChild(document.createElement('i'));
+        icon.className = value;
+        icon.setAttribute('aria-hidden', 'true');
+      }
     }
 
     function markDirty(row) {

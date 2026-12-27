@@ -66,6 +66,10 @@ function pluginlibrary_deactivate()
 {
 }
 
+/* PluginLibrary 13 from frostschutz/MyBB-PluginLibrary.
+ * AF distribution applies PHP 8 compatibility fixes without changing the API version.
+ */
+
 /* --- PluginLibrary class: --- */
 
 class PluginLibrary
@@ -111,7 +115,7 @@ class PluginLibrary
                        'description' => $db->escape_string($description));
 
         // Check if the group already exists.
-        $query = $db->simple_select("settinggroups", "gid", "name='${group['name']}'");
+        $query = $db->simple_select("settinggroups", "gid", "name='{$group['name']}'");
 
         if($row = $db->fetch_array($query))
         {
@@ -125,7 +129,7 @@ class PluginLibrary
             // We don't have a group. Create one with proper disporder.
             $query = $db->simple_select("settinggroups", "MAX(disporder) AS disporder");
             $row = $db->fetch_array($query);
-            $group['disporder'] = $row['disporder'] + 1;
+            $group['disporder'] = (int)($row['disporder'] ?? 0) + 1;
             $gid = $db->insert_query("settinggroups", $group);
         }
 
@@ -144,8 +148,8 @@ class PluginLibrary
 
             if($makelang)
             {
-                echo "\$l['setting_{$key}'] = \"".addcslashes($setting['title'], '\\"$')."\";\n";
-                echo "\$l['setting_{$key}_desc'] = \"".addcslashes($setting['description'], '\\"$')."\";\n";
+                echo "\$l['setting_{$key}'] = \"".addcslashes((string)($setting['title'] ?? ''), '\\"$')."\";\n";
+                echo "\$l['setting_{$key}_desc'] = \"".addcslashes((string)($setting['description'] ?? ''), '\\"$')."\";\n";
             }
 
             // Filter valid entries.
@@ -158,7 +162,9 @@ class PluginLibrary
                                                ));
 
             // Escape input values.
-            $setting = array_map(array($db, 'escape_string'), $setting);
+            $setting = array_map(static function ($value) use ($db) {
+                return $db->escape_string((string)$value);
+            }, $setting);
 
             // Add missing default values.
             $disporder += 1;
@@ -603,7 +609,7 @@ class PluginLibrary
     {
         global $cache;
 
-        if(is_object($cache->handler))
+        if(isset($cache->handler) && is_object($cache->handler))
         {
             return $cache->handler;
         }
@@ -668,6 +674,7 @@ class PluginLibrary
         // Delete on-demand or handler cache.
         $handler = $this->_cache_handler();
         $handler->delete($name);
+        unset($cache->cache[$name]);
 
         // Greedy?
         if($greedy)
@@ -714,6 +721,7 @@ class PluginLibrary
             foreach($names as $key=>$val)
             {
                 $handler->delete($key);
+                unset($cache->cache[$key]);
             }
         }
 
@@ -847,7 +855,7 @@ class PluginLibrary
                     return false;
                 }
 
-                else if(count($edit['matches']) > 1 && !$edit['multi'])
+                else if(count($edit['matches']) > 1 && empty($edit['multi']))
                 {
                     $edit['error'] = 'multiple matches not allowed for this edit';
                     return false;
@@ -857,7 +865,7 @@ class PluginLibrary
                 $start = $pos;
             }
 
-            if(!count($edit['matches']) && !$edit['none'])
+            if(!count($edit['matches']) && empty($edit['none']))
             {
                 $edit['error'] = 'zero matches not allowed for this edit';
                 return false;
@@ -902,7 +910,7 @@ class PluginLibrary
             $result[] = substr($text, $pos, $start-$pos);
 
             // insert before
-            $result[] = $this->_comment($ins, $edit['before']);
+            $result[] = $this->_comment($ins, $edit['before'] ?? '');
 
             // original matched text
             $match = substr($text, $start, $stop-$start);
@@ -910,12 +918,12 @@ class PluginLibrary
 
             $dirty = 0;
 
-            if($edit['replace']
-               || is_string($edit['replace']) || is_array($edit['replace']))
+            $replacement = $edit['replace'] ?? false;
+            if($replacement || is_string($replacement) || is_array($replacement))
             {
                 // insert match (commented out)
                 $result[] = $this->_comment($del, $match);
-                $result[] = $this->_comment($ins, $edit['replace']);
+                $result[] = $this->_comment($ins, $replacement);
 
                 if(!strlen($result[count($result)-1]))
                 {
@@ -930,7 +938,7 @@ class PluginLibrary
             }
 
             // insert after
-            $result[] = $this->_comment($ins, $edit['after']);
+            $result[] = $this->_comment($ins, $edit['after'] ?? '');
 
             if($dirty && !strlen($result[count($result)-1]))
             {
@@ -1035,8 +1043,8 @@ class PluginLibrary
         }
 
         // Collect the groups the user is in.
-        $memberships = explode(',', $user['additionalgroups']);
-        $memberships[] = $user['usergroup'];
+        $memberships = explode(',', (string)($user['additionalgroups'] ?? ''));
+        $memberships[] = $user['usergroup'] ?? 0;
 
         // Convert search to an array of group ids
         if(is_array($groups))
@@ -1241,15 +1249,26 @@ class PluginLibrary
      */
     function xml_import($xml, &$error=null)
     {
-        $parser = xml_parser_create();
+        $error = null;
+        $result = null;
         $stack = array();
+
+        if(!function_exists('xml_parser_create'))
+        {
+            $error = array('line' => -1, 'code' => -1, 'error' => -1,
+                           'message' => 'The PHP XML extension is unavailable.');
+            return null;
+        }
+
+        $parser = xml_parser_create();
 
         if(xml_parse_into_struct($parser, $xml, $values))
         {
             foreach($values as $value)
             {
                 // Convert data
-                switch(strtoupper($value['attributes']['TYPE']))
+                $value['value'] = $value['value'] ?? '';
+                switch(strtoupper($value['attributes']['TYPE'] ?? ''))
                 {
                     case 'BOOL':
                         $value['value'] = $value['value'] && true;
@@ -1280,6 +1299,11 @@ class PluginLibrary
                     case 'element-close':
                         // Put key, value in array
                         // Remove value, key from stack
+                        if(count($stack) < 3 || !is_array($stack[2]))
+                        {
+                            $stack = array();
+                            break;
+                        }
                         $stack[2][$stack[1]] = $stack[0];
                         array_shift($stack);
                         array_shift($stack);
@@ -1292,11 +1316,21 @@ class PluginLibrary
 
                     case 'key-complete':
                         // Set key
+                        if(count($stack) < 2)
+                        {
+                            $stack = array();
+                            break;
+                        }
                         $stack[1] = $value['value'];
                         break;
 
                     case 'value-complete':
                         // Set value
+                        if(count($stack) < 2)
+                        {
+                            $stack = array();
+                            break;
+                        }
                         $stack[0] = $value['value'];
                         break;
 
@@ -1337,12 +1371,11 @@ class PluginLibrary
             // collect error information for debugging purposes
             $lines = explode("\n", $xml);
             $error = array('line' => xml_get_current_line_number($parser),
-                           'code' => $lines[xml_get_current_line_number($parser)-1],
+                           'code' => $lines[xml_get_current_line_number($parser)-1] ?? '',
                            'error' => xml_get_error_code($parser),
                            'message' => xml_error_string(xml_get_error_code($parser)));
         }
 
-        xml_parser_free($parser);
         return $result;
     }
 }

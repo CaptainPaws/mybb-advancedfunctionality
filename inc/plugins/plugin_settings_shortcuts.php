@@ -1,320 +1,293 @@
 <?php
-/**
- * Plugin Settings Shortcuts
- * MyBB 1.8.x + PHP 8.0–8.4
- *
- * Добавляет в /admin/index.php?module=config-plugins столбец "Параметры" с шестерёнкой (30x30),
- * ведущей прямо в /admin/index.php?module=config-settings&action=change&gid={GID} для каждого плагина.
- *
- * Усиленные эвристики поиска gid:
- *  - Алиасы: pid, pid без вендор-префиксов (dvz_, ougc_, mybbstuff_, frostschutz_, mybb_, my_ и т.п.),
- *    последний сегмент после "_", слаг из {pid}_info()['name'] и его варианты.
- *  - Скоринг: совпадение settinggroups.name, префикс name, попадание в title/description,
- *    наличие настроек с префиксом alias_, попадания alias в имена/тайтлы/описания настроек.
- */
 
 if (!defined('IN_MYBB')) {
     die('No direct access');
 }
 
-function plugin_settings_shortcuts_info()
+function plugin_settings_shortcuts_info(): array
 {
+    global $lang;
+    if (defined('IN_ADMINCP')) {
+        $lang->load('plugin_settings_shortcuts', false, true);
+    }
     return [
-        'name'          => 'Plugin Settings Shortcuts',
-        'description'   => 'Добавляет столбец «Параметры» со ссылкой-шестерёнкой к настройкам каждого плагина прямо в списке плагинов.',
-        'website'       => '',
-        'author'        => 'CaptainPaws',
-        'authorsite'    => 'https://github.com/CaptainPaws',
-        'version'       => '1.1.1',
+        'name' => 'Plugin Settings Shortcuts',
+        'description' => $lang->pss_description ?? 'Add shortcuts to settings in the MyBB plugin list.',
+        'author' => 'CaptainPaws',
+        'authorsite' => 'https://github.com/CaptainPaws',
+        'version' => '2.0',
         'compatibility' => '18*',
+        'codename' => 'plugin_settings_shortcuts',
     ];
 }
 
-function plugin_settings_shortcuts_is_installed() { return true; }
-function plugin_settings_shortcuts_install() { /* no-op */ }
-function plugin_settings_shortcuts_uninstall() { /* no-op */ }
-function plugin_settings_shortcuts_activate() { /* no-op */ }
-function plugin_settings_shortcuts_deactivate() { /* no-op */ }
-
-/* -------------------------
-   HOOK
--------------------------- */
-$plugins->add_hook('admin_page_output_header', 'plugin_settings_shortcuts_header');
-
-function plugin_settings_shortcuts_header()
+function plugin_settings_shortcuts_is_installed(): bool
 {
-    global $mybb, $page, $db;
-
-    if (($mybb->input['module'] ?? '') !== 'config-plugins') {
-        return;
-    }
-
-    $map  = plugin_settings_shortcuts_build_gid_map($db);
-    $json = json_encode($map, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
-
-    // Юникод-иконка ⚙️; фиксируем 30×30 и выравниваем
-    $page->extra_header .= '
-<style>
-.pss-cell{ text-align:center; width:60px; }
-.pss-gear-link{
-  display:inline-flex; width:30px; height:30px;
-  align-items:center; justify-content:center;
-  text-decoration:none; font-size:22px; line-height:30px;
-}
-.pss-gear-link .pss-gear{ display:block; width:30px; height:30px; line-height:30px; }
-.pss-gear-link:focus{ outline:2px solid var(--acp-accent,#5f9ea0); outline-offset:2px; border-radius:4px; }
-.pss-cell--empty{ color:#999; font-size:12px; }
-</style>
-<script>
-(function(){
-  const MAP = ' . $json . ';
-
-  function getPluginIdFromRow(tr){
-    // Ищем ссылку-действие, содержащую &plugin=
-    const a = tr.querySelector("a[href*=\\"module=config-plugins\\"][href*=\\"plugin=\\"]");
-    if(!a) return null;
-    const m = a.href.match(/[?&]plugin=([a-z0-9_]+)/i);
-    return m ? m[1].toLowerCase() : null;
-  }
-
-  function buildLink(gid){
-    const a=document.createElement("a");
-    a.className="pss-gear-link";
-    a.href="index.php?module=config-settings&action=change&gid="+encodeURIComponent(gid);
-    a.setAttribute("title","Перейти к параметрам");
-    const span=document.createElement("span");
-    span.className="pss-gear";
-    span.setAttribute("aria-hidden","true");
-    // Юникод ⚙️ (U+2699, с вариацией emoji)
-    span.textContent="⚙️";
-    a.appendChild(span);
-    return a;
-  }
-
-  function run(){
-    const tables=Array.from(document.querySelectorAll("table.general, table"));
-    let table=null;
-    for(const t of tables){
-      const ths=Array.from(t.querySelectorAll("thead th")).map(x=>x.textContent.trim());
-      const line=ths.join("|").toLowerCase();
-      if(line.includes("плагин") || line.includes("plugins") || ths.includes("Plugin")){
-        table=t; break;
-      }
-    }
-    if(!table) return;
-
-    const headRow=table.querySelector("thead tr");
-    if(headRow && !Array.from(headRow.children).some(th=>th.textContent.trim()==="Параметры")){
-      const th=document.createElement("th"); th.textContent="Параметры"; headRow.appendChild(th);
-    }
-    const rows=table.querySelectorAll("tbody tr");
-    rows.forEach(tr=>{
-      if(tr.querySelector(".pss-cell")) return;
-      const td=document.createElement("td"); td.className="pss-cell";
-      const pid=getPluginIdFromRow(tr);
-      if(pid && MAP[pid]){ td.appendChild(buildLink(MAP[pid])); }
-      else { td.classList.add("pss-cell--empty"); td.textContent="—"; }
-      tr.appendChild(td);
-    });
-  }
-
-  if(document.readyState==="loading"){ document.addEventListener("DOMContentLoaded", run); } else { run(); }
-})();
-</script>';
+    return true;
 }
 
-/* -------------------------
-   ГЛАВНАЯ ЛОГИКА ПОИСКА GID
--------------------------- */
-function plugin_settings_shortcuts_build_gid_map($db)
+if (defined('IN_ADMINCP') && IN_ADMINCP) {
+    $plugins->add_hook('admin_page_output_footer', 'plugin_settings_shortcuts_footer');
+    $plugins->add_hook('admin_load', 'plugin_settings_shortcuts_manual');
+}
+
+function plugin_settings_shortcuts_active(): bool
 {
-    $root = rtrim(MYBB_ROOT, '/\\') . '/inc/plugins/';
-    $map  = [];
+    global $cache, $mybb;
+    return defined('IN_ADMINCP') && IN_ADMINCP && empty($mybb->settings['no_plugins'])
+        && isset($cache->read('plugins')['active']['plugin_settings_shortcuts']);
+}
 
-    $plugin_ids = [];
-    foreach (glob($root.'*.php') as $file) {
-        $id = strtolower(preg_replace('~\.php$~i', '', basename($file)));
-        if ($id === 'plugin_settings_shortcuts') continue; // себя пропускаем
-        $plugin_ids[] = $id;
+/** Plugins can register descriptors before the native list is rendered. */
+function plugin_settings_shortcuts_register_routes(string $id, array $routes): void
+{
+    if (preg_match('/\A[a-z0-9_]+\z/D', $id)) {
+        $GLOBALS['pss_declared_routes'][$id] = $routes;
     }
+}
 
-    // Группы
+function plugin_settings_shortcuts_groups(): array
+{
+    global $db;
+    static $groups = null;
+    if ($groups !== null) {
+        return $groups;
+    }
     $groups = [];
-    $q = $db->simple_select('settinggroups', '*');
-    while ($g = $db->fetch_array($q)) {
-        $g['_lc_name']  = mb_strtolower($g['name']);
-        $g['_lc_title'] = mb_strtolower($g['title']);
-        $g['_lc_desc']  = mb_strtolower((string)($g['description'] ?? ''));
-        $groups[] = $g;
+    $query = $db->simple_select('settinggroups', 'gid,name,title', '', ['order_by' => 'disporder']);
+    while ($group = $db->fetch_array($query)) {
+        $groups[strtolower($group['name'])][] = $group;
     }
+    return $groups;
+}
 
-    // Настройки по gid
-    $settingsByGid = [];
-    $q2 = $db->simple_select('settings', 'name,title,description,gid');
-    while ($s = $db->fetch_array($q2)) {
-        $gid = (int)$s['gid'];
-        if (!isset($settingsByGid[$gid])) $settingsByGid[$gid] = [];
-        $settingsByGid[$gid][] = [
-            'name'  => mb_strtolower($s['name']),
-            'title' => mb_strtolower((string)$s['title']),
-            'desc'  => mb_strtolower((string)$s['description']),
+function plugin_settings_shortcuts_label(array $descriptor): string
+{
+    global $lang;
+    $languageKey = $descriptor['label_key'] ?? '';
+    $translated = is_string($languageKey) && preg_match('/\A[a-z0-9_]+\z/D', $languageKey) ? ($lang->{$languageKey} ?? null) : null;
+    $label = $translated ?? $descriptor['label'] ?? $lang->pss_settings;
+    return is_string($label) ? $label : $lang->pss_settings;
+}
+
+/** Validate a descriptor and resolve its current URL and ACP permission. */
+function plugin_settings_shortcuts_route(array $descriptor, bool $checkPermission = true): ?array
+{
+    global $mybb, $cache;
+    if (isset($descriptor['group'])) {
+        $name = $descriptor['group'];
+        if (!is_string($name) || !preg_match('/\A[a-z0-9_]+\z/iD', $name)) {
+            return null;
+        }
+        $rows = plugin_settings_shortcuts_groups()[strtolower($name)] ?? [];
+        if (count($rows) !== 1 || ($checkPermission
+            && !check_admin_permissions(['module' => 'config', 'action' => 'settings'], false))) {
+            return null;
+        }
+        return [
+            'url' => 'index.php?module=config-settings&action=change&gid='.(int)$rows[0]['gid'],
+            'label' => $descriptor['label'] ?? $rows[0]['title'],
         ];
     }
 
-    foreach ($plugin_ids as $pid) {
-        $gid = plugin_settings_shortcuts_resolve_gid_for($pid, $groups, $settingsByGid);
-        if ($gid) $map[$pid] = $gid;
-    }
-
-    return $map;
-}
-
-/* -------------------------
-   ЭВРИСТИКИ + СКОРИНГ
--------------------------- */
-function plugin_settings_shortcuts_resolve_gid_for(string $pid, array $groups, array $settingsByGid): ?int
-{
-    $pid_lc = mb_strtolower($pid);
-
-    // Алиасы из id
-    $aliases = plugin_settings_shortcuts_build_aliases($pid_lc);
-
-    // Имя из *_info()
-    if ($infoName = plugin_settings_shortcuts_try_get_plugin_display_name($pid_lc)) {
-        $aliases = array_merge($aliases, plugin_settings_shortcuts_name_aliases($infoName));
-    }
-
-    // Уникализировать и отсортировать по длине (длиннее — раньше)
-    $aliases = array_values(array_unique($aliases));
-    usort($aliases, function($a,$b){ return mb_strlen($b) <=> mb_strlen($a); });
-
-    $best   = null;
-    $bScore = -INF;
-
-    foreach ($groups as $g) {
-        $gid   = (int)$g['gid'];
-        $score = 0;
-
-        foreach ($aliases as $a) {
-            if ($g['_lc_name'] === $a)                 $score += 8; // точное имя
-            if (str_starts_with($g['_lc_name'], $a.'_')) $score += 6; // префикс
-            if (str_contains($g['_lc_title'], $a))     $score += 3; // заголовок
-            if ($g['_lc_desc'] && str_contains($g['_lc_desc'], $a)) $score += 2;
-
-            $names = $settingsByGid[$gid] ?? [];
-            $hasPrefix=false; $hasContains=false; $hits=0;
-            foreach ($names as $s) {
-                if (str_starts_with($s['name'], $a.'_')) { $hasPrefix=true; $hits++; }
-                else if (str_contains($s['name'], $a))   { $hasContains=true; $hits++; }
-                if ($s['title'] && str_contains($s['title'], $a)) $hits++;
-                if ($s['desc']  && str_contains($s['desc'],  $a)) $hits++;
-            }
-            if ($hasPrefix)   $score += 5;
-            if ($hasContains) $score += 2;
-            $score += min($hits, 10) * 0.2;
-        }
-
-        $score += count($settingsByGid[$gid] ?? []) * 0.01;
-
-        if ($score > $bScore) { $bScore = $score; $best = $g; }
-    }
-
-    // Порог отсечения для снижения ложных совпадений
-    if ($bScore > 3) return (int)$best['gid'];
-    return null;
-}
-
-function plugin_settings_shortcuts_build_aliases(string $pid_lc): array
-{
-    $aliases = [$pid_lc];
-
-    // Снять распространённые вендорные префиксы
-    $vendorPrefixes = ['dvz_', 'ougc_', 'mybbstuff_', 'frostschutz_', 'mybb_', 'my_', 'xf_'];
-    foreach ($vendorPrefixes as $pref) {
-        if (str_starts_with($pid_lc, $pref)) $aliases[] = substr($pid_lc, strlen($pref));
-    }
-
-    // Последний сегмент и базовый без последнего
-    if (str_contains($pid_lc, '_')) {
-        $parts = explode('_', $pid_lc);
-        $last  = end($parts);
-        if ($last && $last !== $pid_lc) $aliases[] = $last;
-        if (count($parts) > 1) $aliases[] = implode('_', array_slice($parts, 0, -1));
-    }
-
-    // Без подчёркиваний
-    $aliases[] = str_replace('_', '', $pid_lc);
-
-    return $aliases;
-}
-
-function plugin_settings_shortcuts_name_aliases(string $infoName): array
-{
-    $a = [];
-    $name = mb_strtolower($infoName);
-    $a[] = plugin_settings_shortcuts_slugify($name);                          // modern_thread_tags
-    $a[] = str_replace('_', '', plugin_settings_shortcuts_slugify($name));    // modernthreadtags
-    $tokens = preg_split('~[\s\-_/]+~u', $name);
-    foreach ($tokens as $t) {
-        $t = plugin_settings_shortcuts_slugify($t);
-        if (mb_strlen($t) >= 3) $a[] = $t;
-    }
-    return array_values(array_unique(array_filter($a)));
-}
-
-function plugin_settings_shortcuts_slugify(string $s): string
-{
-    $s = mb_strtolower($s);
-    $s = preg_replace('~[^a-z0-9]+~u', '_', $s);
-    $s = trim($s, '_');
-    return $s ?: '';
-}
-
-/* -------------------------
-   БЕЗОПАСНЫЙ ДОСТУП К *_info()
--------------------------- */
-function plugin_settings_shortcuts_try_get_plugin_display_name(string $pid_lc): ?string
-{
-    $file = rtrim(MYBB_ROOT, '/\\') . '/inc/plugins/' . $pid_lc . '.php';
-    if (!is_file($file)) return null;
-
-    $fn = $pid_lc . '_info';
-    if (function_exists($fn)) {
-        try {
-            $info = $fn();
-            return (is_array($info) && !empty($info['name'])) ? (string)$info['name'] : null;
-        } catch (Throwable $e) { return null; }
-    }
-
-    if (!class_exists('PSS_DummyPlugins', false)) {
-        class PSS_DummyPlugins {
-            public function add_hook($hook, $function, $priority = 10) { /* no-op */ }
-            public function run_hooks() { /* no-op */ }
-        }
-    }
-
-    $orig_plugins = $GLOBALS['plugins'] ?? null;
-    $orig_lang    = $GLOBALS['lang'] ?? null;
-    if (!isset($GLOBALS['plugins']) || !is_object($GLOBALS['plugins'])) $GLOBALS['plugins'] = new PSS_DummyPlugins();
-    if (!isset($GLOBALS['lang'])    || !is_object($GLOBALS['lang']))    $GLOBALS['lang']    = new stdClass();
-
-    ob_start();
-    try { require_once $file; } catch (Throwable $e) {
-        ob_end_clean();
-        if ($orig_plugins !== null) $GLOBALS['plugins'] = $orig_plugins; else unset($GLOBALS['plugins']);
-        if ($orig_lang !== null)    $GLOBALS['lang']    = $orig_lang;    else unset($GLOBALS['lang']);
+    $url = $descriptor['url'] ?? null;
+    if (!is_string($url)
+        || !preg_match('~\Aindex\.php\?module=([a-z0-9_]+)(?:[-/]([a-z0-9_]+))?((?:&[a-z_]+=[a-z0-9_-]+)*)\z~iD', $url, $match)) {
         return null;
     }
-    ob_end_clean();
-
-    if ($orig_plugins !== null) $GLOBALS['plugins'] = $orig_plugins; else unset($GLOBALS['plugins']);
-    if ($orig_lang !== null)    $GLOBALS['lang']    = $orig_lang;    else unset($GLOBALS['lang']);
-
-    if (function_exists($fn)) {
-        try {
-            $info = $fn();
-            return (is_array($info) && !empty($info['name'])) ? (string)$info['name'] : null;
-        } catch (Throwable $e) { return null; }
+    $module = strtolower($match[1]);
+    $section = strtolower($match[2] === '' ? 'home' : $match[2]);
+    $params = [];
+    if ($match[3] !== '') {
+        foreach (explode('&', substr($match[3], 1)) as $param) {
+            [$key, $value] = explode('=', $param, 2);
+            if (!in_array($key, ['action', 'af_view'], true) || isset($params[$key])) {
+                return null;
+            }
+            $params[$key] = $value;
+        }
     }
-    return null;
+    if (isset($params['af_view']) && $module !== 'advancedfunctionality') {
+        return null;
+    }
+    if (isset($params['action']) && preg_match('/\A(?:activate|deactivate|delete|remove|uninstall|install|execute|recover|discard|save|rebuild|update)(?:_|\z)/iD', $params['action'])) {
+        return null;
+    }
+
+    if ($module === 'pluginloaderhub' && $section === 'home') {
+        $acl = ($params['action'] ?? '') === 'settings' ? 'settings' : 'index';
+        $allowed = (!$checkPermission || (function_exists('pluginloaderhub_admin_allowed') && pluginloaderhub_admin_allowed($acl)))
+            && in_array($params['action'] ?? '', ['', 'index', 'settings'], true);
+    } elseif ($module === 'advancedfunctionality' && $section === 'home') {
+        $allowed = !isset($params['action']) && (!$checkPermission
+            || (isset($cache->read('plugins')['active']['advancedfunctionality'])
+                && is_file(MYBB_ADMIN_DIR.'modules/advancedfunctionality/module_meta.php')
+                && check_admin_permissions(['module' => 'advancedfunctionality', 'action' => 'index'], false)));
+    } elseif ($module === 'config' && $section === 'plugins' && ($params['action'] ?? '') === 'pss_routes') {
+        $allowed = !$checkPermission || is_super_admin($mybb->user['uid']);
+    } else {
+        $metaPath = MYBB_ADMIN_DIR.'modules/'.$module.'/module_meta.php';
+        if ($section === 'home' || !is_file($metaPath)) {
+            return null;
+        }
+        require_once $metaPath;
+        $permissions = $module.'_admin_permissions';
+        $actions = function_exists($permissions) ? ($permissions()['permissions'] ?? []) : [];
+        $allowed = isset($actions[$section]) && (!$checkPermission
+            || check_admin_permissions(['module' => $module, 'action' => $section], false));
+    }
+    return $allowed ? ['url' => $url, 'label' => plugin_settings_shortcuts_label($descriptor)] : null;
+}
+
+function plugin_settings_shortcuts_links(array $ids, array $metadata = []): array
+{
+    global $cache, $lang;
+    if (!plugin_settings_shortcuts_active()) {
+        return [];
+    }
+    $lang->load('plugin_settings_shortcuts', false, true);
+    $lang->load('pluginloaderhub', false, true);
+    $manual = $cache->read('plugin_settings_shortcuts_routes')['routes'] ?? [];
+    $registered = $GLOBALS['pss_declared_routes'] ?? [];
+    $known = [
+        'advancedfunctionality' => [['url' => 'index.php?module=advancedfunctionality', 'label_key' => 'pss_af']],
+        'plugin_settings_shortcuts' => [['url' => 'index.php?module=config-plugins&action=pss_routes', 'label_key' => 'pss_routes']],
+    ];
+    if (function_exists('pluginloaderhub_pss_routes')) {
+        $known['pluginloaderhub'] = pluginloaderhub_pss_routes();
+    }
+    $aliases = ['advancedfunctionality' => ['af_core'], 'pluginloaderhub' => ['pluginloaderhub']];
+    $groups = plugin_settings_shortcuts_groups();
+    $result = [];
+    foreach ($ids as $id) {
+        if (!is_string($id) || !preg_match('/\A[a-zA-Z0-9_]+\z/D', $id)) {
+            continue;
+        }
+        $key = strtolower($id);
+        $declared = $metadata[$id]['pss_routes'] ?? $registered[$key] ?? $known[$key] ?? [];
+        if (is_array($declared) && $declared) {
+            $descriptors = $declared;
+        } elseif (!empty($manual[$key])) {
+            $descriptors = $manual[$key];
+        } elseif (isset($groups[$key])) {
+            $descriptors = [['group' => $key]];
+        } elseif (isset($aliases[$key])) {
+            $descriptors = array_map(static fn(string $group): array => ['group' => $group], $aliases[$key]);
+        } else {
+            $candidates = array_filter(array_keys($groups), static fn(string $name): bool => str_starts_with($name, $key.'_'));
+            $descriptors = count($candidates) === 1 ? [['group' => reset($candidates)]] : [];
+        }
+        $links = [];
+        foreach (array_slice($descriptors, 0, 20) as $descriptor) {
+            if (!is_array($descriptor)) {
+                continue;
+            }
+            $link = plugin_settings_shortcuts_route($descriptor);
+            if ($link !== null && is_string($link['label'])) {
+                $links[$link['url']] = $link;
+            }
+        }
+        $result[$id] = array_values($links);
+    }
+    return $result;
+}
+
+function plugin_settings_shortcuts_footer(): void
+{
+    global $mybb, $lang, $a_plugins, $i_plugins, $page;
+    if (!plugin_settings_shortcuts_active() || $page->active_module !== 'config' || $page->active_action !== 'plugins'
+        || $mybb->get_input('action') !== '' || $mybb->get_input('module') !== 'config-plugins') {
+        return;
+    }
+    $metadata = array_column(array_merge($a_plugins ?? [], $i_plugins ?? []), null, 'codename');
+    $links = plugin_settings_shortcuts_links(array_keys($metadata), $metadata);
+    $config = [
+        'links' => $links, 'settings' => $lang->pss_settings, 'groups' => $lang->pss_groups,
+        'tables' => [
+            ['title' => trim(strip_tags($lang->active_plugin)), 'ids' => array_column($a_plugins ?? [], 'codename')],
+            ['title' => trim(strip_tags($lang->inactive_plugin)), 'ids' => array_column($i_plugins ?? [], 'codename')],
+            ['title' => trim(strip_tags($lang->plugins)), 'ids' => []],
+        ],
+        'routeLabel' => $lang->pss_routes,
+        'routeEditor' => is_super_admin($mybb->user['uid']) ? 'index.php?module=config-plugins&action=pss_routes' : '',
+    ];
+    echo '<script type="application/json" id="pss-config">'
+        .json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE)
+        .'</script><script src="../inc/plugins/plugin_settings_shortcuts/admin.js?v=2.0" defer></script>';
+}
+
+function plugin_settings_shortcuts_manual(): void
+{
+    global $mybb, $page, $lang, $cache;
+    if ($page->active_module !== 'config' || $page->active_action !== 'plugins'
+        || $mybb->get_input('action') !== 'pss_routes' || !plugin_settings_shortcuts_active()) {
+        return;
+    }
+    if (!is_super_admin($mybb->user['uid'])) {
+        http_response_code(403);
+        exit($lang->access_denied);
+    }
+    $lang->load('plugin_settings_shortcuts');
+    $url = 'index.php?module=config-plugins&action=pss_routes';
+    $routes = $cache->read('plugin_settings_shortcuts_routes')['routes'] ?? [];
+    $revision = hash('sha256', serialize($routes));
+    $text = json_encode((object)$routes, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $error = '';
+    if ($mybb->request_method === 'post') {
+        verify_post_check($mybb->get_input('my_post_key'));
+        $text = $mybb->get_input('routes');
+        try {
+            if (!hash_equals($revision, $mybb->get_input('revision'))) {
+                throw new InvalidArgumentException($lang->pss_stale);
+            }
+            $new = plugin_settings_shortcuts_parse_routes($text);
+            $cache->update('plugin_settings_shortcuts_routes', ['routes' => $new]);
+            flash_message(htmlspecialchars_uni($lang->pss_saved), 'success');
+            admin_redirect($url);
+        } catch (JsonException | InvalidArgumentException $exception) {
+            $error = $exception instanceof JsonException ? $lang->pss_invalid : $exception->getMessage();
+        }
+    }
+    $page->add_breadcrumb_item($lang->plugins, 'index.php?module=config-plugins');
+    $page->add_breadcrumb_item($lang->pss_routes, $url);
+    $page->output_header($lang->pss_routes);
+    if ($error !== '') {
+        $page->output_error(htmlspecialchars_uni($error));
+    }
+    $form = new Form(htmlspecialchars_uni($url), 'post');
+    echo $form->generate_hidden_field('revision', $revision);
+    $container = new FormContainer($lang->pss_routes);
+    $container->output_row($lang->pss_routes, $lang->pss_routes_help,
+        $form->generate_text_area('routes', $text, ['id' => 'pss_routes', 'rows' => 16, 'style' => 'width: 98%']), 'pss_routes');
+    $container->end();
+    $form->output_submit_wrapper([$form->generate_submit_button($lang->pss_save)]);
+    $form->end();
+    $page->output_footer();
+}
+
+function plugin_settings_shortcuts_parse_routes(string $text): array
+{
+    global $lang;
+    if (strlen($text) > 32768 || !str_starts_with(ltrim($text), '{')) {
+        throw new InvalidArgumentException($lang->pss_invalid);
+    }
+    $routes = json_decode($text, true, 8, JSON_THROW_ON_ERROR);
+    if (!is_array($routes) || count($routes) > 100) {
+        throw new InvalidArgumentException($lang->pss_invalid);
+    }
+    foreach ($routes as $id => $descriptors) {
+        if (!is_string($id) || !preg_match('/\A[a-z0-9_]+\z/D', $id) || !is_array($descriptors)
+            || !array_is_list($descriptors) || count($descriptors) > 20) {
+            throw new InvalidArgumentException($lang->pss_invalid);
+        }
+        foreach ($descriptors as $descriptor) {
+            if (!is_array($descriptor) || array_diff(array_keys($descriptor), ['group', 'url', 'label'])
+                || isset($descriptor['group']) === isset($descriptor['url'])
+                || (isset($descriptor['label']) && (!is_string($descriptor['label']) || strlen($descriptor['label']) > 150))
+                || plugin_settings_shortcuts_route($descriptor, false) === null) {
+                throw new InvalidArgumentException($lang->pss_invalid);
+            }
+        }
+    }
+    return $routes;
 }

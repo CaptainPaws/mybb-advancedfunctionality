@@ -8,7 +8,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 if (!defined('AF_ADDONS')) { die('AdvancedFunctionality core required'); }
 
 define('AF_AFO_ID', 'advancedfontawesome');
-define('AF_AFO_VER', '1.0.1');
+define('AF_AFO_VER', '1.0.2');
 define('AF_AFO_BASE', AF_ADDONS . AF_AFO_ID . '/');
 define('AF_AFO_TPL_FILE', AF_AFO_BASE . 'templates/advancedfontawesome.html');
 
@@ -82,16 +82,12 @@ function af_advancedfontawesome_install(): bool
     af_afo_ensure_thread_status_setting();
 
 
-    // --- ACP Bridge plugin (чтобы поле работало в forum-management) ---
-    af_afo_install_acp_bridge_plugin();
-
     return true;
 }
 
 function af_advancedfontawesome_uninstall(): bool
 {
     af_advancedfontawesome_deactivate();
-    af_afo_uninstall_acp_bridge_plugin();
     // Forum icons and the configured MyCode are retained.
     return true;
 }
@@ -123,13 +119,20 @@ function af_advancedfontawesome_init(): void
     // фронт
     $plugins->add_hook('pre_output_page', 'af_advancedfontawesome_pre_output');
 
-    // ACP: гарантированно цепляемся к шапке любой админ-страницы
-    if (af_afo_is_admincp_context()) {
-        $plugins->add_hook('admin_page_output_header', 'af_afo_admin_page_output_header');
-        // Сохранение оставляем — но оно будет работать только если файл реально загружен в ACP (а мы его теперь грузим через header-hook)
-        $plugins->add_hook('admin_forum_management_add_start', 'af_afo_admin_forum_save_add');
-        $plugins->add_hook('admin_forum_management_edit_commit', 'af_afo_admin_forum_save_edit');
+}
+
+function af_advancedfontawesome_native_acp_init(): void
+{
+    global $plugins, $db;
+    static $registered = false;
+
+    if ($registered || !$db->field_exists('af_fa_icon', 'forums')) {
+        return;
     }
+    $registered = true;
+    $plugins->add_hook('admin_page_output_header', 'af_afo_admin_page_output_header');
+    $plugins->add_hook('admin_forum_management_add_start', 'af_afo_admin_forum_save_add');
+    $plugins->add_hook('admin_forum_management_edit_commit', 'af_afo_admin_forum_save_edit');
 }
 
 function af_afo_is_admincp_context(): bool
@@ -361,7 +364,7 @@ function af_advancedfontawesome_pre_output(string &$page = ''): void
         ];
 
 
-        $cfgJson = json_encode($cfg, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $cfgJson = json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
         $cfgTag = '<script>window.afAdvancedFontAwesomeConfig=' . $cfgJson . ';</script>';
         $jsVersion = af_afo_asset_cache_buster('assets/advancedfontawesome.js');
         $jsPath = '/inc/plugins/advancedfunctionality/addons/' . AF_AFO_ID . '/assets/advancedfontawesome.js';
@@ -585,7 +588,9 @@ function af_afo_admin_forum_assets(): void
 
     // --- текущая иконка: forum_data или из БД по fid ---
     $icon = '';
-    if (is_array($forum_data) && isset($forum_data['af_fa_icon'])) {
+    if ($mybb->request_method === 'post' && isset($_POST['af_fa_icon']) && is_string($_POST['af_fa_icon'])) {
+        $icon = $_POST['af_fa_icon'];
+    } elseif (is_array($forum_data) && isset($forum_data['af_fa_icon'])) {
         $icon = (string)$forum_data['af_fa_icon'];
     } else {
         $fid = (int)$mybb->get_input('fid');
@@ -605,10 +610,25 @@ function af_afo_admin_forum_assets(): void
         'icon'              => $icon,
         'label'             => $lang->af_advancedfontawesome_icon_label ?? 'Иконка',
         'description'       => $lang->af_advancedfontawesome_icon_desc ?? 'Выбери иконку или вставь классы Font Awesome (пример: fa-solid fa-star).',
-        'searchPlaceholder' => $lang->af_advancedfontawesome_icon_search ?? 'Поиск иконок...',
+        'styles' => [
+            ['value' => 'fa-solid', 'label' => $lang->af_advancedfontawesome_style_solid ?? 'Solid'],
+            ['value' => 'fa-regular', 'label' => $lang->af_advancedfontawesome_style_regular ?? 'Regular'],
+            ['value' => 'fa-brands', 'label' => $lang->af_advancedfontawesome_style_brands ?? 'Brands'],
+        ],
+        'nativeForm' => 'index.php?module=forum-management&action='.$mybb->get_input('action'),
+        'texts' => [
+            'pick' => $lang->af_advancedfontawesome_table_pick ?? 'Choose',
+            'clear' => $lang->af_advancedfontawesome_table_clear ?? 'Clear',
+            'pickerTitle' => $lang->af_advancedfontawesome_picker_title ?? 'Choose an icon',
+            'close' => $lang->af_advancedfontawesome_picker_close ?? 'Close',
+            'searchIconsPlaceholder' => $lang->af_advancedfontawesome_icon_search ?? 'Search icons',
+            'found' => $lang->af_advancedfontawesome_found ?? 'Found',
+            'typeMore' => $lang->af_advancedfontawesome_type_more ?? 'Enter at least 2 characters',
+            'noResults' => $lang->af_advancedfontawesome_no_icons ?? 'No icons found',
+        ],
     ];
 
-    $cfgJson = json_encode($cfg, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $cfgJson = json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
 
     // 1) Font Awesome CSS (иначе <i class="fa-..."> пустой)
     $page->extra_header .= "\n<link rel=\"stylesheet\" type=\"text/css\" href=\"{$faCssRel}?ver=" . AF_AFO_VER . "\" />";
@@ -648,144 +668,28 @@ function af_afo_admin_forum_save_add(): void
         return;
     }
 
-    if (!is_array($insert_array)) {
+    if (!is_array($insert_array) || !isset($_POST['af_fa_icon']) || !is_string($_POST['af_fa_icon'])) {
         return;
     }
 
-    $icon = af_afo_normalize_icon((string)$mybb->get_input('af_fa_icon'));
+    $icon = af_afo_normalize_icon($_POST['af_fa_icon']);
     $insert_array['af_fa_icon'] = $db->escape_string($icon);
 }
 
 function af_afo_admin_forum_save_edit(): void
 {
-    global $db, $mybb, $fid;
+    global $db, $mybb, $fid, $cache;
 
     if (empty($mybb->settings['af_advancedfontawesome_enabled'])) {
         return;
     }
 
     $fid = (int)$fid;
-    if ($fid <= 0) {
+    if ($fid <= 0 || !isset($_POST['af_fa_icon']) || !is_string($_POST['af_fa_icon'])) {
         return;
     }
 
-    $icon = af_afo_normalize_icon((string)$mybb->get_input('af_fa_icon'));
+    $icon = af_afo_normalize_icon($_POST['af_fa_icon']);
     $db->update_query('forums', ['af_fa_icon' => $db->escape_string($icon)], "fid='{$fid}'");
-}
-function af_afo_install_acp_bridge_plugin(): void
-{
-    $path = MYBB_ROOT . 'inc/plugins/af_advancedfontawesome_bridge.php';
-
-    // Если файл уже есть — не трогаем (вдруг пользователь правил сам)
-    if (@file_exists($path)) {
-        return;
-    }
-
-    $sig = 'AF_AFO_BRIDGE_PLUGIN_v1';
-
-    $code = <<<PHP
-<?php
-/**
- * {$sig}
- * ACP bridge for AF Addon: AdvancedFontAwesome
- * Loads addon on ANY ACP pages (forum-management) to inject icon field + save it.
- */
-
-if (!defined('IN_MYBB')) { die('No direct access'); }
-
-function af_advancedfontawesome_bridge_info()
-{
-    return [
-        'name' => 'AF AdvancedFontAwesome Bridge',
-        'description' => 'Bridge plugin to enable AdvancedFontAwesome on ACP forum-management pages.',
-        'website' => '',
-        'author' => 'AF',
-        'authorsite' => '',
-        'version' => '1.0.1',
-        'compatibility' => '18*'
-    ];
-}
-
-function af_advancedfontawesome_bridge_activate() {}
-function af_advancedfontawesome_bridge_deactivate() {}
-
-function af_advancedfontawesome_bridge_load_addon(): void
-{
-    static \$loaded = false;
-    if (\$loaded || !function_exists('af_is_addon_enabled')
-        || !af_is_addon_enabled('advancedfontawesome')) return;
-
-    \$file = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/advancedfontawesome/advancedfontawesome.php';
-    if (@file_exists(\$file)) {
-        require_once \$file;
-        \$loaded = true;
-    }
-}
-
-function af_advancedfontawesome_bridge_init(): void
-{
-    global \$plugins;
-
-    // Важно: эти хуки должны быть зарегистрированы именно из обычного MyBB-плагина, который грузится в ACP всегда.
-    \$plugins->add_hook('admin_page_output_header', 'af_advancedfontawesome_bridge_admin_header');
-    \$plugins->add_hook('admin_forum_management_add_start', 'af_advancedfontawesome_bridge_save_add');
-    \$plugins->add_hook('admin_forum_management_edit_commit', 'af_advancedfontawesome_bridge_save_edit');
-}
-
-function af_advancedfontawesome_bridge_admin_header(): void
-{
-    global \$mybb;
-
-    af_advancedfontawesome_bridge_load_addon();
-
-    if (!function_exists('af_afo_admin_page_output_header')) {
-        return;
-    }
-
-    // фильтруем только forum-management add/edit
-    \$module = (string)\$mybb->get_input('module');
-    if (\$module !== 'forum-management') return;
-
-    \$action = (string)\$mybb->get_input('action');
-    if (\$action !== 'edit' && \$action !== 'add') return;
-
-    af_afo_admin_page_output_header();
-}
-
-function af_advancedfontawesome_bridge_save_add(): void
-{
-    af_advancedfontawesome_bridge_load_addon();
-    if (function_exists('af_afo_admin_forum_save_add')) {
-        af_afo_admin_forum_save_add();
-    }
-}
-
-function af_advancedfontawesome_bridge_save_edit(): void
-{
-    af_advancedfontawesome_bridge_load_addon();
-    if (function_exists('af_afo_admin_forum_save_edit')) {
-        af_afo_admin_forum_save_edit();
-    }
-}
-PHP;
-
-    @file_put_contents($path, $code);
-}
-
-function af_afo_uninstall_acp_bridge_plugin(): void
-{
-    $path = MYBB_ROOT . 'inc/plugins/af_advancedfontawesome_bridge.php';
-    if (!@file_exists($path)) {
-        return;
-    }
-
-    $txt = @file_get_contents($path);
-    if ($txt === false) {
-        return;
-    }
-
-    // удаляем только если это наш файл
-    if (strpos($txt, 'AF_AFO_BRIDGE_PLUGIN_v1') !== false) {
-        @unlink($path);
-    }
+    $cache->update_forums();
 }
