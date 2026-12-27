@@ -426,9 +426,11 @@ function af_achron_manage_page(): void
             }
             $command = $mybb->get_input('command');
             $revision = $mybb->get_input('revision', MyBB::INPUT_INT);
-            $event = $command === 'classify'
-                ? af_achron_reclassify($tid, $revision, $input['pid'], $input['kind'], $input['reason'])
-                : af_achron_command($tid, $revision, $command, $input);
+            $event = match ($command) {
+                'classify' => af_achron_reclassify($tid, $revision, $input['pid'], $input['kind'], $input['reason']),
+                'recover_posts' => af_achron_recover_posts($tid, $revision, $mybb->get_input('recovery_token'), $input['reason']),
+                default => af_achron_command($tid, $revision, $command, $input),
+            };
             af_achron_observe(static fn() => af_achron_dispatch_events([$event]));
             redirect(get_thread_link($tid), af_achron_t('saved'));
             return;
@@ -505,6 +507,26 @@ function af_achron_manage_page(): void
             }
             $html .= '</ol></section>';
         }
+    }
+    if ($owner && $mybb->get_input('recovery') === '1') {
+        $candidates = af_achron_recovery_preview($row, $row);
+        $html .= '<section class="achron-panel"><h2>'.af_achron_e(af_achron_t('recovery')).'</h2>';
+        if ($candidates) {
+            $html .= '<ul>';
+            foreach ($candidates as $post) {
+                $postId = (int)$post['pid'];
+                $html .= '<li><a href="'.af_achron_e(get_post_link($postId, $tid)).'#pid'.$postId.'">PID '.$postId.'</a></li>';
+            }
+            $html .= '</ul>'.af_achron_episode_form($row, 'recover_posts',
+                af_achron_hidden('recovery_token', af_achron_recovery_token($row, $candidates)).
+                af_achron_field('reason', 'reason', '', 'text', 'maxlength="400" required'));
+        } else {
+            $html .= '<p>'.af_achron_e(af_achron_t('no_recovery_posts')).'</p>';
+        }
+        $html .= '</section>';
+    } elseif ($owner) {
+        $html .= '<a href="'.af_achron_link('chronology.php', ['action' => 'manage', 'tid' => $tid, 'recovery' => 1]).'">'.
+            af_achron_e(af_achron_t('preview_recovery')).'</a>';
     }
     if ($manager || $own) {
         $html .= '<section class="achron-panel"><h2>'.af_achron_e(af_achron_t('post_kind')).'</h2>'.

@@ -141,7 +141,8 @@ function af_achron_observe_post(int $pid, string $requested, int $character, ?in
             && (string)$thread['closed'] === '0';
         if ((int)$post['visible'] !== 1 || (int)$thread['visible'] !== 1) {
             $disposition = 'pending';
-        } elseif ($kind === 'unconfirmed' && count($matching) > 1 && $active) {
+        } elseif ($active && ((int)$episode['current_id'] > 0 && !isset($roster[(int)$episode['current_id']])
+            || ($kind === 'unconfirmed' && count($matching) > 1))) {
             $changes['issue'] = 'reconcile';
         } elseif ($active && $kind === 'ic') {
             $current = (int)($episode['current_id'] ?? 0);
@@ -294,5 +295,49 @@ function af_achron_reclassify(int $tid, int $expected, int $pid, string $kind, s
         $changes = $kind === 'ic' || ($record && $record['accounted_revision'] !== null) ? ['issue' => 'reconcile'] : [];
         return af_achron_update($episode, $changes, 'classify:'.$pid.':'.$expected, 'classify', $uid,
             ['pid' => $pid, 'previous' => $record['kind'] ?? null, 'kind' => $kind, 'reason' => $reason]);
+    });
+}
+
+/** A bounded preview of native posts whose classification was not observed. */
+function af_achron_recovery_preview(array $episode, array $thread): array
+{
+    if (!af_achron_can_manage($thread)) {
+        throw new DomainException('forbidden');
+    }
+    $posts = AF_AchronStorage::native('posts');
+    $observed = AF_AchronStorage::table('post');
+    return AF_AchronStorage::rows("SELECT n.pid,n.uid,n.dateline FROM $posts n
+        LEFT JOIN $observed p ON p.pid=n.pid
+        WHERE n.tid=? AND n.visible=1 AND n.pid<>? AND n.dateline>=? AND p.pid IS NULL
+        ORDER BY n.dateline,n.pid LIMIT 25", [(int)$thread['tid'], (int)$thread['firstpost'], (int)$episode['registered_at']]);
+}
+
+function af_achron_recovery_token(array $episode, array $rows): string
+{
+    return hash_hmac('sha256', json_encode([(int)$episode['id'], (int)$episode['revision'], $rows], JSON_THROW_ON_ERROR),
+        (string)$GLOBALS['mybb']->post_code);
+}
+
+function af_achron_recover_posts(int $tid, int $revision, string $token, string $reason): int
+{
+    return AF_AchronStorage::transaction(static function () use ($tid, $revision, $token, $reason): int {
+        $episode = af_achron_episode_for_thread($tid, true);
+        $thread = af_achron_native_thread($tid);
+        if (!$episode || !$thread || !af_achron_can_manage($thread) || !af_achron_is_game_forum((int)$thread['fid'])
+            || trim($reason) === '' || my_strlen($reason) > 400) {
+            throw new DomainException('forbidden');
+        }
+        $posts = af_achron_recovery_preview($episode, $thread);
+        if (!$posts || (int)$episode['revision'] !== $revision || !hash_equals(af_achron_recovery_token($episode, $posts), $token)) {
+            throw new DomainException('stale');
+        }
+        $table = AF_AchronStorage::table('post');
+        $id = (int)$episode['id'];
+        foreach ($posts as $post) {
+            AF_AchronStorage::write("INSERT INTO $table (pid,episode_id,author_uid,kind,disposition,observed_at)
+                VALUES (?,?,?,'unconfirmed','recovered',?)", [(int)$post['pid'], $id, (int)$post['uid'], time()]);
+        }
+        return af_achron_update($episode, ['issue' => 'reconcile'], 'recover:'.$id.':'.$revision,
+            'recovery', af_achron_uid(), ['reason' => $reason, 'pids' => array_map('intval', array_column($posts, 'pid'))]);
     });
 }
