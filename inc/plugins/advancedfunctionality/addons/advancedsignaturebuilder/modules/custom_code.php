@@ -61,7 +61,7 @@ function af_asb_custom_css_value(string $property,string $value): string
         'font-weight' => 'normal|bold|[1-9]00',
         'font-style' => 'normal|italic',
         'text-decoration' => 'none|underline|line-through',
-        'font-size' => '(?:0\.(?:75|[89][0-9]?)|1(?:\.[0-4][0-9]?|\.50?)?)rem',
+        'font-size' => '(?:0\.(?:7[5-9]|[89][0-9]?)|1(?:\.[0-4][0-9]?|\.50?)?)rem',
         'line-height' => '[12](?:\.[0-9]{1,2})?',
         'color', 'border-color' => 'currentColor|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|accent',
         'margin-block','padding','gap','border-radius' => '0|(?:0\.[0-9]{1,2}|1(?:\.[0-9]{1,2})?|2)rem',
