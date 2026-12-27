@@ -2,6 +2,7 @@
 if (!defined('IN_MYBB') || !defined('IN_ADMINCP') || !IN_ADMINCP) die('No direct access');
 
 require_once __DIR__.'/owner-maintenance.php';
+require_once __DIR__.'/environment-owner.php';
 
 /** Explicit ACP checks. Snapshots contain metadata only and use the existing Core config store. */
 final class AF_Admin_Environment
@@ -79,8 +80,8 @@ final class AF_Admin_Environment
             'mybb' => (string)($mybb->version ?? ''),
             'mybb_code' => (int)($mybb->version_code ?? 0),
             'core' => advancedfunctionality_info()['version'],
-            'php_web' => PHP_VERSION,
-            'php_worker' => null,
+            'php_web' => PHP_SAPI === 'cli' ? null : PHP_VERSION,
+            'php_web_sapi' => PHP_SAPI === 'cli' ? null : PHP_SAPI,
             'db_vendor' => $vendor,
             'db_version' => $version,
             'db_scope' => $writer ? hash('sha256', $database['name'].':'.TABLE_PREFIX) : null,
@@ -112,7 +113,8 @@ final class AF_Admin_Environment
         $core['issues'] = $issues;
         $core['target'] = in_array($core['mybb_code'], [1840, 1841], true)
             && $vendor === 'MySQL' && preg_match('/^8\.0\./', (string)$version)
-            && PHP_VERSION_ID >= 80500 && PHP_VERSION_ID < 80600 ? 'TARGET_FAMILY' : 'NOT_VERIFIED';
+            && $core['php_web'] !== null && PHP_VERSION_ID >= 80500 && PHP_VERSION_ID < 80600 ? 'TARGET_FAMILY' : 'NOT_VERIFIED';
+        $core['status'] = $issues ? 'INCOMPATIBLE' : ($core['target'] === 'TARGET_FAMILY' ? 'COMPATIBLE' : 'UNKNOWN');
         return $core;
     }
 
@@ -134,113 +136,23 @@ final class AF_Admin_Environment
         }
         foreach (['schema'=>'SCHEMA_CHANGED', 'php_web'=>'PHP_CHANGED', 'db_version'=>'DATABASE_CHANGED',
             'db_vendor'=>'DATABASE_CHANGED', 'db_scope'=>'DATABASE_CHANGED', 'core'=>'AF_CHANGED'] as $key => $label) {
-            if ($prior[$key] !== $current[$key]) $changes[] = $label;
+            if (($prior[$key] ?? null) !== ($current[$key] ?? null)) $changes[] = $label;
         }
         foreach ($addons as $id => $owner) {
             $previous = $baseline['addons'][$id] ?? [];
             if (($previous['engines'] ?? null) !== ($owner['engines'] ?? null)) $changes[] = 'ENGINES_CHANGED';
-            if (($previous['schema'] ?? null) !== ($owner['schema'] ?? null)) $changes[] = 'OWNER_SCHEMA_CHANGED';
+            if ((isset($previous['schema'], $owner['schema']) && $previous['schema'] !== $owner['schema'])
+                || (isset($previous['schema_fingerprint'], $owner['schema_fingerprint'])
+                    && $previous['schema_fingerprint'] !== $owner['schema_fingerprint'])) {
+                $changes[] = 'OWNER_SCHEMA_CHANGED';
+            }
         }
         return array_values(array_unique($changes ?: ['SAME_OBSERVED_ENVIRONMENT']));
     }
 
-    public static function owner(array $meta, array $state): array
+    public static function owner(array $meta, array $state, ?array $settings = null): array
     {
-        global $db;
-        $id = $meta['id'];
-        $details = ['installation' => $state['installation'], 'installed' => $state['installed'],
-            'schema' => null, 'issues' => [], 'coverage' => 'MANUAL_ACCEPTANCE_REQUIRED'];
-        if (!in_array($state['installation'], ['enabled', 'disabled'], true)) return $details;
-        if ($id === 'adaptivethemeframework') {
-            $bootstrap = $meta['bootstrap'] ?? '';
-            if (!is_readable($bootstrap)) {
-                $details['issues'][] = 'ATF_BOOTSTRAP_UNAVAILABLE';
-                return $details;
-            }
-            require_once $bootstrap;
-            $plan = af_atf_template_storage_plan(false);
-            $details['engines'] = $plan['engines'];
-            if ($plan['convert']) $details['issues'][] = 'ATF_TEMPLATE_STORAGE_PREPARATION_REQUIRED';
-            if ($plan['blocked']) $details['issues'][] = 'ATF_TEMPLATE_STORAGE_NOT_TRANSACTIONAL';
-            $table = AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME;
-            if ($db->table_exists($table)) {
-                $details['ownership_columns'] = array_column($db->show_fields_from($table), 'Field');
-                $indexes = AF_Owner_Maintenance::rows('SHOW INDEX FROM '.AF_Owner_Maintenance::table($table));
-                $details['ownership_indexes'] = array_values(array_unique(array_column($indexes, 'Key_name')));
-                $columns = array_keys(af_adaptivethemeframework_ownership_columns());
-                $lease = array_filter($indexes, static fn(array $index): bool => $index['Key_name'] === 'template_lease'
-                    && (int)$index['Non_unique'] === 0);
-                usort($lease, static fn(array $a, array $b): int => (int)$a['Seq_in_index'] <=> (int)$b['Seq_in_index']);
-                if (array_diff($columns, $details['ownership_columns'])
-                    || array_column($lease, 'Column_name') !== ['template_sid','template_name']) {
-                    $details['issues'][] = 'ATF_OWNERSHIP_SCHEMA_NOT_READY';
-                }
-                if (!$details['issues']) {
-                    $summary = AF_Owner_Maintenance::rows('SELECT ownership_state,COUNT(*) AS leases FROM '
-                        .AF_Owner_Maintenance::table($table).' GROUP BY ownership_state ORDER BY ownership_state');
-                    $details['ownership_states'] = $summary;
-                }
-            }
-        } elseif ($id === 'advancedcombatsystem' && is_readable($meta['bootstrap'] ?? '')) {
-            require_once $meta['bootstrap'];
-            $status = af_advancedcombatsystem_migrations()->status();
-            $details['schema'] = $status['schema_version'];
-            $details['migration_status'] = $status['status'];
-            $details['migration'] = $status['version'];
-            $details['migration_object'] = $status['object'];
-            if ($status['status'] !== 'READY') $details['issues'][] = $status['error'] ?? 'ACS_SCHEMA_UNKNOWN';
-        } elseif ($id === 'advancedinventory' && is_readable($meta['bootstrap'] ?? '')) {
-            require_once $meta['bootstrap'];
-            if (!af_advancedinventory_is_installed()) $details['issues'][] = 'INV_STORAGE_NOT_READY';
-            if (af_advinv_reservation_writers_enabled()) {
-                (new AF_ADVINV_OwnerProtocol($db->write_link))->assertStorage();
-            }
-        } elseif ($id === 'characterworkflow' && is_readable($meta['bootstrap'] ?? '')) {
-            require_once $meta['bootstrap'];
-            if (!af_cwf_schema_ready() || (method_exists($db, 'index_exists') && !$db->index_exists(AF_CWF_TABLE, 'wanted_id'))) {
-                $details['issues'][] = 'AF_CWF_SCHEMA_NOT_READY';
-            }
-        } elseif ($id === 'advancedshop' && is_readable($meta['bootstrap'] ?? '')) {
-            require_once $meta['bootstrap'];
-            if (!af_advancedshop_slots_schema_ready()) $details['issues'][] = 'SHOP_SLOTS_SCHEMA_NOT_READY';
-        }
-
-        if (!is_readable($meta['bootstrap'] ?? '')) $details['issues'][] = 'BOOTSTRAP_MISSING';
-        $routing = af_resolve_frontend_manifest($meta);
-        $details['frontend_routes'] = $routing['routes'];
-        if (!$routing['valid']) $details['issues'][] = $routing['diagnostic'];
-        $details['xmlhttp_api'] = !empty($meta['xmlhttp_addon_api']);
-        if (!empty($meta['admin']['slug'])) {
-            $details['acp_route'] = $meta['admin']['slug'];
-            if (!AF_Admin::findAdminController($meta['admin']['slug'])) $details['issues'][] = 'ACP_CONTROLLER_MISSING';
-        }
-        $assets = [];
-        foreach ((array)($meta['assets'] ?? []) as $section) {
-            if (!is_array($section)) continue;
-            foreach (['css', 'js'] as $type) {
-                foreach ((array)($section[$type] ?? []) as $file) {
-                    if (!is_string($file) || $file === '' || str_contains($file, '://')) continue;
-                    $assets[] = $file;
-                }
-            }
-        }
-        foreach ((array)($meta['theme_stylesheets'] ?? []) as $source) {
-            if (!empty($source['file']) && empty($source['exclude_autodiscovery'])) $assets[] = $source['file'];
-        }
-        foreach (array_unique($assets) as $file) {
-            if (!is_readable($meta['path'].ltrim($file, '/'))) $details['missing_declared_assets'][] = $file;
-        }
-        foreach (['russian','english'] as $locale) {
-            $details['language_sections'][$locale] = array_keys((array)($meta['lang'][$locale] ?? []));
-        }
-        foreach ((array)($meta['tasks'] ?? []) as $id => $task) {
-            $file = (string)$id;
-            if (!preg_match('/\A[a-z0-9_]+\z/D', $file)) continue;
-            $details['scheduler'][$file] = $db->fetch_array($db->simple_select('tasks',
-                'tid,file,nextrun,enabled,logging,minute,hour,day,month,weekday',
-                "file='".$db->escape_string($file)."'", ['limit'=>1])) ?: null;
-        }
-        return $details;
+        return AF_Environment_Owner::inspect($meta, $state, $settings ?? AF_Admin_Lifecycle::settings());
     }
 
     public static function submit(): void
@@ -268,7 +180,7 @@ final class AF_Admin_Environment
         echo '<h2>'.$esc($lang->af_lc_environment).'</h2><p>'.$esc($lang->af_lc_backup_guide).'</p>'
             .'<p>'.$esc($lang->af_lc_recovery_guide).'</p>';
         try {
-            [$record, $current, $owners, $changes] = self::inspect(false);
+            [$record, $current, $owners, $changes, $result] = self::inspect(false);
             if (in_array('MYBB_ROLLBACK', $changes, true)) {
                 echo '<p class="error" role="alert">'.$esc($lang->af_lc_mybb_rollback).'</p>';
             }
@@ -280,20 +192,23 @@ final class AF_Admin_Environment
             $table->construct_cell($esc(implode(', ', $changes)));
             $table->construct_row();
             $table->construct_cell('AdvancedFunctionality Core');
-            $table->construct_cell($esc(implode(', ', $current['issues'] ?: [$current['target']])));
+            $table->construct_cell($esc(self::summary($current['status'], $current['issues'])));
             $table->construct_row();
             foreach ($owners as $id => $owner) {
                 $table->construct_cell($esc($id));
-                $table->construct_cell($esc(implode(', ', $owner['issues'] ?: [$owner['coverage'] ?? 'UNKNOWN'])));
+                $table->construct_cell($esc(self::summary($owner['status'], $owner['issues'])));
                 $table->construct_row();
             }
             $table->output($lang->af_lc_environment);
             echo '<details><summary>'.$esc($lang->af_lc_diagnostic).'</summary>'.AF_Owner_Maintenance::preview([
                 'transitions' => $changes,
-                'last_verified' => $baseline,
+                'current_preflight' => $result,
+                'last_structural_baseline' => $baseline,
+                'functional_compatibility' => 'MANUAL_ACCEPTANCE_REQUIRED',
                 'last_check' => $record['data']['last_check'] ?? null,
                 'current' => $current,
-                'installed_addons' => $owners,
+                'addons' => $owners,
+                'workers' => self::workers($owners),
                 'unfinished' => $record['data']['pending'] ?? [],
             ]).'</details>';
             echo '<form method="post" action="'.$esc($url).'"><input type="hidden" name="my_post_key" value="'
@@ -317,6 +232,22 @@ final class AF_Admin_Environment
         return AF_Owner_Maintenance::fingerprint([$record['revision'], $current, $mybb->post_code]);
     }
 
+    private static function summary(string $status, array $issues): string
+    {
+        return $issues ? $status.' · '.implode(', ', $issues) : $status;
+    }
+
+    private static function workers(array $owners): array
+    {
+        $workers = [];
+        foreach ($owners as $id => $owner) {
+            foreach (($owner['checks']['scheduler']['tasks'] ?? []) as $task => $details) {
+                $workers[$id][$task] = $details['php'];
+            }
+        }
+        return $workers;
+    }
+
     private static function inspect(bool $save): array
     {
         global $mybb;
@@ -324,38 +255,60 @@ final class AF_Admin_Environment
         $current = self::current();
         $owners = [];
         $data = $record['data'];
-        $blocked = (bool)$current['issues'] || !empty($data['pending']);
         $scope = AF_Admin_Lifecycle::settings();
+        $statuses = [$current['status']];
+        if (!empty($data['pending'])) $statuses[] = 'PREPARATION_REQUIRED';
+        $declared = [];
         foreach (af_discover_addons() as $meta) {
             $id = $meta['id'];
+            $declared[$id] = true;
             $state = AF_Admin_Lifecycle::state($meta, $data, $scope);
-            if (!in_array($state['installation'], ['enabled', 'disabled'], true)) continue;
             try {
-                $owners[$id] = self::owner($meta, $state);
-            } catch (Throwable $error) {
-                $owners[$id] = ['installation' => $state['installation'], 'issues' => ['OWNER_CHECK_UNAVAILABLE']];
+                $owners[$id] = self::owner($meta, $state, $scope);
+            } catch (Throwable) {
+                $owners[$id] = ['installation'=>$state['installation'], 'status'=>'UNKNOWN', 'preflight'=>'UNKNOWN',
+                    'issues'=>['OWNER_CHECK_UNAVAILABLE']];
             }
-            $blocked = $blocked || (bool)$owners[$id]['issues'];
+            // A package with no installation evidence is distinct from an installed
+            // owner whose check failed. An invalid setting still prevents a baseline.
+            if (!$state['valid'] || in_array($state['installation'], ['enabled','disabled'], true)) {
+                $statuses[] = $owners[$id]['preflight'];
+            }
+        }
+        // Settings and lifecycle receipts can outlive a missing or unreadable package.
+        foreach (array_unique(array_merge(array_keys($scope), array_keys($data['lifecycle'] ?? []))) as $id) {
+            $receipt = $data['lifecycle'][$id] ?? [];
+            if (isset($declared[$id]) || ($receipt['state'] ?? '') === 'uninstalled'
+                || (!AF_Environment_Schema::knowsOwner($id) && !$receipt)) continue;
+            $enabled = in_array('1', array_column($scope[$id] ?? [], 1), true);
+            $owners[$id] = ['installation'=>$enabled ? 'enabled' : 'disabled', 'installed'=>$receipt['version'] ?? null,
+                'preflight'=>'INCOMPATIBLE', 'status'=>'INCOMPATIBLE', 'issues'=>['ADDON_MANIFEST_UNAVAILABLE']];
+            $statuses[] = 'INCOMPATIBLE';
         }
         $changes = self::transitions($record, $current, $owners);
+        $result = AF_Environment_Owner::status($statuses);
         if ($save) {
-            $data['last_check'] = ['time' => TIME_NOW, 'transitions' => $changes, 'core' => $current,
-                'owners' => array_map(static fn(array $owner): array => array_intersect_key($owner,
-                    array_flip(['installation','installed','schema','engines','issues'])), $owners),
-                'result' => $blocked ? 'PARTIAL' : 'PREFLIGHT_CHECKED'];
-            if (!$blocked && $current['target'] === 'TARGET_FAMILY') {
-                // Keep the last known pre-rollback reference until the owner has
-                // checked the rollback or restored a matching snapshot.
+            $fields = array_flip(['installation','installed','schema','schema_fingerprint','engines','issues','preflight','status']);
+            $snapshot = array_map(static fn(array $owner): array => array_intersect_key($owner, $fields), $owners);
+            $data['last_check'] = [
+                'time'=>TIME_NOW, 'transitions'=>$changes, 'core'=>$current, 'owners'=>$snapshot,
+                'workers'=>self::workers($owners), 'result'=>$result, 'acceptance'=>'MANUAL_ACCEPTANCE_REQUIRED',
+            ];
+            $baselineSaved = false;
+            if ($result === 'COMPATIBLE') {
+                // Keep the last structurally comparable reference on unsafe rollback.
+                // A structural observation does not certify functional compatibility.
                 $reviewed = $mybb->get_input('reviewed_recovery') === 'yes'
                     && hash_equals(self::recoveryToken($record, $current), $mybb->get_input('recovery_revision'));
                 if ($reviewed || !array_intersect($changes, ['MYBB_ROLLBACK','OLDER_DATABASE_OR_MISSING_BASELINE'])) {
-                    $data['baseline'] = ['core' => $current, 'addons' => $owners, 'time' => TIME_NOW];
+                    $data['baseline'] = ['scope'=>'STRUCTURAL_PREFLIGHT', 'core'=>$current, 'addons'=>$snapshot, 'time'=>TIME_NOW];
+                    $baselineSaved = true;
                 }
             }
             self::save($record, $data);
-            if (($data['baseline']['time'] ?? null) === TIME_NOW) self::witness($current);
-            log_admin_action('af_environment_check', $data['last_check']['result']);
+            if ($baselineSaved) self::witness($current);
+            log_admin_action('af_environment_check', $result);
         }
-        return [$record, $current, $owners, $changes];
+        return [$record, $current, $owners, $changes, $result];
     }
 }

@@ -1293,18 +1293,35 @@ class AF_Admin
         return $out;
     }
 
+    /** Describe the package declaration independently of dispatch permissions and lifecycle state. */
+    public static function describeAdminController(array $meta): ?array
+    {
+        $slug = $meta['admin']['slug'] ?? '';
+        if ($slug === '') return null;
+
+        return [
+            'path' => $meta['path'].($meta['admin']['controller'] ?? ''),
+            'class' => 'AF_Admin_'.preg_replace('~[^A-Za-z0-9]+~', '', ucfirst($slug)),
+            'bootstrap' => $meta['bootstrap'] ?? null,
+        ];
+    }
+
+    public static function adminControllerLifecycleAllows(string $id, string $slug, string $do = '', string $section = ''): bool
+    {
+        return self::isAddonEnabled($id) || $id === 'advancedcombatsystem'
+            || ($slug === 'advancedinventory' && in_array($do, ['legacy_repair', 'legacy_item_repair', 'acs_schema'], true))
+            || ($slug === 'advancedappearance' && $section === 'legacy_repair');
+    }
+
     public static function findAdminController(string $slug): ?array
     {
         global $mybb;
-        $maintenanceRoute = ($slug === 'advancedinventory' && in_array($mybb->get_input('do'), ['legacy_repair', 'legacy_item_repair', 'acs_schema'], true))
-            || ($slug === 'advancedappearance' && $mybb->get_input('section') === 'legacy_repair');
         foreach (self::discoverAddons() as $meta) {
-            if (!$maintenanceRoute && !self::isAddonEnabled($meta['id']) && $meta['id'] !== 'advancedcombatsystem') continue;
-            if (!empty($meta['admin']['slug']) && $meta['admin']['slug'] === $slug) {
-                $path  = $meta['path'].($meta['admin']['controller'] ?? '');
-                $klass = 'AF_Admin_'.preg_replace('~[^A-Za-z0-9]+~', '', ucfirst($slug));
-                return ['path'=>$path, 'class'=>$klass, 'bootstrap'=>($meta['bootstrap'] ?? null)];
+            if (empty($meta['admin']['slug']) || $meta['admin']['slug'] !== $slug
+                || !self::adminControllerLifecycleAllows($meta['id'], $slug, $mybb->get_input('do'), $mybb->get_input('section'))) {
+                continue;
             }
+            return self::describeAdminController($meta);
         }
         return null;
     }

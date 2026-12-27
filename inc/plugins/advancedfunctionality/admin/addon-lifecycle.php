@@ -212,10 +212,11 @@ final class AF_Admin_Lifecycle
                     if ($current['issues'] && ($action !== 'disable' || $storage)) {
                         throw new RuntimeException(implode(' ', $current['issues']));
                     }
-                    $details = $id === 'advancedcombatsystem' && $action === 'upgrade'
-                        ? AF_Admin_Environment::owner($meta, $plan['state']) : [];
-                    if (!empty($details['issues']) && $details['issues'] !== ['ACS_MIGRATION_INCOMPLETE']) {
-                        throw new RuntimeException(implode(' ', $details['issues']));
+                    if ($id === 'advancedcombatsystem' && $action === 'upgrade') {
+                        $schema = AF_Environment_Owner::acsSchema();
+                        if ($schema['status'] !== 'READY' && ($schema['error'] ?? '') !== 'ACS_MIGRATION_INCOMPLETE') {
+                            throw new RuntimeException($schema['error'] ?? 'ACS_SCHEMA_UNKNOWN');
+                        }
                     }
                     $data = $record['data'];
                     $data['last_observed'] = $current;
@@ -425,7 +426,7 @@ final class AF_Admin_Lifecycle
             $settings = self::settings();
             $data = AF_Admin_Environment::read()['data'];
             $state = self::state($meta, $data, $settings);
-            $details = AF_Admin_Environment::owner($meta, $state);
+            $details = AF_Admin_Environment::owner($meta, $state, $settings);
             echo '<h2>'.htmlspecialchars_uni($meta['name'].' · '.$lang->af_lc_diagnostic).'</h2>';
             echo AF_Owner_Maintenance::preview([
                 'state'=>$state, 'owner'=>$details,
