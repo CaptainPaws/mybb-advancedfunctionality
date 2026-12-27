@@ -789,6 +789,21 @@ final class AF_ACS_GmPanel
         echo '<label><input type="checkbox" name="gm_continue" value="1"'.(!empty($policy['allow_continuation'])?' checked':'').'> Разрешить отдельное решение о продолжении</label><label>Когда активных сторон нет <select name="gm_mutual">';
         $current=$policy['mutual_outcomes']??['draw'];$selected=count($current)>1?'both':$current[0];foreach(['draw'=>'Ничья','inconclusive'=>'Без окончательного исхода','both'=>'Выбор между этими исходами'] as $key=>$label)echo '<option value="'.$key.'"'.($selected===$key?' selected':'').'>'.$label.'</option>';
         echo '</select></label>';self::submit('Сохранить условия завершения');
+        if (AF_ACS_GameplayPolicy::version($config)!==AF_ACS_GameplayPolicy::R3) return;
+        $participation=$config['participation_policy']??[];
+        self::form($url,'participation_set',$s,$e);
+        $mapped=($participation['spatial']??null)==='same_zone';
+        echo '<label>Пространство участия <select name="gm_participation_space">'
+            .'<option value="unmapped"'.($mapped?'':' selected').'>Абстрактный бой</option>'
+            .'<option value="same_zone"'.($mapped?' selected':'').'>Именованные зоны</option></select></label>';
+        echo '<fieldset><legend>Допустимый возврат в бой</legend>';
+        foreach (['surrendered'=>'После сдачи','escaped'=>'После побега','withdrawn'=>'После отступления'] as $key=>$label) {
+            echo '<label><input type="checkbox" name="gm_rejoin_'.$key.'" value="1"'
+                .(in_array($key,$participation['rejoin_from']??[],true)?' checked':'').'>'.self::esc($label).'</label>';
+        }
+        echo '</fieldset><label><input type="checkbox" name="gm_allow_finish" value="1"'
+            .(isset($participation['finishing'])?' checked':'').'> Разрешить сюжетное добивание с подтверждением GM в непосредственном контакте</label>';
+        self::submit('Сохранить правила участия');
     }
     public static function recovery(string $sid,string $url,bool $allowed):void
     {

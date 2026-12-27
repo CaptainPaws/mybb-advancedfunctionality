@@ -46,12 +46,25 @@ final class AF_ACS_ClockService
             catch(Throwable $e){$row['ready']=false;$row['reason']='cooldown_source_unavailable';}
             $cooldowns[]=$row;
         }
-        try{$window=$this->repository->restWindow($sid);$fullRest=true;$rest=$window!==null;$reason=$rest?null:'Нет завершённого столкновения, открывающего интервал отдыха.';}
+        $r3=AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($session))===AF_ACS_GameplayPolicy::R3;
+        try{$window=$this->repository->restWindow($sid,$r3);$fullRest=true;$rest=$r3||$window!==null;$reason=$rest?null:'Нет завершённого столкновения, открывающего интервал отдыха.';}
         catch(Throwable $e){$window=null;$rest=false;$fullRest=false;$reason='Отдых недоступен во время столкновения/паузы/засады.';}
         if($session['status']!=='active'){$rest=false;$fullRest=false;$reason='Сессия не активна.';}
         $groups=$this->repository->restGroups($sid);
-        foreach($groups as &$g)$g['short_available']=$rest && !$this->repository->boundary('rest:'.$sid.':'.$g['id'].':'.$window['encounter_id'].':short',$sid);unset($g);
-        return ['session_version'=>$session['session_version'],'cooldowns'=>$cooldowns,'rest_allowed'=>$rest,'full_rest_allowed'=>$fullRest,'rest_window'=>$window,'rest_reason'=>$reason,'groups'=>$groups,'history'=>$this->repository->restHistory($sid)];
+        $quota=$r3?$this->repository->r3RestQuota($sid):[];
+        foreach ($groups as &$g) {
+            $g['short_remaining']=$r3 ? 2-count($quota[$g['id']]??[]) : null;
+            $g['short_available']=$rest && ($r3 ? $g['short_remaining']>0
+                : !$this->repository->boundary('rest:'.$sid.':'.$g['id'].':'.$window['encounter_id'].':short',$sid));
+        }
+        unset($g);
+        return ['session_version'=>$session['session_version'],'cooldowns'=>$cooldowns,'rest_allowed'=>$rest,'full_rest_allowed'=>$fullRest,'rest_window'=>$window,'rest_reason'=>$reason,'groups'=>$groups,'history'=>$this->repository->restHistory($sid),'r3_rest'=>$r3];
+    }
+    public function restPreview(string $sid, string $group, bool $full): array
+    {
+        $session=$this->context($sid);
+        if ($session['status']!=='active') throw new RuntimeException('ACS_SESSION_TRANSITION_BLOCKED');
+        return $this->repository->previewRest($session,AF_ACS_Repository::integer($group),$full);
     }
     /** Own controlled sources or the existing GM management scope only; no target/definition traces. */
     private function upkeepAccess(string $sid,string $source):array

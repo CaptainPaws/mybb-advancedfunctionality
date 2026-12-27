@@ -2277,3 +2277,9 @@ approved clawback API in the installed contracts and remains BLOCKED with a reas
 requesting it never calls debit/transfer/delete or generates a replacement loot roll.
 
 Тип `action_def` в `arpg_mechanics` описан в [контракте ACS](ACS_CHECK_POLICY_CONTRACT.md#определения-действий). Запись обрабатывается существующим ACP KnowledgeBase.
+
+## ACS-R3-COMBAT-01
+
+Общий R3-статус с `source_scope=shared` и совместимым repeat policy может хранить в `mechanical_parameters.competition` строковый ключ метрики и конечную числовую силу. Метрики сопоставляются по ключу. Несопоставимое наложение отклоняется. Совместимые повторы одной версии проходят обычный refresh/stack. `source_bound=true` требует присутствия источника для сохранения эффекта в столкновении.
+
+Способность с `application_mode=counterattack` используется закреплённым `trigger_template` на `after_damage`. Допустим один типизированный плоский компонент damage, фиксированная цена EP, совместимый range и цель single_enemy. Версионированный граф и причинный бросок сохраняют существующий контракт реакции. [Порядок исполнения](../design/acs/ACS_R3_GAMEPLAY_SPECIFICATION.md#исполнение-acs-r3-combat-01)

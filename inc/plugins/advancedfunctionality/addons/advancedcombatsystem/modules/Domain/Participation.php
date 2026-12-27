@@ -9,16 +9,17 @@ final class AF_ACS_Participation
     public const SCHEMA='ic-acs.participation.v1';
     public static function policy(mixed $p):array
     {
-        if(!is_array($p)||count($p)!==6||array_diff(array_keys($p),['schema','spatial','obstacles','pursuit','release_to','rejoin_from'])
+        if(!is_array($p)||array_diff(array_keys($p),['schema','spatial','obstacles','pursuit','release_to','rejoin_from','finishing'])
             ||($p['schema']??null)!==self::SCHEMA||!in_array($p['spatial']??null,['unmapped','same_zone'],true)
             ||($p['obstacles']??null)!=='none'||($p['pursuit']??null)!=='capable_hostile'||($p['release_to']??null)!=='surrendered'
+            ||(array_key_exists('finishing',$p)&&($p['finishing']!=='gm_confirmed_death'||$p['spatial']!=='same_zone'))
             ||!is_array($p['rejoin_from']??null)||!array_is_list($p['rejoin_from'])||!$p['rejoin_from']||count($p['rejoin_from'])>3)throw new DomainException('ACS_PARTICIPATION_UNSUPPORTED');
         foreach($p['rejoin_from'] as $state)if(!is_string($state)||!in_array($state,['surrendered','escaped','withdrawn'],true))throw new DomainException('ACS_PARTICIPATION_UNSUPPORTED');
         if(count(array_unique($p['rejoin_from']))!==count($p['rejoin_from']))throw new DomainException('ACS_PARTICIPATION_UNSUPPORTED');return $p;
     }
     public static function kind(string $key):string
     {
-        if(!preg_match('/\Aparticipation:(surrender|escape|group_withdrawal|capture)\z/D',$key,$m))throw new DomainException('ACS_PARTICIPATION_UNSUPPORTED');return $m[1];
+        if(!preg_match('/\Aparticipation:(surrender|escape|group_withdrawal|capture|finish)\z/D',$key,$m))throw new DomainException('ACS_PARTICIPATION_UNSUPPORTED');return $m[1];
     }
     public static function probability(float $runner,float $pursuer):float
     {
@@ -56,11 +57,26 @@ final class AF_ACS_Participation
         $policy=self::policy($spec['policy']);$kind=$spec['kind'];$members=$state['participants'];$source=$members[$actor]??null;
         if(!$source||$source['participation']!=='engaged'||($state['entities'][$actor]['life_state']??null)!=='active')throw new DomainException('ACS_PARTICIPATION_STATE_CONFLICT');
         if($kind==='surrender'||$kind==='escape'){if($targets!==[$actor])throw new DomainException('ACS_PARTICIPATION_TARGET_UNAVAILABLE');}
-        elseif($kind==='capture'){if(count($targets)!==1||$targets[0]===$actor)throw new DomainException('ACS_PARTICIPATION_TARGET_UNAVAILABLE');}
+        elseif(in_array($kind,['capture','finish'],true)){if(count($targets)!==1||$targets[0]===$actor)throw new DomainException('ACS_PARTICIPATION_TARGET_UNAVAILABLE');}
         elseif($kind==='group_withdrawal'){if(!in_array($actor,$targets,true))throw new DomainException('ACS_PARTICIPATION_TARGET_UNAVAILABLE');}
         else throw new DomainException('ACS_PARTICIPATION_UNSUPPORTED');
         $out=[];$effects=[];$random=false;
         foreach($targets as $id){if(!in_array($id,$context['allowed_targets'][$actor]??[],true))throw new DomainException('ACS_PARTICIPATION_TARGET_UNAVAILABLE');$p=$members[$id]??throw new DomainException('ACS_PARTICIPATION_TARGET_UNAVAILABLE');$life=$state['entities'][$id]['life_state']??null;
+            if ($kind==='finish') {
+                if (AF_ACS_GameplayPolicy::version($context)!==AF_ACS_GameplayPolicy::R3
+                    || ($policy['finishing']??null)!=='gm_confirmed_death' || ($spec['gm_authorized']??false)!==true
+                    || $life!=='incapacitated' || $state['entities'][$id]['hp']!==0
+                    || !in_array($p['participation'],['engaged','surrendered'],true)
+                    || ($context['relationships'][$actor][$id]??null)!=='hostile') {
+                    throw new DomainException('ACS_PARTICIPATION_FINISH_DENIED');
+                }
+                self::spatial($state,$policy,$actor,$id);
+                AF_ACS_Spatial::check($state['spatial'],$actor,$id,['schema'=>'ic-acs.range.v1','distances'=>['engaged'],'line_of_effect'=>true]);
+                AF_ACS_Cover::check($state,$actor,$id,['environment_policy'=>AF_ACS_Cover::policy(null)]);
+                $effects[]=['kind'=>'confirm_death','entity_id'=>$id];
+                $out[$id]=['result'=>'death_confirmed'];
+                continue;
+            }
             if($kind==='capture'){
                 self::spatial($state,$policy,$actor,$id);AF_ACS_Cover::check($state,$actor,$id,['environment_policy'=>AF_ACS_Cover::policy(null)]);
                 if(!in_array($p['participation'],['engaged','surrendered'],true)||$life==='dead')throw new DomainException('ACS_PARTICIPATION_TARGET_UNAVAILABLE');
@@ -79,7 +95,11 @@ final class AF_ACS_Participation
             }
             $out[$id]=['result'=>$success===null?'conditional':($success?'departed':'failed')]+$check;
         }
-        if($mode==='seal'&&in_array($kind,['surrender','capture'],true)&&$tape!==AF_ACS_PreparedAction::TAPE)throw new DomainException('ACS_PARTICIPATION_TAPE_INVALID');
+        if($mode==='seal'&&in_array($kind,['surrender','capture','finish'],true)&&$tape!==AF_ACS_PreparedAction::TAPE)throw new DomainException('ACS_PARTICIPATION_TAPE_INVALID');
+        if (AF_ACS_GameplayPolicy::version($context)===AF_ACS_GameplayPolicy::R3) {
+            foreach ($effects as &$effect) $effect['r3_encounter_id']=$context['status_scope']['encounter_id'];
+            unset($effect);
+        }
         return ['effects'=>$effects,'results'=>$out,'needs_roll'=>$random];
     }
 }

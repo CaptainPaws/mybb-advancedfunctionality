@@ -119,9 +119,10 @@ trait AF_ACS_ClockPersistence
         $result=$this->processEntityStart($session,$encounter,$individual,$actor);
         $session=$this->change($session,$encounter,'clock_boundary',[]);$session['_command_result']+=$result;return $session;
     }
-    public function restWindow(string $sid): ?array
+    public function restWindow(string $sid, bool $r3 = false): ?array
     {
-        if($this->sql('SELECT id FROM '.$this->table('encounters')." WHERE session_id=? AND status IN ('active','paused','ambush_ready','pending_resolution') LIMIT 1",[$sid])['rows'])throw new RuntimeException('ACS_REST_COMBAT_ACTIVE');
+        $blocked = $r3 ? "'preparation','active','paused','ambush_ready','pending_resolution'" : "'active','paused','ambush_ready','pending_resolution'";
+        if($this->sql('SELECT id FROM '.$this->table('encounters')." WHERE session_id=? AND status IN ($blocked) LIMIT 1",[$sid])['rows'])throw new RuntimeException('ACS_REST_COMBAT_ACTIVE');
         $row=$this->sql('SELECT id,completed_at FROM '.$this->table('encounters')." WHERE session_id=? AND status='completed' AND completed_at IS NOT NULL ORDER BY completed_at DESC,id DESC LIMIT 1",[$sid])['rows'][0]??null;
         return $row?['encounter_id'=>(string)$row['id'],'completed_at'=>(string)$row['completed_at']]:null;
     }
@@ -139,22 +140,50 @@ trait AF_ACS_ClockPersistence
     {
         return $this->sql('SELECT * FROM '.$this->table('resources').' WHERE entity_id=? ORDER BY id',[$id])['rows'];
     }
-    public function applyRest(array $session,array $request): array
+    /** Count only the two R3 session boundaries. Full and legacy rests have separate identities. */
+    public function r3RestQuota(string $sid, ?string $group = null): array
     {
-        AF_ACS_GameplayPolicy::pin($session);
-        $this->commandWrite();$sid=$session['id'];$window=$this->restWindow($sid);
-        $full=$request['rest_kind']==='full';
-        if(!$window && !$full)throw new RuntimeException('ACS_REST_WINDOW_UNAVAILABLE');
-        $window??=['encounter_id'=>'0'];
-        $group=$this->restGroup($sid,$request['control_group_id']);
-        $marker='rest:'.$sid.':'.$group['id'].':'.$window['encounter_id'].':short';
-        if(!$full && $this->boundary($marker,$sid))throw new RuntimeException('ACS_REST_LIMIT');
-        $config=json_decode($session['config_json'],true,32,JSON_THROW_ON_ERROR);
-        if(!is_array($config) || ($config['schema_version']??null)!==1)throw new RuntimeException('ACS_REST_POLICY_UNAVAILABLE');
-        foreach($config as $k=>$v)if(in_array($k,['rest','rest_policy','rest_rules','rest_defaults'],true))throw new RuntimeException('ACS_REST_POLICY_UNAVAILABLE');
-        $changed=[];$skipped=[];
-        $members=$this->restEntities($sid,$request['control_group_id']);
+        $where = $group === null ? 'operation_key LIKE ?' : 'operation_key IN (?,?)';
+        $prefix = 'rest-r3:'.$sid.':'.($group ?? '');
+        $params = $group === null ? [$prefix.'%'] : [$prefix.':1',$prefix.':2'];
+        $rows = $this->sql('SELECT operation_key FROM '.$this->table('operations')
+            ." WHERE session_id=? AND kind='session.rest_limit_r3' AND status='committed' AND ".$where,
+            [$sid,...$params])['rows'];
+        $quota = [];
+        foreach ($rows as $row) {
+            [,,$id,$ordinal] = explode(':',$row['operation_key']);
+            $quota[$id][(int)$ordinal] = true;
+        }
+        return $quota;
+    }
+
+    private function restPlan(array $session, string $groupId, bool $full): array
+    {
+        $sid=$session['id'];
+        $config=AF_ACS_GameplayPolicy::configuration($session);
+        $policy=AF_ACS_GameplayPolicy::version($config);
+        $r3=$policy===AF_ACS_GameplayPolicy::R3;
+        $window=$this->restWindow($sid,$r3);
+        if(!$window && !$full && !$r3)throw new RuntimeException('ACS_REST_WINDOW_UNAVAILABLE');
+        $group=$this->restGroup($sid,$groupId);
+        if (($config['schema_version']??null)!==1 || array_intersect_key($config,array_flip(['rest','rest_policy','rest_rules','rest_defaults']))) {
+            throw new RuntimeException('ACS_REST_POLICY_UNAVAILABLE');
+        }
+        $quota=$r3 ? ($this->r3RestQuota($sid,$groupId)[$groupId] ?? []) : [];
+        $remaining=$r3 ? 2-count($quota) : null;
+        $marker=null;
+        if (!$full) {
+            if ($r3) {
+                if ($remaining<=0) throw new RuntimeException('ACS_REST_LIMIT');
+                $marker='rest-r3:'.$sid.':'.$groupId.':'.(isset($quota[1]) ? '2' : '1');
+            } else {
+                $marker='rest:'.$sid.':'.$groupId.':'.$window['encounter_id'].':short';
+                if ($this->boundary($marker,$sid)) throw new RuntimeException('ACS_REST_LIMIT');
+            }
+        }
+        $members=$this->restEntities($sid,$groupId);
         if($group['kind']==='independent' && count($members)!==1)throw new RuntimeException('ACS_REST_POLICY_UNAVAILABLE');
+        $hpWrites=[];$poolBefore=[];$poolAfter=[];$poolOwners=[];$changed=[];$skipped=[];
         foreach($members as $entity) {
             $id=(string)$entity['id'];
             if($entity['kind']==='summon'){$skipped[]=['entity_id'=>$id,'reason'=>'temporary_summon_rest_unsupported'];continue;}
@@ -165,19 +194,75 @@ trait AF_ACS_ClockPersistence
             $next=AF_ACS_Clock::restHP((int)$hp,(int)$max,$full);$hpResource=null;
             foreach($this->entityResources($id) as $resource) {
                 if($resource['resource_key']!=='hp'){$skipped[]=['entity_id'=>$id,'resource_key'=>$resource['resource_key'],'reason'=>'resource_rest_contract_unavailable'];continue;}
-                if($hpResource!==null || (float)$resource['current_value']!==(float)$hp || (float)$resource['maximum_value']!==(float)$max || (int)$resource['is_integer']!==1)throw new RuntimeException('ACS_RESOURCE_STATE_CONFLICT');$hpResource=$resource;
+                if($hpResource!==null || (float)$resource['current_value']!==(float)$hp || (float)$resource['maximum_value']!==(float)$max || (int)$resource['is_integer']!==1)throw new RuntimeException('ACS_RESOURCE_STATE_CONFLICT');
+                $hpResource=$resource;
             }
             if(!$hpResource)throw new RuntimeException('ACS_RESOURCE_STATE_CONFLICT');
             self::integer((string)$entity['state_version'],'18446744073709551614');self::integer((string)$hpResource['resource_version'],'18446744073709551614');
             $life=$entity['life_state']==='incapacitated' && $next>0?'active':$entity['life_state'];
-            if($this->sql('UPDATE '.$this->table('entity_states').' SET hp=?,life_state=?,state_version=state_version+1 WHERE entity_id=? AND state_version=?',[$next,$life,$id,$entity['state_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
-            if($this->sql('UPDATE '.$this->table('resources').' SET current_value=?,resource_version=resource_version+1 WHERE id=? AND resource_version=?',[$next,$hpResource['id'],$hpResource['resource_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
+            $hpWrites[]=[$id,$next,$life,$entity['state_version'],$hpResource];
             $changed[]=['entity_id'=>$id,'before'=>$hp,'maximum'=>$max,'after'=>(string)$next,'resource_id'=>(string)$hpResource['id'],'source_snapshot_id'=>(string)$entity['template_snapshot_id']];
+            if (!$r3 || $entity['kind']!=='character') continue;
+            $pool=$this->characterEnergy($sid,$entity);
+            if ($pool===null) {
+                $skipped[]=['entity_id'=>$id,'resource_key'=>'ep','reason'=>'energy_source_unavailable'];
+                continue;
+            }
+            $sheet=$pool['sheet_id'];
+            if (isset($poolBefore[$sheet])) continue;
+            $poolBefore[$sheet]=$poolAfter[$sheet]=$pool;
+            $poolOwners[$sheet]=$id;
+            $ep=AF_ACS_Clock::restHP($pool['current'],$pool['maximum'],$full);
+            if ($ep!==$pool['current']) {
+                $poolAfter[$sheet]=array_replace($pool,['current'=>$ep,'version'=>$pool['version']+1]);
+            }
         }
         if(!$changed)throw new RuntimeException('ACS_REST_NO_TARGETS');
-        $result=['control_group_id'=>$request['control_group_id'],'rest_kind'=>$request['rest_kind'],'window_encounter_id'=>$window['encounter_id'],'policy'=>'baseline-a1.7-a1.9-v1','resources'=>$changed,'skipped'=>$skipped];
-        if(!$full)$this->recordBoundary($marker,'session.rest_limit',$sid,null,$request['actor_uid'],['control_group_id'=>$request['control_group_id'],'window'=>$window['encounter_id']],$result);
-        $session['_command_result']=$result;return $session;
+        $result=['control_group_id'=>$groupId,'rest_kind'=>$full?'full':'short','window_encounter_id'=>$window['encounter_id']??'0',
+            'policy'=>$r3 ? $policy : 'baseline-a1.7-a1.9-v1','resources'=>$changed,'skipped'=>$skipped];
+        if ($r3) {
+            $result[AF_ACS_GameplayPolicy::FIELD]=$policy;
+            $result['short_remaining']=$remaining-($full?0:1);
+        }
+        return compact('marker','hpWrites','poolBefore','poolAfter','poolOwners','result','r3');
+    }
+
+    public function previewRest(array $session, string $group, bool $full): array
+    {
+        $plan=$this->restPlan($session,$group,$full);
+        $energy=[];
+        foreach ($plan['poolAfter'] as $sheet=>$pool) {
+            $energy[]=['sheet_id'=>(string)$sheet,'before'=>$plan['poolBefore'][$sheet]['current'],
+                'after'=>$pool['current'],'maximum'=>$pool['maximum']];
+        }
+        return $plan['result']+['energy'=>$energy];
+    }
+
+    public function applyRest(array $session,array $request): array
+    {
+        $this->commandWrite();
+        $sid=$session['id'];
+        $plan=$this->restPlan($session,$request['control_group_id'],$request['rest_kind']==='full');
+        foreach ($plan['hpWrites'] as [$id,$next,$life,$stateVersion,$hpResource]) {
+            if($this->sql('UPDATE '.$this->table('entity_states').' SET hp=?,life_state=?,state_version=state_version+1 WHERE entity_id=? AND state_version=?',[$next,$life,$id,$stateVersion])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
+            if($this->sql('UPDATE '.$this->table('resources').' SET current_value=?,resource_version=resource_version+1 WHERE id=? AND resource_version=?',[$next,$hpResource['id'],$hpResource['resource_version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
+        }
+        $result=$plan['result'];
+        if ($plan['r3']) {
+            $before=$after=[];
+            foreach ($plan['poolBefore'] as $sheet=>$pool) {
+                $id=$plan['poolOwners'][$sheet];
+                $before[$id]=$pool;
+                $after[$id]=$plan['poolAfter'][$sheet];
+            }
+            $result['energy']=$this->persistEnergyChanges($sid,$before,$after);
+        }
+        if ($plan['marker']!==null) {
+            $this->recordBoundary($plan['marker'],$plan['r3']?'session.rest_limit_r3':'session.rest_limit',$sid,null,$request['actor_uid'],
+                ['control_group_id'=>$request['control_group_id'],'window'=>$result['window_encounter_id']],$result);
+        }
+        $session['_command_result']=$result;
+        return $session;
     }
     public function restHistory(string $sid): array
     {
