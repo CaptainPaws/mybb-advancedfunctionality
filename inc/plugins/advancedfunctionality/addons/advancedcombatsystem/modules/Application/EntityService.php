@@ -200,9 +200,9 @@ final class AF_ACS_EntityService
         return $snapshot;
     }
 
-    public function episodeCompetencies(int $sheetId, array $specializations, ?int $sourceTid = null): ?array
+    public function episodeCompetencies(int $sheetId, array $specializations, ?int $sourceTid = null, array $installedImplants = []): ?array
     {
-        return $this->source->episodeCompetencies($sheetId, $specializations, $sourceTid);
+        return $this->source->episodeCompetencies($sheetId, $specializations, $sourceTid, $installedImplants);
     }
 
     private const CHARACTER_SOURCE_ERRORS = [

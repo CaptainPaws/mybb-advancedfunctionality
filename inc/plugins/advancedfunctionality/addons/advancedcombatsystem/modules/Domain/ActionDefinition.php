@@ -8,7 +8,7 @@ final class AF_ACS_ActionDefinition
 {
     public const TYPE='action_def';
     public const CATEGORIES=['combat','defensive','exploration','social','medical','technical','crafting','environment'];
-    public const CONSEQUENCES=['recover_ep','heal','status','reveal','inventory_grant','inventory_consume','object','progress','balance_debit','balance_refund'];
+    public const CONSEQUENCES=['recover_ep','heal','status','reveal','inventory_grant','inventory_consume','object','progress','balance_debit','balance_refund','implant_install','implant_remove','implant_activate','implant_deactivate','implant_damage','implant_repair'];
 
     public readonly AF_ACS_ActionDefinitionRef $reference;
     public readonly AF_ACS_CheckDefinition $check;
@@ -67,12 +67,14 @@ final class AF_ACS_ActionDefinition
         $consequences=$data['consequences']??null;
         if (!is_array($consequences) || array_diff(array_keys($consequences),$degrees)) throw new DomainException('ACS_ACTION_CONSEQUENCE_INVALID');
         foreach ($consequences as $operations) foreach (self::list($operations,12) as $effect) {
-            if (!is_array($effect) || array_diff(array_keys($effect),['kind','amount','key','level'])
+            if (!is_array($effect) || array_diff(array_keys($effect),['kind','amount','key','level','slot'])
                 || !in_array($effect['kind']??null,self::CONSEQUENCES,true)
                 || (isset($effect['key']) && !self::token($effect['key']))
                 || (isset($effect['amount']) && (!is_int($effect['amount']) || $effect['amount']<1))
                 || ($effect['kind']==='reveal' && (!self::token($effect['key']??null)
                     || !in_array($effect['level']??null,['suspected','detected','identified'],true) || isset($effect['amount'])))
+                || (str_starts_with($effect['kind'],'implant_') && (!self::token($effect['key'] ?? null) || isset($effect['amount'])))
+                || ($effect['kind']==='implant_install' ? !self::token($effect['slot'] ?? null) : array_key_exists('slot',$effect))
                 || ($effect['kind']!=='reveal' && array_key_exists('level',$effect))) {
                 throw new DomainException('ACS_ACTION_CONSEQUENCE_INVALID');
             }

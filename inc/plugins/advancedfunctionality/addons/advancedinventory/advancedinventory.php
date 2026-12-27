@@ -83,6 +83,8 @@ function af_advancedinventory_install(): void
         $db->write_query(AF_ADVINV_OwnerSchema::baseStatements(TABLE_PREFIX)['equipped']);
     }
 
+    require_once __DIR__.'/modules/Implants.php';
+    af_advinv_implants_install();
     af_advancedinventory_templates_install_or_update();
     af_advancedinventory_write_schema_markdown();
     if (!af_advancedinventory_alias_sync()) {
@@ -99,6 +101,8 @@ function af_advancedinventory_activate(): void
     if ($blocker !== null) throw new RuntimeException($blocker);
 
     af_advancedinventory_setup_settings(true);
+    require_once __DIR__.'/modules/Implants.php';
+    af_advinv_implants_install();
     af_advancedinventory_templates_install_or_update();
     if (!af_advancedinventory_alias_sync()) {
         af_advancedinventory_alias_sync_notice_on_failure();

@@ -104,6 +104,8 @@ final class AF_ADVINV_WriterBoundary
     }
     public function free(int $itemId): void
     {
+        require_once __DIR__.'/Implants.php';
+        af_advinv_assert_implant_detached($itemId);
         if ($this->rows('SELECT id FROM '.$this->table('reservations')." WHERE item_id=? AND status='active' ORDER BY id FOR UPDATE",[$itemId])) {
             throw new RuntimeException('INV_ITEM_RESERVED: предмет зарезервирован; сначала освободите резерв');
         }
@@ -261,6 +263,8 @@ final class AF_ADVINV_WriterBoundary
             $item = $this->item($uid,$id);
             $this->free($id);
             $this->assertTalentMutation($uid,$item);
+            if ($item['subtype'] === 'implant' && ($qty !== 1 || ($entity !== '' && $entity !== 'resources')
+                || ($slot !== '' && $slot !== 'resources'))) throw new RuntimeException('INV_IMPLANT_UNAVAILABLE');
             $sql='UPDATE '.$this->table('items').' SET qty=?,updated_at=?';$params=[$qty,time()];
             if ($entity!=='') { $sql.=',entity=?';$params[]=$entity; }
             if ($slot!=='') { $sql.=',slot=?';$params[]=$slot; }
@@ -307,6 +311,9 @@ final class AF_ADVINV_WriterBoundary
             $this->rows('SELECT uid FROM `'.$this->prefix.AF_BALANCE_TABLE.'` WHERE uid=? FOR UPDATE',[$uid]);
             $item=$this->item($uid,$itemId);$this->free($itemId);
             if ($qty>(int)$item['qty']) throw new RuntimeException('INV_QUANTITY_EXCEEDED');
+            if ($item['subtype'] === 'implant' && !af_advinv_implant_trade_allowed($item)) {
+                throw new RuntimeException('INV_IMPLANT_TRADE_DENIED');
+            }
             $sale=af_advinv_item_sale_profile($item,$qty);
             if (empty($sale['can_sell']) || !in_array($sale['currency'],['credits','ability_tokens'],true)) throw new RuntimeException('INV_SELL_PRICE_UNAVAILABLE');
             $binding=$this->rows('SELECT equip_slot FROM '.$this->table('equipped').' WHERE uid=? AND item_id=?',[$uid,$itemId]);

@@ -1,6 +1,7 @@
 <?php
 if (!defined('IN_MYBB')) { die('No direct access'); }
 require_once __DIR__.'/WriterBoundary.php';
+require_once __DIR__.'/Implants.php';
 
 /** Transfer and explicitly authorized KB grants. No loot allocation or custody. */
 final class AF_ADVINV_PropertyOperations
@@ -39,14 +40,16 @@ final class AF_ADVINV_PropertyOperations
                     $item=$w->rows('SELECT * FROM '.$w->table('items').' WHERE id=? AND uid=?',[$itemId,$owner])[0]??null;
                     if (!$item) $code='ITEM_NOT_OWNED';
                     elseif ($item['entity']==='customization' || $item['kb_type']==='appearance' || str_starts_with((string)$item['kb_key'],'appearance:') || isset((json_decode((string)($item['meta_json']??''),true)??[])['appearance'])) $code='ITEM_KIND_UNSUPPORTED';
+                    elseif ($item['subtype'] === 'implant' && !af_advinv_implant_trade_allowed($item)) $code='ITEM_KIND_UNSUPPORTED';
                     elseif ($qty>(int)$item['qty'] || $qty<1) $code='INSUFFICIENT_AVAILABLE';
                     else {
-                        $target=$this->candidate($p['to_uid'],$item,false);$ids=[$itemId];if ($target) $ids[]=(int)$target['id'];sort($ids,SORT_NUMERIC);
+                        $target=$item['subtype'] === 'implant' ? null : $this->candidate($p['to_uid'],$item,false);$ids=[$itemId];if ($target) $ids[]=(int)$target['id'];sort($ids,SORT_NUMERIC);
                         foreach ($ids as $id) $w->rows('SELECT id FROM '.$w->table('items').' WHERE id=? FOR UPDATE',[$id]);
                     }
                     if ($code==='OK' && $w->rows('SELECT id FROM '.$w->table('reservations')." WHERE item_id=? AND status='active' ORDER BY id FOR UPDATE",[$itemId])) $code='ITEM_RESERVED';
                     if ($code==='OK') {
                         // Source/destination owners are already sorted/locked; no inverse owner acquisition.
+                        if ($item['subtype'] === 'implant') af_advinv_assert_implant_detached($itemId);
                         $destination=$this->insertItem($p['to_uid'],$item,$qty);
                         if ($qty===(int)$item['qty']) {
                             foreach (['equipped'=>'equip_slot','support_slots'=>'slot_code'] as $binding=>$slot) {
@@ -137,7 +140,7 @@ final class AF_ADVINV_PropertyOperations
     private function insertItem(int $uid, array $item, int $qty): int
     {
         $w=$this->writer;
-        $row=$this->candidate($uid,$item,true);
+        $row=$item['subtype'] === 'implant' ? null : $this->candidate($uid,$item,true);
         if ($row) {
             if ((int)$row['qty']<1 || (int)$row['qty']>2147483647-$qty) throw new RuntimeException('INV_QUANTITY_OVERFLOW');
             $id=(int)$row['id'];$w->query('UPDATE '.$w->table('items').' SET qty=qty+?,updated_at=? WHERE id=?',[$qty,time(),$id]);

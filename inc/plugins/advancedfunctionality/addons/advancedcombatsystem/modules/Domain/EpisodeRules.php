@@ -43,6 +43,13 @@ final class AF_ACS_EpisodeRules
         $projection['definitions'] = $definitions;
         $projection['equipment'] = self::equipment($registration);
         $projection['specializations'] = $registration['accepted_specializations'] ?? null;
+        if (isset($source['cybernetics'])) {
+            $projection['implants'] = array_map(static fn(array $row): array =>
+                array_intersect_key($row,['key'=>1,'slot'=>1,'pin'=>1,'active'=>1,'functional'=>1,'eligible'=>1]),
+                $source['cybernetics']['installed']);
+            $projection['anatomy_pins'] = $source['cybernetics']['anatomy']['pins'] ?? [];
+            $projection['cybernetic_load'] = $source['cybernetics']['load'];
+        }
         $competencies = $registration['pinned_competencies'] ?? null;
         $projection['competencies'] = $competencies === null ? null : [
             'ready'=>$competencies['ready'],

@@ -507,6 +507,13 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
             af_cs_snapshot_issue($issues,'source_changed_during_read','energy.formula');
         }
     }
+    require_once __DIR__.'/implants.php';
+    $cybernetics = null;
+    if (af_is_addon_enabled('advancedinventory') && af_advinv_implant_storage_ready()) {
+        af_cs_snapshot_select('af_advinv_implants','uid='.$uid.' AND sheet_id='.$sheetId,$readSet);
+        if ($db->table_exists('af_advinv_owner_state')) af_cs_snapshot_select('af_advinv_owner_state','uid='.$uid,$readSet);
+        $cybernetics = af_cs_implant_projection($uid,$sheetId,$definitions['origin'] ?? null);
+    }
     $phase = 'character_fingerprint';
     // Re-read every captured source; no transaction/DDL and no persistent state changes.
     foreach ($readSet as $read) {
@@ -524,6 +531,7 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         'classification'=>$classification,'abilities'=>$abilities,'equipment'=>$equipment,'talents'=>$talents,
         'sources'=>array_map(static fn($d) => array_diff_key($d,['entry'=>true]),array_merge(array_values($definitions),$equipmentDefinitions,$talentDefinitions)),'source_breakdown'=>$breakdown,'equipment_policy'=>'already_included_do_not_reapply',
         'read_set'=>$readSet,'diagnostics'=>$issues,'persistent'=>false,'executable'=>false];
+    if ($cybernetics !== null) $result['cybernetics'] = $cybernetics;
     if ($development['trace']) $result['development_modifiers'] = $development['trace'];
     if ($immunities) $result['status_immunities'] = $immunities;
     if (isset($context['expected_source_fingerprint']) && $context['expected_source_fingerprint'] !== $raw['fingerprint']) af_cs_snapshot_issue($result['diagnostics'],'source_version_mismatch','character');

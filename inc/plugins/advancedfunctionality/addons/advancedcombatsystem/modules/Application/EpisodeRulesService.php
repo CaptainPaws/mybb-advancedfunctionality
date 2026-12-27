@@ -42,7 +42,8 @@ final class AF_ACS_EpisodeRulesService
         if ($entity['kind']==='character') {
             $registration['pinned_competencies']=af_advancedcombatsystem_entities()->episodeCompetencies(
                 (int)$entity['sheet_id'],$registration['accepted_specializations']??[],
-                (int)$registration['source_snapshot']['identity']['tid']);
+                (int)$registration['source_snapshot']['identity']['tid'],
+                $registration['source_snapshot']['cybernetics']['installed'] ?? []);
         }
         if (AF_ACS_EpisodeRules::equipment($registration) !== AF_ACS_EpisodeRules::equipment($stored['registration'])) {
             throw new RuntimeException('ACS_RULESET_INCOMPATIBLE');

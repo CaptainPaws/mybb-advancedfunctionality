@@ -114,7 +114,7 @@ class AF_ACS_RegistrationSource
     }
 
     /** Project only owner-proven rank grants; leave unsupported/conditional input in provenance. */
-    public function episodeCompetencies(int $sheetId, array $specializations, ?int $sourceTid = null): ?array
+    public function episodeCompetencies(int $sheetId, array $specializations, ?int $sourceTid = null, array $installedImplants = []): ?array
     {
         require_once __DIR__.'/../../Application/MechanicalPropertiesService.php';
         require_once __DIR__.'/../../Domain/CompetencySource.php';
@@ -145,6 +145,15 @@ class AF_ACS_RegistrationSource
                     $contributions);
             }
         }
+        $policies = [];
+        if ($installedImplants) {
+            require_once AF_ADDONS.'charactersheets/modules/implants.php';
+            [$implants,$policies] = af_cs_implant_competencies($sheetId,$installedImplants);
+            array_push($sources,...$implants);
+            foreach ($implants as $source) {
+                foreach ($source->contributions as $bonus) $keys[] = $bonus->key;
+            }
+        }
         if (!$keys) {
             return $sourceTid===null ? null : ['ready'=>$completeBase,'complete_base'=>$completeBase,
                 'projection'=>['properties'=>[],'provenance'=>[]],'definitions'=>[],'missing'=>[]];
@@ -153,7 +162,7 @@ class AF_ACS_RegistrationSource
         if ($catalog['error']!==null) return ['ready'=>false,'reason'=>$catalog['error']];
         $diagnostics=array_column($catalog['diagnostics'],'code','key');
         $inputs=array_map(static fn(AF_ACS_CompetencySource $source)=>$source->mechanicalInput($catalog['definitions'],$diagnostics),$sources);
-        $result=(new AF_ACS_MechanicalPropertiesService())->resolveCompetencies(array_map('strval',array_keys($catalog['definitions'])),$inputs);
+        $result=(new AF_ACS_MechanicalPropertiesService())->resolveCompetencies(array_map('strval',array_keys($catalog['definitions'])),$inputs,array_values($policies));
         $definitions=array_map(static fn(array $row)=>['definition_version'=>$row['definition_version']],$catalog['definitions']);
         return ['ready'=>$result->jsonSerialize()['ready'],'projection'=>$result->serverData(),
             'complete_base'=>$completeBase,'definitions'=>$definitions,'missing'=>array_map('strval',array_keys($diagnostics))];

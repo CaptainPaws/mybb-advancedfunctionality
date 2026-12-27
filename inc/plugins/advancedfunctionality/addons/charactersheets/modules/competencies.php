@@ -41,6 +41,16 @@ function af_cs_read_competencies(int $sheetId, int $actorUid, array $keys, array
     } catch (AF_ACS_FormulaError $error) {
         return new AF_CS_CompetencyProjection(false, [], ['diagnostics'=>[$error->diagnostic()]]);
     }
+    require_once __DIR__.'/implants.php';
+    if (af_is_addon_enabled('advancedinventory') && af_advinv_implant_storage_ready()
+        && af_advinv_installed_implants((int)$sheet['uid'],$sheetId)) {
+        $snapshot = af_cs_snapshot_read($sheet,['mechanical_projection'=>AF_ACS_MechanicalResult::VERSION]);
+        if (empty($snapshot['ready'])) return $blocked('implant_context_unavailable');
+        [$implants,$implantPolicies] = af_cs_implant_competencies($sheetId,$snapshot['cybernetics']['installed'] ?? []);
+        $sources = [...$sources,...$implants];
+        $existingPolicies = array_map(static fn(AF_ACS_MechanicalPolicy $policy): string => $policy->property->id(),$policies);
+        $policies = [...$policies,...array_values(array_diff_key($implantPolicies,array_fill_keys($existingPolicies,true)))];
+    }
     foreach ($sources as $source) {
         if (!$source instanceof AF_ACS_CompetencySource || $source->sheetId !== $sheetId) {
             return $blocked('competency_source_binding_invalid');
