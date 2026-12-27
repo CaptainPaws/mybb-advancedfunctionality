@@ -17,6 +17,7 @@ final class AF_AchronStorage
         'candidate' => 'af_achron_candidate',
         'event' => 'af_achron_event',
         'outbox' => 'af_achron_outbox',
+        'diagnostic' => 'af_achron_diagnostic',
     ];
 
     public static function table(string $key): string
@@ -149,6 +150,11 @@ final class AF_AchronStorage
                 actor_uid int unsigned NOT NULL, occurred_at bigint unsigned NOT NULL, from_revision int unsigned NOT NULL,
                 to_revision int unsigned NOT NULL, detail text NOT NULL,
                 UNIQUE KEY operation_key (operation), KEY episode_event (episode_id,id)",
+            'diagnostic' => "viewer_uid int unsigned NOT NULL, episode_id bigint unsigned NOT NULL,
+                revision int unsigned NOT NULL, config_revision int unsigned NOT NULL,
+                replies int unsigned NOT NULL, lastpost int unsigned NOT NULL, checked_at bigint unsigned NOT NULL,
+                flags smallint unsigned NOT NULL, problem varchar(32) NOT NULL, missing_count tinyint unsigned DEFAULT NULL,
+                PRIMARY KEY (viewer_uid,episode_id)",
             'outbox' => "event_id bigint unsigned NOT NULL, recipient_uid int unsigned NOT NULL, kind varchar(24) NOT NULL,
                 episode_id bigint unsigned NOT NULL, turn_sequence bigint unsigned NOT NULL DEFAULT 0,
                 delivery_state varchar(16) NOT NULL DEFAULT 'pending', updated_at bigint unsigned NOT NULL,

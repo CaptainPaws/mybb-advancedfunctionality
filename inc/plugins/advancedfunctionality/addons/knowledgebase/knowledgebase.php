@@ -12443,7 +12443,7 @@ function af_kb_extract_character_contract(array $entry): array
  * Batch projection for Chronology's accepted-application lookup.
  * The consumer must also prove the explicit Workflow link and native ACL.
  */
-function af_kb_episode_characters(array $ids, ?int $viewerUid): array
+function af_kb_episode_characters(array $ids, ?int $viewerUid, ?array &$issues = null): array
 {
     global $db, $mybb;
 
@@ -12470,6 +12470,9 @@ function af_kb_episode_characters(array $ids, ?int $viewerUid): array
         return [];
     }
 
+    if ($issues !== null) {
+        $issues = array_fill_keys($ids, 'identity_source_unavailable');
+    }
     $type = $checkViewer ? af_kb_find_type_row('character') : null;
     $result = [];
     $query = $db->simple_select('af_kb_entries', '*',
@@ -12483,6 +12486,14 @@ function af_kb_episode_characters(array $ids, ?int $viewerUid): array
         $owner = (int)($meta['availability']['owner_uid'] ?? 0);
         $tid = (int)($meta['source_tid'] ?? 0);
         $name = trim(af_kb_pick_text($entry, 'title'));
+        if ($issues !== null) {
+            $issues[(int)$entry['id']] = match (true) {
+                $tid <= 0 => 'identity_missing_link',
+                $owner <= 0 => 'identity_missing_owner',
+                $name === '' => 'identity_source_unavailable',
+                default => '',
+            };
+        }
         if ($owner > 0 && $tid > 0 && $name !== '') {
             $result[(int)$entry['id']] = ['application_tid' => $tid, 'account_uid' => $owner, 'name' => $name];
         }

@@ -17,8 +17,11 @@ function af_admin_addon_catalog(): void
         'uninstalled' => $lang->af_lc_uninstalled, 'unknown' => $lang->af_lc_unknown,
         'pending' => $lang->af_acp_pending,
     ];
-    $query = trim($mybb->get_input('af_search'));
-    $filter = $mybb->get_input('af_state');
+    $context = AF_Admin_Lifecycle::context();
+    $query = $context['af_search'] ?? '';
+    $filter = $context['af_state'] ?? '';
+    $return = $mybb->get_input('af_return');
+    $filtered = null;
     echo '<section class="'.(AF_Admin_UI::globalEnabled() ? 'af-acp-root ' : '').'af-addon-catalog">';
     AF_Admin_UI::heading('platform', 'AdvancedFunctionality', $lang->af_acp_description);
     echo '<nav class="af-acp-tabs" aria-label="'.$e($lang->af_acp_addons).'">'
@@ -45,7 +48,7 @@ function af_admin_addon_catalog(): void
     $data = AF_Admin_Environment::read()['data'];
     $settings = AF_Admin_Lifecycle::settings();
     $shown = false;
-    echo '<div class="af-acp-stack">';
+    echo '<div class="af-acp-stack" id="af-addon-results" data-af-catalog>';
     foreach (AF_Admin::discoverAddons() as $meta) {
         if ($query !== '' && my_stripos($meta['name'].' '.$meta['id'], $query) === false) {
             continue;
@@ -54,6 +57,9 @@ function af_admin_addon_catalog(): void
         $pending = $data['pending'][$meta['id']] ?? null;
         $status = $pending ? 'pending' : $state['installation'];
         if (isset($states[$filter]) && $filter !== $status) {
+            if ($return === $meta['id']) {
+                $filtered = $meta['name'];
+            }
             continue;
         }
         $shown = true;
@@ -69,22 +75,30 @@ function af_admin_addon_catalog(): void
             'pending' => 'pending',
             default => 'neutral',
         };
-        echo '<article class="af-acp-panel"><header class="af-acp-panel-heading">'
+        echo '<article class="af-acp-panel" id="af-addon-'.$e($meta['id']).'" data-af-addon><header class="af-acp-panel-heading">'
             .'<span class="af-acp-iconbox">'.AF_Admin_UI::icon($icon).'</span><div class="af-addon-summary">'
-            .'<h3>'.$e($meta['name']).'</h3><p>'.$e($meta['description'] ?? '').'</p></div>'
-            .AF_Admin_UI::badge($states[$status], $tone).'</header>';
-        echo '<div class="af-addon-footer"><div>'.$e($lang->af_lc_source.' '.($state['version'] ?? $lang->af_lc_unknown));
-        if ($state['installed'] !== null) {
-            echo '<br>'.$e($lang->af_lc_installed.' '.$state['installed']);
+            .'<h3>'.$e($meta['name']).'</h3><p>'.$e($meta['description'] ?? '').'</p></div></header>';
+        echo '<div class="af-addon-footer"><div class="af-addon-version"><span title="'.$e($lang->af_lc_source_help).'">'
+            .$e($lang->af_lc_source.' '.($state['version'] ?? $lang->af_lc_unknown)).'</span>';
+        if ($state['update'] === 'current') {
+            echo ' '.AF_Admin_UI::badge($lang->af_lc_current, 'success');
+        } elseif ($state['installation'] !== 'uninstalled') {
+            echo '<br><span title="'.$e($lang->af_lc_installed_help).'">'
+                .$e($lang->af_lc_installed.' '.($state['installed'] ?? $lang->af_lc_unknown)).'</span>';
         }
         if (in_array($state['update'], ['update_available', 'older_sources'], true)) {
             echo ' '.AF_Admin_UI::badge($lang->{'af_lc_'.$state['update']}, 'pending');
         }
-        echo '</div>'.AF_Admin_Lifecycle::controls($meta, $state, $settings, $pending).'</div></article>';
+        echo '</div>'.AF_Admin_UI::badge($states[$status], $tone)
+            .AF_Admin_Lifecycle::controls($meta, $state, $settings, $pending).'</div></article>';
     }
     echo '</div>';
+    if ($filtered !== null) {
+        echo '<p class="af-acp-alert" id="af-addon-'.$e($return).'" data-af-filtered role="status">'
+            .$e($lang->sprintf($lang->af_acp_filtered, $filtered)).'</p>';
+    }
     if (!$shown) {
         echo '<p>'.$e($lang->af_no_addons).'</p>';
     }
-    echo '</section>';
+    echo '<p class="af-acp-version-help">'.$e($lang->af_lc_source_help.' '.$lang->af_lc_installed_help.' '.$lang->af_lc_upgrade_help).'</p></section>';
 }

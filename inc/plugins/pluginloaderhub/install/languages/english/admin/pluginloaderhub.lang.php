@@ -219,3 +219,15 @@ $l['plhub_storage_check'] = 'Check path';
 $l['plhub_storage_confirm'] = 'Configure storage';
 $l['plhub_storage_choose_again'] = 'Choose another path';
 $l['plhub_storage_registry_unknown'] = 'Could not determine';
+
+$l['plhub_storage_intro'] = 'Private storage holds uploaded ZIP packages, manifests and rollback copies outside the public site.';
+$l['plhub_storage_first_run'] = 'Complete the initial storage setup before installing packages.';
+$l['plhub_storage_contact_owner'] = 'Ask a super administrator to configure storage.';
+$l['plhub_storage_no_suggestion'] = 'A safe path could not be recommended.';
+$l['plhub_storage_can_create'] = 'Parent verified. The private directory can be created.';
+$l['plhub_storage_create_confirm'] = 'Create and configure storage';
+$l['plhub_storage_filesystem'] = 'Filesystem and free space';
+$l['plhub_storage_configuration'] = 'Configuration source';
+$l['plhub_storage_from_server'] = 'Server configuration';
+$l['plhub_STORAGE_CONFIGURATION_READ'] = 'The database storage configuration is invalid. Ask a server administrator to inspect it.';
+$l['plhub_INVALID_POST_KEY'] = 'The verification key is invalid. Reopen the page and retry.';

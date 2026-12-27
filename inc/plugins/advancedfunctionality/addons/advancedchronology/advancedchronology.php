@@ -4,7 +4,7 @@ if (!defined('IN_MYBB')) {
     die('No direct access');
 }
 
-foreach (['storage', 'calendar', 'access', 'episodes', 'participants', 'turns', 'posts', 'read', 'notifications'] as $module) {
+foreach (['storage', 'calendar', 'access', 'episodes', 'participants', 'turns', 'posts', 'recovery', 'read', 'notifications'] as $module) {
     require_once __DIR__.'/modules/'.$module.'.php';
 }
 

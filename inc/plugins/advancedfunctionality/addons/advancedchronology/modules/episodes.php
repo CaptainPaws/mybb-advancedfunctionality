@@ -4,10 +4,10 @@ if (!defined('IN_MYBB')) {
     die('No direct access');
 }
 
-function af_achron_native_thread(int $tid): ?array
+function af_achron_native_thread(int $tid, bool $lock = false): ?array
 {
-    return AF_AchronStorage::row('SELECT tid,fid,uid,subject,visible,closed,firstpost,replies FROM '.
-        AF_AchronStorage::native('threads').' WHERE tid=?', [$tid]);
+    return AF_AchronStorage::row('SELECT tid,fid,uid,subject,visible,closed,firstpost,replies,lastpost FROM '.
+        AF_AchronStorage::native('threads').' WHERE tid=?'.($lock ? ' FOR UPDATE' : ''), [$tid]);
 }
 
 function af_achron_episode_for_thread(int $tid, bool $lock = false): ?array
@@ -171,7 +171,10 @@ function af_achron_sync_episode(int $tid, string $reason = 'source_changed', ?in
         if ($expected !== null && (int)$episode['revision'] !== $expected) {
             throw new DomainException('stale');
         }
-        $thread = af_achron_native_thread($tid);
+        $thread = af_achron_native_thread($tid, $expected !== null);
+        if ($expected !== null && (!$thread || !af_achron_can_manage($thread))) {
+            throw new DomainException('forbidden');
+        }
         $issue = '';
         $changes = [];
         if (!$thread || (int)$thread['visible'] !== 1 || str_starts_with($thread['closed'], 'moved|')

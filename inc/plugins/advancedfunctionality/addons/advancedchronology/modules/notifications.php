@@ -39,7 +39,7 @@ function af_achron_alert_access(array $intent, bool $delivery): ?array
     return null;
 }
 
-function af_achron_dispatch_events(array $events = [], int $after = 0): array
+function af_achron_dispatch_events(array $events = [], int $after = 0, ?int $episodeId = null, ?int $expectedRevision = null): array
 {
     global $db;
     if (!af_is_addon_enabled('advancedalertsandmentions') || !function_exists('af_aam_is_enabled') || !af_aam_is_enabled()) {
@@ -63,9 +63,18 @@ function af_achron_dispatch_events(array $events = [], int $after = 0): array
     $eventFilter = $events ? ' AND event_id IN ('.implode(',', array_map('intval', $events)).')' : '';
     $table = AF_AchronStorage::table('outbox');
     $rows = AF_AchronStorage::rows("SELECT * FROM $table WHERE delivery_state='pending' AND event_id > ?".
-        $eventFilter.' ORDER BY event_id,recipient_uid,kind LIMIT 25', [$after]);
+        $eventFilter.($episodeId === null ? '' : ' AND episode_id=?').' ORDER BY event_id,recipient_uid,kind LIMIT 25',
+        $episodeId === null ? [$after] : [$after, $episodeId]);
     $sent = 0;
     foreach ($rows as $row) {
+        if ($expectedRevision !== null) {
+            $episode = AF_AchronStorage::row('SELECT tid,revision FROM '.AF_AchronStorage::table('episode').
+                ' WHERE id=?', [(int)$row['episode_id']]);
+            $thread = $episode ? af_achron_native_thread((int)$episode['tid']) : null;
+            if (!$thread || !af_achron_can_manage($thread) || (int)$episode['revision'] !== $expectedRevision) {
+                throw new DomainException('stale');
+            }
+        }
         $event = 'achron:'.$row['episode_id'].':'.$row['event_id'];
         $type = 'achron_'.$row['kind'];
         $uid = (string)$row['recipient_uid'];
