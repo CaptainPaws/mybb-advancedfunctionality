@@ -45,7 +45,7 @@ define('AF_ADAPTIVETHEMEFRAMEWORK_ID', 'adaptivethemeframework');
 define('AF_ADAPTIVETHEMEFRAMEWORK_BASE', AF_ADDONS . AF_ADAPTIVETHEMEFRAMEWORK_ID . '/');
 define('AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME', 'af_adaptivethemeframework_template_ownership');
 define('AF_PRESENTATION_PREFERENCES_TABLE_NAME', 'af_presentation_preferences');
-define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.44');
+define('AF_ADAPTIVETHEMEFRAMEWORK_VERSION', '0.49.45');
 
 if (defined('IN_ADMINCP') || defined('IN_TASK')) {
     require_once __DIR__.'/src/Components/VisualContract.php';
@@ -336,7 +336,7 @@ function af_adaptivethemeframework_ensure_preferences_schema(): bool
         uid int unsigned NOT NULL, preference_key varchar(64) NOT NULL DEFAULT '',
         preference_value varchar(255) NOT NULL DEFAULT '', updated_at int unsigned NOT NULL DEFAULT 0,
         PRIMARY KEY (uid, preference_key), KEY preference_key (preference_key)
-    ){$collation}");
+    ) ENGINE=InnoDB{$collation}");
     return true;
 }
 
@@ -3161,6 +3161,7 @@ function af_atf_studio_upgrade(): bool
 
 function af_adaptivethemeframework_install(): bool
 {
+    af_atf_prepare_template_storage(true);
     af_adaptivethemeframework_ensure_page_settings();
     return af_atf_studio_install_schema() && af_atf_config_migrate() && af_adaptivethemeframework_schema_readiness();
 }
@@ -3176,6 +3177,7 @@ function af_adaptivethemeframework_is_installed(): bool
 
 function af_adaptivethemeframework_activate(): bool
 {
+    af_atf_prepare_template_storage(true);
     af_adaptivethemeframework_ensure_page_settings();
     return af_atf_studio_install_schema() && af_atf_config_migrate() && af_atf_forum_image_schema() && af_adaptivethemeframework_acquire_templates();
 }
@@ -3183,6 +3185,7 @@ function af_adaptivethemeframework_activate(): bool
 function af_adaptivethemeframework_upgrade(): bool
 {
     try {
+        af_atf_prepare_template_storage(true);
         af_adaptivethemeframework_ensure_ownership_schema();
     } catch (Throwable $error) {
         return af_adaptivethemeframework_activation_failure($error);
@@ -3193,6 +3196,13 @@ function af_adaptivethemeframework_upgrade(): bool
 
 function af_adaptivethemeframework_deactivate(): bool
 {
+    try {
+        af_atf_prepare_template_storage(!af_is_addon_enabled(AF_ADAPTIVETHEMEFRAMEWORK_ID));
+    } catch (Throwable $error) {
+        af_store_addon_lifecycle_diagnostic(AF_ADAPTIVETHEMEFRAMEWORK_ID, 'disable',
+            (string)$GLOBALS['af_adaptivethemeframework_activation_stage'], $error);
+        return false;
+    }
     return af_adaptivethemeframework_release_templates();
 }
 
