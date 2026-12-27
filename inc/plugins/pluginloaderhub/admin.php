@@ -24,11 +24,19 @@ final class PLHub_Admin
             PLHub_Storage_Setup::dispatch();
             return;
         }
+        self::requirePermission('index');
         $error = '';
+        $storageDiagnosis = '';
         $manager = null;
         $state = ['packages' => [], 'uploads' => [], 'history' => [], 'pending' => null];
         try {
-            $manager = new PLHub_Packages(new PLHub_Storage());
+            try {
+                $storage = new PLHub_Storage();
+            } catch (RuntimeException $exception) {
+                $storageDiagnosis = $exception->getMessage();
+                throw $exception;
+            }
+            $manager = new PLHub_Packages($storage);
             if ($mybb->request_method === 'post') {
                 self::submit($manager, $action);
             }
@@ -41,6 +49,10 @@ final class PLHub_Admin
             $action = $error === '' ? 'index' : 'wizard';
         }
         self::requirePermission($action === 'preview' ? 'preview' : self::TABS[$action]);
+        if ($storageDiagnosis === 'STORAGE_NOT_CONFIGURED' && $mybb->request_method === 'get'
+            && in_array($action, ['index', 'wizard', 'settings'], true) && PLHub_Storage_Setup::allowed()) {
+            admin_redirect(PLHub_Storage_Setup::URL);
+        }
         $plan = null;
         if ($manager !== null && $action === 'preview') {
             try {
@@ -67,7 +79,10 @@ final class PLHub_Admin
             }
         }
         $page->output_nav_tabs($tabs, $action === 'preview' ? 'wizard' : $action);
-        if ($error !== '') {
+        if ($storageDiagnosis === 'STORAGE_NOT_CONFIGURED') {
+            echo '<p class="af-acp-alert" role="status">'.self::html(self::label('storage_intro')).' '
+                .self::html(self::label(PLHub_Storage_Setup::allowed() ? 'storage_first_run' : 'storage_contact_owner')).'</p>';
+        } elseif ($error !== '') {
             $page->output_error(self::html($error));
         }
         if (($manager === null || $action === 'settings' || $action === 'diagnostics') && PLHub_Storage_Setup::allowed()) {
@@ -115,7 +130,9 @@ final class PLHub_Admin
     private static function submit(PLHub_Packages $manager, string $action): void
     {
         global $mybb;
-        verify_post_check($mybb->get_input('my_post_key'));
+        if (!verify_post_check($mybb->get_input('my_post_key'), true)) {
+            throw new RuntimeException('INVALID_POST_KEY');
+        }
         [$kind, $upload, $package, $operation] = self::inputs();
         $notice = 'OPERATION_DONE';
         switch ($action) {
@@ -206,6 +223,10 @@ final class PLHub_Admin
 
     private static function link(string $url, string $label, bool $primary = false): string
     {
+        $shared = is_callable(['AF_Admin_UI', 'globalEnabled']) && AF_Admin_UI::globalEnabled();
+        if ($shared) {
+            return AF_Admin_UI::link($url, $label, $primary);
+        }
         return '<a'.($primary ? ' class="submit_button"' : '').' href="'.self::html($url).'">'.self::html($label).'</a>';
     }
 
@@ -235,7 +256,7 @@ final class PLHub_Admin
         foreach ($data as $name => $value) {
             $fields .= '<input type="hidden" name="'.self::html($name).'" value="'.self::html($value).'" />';
         }
-        return '<form method="post" action="'.self::html(self::url($action)).'"'
+        return '<form class="af-plhub-operation" method="post" action="'.self::html(self::url($action)).'"'
             .($multipart ? ' enctype="multipart/form-data"' : '').'>'.$fields.$controls
             .'<button type="submit" class="submit_button">'.self::html(self::label($label)).'</button></form>';
     }

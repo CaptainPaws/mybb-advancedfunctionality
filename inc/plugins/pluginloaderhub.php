@@ -4,7 +4,7 @@ if (!defined('IN_MYBB')) {
     die('No direct access');
 }
 
-define('PLUGINLOADERHUB_VERSION', '2.1.1');
+define('PLUGINLOADERHUB_VERSION', '2.2.0');
 
 if (defined('IN_ADMINCP') && IN_ADMINCP) {
     // An inactive 1.2.0 router can still try to include this entry point itself.
@@ -48,7 +48,7 @@ function pluginloaderhub_info(): array
         'description' => $description,
         'author' => 'CaptainPaws',
         'authorsite' => 'https://github.com/CaptainPaws',
-        'version' => '2.1.1',
+        'version' => PLUGINLOADERHUB_VERSION,
         'compatibility' => '18*',
         'codename' => 'pluginloaderhub',
     ];

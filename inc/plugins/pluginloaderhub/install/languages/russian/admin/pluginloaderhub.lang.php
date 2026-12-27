@@ -219,3 +219,15 @@ $l['plhub_storage_check'] = 'Проверить путь';
 $l['plhub_storage_confirm'] = 'Настроить хранилище';
 $l['plhub_storage_choose_again'] = 'Выбрать другой путь';
 $l['plhub_storage_registry_unknown'] = 'Не удалось определить';
+
+$l['plhub_storage_intro'] = 'Приватное хранилище содержит ZIP-пакеты, манифесты и копии для отката вне публичного каталога сайта.';
+$l['plhub_storage_first_run'] = 'Завершите первоначальную настройку хранилища перед установкой пакетов.';
+$l['plhub_storage_contact_owner'] = 'Попросите суперадминистратора настроить хранилище.';
+$l['plhub_storage_no_suggestion'] = 'Предложить безопасный путь не удалось.';
+$l['plhub_storage_can_create'] = 'Родительский каталог проверен. Приватный каталог можно создать.';
+$l['plhub_storage_create_confirm'] = 'Создать и настроить хранилище';
+$l['plhub_storage_filesystem'] = 'Файловая система и свободное место';
+$l['plhub_storage_configuration'] = 'Источник настройки';
+$l['plhub_storage_from_server'] = 'Настройка задана сервером';
+$l['plhub_STORAGE_CONFIGURATION_READ'] = 'Некорректная конфигурация хранилища в БД. Попросите администратора сервера её проверить.';
+$l['plhub_INVALID_POST_KEY'] = 'Ключ проверки недействителен. Откройте страницу заново и повторите действие.';
