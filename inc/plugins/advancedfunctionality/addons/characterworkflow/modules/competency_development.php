@@ -17,28 +17,30 @@ final class AF_CWF_CompetencyDevelopment
         if (($operation->payload['accepted_at'] ?? null) !== (int)af_charactersheets_get_accept_row($tid)['accepted_at']) {
             throw new RuntimeException('operation_recovery_required');
         }
-        $grants = self::grants($operation,$sheetId);
         $sources = [];
-        foreach ($grants as $key=>$row) {
-            $key = (string)$key;
-            $id = 'characterworkflow:competency:'.$tid.':'.$row['revision'];
-            $sources[] = new AF_ACS_CompetencySource($sheetId,
-                new AF_ACS_MechanicalSource(AF_ACS_MechanicalSourceKind::GmGrant,$id,
-                    $row['definition_version'],AF_ACS_MechanicalScope::Build),
-                [new AF_ACS_CompetencyContribution($key,$row['definition_version'],AF_ACS_CompetenceRank::from($row['rank']))],
-                ownershipRef:$id);
+        foreach (['grants'=>AF_ACS_MechanicalSourceKind::GmGrant,'purchases'=>AF_ACS_MechanicalSourceKind::ShopPurchase] as $field=>$kind) {
+            foreach (self::grants($operation,$sheetId,$field) as $key=>$row) {
+                $key = (string)$key;
+                $id = 'characterworkflow:competency:'.$tid.':'.$row['revision'];
+                $sources[] = new AF_ACS_CompetencySource($sheetId,
+                    new AF_ACS_MechanicalSource($kind,$id,$row['definition_version'],AF_ACS_MechanicalScope::Build),
+                    [new AF_ACS_CompetencyContribution($key,$row['definition_version'],AF_ACS_CompetenceRank::from($row['rank']))],
+                    ownershipRef:$row['debit_key'] ?? $id);
+            }
         }
         return $sources;
     }
 
-    private static function grants(AF_CWF_CharacterOperation $operation, int $sheetId): array
+    private static function grants(AF_CWF_CharacterOperation $operation, int $sheetId, string $field = 'grants'): array
     {
         $payload = $operation->payload;
         if ($operation->state !== AF_CWF_CharacterOperationState::Completed || ($payload['sheet_id'] ?? null) !== $sheetId
             || ($payload['contract'] ?? null) !== 'af-cwf.competency-development.v1' || !is_array($payload['grants'] ?? null)) {
             throw new RuntimeException('operation_recovery_required');
         }
-        foreach ($payload['grants'] as $key=>$row) {
+        $rows = $payload[$field] ?? [];
+        if (!is_array($rows)) throw new RuntimeException('operation_recovery_required');
+        foreach ($rows as $key=>$row) {
             if (!preg_match(AF_KB_COMPETENCY_KEY_PATTERN,(string)$key) || !is_array($row)
                 || !in_array($row['rank'] ?? null,[25,50,75,100],true)
                 || !af_kb_specialization_pin_valid($row['definition_version'] ?? null)
@@ -46,17 +48,17 @@ final class AF_CWF_CompetencyDevelopment
                 throw new RuntimeException('operation_recovery_required');
             }
         }
-        return $payload['grants'];
+        return $rows;
     }
 
-    public static function preview(array $subject, array $keys): array
+    public static function preview(array $subject, array $keys, bool $readEffective = false): array
     {
         if (!af_is_addon_enabled('advancedinventory')) throw new RuntimeException('validation_unavailable');
         $sheet = $subject['sheet'];
         $tid = (int)$sheet['tid'];
         $snapshot = af_cs_snapshot_read($sheet,['mechanical_projection'=>AF_ACS_MechanicalResult::VERSION]);
         // Permanent sources are evaluated independently of the current specialization.
-        $projection = af_cs_preview_specializations_snapshot($snapshot,[]);
+        $projection = af_cs_preview_specializations_snapshot($snapshot,$readEffective ? null : []);
         if (!$projection->jsonSerialize()['ready']) throw new RuntimeException('validation_unavailable');
         $catalog = af_kb_read_competencies($keys ?: null);
         if ($catalog['error'] !== null) throw new RuntimeException('validation_unavailable');
@@ -73,6 +75,33 @@ final class AF_CWF_CompetencyDevelopment
         }
         return ['options'=>$options,'revision'=>$grantState?->revision ?? 0,'sheet'=>$snapshot['identity']['sheet_fingerprint'],
             'accepted_at'=>$subject['accepted_at']];
+    }
+
+    /** Shop validates and debits the immutable order line before calling this owner. */
+    public static function acceptPurchase(array $subject, array $offer, array $receipt): void
+    {
+        $sheetId = (int)$subject['sheet']['id'];
+        $tid = (int)$subject['sheet']['tid'];
+        $uid = (int)$subject['sheet']['uid'];
+        af_advinv_writer()->held($uid);
+        if (($receipt['status'] ?? null) !== 'committed' || ($receipt['operation'] ?? null) !== 'debit'
+            || ($receipt['kind'] ?? null) !== 'ability_tokens' || ($receipt['uid'] ?? null) !== $uid
+            || ($receipt['amount_minor'] ?? null) !== $offer['price'] || ($offer['sheet_id'] ?? null) !== $sheetId) {
+            throw new RuntimeException('BALANCE_RECEIPT_INTEGRITY');
+        }
+        $previous = AF_CWF_CharacterOperationStore::read($tid,self::TYPE,true);
+        $grants = $previous === null ? [] : self::grants($previous,$sheetId);
+        $purchases = $previous === null ? [] : self::grants($previous,$sheetId,'purchases');
+        $revision = ($previous?->revision ?? 0) + 1;
+        $key = $offer['key'];
+        if (($purchases[$key]['debit_key'] ?? null) === $receipt['operation_key']) return;
+        if (($purchases[$key]['rank'] ?? 0) >= $offer['rank']) throw new RuntimeException('operation_state_changed');
+        $purchases[$key] = ['rank'=>$offer['rank'],'definition_version'=>$offer['definition_version'],'revision'=>$revision,
+            'debit_key'=>$receipt['operation_key'],'receipt_hash'=>$receipt['result_hash']];
+        $payload = ['contract'=>'af-cwf.competency-development.v1','sheet_id'=>$sheetId,'accepted_at'=>$subject['accepted_at'],
+            'grants'=>$grants,'purchases'=>$purchases,'granted_key'=>$key];
+        AF_CWF_CharacterOperationStore::append($previous,self::TYPE,$tid,AF_CWF_CharacterOperationState::Completed,
+            AF_CWF_CharacterOperationAction::Grant,'manual',$uid,$payload);
     }
 
     public static function permit(array $preview, string $key, int $tid, string $reason): string
@@ -108,7 +137,7 @@ final class AF_CWF_CompetencyDevelopment
             $option = $preview['options'][$key];
             $grants[$key] = ['rank'=>$option['rank'],'definition_version'=>$option['definition_version'],'revision'=>$revision + 1];
             $payload = ['contract'=>'af-cwf.competency-development.v1','sheet_id'=>$sheetId,
-                'accepted_at'=>$subject['accepted_at'],'grants'=>$grants,'granted_key'=>$key,'confirmation'=>$permit];
+                'accepted_at'=>$subject['accepted_at'],'grants'=>$grants,'purchases'=>$previous?->payload['purchases'] ?? [],'granted_key'=>$key,'confirmation'=>$permit];
             AF_CWF_CharacterOperationStore::append($previous,self::TYPE,$tid,AF_CWF_CharacterOperationState::Completed,
                 AF_CWF_CharacterOperationAction::Grant,'manual',(int)$mybb->user['uid'],$payload,$reason);
             AF_CWF_CharacterOperationStore::query('COMMIT');

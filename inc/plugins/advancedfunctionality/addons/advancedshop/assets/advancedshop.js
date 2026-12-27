@@ -683,7 +683,7 @@
 
       var shop3 = (checkout.closest('[data-shop]') || document.body).getAttribute('data-shop') || 'game';
 
-      withLoading(checkout, post(buildActionUrl('shop_checkout', 'shop=' + encodeURIComponent(shop3)), {checkout_key:checkout.getAttribute('data-checkout-key')||''})).then(function(res) {
+      withLoading(checkout, post(buildActionUrl('shop_checkout', 'shop=' + encodeURIComponent(shop3)), {checkout_key:checkout.getAttribute('data-checkout-key')||'', development_quote:checkout.getAttribute('data-development-quote')||''})).then(function(res) {
         if (res.ok) {
           persistCheckoutSuccess(res);
           window.location.reload();

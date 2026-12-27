@@ -153,14 +153,14 @@ function af_advancedshop_assert_transactional_tables(array $tables): void
 }
 
 /** Shared checkout service. Cart and balance are reread after locking, before charging. */
-function af_advancedshop_checkout_order(int $uid, array $shop, string $requestedKey=''): array
+function af_advancedshop_checkout_order(int $uid, array $shop, string $requestedKey='', string $developmentPermit=''): array
 {
     global $db,$mybb;
     if ($uid!==(int)($mybb->user['uid']??0) || !af_advancedshop_can_buy() || !af_advancedshop_can_view_shop()
         || !empty($mybb->usergroup['isbannedgroup'])) throw new RuntimeException('Not allowed');
     if ($requestedKey!=='' && !preg_match('/^[a-f0-9]{64}$/D',$requestedKey)) throw new RuntimeException('Invalid checkout key.');
     af_advancedshop_require_balance_runtime();
-    return af_advancedshop_order_transaction($uid,function()use($db,$mybb,$uid,$shop,$requestedKey){
+    return af_advancedshop_order_transaction($uid,function()use($db,$mybb,$uid,$shop,$requestedKey,$developmentPermit){
         if ($requestedKey!=='') {
             $prior=$db->fetch_array($db->simple_select('af_shop_orders','*',"uid={$uid} AND checkout_key='".$db->escape_string($requestedKey)."' AND shop_id=".(int)$shop['shop_id'],['limit'=>1]));
             if ($prior) {
@@ -180,12 +180,27 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         if ($requestedKey!=='' && !hash_equals($key,$requestedKey)) throw new RuntimeException('Корзина изменилась. Обновите страницу.');
         [$items,$totals]=af_advancedshop_checkout_collect_items((int)$cart['cart_id']);
         if (!$items || !$totals) throw new RuntimeException('empty');
+        $development = [];
+        $competencies = array_filter($items,static fn(array $item): bool => $item['kb_type'] === 'arpg_competency');
+        if ($competencies) {
+            require_once __DIR__.'/competency_products.php';
+            try {
+                $development = af_advancedshop_competency_quote($uid,$competencies,true);
+                if ($requestedKey === '' || !hash_equals(af_advancedshop_competency_cart_permit($key,$development['offers']),$developmentPermit)) {
+                    throw new RuntimeException('operation_state_changed');
+                }
+            } catch (RuntimeException $error) {
+                throw new RuntimeException(af_advancedshop_development_unavailable_label(),0,$error);
+            }
+            foreach ($development['offers'] as $line=>$offer) $items[$line]['development'] = $offer;
+        }
         $required=['af_shop_carts','af_shop_cart_items','af_shop_orders','af_shop_slots'];
         if (!defined('AF_BALANCE_TABLE')) throw new RuntimeException('Balance is unavailable.');
         $required[]=AF_BALANCE_TABLE;
         if (!empty($mybb->settings['af_balance_tx_enable'])) $required[]=AF_BALANCE_TX_TABLE;
         $slotQuantities=[];
         foreach($items as $item){
+            if (isset($item['development'])) continue;
             if ($item['source_type']==='appearance_slot') {
                 $slotQuantities[$item['slot_target']]=($slotQuantities[$item['slot_target']]??0)+(int)$item['qty'];
                 $required[]='af_aa_slot_grants';
@@ -208,8 +223,18 @@ function af_advancedshop_checkout_order(int $uid, array $shop, string $requested
         $write=$payload;foreach(['currency','checkout_key','items_json'] as $field)$write[$field]=$db->escape_string($write[$field]);
         $id=(int)$db->insert_query('af_shop_orders',$write);
         if (!$id) throw new RuntimeException('Не удалось создать заказ.');
-        foreach($totals as $currency=>$amount) af_shop_sub_balance($uid,$currency,$amount,'shop_purchase',['order_id'=>$id,'shop'=>$shop['code']]);
-        foreach($items as $line=>$item) af_advancedshop_grant_inventory_item($uid,$item,$id,(int)$line);
+        $ordinaryTotals = $totals;
+        foreach ($development['offers'] ?? [] as $offer) $ordinaryTotals['ability_tokens'] -= $offer['price'];
+        foreach ($ordinaryTotals as $currency=>$amount) {
+            if ($amount > 0) af_shop_sub_balance($uid,$currency,$amount,'shop_purchase',['order_id'=>$id,'shop'=>$shop['code']]);
+        }
+        foreach ($items as $line=>$item) {
+            if (isset($item['development'])) {
+                af_advancedshop_deliver_competency($uid,$id,(int)$line,$development['subject'],$item['development']);
+            } else {
+                af_advancedshop_grant_inventory_item($uid,$item,$id,(int)$line);
+            }
+        }
         $db->delete_query('af_shop_cart_items','cart_id='.(int)$cart['cart_id']);af_advancedshop_cart_changed((int)$cart['cart_id']);
         return $payload+['order_id'=>$id];
     });

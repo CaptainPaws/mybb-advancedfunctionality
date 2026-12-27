@@ -1951,6 +1951,15 @@ function af_advancedshop_strip_assets_from_html(string &$page): void
     );
 }
 
+function af_advancedshop_development_unavailable_label(): string
+{
+    global $lang;
+    if (isset($lang->af_advancedshop_development_unavailable)) return (string)$lang->af_advancedshop_development_unavailable;
+    $languages = (require __DIR__.'/manifest.php')['lang'];
+    $locale = ($lang->language ?? '') === 'russian' ? 'russian' : 'english';
+    return $languages[$locale]['front']['af_advancedshop_development_unavailable'];
+}
+
 function af_advancedshop_render_cart(): void
 {
     global $db, $mybb, $lang, $headerinclude, $header, $footer;
@@ -1960,7 +1969,26 @@ function af_advancedshop_render_cart(): void
     add_breadcrumb($lang->af_advancedshop_cart_title ?? 'Cart', af_advancedshop_url('shop_cart', ['shop' => (string)$shop['code']]));
     $cart=af_advancedshop_order_transaction((int)$mybb->user['uid'],function()use($shop,$mybb){$cart=af_advancedshop_get_or_create_cart((int)$shop['shop_id'],(int)$mybb->user['uid']);$cart['checkout_key']=af_advancedshop_cart_key((int)$cart['cart_id']);return $cart;});
     $checkout_key=htmlspecialchars_uni($cart['checkout_key']);
-    [$itemsHtml, $totalByCurrency] = af_advancedshop_build_cart_items($cart);
+    $development_quote = $development_error = '';
+    $offers = [];
+    $cartId = (int)$cart['cart_id'];
+    $hasCompetencies = $db->fetch_field($db->query('SELECT 1 AS found FROM '.TABLE_PREFIX.'af_shop_cart_items ci
+        JOIN '.TABLE_PREFIX.'af_shop_slots s ON s.slot_id=ci.slot_id
+        WHERE ci.cart_id='.$cartId." AND s.kb_type='arpg_competency' LIMIT 1"),'found');
+    if ($hasCompetencies) {
+        require_once __DIR__.'/competency_products.php';
+        try {
+            [$lines] = af_advancedshop_checkout_collect_items($cartId);
+            $competencies = array_filter($lines,static fn(array $item): bool => $item['kb_type'] === 'arpg_competency');
+            if (!$competencies) throw new RuntimeException('development_unavailable');
+            $development = af_advancedshop_competency_quote((int)$mybb->user['uid'],$competencies);
+            $development_quote = af_advancedshop_competency_cart_permit($cart['checkout_key'],$development['offers']);
+            $offers = array_column($development['offers'],null,'slot_id');
+        } catch (Throwable $error) {
+            $development_error = af_advancedshop_development_unavailable_label();
+        }
+    }
+    [$itemsHtml, $totalByCurrency] = af_advancedshop_build_cart_items($cart,$offers);
     $insufficientLines = [];
     $balancesSummary = [];
     $totalsSummary = [];
@@ -1987,10 +2015,11 @@ function af_advancedshop_render_cart(): void
         }
         $totalsSummary[] = '0';
     }
-    $can_checkout = $insufficientLines ? 'disabled="disabled"' : '';
+    $can_checkout = $insufficientLines || $development_error !== '' ? 'disabled="disabled"' : '';
     $msg = $insufficientLines
         ? '<div class="af-shop-error">' . htmlspecialchars_uni(($lang->af_advancedshop_error_not_enough_money ?? 'Not enough money') . ': ' . implode(', ', $insufficientLines)) . '</div>'
         : '';
+    if ($development_error !== '') $msg .= '<div class="af-shop-error">'.htmlspecialchars_uni($development_error).'</div>';
     $assets = af_advancedshop_assets_html();
     $shop_code = htmlspecialchars_uni((string)$shop['code']);
     $shop_url = af_advancedshop_url('shop_category', ['shop' => (string)$shop['code']], true);
@@ -2015,7 +2044,7 @@ function af_advancedshop_get_or_create_cart(int $shopId, int $uid): array
     return $db->fetch_array($db->simple_select('af_shop_carts', '*', 'cart_id=' . (int)$db->insert_id(), ['limit' => 1]));
 }
 
-function af_advancedshop_build_cart_items(array $cart): array
+function af_advancedshop_build_cart_items(array $cart, array $development = []): array
 {
     global $db;
     $itemsHtml = '';
@@ -2073,6 +2102,11 @@ function af_advancedshop_build_cart_items(array $cart): array
             $item_icon_raw = (string)($meta['ui']['icon_url'] ?? '');
             $item_title_raw = af_advancedshop_pick_lang((string)($row['kb_title_ru'] ?? ''), (string)($row['kb_title_en'] ?? ''));
             if ($item_title_raw === '') { $item_title_raw = (string)($row['kb_title'] ?? ''); }
+        }
+        if (isset($development[$slot_id])) {
+            $offer = $development[$slot_id];
+            $rank = static fn(int $value): string => af_kb_competency_label('rank_'.strtolower(AF_ACS_CompetenceRank::from($value)->name));
+            $item_title_raw .= ' · '.$rank($offer['from']).' → '.$rank($offer['rank']);
         }
         $item_icon = htmlspecialchars_uni($item_icon_raw);
         $item_title = htmlspecialchars_uni($item_title_raw);
@@ -2138,7 +2172,7 @@ function af_advancedshop_checkout(): void
     $uid=(int)($mybb->user['uid']??0);
     if ($uid<=0) af_advancedshop_json_err('auth',403);
     $shop=af_advancedshop_current_shop();
-    try {$order=af_advancedshop_checkout_order($uid,$shop,(string)$mybb->get_input('checkout_key'));}
+    try {$order=af_advancedshop_checkout_order($uid,$shop,(string)$mybb->get_input('checkout_key'),(string)$mybb->get_input('development_quote'));}
     catch(Throwable $e){af_advancedshop_json_err('Покупка не завершена: '.$e->getMessage(),409);return;}
     $orderId=(int)$order['order_id'];$items=af_advancedshop_json_decode_assoc($order['items_json']);$totalsByCurrency=[];
     foreach($items as $item){$currency=af_advancedshop_normalize_currency_slug($item['currency']);
@@ -2410,7 +2444,7 @@ function af_advancedshop_checkout_collect_items(int $cartId): array
         INNER JOIN " . TABLE_PREFIX . "af_shop_slots s ON(s.slot_id=ci.slot_id)
         INNER JOIN " . TABLE_PREFIX . af_advancedshop_shops_table() . " sh ON(sh.shop_id=s.shop_id)
         LEFT JOIN " . af_advancedshop_kb_table() . " e ON(e." . $kbIdCol . "=s.kb_id)
-        WHERE ci.cart_id={$cartId} AND s.enabled=1 AND EXISTS(SELECT 1 FROM " . TABLE_PREFIX . "af_shop_carts own WHERE own.cart_id=ci.cart_id AND own.uid=".(int)($mybb->user['uid']??0)." AND own.shop_id=s.shop_id)");
+        WHERE ci.cart_id={$cartId} AND s.enabled=1 AND EXISTS(SELECT 1 FROM " . TABLE_PREFIX . "af_shop_carts own WHERE own.cart_id=ci.cart_id AND own.uid=".(int)($mybb->user['uid']??0)." AND own.shop_id=s.shop_id) ORDER BY ci.id");
     while ($row = $db->fetch_array($q)) {
         $qty = max(1, (int)$row['qty']);
         $price = max(0, (int)$row['price']);
@@ -2585,6 +2619,9 @@ function af_advancedshop_customization_inventory_subtype(string $targetKey): str
 
 function af_advancedshop_grant_inventory_item(int $uid, array $item, int $orderId=0, int $line=0): void
 {
+    if (af_advancedshop_normalize_kb_type((string)($item['kb_type'] ?? '')) === 'arpg_competency') {
+        throw new RuntimeException(af_advancedshop_development_unavailable_label());
+    }
     require_once __DIR__.'/../advancedinventory/modules/ShopDelivery.php';
     if (($item['source_type']??'')!=='appearance_slot') af_advancedshop_ensure_inventory_grant_available($uid);
     if (af_advinv_reservation_writers_enabled() && ($item['source_type']??'')!=='appearance_slot') {
@@ -2597,6 +2634,9 @@ function af_advancedshop_grant_inventory_item(int $uid, array $item, int $orderI
 /** Internal delivery implementation; modern mode requires the shared owner lock. */
 function af_advancedshop_grant_inventory_item_locked(int $uid, array $item, int $orderId=0, int $line=0): int
 {
+    if (af_advancedshop_normalize_kb_type((string)($item['kb_type'] ?? '')) === 'arpg_competency') {
+        throw new RuntimeException(af_advancedshop_development_unavailable_label());
+    }
     if (function_exists('af_advinv_reservation_writers_enabled') && af_advinv_reservation_writers_enabled()) af_advinv_writer()->held($uid);
     global $db;
     if (($item['source_type']??'')==='appearance_slot') {
@@ -3297,7 +3337,7 @@ function af_advancedshop_manage_slot_create(): void
 
     $priceMinor = af_advancedshop_money_to_minor((string)$mybb->get_input('price'));
     $currency = af_advancedshop_normalize_currency_slug((string)$mybb->get_input('currency'));
-    if (af_advancedshop_normalize_kb_type((string)$sourcePayload['kb_type']) === 'arpg_talent') $currency = 'ability_tokens';
+    if (in_array(af_advancedshop_normalize_kb_type((string)$sourcePayload['kb_type']),['arpg_talent','arpg_competency'],true)) $currency = 'ability_tokens';
 
     $slotId = (int)$db->insert_query('af_shop_slots', [
         'shop_id' => (int)$shop['shop_id'],
@@ -3374,12 +3414,15 @@ function af_advancedshop_manage_slot_update(): void
         'kb_id' => (int)$sourcePayload['kb_id'],
         'kb_key' => $db->escape_string((string)$sourcePayload['kb_key']),
         'price' => $priceMinor,
-        'currency' => $db->escape_string(af_advancedshop_normalize_kb_type((string)$sourcePayload['kb_type']) === 'arpg_talent' ? 'ability_tokens' : af_advancedshop_normalize_currency_slug((string)($mybb->get_input('currency') ?: $slot['currency']))),
+        'currency' => $db->escape_string(in_array(af_advancedshop_normalize_kb_type((string)$sourcePayload['kb_type']),['arpg_talent','arpg_competency'],true) ? 'ability_tokens' : af_advancedshop_normalize_currency_slug((string)($mybb->get_input('currency') ?: $slot['currency']))),
         'stock' => (int)$mybb->get_input('stock', MyBB::INPUT_INT),
         'limit_per_user' => af_advancedshop_normalize_kb_type((string)$sourcePayload['kb_type']) === 'arpg_talent' ? 1 : max(0, (int)$mybb->get_input('limit_per_user', MyBB::INPUT_INT)),
         'enabled' => (int)$mybb->get_input('enabled') ? 1 : 0,
         'sortorder' => (int)$mybb->get_input('sortorder', MyBB::INPUT_INT),
     ];
+    if (af_advancedshop_normalize_kb_type((string)$sourcePayload['kb_type']) === 'arpg_competency' && isset($mybb->input['meta_json'])) {
+        $update['meta_json'] = $db->escape_string($mybb->get_input('meta_json'));
+    }
     $db->update_query('af_shop_slots', $update, 'slot_id=' . $slotId . ' AND shop_id=' . (int)$shop['shop_id']);
 
     af_advancedshop_json_ok(['slot' => [
