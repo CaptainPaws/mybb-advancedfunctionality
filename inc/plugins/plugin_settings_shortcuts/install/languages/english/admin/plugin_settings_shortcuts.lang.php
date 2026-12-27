@@ -10,3 +10,6 @@ $l['pss_save'] = 'Save shortcuts';
 $l['pss_invalid'] = 'Check plugin IDs, group names and internal ACP routes in the JSON.';
 $l['pss_stale'] = 'The mapping has changed. Reload the form before saving.';
 $l['pss_saved'] = 'Settings shortcuts saved.';
+$l['pss_resources'] = 'Plugin Settings Shortcuts resources';
+$l['pss_resources_ok'] = 'The bundled translations and ACP script match the release.';
+$l['pss_resources_error'] = 'Restore the complete Plugin Settings Shortcuts package in inc/plugins/. Existing shortcut mappings are retained.';

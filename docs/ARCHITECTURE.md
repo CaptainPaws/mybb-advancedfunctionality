@@ -216,7 +216,10 @@ Uninstall ядра намеренно сохраняет `af_theme_stylesheets` 
 
 ## 8. Независимые компоненты MyBB
 
-Штатный MyBB управляет состоянием плагинов и вызывает их методы жизненного цикла. PluginLoaderHub 2.0 управляет файлами внешних ZIP-пакетов. Plugin Settings Shortcuts 2.0 добавляет переходы к их параметрам. Оба компонента работают как самостоятельные плагины. AF сохраняет собственный механизм внутренних аддонов. [PluginLoaderHub](addons/pluginloaderhub/README.md) · [Plugin Settings Shortcuts](addons/plugin_settings_shortcuts/README.md)
+Штатный MyBB управляет состоянием плагинов и вызывает их методы жизненного цикла. PluginLoaderHub 2.1.0 управляет файлами внешних ZIP-пакетов. Plugin Settings Shortcuts 2.1.0 добавляет переходы к их параметрам. Оба компонента работают как самостоятельные плагины. AF сохраняет собственный механизм внутренних аддонов. [PluginLoaderHub](addons/pluginloaderhub/README.md) · [Plugin Settings Shortcuts](addons/plugin_settings_shortcuts/README.md)
+
+
+Самодостаточная поставка служебного плагина состоит из входного PHP и собственного каталога в `inc/plugins/`. PluginLoaderHub устанавливает два файла маршрутизации в действующий ACP и может восстановить их из штатного списка MyBB. Реестр сторонних пакетов остаётся в отдельном приватном хранилище. Оба плагина используют штатный MyLanguage для загрузки своих RU/EN из каталога пакета. [Установка PluginLoaderHub](addons/pluginloaderhub/README.md) · [Установка Plugin Settings Shortcuts](addons/plugin_settings_shortcuts/README.md)
 
 ### PluginLibrary
 
