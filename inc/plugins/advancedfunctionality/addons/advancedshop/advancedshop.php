@@ -2653,6 +2653,17 @@ function af_advancedshop_grant_inventory_item_locked(int $uid, array $item, int 
     af_advancedshop_ensure_inventory_grant_available($uid);
     if (af_advancedshop_normalize_kb_type((string)($item['kb_type'] ?? '')) === 'arpg_talent'
         && defined('AF_ADVINV_TABLE_ITEMS') && $db->table_exists(AF_ADVINV_TABLE_ITEMS)) {
+        if (af_is_addon_enabled('knowledgebase') && empty($item['development'])) {
+            require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
+            $current = af_kb_arpg_acs_lookup('arpg_talent',(string)($item['kb_key'] ?? ''));
+            if ($current !== null) {
+                $issues = [];
+                $rules = af_kb_arpg_acs_source($current,$issues)['rules'];
+                if ($issues || af_kb_talent_max_rank($rules) !== 1) {
+                    throw new RuntimeException(af_advancedshop_development_unavailable_label());
+                }
+            }
+        }
         $talentKey = trim((string)($item['kb_key'] ?? ''));
         $exists = $db->fetch_field($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id', "uid={$uid} AND entity='abilities' AND subtype='talent' AND kb_type='arpg_talent' AND kb_key='" . $db->escape_string($talentKey) . "' AND qty>0", ['limit' => 1]), 'id');
         if ((int)$exists > 0) throw new RuntimeException('Этот уникальный талант уже принадлежит персонажу.');

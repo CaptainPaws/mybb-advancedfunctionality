@@ -148,7 +148,7 @@ function af_cs_talent_build_facts(array $facts, array $rulesByKey, bool $include
         foreach ($sources as $source) {
             foreach ($source->contributions as $grant) $keys[] = $grant->key;
         }
-        $catalog = af_kb_read_competencies($keys,true);
+        $catalog = $keys ? af_kb_read_competencies($keys,true) : ['definitions'=>[],'diagnostics'=>[],'error'=>null];
         if ($catalog['error'] !== null) return $facts;
         $diagnostics = array_column($catalog['diagnostics'],'code','key');
         $inputs = array_map(static fn(AF_ACS_CompetencySource $source): AF_ACS_MechanicalInput =>
