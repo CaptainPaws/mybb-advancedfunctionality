@@ -11,7 +11,7 @@ final class StudioV1
         'view' => [], 'preview' => ['preview_enabled'], 'create' => ['custom_families_enabled'], 'edit' => ['custom_families_enabled'],
         'assets' => [], 'css' => ['expert_mode_enabled'], 'templates' => ['expert_mode_enabled'],
         'javascript' => ['trusted_authoring_enabled'],
-        'accept' => [], 'publish' => ['publication_enabled'], 'publish_trusted' => ['runtime_v2_enabled', 'trusted_js_enabled'],
+        'accept' => [], 'publish' => ['publication_enabled'], 'publish_trusted' => ['trusted_js_enabled'],
         'rollback' => ['publication_enabled'], 'import' => ['package_import_enabled'],
         'export' => [], 'delete' => [], 'security' => [],
     ];
@@ -22,8 +22,12 @@ final class StudioV1
             return self::publicationBlockers() === [];
         }
         if ($key === 'trusted_authoring_enabled') {
-            return defined('ATF_STUDIO_FLAGS') && is_array(ATF_STUDIO_FLAGS)
-                && (ATF_STUDIO_FLAGS[$key] ?? false) === true;
+            $flags = defined('ATF_STUDIO_FLAGS') ? ATF_STUDIO_FLAGS : [];
+            return is_array($flags) && ($flags[$key] ?? true) === true;
+        }
+        if ($key === 'trusted_js_enabled') {
+            require_once dirname(__DIR__).'/Runtime/Safety.php';
+            return \ATF\Runtime\Safety::publicScriptsEnabled();
         }
         // Deployment gates cannot be bypassed by a profile or a request flag.
         if (!in_array($key, ['studio_enabled', 'custom_families_enabled', 'preview_enabled', 'expert_mode_enabled', 'package_import_enabled'], true)) {
@@ -406,6 +410,7 @@ final class StudioV1
                     'build.system' => self::allowed('security') && self::allowed('assets') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'build.accept' => 'accept',
                     'preview.document' => 'preview',
+                    'script.preview' => self::allowed('javascript') && self::allowed('edit') ? 'preview' : 'forbidden',
                     'preview.visual' => self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.visual', 'families.policy' => 'edit',
                     'forum.legacy' => self::allowed('security') && self::allowed('assets') ? 'edit' : 'forbidden',
@@ -423,7 +428,7 @@ final class StudioV1
                     'families.template' => self::allowed('templates') ? 'edit' : 'forbidden',
                     'preview.template' => self::allowed('templates') && self::allowed('preview') ? 'edit' : 'forbidden',
                     'families.css' => self::allowed('css') ? 'edit' : 'forbidden',
-                    'families.javascript' => self::allowed('javascript') ? 'edit' : 'forbidden',
+                    'families.javascript', 'script.restore' => self::allowed('javascript') ? 'edit' : 'forbidden',
                     'families.schema' => self::canEditSchema() ? 'edit' : 'forbidden',
                     'preview.schema' => self::canEditSchema() && self::allowed('preview') ? 'edit' : 'forbidden',
                     'preview.css' => self::allowed('css') && self::allowed('preview') ? 'edit' : 'forbidden',
@@ -581,6 +586,12 @@ final class StudioV1
                             } elseif ($action === 'package.palette') {
                                 require_once dirname(__DIR__).'/Packages/ThemePack.php';
                                 $data = \ATF\Packages\ThemePack::export(new \ATF\Infrastructure\FamilyStore($db), $mybb, $db);
+                            } elseif ($action === 'script.preview') {
+                                require_once __DIR__.'/ScriptTrust.php';
+                                $view = (new \ATF\Infrastructure\FamilyStore($db))->inspectDraft(
+                                    $mybb->get_input('source'),$mybb->get_input('revision', \MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion', \MyBB::INPUT_INT));
+                                $data = ScriptTrust::preview($mybb,$view);
                             } elseif ($action === 'script.grant' || $action === 'script.revoke') {
                                 require_once __DIR__.'/ScriptTrust.php';
                                 $data = ScriptTrust::decide($db, $mybb, $action === 'script.grant');
@@ -783,12 +794,21 @@ final class StudioV1
                                     require_once __DIR__.'/Playground.php';
                                     $data = Playground::request($mybb,$store->previewSchema($source,$revision,$expected,$config));
                                 }
+                            } elseif ($action === 'script.restore') {
+                                if ($mybb->get_input('confirmed') !== '1') throw new \DomainException('atf.backup_scope');
+                                $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action,'','',
+                                    $mybb->get_input('source'),$mybb->get_input('revision',\MyBB::INPUT_INT),
+                                    $mybb->get_input('expectedVersion',\MyBB::INPUT_INT),(int)$mybb->user['uid'],
+                                    $diagnostic,'','',['revision'=>$mybb->get_input('restoreRevision',\MyBB::INPUT_INT)]);
                             } elseif ($action === 'families.javascript') {
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',
                                     $mybb->get_input('source'), $mybb->get_input('revision', \MyBB::INPUT_INT),
                                     $mybb->get_input('expectedVersion', \MyBB::INPUT_INT), (int)$mybb->user['uid'],
                                     $diagnostic, '', '', ['ids'=>$mybb->get_input('scriptId', \MyBB::INPUT_ARRAY),
-                                        'sources'=>$mybb->get_input('scriptSource', \MyBB::INPUT_ARRAY)]);
+                                        'sources'=>$mybb->get_input('scriptSource', \MyBB::INPUT_ARRAY),
+                                        'pages'=>$mybb->get_input('scriptPage', \MyBB::INPUT_ARRAY),
+                                        'purposes'=>$mybb->get_input('scriptPurpose', \MyBB::INPUT_ARRAY),
+                                        'titles'=>$mybb->get_input('scriptTitle', \MyBB::INPUT_ARRAY)]);
                             } elseif ($action === 'families.css') {
                                 require_once __DIR__.'/Expert.php';
                                 $data = (new \ATF\Infrastructure\FamilyStore($db))->save($action, '', '',

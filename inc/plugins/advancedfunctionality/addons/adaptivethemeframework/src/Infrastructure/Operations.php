@@ -43,6 +43,11 @@ final class Operations
             $labels['atf_studio_setting_auto_accept_media_help']
                 ?? 'Automatically add verified media uploaded by admins with the Studio resource and security permissions.',
             'yesno', '0', ++$order, true);
+        foreach (['script_preview'=>'1','trusted_js'=>'0'] as $key=>$default) {
+            $label = $labels['atf_studio_setting_'.$key] ?? $key;
+            af_ensure_setting(self::SETTINGS_GROUP, 'af_atf_studio_'.$key, $label, $label,
+                'yesno', $default, ++$order, true);
+        }
         if (function_exists('rebuild_settings')) af_rebuild_and_reload_settings();
     }
 

@@ -100,9 +100,19 @@ final class Publication
             $verified = $verifier->verify($record);
             $verifier->verifyResources($verified, (new \ATF\Infrastructure\Operations($this->db))->limit('bytes'));
             $manifest = json_decode($verified['manifest'], true, 64, JSON_THROW_ON_ERROR);
-            if (($manifest['capabilities']['previewOnly'] ?? null) !== false
-                || ($manifest['capabilities']['trustedJavaScript'] ?? null) !== false) {
+            if (($manifest['capabilities']['previewOnly'] ?? null) !== false) {
                 throw new DomainException('atf.artifact_scope');
+            }
+            $scripts = $manifest['definitions']['scriptModules'] ?? [];
+            if ($scripts && !$rollback) {
+                require_once dirname(__DIR__).'/Runtime/Safety.php';
+                if (!\ATF\Application\StudioV1::allowed('publish_trusted')
+                    || \ATF\Runtime\Safety::mode() !== 'normal') throw new DomainException('atf.trust_disabled');
+                foreach ($scripts as $module) {
+                    if (!\ATF\Runtime\Safety::scriptApproved($this->db,$snapshot,$module['digest'],$hash,$module['version'])) {
+                        throw new DomainException('atf.trust_resource');
+                    }
+                }
             }
             if ((($manifest['definitions']['delivery'] ?? null) === 'mybb') !== $controlled) {
                 throw new DomainException('atf.publication_rebuild');
@@ -211,6 +221,7 @@ final class Publication
                 'animations'=>$manifest['definitions']['visualPolicies']['animations'] ?? [],
                 'policies'=>array_intersect_key($manifest['definitions']['visualPolicies'] ?? [], ['personal'=>true,'element'=>true,'forum'=>true]),
                 'decorations'=>$decorations];
+            if ($scripts) $projection['scriptModules'] = $scripts;
             $json = $this->db->escape_string(Compiler::canonicalJson($projection));
             $this->query("INSERT INTO {$p}appearance_index (operation_id,build_hash,choices)
                 VALUES ({$operation},'{$hash}','{$json}') ON DUPLICATE KEY UPDATE choices='{$json}'");

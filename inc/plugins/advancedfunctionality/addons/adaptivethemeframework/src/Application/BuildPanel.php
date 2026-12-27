@@ -60,7 +60,7 @@ final class BuildPanel
         $generation = (int)($last['generation'] ?? 0);
         $requested = max(0, $mybb->get_input('result', \MyBB::INPUT_INT));
         $snapshot = $mybb->get_input('snapshot', \MyBB::INPUT_INT);
-        $rows = $db->write_query("SELECT f.slug,f.portable_id,o.input_digest,o.id,o.kind,o.state,o.actor,o.progress,o.diagnostic_id,o.updated_at,o.attempts,o.journal,r.revision_no,
+        $rows = $db->write_query("SELECT f.slug,f.portable_id,r.id AS snapshot_id,o.input_digest,o.id,o.kind,o.state,o.actor,o.progress,o.diagnostic_id,o.updated_at,o.attempts,o.journal,r.revision_no,
             a.build_hash,a.manifest_digest,a.css_digest,c.actor AS reviewer FROM {$p}operations o
             JOIN {$p}family_revisions r ON o.target=r.id
             JOIN {$p}families f ON f.id=r.family_id
@@ -80,6 +80,7 @@ final class BuildPanel
         while ($row = $db->fetch_array($rows)) {
             $count++;
             $reviewedPreview = false;
+            $scriptReview = [];
             $id = (int)$row['id'];
             $preview = $row['kind'] === 'compile_preview';
             $hash = UI::e((string)$row['build_hash']);
@@ -232,6 +233,7 @@ final class BuildPanel
                             $reviewedPreview = true;
                             echo '<iframe sandbox="" title="'.$t('build_iframe').'" srcdoc="'.htmlspecialchars($document, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"></iframe>';
                         }
+                        $scriptReview = $manifest['definitions']['scriptModules'] ?? [];
                         if (StudioV1::allowed('css')) echo '<details><summary>'.$t('build_css_source')
                             .'</summary><pre>'.UI::e($verified['css']).'</pre></details>';
                     } catch (\Throwable $error) {
@@ -267,6 +269,34 @@ final class BuildPanel
                 }
             }
             echo '</form>';
+            if ($publication && $row['reviewer'] && $scriptReview && StudioV1::allowed('security')) {
+                require_once dirname(__DIR__).'/Runtime/Safety.php';
+                foreach ($scriptReview as $module) {
+                    $approved = \ATF\Runtime\Safety::scriptApproved($db,(int)$row['snapshot_id'],
+                        $module['digest'],$row['build_hash'],$module['version']);
+                    if (!$approved && !StudioV1::allowed('publish_trusted')) continue;
+                    echo $form.'><input type="hidden" name="my_post_key" value="'.UI::e($mybb->post_code).'">'
+                        .'<input type="hidden" name="operationId" value="'.$id.'">'
+                        .'<input type="hidden" name="revisionId" value="'.(int)$row['snapshot_id'].'">'
+                        .'<input type="hidden" name="buildHash" value="'.$hash.'">'
+                        .'<input type="hidden" name="digest" value="'.UI::e($module['digest']).'">'
+                        .'<input type="hidden" name="moduleVersion" value="'.UI::e($module['version']).'">'
+                        .'<p>'.UI::e($module['id']).' · <code>'.UI::e($module['digest']).'</code></p>';
+                    if (!$approved) {
+                        try {
+                            $source = \ATF\Infrastructure\Storage::configured()->readPrivate($module['digest'], $module['bytes']);
+                            echo '<details><summary>'.$t('script_review_source').'</summary><pre>'.UI::e($source).'</pre></details>';
+                        } catch (\Throwable $error) {
+                            echo '<p role="alert">'.$t('expert_scripts_storage').'</p></form>';
+                            continue;
+                        }
+                        echo '<label><input type="checkbox" required name="confirmTrusted" value="1"> '.$t('script_confirm_public').'</label>'
+                            .'<label>SHA-256 <input name="confirmDigest" required pattern="[a-f0-9]{64}" maxlength="64"></label>';
+                    }
+                    echo '<button name="studio_action" value="script.'.($approved ? 'revoke' : 'grant').'">'
+                        .$t($approved ? 'expert_revoke' : 'script_grant').'</button></form>';
+                }
+            }
         }
         if (!$count) echo '<p>'.$t('build_none').'</p>';
         echo '</details>';

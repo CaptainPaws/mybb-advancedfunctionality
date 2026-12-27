@@ -3229,3 +3229,85 @@ for (const preview of document.querySelectorAll('[data-svg-preview]')) {
 for (const composition of document.querySelectorAll('[data-atf-composition]')) {
   composition.form.elements.compositionDigest.value = composition.selectedOptions[0]?.dataset.digest || '';
 }
+
+document.addEventListener('change', async event => {
+  const file = event.target.closest('[data-atf-script-file]');
+  if (!file) return;
+  const source = file.files[0];
+  const textarea = file.closest('details').querySelector('textarea');
+  if (source && source.size <= Number(textarea.maxLength)) {
+    textarea.value = await source.text();
+    textarea.dispatchEvent(new Event('af:atf:editor-refresh'));
+    textarea.dispatchEvent(new Event('input', {bubbles:true}));
+  } else if (source) {
+    file.setCustomValidity(file.dataset.atfScriptFile);
+    file.reportValidity();
+    file.setCustomValidity('');
+  }
+  file.value = '';
+});
+
+for (const form of document.querySelectorAll('[data-atf-script-preview]')) {
+  const viewport = form.querySelector('[data-atf-script-viewport]');
+  const status = form.querySelector('[data-atf-script-status]');
+  const output = form.querySelector('output');
+  let pending;
+  let timer, readyTimeout, frame, channel;
+  const stop = () => {
+    pending?.abort();
+    clearTimeout(readyTimeout);
+    frame = null;
+    channel = null;
+    clearTimeout(timer);
+    viewport.replaceChildren();
+    status.replaceChildren();
+    output.value = '';
+  };
+  form.querySelector('[data-atf-script-stop]').addEventListener('click',stop);
+  form.addEventListener('change',stop);
+  window.addEventListener('message', event => {
+    const data = event.data;
+    if (!frame || !channel || event.source !== frame.contentWindow || event.origin !== 'null'
+        || data?.version !== 1 || data.type !== 'atf:script-preview-ready'
+        || data.channel !== channel || Object.keys(data).length !== 3) return;
+    channel = null;
+    clearTimeout(readyTimeout);
+    output.value = output.dataset.atfScriptReady;
+  });
+  form.addEventListener('submit',async event => {
+    event.preventDefault();
+    stop();
+    const controller = new AbortController();
+    pending = controller;
+    try {
+      const data = new FormData(form);
+      data.set('studio_action','script.preview');
+      if (event.submitter?.name === 'scriptDemo') data.set('scriptDemo','1');
+      const result = await afAtfRequest(form.action,{method:'POST',body:data,signal:controller.signal});
+      afAtfRequire(result,typeof result.data?.document === 'string' && Array.isArray(result.data?.modules));
+      if (controller.signal.aborted) return;
+      for (const module of result.data.modules) {
+        const row = document.createElement('li');
+        row.textContent = [module.id,module.version,module.issue].filter(Boolean).join(' · ');
+        status.append(row);
+      }
+      channel = result.data.channel;
+      if (typeof channel !== 'string' || !/^[a-f0-9]{32}$/.test(channel)) throw new AfAtfResponseError('iframe');
+      frame = document.createElement('iframe');
+      frame.setAttribute('sandbox','allow-scripts');
+      frame.title = event.submitter?.textContent || 'JavaScript Preview';
+      frame.style.width = Number(form.elements.width.value) + 'px';
+      frame.style.height = '480px';
+      frame.srcdoc = afAtfPreviewSource(result.data.document);
+      viewport.replaceChildren(frame);
+      output.value = output.dataset.atfScriptStarting;
+      readyTimeout = setTimeout(() => {
+        stop();
+        output.value = output.dataset.atfScriptError;
+      },10000);
+      timer = setTimeout(stop,120000);
+    } catch (error) {
+      if (!controller.signal.aborted) afAtfShowError(output,error,output.dataset.atfScriptError);
+    }
+  });
+}

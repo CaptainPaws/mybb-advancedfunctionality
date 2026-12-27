@@ -29,13 +29,28 @@ final class ArtifactVerifier
             || (isset($record['revision_no']) && ($manifest->revision ?? null) !== (int)$record['revision_no'])) {
             throw new DomainException('atf.artifact_identity');
         }
+        $scripts = $manifest->definitions->scriptModules ?? [];
+        $trustedJavaScript = (bool)$scripts;
+        if (!is_array($scripts) || count($scripts) > 8 || ($trustedJavaScript && $preview)) {
+            throw new DomainException('atf.artifact_scope');
+        }
+        $versions = [];
+        foreach ($scripts as $script) {
+            if (!$script instanceof \stdClass || !is_string($script->version ?? null)
+                || !preg_match('/^[a-f0-9]{32}$/D', $script->version) || isset($versions[$script->version])
+                || !is_string($script->digest ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $script->digest)
+                || !is_int($script->bytes ?? null) || $script->bytes < 1 || $script->bytes > 32768) {
+                throw new DomainException('atf.invalid_artifact');
+            }
+            $versions[$script->version] = true;
+        }
         $customCss = $manifest->capabilities->customCss ?? null;
         $scopedCssAllowed = $customCss === true
             && ($preview ? $manifest->compilerVersion >= 10 : $manifest->compilerVersion >= Compiler::PUBLIC_SCOPED_CSS_VERSION);
         if ($manifest->compilerVersion >= 6
             && (!isset($record['input_digest']) || ($manifest->inputDigest ?? null) !== $record['input_digest']
                 || ($manifest->capabilities->previewOnly ?? null) !== $preview
-                || ($manifest->capabilities->trustedJavaScript ?? null) !== false
+                || ($manifest->capabilities->trustedJavaScript ?? null) !== $trustedJavaScript
                 || ($customCss !== false && !$scopedCssAllowed))) {
             throw new DomainException('atf.artifact_scope');
         }
@@ -66,6 +81,15 @@ final class ArtifactVerifier
             \ATF\Families\SystemProfile::verify($manifest['definitions']['systemFiles']);
         }
         $remaining = $budget - strlen($verified['manifest']) - strlen($verified['css']);
+        foreach ($manifest['definitions']['scriptModules'] ?? [] as $script) {
+            if ($script['bytes'] > $remaining || ($deadline !== null && microtime(true) >= $deadline)) {
+                throw new DomainException('atf.integrity_budget');
+            }
+            if (strlen($this->storage->readPrivate($script['digest'], $script['bytes'])) !== $script['bytes']) {
+                throw new DomainException('atf.invalid_artifact_size');
+            }
+            $remaining -= $script['bytes'];
+        }
         $seen = [];
         foreach ($manifest['definitions']['publicFonts'] ?? [] as $face) {
             require_once dirname(__DIR__).'/Assets/EditorFonts.php';

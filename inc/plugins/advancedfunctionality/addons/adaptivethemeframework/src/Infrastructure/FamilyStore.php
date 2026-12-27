@@ -241,11 +241,7 @@ final class FamilyStore
                         $rule->revision = $request['afnRevision'];
                     }
                 }
-                foreach ($data->extensions->javascript as $script) {
-                    // Regenerate the authoring identity. No script-trust table or activation bit crosses this boundary.
-                    $script->version = bin2hex(random_bytes(16));
-                    \ATF\Expert\ScriptModules::source($storage,$script);
-                }
+                $data->extensions->javascript = \ATF\Expert\ScriptModules::renew($storage,$data->extensions->javascript);
                 if (!empty($request['inactiveProviders'])) {
                     $inactive[$ref] = self::inactivePackageRules($data,$contracts);
                     if (!$inactive[$ref]) unset($inactive[$ref]);
@@ -324,6 +320,12 @@ final class FamilyStore
             }
         }
         return $suspended;
+    }
+
+    public function inspectDraft(string $slug, int $revision, int $expected): array
+    {
+        if (!$this->load($slug,$revision)->draft) throw new DomainException('atf.immutable_or_stale');
+        return $this->inspect($slug,$revision,$expected);
     }
 
     public function inspect(string $slug, int $revision, int $expected): array
@@ -561,6 +563,14 @@ final class FamilyStore
             \ATF\Expert\CssModules::compile($oldExtensions->css, $old->id, \ATF\Components\VisualContract::catalog());
             unset($oldExtensions->css,$currentExtensions->css);
         }
+        if ($action === 'backup.restore' && $oldExtensions->javascript != $currentExtensions->javascript) {
+            if (!\ATF\Application\StudioV1::allowed('javascript')) throw new DomainException('atf.backup_scope');
+            require_once dirname(__DIR__).'/Expert/ScriptModules.php';
+            $old->extensions->javascript = \ATF\Expert\ScriptModules::renew(Storage::configured(),$oldExtensions->javascript);
+            $draft = Family::restore($base->internalId,$base->revision,$base->editVersion+1,true,
+                \ATF\Build\Compiler::canonicalJson($old));
+            unset($oldExtensions->javascript,$currentExtensions->javascript);
+        }
         if ($action === 'families.javascript') {
             require_once dirname(__DIR__).'/Expert/ScriptModules.php';
             $storage = Storage::configured();
@@ -611,6 +621,14 @@ final class FamilyStore
             'resolved'=>\ATF\Families\Inheritance::flatten($lineage),'tokens'=>$resolver->resolve($lineage)];
     }
 
+    private function restoreScripts(Family $base, Family $previous, int $expected): Family
+    {
+        if ($previous->draft || $previous->internalId !== $base->internalId) throw new DomainException('atf.backup_identity');
+        require_once dirname(__DIR__).'/Expert/ScriptModules.php';
+        return $base->modules('javascript',
+            \ATF\Expert\ScriptModules::renew(Storage::configured(),$previous->config()->extensions->javascript),$expected);
+    }
+
     private function scriptDraft(Family $base, array $input, int $expected): Family
     {
         if (!$base->draft || $base->internalId === null) throw new DomainException('atf.immutable_or_stale');
@@ -619,7 +637,7 @@ final class FamilyStore
         if (!$row || (int)$row['edit_version'] !== $expected) throw new DomainException('atf.immutable_or_stale');
         require_once dirname(__DIR__).'/Expert/ScriptModules.php';
         $modules = \ATF\Expert\ScriptModules::save(Storage::configured(),$base->config()->extensions->javascript,
-            $input['ids'],$input['sources']);
+            $input['ids'],$input['sources'],$input['pages'] ?? [],$input['purposes'] ?? [],$input['titles'] ?? []);
         return $base->modules('javascript',$modules,$expected);
     }
 
@@ -727,11 +745,12 @@ final class FamilyStore
                     'fonts.assign' => $base->withFont($role, \ATF\Assets\EditorFonts::reference($fontId), $expected),
                     'fonts.reset' => $base->withFont($role, null, $expected),
                     'families.restore' => $this->restoreRevision($base, $lookup($source, $defaults['revision']), $lookup),
-                    'backup.restore' => $this->restoreBackup($base, $defaults, $lookup),
+                    'backup.restore' => $this->restoreBackup($base, $defaults, $lookup, $action),
                     'draft.history' => $this->restoreCheckpoint($base, $defaults, $actor, $lookup),
                     'package.apply' => $this->importPalette($base, $defaults, $expected, $actor, $lookup),
                     'families.defaults','families.template','families.css','families.schema','families.recipe',
                     'families.layout','families.visual','families.policy' => $this->applyVisualDraft($base,$action,$defaults,$expected,$lookup),
+                    'script.restore' => $this->restoreScripts($base,$lookup($source,$defaults['revision']),$expected),
                     'families.javascript' => $this->scriptDraft($base, $defaults, $expected),
                     'families.edit' => $base->editTokens($name, $defaults, $expected, $lookup, $editedTokens),
                     'families.rename' => $base->rename($name, $expected),

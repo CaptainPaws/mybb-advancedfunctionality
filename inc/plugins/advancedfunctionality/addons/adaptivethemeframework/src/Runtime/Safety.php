@@ -57,6 +57,24 @@ final class Safety
         }
     }
 
+    public static function publicScriptsEnabled(): bool
+    {
+        global $mybb;
+        $flags = defined('ATF_STUDIO_FLAGS') ? ATF_STUDIO_FLAGS : [];
+        return is_array($flags) && ($flags['trusted_js_enabled'] ?? true) === true
+            && (string)($mybb->settings['af_atf_studio_trusted_js'] ?? '0') === '1';
+    }
+
+    public static function scriptApproved(object $db, int $snapshot, string $digest, string $build, string $version): bool
+    {
+        if ($snapshot < 1 || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !preg_match('/^[a-f0-9]{64}$/D', $build)
+            || !preg_match('/^[a-f0-9]{32}$/D', $version)) return false;
+        $table = TABLE_PREFIX.'af_atf_script_trust';
+        $query = $db->write_query("SELECT allowed FROM {$table} WHERE revision_id={$snapshot}
+            AND digest='{$digest}' AND build_hash='{$build}' AND module_version='{$version}' ORDER BY id DESC LIMIT 1", true);
+        return $query && (int)($db->fetch_array($query)['allowed'] ?? 0) === 1;
+    }
+
     public static function trusted(object $db, int $revision, string $digest, string $build): bool
     {
         if (self::mode() !== 'normal' || !defined('ATF_TRUSTED_JS_VERIFIED') || ATF_TRUSTED_JS_VERIFIED !== true
@@ -70,7 +88,7 @@ final class Safety
                 JOIN {$p}resources r ON r.id=v.resource_id AND r.type='javascript' AND r.state='available'
                 JOIN {$p}asset_blobs b ON b.sha256=v.blob_hash AND b.status='validated'
                 WHERE t.revision_id={$revision} AND t.digest='{$digest}' AND t.digest=b.sha256
-                AND t.build_hash='{$build}' ORDER BY t.id DESC LIMIT 1", true);
+                AND t.build_hash='{$build}' AND t.module_version='' ORDER BY t.id DESC LIMIT 1", true);
             return $result && (int)($db->fetch_array($result)['allowed'] ?? 0) === 1;
         } catch (\Throwable $error) {
             return false;

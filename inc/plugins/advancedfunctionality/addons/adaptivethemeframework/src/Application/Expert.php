@@ -45,7 +45,7 @@ final class Expert
         require_once dirname(__DIR__).'/Expert/ScriptModules.php';
         require_once dirname(__DIR__).'/Runtime/Safety.php';
         $t = [StudioText::class, 'label'];
-        echo '<details><summary>'.$t('expert_scripts').'</summary><p>'.$t('expert_scripts_disabled').'</p>';
+        echo '<details open><summary>'.$t('expert_scripts').'</summary><p>'.$t('script_editor_help').'</p>';
         if (\ATF\Runtime\Safety::mode() !== 'normal') echo '<p>'.$t('expert_scripts_safe').'</p>';
         try {
             $storage = Storage::configured();
@@ -54,15 +54,24 @@ final class Expert
             echo '<p role="status">'.$t('expert_scripts_storage').'</p></details>';
             return;
         }
-        echo $form.'>'.$hidden.'<fieldset><legend>'.$t('expert_scripts').'</legend>';
+        echo $form.' data-atf-script-editor>'.$hidden.'<fieldset><legend>'.$t('expert_scripts').'</legend>';
         for ($index = 0; $index < \ATF\Expert\ScriptModules::MAX_MODULES; $index++) {
             $module = $modules[$index] ?? null;
-            echo '<details'.($module || $index === 0 ? ' open' : '').'><summary>'.$t('expert_module').' '.($index+1).'</summary>
+            $summary = !empty($module->title) ? UI::e($module->title) : $t('expert_module').' '.($index+1);
+            echo '<details'.($module || $index === 0 ? ' open' : '').'><summary>'.$summary.'</summary>
+                <label>'.$t('script_title').' <input name="scriptTitle[]" maxlength="96" value="'.UI::e($module->title ?? '').'"></label>
                 <label>'.$t('expert_module_id').' <input name="scriptId[]" value="'.UI::e($module->id ?? '').'"
                     maxlength="32" pattern="[a-z][a-z0-9-]{0,31}"></label>
                 <textarea name="scriptSource[]" maxlength="'.\ATF\Expert\ScriptModules::MAX_SOURCE.'" rows="7"
                     aria-label="'.$t('expert_scripts').'" spellcheck="false"'.self::code('javascript').'>'
                     .UI::e($sources[$index] ?? '').'</textarea><button type="button" data-atf-format>'.$t('expert_format').'</button>';
+            echo '<label>'.$t('script_page').' <select name="scriptPage[]">';
+            foreach (\ATF\Expert\ScriptModules::PAGES as $page) {
+                echo '<option'.(($module->page ?? 'all') === $page ? ' selected' : '').' value="'.$page.'">'.$t('script_page_'.$page).'</option>';
+            }
+            echo '</select></label><label>'.$t('script_purpose').' <input name="scriptPurpose[]" maxlength="191" value="'
+                .UI::e($module->purpose ?? '').'"></label><label>'.$t('script_load_file')
+                .' <input type="file" accept=".js,text/javascript" data-atf-script-file="'.$t('script_file_error').'"></label>';
             if ($module) echo '<p>SHA-256 <code>'.UI::e($module->digest).'</code></p>';
             echo '</details>';
         }
@@ -85,6 +94,27 @@ final class Expert
             echo '<p>'.$t('expert_block_scripts').'</p>';
         } else {
             self::scripts($view['config']->extensions->javascript,$form,$hidden);
+            echo '<details><summary>'.$t('script_api').'</summary><p>'.$t('script_api_help').'</p>'
+                .'<pre>ATFVisual.effect("atf.index.forum-card", "fade", "load", 600);'."\n"
+                .'ATFVisual.effect("atf.index.forum-card", "glow", "hover", 450);'."\n"
+                .'ATFVisual.effect("atf.studio.card", "rise", "load", 800);'."\n"
+                .'ATFVisual.log("Ready");</pre></details>';
+            if (!$status['available'] || !StudioV1::allowed('preview')) return;
+            require_once __DIR__.'/ForumPreview.php';
+            echo $form.' data-atf-script-preview>'.$hidden.'<div class="af-acp-actions"><label>'.$t('script_scenario').' <select name="scenario">';
+            foreach (array_merge(['component'],ForumPreview::scenarios()) as $scenario) {
+                if ($scenario !== 'component' && !ForumPreview::active($scenario)) continue;
+                $label = $scenario === 'component' ? 'forum_preview_playground' : 'forum_preview_'.str_replace('-','_',$scenario);
+                echo '<option value="'.$scenario.'">'.$t($label).'</option>';
+            }
+            echo '</select></label><label>'.$t('script_width').' <select name="width">';
+            foreach ([320,390,834,1440] as $width) echo '<option value="'.$width.'">'.$width.' px</option>';
+            echo '</select></label><button name="studio_action" value="script.preview">'.$t('script_run').'</button>'
+                .'<button name="scriptDemo" value="1">'.$t('script_demo').'</button>'
+                .'<button type="button" data-atf-script-stop>'.$t('script_stop').'</button></div>'
+                .'<output role="status" data-atf-script-error="'.$t('script_error').'" data-atf-script-ready="'.$t('script_ready').'"'
+                .' data-atf-script-starting="'.$t('script_starting').'"></output>'
+                .'<ul data-atf-script-status></ul><div class="atf-preview-viewport" data-atf-script-viewport></div></form>';
         }
     }
 

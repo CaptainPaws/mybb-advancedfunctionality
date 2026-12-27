@@ -73,6 +73,7 @@ final class StudioSchema
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, revision_id BIGINT UNSIGNED NOT NULL,
                 digest CHAR(64) NOT NULL, build_hash CHAR(64) NOT NULL, allowed TINYINT UNSIGNED NOT NULL,
                 actor INT UNSIGNED NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+                module_version CHAR(32) NOT NULL DEFAULT '',
                 KEY by_script(revision_id,digest,build_hash,id)",
             'af_atf_pending_preferences' => "
                 source_digest CHAR(64) NOT NULL, uid INT UNSIGNED NOT NULL, original JSON NOT NULL,
@@ -184,6 +185,7 @@ final class StudioSchema
     // Each ALTER is independently restartable. Only fields with safe defaults
     // may be added to an existing table without reconstructing user records.
     private const ADDITIVE_COLUMNS = [
+        'af_atf_script_trust.module_version' => "CHAR(32) NOT NULL DEFAULT ''",
         'af_atf_activation.default_family_id' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_resource_revisions.archived_at' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
         'af_atf_worker_health.runtime_json' => "VARCHAR(1024) NOT NULL DEFAULT ''",

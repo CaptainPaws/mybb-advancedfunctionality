@@ -142,7 +142,8 @@ if (($argv[1] ?? '') === 'trusted-authoring') {
 
 $GLOBALS['studioModePermissions'] = ['atf_studio_css'=>1,'atf_studio_templates'=>1,'atf_studio_javascript'=>1];
 verify(StudioV1::allowed('css') && StudioV1::allowed('templates'), 'Safe Expert is available with the matching grants and default deployment flags');
-verify(!StudioV1::allowed('javascript'), 'Trusted authoring is off by default');
+verify(StudioV1::allowed('javascript') && !StudioV1::enabled('trusted_js_enabled'),
+    'Authorized authoring is available independently of the public execution switch');
 verify(!StudioV1::enabled('package_import_enabled'), 'Package import must start disabled');
 $mybb->settings['af_atf_studio_import'] = '1';
 verify(StudioV1::enabled('package_import_enabled') && !StudioV1::allowed('import'), 'Enabling import must preserve ACP grants');
@@ -258,6 +259,21 @@ $ornament = \ATF\Assets\SvgInspector::inspect($prepared);
 verify($removed === ['doctype'=>1,'title'=>1] && $ornament['paths'] === 64
     && str_contains($prepared, 'transform="translate(5 6) scale(1.5)"'),
     'Legacy SVG preparation must keep supported geometric transformations and discard the external declaration');
+
+require_once $atf.'src/Expert/ScriptEffects.php';
+$literalEffects = \ATF\Expert\ScriptEffects::parse(
+    "ATFVisual.effect(\"atf.studio.card\", \"fade\", \"load\", 600);\nATFVisual.log(\"Preview ready\");",
+    ['atf.studio.card'=>true]
+);
+verify($literalEffects === [['effect','atf.studio.card','fade','load',600],['log','Preview ready']],
+    'Trusted Preview must project literal Visual API calls as inert data');
+try {
+    \ATF\Expert\ScriptEffects::parse('ATFVisual.effect("atf.studio.card", "fade", "load", duration);',
+        ['atf.studio.card'=>true]);
+    verify(false, 'A JavaScript expression cannot be part of the preview operation grammar');
+} catch (DomainException $error) {
+    verify($error->getMessage() === 'atf.script_preview_operation:1', 'A rejected operation must report its source line');
+}
 
 $frameGeometry = \ATF\Frames\Geometry::resources('gothic');
 $corner = $frameGeometry['card-corner']['viewBox'];

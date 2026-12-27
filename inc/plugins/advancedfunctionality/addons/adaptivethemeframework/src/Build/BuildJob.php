@@ -274,10 +274,16 @@ final class BuildJob
         ksort($contracts, SORT_STRING);
         $definitions = ['components' => $contracts, 'policyVersion' => 2, 'selection' => $selection];
         if (Storage::usesDatabase()) $definitions['delivery'] = 'mybb';
-        if ($preview || $config->extensions->javascript) {
-            $definitions['previewOnly'] = true;
+        if ($preview) $definitions['previewOnly'] = true;
+        if (!$preview && $config->extensions->javascript) {
+            require_once dirname(__DIR__).'/Expert/ScriptModules.php';
+            $storage = Storage::configured();
+            foreach ($config->extensions->javascript as $module) {
+                if (($module->page ?? 'all') === 'disabled') continue;
+                $bytes = \ATF\Expert\ScriptModules::source($storage,$module);
+                $definitions['scriptModules'][] = (array)$module + ['bytes'=>strlen($bytes)];
+            }
         }
-        if (!$preview && !empty($definitions['previewOnly'])) $definitions['previewWithDefaults'] = true;
         if ($profile !== null) {
             $registry = af_atf_visual_family_registry();
             $source = $registry[$profile] ?? throw new DomainException('atf.seed_missing');

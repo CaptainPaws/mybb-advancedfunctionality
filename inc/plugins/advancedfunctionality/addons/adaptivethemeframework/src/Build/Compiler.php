@@ -52,7 +52,8 @@ final class Compiler
         foreach (array_keys($resources) as $id) {
             self::height($resources, $id, $heights, $visiting);
         }
-        if (!$preview && $config->extensions->javascript) {
+        if (!$preview && empty($definitions['scriptModules']) && array_filter($config->extensions->javascript,
+            static fn(object $module): bool => ($module->page ?? 'all') !== 'disabled')) {
             throw new DomainException('atf.build_extension_disabled');
         }
         $custom = [];
@@ -171,7 +172,7 @@ final class Compiler
         $css .= implode('', $custom);
         $manifest = [
             'inputDigest'=>$definitions['inputDigest'] ?? throw new DomainException('atf.build_digest_missing'),
-            'capabilities'=>['previewOnly'=>$preview,'trustedJavaScript'=>false,'customCss'=>(bool)$custom],
+            'capabilities'=>['previewOnly'=>$preview,'trustedJavaScript'=>!empty($definitions['scriptModules']),'customCss'=>(bool)$custom],
             'compilerVersion' => $version,
             'family' => $config->portableId,
             'schemaVersion' => $config->schemaVersion,

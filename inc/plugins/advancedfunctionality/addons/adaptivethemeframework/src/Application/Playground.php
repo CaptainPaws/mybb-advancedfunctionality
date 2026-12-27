@@ -353,7 +353,17 @@ final class Playground
             catch (\DomainException $error) { $result['issues'][] = StudioText::raw('policy_invalid').' · '.$error->getMessage(); }
         }
         $managed = \ATF\Runtime\VisualAssets::preview($family,$result['header'],$animations);
-        $policy = $managed ? '; script-src '.$managed['csp'] : '';
+        $scripts = $managed['source'] ?? '';
+        $hashes = $managed['csp'] ?? '';
+        if (isset($view['scriptEffects'])) {
+            $script = file_get_contents(dirname(__DIR__,2).'/assets/script-effects.js');
+            if (!$script || stripos($script,'</script') !== false) throw new \DomainException('atf.preview_styles');
+            $hashes .= " 'sha256-".base64_encode(hash('sha256',$script,true))."'";
+            $scripts .= '<div hidden data-atf-script-effects="'.UI::e(json_encode($view['scriptEffects'], JSON_THROW_ON_ERROR)).'"></div>'
+                .'<pre aria-live="polite" data-atf-script-console data-atf-script-execution-error="'
+                .StudioText::label('script_effect_error').'"></pre><script>'.$script.'</script>';
+        }
+        $policy = $hashes !== '' ? '; script-src '.trim($hashes) : '';
         if (empty($managed['channel'])) $result['issues'][] = StudioText::raw('forum_preview_channel_unavailable');
         $dialog = '';
         if ($animations || !empty($result['forumEffects'])) {
@@ -408,7 +418,7 @@ final class Playground
             .UI::e($result['classes']).'" data-atf-page-settings="1" data-atf-forum-preview data-atf-preview-components="'
             .htmlspecialchars(json_encode($editableComponents, JSON_THROW_ON_ERROR), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
             .'" data-atf-color-bindings="'
-            .UI::e(json_encode($bindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.($managed['source'] ?? '').'</body></html>';
+            .UI::e(json_encode($bindings, JSON_THROW_ON_ERROR)).'">'.$result['html'].$dialog.$scripts.'</body></html>';
         return ['document'=>$document,'channel'=>$managed['channel'] ?? '','width'=>$selection['viewport'],
             'framedComponent'=>$component && $role !== 'none' ? $id : '', 'issues'=>array_values(array_unique([...$result['issues'],...$warnings])),'faults'=>$faults,
             'tokenView'=>$view ? ['tokens'=>$result['tokens'],'familyTokens'=>$view['tokens']['values']] : null];
