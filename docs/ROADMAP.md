@@ -71,8 +71,8 @@ ACS-MIGRATION-033-NOWDOC — IMPLEMENTED · AWAITING_MANUAL_ACCEPTANCE. Испр
 | ACS-R3-05.3 PARTIAL · installed NOT_VERIFIED | 05.1 | PENDING → PARTIAL. Перехват доступной одиночной повреждающей атаки, защита фактической цели с исходным tape, фильтр открытых связей. Осталось Проверка динамической видимости и Policy Spatial во всех допустимых контекстах. Коммит `5444c508`. |
 | ACS-R3-06.1 PARTIAL · installed NOT_VERIFIED | 02.2, 04.4, 05.3 | PENDING → PARTIAL. Сохранены сдача, побег, частичное отступление, плен, возврат, GM-исход и квитанции наград. Добавлены настройки участия и cleanup R3. Осталось Сценарии с препятствиями и сопротивляющееся пленение требуют отдельной политики. Коммит `5d4e8c92, 5444c508, f032a72f`. |
 | ACS-R3-06.2 PARTIAL · installed NOT_VERIFIED | 06.1 | PENDING → PARTIAL. Отдельное действие 1 AP и переход dead через GM, явную настройку и непосредственный контакт. Осталось Полный маршрут публикации на установленном R3 после допуска. Коммит `5444c508, f032a72f`. |
-| ACS-R3-07.1 PENDING | 02.1; APETS-01, интеграционная готовность APETS-02–05 | AdvancedPets — владелец; KB arpg_pet pin Bestiary; экземпляр с ID/UID/progress/version; питомник 0→100% за 8ч, materialize, snack через Inventory receipt; expedition independent, PermanentPetSource read/choices. Не создавать параллельную коллекцию. |
-| ACS-R3-07.2 PENDING | 07.1, 02.2, 02.4, APETS-06 | Collection↔ACS reserve pet_id + unique character slot/CAS, HP≥50%, summon 1 AP хозяина, N+1 1 AP питомца, common quota/own reaction; зависимый summon использует AP/EP хозяина. |
+| ACS-R3-07.1 PARTIAL · installed NOT_VERIFIED | 02.1; APETS-01, интеграционная готовность APETS-02–05 | Подключены владелец коллекции, чтение PermanentPetSource, KB arpg_pet и закрепление ссылки Bestiary; экземпляр с ID/UID/progress/version; питомник 0→100% за 8ч, materialize, snack через Inventory receipt; expedition independent, PermanentPetSource read/choices. Не создавать параллельную коллекцию. |
+| ACS-R3-07.2 PARTIAL · installed NOT_VERIFIED | 07.1, 02.2, 02.4, APETS-06 | Схема уникальности pet_id и слота готова; runtime Collection↔ACS reserve/CAS и подтверждение публикации открыты; HP≥50%, summon 1 AP хозяина, N+1 1 AP питомца, common quota/own reaction; зависимый summon использует AP/EP хозяина. |
 | ACS-R3-07.3 PENDING | 07.2, 04.4, 06.1, реализация APETS-07 | Возврат/отзыв/finish/terminate с pinned HP/owner receipt, unknown quarantine, recall N+2 в том же encounter; другой бой после global release, питомник без лечения in combat, no EP хозяина при incapacitated/dead. |
 | ACS-R3-08.1 PENDING | 03–07 применимые ветки | Testpack R3: ordinary KB defs, диагностика, owned repair only, idempotent POST/CSRF/preview fingerprint; сохранить цены/ID, EP elixir после 03.1. |
 | ACS-R3-08.2 PENDING | 02–08.1 | Builder/GM/ATF/Postbit/Editor: AP/EP/quota/provenance/blocked reason, VIRTUAL vs receipt, audience, pause/roster reload; conditional resources, без самовольного редизайна. |
@@ -122,6 +122,8 @@ ACS-EXT-00.1 фиксирует целевую архитектуру общег
 ## AdvancedPets — постоянная коллекция
 
 [Спецификация](addons/advancedpets/README.md) · [Интеграции](addons/advancedpets/INTEGRATIONS.md) · [Roadmap](addons/advancedpets/ROADMAP.md). Самостоятельная очередь по R3-D05 / PET-01. Обычные бои ACS продолжаются независимо от коллекции.
+
+**APETS-COMBAT-01 · PARTIAL.** APETS-01 и APETS-03 реализованы в исходниках. APETS-02, 04–06, 12 и 13 частичны. APETS-07–11 и 14 остаются в очереди. В ACS-R3-07.1 подключена read-only проекция. ACS-R3-07.2/07.3 требуют публикации вызова и возврата. ACS-R3-02.2–02.4 остаются PARTIAL до связывания постоянного питомца с roster, AP, EP и фазами публикации. Установленная приёмка — NOT_VERIFIED. [Этапы](design/acs/ACS_EXTENSION_ROADMAP.md#apets-combat-01) · [Матрица](design/acs/ACS_STAGE_11_MANUAL_ACCEPTANCE_CHECKLIST.md#apets-combat-01)
 
 ## AFE — AdvancedGameEngine / Rust
 
