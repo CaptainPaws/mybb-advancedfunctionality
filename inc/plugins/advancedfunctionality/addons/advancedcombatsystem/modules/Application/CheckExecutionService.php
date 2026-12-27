@@ -48,6 +48,7 @@ final class AF_ACS_CheckExecutionService
             }
             $request['implant_confirmation'] = $input['implant_confirmation'];
         }
+        if (($input['confirm_overload'] ?? null) === '1') $request['confirm_overload'] = true;
         if (!empty($input['target_id'])) {
             $request['target_id']=AF_ACS_Repository::integer($input['target_id']);
             $version=$input['target_version']??null;
@@ -181,7 +182,9 @@ final class AF_ACS_CheckExecutionService
         $implantPlan = (new AF_ACS_ImplantProcedures($this->repo))->plan($action,$entity,$uid);
         if ($implantPlan) {
             $revision['implant_plan'] = AF_ACS_ImplantProcedures::fingerprint($implantPlan);
-            if (!hash_equals($revision['implant_plan'],$request['implant_confirmation'] ?? '')) {
+            $overload = in_array(true,array_column($implantPlan,'overload'),true);
+            if (!hash_equals($revision['implant_plan'],$request['implant_confirmation'] ?? '')
+                || ($overload && empty($request['confirm_overload']))) {
                 throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
             }
         } elseif (isset($request['implant_confirmation'])) {
@@ -298,7 +301,7 @@ final class AF_ACS_CheckExecutionService
     {
         $r3=$pin[AF_ACS_GameplayPolicy::FIELD]===AF_ACS_GameplayPolicy::R3;
         foreach ($action->data['capabilities'] as $capability) {
-            if (!in_array($capability,['acs.health','acs.object','acs.status','inventory.consume','inventory.tool','inventory.grant','balance.debit','balance.refund'],true) && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
+            if (!in_array($capability,['acs.health','acs.object','acs.status','inventory.consume','inventory.tool','inventory.grant','inventory.implant','balance.debit','balance.refund'],true) && !($r3 && $capability==='acs.session_energy')) throw new RuntimeException('ACS_CHECK_CAPABILITY');
         }
         $costs=[];
         foreach ($action->costs as $cost) {

@@ -81,6 +81,9 @@ function af_advinv_apply_implant_procedure(int $uid, int $sheetId, array $plan, 
     return af_advinv_writer()->participateGrant($uid,static function ($writer) use ($uid,$sheetId,$plan,$operation,$db): array {
         $owner = new AF_ADVINV_PropertyOperations($db->write_link,new AF_ADVINV_MybbOwnerAccess());
         $owner->sourcesReady();
+        $engine = $writer->rows('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',
+            [TABLE_PREFIX.'af_advinv_implants'])[0]['ENGINE'] ?? null;
+        if ($engine !== 'InnoDB') throw new RuntimeException('INV_IMPLANT_SCHEMA_NOT_READY');
         $intentHash = hash('sha256',AF_ADVINV_OwnerProtocol::canonical([$uid,$sheetId,$plan]));
         $prior = $writer->rows('SELECT payload_hash,result_json,result_hash FROM '.$writer->table('grant_sources')
             .' WHERE operation_key=? FOR UPDATE',[$operation])[0] ?? null;

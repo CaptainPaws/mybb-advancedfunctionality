@@ -1994,6 +1994,10 @@ function af_advancedinventory_api_update(): void
     }
     require_once __DIR__.'/modules/TalentRanks.php';
     af_advinv_writer_http(fn()=>af_advinv_assert_talent_mutation($uid,af_inv_get_item_for_owner($uid,$itemId) ?: []));
+    $item = af_inv_get_item_for_owner($uid,$itemId);
+    if (($item['subtype'] ?? null) === 'implant') {
+        af_advancedinventory_json(['ok'=>false,'error'=>'INV_IMPLANT_OWNER_REQUIRED'],409);
+    }
     $row = ['qty' => $qty, 'updated_at' => TIME_NOW];
     if ($rawEntity !== '') {
         $row['entity'] = $db->escape_string($entity);
@@ -2100,6 +2104,10 @@ function af_advinv_delete_owner_item_slot(int $ownerUid, array $item): void
     if (($item['kb_type'] ?? null) === 'arpg_talent') {
         require_once __DIR__.'/modules/TalentRanks.php';
         af_advinv_assert_talent_mutation($ownerUid,$item);
+    }
+    if (($item['subtype'] ?? '') === 'implant') {
+        require_once __DIR__.'/modules/Implants.php';
+        af_advinv_assert_implant_detached($itemId);
     }
     $appearanceInfo = af_advinv_resolve_appearance_item($item);
     if (!empty($appearanceInfo['is_visual_item'])) {
@@ -2328,6 +2336,9 @@ function af_advancedinventory_api_sell(): void
 
     require_once __DIR__.'/modules/TalentRanks.php';
     af_advinv_writer_http(fn()=>af_advinv_assert_talent_mutation($ownerUid,$item));
+    if (($item['subtype'] ?? null) === 'implant') {
+        af_advancedinventory_json(['ok'=>false,'error'=>'INV_IMPLANT_OWNER_REQUIRED'],409);
+    }
     $sale = af_advinv_item_sale_profile($item, $sellQty);
     if (empty($sale['can_sell'])) {
         af_advancedinventory_json(['ok' => false, 'error' => 'sell_price_unavailable'], 422);
@@ -3348,9 +3359,10 @@ function af_inv_remove_item(int $uid, int $itemId, int $qty = 1): bool
     global $db;
     if ($qty<1) return false;
     if (af_advinv_reservation_writers_enabled()) return af_advinv_writer()->decrement($uid,$itemId,$qty);
-    $row = $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty,kb_type,kb_key', 'id=' . (int)$itemId . ' AND uid=' . (int)$uid, ['limit' => 1]));
+    $row = $db->fetch_array($db->simple_select(AF_ADVINV_TABLE_ITEMS, 'id,qty,kb_type,kb_key,subtype', 'id=' . (int)$itemId . ' AND uid=' . (int)$uid, ['limit' => 1]));
     if (!$row) { return false; }
     if ($qty>(int)$row['qty']) return false;
+    if (($row['subtype'] ?? null) === 'implant') throw new RuntimeException('INV_IMPLANT_OWNER_REQUIRED');
     if (($row['kb_type'] ?? null) === 'arpg_talent') {
         require_once __DIR__.'/modules/TalentRanks.php';
         af_advinv_assert_talent_mutation($uid,$row);

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'af_acs_check_implant_overload' => 'This procedure may cause critical overload. Confirm that you accept this outcome.',
     'af_acs_check_title'=>'Gameplay check',
     'af_acs_check_unavailable'=>'This check is unavailable.',
     'af_acs_check_guaranteed'=>'Guaranteed action',

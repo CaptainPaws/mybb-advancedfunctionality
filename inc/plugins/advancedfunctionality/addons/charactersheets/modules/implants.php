@@ -6,7 +6,7 @@ require_once AF_ADDONS.'advancedinventory/modules/Implants.php';
 require_once AF_ADDONS.'advancedcombatsystem/modules/Domain/CyberneticLoad.php';
 
 /** Call only after checking access to the sheet and its source. */
-function af_cs_implant_projection(int $uid, int $sheetId, ?array $origin): ?array
+function af_cs_implant_projection(int $uid, int $sheetId, ?array $origin, array $baseStats = []): ?array
 {
     if ($uid < 1 || $sheetId < 1 || !af_is_addon_enabled('advancedinventory') || !af_is_addon_enabled('knowledgebase')
         || !af_advinv_implant_storage_ready()) return null;
@@ -14,6 +14,7 @@ function af_cs_implant_projection(int $uid, int $sheetId, ?array $origin): ?arra
     $installed = af_advinv_installed_implants($uid,$sheetId);
     $anatomy = $origin ? af_kb_anatomy_resolve($origin['key'],$origin['rules'],$origin['version']) : null;
     if (!$installed && $anatomy === null) return null;
+    if (!empty($anatomy['capacity_stats'])) $anatomy = af_cs_implant_capacity($anatomy,$baseStats);
     $occupied = [];
     foreach ($installed as $implant) {
         $size = $implant['definition']['rules']['size'] ?? null;
@@ -43,6 +44,35 @@ function af_cs_implant_projection(int $uid, int $sheetId, ?array $origin): ?arra
     }
     unset($implant);
     return ['anatomy'=>$anatomy,'installed'=>$installed,'occupied'=>$occupied,'load'=>AF_ACS_CyberneticLoad::project($installed,$anatomy)];
+}
+
+/** Capacity terms read only the verified pre-loadout base, so an implant cannot increase its own allowance. */
+function af_cs_implant_capacity(array $anatomy, array $baseStats): array
+{
+    require_once AF_ADDONS.'advancedcombatsystem/modules/Application/MechanicalPropertiesService.php';
+    $property = new AF_ACS_MechanicalProperty(AF_ACS_MechanicalPropertyKind::Maximum,'implant_capacity');
+    $policy = new AF_ACS_MechanicalPolicy($property,'acs-implant-capacity.v1','load','load_units','percent','factor',
+        'half_up','integer',min:0,max:2147483647);
+    $rows = [];
+    $registry = af_kb_arpg_character_stat_registry();
+    try {
+        foreach ($anatomy['capacity_stats'] as $key=>$factor) {
+            $field = $registry[$key]['vm_field'];
+            $value = AF_ACS_Numeric::number($baseStats[$field] ?? null);
+            $rows[] = new AF_ACS_MechanicalModifier($property,AF_ACS_MechanicalOperation::Flat,$value*$factor,
+                'load_units','load',0,'anatomy','capacity_stats.'.$key);
+        }
+        $base = AF_ACS_Numeric::number($anatomy['capacity'] ?? null);
+        $pin = ['declared_version'=>'1','fingerprint'=>af_kb_arpg_acs_fingerprint($anatomy['pins'])];
+        $source = new AF_ACS_MechanicalSource(AF_ACS_MechanicalSourceKind::Origin,'anatomy:capacity',$pin);
+        $input = new AF_ACS_MechanicalInput($source,$rows);
+        $result = (new AF_ACS_MechanicalPropertiesService())->readDraft([$property->id()=>$base],[$input],[$policy])->serverData();
+        $anatomy['capacity'] = $result['properties'][$property->id()] ?? null;
+        $anatomy['capacity_provenance'] = $result['provenance'][$property->id()] ?? [];
+    } catch (DomainException $error) {
+        $anatomy['capacity'] = null;
+    }
+    return $anatomy;
 }
 
 function af_cs_active_implant_sources(array $installed): array
@@ -101,7 +131,14 @@ function af_cs_cybernetic_panel(array $sheet, array $profile): string
     $key = af_charactersheets_arpg_profile_choice($profile,'character_origin','character_race');
     $definition = is_string($key) && $key !== '' ? af_kb_specialization_owner_definition('arpg_origin',$key,false) : null;
     $origin = $definition ? ['key'=>$key,'rules'=>$definition['rules'],'version'=>$definition['definition_version']] : null;
-    $view = af_cs_implant_projection((int)$sheet['uid'],(int)$sheet['id'],$origin);
+    $anatomy = $origin ? af_kb_anatomy_resolve($origin['key'],$origin['rules'],$origin['version']) : null;
+    if (!empty($anatomy['capacity_stats'])) {
+        af_charactersheets_require_modules(['combat_snapshot']);
+        $snapshot = af_charactersheets_prepare_combat_snapshot((int)$sheet['id'],(int)$sheet['uid']);
+        $view = $snapshot['cybernetics'] ?? null;
+    } else {
+        $view = af_cs_implant_projection((int)$sheet['uid'],(int)$sheet['id'],$origin);
+    }
     if ($view === null) return '';
 
     $escape = 'htmlspecialchars_uni';

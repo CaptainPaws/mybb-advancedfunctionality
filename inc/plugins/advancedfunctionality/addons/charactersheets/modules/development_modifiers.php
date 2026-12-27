@@ -17,7 +17,11 @@ function af_cs_apply_development_modifiers(array $stats, array $developmentSourc
         if (!$rows || !is_array($rows)) continue;
         require_once AF_ADDONS.'knowledgebase/modules/arpg_specialization.php';
         require_once AF_ADDONS.'advancedcombatsystem/modules/Application/MechanicalPropertiesService.php';
-        $kind = $source['kind'] === 'implant' ? AF_ACS_MechanicalSourceKind::Implant : AF_ACS_MechanicalSourceKind::Talent;
+        $kind = match ($source['kind']) {
+            'implant'=>AF_ACS_MechanicalSourceKind::Implant,
+            'rules'=>AF_ACS_MechanicalSourceKind::Rules,
+            default=>AF_ACS_MechanicalSourceKind::Talent,
+        };
         $implant = $kind === AF_ACS_MechanicalSourceKind::Implant ? new AF_ACS_ImplantMechanicalState(true,true,true) : null;
         $modifiers = [];
         foreach ($rows as $index=>$row) {

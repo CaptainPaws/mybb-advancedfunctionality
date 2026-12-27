@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'af_acs_check_implant_overload' => 'Процедура может привести к критической перегрузке. Подтвердите, что учитываете этот результат.',
     'af_acs_check_title'=>'Игровая проверка',
     'af_acs_check_unavailable'=>'Проверка недоступна.',
     'af_acs_check_guaranteed'=>'Гарантированное действие',

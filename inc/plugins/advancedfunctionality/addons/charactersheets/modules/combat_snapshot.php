@@ -428,11 +428,16 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
     if (af_is_addon_enabled('advancedinventory') && af_advinv_implant_storage_ready()) {
         af_cs_snapshot_select('af_advinv_implants','uid='.$uid.' AND sheet_id='.$sheetId,$readSet);
         if ($db->table_exists('af_advinv_owner_state')) af_cs_snapshot_select('af_advinv_owner_state','uid='.$uid,$readSet);
-        $cybernetics = af_cs_implant_projection($uid,$sheetId,$definitions['origin'] ?? null);
+        $cybernetics = af_cs_implant_projection($uid,$sheetId,$definitions['origin'] ?? null,$baseStats);
     }
     $implantSources = af_cs_active_implant_sources($cybernetics['installed'] ?? []);
     array_push($resistanceSources,...$implantSources);
     $typedTalents = array_values(array_filter($epSources,static fn(array $source): bool => $source['kind'] === 'talent'));
+    if (($cybernetics['load']['state'] ?? null) === 'critical' && !empty($cybernetics['anatomy']['critical_modifiers'])) {
+        $pin = reset($cybernetics['anatomy']['pins']);
+        $typedTalents[] = ['kind'=>'rules','id'=>'anatomy:overload','version'=>$pin,
+            'rules'=>['math_modifiers'=>$cybernetics['anatomy']['critical_modifiers']]];
+    }
     $development = af_cs_apply_development_modifiers($stats,[...$typedTalents,...$implantSources],$mechanical ? [] : ($talentFacts['specialization_inputs'] ?? []));
     $stats = $development['stats'];
     if ($development['invalid']) af_cs_snapshot_issue($issues,'development_modifier_unavailable','development','warning');

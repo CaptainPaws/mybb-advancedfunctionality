@@ -138,7 +138,8 @@ final class AF_ACS_ActionCatalog
             foreach ($implants as $degree=>$plan) {
                 $item = af_kb_arpg_acs_lookup('arpg_item',$plan['key']);
                 $changes[$degree] = ['title'=>$item ? af_kb_pick_text($item,'title') : '',
-                    'before'=>$plan['load_before'],'after'=>$plan['load_after'],'capacity'=>$plan['capacity']];
+                    'before'=>$plan['load_before'],'after'=>$plan['load_after'],'capacity'=>$plan['capacity'],
+                    'warning'=>$plan['overload'] ? AF_ACS_CheckLabels::text('implant_overload') : ''];
             }
             $implantPreview = ['implant_changes'=>array_values($changes),'implant_confirmation'=>AF_ACS_ImplantProcedures::fingerprint($implants)];
         }

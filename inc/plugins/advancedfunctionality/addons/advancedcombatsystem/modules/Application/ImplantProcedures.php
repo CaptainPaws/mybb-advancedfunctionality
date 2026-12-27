@@ -25,7 +25,7 @@ final class AF_ACS_ImplantProcedures
         // Cross-owner procedures need a separate durable patient consent grant.
         if ($action->mode !== AF_ACS_ExecutionMode::Immediate || $action->data['target'] !== 'self'
             || !in_array($action->data['category'],['medical','technical'],true)
-            || $actor !== $entity['owner_uid'] || !af_is_addon_enabled('advancedinventory')
+            || !in_array('inventory.implant',$action->data['capabilities'],true) || $actor !== $entity['owner_uid'] || !af_is_addon_enabled('advancedinventory')
             || !af_is_addon_enabled('knowledgebase') || !af_is_addon_enabled('charactersheets')) {
             throw new RuntimeException('ACS_CHECK_CAPABILITY');
         }
@@ -50,7 +50,7 @@ final class AF_ACS_ImplantProcedures
             foreach ($snapshot['sources'] as $source) {
                 if ($source['type'] !== 'arpg_origin') continue;
                 $origin = $source['key'];
-                $anatomy = af_kb_anatomy_resolve($origin,$source['rules'],$source['version']);
+                $anatomy = $snapshot['cybernetics']['anatomy'] ?? null;
                 break;
             }
             $installed = af_advinv_installed_implants($uid,$sheetId,$locked);
@@ -98,12 +98,20 @@ final class AF_ACS_ImplantProcedures
                 $updated = $installed;
                 if ($after === null) unset($updated[$id]); else $updated[$id] = $after+['definition'=>$definition];
                 $load = AF_ACS_CyberneticLoad::project($updated,$anatomy);
-                if (in_array($operation,['install','activate'],true) && in_array($load['state'],['unavailable','critical'],true)) {
-                    throw new RuntimeException('ACS_IMPLANT_CAPACITY_UNAVAILABLE');
+                if (in_array($operation,['install','activate'],true)) {
+                    $policy = $anatomy['overload'] ?? [];
+                    $permitted = $load['state'] !== 'unavailable' && $operation === 'install' && isset($policy['maximum_percent'])
+                        && in_array($action->reference->key,$policy['actions'],true)
+                        && (!empty($action->data['check']['minimum_rank']) || !empty($action->data['check']['requirements']))
+                        && $load['used'] * 100 <= $load['capacity'] * $policy['maximum_percent'];
+                    if ($load['state'] === 'unavailable' || ($load['state'] === 'critical' && !$permitted)) {
+                        throw new RuntimeException('ACS_IMPLANT_CAPACITY_UNAVAILABLE');
+                    }
                 }
                 $plans[$degree] = ['item_id'=>$id,'key'=>$key,'pin'=>$definition['definition_version'],
                     'before'=>$before,'after'=>$after,'anatomy_pins'=>$anatomy['pins'] ?? [],
-                    'load_before'=>$loadBefore['used'],'load_after'=>$load['used'],'capacity'=>$load['capacity']];
+                    'load_before'=>$loadBefore['used'],'load_after'=>$load['used'],'capacity'=>$load['capacity'],
+                    'overload'=>$load['state'] === 'critical'];
             }
             return $plans;
         };

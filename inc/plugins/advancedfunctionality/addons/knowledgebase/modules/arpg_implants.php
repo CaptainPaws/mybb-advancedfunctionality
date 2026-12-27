@@ -53,7 +53,7 @@ function af_kb_implant_rules_valid(array $rules): bool
 
 function af_kb_anatomy_rules_valid(mixed $anatomy): bool
 {
-    if (!is_array($anatomy) || array_diff(array_keys($anatomy),['schema','base','capacity','thresholds','slots'])
+    if (!is_array($anatomy) || array_diff(array_keys($anatomy),['schema','base','capacity','capacity_stats','thresholds','slots','overload','critical_modifiers'])
         || ($anatomy['schema'] ?? null) !== 'af-kb.anatomy.v1'
         || (array_key_exists('base',$anatomy) && !af_kb_implant_token($anatomy['base']))
         || (array_key_exists('capacity',$anatomy) && !af_kb_implant_units($anatomy['capacity']))) return false;
@@ -61,6 +61,24 @@ function af_kb_anatomy_rules_valid(mixed $anatomy): bool
     if (!is_array($thresholds) || !array_is_list($thresholds) || count($thresholds) !== 2
         || !is_int($thresholds[0]) || !is_int($thresholds[1]) || $thresholds[0] < 0
         || $thresholds[0] >= $thresholds[1] || $thresholds[1] >= 100) return false;
+    $terms = $anatomy['capacity_stats'] ?? [];
+    if (!is_array($terms)) return false;
+    $stats = af_kb_arpg_character_stat_registry();
+    foreach ($terms as $key=>$factor) {
+        if (!isset($stats[$key]) || !af_kb_arpg_math_number($factor) || $factor < 0) return false;
+    }
+    if (array_key_exists('overload',$anatomy)) {
+        $policy = $anatomy['overload'];
+        if (!is_array($policy) || array_diff(array_keys($policy),['actions','maximum_percent'])
+            || !af_kb_implant_keys($policy['actions'] ?? null) || !$policy['actions']
+            || !af_kb_implant_units($policy['maximum_percent'] ?? null,101)) return false;
+    }
+    $penalties = $anatomy['critical_modifiers'] ?? [];
+    if (!is_array($penalties) || !array_is_list($penalties) || count($penalties) > 32) return false;
+    foreach ($penalties as $row) {
+        $target = is_array($row) ? af_kb_specialization_modifier_target($row) : null;
+        if ($target === null || $target['key'] === 'ep') return false;
+    }
     $slots = $anatomy['slots'] ?? [];
     if (!is_array($slots) || count($slots) > 64) return false;
     foreach ($slots as $key=>$slot) {
