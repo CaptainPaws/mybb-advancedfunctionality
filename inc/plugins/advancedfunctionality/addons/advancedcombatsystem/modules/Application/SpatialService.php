@@ -34,7 +34,9 @@ final class AF_ACS_SpatialService
     public function catalog(string $sid,string $eid,string $actor):array
     {
         $s=$this->repo->spatialProjection($sid,$eid);if($s['pin']===null)return [];$gm=(new AF_ACS_SessionService($this->repo,$this->access))->view($sid)['can_manage'];if(!AF_ACS_Spatial::disclosed($s,$actor,$gm))return [];$d=AF_ACS_Spatial::definition($s['pin']);$from=AF_ACS_Spatial::position($s,$actor);$out=[];
-        foreach($s['zones'] as $z)if($z['id']!==$from&&($gm||$z['visibility']==='public')){$edge=$s['connections'][$from.':'.$z['id']]??null;$out[]=['key'=>'spatial:move:'.$z['id'],'label'=>'Переместиться · '.$z['name'],'supported'=>true,'category'=>'spatial','spatial_action'=>true,'target_policy'=>['kind'=>'self_only'],'target'=>'self','ap_cost'=>$edge['ap_cost']??1];}
+        $encounter=$this->repo->encounter($sid,$eid);
+        $r3=AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($encounter))===AF_ACS_GameplayPolicy::R3;
+        foreach($s['zones'] as $z)if($z['id']!==$from&&($gm||$z['visibility']==='public')){$edge=$s['connections'][$from.':'.$z['id']]??null;if($r3&&($edge['status']??null)!=='open')continue;$out[]=['key'=>'spatial:move:'.$z['id'],'label'=>'Переместиться · '.$z['name'],'supported'=>true,'category'=>'spatial','spatial_action'=>true,'target_policy'=>['kind'=>'self_only'],'target'=>'self','ap_cost'=>$edge['ap_cost']??1];}
         $q=(new AF_ACS_QueryService($this->repo,$this->access))->builderScope($sid,$eid);foreach($q['targets'] as $t)if($t['id']!==$actor&&in_array($actor,$t['known_to']??[],true))foreach(['engage'=>'Вступить в контакт','leave'=>'Выйти из контакта'] as $kind=>$label)$out[]=['key'=>'spatial:'.$kind.':'.$t['id'],'label'=>$label.' · '.$t['name'],'category'=>'spatial','spatial_action'=>true,'supported'=>true,'target_policy'=>['kind'=>'any_entity'],'legal_targets'=>[$t['id']],'ap_cost'=>$kind==='engage'?$d['engage_ap']:$d['leave_ap']];return $out;
     }
     public function prepare(string $sid,string $eid,string $actor,string $key,array $targets,?string $draft):array

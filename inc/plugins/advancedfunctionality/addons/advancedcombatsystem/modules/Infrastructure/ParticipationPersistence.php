@@ -13,6 +13,9 @@ trait AF_ACS_ParticipationPersistence
     public function configureParticipation(array $session,array $enc,array $policy):array
     {
         $this->commandWrite();AF_ACS_Participation::policy($policy);
+        if (isset($policy['finishing']) && AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($enc))!==AF_ACS_GameplayPolicy::R3) {
+            throw new RuntimeException('ACS_PARTICIPATION_FINISH_DENIED');
+        }
         if($enc['status']!=='preparation'||$enc['round_number']!=='0'||$enc['start_operation_id']!==null)throw new RuntimeException('ACS_ENCOUNTER_TRANSITION_BLOCKED');
         foreach(['encounter_version','next_event_sequence'] as $field)self::integer($enc[$field],'18446744073709551614');
         $config=json_decode($enc['config_json'],true,64,JSON_THROW_ON_ERROR);$config['participation_policy']=$policy;

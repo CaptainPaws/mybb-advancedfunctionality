@@ -162,17 +162,31 @@ final class AF_ACS_Effects
         if(!empty($a['auto_hit']))self::fail('reaction_ability_override_unsupported');
         if(($a['type']??'active')!=='active'||!is_array($a['effects']??null)||!array_is_list($a['effects']))self::fail('reaction_effect_unsupported');
         $ref=$t['effect_ref']??[];self::fields($ref,['type','key','effect_index']);$index=AF_ACS_Numeric::integer($ref['effect_index']??null,0,2147483647);
-        if(($ref['type']??null)!=='arpg_ability'||($ref['key']??null)!==$snapshot['ability']['ref']['key']||($a['schema']??null)!=='af_kb.arpg.rules.v1'||!in_array($a['targeting']??null,['self','single_ally','multiple','all_allies'],true))self::fail('reaction_effect_unsupported');
+        $counter=($a['application_mode']??null)==='counterattack';
+        if(($ref['type']??null)!=='arpg_ability'||($ref['key']??null)!==$snapshot['ability']['ref']['key']||($a['schema']??null)!=='af_kb.arpg.rules.v1'||!in_array($a['targeting']??null,$counter?['single_enemy']:['self','single_ally','multiple','all_allies'],true))self::fail('reaction_effect_unsupported');
+        $range=$counter?AF_ACS_Spatial::range($a['range']??null):null;
+        if ($counter) unset($a['application_mode'],$a['range']);
         foreach(['resources','cost_value','cost_resource','conditions','application_conditions','usage_limits','timing','formula_refs','formula_ref','math_modifiers','modifiers','base_stats','reflection','lifesteal','triggers','max_charges','cooldown','cooldown_value','cast_time','duration','duration_value','range','action_cost','stacking','upgrade_requirements','application_mode','summon','grants','immunities','formula_profile','damage_value','heal_value','shield_value'] as $field)if(!empty($a[$field]))self::fail('reaction_ability_override_unsupported');
         $e=$a['effects'][$index]??null;if(!is_array($e))self::fail('reaction_effect_unsupported');
-        self::fields($e,['kind','effect_type','target','targeting','value','value_mode','can_crit','notes','categories','limit','mass','chance','chance_scope','remove_stacks','control_type','scope','scope_key','absorbs','barrier_priority','duration_value','duration_unit','costs_per_target']);
+        self::fields($e,['kind','effect_type','target','targeting','value','value_mode','can_crit','notes','categories','limit','mass','chance','chance_scope','remove_stacks','control_type','scope','scope_key','absorbs','barrier_priority','duration_value','duration_unit','costs_per_target',...($counter?['damage_type','damage_element']:[])]);
         foreach(['target','targeting'] as $field)if(array_key_exists($field,$e)&&$e[$field]!==$a['targeting'])self::fail('reaction_effect_unsupported');
         if(array_key_exists('can_crit',$e)&&!is_bool($e['can_crit'])||array_key_exists('can_crit',$a)&&!is_bool($a['can_crit']))self::fail('reaction_effect_unsupported');
         $kind=$e['effect_type']??$e['kind']??null;
         if(isset($e['kind'],$e['effect_type'])&&$e['kind']!==$e['effect_type']||($e['can_crit']??false)!==false||($a['can_crit']??false)!==false)self::fail('reaction_effect_unsupported');
         $selection=$a['targeting'];$extraCosts=[];$targetCount=null;
         if(array_key_exists('target_count',$a)){if(!is_array($a['target_count'])||array_diff(array_keys($a['target_count']),['min','max']))self::fail('reaction_target_count_unsupported');$min=AF_ACS_Numeric::integer($a['target_count']['min']??null,1,100);$max=AF_ACS_Numeric::integer($a['target_count']['max']??null,$min,100);$targetCount=['min'=>$min,'max'=>$max];}
-        if($kind==='control'&&($e['control_type']??null)==='intercept'){
+        if ($counter) {
+            if ($t['event']!=='after_damage' || $kind!=='damage' || count($a['effects'])!==1 || $index!==0
+                || array_diff(array_keys($e),['kind','effect_type','target','targeting','value','value_mode','can_crit','notes','damage_type','damage_element'])
+                || ($e['value_mode']??'flat')!=='flat' || $targetCount!==null || !empty($a['passive_effects'])) self::fail('reaction_counterattack_unsupported');
+            $type=$e['damage_type']??$a['damage_type']??null;
+            $element=$e['damage_element']??$a['damage_element']??null;
+            $amount=AF_ACS_Numeric::number($e['value']??null);
+            if (!in_array($type,['physical','elemental','true'],true) || $amount<0
+                || ($type==='elemental' ? !is_string($element) || $element==='' : $element!==null)) self::fail('reaction_counterattack_unsupported');
+            $effect=['kind'=>'counterattack','amount'=>$amount,'damage_type'=>$type,'damage_element'=>$element,'range'=>$range];
+            $probability=100;$selection='self';
+        }elseif($kind==='control'&&($e['control_type']??null)==='intercept'){
             if($selection!=='single_ally'||!in_array($t['event'],['on_targeted','before_hit'],true)||array_diff(array_keys($e),['kind','effect_type','target','targeting','control_type','chance','can_crit','notes']))self::fail('reaction_intercept_unsupported');
             $probability=array_key_exists('chance',$e)?AF_ACS_Numeric::number($e['chance']):100;if($probability<0||$probability>100)self::fail('reaction_intercept_unsupported');$effect=['kind'=>'intercept'];
         }elseif($kind==='shield'){
@@ -192,7 +206,12 @@ final class AF_ACS_Effects
         if(in_array($kind,['heal','cleanse','dispel'],true)&&($selection!=='self'||array_intersect(array_keys($e),['control_type','scope','scope_key','absorbs','barrier_priority','duration_value','duration_unit','costs_per_target'])))self::fail('reaction_effect_unsupported');
         $passives=self::passiveSpec($a,$snapshot['passives']??[],$t['limits']);
         $costs=self::reactionCosts($a['costs']??[]);
+        if ($counter && array_filter($costs,static fn($cost)=>($cost['resource']??null)!=='ep')) self::fail('reaction_counterattack_unsupported');
         return ['phase'=>$t['event'],'priority'=>$priority,'condition'=>$predicate,'effect'=>$effect,'probability'=>$probability,'costs'=>$costs,'trigger_ref'=>$snapshot['trigger']['ref'],'ability_ref'=>$snapshot['ability']['ref'],'effect_ref'=>$ref]+($selection!=='self'?['selection'=>$selection,'per_target_costs'=>$extraCosts]:[])+($passives?['passives'=>$passives]:[])+($targetCount!==null?['target_count'=>$targetCount]:[]);
+    }
+    public static function reactionNeedsSample(array $spec):bool
+    {
+        return $spec['probability']<100 || $spec['effect']['kind']==='counterattack';
     }
     private static function passiveRefs(array $ability):array
     {
@@ -773,6 +792,15 @@ final class AF_ACS_Effects
                 if(!$old||$old['participation']!==$op['from']||!($op['from']==='engaged'&&in_array($op['to'],['surrendered','escaped','withdrawn','captured'],true)||$op['from']==='surrendered'&&$op['to']==='captured'))self::fail('ACS_PARTICIPATION_STATE_CONFLICT');
                 $v['participants'][$id]['participation']=$op['to'];++$v['participants'][$id]['version'];$events[]=['type'=>'participation','entity_id'=>$id,'before'=>$old['participation'],'after'=>$op['to']];
                 if (isset($op['r3_encounter_id'])) self::leaveCombat($v,$id,self::id($op['r3_encounter_id']),$events);
+            } elseif ($kind==='confirm_death') {
+                self::fields($op,['kind','entity_id','r3_encounter_id']);
+                $id=self::id($op['entity_id']);$encounter=self::id($op['r3_encounter_id']);
+                if (($v['entities'][$id]['life_state']??null)!=='incapacitated' || $v['entities'][$id]['hp']!==0) {
+                    self::fail('ACS_PARTICIPATION_FINISH_DENIED');
+                }
+                $v['entities'][$id]['life_state']='dead';self::bump($v['entities'][$id]);
+                $signals[]=['type'=>'life_transition','entity_id'=>$id,'from'=>'incapacitated','to'=>'dead'];
+                self::leaveCombat($v,$id,$encounter,$events);
             }elseif($kind==='object_damage'){
                 self::fields($op,['kind','entity_id','expected_version','amount','damage_type']);$id=self::id($op['entity_id']??null);
                 if(!isset($v['objects'][$id]))self::fail('ACS_OBJECT_UNAVAILABLE');$old=$v['objects'][$id];

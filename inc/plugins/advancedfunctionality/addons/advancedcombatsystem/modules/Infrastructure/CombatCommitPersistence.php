@@ -88,6 +88,9 @@ trait AF_ACS_CombatCommitPersistence
         }
         $roles=array_filter($f['session_roles'],static fn($r)=>(string)$r['uid']===$uid && ($r['expires_at']===null || (int)$r['expires_at']>$now));
         if (!array_intersect(array_column($roles,'role'),['owner','gm','assistant_gm','player'])) { throw new RuntimeException('ACS_COMBAT_PERMISSION_DENIED'); }
+        if (in_array('participation:finish',array_column($actions,'ability_key'),true)
+            && !AF_ACS_AuthorizationService::sessionGm($session,array_values($roles),$uid)
+            && !$this->access->administrator()) throw new RuntimeException('ACS_PARTICIPATION_FINISH_DENIED');
         $visibleEntities=[];foreach($f['participants'] as $participant)if($participant['participation']==='engaged')$visibleEntities[(string)$participant['entity_id']]=json_decode($participant['visibility_json'],true)['scope']??null;
         $controlEffects=[];foreach($f['effects'] as $effect){$instance=json_decode($effect['payload_json'],true,64,JSON_THROW_ON_ERROR)['instance']??null;if($instance&&$instance['encounter_id']===$row['encounter_id'])$controlEffects[]=$instance;}
         $entities=self::indexed($f['entities']);
