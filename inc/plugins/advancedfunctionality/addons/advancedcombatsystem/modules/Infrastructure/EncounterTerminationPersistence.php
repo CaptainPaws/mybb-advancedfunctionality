@@ -51,12 +51,17 @@ trait AF_ACS_EncounterTerminationPersistence
             [$time,$session['id'],$encounter['id'],$encounter['status'],$request['encounter_version']])['affected']!==1) {
             throw new RuntimeException('ACS_VERSION_CONFLICT');
         }
+        $updated=$this->encounter($session['id'],$encounter['id']);
         $session['_command_result']=[
             'encounter_id'=>$encounter['id'],'encounter_sequence'=>$encounter['next_event_sequence'],
-            'encounter_version'=>$this->encounter($session['id'],$encounter['id'])['encounter_version'],
+            'encounter_version'=>$updated['encounter_version'],
             'status'=>'terminated','previous_status'=>$encounter['status'],'round_number'=>$encounter['round_number'],
             'terminated_at'=>$time,'reason_code'=>$request['termination_reason'],'winner_side_id'=>null,
         ];
+        if (AF_ACS_GameplayPolicy::version(AF_ACS_GameplayPolicy::configuration($encounter))===AF_ACS_GameplayPolicy::R3) {
+            $session['_command_result']['cleanup']=['statuses'=>$this->expireCombatStatuses($session,$updated),
+                'barriers'=>$this->expireCombatBarriers($session,$updated)];
+        }
         return $session;
     }
 

@@ -17,7 +17,10 @@ trait AF_ACS_BarrierPersistence
         $reactions=$this->reactionProjection($sid,$eid,false)['entries'];
         $orphans=$this->sql('SELECT e.id FROM '.$this->table('effects').' e LEFT JOIN '.$this->table('barrier_pools')." p ON p.effect_id=e.id WHERE e.session_id=? AND e.encounter_id=? AND JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.kind'))='barrier' AND p.id IS NULL",[$sid,$eid])['rows'];if($orphans)throw new RuntimeException('ACS_BARRIER_PROJECTION_INVALID');
         foreach($rows as $r){$data=json_decode($r['payload_json'],true,64,JSON_THROW_ON_ERROR);$p=$data['pool']??[];$id=self::integer((string)$r['id']);$reaction=$reactions[$data['origin_reaction_id']??'']??null;
-            $required=['source_entity_id','source_ref','scope','scope_key','targets','strength','maximum_strength','barrier_priority','applied_order','status','version','absorbs','duration'];if(!is_array($p)||array_diff($required,array_keys($p))||array_diff(array_keys($p),[...$required,'last_duration_boundary'])||!is_array($p['duration']??null)||array_keys($p['duration'])!==['value','unit'])throw new RuntimeException('ACS_BARRIER_SCHEMA_INVALID');
+            $required=['source_entity_id','source_ref','scope','scope_key','targets','strength','maximum_strength','barrier_priority','applied_order','status','version','absorbs','duration'];if(!is_array($p)||array_diff($required,array_keys($p))||array_diff(array_keys($p),[...$required,'last_duration_boundary','departed_targets'])||!is_array($p['duration']??null)||array_keys($p['duration'])!==['value','unit'])throw new RuntimeException('ACS_BARRIER_SCHEMA_INVALID');
+            $departed=$p['departed_targets']??[];
+            if (!is_array($departed) || !array_is_list($departed) || array_diff($departed,$p['targets'])
+                || count(array_unique($departed))!==count($departed)) throw new RuntimeException('ACS_BARRIER_PROJECTION_INVALID');
             if(($data['schema_version']??null)!==1||($data['kind']??null)!=='barrier'||!$reaction||$reaction['spec']['effect']['kind']!=='mass_defense'||($p['source_entity_id']??null)!==$r['source_entity_id']||($p['source_ref']??null)!==$reaction['spec']['ability_ref']||$r['scope']!=='combat')throw new RuntimeException('ACS_BARRIER_PIN_INVALID');
             $origin=$this->sql('SELECT definition_snapshot_id FROM '.$this->table('reactions').' WHERE id=?',[$reaction['id']])['rows'][0]??[];
             if($r['definition_snapshot_id']!==(string)($origin['definition_snapshot_id']??'')||$r['effect_key']!==$p['source_ref']['key']||$r['duration_unit']!==$p['duration']['unit']||$r['effect_status']!==$p['status']||(int)$r['stacks']!==($p['status']==='active'?1:0))throw new RuntimeException('ACS_BARRIER_PIN_INVALID');
@@ -43,6 +46,8 @@ trait AF_ACS_BarrierPersistence
                 foreach($p['targets'] as $target)$this->sql('INSERT INTO '.$this->table('barrier_targets').' (pool_id,entity_id) VALUES (?,?)',[$poolId,$target]);$map[$id]=$poolId;
             }else{$row=$rows[$id]??null;if(!$row||(int)$row['pool_version']!==$old['version']||$p['version']<=$old['version'])throw new RuntimeException('ACS_VERSION_CONFLICT');
                 if($p['duration']['unit']!==$old['duration']['unit'])throw new RuntimeException('ACS_BARRIER_IMMUTABLE');
+                $departed=$old['departed_targets']??[];
+                if (array_slice($p['departed_targets']??[],0,count($departed))!==$departed) throw new RuntimeException('ACS_BARRIER_IMMUTABLE');
                 foreach(['source_entity_id','source_ref','scope','scope_key','targets','maximum_strength','barrier_priority','absorbs','applied_order'] as $k)if($p[$k]!==$old[$k])throw new RuntimeException('ACS_BARRIER_IMMUTABLE');
                 if($this->sql('UPDATE '.$this->table('barrier_pools').' SET strength=?,status=?,pool_version=? WHERE id=? AND pool_version=?',[$p['strength'],$p['status'],$p['version'],$id,$old['version']])['affected']!==1)throw new RuntimeException('ACS_VERSION_CONFLICT');
                 $data=json_decode($row['payload_json'],true,64,JSON_THROW_ON_ERROR);$data['pool']=$p;

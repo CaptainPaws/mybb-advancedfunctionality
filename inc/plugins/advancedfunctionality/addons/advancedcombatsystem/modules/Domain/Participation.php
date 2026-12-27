@@ -80,6 +80,10 @@ final class AF_ACS_Participation
             $out[$id]=['result'=>$success===null?'conditional':($success?'departed':'failed')]+$check;
         }
         if($mode==='seal'&&in_array($kind,['surrender','capture'],true)&&$tape!==AF_ACS_PreparedAction::TAPE)throw new DomainException('ACS_PARTICIPATION_TAPE_INVALID');
+        if (AF_ACS_GameplayPolicy::version($context)===AF_ACS_GameplayPolicy::R3) {
+            foreach ($effects as &$effect) $effect['r3_encounter_id']=$context['status_scope']['encounter_id'];
+            unset($effect);
+        }
         return ['effects'=>$effects,'results'=>$out,'needs_roll'=>$random];
     }
 }

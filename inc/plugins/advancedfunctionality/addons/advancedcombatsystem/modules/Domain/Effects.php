@@ -289,6 +289,8 @@ final class AF_ACS_Effects
             }
             AF_ACS_Numeric::number($competition['strength']??null);
         }
+        if (array_key_exists('source_bound',$spec['mechanical_parameters'])
+            && !is_bool($spec['mechanical_parameters']['source_bound'])) self::fail('status_source_binding_invalid');
         if(array_key_exists('blocks_ordinary_actions',$spec['mechanical_parameters'])&&!is_bool($spec['mechanical_parameters']['blocks_ordinary_actions']))self::fail('status_control_contract_invalid');
         if(($spec['mechanical_parameters']['blocks_ordinary_actions']??false)===true&&($spec['duration']['unit']!=='target_turn'||(!empty($spec['periodic'])&&($spec['duration_event']??null)!=='on_turn_end')))self::fail('status_control_timing_unsupported');
         if(array_intersect(array_keys($spec['mechanical_parameters']),['invisible','hidden','concealed','reveal_on_action']))self::fail('ACS_AWARENESS_UNSUPPORTED');
@@ -459,6 +461,38 @@ final class AF_ACS_Effects
         }else self::fail('status_operation_unsupported');
         AF_ACS_FormLayers::transition($before,$state,$events);
     }
+    /** Confirmed departure ends combat effects on the target and effects requiring the source. */
+    private static function leaveCombat(array &$state,string $entity,string $encounter,array &$events):void
+    {
+        $before=$state;
+        foreach ($state['status_instances']??[] as $id=>$row) {
+            if ($row['status']!=='active' || $row['encounter_id']!==$encounter) continue;
+            $onTarget=$row['target_entity_id']===$entity && $row['spec']['scope']==='combat';
+            $bound=$row['source_entity_id']===$entity && (($row['spec']['mechanical_parameters']['source_bound']??false)
+                || (isset($row['spec']['upkeep']) && !$row['spec']['upkeep']['autonomous']));
+            if (!$onTarget && !$bound) continue;
+            $ended=&$state['status_instances'][$id];
+            $ended['status']='removed';$ended['stacks']=0;self::bump($ended);
+            $events[]=['type'=>'status_combat_ended','id'=>(string)$id];
+            unset($ended);
+        }
+        AF_ACS_FormLayers::transition($before,$state,$events);
+        foreach ($state['barriers'] as $id=>&$pool) {
+            if ($pool['status']!=='active') continue;
+            if ($pool['source_entity_id']===$entity && $pool['duration']['unit']==='own_turn') {
+                $pool['status']='expired';self::bump($pool);
+                $events[]=['type'=>'barrier_source_departed','pool_id'=>(string)$id,'entity_id'=>$entity];
+                continue;
+            }
+            if (!in_array($entity,$pool['targets'],true)
+                || in_array($entity,$pool['departed_targets']??[],true)) continue;
+            $pool['departed_targets'][]=$entity;
+            if (count($pool['departed_targets'])===count($pool['targets'])) $pool['status']='expired';
+            self::bump($pool);
+            $events[]=['type'=>'barrier_target_departed','pool_id'=>(string)$id,'entity_id'=>$entity];
+        }
+        unset($pool);
+    }
     /** S1.1–S1.3: applicability only. Never creates an instance or executes status payloads. */
     public static function status(array $definition,array $event,?array $roll=null,string $mode='preview'): AF_ACS_StatusEvaluation
     {
@@ -553,11 +587,15 @@ final class AF_ACS_Effects
     }
     private static function pool(array $p,array $entities): void
     {
-        self::fields($p,['source_entity_id','source_ref','scope','scope_key','targets','strength','maximum_strength','barrier_priority','applied_order','status','version','absorbs','duration','last_duration_boundary']);
+        self::fields($p,['source_entity_id','source_ref','scope','scope_key','targets','strength','maximum_strength','barrier_priority','applied_order','status','version','absorbs','duration','last_duration_boundary','departed_targets']);
         if(!isset($entities[self::id($p['source_entity_id']??null)]))self::fail('effects_entity_missing');self::ref($p['source_ref']??null);
         if(!in_array($p['scope']??null,['per_target','shared_pool'],true) || !is_string($p['scope_key']??null) || $p['scope_key']===''
             || !is_array($p['targets']??null) || !array_is_list($p['targets']) || !$p['targets'])self::fail('effects_barrier_invalid');
         $seen=[];foreach($p['targets'] as $id){$id=self::id($id);if(!isset($entities[$id])||isset($seen[$id]))self::fail('effects_barrier_invalid');$seen[$id]=true;}
+        $departed=$p['departed_targets']??[];
+        if (!is_array($departed) || !array_is_list($departed)
+            || array_diff_key(array_fill_keys($departed,true),$seen) || count(array_unique($departed))!==count($departed)
+            || ($p['status']==='active' && count($departed)===count($seen))) self::fail('effects_barrier_invalid');
         if($p['scope']==='per_target' && (count($seen)!==1 || $p['scope_key']!==(string)$p['targets'][0]))self::fail('effects_barrier_invalid');
         $strength=self::integer($p['strength']??null);$maximum=self::integer($p['maximum_strength']??null);
         if($strength>$maximum || !in_array($p['status']??null,['active','destroyed','replaced','expired'],true)
@@ -731,9 +769,10 @@ final class AF_ACS_Effects
         foreach($action['effects'] as $op){
             if(!is_array($op)||!is_string($op['kind']??null))self::fail('effects_operation_invalid');$kind=$op['kind'];
             if($kind==='participation'){
-                self::fields($op,['kind','entity_id','from','to']);$id=self::id($op['entity_id']);$old=$v['participants'][$id]??null;
+                self::fields($op,['kind','entity_id','from','to','r3_encounter_id']);$id=self::id($op['entity_id']);$old=$v['participants'][$id]??null;
                 if(!$old||$old['participation']!==$op['from']||!($op['from']==='engaged'&&in_array($op['to'],['surrendered','escaped','withdrawn','captured'],true)||$op['from']==='surrendered'&&$op['to']==='captured'))self::fail('ACS_PARTICIPATION_STATE_CONFLICT');
                 $v['participants'][$id]['participation']=$op['to'];++$v['participants'][$id]['version'];$events[]=['type'=>'participation','entity_id'=>$id,'before'=>$old['participation'],'after'=>$op['to']];
+                if (isset($op['r3_encounter_id'])) self::leaveCombat($v,$id,self::id($op['r3_encounter_id']),$events);
             }elseif($kind==='object_damage'){
                 self::fields($op,['kind','entity_id','expected_version','amount','damage_type']);$id=self::id($op['entity_id']??null);
                 if(!isset($v['objects'][$id]))self::fail('ACS_OBJECT_UNAVAILABLE');$old=$v['objects'][$id];
@@ -762,7 +801,7 @@ final class AF_ACS_Effects
                         usort($queue,static fn($a,$b)=>$v['barriers'][$a]['barrier_priority']<=>$v['barriers'][$b]['barrier_priority'] ?: $v['barriers'][$a]['applied_order']<=>$v['barriers'][$b]['applied_order'] ?: self::order($a,$b));
                         if($c['damage_type']!=='true')foreach($queue as $poolId){
                             $p=&$v['barriers'][$poolId];
-                            if(!$left||$p['status']!=='active'||!in_array($id,array_map('strval',$p['targets']),true)||!in_array($c['damage_type'],$p['absorbs'],true)){unset($p);continue;}
+                            if(!$left||$p['status']!=='active'||!in_array($id,array_map('strval',$p['targets']),true)||!in_array($c['damage_type'],$p['absorbs'],true)||in_array($id,$p['departed_targets']??[],true)){unset($p);continue;}
                             $take=min($left,$p['strength']);$p['strength']-=$take;$left-=$take;$absorbed+=$take;if($take)self::bump($p);
                             if($p['strength']===0)$p['status']='destroyed';
                             $events[]=['type'=>'barrier_absorb','pool_id'=>(string)$poolId,'entity_id'=>$id,'source_index'=>$c['source_index'],'amount'=>$take];unset($p);
