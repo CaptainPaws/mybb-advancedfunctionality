@@ -518,3 +518,7 @@ without replacing the source or recalculating through Resolver.
 [Контракт намерений, владельческих квитанций и событий ACS](ACS_INTENT_EVENT_CONTRACT.md).
 
 [Правила эпизода и управляемая миграция](ACS_EPISODE_RULESET_CONTRACT.md).
+
+## APETS-COMBAT-01 — источник постоянного питомца
+
+Фабрика `af_advancedcombatsystem_entities()` устанавливает опциональный AdvancedPets provider, сохраняя поддержку явно переданного поставщика. `RegistrationSource` проверяет `IC-ACS.permanent-pet-preparation.v1`, идентичность владельца, ключ экземпляра и fingerprint. Для DTO с привязкой AdvancedPets прямой legacy-переход записи закрыт. [Граница допуска и возврата](../design/acs/ACS_R3_PET_INTEGRATION_CONTRACT.md#доступность-в-apets-combat-01)

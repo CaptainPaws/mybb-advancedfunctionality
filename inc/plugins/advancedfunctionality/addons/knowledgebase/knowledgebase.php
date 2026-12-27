@@ -16,6 +16,7 @@ require_once AF_KB_BASE . 'modules/arpg_elements.php';
 require_once AF_KB_BASE . 'modules/arpg_ability_catalog.php';
 require_once AF_KB_BASE . 'modules/arpg_editor.php';
 require_once AF_KB_BASE . 'modules/arpg_bestiary.php';
+require_once AF_KB_BASE . 'modules/arpg_pets.php';
 require_once AF_KB_BASE . 'modules/arpg_competency.php';
 require_once AF_KB_BASE . 'modules/arpg_specialization.php';
 require_once AF_KB_BASE . 'modules/arpg_implants.php';
@@ -97,6 +98,7 @@ function af_kb_arpg_type_registry(): array
         'arpg_archetype' => ['entity_kind' => 'archetype', 'service' => false, 'title_ru' => 'ARPG: Архетипы', 'title_en' => 'ARPG: Archetypes', 'base_ep_field' => $baseEpField],
         'arpg_element' => ['entity_kind' => 'element', 'service' => false, 'title_ru' => 'ARPG: Стихии', 'title_en' => 'ARPG: Elements'],
         'arpg_faction' => ['entity_kind' => 'faction', 'service' => false, 'title_ru' => 'ARPG: Фракции', 'title_en' => 'ARPG: Factions'],
+        'arpg_pet' => ['entity_kind' => 'pet', 'service' => false, 'title_ru' => 'ARPG: Питомцы', 'title_en' => 'ARPG: Pets'],
         'arpg_bestiary' => ['entity_kind' => 'bestiary', 'service' => false, 'title_ru' => 'ARPG: Бестиарий', 'title_en' => 'ARPG: Bestiary'],
         'arpg_ability' => ['entity_kind' => 'ability', 'service' => false, 'title_ru' => 'ARPG: Способности', 'title_en' => 'ARPG: Abilities'],
         'arpg_talent' => ['entity_kind' => 'talent', 'service' => false, 'title_ru' => 'ARPG: Таланты', 'title_en' => 'ARPG: Talents'],
@@ -1135,6 +1137,17 @@ function af_kb_default_arpg_type_definitions(): array
                 ['path' => 'rules.material_usage_text', 'type' => 'string', 'default' => ''],
                 ['path' => 'rules.quest_usage_text', 'type' => 'string', 'default' => ''],
             ],
+            'arpg_pet' => [
+                ['path' => 'rules.rarity', 'type' => 'string', 'required' => true],
+                ['path' => 'rules.combat_allowed', 'type' => 'boolean', 'default' => false],
+                ['path' => 'rules.transfer_allowed', 'type' => 'boolean', 'default' => false],
+                ['path' => 'rules.bestiary', 'type' => 'object'],
+                ['path' => 'rules.max_hp', 'type' => 'number', 'min' => 0],
+                ['path' => 'rules.sources', 'type' => 'array', 'item' => ['type' => 'string']],
+                ['path' => 'rules.acquisition', 'type' => 'object'],
+                ['path' => 'rules.progression', 'type' => 'object'],
+                ['path' => 'rules.expedition', 'type' => 'object'],
+            ],
             'arpg_bestiary' => [
                 ['path' => 'rules.family', 'type' => 'string', 'required' => true, 'default' => ''],
                 ['path' => 'rules.archetype', 'type' => 'string', 'required' => true, 'default' => ''],
@@ -1937,6 +1950,14 @@ function af_knowledgebase_activate(): bool
     return true;
 }
 
+function af_knowledgebase_upgrade(): bool
+{
+    global $db;
+    if (!$db->table_exists('af_kb_types')) return false;
+    af_kb_seed_arpg_types('arpg_pet');
+    return true;
+}
+
 function af_knowledgebase_deactivate(): bool
 {
     af_kb_remove_alias_file_if_owned();
@@ -2430,14 +2451,14 @@ function af_kb_seed_character_categories(): void
     }
 }
 
-function af_kb_seed_arpg_types(): void
+function af_kb_seed_arpg_types(?string $only = null): void
 {
     global $db;
 
     $definitions = af_kb_default_arpg_type_definitions();
     foreach ($definitions as $idx => $defaultRow) {
         $typeKey = (string)($defaultRow['type_key'] ?? '');
-        if ($typeKey === '') {
+        if ($typeKey === '' || ($only !== null && $typeKey !== $only)) {
             continue;
         }
 
@@ -6967,6 +6988,10 @@ function af_kb_validate_arpg_envelope(string $type, array $payload, bool $isServ
 
 function af_kb_validate_arpg_public_entity(string $entityKind, array $payload, array &$errors): void
 {
+    if ($entityKind === 'pet') {
+        $reason = af_kb_pet_rules_error($payload['rules']);
+        if ($reason !== null) $errors[] = $reason;
+    }
     if ($entityKind === 'archetype' && array_key_exists('specialization_limit', $payload['rules'])
         && !af_kb_specialization_limit_valid($payload['rules']['specialization_limit'])) {
         $errors[] = af_kb_specialization_label('class_limit_invalid');
@@ -7368,6 +7393,10 @@ function af_kb_validate_arpg_entry_by_type(string $type, array $payload, array &
         && !af_kb_implant_rules_valid($payload['rules'])) {
         $errors[] = af_kb_is_ru() ? 'Проверьте определение импланта в rules.implant.' : 'Check the implant definition in rules.implant.';
     }
+    if ($type === 'arpg_item' && array_key_exists('pet_treat', $payload['rules'])
+        && !af_kb_pet_treat_rules_valid($payload['rules'])) {
+        $errors[] = 'pet_treat_definition_invalid';
+    }
     if ($type === 'arpg_origin' && array_key_exists('anatomy',$payload['rules'])
         && !af_kb_anatomy_rules_valid($payload['rules']['anatomy'])) {
         $errors[] = af_kb_is_ru() ? 'Проверьте анатомический шаблон в rules.anatomy.' : 'Check the anatomical template in rules.anatomy.';
@@ -7384,6 +7413,15 @@ function af_kb_validate_arpg_entry_by_type(string $type, array $payload, array &
     if ($type === 'arpg_ability' && array_key_exists('ability_catalog', $payload['rules'])
         && !af_kb_ability_catalog_metadata_valid($payload['rules']['ability_catalog'])) {
         $errors[] = 'Invalid rules.ability_catalog metadata (expected version 1).';
+    }
+
+    if ($type === 'arpg_pet' && is_array($reference = $payload['rules']['bestiary'] ?? null)
+        && $reference && !array_key_exists('definition_version',$reference)) {
+        $bestiary = af_kb_pet_bestiary($reference,true);
+        if ($bestiary !== null) {
+            $payload['rules']['bestiary']['definition_version'] = array_intersect_key(
+                $bestiary['definition_version'],array_flip(['declared_version','fingerprint']));
+        }
     }
 
     if ($isService) {

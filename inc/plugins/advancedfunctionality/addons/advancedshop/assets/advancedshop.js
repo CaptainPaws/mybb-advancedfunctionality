@@ -465,12 +465,15 @@
     }
     if (isAbilitiesSuccess && links.abilities) {
       actions += '<button type="button" class="af-shop-btn af-shop-btn--secondary" data-af-shop-nav="' + escapeHtml(String(links.abilities)) + '">В способности</button>';
-    } else if (links.inventory && String(data.success_target)!=='appearance') {
+    } else if (links.inventory && !['appearance', 'pets'].includes(String(data.success_target))) {
       actions += '<button type="button" class="af-shop-btn af-shop-btn--secondary" data-af-shop-nav="' + escapeHtml(String(links.inventory)) + '">В инвентарь</button>';
     }
 
     if(links.appearance)actions+='<button type="button" class="af-shop-btn af-shop-btn--secondary" data-af-shop-nav="'+escapeHtml(String(links.appearance))+'">В мастерскую</button>';
-    var successText = String(data.success_target)==='appearance' ? 'Новые слоты доступны в мастерской. Активация не требуется.' : isAbilitiesSuccess
+    if (links.pets) {
+      actions += '<button type="button" class="af-shop-btn af-shop-btn--secondary" data-af-shop-nav="' + escapeHtml(String(links.pets)) + '">К питомцам</button>';
+    }
+    var successText = links.pets ? 'Питомцы добавлены в коллекцию.' : String(data.success_target)==='appearance' ? 'Новые слоты доступны в мастерской. Активация не требуется.' : isAbilitiesSuccess
       ? 'Способность добавлена в способности.'
       : 'Предмет добавлен в инвентарь.';
 
@@ -683,7 +686,7 @@
 
       var shop3 = (checkout.closest('[data-shop]') || document.body).getAttribute('data-shop') || 'game';
 
-      withLoading(checkout, post(buildActionUrl('shop_checkout', 'shop=' + encodeURIComponent(shop3)), {checkout_key:checkout.getAttribute('data-checkout-key')||'', development_quote:checkout.getAttribute('data-development-quote')||''})).then(function(res) {
+      withLoading(checkout, post(buildActionUrl('shop_checkout', 'shop=' + encodeURIComponent(shop3)), {checkout_key:checkout.getAttribute('data-checkout-key')||'', development_quote:checkout.getAttribute('data-development-quote')||'', pet_quote:checkout.getAttribute('data-pet-quote')||''})).then(function(res) {
         if (res.ok) {
           persistCheckoutSuccess(res);
           window.location.reload();

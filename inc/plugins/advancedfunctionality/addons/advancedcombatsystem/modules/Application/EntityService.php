@@ -111,6 +111,9 @@ final class AF_ACS_EntityService
             }
         }
         if(empty($dto['ready']))throw new AF_ACS_RegistrationBlocked($dto['diagnostics']??[['code'=>'snapshot_source_unavailable','path'=>'source','severity'=>'error']]);
+        if ($kind === 'pet' && isset($dto['permanent_pet_binding'])) {
+            if ($write) throw new AF_ACS_RegistrationBlocked([['code'=>'pet_admission_required','path'=>'source','severity'=>'error']]);
+        }
         $phase='source_validation';
         $issues=[];$stats=(array)($dto['characteristics']??[]);
         AF_ACS_CapabilityValidator::stats($stats,$issues);
@@ -174,7 +177,7 @@ final class AF_ACS_EntityService
         $name=trim((string)($input['name']??''));
         if ($name==='') $name=$isCharacter
             ? (($dto['identity']['character_name']??'') ?: 'Персонаж · лист #'.$key)
-            : 'Бестиарий · '.$key;
+            : ($kind === 'pet' ? (string)($dto['identity']['character_name'] ?? $key) : 'Бестиарий · '.$key);
         if(mb_strlen($name)>191)throw new RuntimeException('ACS_INVALID_TEXT');
         return $hp+['kind'=>$kind,'owner_uid'=>$isOwned?(string)$owner:null,'controller_uid'=>$isOwned?(string)$owner:(string)$actor,
             'sheet_id'=>$isCharacter?$key:null,'source'=>['source_system'=>$kind==='pet'?'permanent_pet':($isCharacter?'charactersheets':'knowledgebase'),'source_key'=>$key,'contract_id'=>$kind==='pet'?'ic-acs.permanent-pet.v1':($isCharacter?'ic-cs.combat-preparation.v1':'ic-kb.read.v1'),'contract_version'=>'1'],

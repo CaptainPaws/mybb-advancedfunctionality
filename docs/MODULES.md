@@ -20,6 +20,7 @@
 | [advancedjsbandle](addons/advancedjsbandle/README.md) | JS bundle; имя папки зафиксировано с фактической опечаткой | [Связи](addons/advancedjsbandle/INTEGRATIONS.md) |
 | [advancedmenu](addons/advancedmenu/README.md) | Навигация и меню | [Связи](addons/advancedmenu/INTEGRATIONS.md) |
 | [advancedmessenger](addons/advancedmessenger/README.md) | Личные сообщения | [Связи](addons/advancedmessenger/INTEGRATIONS.md) |
+| [advancedpets](addons/advancedpets/README.md) | Коллекция питомцев и питомник | [Связи](addons/advancedpets/INTEGRATIONS.md) |
 | [advancedpostcounter](addons/advancedpostcounter/README.md) | Счётчик сообщений | [Связи](addons/advancedpostcounter/INTEGRATIONS.md) |
 | [advancedposteravatar](addons/advancedposteravatar/README.md) | Аватар автора сообщения | [Связи](addons/advancedposteravatar/INTEGRATIONS.md) |
 | [advancedprofilefields](addons/advancedprofilefields/README.md) | Поля профиля и secondary avatar API | [Связи](addons/advancedprofilefields/INTEGRATIONS.md) |
