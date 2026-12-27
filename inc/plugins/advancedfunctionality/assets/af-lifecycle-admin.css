@@ -1,0 +1,45 @@
+.af-lifecycle-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: .4rem;
+}
+
+.af-lifecycle-form {
+    margin: 0;
+}
+
+.af-lifecycle-controls .submit_button {
+    box-sizing: border-box;
+    min-height: 2.25rem;
+    line-height: 1.35;
+    font: inherit;
+    padding: .38rem .65rem;
+}
+
+.af-lifecycle-controls summary {
+    display: list-item;
+    width: fit-content;
+    cursor: pointer;
+}
+
+.af-lifecycle-controls details ul {
+    list-style: none;
+    margin: .35rem 0;
+    padding: 0;
+}
+
+.af-lifecycle-controls details li + li {
+    margin-top: .35rem;
+}
+
+.af-lifecycle-controls details p {
+    margin: .65rem 0 .25rem;
+    font-weight: bold;
+}
+
+.af-lifecycle-controls :focus-visible,
+.af-lifecycle-form :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}

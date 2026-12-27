@@ -9,6 +9,6 @@ ATF владеет page shell, slots, modal, template lease/restore и визу�
 - [Спецификация интерфейса ACP Studio](../../ATFThemeStudio/ATF_STUDIO_UI_SPECIFICATION.md).
 - [Интеграции и контракты](INTEGRATIONS.md) · [ROADMAP](../../ROADMAP.md) · [AGENTS](../../../AGENTS.md) · [Core](../../ARCHITECTURE.md).
 
-- [Обновление ATF 0.49.45 и восстановление после прерванного отключения](../../ATFThemeStudio/README.md#обновление-и-восстановление-жизненного-цикла-в-atf-04945).
+- [Обновление ATF и восстановление частичной подготовки](../../ARCHITECTURE.md#обновление-mybb-и-восстановление).
 
 Срез 42065223; runtime не проверялся.

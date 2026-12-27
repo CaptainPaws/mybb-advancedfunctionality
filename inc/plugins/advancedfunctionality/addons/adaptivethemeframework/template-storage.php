@@ -64,27 +64,44 @@ function af_atf_require_template_storage(array $tables): void
     }
 }
 
-/** DDL is restricted to ACP lifecycle entry points, outside any lease transaction. */
-function af_atf_prepare_template_storage(bool $allowNewOwnership): void
+/** Read-only discovery for the owner lifecycle and ACP preview. */
+function af_atf_template_storage_plan(bool $allowNewOwnership): array
 {
     global $db;
-    af_adaptivethemeframework_activation_stage('template_storage_preflight');
-    $tables = af_atf_template_storage_tables();
+    $engines = af_atf_template_storage_engines(af_atf_template_storage_tables());
     $ownership = TABLE_PREFIX.AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME;
-    $engines = af_atf_template_storage_engines($tables);
-    if ($allowNewOwnership && $engines[$ownership] === null
-        && !$db->table_exists(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME)) {
-        unset($engines[$ownership]);
-    }
+    $newOwnership = $allowNewOwnership && $engines[$ownership] === null
+        && !$db->table_exists(AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME);
+    $required = $engines;
+    if ($newOwnership) unset($required[$ownership]);
+    return [
+        'engines' => $engines,
+        'new_ownership' => $newOwnership,
+        'convert' => array_keys($required, 'MyISAM', true),
+        'blocked' => array_filter($required, static fn($engine) => $engine !== 'InnoDB' && $engine !== 'MyISAM'),
+    ];
+}
 
-    $convert = array_keys($engines, 'MyISAM', true);
-    $blocked = array_filter($engines, static fn($engine) => $engine !== 'InnoDB' && $engine !== 'MyISAM');
-    if ($blocked || ($convert && (!defined('IN_ADMINCP') || !IN_ADMINCP))) {
-        af_atf_require_template_storage(array_keys($engines));
-    }
-    if (!$convert && isset($engines[$ownership])) return;
-    if (!defined('IN_ADMINCP') || !IN_ADMINCP) return;
+/** Lifecycle callbacks can check readiness, but cannot authorize a conversion. */
+function af_atf_prepare_template_storage(bool $allowNewOwnership): void
+{
+    af_adaptivethemeframework_activation_stage('template_storage_preflight');
+    $plan = af_atf_template_storage_plan($allowNewOwnership);
+    $tables = array_merge(array_keys($plan['blocked']), $plan['convert']);
+    if ($tables) af_atf_require_template_storage($tables);
+}
 
+/** Shared privilege/capability checks. The ACP preview leaves the writer session untouched. */
+function af_atf_template_storage_preflight(array $plan, bool $execute = false): void
+{
+    global $db;
+    if ($plan['blocked']) {
+        throw new RuntimeException('ATF_TEMPLATE_STORAGE_NOT_TRANSACTIONAL: '.implode(', ', array_keys($plan['blocked'])));
+    }
+    if (!$plan['convert'] && !$plan['new_ownership']) return;
+    if (!defined('IN_ADMINCP') || !IN_ADMINCP) {
+        throw new RuntimeException('ATF_TEMPLATE_STORAGE_ACP_REQUIRED');
+    }
     // The AF ACP caller holds the lifecycle lock across preflight, DDL and the
     // original operation. Never let an implicit DDL commit end another transaction.
     $session = af_atf_template_storage_query('SELECT DATABASE() AS name, @@autocommit AS autocommit,
@@ -95,8 +112,10 @@ function af_atf_prepare_template_storage(bool $allowNewOwnership): void
         throw new RuntimeException('ATF_TEMPLATE_TRANSACTION_UNAVAILABLE: a separate autocommit writer is required.');
     }
     // MySQL refuses this statement inside an active transaction. Preserve the session's isolation.
-    af_atf_template_storage_query('SET TRANSACTION ISOLATION LEVEL '.str_replace('-', ' ', $session['isolation']),
-        'writer transaction state');
+    if ($execute) {
+        af_atf_template_storage_query('SET TRANSACTION ISOLATION LEVEL '.str_replace('-', ' ', $session['isolation']),
+            'writer transaction state');
+    }
 
     $supported = false;
     $result = af_atf_template_storage_query('SHOW ENGINES', 'InnoDB availability');
@@ -108,18 +127,55 @@ function af_atf_prepare_template_storage(bool $allowNewOwnership): void
     }
     if (!$supported) throw new RuntimeException('ATF_TEMPLATE_STORAGE_UNAVAILABLE: enable InnoDB on the MySQL server.');
 
-    $required = array_fill_keys($convert, ['ALTER', 'CREATE', 'INSERT']);
-    if (!isset($engines[$ownership])) $required[$ownership] = ['CREATE'];
-    af_atf_template_storage_check_grants($session['name'], (bool)$session['partial_revokes'], $required, $engines);
+    foreach ($plan['convert'] as $table) {
+        $indexes = [];
+        $result = af_atf_template_storage_query("SHOW INDEX FROM `{$table}`", 'inspect indexes for '.$table);
+        while ($row = $db->fetch_array($result)) {
+            if ((int)$row['Seq_in_index'] === 1) $indexes[] = $row['Column_name'];
+        }
+        $result = af_atf_template_storage_query("SHOW COLUMNS FROM `{$table}`", 'inspect columns for '.$table);
+        while ($row = $db->fetch_array($result)) {
+            if (stripos($row['Extra'], 'auto_increment') !== false && !in_array($row['Field'], $indexes, true)) {
+                throw new RuntimeException('ATF_TEMPLATE_STORAGE_AUTO_INCREMENT_INDEX: '.$table.'.'.$row['Field']);
+            }
+        }
+    }
 
-    foreach ($convert as $table) {
-        af_adaptivethemeframework_activation_stage("template_storage_convert[table={$table}]");
-        af_atf_template_storage_query("ALTER TABLE `{$table}` ENGINE=InnoDB",
-            "{$table}=MyISAM. Check database grants, disk space and metadata locks. Retry the same ACP action");
-        af_atf_require_template_storage([$table]);
+    $required = array_fill_keys($plan['convert'], ['ALTER', 'CREATE', 'INSERT']);
+    if ($plan['new_ownership']) $required[TABLE_PREFIX.AF_ADAPTIVETHEMEFRAMEWORK_TEMPLATE_TABLE_NAME] = ['CREATE'];
+    af_atf_template_storage_check_grants($session['name'], (bool)$session['partial_revokes'], $required, $plan['engines']);
+}
+
+/** The common ACP controller calls this under the owner lock, after checking the current plan. */
+function af_atf_convert_template_storage(array $plan): void
+{
+    global $db, $mybb;
+    if (!defined('IN_ADMINCP') || !IN_ADMINCP || !AF_Owner_Maintenance::allowed()
+        || $mybb->get_input('backup_created') !== 'yes') {
+        throw new RuntimeException('ATF_TEMPLATE_STORAGE_CONFIRMATION_REQUIRED');
+    }
+    AF_Owner_Maintenance::checkPost();
+    af_atf_template_storage_preflight($plan, true);
+
+    // Bound time spent waiting for a metadata lock on the writer.
+    $timeoutRow = $db->fetch_array(af_atf_template_storage_query('SELECT @@SESSION.lock_wait_timeout AS seconds', 'metadata lock timeout'));
+    $timeout = (int)$timeoutRow['seconds'];
+    af_atf_template_storage_query('SET SESSION lock_wait_timeout='.min(10, $timeout), 'metadata lock timeout');
+    try {
+        foreach ($plan['convert'] as $table) {
+            af_adaptivethemeframework_activation_stage("template_storage_convert[table={$table}]");
+            $engine = af_atf_template_storage_engines([$table])[$table];
+            if ($engine === 'InnoDB') continue;
+            if ($engine !== 'MyISAM') throw new RuntimeException('ATF_TEMPLATE_STORAGE_PLAN_CHANGED: '.$table);
+            af_atf_template_storage_query("ALTER TABLE `{$table}` ENGINE=InnoDB",
+                "{$table}=MyISAM. Check database grants, disk space and metadata locks. Retry the same ACP action");
+            af_atf_require_template_storage([$table]);
+        }
+    } finally {
+        af_atf_template_storage_query('SET SESSION lock_wait_timeout='.$timeout, 'restore metadata lock timeout');
     }
     af_adaptivethemeframework_activation_stage('template_storage_verify');
-    af_atf_require_template_storage(array_keys($engines));
+    af_atf_prepare_template_storage($plan['new_ownership']);
 }
 
 function af_atf_template_storage_query(string $sql, string $context): mixed

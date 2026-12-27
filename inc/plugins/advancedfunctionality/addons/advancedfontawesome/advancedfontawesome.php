@@ -8,7 +8,7 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 if (!defined('AF_ADDONS')) { die('AdvancedFunctionality core required'); }
 
 define('AF_AFO_ID', 'advancedfontawesome');
-define('AF_AFO_VER', '1.0.0');
+define('AF_AFO_VER', '1.0.1');
 define('AF_AFO_BASE', AF_ADDONS . AF_AFO_ID . '/');
 define('AF_AFO_TPL_FILE', AF_AFO_BASE . 'templates/advancedfontawesome.html');
 
@@ -623,6 +623,8 @@ function af_afo_admin_page_output_header(): void
 {
     global $mybb;
 
+    if (!af_is_addon_enabled(AF_AFO_ID)) return;
+
     // Мы хотим только forum-management add/edit
     $module = (string)$mybb->get_input('module');
     if ($module !== 'forum-management') {
@@ -691,9 +693,6 @@ function af_afo_install_acp_bridge_plugin(): void
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
-// если AF_ADDONS не определён (в ACP так бывает), определим мягко — нам нужно лишь пройти guard в аддоне
-if (!defined('AF_ADDONS')) { define('AF_ADDONS', 1); }
-
 function af_advancedfontawesome_bridge_info()
 {
     return [
@@ -702,7 +701,7 @@ function af_advancedfontawesome_bridge_info()
         'website' => '',
         'author' => 'AF',
         'authorsite' => '',
-        'version' => '1.0.0',
+        'version' => '1.0.1',
         'compatibility' => '18*'
     ];
 }
@@ -713,7 +712,8 @@ function af_advancedfontawesome_bridge_deactivate() {}
 function af_advancedfontawesome_bridge_load_addon(): void
 {
     static \$loaded = false;
-    if (\$loaded) return;
+    if (\$loaded || !function_exists('af_is_addon_enabled')
+        || !af_is_addon_enabled('advancedfontawesome')) return;
 
     \$file = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/advancedfontawesome/advancedfontawesome.php';
     if (@file_exists(\$file)) {

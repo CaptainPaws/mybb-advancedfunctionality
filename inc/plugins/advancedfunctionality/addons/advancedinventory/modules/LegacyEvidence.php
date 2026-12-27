@@ -9,7 +9,8 @@ final class AF_ADVINV_LegacyEvidence
     public static function render(string $url): string
     {
         global $mybb;
-        $html = '<h2>Сверка исторических выдач</h2><form method="post" action="'
+        $html = self::renderCorrection($url);
+        $html .= '<h2>Сверка исторических выдач</h2><form method="post" action="'
             . AF_Owner_Maintenance::esc($url) . '"><input type="hidden" name="my_post_key" value="'
             . AF_Owner_Maintenance::esc($mybb->post_code) . '">'
             . '<label>UID <input type="number" min="1" name="evidence_uid" required></label> '
@@ -35,6 +36,12 @@ final class AF_ADVINV_LegacyEvidence
         }
     }
 
+    private static function renderCorrection(string $url): string
+    {
+        require_once __DIR__.'/ShopLinkRepair.php';
+        return AF_ADVINV_ShopLinkRepair::render($url);
+    }
+
     private static function inspect(int $uid, int $orderId, int $otherOrder, int $itemId): array
     {
         global $db;
@@ -46,6 +53,10 @@ final class AF_ADVINV_LegacyEvidence
         }
         $item = $itemId > 0 ? self::read(AF_ADVINV_TABLE_ITEMS, "uid={$uid} AND id={$itemId}", 'id', 1) : [];
         $report['inventory_item'] = $item;
+        $report['quantity_evidence'] = $item ? [
+            'current_stack_qty' => (int)$item[0]['qty'],
+            'historical_consumption' => 'NOT_ESTABLISHED_FROM_CURRENT_QUANTITY',
+        ] : [];
         foreach (array_unique([$orderId, $otherOrder]) as $number) {
             if ($number < 1) {
                 continue;
@@ -83,6 +94,17 @@ final class AF_ADVINV_LegacyEvidence
                 $entry['lines'][$line] = ['state' => $state, 'receipt' => $receipt, 'slot_grant' => $slot];
             }
             $entry['truncated_lines'] = max(0, count($lines) - 25);
+            $links = [];
+            foreach (array_keys($entry['lines']) as $line) {
+                $mapping = AF_ADVINV_ShopLinkRepair::read($uid, $number, $line);
+                if ($mapping === []) continue;
+                if (($mapping['state'] ?? '') === 'corrected'
+                    && ($mapping['receipt_hash'] ?? '') !== ($entry['lines'][$line]['receipt']['result_hash'] ?? null)) {
+                    $mapping['state'] = 'RECEIPT_CHANGED';
+                }
+                $links[$line] = $mapping;
+            }
+            $entry['confirmed_reconciliation'] = $links;
             $report['orders'][$number] = $entry;
         }
 
@@ -90,7 +112,9 @@ final class AF_ADVINV_LegacyEvidence
             $report['dependencies'] = [
                 'equipped' => self::read('af_advinv_equipped', "uid={$uid} AND item_id={$itemId}", 'item_id', 25),
                 'support_slots' => self::read('af_advinv_support_slots', "uid={$uid} AND item_id={$itemId}", 'item_id', 25),
-                'active_reservations' => self::read('af_advinv_reservations', "item_id={$itemId} AND status='active'", 'id', 25),
+                'reservations' => self::read('af_advinv_reservations', "owner_uid={$uid} AND item_id={$itemId}", 'id', 25),
+                'owner_operations' => self::read('af_advinv_external_operations',
+                    "owner_uid={$uid} AND item_id={$itemId}", 'operation_key', 25),
                 'prepared_operations' => self::read('af_advinv_external_operations',
                     "owner_uid={$uid} AND status='prepared' AND (item_id IS NULL OR item_id={$itemId})", 'operation_key', 25),
                 'legacy_appearance' => self::read('af_aa_active', "entity_type='user' AND entity_id={$uid} AND item_id={$itemId}", 'id', 25),
@@ -108,7 +132,7 @@ final class AF_ADVINV_LegacyEvidence
         return $report;
     }
 
-    private static function receiptState(array $receipt, array $line, int $uid, int $order, int $number, int $item): string
+    public static function receiptState(array $receipt, array $line, int $uid, int $order, int $number, int $item): string
     {
         if (!$receipt) {
             return 'OWNER_REVIEW_REQUIRED';
@@ -117,12 +141,16 @@ final class AF_ADVINV_LegacyEvidence
             return 'OWNER_CONFLICT';
         }
         $result = json_decode((string)$receipt['result_json'], true);
+        if (!is_array($result)) return 'RECEIPT_CONFLICT';
         $key = "shop:delivery:{$order}:{$number}";
         $payload = ['uid' => $uid, 'order_id' => $order, 'line' => $number, 'item' => $line];
         $hash = (string)($result['result_hash'] ?? '');
         unset($result['result_hash']);
         if (($result['operation_key'] ?? '') !== $key || $receipt['operation_key'] !== $key
             || ($result['status'] ?? '') !== 'committed'
+            || ($result['schema_version'] ?? null) !== 1
+            || !is_int($result['item_id'] ?? null) || $result['item_id'] < 1
+            || !is_int($result['qty'] ?? null) || $result['qty'] < 1
             || ($result['order_id'] ?? null) !== $order || ($result['line'] ?? null) !== $number
             || ($result['payload_hash'] ?? '') !== $receipt['payload_hash']
             || !hash_equals((string)$receipt['payload_hash'], hash('sha256', AF_ADVINV_OwnerProtocol::canonical($payload)))

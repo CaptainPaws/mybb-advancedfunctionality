@@ -50,7 +50,7 @@ function advancedfunctionality_info()
         'website'       => '',
         'author'        => 'CaptainPaws',
         'authorsite'    => 'https://github.com/CaptainPaws',
-        'version'       => '1.2.1',
+        'version'       => '1.2.2',
         'compatibility' => '18*',
         'codename'      => AF_PLUGIN_ID
     ];
@@ -81,7 +81,7 @@ function advancedfunctionality_install()
     rebuild_settings();
 
     // 3.1) Инфраструктура theme stylesheets для AF-аддонов
-    af_theme_stylesheets_install_schema();
+    af_theme_stylesheets_install_schema(true);
 
     // 4) Прокси-модуль ACP (чтобы модуль сразу открывался)
     af_write_admin_proxy();
@@ -98,6 +98,14 @@ function advancedfunctionality_install()
 
     // 7) Служебный кэш
     af_write_cache('installed_at', (string)TIME_NOW);
+    if (defined('IN_ADMINCP') && IN_ADMINCP) {
+        require_once AF_ADMIN.'environment.php';
+        try {
+            AF_Admin_Environment::rememberInstallation();
+        } catch (Throwable $error) {
+            af_store_addon_lifecycle_diagnostic(AF_PLUGIN_ID, 'install', 'environment_baseline', $error);
+        }
+    }
 }
 
 
@@ -123,14 +131,29 @@ function advancedfunctionality_activate()
         af_sync_addon_languages($meta, true);
     }
 
+    // Core activation can run through MyBB's plugin page. Keep an unprepared
+    // ATF out of the template and Studio writes until its owner route is used.
+    $skip = [];
+    if (af_is_addon_enabled('adaptivethemeframework')) {
+        try {
+            $atf = AF_Admin::addonBootstrap('adaptivethemeframework');
+            if (!$atf || !is_readable($atf)) throw new RuntimeException('ATF_BOOTSTRAP_UNAVAILABLE');
+            require_once $atf;
+            af_atf_prepare_template_storage(false);
+        } catch (Throwable $error) {
+            $skip[] = 'adaptivethemeframework';
+            af_store_addon_lifecycle_diagnostic('adaptivethemeframework', 'activate', 'template_storage_preflight', $error);
+        }
+    }
+
     // Шаблоны аддонов -> в БД (master templates)
-    af_sync_all_addon_templates(true);
+    af_sync_all_addon_templates(true, $skip);
     af_run_lifecycle_theme_stylesheet_sync('activate');
 
     // Шлюз: обновляем runtime в корне форума из stub
     af_ensure_gateway_runtime(true);
 
-    if (af_is_addon_enabled('adaptivethemeframework')) {
+    if (!$skip && af_is_addon_enabled('adaptivethemeframework')) {
         $atf = AF_Admin::addonBootstrap('adaptivethemeframework');
         if ($atf && is_readable($atf)) {
             require_once $atf;
@@ -438,13 +461,6 @@ function af_format_addon_lifecycle_diagnostic(array $diagnostic): string
         .'; message: '.($diagnostic['message'] ?? 'unknown');
 }
 
-function af_atf_storage_backup_notice(): string
-{
-    global $lang;
-    return $lang->af_atf_storage_backup_notice
-        ?? 'Back up the database before changing ATF. The action converts MyISAM templates, templatesets and ATF template ownership to InnoDB.';
-}
-
 class AF_Admin
 {
     private static ?string $taskSyncFailure = null;
@@ -462,6 +478,12 @@ class AF_Admin
         $addon  = $mybb->get_input('addon');
         $view   = $mybb->get_input('af_view');
 
+        if (($action === 'sync_theme_stylesheets' || strpos($action, 'theme_stylesheets_') === 0)
+            && $mybb->request_method !== 'post') {
+            flash_message($lang->af_lc_confirm_required, 'error');
+            admin_redirect('index.php?module='.AF_PLUGIN_ID.'&af_view=theme_stylesheets');
+        }
+
         if ($action === 'sync_theme_stylesheets') {
             verify_post_check($mybb->get_input('my_post_key'));
             $sync = af_sync_theme_stylesheets(false);
@@ -474,90 +496,13 @@ class AF_Admin
             self::handleThemeStylesheetsAction($action, $addon);
         }
 
-        if ($action && $addon && strpos((string)$action, 'theme_stylesheets_') !== 0) {
-            verify_post_check($mybb->get_input('my_post_key'));
+        require_once AF_ADMIN.'addon-lifecycle.php';
+        if (in_array($action, ['enable', 'disable', 'upgrade', 'uninstall'], true)) {
+            AF_Admin_Lifecycle::handle($addon, $action);
+        }
 
-            $atfUpgrade = $action === 'upgrade' && $addon === 'adaptivethemeframework';
-            if ($addon === 'adaptivethemeframework' && ($atfUpgrade || in_array($action, ['enable', 'disable'], true))
-                && $mybb->request_method !== 'post') {
-                flash_message($lang->af_atf_lifecycle_post_required ?? 'Use the ATF action button in the Addons list.', 'error');
-                admin_redirect('index.php?module='.AF_PLUGIN_ID);
-            }
-
-            if ($action === 'enable' || $atfUpgrade) {
-                try {
-                    $enabled = $atfUpgrade ? self::upgradeAtf() : self::enableAddon($addon);
-                } catch (Throwable $error) {
-                    $enabled = false;
-                    if ($addon === 'adaptivethemeframework') {
-                        $stage = (string)($GLOBALS['af_adaptivethemeframework_activation_stage'] ?? 'af_controller');
-                        af_store_addon_lifecycle_diagnostic($addon, $action, $stage, $error);
-                    }
-                }
-                if ($enabled) {
-                    self::flashTaskResult($atfUpgrade ? ($lang->af_atf_upgraded ?? 'ATF has been updated.') : $lang->af_addon_enabled);
-                } else {
-                    $diagnostic = af_read_addon_lifecycle_diagnostic($addon);
-                    if ($diagnostic === null && $addon === 'advancedinventory' && isset($error)) {
-                        $diagnostic = ['addon'=>$addon,'operation'=>'enable','stage'=>'enable',
-                            'exception'=>'RuntimeException','message'=>preg_match('/\AINV_[A-Z0-9_]{1,90}\z/D',$error->getMessage())
-                                ? $error->getMessage() : 'INV_LIFECYCLE_FAILED'];
-                    }
-                    $message = $diagnostic
-                        ? af_format_addon_lifecycle_diagnostic($diagnostic)
-                        : 'Addon activation failed without a lifecycle diagnostic.';
-                    if (isset($error) && $error instanceof AF_Task_Sync_Failure) {
-                        $message = $lang->sprintf($lang->af_task_sync_failed, $error->getMessage());
-                    }
-                    if ($addon === 'advancedinventory') {
-                        $message .= match ($diagnostic['message'] ?? '') {
-                            'INV_SCHEMA_NOT_READY' => ' Проверьте ACP → AdvancedInventory → Подготовка схемы для ACS.',
-                            'INV_STORAGE_UPGRADE_REQUIRED', 'INV_MAINTENANCE_REQUIRES_OFFLINE_PROTOCOL',
-                            'INV_LEGACY_IMPORT_REVIEW_REQUIRED' => ' Требуется отдельное обслуживание AdvancedInventory перед включением. Проверьте наличие таблиц и согласуйте миграцию с администратором БД.',
-                            default => '',
-                        };
-                    }
-                    flash_message(htmlspecialchars_uni($message), 'error');
-                }
-            } elseif ($action === 'disable') {
-                try {
-                    self::disableAddon($addon);
-                    self::flashTaskResult($lang->af_addon_disabled);
-                } catch (AF_Task_Sync_Failure $error) {
-                    flash_message(htmlspecialchars_uni($lang->sprintf($lang->af_task_sync_failed, $error->getMessage())), 'error');
-                } catch (RuntimeException $error) {
-                    $diagnostic = af_read_addon_lifecycle_diagnostic($addon);
-                    flash_message(htmlspecialchars_uni($diagnostic
-                        ? af_format_addon_lifecycle_diagnostic($diagnostic) : $error->getMessage()), 'error');
-                }
-            } elseif ($action === 'uninstall') {
-                require_once AF_ADMIN . 'addon-purge.php';
-                if ($mybb->request_method !== 'post' || !AF_Owner_Maintenance::allowed()
-                    || !AF_Admin_Addon_Purge::supports($addon) || self::isAddonEnabled($addon)) {
-                    flash_message('Сначала отключите аддон. Требуются права владельца в ACP.', 'error');
-                } else {
-                    try {
-                        AF_Owner_Maintenance::lifecycle($addon, static function () use ($addon): void {
-                            $bootstrap = self::addonBootstrap($addon);
-                            if (!$bootstrap || !is_file($bootstrap)) {
-                                throw new RuntimeException('Исходники аддона недоступны.');
-                            }
-                            require_once $bootstrap;
-                            $uninstall = 'af_' . $addon . '_uninstall';
-                            if (!function_exists($uninstall) || $uninstall() === false) {
-                                throw new RuntimeException('Удаление инфраструктуры не подтверждено.');
-                            }
-                        });
-                        log_admin_action('af_addon_uninstall', $addon);
-                        flash_message('Воспроизводимая инфраструктура удалена. Данные аддона сохранены.', 'success');
-                    } catch (Throwable $error) {
-                        flash_message(htmlspecialchars_uni($error->getMessage()), 'error');
-                    }
-                }
-
-            }
-
-            admin_redirect('index.php?module='.AF_PLUGIN_ID.'&_='.TIME_NOW);
+        if ($view === 'environment' && $mybb->get_input('environment_check') === 'yes') {
+            AF_Admin_Environment::submit();
         }
 
         af_reload_settings_runtime();
@@ -605,9 +550,20 @@ class AF_Admin
             }
         }
 
+        if ($view === '' || $view === 'lifecycle_confirm') {
+            $url = af_asset_build_url('/inc/plugins/advancedfunctionality/assets/af-lifecycle-admin.css');
+            $page->extra_header .= '<link rel="stylesheet" href="'.htmlspecialchars_uni($url).'">';
+        }
+
         $page->output_header($lang->af_admin_title);
 
-        if ($view === 'owner_purge') {
+        if ($view === 'lifecycle_confirm') {
+            AF_Admin_Lifecycle::confirmation($addon, $mybb->get_input('operation'));
+        } elseif ($view === 'lifecycle_diagnostic') {
+            AF_Admin_Lifecycle::diagnostic($addon);
+        } elseif ($view === 'environment') {
+            AF_Admin_Environment::render();
+        } elseif ($view === 'owner_purge') {
             require_once AF_ADMIN . 'addon-purge.php';
             AF_Admin_Addon_Purge::render($addon);
         } elseif ($view === 'atf_template_storage') {
@@ -648,110 +604,54 @@ class AF_Admin
             }
         } else {
             $table = new Table;
-            $table->construct_header($lang->af_tbl_name_desc, ['width' => '55%']);
-            $table->construct_header($lang->af_tbl_version,   ['width' => '10%', 'class' => 'align_center']);
-            $table->construct_header($lang->af_tbl_status,    ['width' => '10%', 'class' => 'align_center']);
-            $table->construct_header($lang->af_tbl_toggle,    ['width' => '15%', 'class' => 'align_center']);
-            $table->construct_header($lang->af_tbl_settings,  ['width' => '10%', 'class' => 'align_center']);
+            $table->construct_header($lang->af_tbl_name_desc);
+            $table->construct_header($lang->af_tbl_version);
+            $table->construct_header($lang->af_tbl_status);
+            $table->construct_header($lang->af_tbl_toggle);
 
-            $addons = self::discoverAddons();
-
-            if (!$addons) {
-                $table->construct_cell($lang->af_no_addons, ['colspan' => 5, 'class'=>'align_center']);
-                $table->construct_row();
-            } else {
-                require_once AF_ADMIN . 'addon-purge.php';
-                foreach ($addons as $meta) {
-                    af_sync_addon_languages($meta, false);
-                    $enabled = self::isAddonEnabled($meta['id']);
-
-                    $name  = htmlspecialchars_uni($meta['name']);
-                    $desc  = htmlspecialchars_uni($meta['description'] ?? '');
-                    $ver   = htmlspecialchars_uni($meta['version'] ?? '1.0.0');
-
-                    $authorHtml = '';
-                    if (!empty($meta['author'])) {
-                        $a = htmlspecialchars_uni($meta['author']);
-                        if (!empty($meta['authorsite'])) {
-                            $u = htmlspecialchars_uni($meta['authorsite']);
-                            $authorHtml = "<br /><span class='smalltext' style='color:#666;'>{$lang->af_author}: <a href=\"{$u}\" target=\"_blank\" rel=\"noopener\">{$a}</a></span>";
-                        } else {
-                            $authorHtml = "<br /><span class='smalltext' style='color:#666;'>{$lang->af_author}: {$a}</span>";
-                        }
-                    }
-
-                    if (!empty($meta['admin']['slug']) && ($enabled || $meta['id'] === 'advancedcombatsystem')) {
-                        $desc .= ($desc ? ' ' : '').'(Админ-страница: '
-                            . 'Advanced functionality → <a href="index.php?module='.AF_PLUGIN_ID.'&amp;af_view='.htmlspecialchars_uni($meta['admin']['slug']).'">'
-                            . htmlspecialchars_uni($meta['admin']['title'] ?? $meta['name']).'</a>)';
-                    }
-
-                    if ($meta['id'] === 'adaptivethemeframework' && AF_Owner_Maintenance::allowed()) {
-                        $desc .= ' <a href="index.php?module=advancedfunctionality&amp;af_view=atf_template_storage">ATF template storage</a>';
-                    }
-                    if ($meta['id'] === 'adaptivethemeframework') {
-                        $desc .= '<p>'.htmlspecialchars_uni(af_atf_storage_backup_notice()).'</p>';
-                    }
-
-                    if (!$enabled && AF_Owner_Maintenance::allowed()) {
-                        if ($meta['id'] === 'advancedinventory') {
-                            $desc .= ' <a href="index.php?module=advancedfunctionality&amp;af_view=advancedinventory&amp;do=legacy_repair">Legacy-фильтры</a>';
-                        } elseif ($meta['id'] === 'advancedappearance') {
-                            $desc .= ' <a href="index.php?module=advancedfunctionality&amp;af_view=advancedappearance&amp;section=legacy_repair">Legacy-назначения</a>';
-                        }
-                    }
-
-                    $nameDesc = "<strong>{$name}</strong><br /><span class='smalltext'>{$desc}</span>{$authorHtml}";
-
-                    $table->construct_cell($nameDesc);
-                    $table->construct_cell($ver, ['class' => 'align_center']);
-                    $table->construct_cell($enabled ? "<span style='color:green;'>{$lang->af_on}</span>" : "<span style='color:#a00;'>{$lang->af_off}</span>", ['class'=>'align_center']);
-
-                    $btn_text  = $enabled ? $lang->af_btn_disable : $lang->af_btn_enable;
-                    $act       = $enabled ? 'disable' : 'enable';
-
-                    $form_html = '<form method="post" action="index.php?module='.AF_PLUGIN_ID.'" style="margin:0;">'
-                        . '<input type="hidden" name="my_post_key" value="'.htmlspecialchars_uni($mybb->post_code).'">'
-                        . '<input type="hidden" name="af_action" value="'.htmlspecialchars_uni($act).'">'
-                        . '<input type="hidden" name="addon" value="'.htmlspecialchars_uni($meta['id']).'">'
-                        . '<input type="submit" class="submit_button" value="'.htmlspecialchars_uni($btn_text).'">'
-                        . '</form>';
-
-                    if ($enabled && $meta['id'] === 'adaptivethemeframework') {
-                        $form_html .= '<form method="post" action="index.php?module='.AF_PLUGIN_ID.'">'
-                            . '<input type="hidden" name="my_post_key" value="'.htmlspecialchars_uni($mybb->post_code).'">'
-                            . '<input type="hidden" name="addon" value="adaptivethemeframework">'
-                            . '<button class="submit_button" name="af_action" value="upgrade">'.htmlspecialchars_uni($lang->af_atf_upgrade ?? 'Update ATF').'</button>'
-                            . '</form>';
-                    }
-
-                    if (!$enabled && AF_Admin_Addon_Purge::supports((string)$meta['id']) && AF_Owner_Maintenance::allowed()) {
-                        $owner = htmlspecialchars_uni((string)$meta['id']);
-                        $form_html .= '<form method="post" action="index.php?module=advancedfunctionality">'
-                            . '<input type="hidden" name="my_post_key" value="' . htmlspecialchars_uni($mybb->post_code) . '">'
-                            . '<input type="hidden" name="addon" value="' . $owner . '">'
-                            . '<button type="submit" name="af_action" value="uninstall">Uninstall</button></form>';
-                        if (AF_Owner_Maintenance::allowed('owner_purge')) {
-                            $form_html .= '<a href="index.php?module=advancedfunctionality&amp;af_view=owner_purge&amp;addon='
-                                . rawurlencode($owner) . '">Purge · предпросмотр</a>';
-                        }
-                    }
-
-                    $table->construct_cell($form_html, ['class'=>'align_center']);
-
-                    $gid = self::findSettingsGroup('af_'.$meta['id']);
-                    if ($gid) {
-                        $gear = "⚙";
-                        $url  = "index.php?module=config-settings&amp;action=change&amp;gid=".$gid;
-                        $table->construct_cell("<a href=\"{$url}\" title=\"{$lang->af_open_settings}\" style=\"font-size:20px;text-decoration:none;\">{$gear}</a>", ['class'=>'align_center']);
-                    } else {
-                        $table->construct_cell("—", ['class'=>'align_center']);
-                    }
-
-                    $table->construct_row();
-                }
+            if (AF_Owner_Maintenance::allowed()) {
+                echo '<p><a href="index.php?module=advancedfunctionality&amp;af_view=environment">'
+                    .htmlspecialchars_uni($lang->af_lc_environment).'</a></p>';
             }
-
+            $addons = self::discoverAddons();
+            $data = AF_Admin_Environment::read()['data'];
+            $settings = AF_Admin_Lifecycle::settings();
+            foreach ($addons as $meta) {
+                af_sync_addon_languages($meta, false);
+                $state = AF_Admin_Lifecycle::state($meta, $data, $settings);
+                $name = htmlspecialchars_uni($meta['name']);
+                $description = htmlspecialchars_uni($meta['description'] ?? '');
+                $author = '';
+                if (!empty($meta['author'])) {
+                    $authorName = htmlspecialchars_uni($meta['author']);
+                    $author = '<br>'.htmlspecialchars_uni($lang->af_author).' '.$authorName;
+                    if (!empty($meta['authorsite'])) {
+                        $author = '<br>'.htmlspecialchars_uni($lang->af_author).' <a href="'
+                            .htmlspecialchars_uni($meta['authorsite']).'" target="_blank" rel="noopener">'.$authorName.'</a>';
+                    }
+                }
+                $table->construct_cell('<strong>'.$name.'</strong><br><span class="smalltext">'.$description.$author.'</span>');
+                $version = [
+                    $lang->af_lc_source.' '.($state['version'] ?? $lang->af_lc_unknown),
+                    $lang->af_lc_installed.' '.($state['installed'] ?? $lang->af_lc_unknown),
+                ];
+                if ($state['update'] === 'update_available') $version[] = $lang->af_lc_update_available;
+                if ($state['update'] === 'older_sources') $version[] = $lang->af_lc_older_sources;
+                $table->construct_cell(implode('<br>', array_map('htmlspecialchars_uni', $version)));
+                $status = match ($state['installation']) {
+                    'enabled' => $lang->af_on,
+                    'disabled' => $lang->af_off,
+                    'uninstalled' => $lang->af_lc_uninstalled,
+                    default => $lang->af_lc_unknown,
+                };
+                $table->construct_cell(htmlspecialchars_uni($status));
+                $table->construct_cell(AF_Admin_Lifecycle::controls($meta, $state, $settings, $data['pending'][$meta['id']] ?? null));
+                $table->construct_row();
+            }
+            if (!$addons) {
+                $table->construct_cell($lang->af_no_addons, ['colspan'=>4, 'class'=>'align_center']);
+                $table->construct_row();
+            }
             $table->output($lang->af_admin_title);
         }
 
@@ -1393,18 +1293,35 @@ class AF_Admin
         return $out;
     }
 
+    /** Describe the package declaration independently of dispatch permissions and lifecycle state. */
+    public static function describeAdminController(array $meta): ?array
+    {
+        $slug = $meta['admin']['slug'] ?? '';
+        if ($slug === '') return null;
+
+        return [
+            'path' => $meta['path'].($meta['admin']['controller'] ?? ''),
+            'class' => 'AF_Admin_'.preg_replace('~[^A-Za-z0-9]+~', '', ucfirst($slug)),
+            'bootstrap' => $meta['bootstrap'] ?? null,
+        ];
+    }
+
+    public static function adminControllerLifecycleAllows(string $id, string $slug, string $do = '', string $section = ''): bool
+    {
+        return self::isAddonEnabled($id) || $id === 'advancedcombatsystem'
+            || ($slug === 'advancedinventory' && in_array($do, ['legacy_repair', 'legacy_item_repair', 'acs_schema'], true))
+            || ($slug === 'advancedappearance' && $section === 'legacy_repair');
+    }
+
     public static function findAdminController(string $slug): ?array
     {
         global $mybb;
-        $maintenanceRoute = ($slug === 'advancedinventory' && in_array($mybb->get_input('do'), ['legacy_repair', 'legacy_item_repair', 'acs_schema'], true))
-            || ($slug === 'advancedappearance' && $mybb->get_input('section') === 'legacy_repair');
         foreach (self::discoverAddons() as $meta) {
-            if (!$maintenanceRoute && !self::isAddonEnabled($meta['id']) && $meta['id'] !== 'advancedcombatsystem') continue;
-            if (!empty($meta['admin']['slug']) && $meta['admin']['slug'] === $slug) {
-                $path  = $meta['path'].($meta['admin']['controller'] ?? '');
-                $klass = 'AF_Admin_'.preg_replace('~[^A-Za-z0-9]+~', '', ucfirst($slug));
-                return ['path'=>$path, 'class'=>$klass, 'bootstrap'=>($meta['bootstrap'] ?? null)];
+            if (empty($meta['admin']['slug']) || $meta['admin']['slug'] !== $slug
+                || !self::adminControllerLifecycleAllows($meta['id'], $slug, $mybb->get_input('do'), $mybb->get_input('section'))) {
+                continue;
             }
+            return self::describeAdminController($meta);
         }
         return null;
     }
@@ -1529,33 +1446,28 @@ class AF_Admin
         return true;
     }
 
-    private static function upgradeAtf(): bool
+    /** Invoke only after the ACP controller has checked the owner and environment under its lock. */
+    public static function runOwnerLifecycle(string $id, string $operation): bool
     {
-        $id = 'adaptivethemeframework';
-        require_once AF_ADMIN.'owner-maintenance.php';
-        af_clear_addon_lifecycle_diagnostic($id);
         self::$taskSyncFailure = null;
-        $GLOBALS['af_adaptivethemeframework_activation_stage'] = 'upgrade';
-        return AF_Owner_Maintenance::lifecycle($id, static function () use ($id): bool {
-            if (!self::isAddonEnabled($id)) {
-                throw new RuntimeException('ATF_UPGRADE_REQUIRES_ENABLED: enable ATF to install or upgrade a disabled installation.');
-            }
-            $bootstrap = self::addonBootstrap($id);
-            if (!$bootstrap || !is_readable($bootstrap)) {
-                throw new RuntimeException('ATF_BOOTSTRAP_UNAVAILABLE');
-            }
-            require_once $bootstrap;
-            if (!af_adaptivethemeframework_upgrade()) {
-                $diagnostic = af_read_addon_lifecycle_diagnostic($id);
-                if ($diagnostic !== null) {
-                    af_store_addon_lifecycle_diagnostic($id, 'upgrade', $diagnostic['stage'],
-                        new RuntimeException($diagnostic['message']));
-                }
-                return false;
-            }
-            af_sync_theme_stylesheets(false, $id);
+        af_clear_addon_lifecycle_diagnostic($id);
+        if ($operation === 'enable') {
+            $enabled = self::enableAddon($id);
+            if (self::$taskSyncFailure !== null) throw new RuntimeException(self::$taskSyncFailure);
+            return $enabled;
+        }
+        if ($operation === 'disable') {
+            self::disableAddonInternal($id);
+            if (self::$taskSyncFailure !== null) throw new RuntimeException(self::$taskSyncFailure);
             return true;
-        });
+        }
+        $bootstrap = self::addonBootstrap($id);
+        if ($operation !== 'upgrade' || !$bootstrap || !is_readable($bootstrap)) return false;
+        require_once $bootstrap;
+        $fn = 'af_'.$id.'_upgrade';
+        if (!function_exists($fn) || $fn() === false) return false;
+        af_sync_theme_stylesheets(false, $id);
+        return true;
     }
 
     public static function disableAddon(string $id): void
@@ -1602,7 +1514,7 @@ class AF_Admin
         }
     }
 
-    private static function flashTaskResult(string $lifecycleMessage): void
+    public static function flashTaskResult(string $lifecycleMessage): void
     {
         global $lang;
         if (self::$taskSyncFailure === null) {
@@ -2100,6 +2012,7 @@ function af_handle_lifecycle_theme_stylesheet_sync(string $operation, array $res
 function af_run_lifecycle_theme_stylesheet_sync(string $operation): array
 {
     try {
+        af_theme_stylesheets_install_schema(true);
         $result = af_sync_theme_stylesheets(false);
     } catch (Throwable $error) {
         $result = [
@@ -2292,14 +2205,62 @@ function af_ensure_core_languages(bool $force = false): void
             'af_tbl_version'   => 'Версия',
             'af_tbl_status'    => 'Статус',
             'af_tbl_toggle'    => 'Переключить',
-            'af_atf_upgrade' => 'Обновить ATF',
-            'af_atf_upgraded' => 'ATF обновлён.',
-            'af_atf_lifecycle_post_required' => 'Для действия ATF воспользуйтесь кнопкой в списке аддонов.',
-            'af_atf_storage_backup_notice' => 'Включение, обновление и отключение ATF автоматически переводят таблицы templates, templatesets и таблицу владения ATF с MyISAM на InnoDB. Перед действием сделайте резервную копию БД и выделите окно обслуживания.',
             'af_tbl_settings'  => 'Параметры',
             'af_no_addons'     => 'Внутренние плагины (аддоны) не найдены.',
             'af_on'            => 'Включён',
             'af_off'           => 'Отключён',
+            'af_lc_actions' => 'Действия',
+            'af_lc_maintenance' => 'Обслуживание',
+            'af_lc_diagnostic' => 'Диагностика',
+            'af_lc_owner_acp' => 'Панель аддона',
+            'af_lc_danger' => 'Опасные операции',
+            'af_lc_uninstall' => 'Деинсталлировать',
+            'af_lc_purge' => 'Purge · предпросмотр',
+            'af_lc_upgrade' => 'Обновить',
+            'af_lc_updated' => 'Аддон обновлён.',
+            'af_lc_source' => 'Исходники',
+            'af_lc_installed' => 'Установленная версия',
+            'af_lc_unknown' => 'Не определено',
+            'af_lc_update_available' => 'Доступно обновление',
+            'af_lc_older_sources' => 'Исходники старше подтверждённой установки. Сверьте пакет и схему.',
+            'af_lc_uninstalled' => 'Деинсталлирован',
+            'af_lc_uninstalled_success' => 'Воспроизводимая инфраструктура удалена. Данные сохранены.',
+            'af_lc_owner_missing' => 'Безопасная операция владельца недоступна.',
+            'af_lc_state_unknown' => 'Состояние установки не подтверждено. Проверьте диагностику.',
+            'af_lc_disable_first' => 'Сначала отключите аддон.',
+            'af_lc_enable_first' => 'Сначала включите аддон.',
+            'af_lc_dependencies' => 'Блокирующие зависимости',
+            'af_lc_plan_changed' => 'План или состояние аддона изменились. Откройте актуальный предпросмотр.',
+            'af_lc_resume' => 'Возобновить обслуживание',
+            'af_lc_resume_first' => 'Требуется завершить или безопасно восстановить предыдущую операцию.',
+            'af_lc_confirm_required' => 'Требуется подтверждение актуального предпросмотра.',
+            'af_lc_confirm_uninstall' => 'Подтверждаю деинсталляцию указанного аддона.',
+            'af_lc_retention' => 'Данные и настройки владельца сохраняются. Для дальнейшей работы потребуется штатное включение.',
+            'af_lc_cancel' => 'Отмена',
+            'af_lc_continue' => 'Продолжить операцию',
+            'af_lc_legacy' => 'Исправление legacy',
+            'af_lc_prepare_storage' => 'Подготовка хранилища шаблонов ATF',
+            'af_lc_storage_reason' => 'Владение ATF требует транзакций InnoDB для атомарного изменения шаблона и его записи в журнале.',
+            'af_lc_storage_backup' => 'Конвертация сохраняет данные и может временно блокировать таблицы. Выделите окно обслуживания, проверьте место и создайте резервную копию БД. Отметка ниже подтверждает создание копии. Проверку восстановления проведите отдельно.',
+            'af_lc_backup_created' => 'Резервная копия базы данных создана.',
+            'af_lc_table' => 'Таблица',
+            'af_lc_engine' => 'Движок',
+            'af_lc_create_innodb' => 'Будет создана владельцем · InnoDB',
+            'af_lc_environment' => 'Совместимость окружения и восстановление',
+            'af_lc_check' => 'Проверить окружение',
+            'af_lc_backup_guide' => 'Перед обновлением MyBB сохраните согласованный снимок БД, файлов MyBB, Core и аддонов, конфигурации, медиа и планировщика. Зафиксируйте версии среды и схем. Проверьте восстановление на изолированной копии. После работы штатного upgrader откройте эту проверку до обслуживания аддонов.',
+            'af_lc_recovery_guide' => 'После сбоя сначала сохраните текущее состояние и сравните его со снимком, включая более поздние покупки. Для частичной подготовки ATF обновите план таблиц и повторите исходную операцию. При несовместимой схеме проверьте восстановление согласованных файлов и БД на копии. Откат только файлов допустим после проверки совместимости схемы.',
+            'af_lc_reviewed_recovery' => 'Я сверил согласованность снимка, схемы и текущих данных. Сохранить новый baseline после успешной проверки.',
+            'af_lc_mybb_rollback' => 'Обнаружен откат версии MyBB. Структура базы данных может не соответствовать установленной версии движка. Рекомендуется восстановить согласованную резервную копию файлов и базы данных.',
+            'af_lc_remove_advancedcharacters' => 'Будет удалена принадлежащая аддону копия маршрута. Каталог персонажей и настройки сохраняются.',
+            'af_lc_remove_advancedjsbandle' => 'Будут сняты принадлежащие аддону маркеры headerinclude. Настройки сохраняются.',
+            'af_lc_remove_balance' => 'Будет удалена принадлежащая Balance копия маршрута. Балансы, журнал проводок и настройки сохраняются.',
+            'af_lc_remove_advancedappearance' => 'Будут удалены принадлежащие Appearance копии маршрутов. Пресеты, назначения, история покупок и изменения шаблонов сохраняются.',
+            'af_lc_remove_advancedfontawesome' => 'Будут сняты маркеры headerinclude и установленный ACP bridge. Иконки форумов и определение MyCode сохраняются.',
+            'af_lc_remove_advancedgallery' => 'Будет удалена принадлежащая Gallery копия маршрута. Каталог, файлы и настройки хранилища сохраняются.',
+            'af_lc_remove_advancedprofilefields' => 'Будут сняты принадлежащие APF патчи и исходные шаблоны APF без пользовательских изменений. Поля, значения и настройки сохраняются.',
+            'af_lc_remove_advancedprofileui' => 'Будут сняты принадлежащие APUI подмены шаблонов. Архив и настройки сохраняются.',
+            'af_lc_remove_fakeonline' => 'Будет снята принадлежащая FakeOnline задача. Состояние симуляции сохраняется.',
             'af_btn_enable'    => 'Включить',
             'af_btn_disable'   => 'Отключить',
             'af_open_settings' => 'Открыть параметры',
@@ -2445,14 +2406,62 @@ function af_ensure_core_languages(bool $force = false): void
             'af_tbl_version'   => 'Version',
             'af_tbl_status'    => 'Status',
             'af_tbl_toggle'    => 'Toggle',
-            'af_atf_upgrade' => 'Update ATF',
-            'af_atf_upgraded' => 'ATF has been updated.',
-            'af_atf_lifecycle_post_required' => 'Use the ATF action button in the Addons list.',
-            'af_atf_storage_backup_notice' => 'Enabling, updating or disabling ATF automatically prepares the templates, templatesets and ATF ownership tables by converting any of them still on MyISAM to InnoDB. Back up the database and use a maintenance window before proceeding.',
             'af_tbl_settings'  => 'Settings',
             'af_no_addons'     => 'No internal addons found.',
             'af_on'            => 'Enabled',
             'af_off'           => 'Disabled',
+            'af_lc_actions' => 'Actions',
+            'af_lc_maintenance' => 'Maintenance',
+            'af_lc_diagnostic' => 'Diagnostics',
+            'af_lc_owner_acp' => 'Addon control panel',
+            'af_lc_danger' => 'Dangerous operations',
+            'af_lc_uninstall' => 'Uninstall',
+            'af_lc_purge' => 'Purge preview',
+            'af_lc_upgrade' => 'Update',
+            'af_lc_updated' => 'Addon updated.',
+            'af_lc_source' => 'Source',
+            'af_lc_installed' => 'Installed version',
+            'af_lc_unknown' => 'Unknown',
+            'af_lc_update_available' => 'Update available',
+            'af_lc_older_sources' => 'The source is older than the recorded installation. Check the package and schema.',
+            'af_lc_uninstalled' => 'Uninstalled',
+            'af_lc_uninstalled_success' => 'Reproducible infrastructure removed. Addon data retained.',
+            'af_lc_owner_missing' => 'No verified owner operation is available.',
+            'af_lc_state_unknown' => 'Installation state is unconfirmed. Check diagnostics.',
+            'af_lc_disable_first' => 'Disable the addon first.',
+            'af_lc_enable_first' => 'Enable the addon first.',
+            'af_lc_dependencies' => 'Blocking dependencies',
+            'af_lc_plan_changed' => 'The plan or addon state changed. Open a new preview.',
+            'af_lc_resume' => 'Resume maintenance',
+            'af_lc_resume_first' => 'Complete or recover the previous operation first.',
+            'af_lc_confirm_required' => 'Confirmation from a current preview is required.',
+            'af_lc_confirm_uninstall' => 'I confirm uninstalling this addon.',
+            'af_lc_retention' => 'Addon data and settings are retained. Enable the addon again to resume operation.',
+            'af_lc_cancel' => 'Cancel',
+            'af_lc_continue' => 'Continue operation',
+            'af_lc_legacy' => 'Legacy repair',
+            'af_lc_prepare_storage' => 'Prepare ATF template storage',
+            'af_lc_storage_reason' => 'ATF needs InnoDB transactions to change a template and its ownership record atomically.',
+            'af_lc_storage_backup' => 'Conversion preserves data and may temporarily lock tables. Plan a maintenance window, check free space, and back up the database. The checkbox records that a backup was created. Verify recovery separately.',
+            'af_lc_backup_created' => 'I created a database backup.',
+            'af_lc_table' => 'Table',
+            'af_lc_engine' => 'Engine',
+            'af_lc_create_innodb' => 'Owner will create this table · InnoDB',
+            'af_lc_environment' => 'Environment compatibility and recovery',
+            'af_lc_check' => 'Check environment',
+            'af_lc_backup_guide' => 'Before updating MyBB, capture a consistent snapshot of the database, MyBB, Core and addon files, configuration, media and scheduler. Record environment and schema versions. Verify recovery on an isolated copy. After the MyBB upgrader finishes, run this check before addon maintenance.',
+            'af_lc_recovery_guide' => 'After a failure, preserve current state and compare it with the snapshot, including newer purchases. For interrupted ATF preparation, refresh the table plan and retry the original action. For an incompatible schema, verify recovery with matching files and database on an isolated copy. Roll back files alone only after checking schema compatibility.',
+            'af_lc_reviewed_recovery' => 'I checked the snapshot, schema and current data. Record a new baseline if the checks succeed.',
+            'af_lc_mybb_rollback' => 'MyBB rollback detected. The database structure may not match the installed engine version. Restore a consistent backup of the files and database.',
+            'af_lc_remove_advancedcharacters' => 'The owned addon route file is removed. Character data and settings are retained.',
+            'af_lc_remove_advancedjsbandle' => 'Owned headerinclude markers are removed. Settings are retained.',
+            'af_lc_remove_balance' => 'The owned Balance route file is removed. Balances, transactions and settings are retained.',
+            'af_lc_remove_advancedappearance' => 'Owned Appearance route files are removed. Presets, assignments, purchase history and template edits are retained.',
+            'af_lc_remove_advancedfontawesome' => 'The headerinclude markers and installed ACP bridge are removed. Forum icons and the MyCode definition are retained.',
+            'af_lc_remove_advancedgallery' => 'The owned Gallery route file is removed. The catalog, media files and storage settings are retained.',
+            'af_lc_remove_advancedprofilefields' => 'Owned APF patches and unmodified APF defaults are removed. Fields, values and settings are retained.',
+            'af_lc_remove_advancedprofileui' => 'Owned APUI template overrides are released. The recovery archive and settings are retained.',
+            'af_lc_remove_fakeonline' => 'The owned FakeOnline task is removed. Simulation state is retained.',
             'af_btn_enable'    => 'Enable',
             'af_btn_disable'   => 'Disable',
             'af_open_settings' => 'Open settings',
@@ -3726,14 +3735,18 @@ function af_db_table_columns(string $table): array
     return $out;
 }
 
-function af_theme_stylesheets_install_schema(): void
+function af_theme_stylesheets_install_schema(?bool $allowDdl = null): bool
 {
-    global $db;
+    global $db, $mybb;
+    static $ready = false;
+    if ($ready) return true;
+    $allowDdl ??= defined('IN_ADMINCP') && IN_ADMINCP && ($mybb->request_method ?? '') === 'post';
 
     $table = TABLE_PREFIX.AF_THEME_STYLESHEETS_TABLE;
     if (!$db->table_exists(AF_THEME_STYLESHEETS_TABLE)) {
+        if (!$allowDdl) return false;
         $collation = $db->build_create_table_collation();
-        $db->write_query("
+        $ready = (bool)$db->write_query("
             CREATE TABLE {$table} (
                 id int unsigned NOT NULL auto_increment,
                 theme_tid int unsigned NOT NULL default 0,
@@ -3762,7 +3775,7 @@ function af_theme_stylesheets_install_schema(): void
                 KEY idx_addon (addon_id)
             ) ENGINE=InnoDB {$collation};
         ");
-        return;
+        return $ready;
     }
 
     $columns = af_db_table_columns(AF_THEME_STYLESHEETS_TABLE);
@@ -3814,9 +3827,11 @@ function af_theme_stylesheets_install_schema(): void
     if (!isset($columns['updated_at'])) {
         $queries[] = "ALTER TABLE {$table} ADD COLUMN updated_at int unsigned NOT NULL default 0 AFTER created_at";
     }
+    if ($queries && !$allowDdl) return false;
     foreach ($queries as $sql) {
-        $db->write_query($sql);
+        if (!$db->write_query($sql)) return false;
     }
+    return $ready = true;
 }
 
 function af_theme_stylesheet_base_from_rel(string $rel): string
@@ -5846,7 +5861,9 @@ function af_sync_theme_stylesheets(bool $force = false, ?string $onlyAddonId = n
 {
     global $mybb, $db;
 
-    af_theme_stylesheets_install_schema();
+    if (!af_theme_stylesheets_install_schema()) {
+        return ['themes'=>[], 'errors'=>[['theme_tid'=>0, 'message'=>'AF_STYLESHEET_REGISTRY_REQUIRES_MAINTENANCE']]];
+    }
     af_theme_stylesheet_deduplicate_registry();
 
     $addons = af_discover_addons();
@@ -6039,7 +6056,7 @@ function af_collect_theme_stylesheet_diagnostics(?string $onlyAddonId = null, ?i
 {
     global $db, $mybb;
 
-    af_theme_stylesheets_install_schema();
+    $hasRegistry = $db->table_exists(AF_THEME_STYLESHEETS_TABLE);
 
     $addons = af_discover_addons();
     $entries = af_discover_theme_stylesheets($addons);
@@ -6075,26 +6092,14 @@ function af_collect_theme_stylesheet_diagnostics(?string $onlyAddonId = null, ?i
         $seedChecksum = (string)($seed['checksum'] ?? '');
 
         foreach ($themeTids as $themeTid) {
-            af_theme_stylesheet_repair_legacy_registry_row((int)$themeTid, $entry);
             $addonEsc = $db->escape_string($addonId);
             $logicalEsc = $db->escape_string((string)$entry['logical_id']);
-            $stateQ = $db->simple_select(
+            $state = $hasRegistry ? ($db->fetch_array($db->simple_select(
                 AF_THEME_STYLESHEETS_TABLE,
                 '*',
                 "theme_tid='".(int)$themeTid."' AND addon_id='{$addonEsc}' AND logical_id='{$logicalEsc}'",
                 ['limit' => 1]
-            );
-            $state = $db->fetch_array($stateQ) ?: [];
-            if (!$state) {
-                af_ensure_theme_stylesheet_registry_row((int)$themeTid, $entry);
-                $stateQ = $db->simple_select(
-                    AF_THEME_STYLESHEETS_TABLE,
-                    '*',
-                    "theme_tid='".(int)$themeTid."' AND addon_id='{$addonEsc}' AND logical_id='{$logicalEsc}'",
-                    ['limit' => 1]
-                );
-                $state = $db->fetch_array($stateQ) ?: [];
-            }
+            )) ?: []) : [];
             $mode = !empty($entry['disable_theme_integration'])
                 ? 'file' : strtolower((string)($state['delivery_mode'] ?? 'auto'));
             if (!in_array($mode, ['file', 'theme', 'auto'], true)) $mode = 'auto';
@@ -6119,9 +6124,6 @@ function af_collect_theme_stylesheet_diagnostics(?string $onlyAddonId = null, ?i
             $duplicateQ = $db->simple_select('themestylesheets', 'COUNT(*) AS c', "tid='".(int)$themeTid."' AND name='{$nameEsc}'");
             $duplicateCount = (int)$db->fetch_field($duplicateQ, 'c');
             $duplicateRisk = $duplicateCount > 1;
-            if ($duplicateRisk) {
-                af_theme_stylesheets_log('duplicate prevented', $addonId, (string)$entry['logical_id']);
-            }
 
             $status = $mode === 'file' ? 'file_source' : 'theme_source';
             if (!$foundInTheme) $status = 'source_missing';
@@ -6831,10 +6833,11 @@ function af_get_addon_bootstrap_path(string $id): ?string
  * Синхронизирует шаблоны ВСЕХ аддонов (templates/*.html) в master templates (sid=-2).
  * Вызывается на activate(force=true). В рантайме — через af_maybe_sync_templates_runtime().
  */
-function af_sync_all_addon_templates(bool $force = false): void
+function af_sync_all_addon_templates(bool $force = false, array $skip = []): void
 {
     $addons = af_discover_addons();
     foreach ($addons as $meta) {
+        if (in_array($meta['id'], $skip, true)) continue;
         af_sync_addon_templates($meta, $force);
     }
 }

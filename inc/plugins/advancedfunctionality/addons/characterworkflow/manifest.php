@@ -4,7 +4,7 @@ return [
     'id'          => 'characterworkflow',
     'name'        => 'CharacterWorkflow',
     'description' => 'Оркестратор модерационного workflow анкеты персонажа.',
-    'version'     => '0.2.0',
+    'version'     => '0.2.1',
     'author'      => 'CaptainPaws',
     'website'     => 'https://github.com/CaptainPaws',
     'bootstrap'   => 'characterworkflow.php',

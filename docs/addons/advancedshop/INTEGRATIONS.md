@@ -16,3 +16,5 @@ Shop обновляет собственную схему при штатном 
 [Исторический реестр](https://github.com/CaptainPaws/mybb-advancedfunctionality/blob/4206522321736e5b2433686517d040889628b7e7/docs/MODULES.md) · [Назначение](README.md).
 
 Сверка использует исходный order ID и line. Она читает Inventory receipts, grants слотов Appearance и связанные проводки Balance, сохраняя историю заказов.
+
+Сверка Inventory может подтвердить или отозвать отдельное сопоставление с доказанным receipt item ID. Lookup и повтор доставки читают оригинальную Shop receipt. [Контракт коррекции](../advancedinventory/INTEGRATIONS.md#коррекция-исторической-связи-shop).
