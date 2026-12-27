@@ -68,16 +68,14 @@ final class AF_ACS_ImplantProcedures
             foreach ($procedures as $degree=>$effect) {
                 $key = $effect['key'];
                 $operation = substr($effect['kind'],8);
-                $rows = $writer->rows('SELECT id,title FROM '.$writer->table('items')." WHERE uid=? AND kb_type='arpg_item'
-                    AND kb_key=? AND subtype='implant' AND qty=1 ORDER BY id".$suffix,[$uid,$key]);
+                $rows = $writer->rows('SELECT t.id,t.title,i.item_id AS installed_id FROM '.$writer->table('items').' t
+                    LEFT JOIN '.$writer->table('implants')." i ON i.item_id=t.id
+                    WHERE t.uid=? AND t.kb_type='arpg_item' AND t.kb_key=? AND t.subtype='implant'
+                    AND t.qty=1 ORDER BY t.id".$suffix,[$uid,$key]);
                 $eligible = [];
                 foreach ($rows as $row) {
                     $id = (int)$row['id'];
-                    if (isset($installed[$id]) !== ($operation !== 'install')) continue;
-                    if ($operation === 'install') {
-                        $bound = $writer->rows('SELECT item_id FROM '.$writer->table('implants').' WHERE item_id=?'.$suffix,[$id]);
-                        if ($bound) continue;
-                    }
+                    if ($operation === 'install' ? $row['installed_id'] !== null : !isset($installed[$id])) continue;
                     $eligible[$id] = $row['title'];
                 }
                 if ($selectedItem !== null && !isset($eligible[$selectedItem])) throw new RuntimeException('ACS_IMPLANT_SELECTION_UNAVAILABLE');
