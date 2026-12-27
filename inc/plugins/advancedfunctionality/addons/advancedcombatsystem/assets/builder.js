@@ -586,6 +586,20 @@
       let generation = 0;
       let prepared = null;
       let pending = null;
+      const implantItem = document.createElement('select');
+      const implantSlot = document.createElement('select');
+      for (const selector of [implantItem, implantSlot]) {
+        selector.hidden = true;
+        targetLabel.after(selector);
+        selector.addEventListener('change', () => { prepared = null; waiting(false); }, listener);
+      }
+
+      function resetImplantSelection() {
+        for (const selector of [implantItem, implantSlot]) {
+          selector.hidden = true;
+          selector.replaceChildren();
+        }
+      }
 
       function fields() {
         const fields = {session_id: ctx.session_id, encounter_id: ctx.encounter_id, tid: ctx.tid, entity_id: actor.value};
@@ -593,10 +607,13 @@
           fields.target_id = target.value;
           fields.target_version = target.selectedOptions[0].dataset.version;
         }
+        if (!implantItem.hidden && implantItem.value) fields.implant_item_id = implantItem.value;
+        if (!implantSlot.hidden && implantSlot.value) fields.implant_slot = implantSlot.value;
         return fields;
       }
       function waiting(value) {
         actor.disabled = action.disabled = target.disabled = value || Boolean(pending);
+        implantItem.disabled = implantSlot.disabled = value || Boolean(pending);
         preview.disabled = value || !action.value || Boolean(pending);
         proseLabel.hidden = !prepared?.can_seal && pending?.op !== 'check_seal';
         prose.disabled = value || Boolean(pending);
@@ -608,6 +625,7 @@
         if (!actor.value || pending) return;
         prepared = null;
         action.replaceChildren(new Option(labels.choose_action, ''));
+        resetImplantSelection();
         targetLabel.hidden = true;
         target.replaceChildren();
         waiting(true);
@@ -626,7 +644,7 @@
       checkPanel.addEventListener('toggle', () => { if (checkPanel.open && !pending) refreshChecks(); }, listener);
       actor.addEventListener('change', refreshChecks, listener);
       action.addEventListener('change', () => {
-        prepared = null; targetLabel.hidden = true; target.replaceChildren(); result.textContent = ''; waiting(false);
+        prepared = null; targetLabel.hidden = true; target.replaceChildren(); resetImplantSelection(); result.textContent = ''; waiting(false);
       }, listener);
       target.addEventListener('change', () => { prepared = null; result.textContent = ''; waiting(false); }, listener);
       preview.addEventListener('click', async () => {
@@ -634,6 +652,16 @@
         try {
           const requested = fields();
           prepared = await api('check_preview', {...requested, action_key: action.value});
+          if (prepared.implant_options) {
+            const choices = prepared.implant_options.items || prepared.implant_options.slots;
+            const selector = prepared.implant_options.items ? implantItem : implantSlot;
+            selector.replaceChildren(new Option(prepared.implant_label, ''));
+            selector.setAttribute('aria-label', prepared.implant_label);
+            for (const choice of choices) selector.add(new Option(choice.label, choice.value));
+            selector.hidden = false;
+            result.textContent = prepared.implant_label;
+            return;
+          }
           if (prepared.targets?.length) {
             target.replaceChildren(new Option(labels.choose_target, ''));
             for (const option of prepared.targets) {

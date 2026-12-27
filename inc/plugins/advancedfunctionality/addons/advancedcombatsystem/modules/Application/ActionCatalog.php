@@ -80,7 +80,7 @@ final class AF_ACS_ActionCatalog
         return ['session_version'=>$session['session_version'],'items'=>$items];
     }
 
-    public function preview(string $sid,string $tid,?string $eid,string $actor,string $key,?string $targetId=null,?string $targetVersion=null): array
+    public function preview(string $sid,string $tid,?string $eid,string $actor,string $key,?string $targetId=null,?string $targetVersion=null, ?string $implantItem=null, ?string $implantSlot=null): array
     {
         $visible=$this->choices($sid,$tid,$eid,$actor,$key);
         $selected=$visible['items'][0]??null;
@@ -120,8 +120,12 @@ final class AF_ACS_ActionCatalog
         require_once __DIR__.'/ImplantProcedures.php';
         try {
             $this->repo->assertNoncombatWindow($sid);
-            $implants = (new AF_ACS_ImplantProcedures($this->repo))->plan($action,$entity,$uid,false);
+            $implants = (new AF_ACS_ImplantProcedures($this->repo))->plan($action,$entity,$uid,false,
+                $implantItem === null ? null : (int)AF_ACS_Repository::integer($implantItem,'4294967295'),$implantSlot);
             $costs=(new AF_ACS_CheckOwnerCosts($this->repo,$this->access))->inventoryPlan($action,$sid,$entity,$uid,false);
+        } catch (AF_ACS_ImplantSelection $selection) {
+            return ['view'=>null,'can_execute'=>false,'costs'=>[],'targets'=>[],'implant_options'=>$selection->options,
+                'implant_label'=>AF_ACS_CheckLabels::text(isset($selection->options['items']) ? 'implant_choose_item' : 'implant_choose_slot')];
         } catch (RuntimeException|DomainException) {
             return ['view'=>['title'=>$selected['name'],'available'=>false,'reason'=>AF_ACS_CheckLabels::text('unavailable')],
                 'can_execute'=>false,'costs'=>[],'targets'=>$targetKind==='self'?[]:$targets];

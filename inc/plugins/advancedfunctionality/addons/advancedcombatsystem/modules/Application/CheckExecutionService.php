@@ -48,6 +48,13 @@ final class AF_ACS_CheckExecutionService
             }
             $request['implant_confirmation'] = $input['implant_confirmation'];
         }
+        if (!empty($input['implant_item_id'])) $request['implant_item_id'] = (int)AF_ACS_Repository::integer($input['implant_item_id'],'4294967295');
+        if (!empty($input['implant_slot'])) {
+            if (!is_string($input['implant_slot']) || !preg_match('/\A[a-z][a-z0-9_-]{0,63}\z/D',$input['implant_slot'])) {
+                throw new RuntimeException('ACS_IMPLANT_SLOT_UNAVAILABLE');
+            }
+            $request['implant_slot'] = $input['implant_slot'];
+        }
         if (($input['confirm_overload'] ?? null) === '1') $request['confirm_overload'] = true;
         if (!empty($input['target_id'])) {
             $request['target_id']=AF_ACS_Repository::integer($input['target_id']);
@@ -179,7 +186,7 @@ final class AF_ACS_CheckExecutionService
         $grants=new AF_ACS_CheckGrantService($this->repo,$this->access);
         $grantPlan=$grants->plan($action,$encounter,$entity['owner_uid']);
         $grantHash=$grantPlan?hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'grants'=>$grantPlan])):null;
-        $implantPlan = (new AF_ACS_ImplantProcedures($this->repo))->plan($action,$entity,$uid);
+        $implantPlan = (new AF_ACS_ImplantProcedures($this->repo))->plan($action,$entity,$uid,true,$request['implant_item_id'] ?? null,$request['implant_slot'] ?? null);
         if ($implantPlan) {
             $revision['implant_plan'] = AF_ACS_ImplantProcedures::fingerprint($implantPlan);
             $overload = in_array(true,array_column($implantPlan,'overload'),true);

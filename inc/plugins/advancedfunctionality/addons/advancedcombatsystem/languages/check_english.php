@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'af_acs_check_implant_choose_item' => 'Choose an implant instance',
+    'af_acs_check_implant_choose_slot' => 'Choose an anatomical slot',
     'af_acs_check_implant_overload' => 'This procedure may cause critical overload. Confirm that you accept this outcome.',
     'af_acs_check_title'=>'Gameplay check',
     'af_acs_check_unavailable'=>'This check is unavailable.',

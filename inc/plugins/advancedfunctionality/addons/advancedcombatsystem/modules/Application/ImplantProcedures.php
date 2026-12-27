@@ -4,6 +4,14 @@ if (!defined('IN_MYBB')) { die('No direct access'); }
 
 require_once __DIR__.'/../Domain/CyberneticLoad.php';
 
+final class AF_ACS_ImplantSelection extends RuntimeException
+{
+    public function __construct(public readonly array $options)
+    {
+        parent::__construct('ACS_IMPLANT_SELECTION_REQUIRED');
+    }
+}
+
 final class AF_ACS_ImplantProcedures
 {
     public const EFFECTS = ['implant_install','implant_remove','implant_activate','implant_deactivate','implant_damage','implant_repair'];
@@ -11,7 +19,7 @@ final class AF_ACS_ImplantProcedures
     public function __construct(private AF_ACS_EncounterRepository $repo) {}
 
     /** Build a locked plan before the check rolls or spends any resources. */
-    public function plan(AF_ACS_ActionDefinition $action, array $entity, string $actor, bool $locked = true): array
+    public function plan(AF_ACS_ActionDefinition $action, array $entity, string $actor, bool $locked = true, ?int $selectedItem = null, ?string $selectedSlot = null): array
     {
         $procedures = [];
         foreach ($action->data['consequences'] as $degree=>$effects) {
@@ -42,7 +50,7 @@ final class AF_ACS_ImplantProcedures
             AF_ACS_TransactionManager::assertOwnedConnection($db->write_link);
             $this->repo->assertTalentLoadoutEditable($uid,$sheetId);
         }
-        $prepare = static function ($writer) use ($uid,$sheetId,$actor,$action,$procedures,$locked): array {
+        $prepare = static function ($writer) use ($uid,$sheetId,$actor,$action,$procedures,$locked,$selectedItem,$selectedSlot): array {
             $snapshot = af_charactersheets_prepare_combat_snapshot($sheetId,(int)$actor,['mechanical_projection'=>'acs-mechanical-properties.v1']);
             if (empty($snapshot['ready'])) throw new RuntimeException('ACS_CHECK_CONTEXT_UNAVAILABLE');
             $origin = null;
@@ -60,7 +68,7 @@ final class AF_ACS_ImplantProcedures
             foreach ($procedures as $degree=>$effect) {
                 $key = $effect['key'];
                 $operation = substr($effect['kind'],8);
-                $rows = $writer->rows('SELECT id FROM '.$writer->table('items')." WHERE uid=? AND kb_type='arpg_item'
+                $rows = $writer->rows('SELECT id,title FROM '.$writer->table('items')." WHERE uid=? AND kb_type='arpg_item'
                     AND kb_key=? AND subtype='implant' AND qty=1 ORDER BY id".$suffix,[$uid,$key]);
                 $eligible = [];
                 foreach ($rows as $row) {
@@ -70,11 +78,18 @@ final class AF_ACS_ImplantProcedures
                         $bound = $writer->rows('SELECT item_id FROM '.$writer->table('implants').' WHERE item_id=?'.$suffix,[$id]);
                         if ($bound) continue;
                     }
-                    $eligible[] = $id;
-                    if (count($eligible) > 1) break;
+                    $eligible[$id] = $row['title'];
                 }
-                if (count($eligible) !== 1) throw new RuntimeException('ACS_IMPLANT_SELECTION_UNAVAILABLE');
-                $id = $eligible[0];
+                if ($selectedItem !== null && !isset($eligible[$selectedItem])) throw new RuntimeException('ACS_IMPLANT_SELECTION_UNAVAILABLE');
+                if (!$eligible) throw new RuntimeException('ACS_IMPLANT_SELECTION_UNAVAILABLE');
+                if ($selectedItem === null && count($eligible) !== 1) {
+                    $options = [];
+                    foreach (array_slice($eligible,0,100,true) as $id=>$title) {
+                        $options[] = ['value'=>(string)$id,'label'=>trim((string)$title).' · '.(count($options)+1)];
+                    }
+                    throw new AF_ACS_ImplantSelection(['items'=>$options]);
+                }
+                $id = $selectedItem ?? (int)array_key_first($eligible);
                 $before = isset($installed[$id]) ? array_intersect_key($installed[$id],['slot'=>1,'active'=>1,'functional'=>1]) : null;
                 $entry = af_kb_arpg_acs_lookup('arpg_item',$key);
                 $definition = $entry ? af_kb_implant_definition($entry) : null;
@@ -83,8 +98,30 @@ final class AF_ACS_ImplantProcedures
                     || ($before !== null && ($installed[$id]['definition']['definition_version'] ?? null) !== $definition['definition_version'])) {
                     throw new RuntimeException('ACS_IMPLANT_PROCEDURE_UNAVAILABLE');
                 }
+                $slot = $effect['slot'] ?? $selectedSlot;
+                if ($operation === 'install') {
+                    if ($selectedSlot !== null && $selectedSlot !== $slot) throw new RuntimeException('ACS_IMPLANT_SLOT_UNAVAILABLE');
+                    if ($slot === null) {
+                        $choices = [];
+                        foreach (array_keys($anatomy['slots'] ?? []) as $candidate) {
+                            try {
+                                self::compatible($key,$candidate,$origin,$rules,$anatomy,$installed);
+                                $choices[$candidate] = $anatomy['slots'][$candidate]['name'][AF_ACS_CheckLabels::locale()];
+                            } catch (RuntimeException $error) {
+                                continue;
+                            }
+                        }
+                        if (!$choices) throw new RuntimeException('ACS_IMPLANT_SLOT_UNAVAILABLE');
+                        if (count($choices) !== 1) throw new AF_ACS_ImplantSelection(['slots'=>array_map(
+                            static fn(string $value,string $label): array => compact('value','label'),array_keys($choices),array_values($choices))]);
+                        $slot = array_key_first($choices);
+                    }
+                    self::compatible($key,$slot,$origin,$rules,$anatomy,$installed);
+                } elseif ($selectedSlot !== null && $selectedSlot !== $before['slot']) {
+                    throw new RuntimeException('ACS_IMPLANT_SLOT_UNAVAILABLE');
+                }
                 $after = match ($operation) {
-                    'install'=>['slot'=>$effect['slot'],'active'=>true,'functional'=>true],
+                    'install'=>['slot'=>$slot,'active'=>true,'functional'=>true],
                     'remove'=>null,
                     'activate'=>array_replace($before,['active'=>true]),
                     'deactivate'=>array_replace($before,['active'=>false]),
@@ -94,7 +131,6 @@ final class AF_ACS_ImplantProcedures
                 if ($before === $after || ($operation === 'activate' && !$before['functional'])) {
                     throw new RuntimeException('ACS_IMPLANT_PROCEDURE_UNAVAILABLE');
                 }
-                if ($operation === 'install') self::compatible($key,$effect['slot'],$origin,$rules,$anatomy,$installed);
                 $updated = $installed;
                 if ($after === null) unset($updated[$id]); else $updated[$id] = $after+['definition'=>$definition];
                 $load = AF_ACS_CyberneticLoad::project($updated,$anatomy);

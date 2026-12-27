@@ -74,7 +74,7 @@ final class AF_ACS_ActionDefinition
                 || ($effect['kind']==='reveal' && (!self::token($effect['key']??null)
                     || !in_array($effect['level']??null,['suspected','detected','identified'],true) || isset($effect['amount'])))
                 || (str_starts_with($effect['kind'],'implant_') && (!self::token($effect['key'] ?? null) || isset($effect['amount'])))
-                || ($effect['kind']==='implant_install' ? !self::token($effect['slot'] ?? null) : array_key_exists('slot',$effect))
+                || (array_key_exists('slot',$effect) && ($effect['kind']!=='implant_install' || !self::token($effect['slot'])))
                 || ($effect['kind']!=='reveal' && array_key_exists('level',$effect))) {
                 throw new DomainException('ACS_ACTION_CONSEQUENCE_INVALID');
             }
