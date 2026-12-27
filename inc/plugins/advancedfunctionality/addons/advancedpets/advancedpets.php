@@ -56,8 +56,9 @@ function af_advancedpets_collection(): AF_Pets_Collection
 function af_pets_labels(): array
 {
     global $mybb;
-    $language = ($mybb->settings['bblanguage'] ?? '') === 'russian' || ($mybb->user['language'] ?? '') === 'russian'
-        ? 'russian' : 'english';
+    $language = (string)($mybb->user['language'] ?? '');
+    if ($language === '') $language = (string)($mybb->settings['bblanguage'] ?? '');
+    $language = $language === 'russian' ? 'russian' : 'english';
     return require __DIR__.'/languages/'.$language.'.php';
 }
 

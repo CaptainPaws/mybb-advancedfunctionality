@@ -11,7 +11,7 @@ final class AF_Pets_Store
     public function __construct(object $db)
     {
         $this->prefix = (string)TABLE_PREFIX;
-        if (!preg_match('/^[a-zA-Z0-9_]{0,30}$/D', $this->prefix) || !(($db->write_link ?? null) instanceof mysqli)) {
+        if (PHP_INT_SIZE !== 8 || !preg_match('/^[a-zA-Z0-9_]{0,30}$/D', $this->prefix) || !(($db->write_link ?? null) instanceof mysqli)) {
             throw new RuntimeException('PETS_STORAGE_UNAVAILABLE');
         }
         $this->connection = $db->write_link;

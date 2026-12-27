@@ -23,13 +23,19 @@ final class AF_Pets_Collection
         return $this->listInstances($actor, $after, $phase);
     }
 
+    public function summary(int $actor): array
+    {
+        self::assertActor($actor);
+        return $this->listInstances($actor,0,'',3)['items'];
+    }
+
     public function adminPage(int $owner, int $after): array
     {
         self::assertAdmin();
         return $this->listInstances($owner, $after);
     }
 
-    private function listInstances(int $owner, int $after, string $phase = ''): array
+    private function listInstances(int $owner, int $after, string $phase = '', int $limit = self::PAGE_SIZE): array
     {
         $pets = $this->store->table('af_pets_instances');
         $battle = $this->store->table('af_pets_battle');
@@ -42,8 +48,8 @@ final class AF_Pets_Collection
             $params[] = $phase;
         }
         $rows = $this->store->rows("SELECT p.*,b.phase FROM {$pets} p LEFT JOIN {$battle} b ON b.pet_id=p.pet_id
-            WHERE p.pet_id>?{$filter} ORDER BY p.pet_id LIMIT ".(self::PAGE_SIZE+1), $params);
-        $more = count($rows) > self::PAGE_SIZE;
+            WHERE p.pet_id>?{$filter} ORDER BY p.pet_id LIMIT ".($limit+1), $params);
+        $more = count($rows) > $limit;
         if ($more) array_pop($rows);
         return ['items'=>array_map($this->project(...), $rows), 'next_after'=>$more ? (int)end($rows)['pet_id'] : null];
     }
@@ -314,6 +320,29 @@ final class AF_Pets_Collection
         return $request + ['payload_hash'=>AF_ADVINV_OwnerProtocol::payloadHash($request)];
     }
 
+    public function treatOptions(int $actor, array $pet, int $page): array
+    {
+        self::assertActor($actor);
+        if (($pet['owner_uid'] ?? null) !== $actor || !af_pets_treats_enabled()
+            || !af_is_addon_enabled('advancedinventory') || !af_is_addon_enabled('knowledgebase')) {
+            return ['items'=>[],'next_page'=>null];
+        }
+        require_once AF_ADDONS.'advancedinventory/advancedinventory.php';
+        require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
+        $page = max(1,min($page,1000));
+        $size = 15;
+        $result = af_inv_get_items($actor,['entity'=>'equipment','subtype'=>'consumable',
+            'sheet_mode'=>'arpg','page'=>$page,'perPage'=>$size]);
+        $choices = [];
+        foreach ($result['items'] as $item) {
+            if (($item['subtype'] ?? '') !== 'consumable' || ($item['kb_type'] ?? '') !== 'arpg_item') continue;
+            $treat = af_kb_pet_treat((string)$item['kb_key']);
+            if (!$treat || (!empty($treat['species']) && !in_array($pet['species']['key'],$treat['species'],true))) continue;
+            $choices[] = ['item_id'=>(int)$item['id'],'label'=>(string)$item['title']];
+        }
+        return ['items'=>$choices,'next_page'=>$page < 1000 && $result['total'] > $page*$size ? $page+1 : null];
+    }
+
     public function treatChoice(int $actor, int $itemId): ?array
     {
         global $db;
@@ -330,7 +359,7 @@ final class AF_Pets_Collection
         $treat = af_kb_pet_treat((string)($item['kb_key'] ?? ''));
         if (!$treat || $version !== $reader->version($actor,$actor)) return null;
         return ['item_id'=>$itemId,'inventory_version'=>$version,'label'=>(string)($item['title'] ?? $item['kb_key']),
-            'fingerprint'=>$treat['definition_version']['fingerprint']];
+            'fingerprint'=>$treat['definition_version']['fingerprint'],'recovery_seconds'=>$treat['recovery_seconds']];
     }
 
     public function lookup(int $actor, string $operation): ?array

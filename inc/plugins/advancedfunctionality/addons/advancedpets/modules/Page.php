@@ -132,9 +132,27 @@ function af_pets_render_card(AF_Pets_Collection $collection, int $actor, array $
     }
     if ($pet['phase'] === 'kennel' && $pet['life_state'] === 'alive' && $pet['hp'] < $pet['max_hp']
         && af_pets_treats_enabled() && af_is_addon_enabled('advancedinventory')) {
-        $body .= '<form method="get" action="pets.php"><input type="hidden" name="pet_id" value="'.$id.'">'
-            .'<label>'.htmlspecialchars_uni($labels['item_id']).' <input class="textbox" type="number" name="item_id" min="1" required></label> '
-            .'<button class="button" type="submit">'.htmlspecialchars_uni($labels['choose_treat']).'</button></form>';
+        $treatPage = $mybb->get_input('treat_page',MyBB::INPUT_INT);
+        if ($treatPage > 0) {
+            try {
+                $options = $collection->treatOptions($actor,$pet,$treatPage);
+            } catch (Throwable) {
+                $options = ['items'=>[],'next_page'=>null];
+            }
+            $body .= '<ul>';
+            foreach ($options['items'] as $option) {
+                $body .= '<li><a href="pets.php?pet_id='.$id.'&amp;item_id='.$option['item_id'].'">'
+                    .htmlspecialchars_uni($option['label']).'</a></li>';
+            }
+            if (!$options['items']) $body .= '<li>'.htmlspecialchars_uni($labels['no_treats']).'</li>';
+            $body .= '</ul>';
+            if ($options['next_page'] !== null) {
+                $body .= '<p><a href="pets.php?pet_id='.$id.'&amp;treat_page='.$options['next_page'].'">'
+                    .htmlspecialchars_uni($labels['next']).'</a></p>';
+            }
+        } else {
+            $body .= '<p><a href="pets.php?pet_id='.$id.'&amp;treat_page=1">'.htmlspecialchars_uni($labels['treats']).'</a></p>';
+        }
         $itemId = $mybb->get_input('item_id',MyBB::INPUT_INT);
         if ($itemId > 0) {
             try {
@@ -146,7 +164,8 @@ function af_pets_render_card(AF_Pets_Collection $collection, int $actor, array $
                 .'<input type="hidden" name="item_id" value="'.$choice['item_id'].'">'
                 .'<input type="hidden" name="inventory_version" value="'.$choice['inventory_version'].'">'
                 .'<input type="hidden" name="definition_fingerprint" value="'.htmlspecialchars_uni($choice['fingerprint']).'">'
-                .htmlspecialchars_uni($choice['label']).' <button class="button" type="submit">'.htmlspecialchars_uni($labels['use_treat']).'</button></form>'
+                .htmlspecialchars_uni($choice['label']).' · '.htmlspecialchars_uni(sprintf($labels['recovery_bonus'],$choice['recovery_seconds']))
+                .' <button class="button" type="submit">'.htmlspecialchars_uni($labels['use_treat']).'</button></form>'
                 : '<p>'.htmlspecialchars_uni($labels['no_treat']).'</p>';
         }
     }
