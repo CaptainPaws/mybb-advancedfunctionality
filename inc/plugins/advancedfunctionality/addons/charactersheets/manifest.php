@@ -51,6 +51,14 @@ return [
     'lang' => [
         'russian' => [
             'front' => [
+                'af_cs_talent_suspended' => 'В слоте, требования не выполнены',
+                'af_cs_talent_changed' => 'Содержимое слота изменилось. Обновите лист и подтвердите замену.',
+                'af_cs_talent_combat_locked' => 'Смена талантов недоступна во время активного боя.',
+                'af_cs_talent_unavailable' => 'Состояние боя временно недоступно.',
+                'af_cs_talent_requirement' => 'Владение, слот или требования таланта не подтверждены.',
+                'af_cs_talent_remove_confirm' => 'Снять талант «{new}» со слота?',
+                'af_cs_talent_replace_confirm' => 'Заменить талант «{old}» на «{new}» в слоте {slot}?',
+                'af_cs_talent_equip_confirm' => 'Установить талант «{new}» в слот {slot}?',
                 'af_charactersheets_name'              => 'CharacterSheets',
                 'af_charactersheets_description'       => 'Автопринятие анкет и триггер листов персонажей.',
                 'af_charactersheets_accept_button'     => 'Принять анкету',
@@ -173,6 +181,14 @@ return [
 
         'english' => [
             'front' => [
+                'af_cs_talent_suspended' => 'Assigned, requirements unmet',
+                'af_cs_talent_changed' => 'The slot has changed. Refresh the sheet and confirm the replacement.',
+                'af_cs_talent_combat_locked' => 'Talents cannot be changed during active combat.',
+                'af_cs_talent_unavailable' => 'Combat state is temporarily unavailable.',
+                'af_cs_talent_requirement' => 'Talent ownership, slot or requirements could not be verified.',
+                'af_cs_talent_remove_confirm' => 'Remove {new} from its slot?',
+                'af_cs_talent_replace_confirm' => 'Replace {old} with {new} in slot {slot}?',
+                'af_cs_talent_equip_confirm' => 'Assign {new} to slot {slot}?',
                 'af_charactersheets_name'              => 'CharacterSheets',
                 'af_charactersheets_description'       => 'Auto-accept applications and trigger character sheets.',
                 'af_charactersheets_accept_button'     => 'Accept application',

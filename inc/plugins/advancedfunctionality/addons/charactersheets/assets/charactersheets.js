@@ -1495,11 +1495,12 @@
               }
               if (!canEditTalents) { window.alert(detail); return; }
               var active = node.getAttribute('data-afcs-arpg-talent-active') === '1';
-              var prompt = active ? 'Снять этот талант?' : 'Установить талант в слот ' + (node.getAttribute('data-afcs-arpg-talent-slot') || 'passive') + '?';
+              var prompt = node.getAttribute('data-afcs-arpg-talent-confirm') || '';
               if (!window.confirm(prompt + '\n\n' + detail)) return;
               afCsAjax(active ? 'unequip_talent' : 'equip_talent', {
                 key: node.getAttribute('data-afcs-arpg-talent-id') || '',
-                slot: node.getAttribute('data-afcs-arpg-talent-slot') || ''
+                slot: node.getAttribute('data-afcs-arpg-talent-slot') || '',
+                replace_talent_key: node.getAttribute('data-afcs-arpg-talent-replaces') || ''
               }).then(function () { window.location.reload(); });
             });
           });

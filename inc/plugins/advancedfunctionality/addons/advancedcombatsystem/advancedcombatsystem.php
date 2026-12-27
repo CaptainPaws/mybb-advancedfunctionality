@@ -199,6 +199,14 @@ function af_advancedcombatsystem_encounters(): AF_ACS_EncounterService
     return new AF_ACS_EncounterService(new AF_ACS_EncounterRepository($db),new AF_ACS_SessionAccess);
 }
 
+/** CharacterSheets holds the loadout transaction and enforces the sheet's ACL. */
+function af_advancedcombatsystem_assert_talent_loadout_editable(int $uid, int $sheetId): void
+{
+    global $db;
+    require_once __DIR__.'/modules/Infrastructure/EncounterRepository.php';
+    (new AF_ACS_EncounterRepository($db))->assertTalentLoadoutEditable($uid,$sheetId);
+}
+
 function af_advancedcombatsystem_sessions_page(): void
 {
     require_once __DIR__.'/modules/Presentation/Sessions.php';

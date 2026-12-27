@@ -3,6 +3,7 @@
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
 require_once __DIR__ . '/calculator.php';
+require_once __DIR__ . '/talent_requirements.php';
 
 function af_cs_snapshot_issue(array &$issues, string $code, string $path, string $severity = 'error'): void
 {
@@ -91,6 +92,11 @@ function af_cs_snapshot_definition(string $type, string $key, array &$readSet, a
         af_cs_snapshot_issue($issues, 'definition_key_invalid', $type); return null;
     }
     $rows = af_cs_snapshot_select('af_kb_entries', $where, $readSet);
+    return af_cs_snapshot_definition_rows($type,$key,$rows,$issues);
+}
+
+function af_cs_snapshot_definition_rows(string $type, string $key, array $rows, array &$issues): ?array
+{
     if (count($rows) !== 1 || empty($rows[0]['active'])) {
         af_cs_snapshot_issue($issues, 'definition_missing_or_ambiguous', $type); return null;
     }
@@ -377,24 +383,26 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
     if ($weapons > 1) af_cs_snapshot_issue($issues,'active_weapon_ambiguous','equipment');
     $talents = []; $talentDefinitions = []; $talentKeys = [];
     $excludedTalentSources = [];
-    $talentStates = $mechanical
-        ? af_cs_snapshot_mechanical_talents($build['talents']['slots'] ?? [], $inventory, $readSet, $issues)
-        : [];
+    $talentStates = af_cs_snapshot_mechanical_talents($build['talents']['slots'] ?? [], $inventory, $readSet, $issues, [
+        'race'=>$definitions['origin']['key'] ?? null,'class'=>$definitions['archetype']['key'] ?? null,'level'=>(int)$level,
+        'class_version'=>$definitions['archetype']['version'] ?? null,'tid'=>$tid,'sheet_id'=>$sheetId,
+    ]);
     if (isset($build['talents']['slots']) && !is_array($build['talents']['slots'])) af_cs_snapshot_issue($issues,'talent_slots_invalid','talents');
     foreach (is_array($build['talents']['slots'] ?? null) ? $build['talents']['slots'] : [] as $slot=>$key) {
         if ($key === '') continue;
         $owned = array_filter($inventory, static fn($item) => ($item['entity'] ?? '') === 'abilities' && ($item['subtype'] ?? '') === 'talent' && ($item['kb_type'] ?? '') === 'arpg_talent' && ($item['kb_key'] ?? '') === $key && (int)($item['qty'] ?? 0) > 0);
-        if (!$owned || isset($talentKeys[$key])) { af_cs_snapshot_issue($issues,'talent_ownership_or_slot_invalid','talents'); continue; }
+        if (!$owned || isset($talentKeys[$key])) {
+            af_cs_snapshot_issue($issues,'talent_ownership_or_slot_invalid','talents','warning');
+            continue;
+        }
         $talentKeys[$key] = true;
-        $definition = $mechanical
-            ? ($talentStates[$key]['definition'] ?? null)
-            : af_cs_snapshot_definition('arpg_talent',$key,$readSet,$issues);
+        $definition = $talentStates[$key]['definition'] ?? null;
         if (!$definition) continue;
-        $talents[] = ['slot'=>$slot,'key'=>$key,'version'=>$definition['version'],'ownership_item_ids'=>array_values(array_map(static fn($row) => (int)$row['id'],$owned)),
-            'ownership_fingerprints'=>array_values(array_map('af_kb_arpg_acs_fingerprint',$owned))];
         $source = ['id'=>'talent:'.$key,'kind'=>'talents','version'=>$definition['version'],'rules'=>$definition['rules']];
-        $availability = $mechanical ? $talentStates[$key]['availability'] : null;
+        $availability = $talentStates[$key]['availability'];
         if (($availability['reason'] ?? null) === null) {
+            $talents[] = ['slot'=>$slot,'key'=>$key,'version'=>$definition['version'],'ownership_item_ids'=>array_values(array_map(static fn($row) => (int)$row['id'],$owned)),
+                'ownership_fingerprints'=>array_values(array_map('af_kb_arpg_acs_fingerprint',$owned))];
             $talentDefinitions[] = $definition;
             $epSources[] = ['kind' => 'talent', 'key' => $definition['key']] + $source;
             $resistanceSources[] = $source;
@@ -540,7 +548,7 @@ function af_cs_snapshot_capture_refs(array $value, array &$readSet, array &$issu
 }
 
 /** Resolve only owned talents assigned to slots. A failed prerequisite keeps ownership and slot state. */
-function af_cs_snapshot_mechanical_talents(mixed $slots, array $inventory, array &$readSet, array &$issues): array
+function af_cs_snapshot_mechanical_talents(mixed $slots, array $inventory, array &$readSet, array &$issues, array $facts): array
 {
     $states = [];
     foreach ($inventory as $item) {
@@ -551,66 +559,42 @@ function af_cs_snapshot_mechanical_talents(mixed $slots, array $inventory, array
             'availability'=>['requirements'=>[], 'reason'=>'talent_inactive']];
         $states[$key]['ownership_item_ids'][] = (int)$item['id'];
     }
-    foreach (is_array($slots) ? $slots : [] as $slot => $key) {
-        if (!is_string($key) || !isset($states[$key]) || $states[$key]['active_slot'] !== null) continue;
-        $state = &$states[$key];
-        $state['active_slot'] = $slot;
+    $slots = is_array($slots) ? $slots : [];
+    $assigned = array_flip(array_filter($slots,'is_string'));
+    $rules = $ranks = $catalog = [];
+    if ($assigned && $states) {
+        // Keys have already passed the KB key grammar. Capture only the owned subset.
+        $keys = implode(',',array_map(static fn($key)=>"'".$key."'",array_keys($states)));
+        $rows = af_cs_snapshot_select('af_kb_entries',"type='arpg_talent' AND `key` IN (".$keys.')',$readSet);
+        foreach ($rows as $row) $catalog[$row['key']][] = $row;
+    }
+    foreach ($states as $key=>&$state) {
+        $state['active_slot'] = $assigned[$key] ?? null;
+        // Repeated or stacked legacy items still represent a single talent.
+        $ranks[$key] = 1;
         $definitionIssues = [];
-        $definition = af_cs_snapshot_definition('arpg_talent', $key, $readSet, $definitionIssues);
+        $definition = af_cs_snapshot_definition_rows('arpg_talent',(string)$key,$catalog[$key] ?? [],$definitionIssues);
         foreach ($definitionIssues as $issue) {
+            if ($state['active_slot'] === null) continue;
             if ($issue['code'] === 'definition_missing_or_ambiguous') $issue['severity'] = 'warning';
             $issues[] = $issue;
         }
-        $state['definition'] = $definition;
-        $reason = $definition === null ? 'talent_definition_unavailable' : null;
-        $rules = $definition['rules'] ?? [];
-        $requirements = $rules['requirements'] ?? [];
-        $keys = [];
-        // Only the existing active-talent prerequisites are evaluable here.
-        foreach (is_array($requirements) ? $requirements : [null] as $requirement) {
-            if (!is_string($requirement) && (!is_array($requirement)
-                || array_diff(array_keys($requirement), ['type','kind','talent_key','key','id'])
-                || array_filter($requirement, static fn($value) => !is_string($value)))) {
-                $reason = 'talent_requirement_unsupported';
-                break;
-            }
-            $required = af_charactersheets_arpg_talent_prerequisite_keys(['requirements'=>[$requirement]]);
-            if (count($required) !== 1 || !preg_match(AF_KB_KEY_PATTERN, $required[0])) {
-                $reason = 'talent_requirement_unsupported';
-                break;
-            }
-            $keys[$required[0]] = $required[0];
+        if ($definition !== null) {
+            $state['definition'] = $definition;
+            $rules[$key] = $definition['rules'];
         }
-        $keys = array_values($keys);
-        $state['availability'] = ['requirements'=>$keys, 'reason'=>$reason];
-        unset($state);
     }
-
-    // Evaluate the prerequisite graph before any bonuses can affect a decision.
-    $visiting = $resolved = [];
-    $resolve = static function (string $key) use (&$resolve, &$states, &$visiting, &$resolved): ?string {
-        if (!isset($states[$key])) return 'talent_prerequisite_unavailable';
-        if (isset($visiting[$key])) return 'talent_prerequisite_cycle';
-        if (isset($resolved[$key])) return $states[$key]['availability']['reason'];
-        $visiting[$key] = true;
-        $availability = &$states[$key]['availability'];
-        if ($availability['reason'] === null) {
-            foreach ($availability['requirements'] as $required) {
-                $reason = $resolve($required);
-                if ($reason !== null) {
-                    $availability['reason'] = $reason === 'talent_prerequisite_cycle' ? $reason : 'talent_prerequisite_unavailable';
-                    break;
-                }
-            }
-        }
-        unset($visiting[$key]);
-        $resolved[$key] = true;
-        return $availability['reason'];
-    };
-    ksort($states, SORT_STRING);
-    foreach (array_keys($states) as $key) {
-        sort($states[$key]['ownership_item_ids'], SORT_NUMERIC);
-        $resolve((string)$key);
+    unset($state);
+    $requirements = new AF_CS_TalentRequirements($rules,$ranks,$slots,af_cs_talent_build_facts($facts,$rules));
+    ksort($states,SORT_STRING);
+    foreach ($states as $key=>&$state) {
+        sort($state['ownership_item_ids'],SORT_NUMERIC);
+        $state['availability'] = [
+            'requirements'=>af_charactersheets_arpg_talent_prerequisite_keys($rules[$key] ?? []),
+            'reason'=>$state['active_slot'] === null ? 'talent_inactive' : $requirements->reason((string)$key),
+        ];
+        if ($state['active_slot'] === null) $state['definition'] = null;
     }
+    unset($state);
     return $states;
 }
