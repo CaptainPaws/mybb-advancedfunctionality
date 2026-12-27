@@ -23,7 +23,7 @@ final class AF_ADVINV_LegacyItemRepair
             . '<label>ID предмета <input name="item_id" type="number" min="1" required value="' . $id . '"></label> '
             . '<button name="repair_step" value="preview">Предпросмотр</button></form>';
         $html .= AF_ADVINV_LegacyEvidence::render($url);
-        if ($step === 'evidence') {
+        if ($step === 'evidence' || $mybb->get_input('shop_link_step') !== '') {
             return $html;
         }
         $restore = $mybb->get_input('restore_archive');

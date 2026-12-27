@@ -210,3 +210,7 @@ unless a post-activation manual edit exists—in which case that edit is left un
 the conflict is explicit.
 
 APUI owner Purge may archive and remove a retained APUI backup only when the live MyBB row matches the saved template identity, bytes, checksum and original dateline, and any matching ATF leases are confirmed restored. The Purge does not write to templates or the ATF ledger. Unconfirmed backups remain available for recovery.
+
+### Preparing template storage from ACP
+
+The owner storage helper supplies the exact prefixed table set. When MyISAM tables require conversion, **AdvancedFunctionality → Actions** opens a read-only plan and asks for backup attestation. The current plan, owner permissions and POST confirmation are verified under the lifecycle lock. Each ALTER is checked on the writer. A partial result leaves completed tables ready and records the interrupted action for resumption. The template lease transaction remains scoped to one template. [Upgrade and recovery procedure](../ARCHITECTURE.md#обновление-mybb-и-восстановление).

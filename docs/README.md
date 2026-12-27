@@ -3,6 +3,7 @@
 Начните с [AGENTS.md](../AGENTS.md), затем [MODULES](MODULES.md) → README и INTEGRATIONS целевого аддона. Не загружайте всё дерево docs.
 
 - [ARCHITECTURE](ARCHITECTURE.md), [Core API](audits/CORE_API_MAP.md), [Anatomy of addon](design/core/ANATOMY_OF_ADDON.md) — общие контракты.
+- [Жизненный цикл, обновление MyBB и восстановление](ARCHITECTURE.md#33-lifecycle).
 - [ROADMAP](ROADMAP.md) — единая очередь ACS, AFE и общих задач.
 - [ATF Theme Studio](ATFThemeStudio/README.md) — активный отдельный проект; [progress](ATFThemeStudio/ATF_IMPLEMENTATION_PROGRESS.md), [roadmap](ATFThemeStudio/ATF_IMPLEMENTATION_ROADMAP.md).
 

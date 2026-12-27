@@ -7,9 +7,6 @@
 
 if (!defined('IN_MYBB')) { die('No direct access'); }
 
-// если AF_ADDONS не определён (в ACP так бывает), определим мягко — нам нужно лишь пройти guard в аддоне
-if (!defined('AF_ADDONS')) { define('AF_ADDONS', 1); }
-
 function af_advancedfontawesome_bridge_info()
 {
     return [
@@ -18,7 +15,7 @@ function af_advancedfontawesome_bridge_info()
         'website' => '',
         'author' => 'AF',
         'authorsite' => '',
-        'version' => '1.0.0',
+        'version' => '1.0.1',
         'compatibility' => '18*'
     ];
 }
@@ -29,7 +26,8 @@ function af_advancedfontawesome_bridge_deactivate() {}
 function af_advancedfontawesome_bridge_load_addon(): void
 {
     static $loaded = false;
-    if ($loaded) return;
+    if ($loaded || !function_exists('af_is_addon_enabled')
+        || !af_is_addon_enabled('advancedfontawesome')) return;
 
     $file = MYBB_ROOT . 'inc/plugins/advancedfunctionality/addons/advancedfontawesome/advancedfontawesome.php';
     if (@file_exists($file)) {
