@@ -221,7 +221,7 @@ ACS-EXT-00.1 фиксирует целевую архитектуру общег
 | APF-RECOVERY AWAITING_MANUAL_ACCEPTANCE | P0; в составе AF-MNT-COMPLETE-01 | [AdvancedProfileFields](addons/advancedprofilefields/README.md): устранить необходимость вручную применять/откатывать патчи после включения/повторной активации. Сверить lifecycle Core и APF, фактическое назначение полей, templates/markers/cache, legacy custom templates и владельцев. Повторные enable/disable/enable идемпотентны, пользовательские поля, значения, secondary avatar и интеграции ATF/APUI/AA сохраняются. Ручная ACP/frontend приёмка отдельно. Не запускать все activate/install callbacks вслепую. |
 | AA-COMPLETE IMPLEMENTED / AWAITING_MANUAL_ACCEPTANCE | P1; AdvancedAppearance 1.8.0. История [AA-COMPLETE-01](#aa-complete-01) сохранена, остаток AA-05 по действующим компонентам закрыт в [AA-COMPLETE-02](#aa-complete-02). |
 | AW-UI / ACH-UI — [AW-ACH-UI-01](#aw-ach-ui-01) PENDING | P1; KnowledgeBase, AdvancedWanted, AdvancedCharacters, ATF Visual API | Единый шаблон и единый источник CSS каталога и карточек; KB `character` остаётся владельцем персонажей, AdvancedCharacters — алиас/оболочка, Wanted — владелец заявок. Три маршрута, одинаковый адаптив, независимые фильтры и действия. Сохранить существующую композицию с портретом и градиентом, унифицировать геометрию и подключить обе поверхности к действующим семействам ATF; данные/ACL и контракты сохраняются. |
-| ASB-ENHANCE PENDING | P1; existing ASB, AA/ATF/AE | [AdvancedSignatureBuilder](addons/advancedsignaturebuilder/README.md): улучшить существующий редактор подписи, визуальные композиции, блоки, ссылки, ресурсы, пресеты, предпросмотр постбита и адаптив; проверить ACL, административные ограничения, интеграцию AA, ATF и AdvancedEditor. Перечень редакторов и ресурсные правила согласовать по результату сверки. Не создавать вторую подпись или несвязанный ресурсный каталог. |
+| [ASB-COMPLETE-01](#asb-complete-01) | P1; ASB, Appearance, ATF, AdvancedEditor, Gallery | Расширение существующей подписи. Статус исходников `IMPLEMENTED / AWAITING_MANUAL_ACCEPTANCE`. |
 | AR-EXT PENDING | P2; existing AdvancedRules, ATF/AE | [AdvancedRules](addons/advancedrules/README.md): две самостоятельные публичные страницы Правила и FAQ, ACP редактор обоих документов, разделы/подразделы и вопросы/ответы, сортировка, навигационный sidebar с якорями, активным пунктом и мобильным режимом. Предпросмотр, черновики/публикация, поиск и сворачиваемые ответы — предложенные возможности для согласования. Сохранить существующие правила, ссылки и ACL; модель хранения и URL согласовать перед реализацией. |
 
 ### AW-ACH-UI-01
@@ -297,6 +297,24 @@ AdvancedPets остаётся самостоятельным проектом с
 
 Статус `IMPLEMENTED / OWNER_ACCEPTANCE_PENDING`. PluginLoaderHub и Plugin Settings Shortcuts обновлены до 2.1.0. PluginLoaderHub устанавливает и восстанавливает два ACP-маршрутизатора по декларации ресурсов. Для изменённых файлов предусмотрено подтверждение и резервная копия. MyLanguage загружает RU/EN напрямую из каталогов плагинов. Ручная приёмка на MyBB 1.8.41 / PHP 8.5.12 остаётся у владельца. [Миграция PluginLoaderHub](addons/pluginloaderhub/README.md) · [Миграция Plugin Settings Shortcuts](addons/plugin_settings_shortcuts/README.md)
 
+
+### ASB-COMPLETE-01
+
+AdvancedSignatureBuilder 1.1.0 расширяет четыре имеющиеся композиции. ASB управляет содержимым, раскладкой и ограниченными CSS-эффектами. ATF и AdvancedAppearance по-прежнему отвечают за семейства, рамки и персональное оформление. Адаптивность зависит от ширины контейнера. Пользовательский код ограничен серверным подмножеством HTML/CSS и по умолчанию выключен. Нативный MyBB BBCode сохраняется.
+
+| Этап | Состояние исходников |
+| --- | --- |
+| ASB-01.A | Сверены текущая модель, вывод, права, публикация, CSS и контракты аддонов. |
+| ASB-01.B | Добавлены расположение изображений, выравнивания, ссылки и варианты ширины. |
+| ASB-01.C | Контейнерная раскладка подписи и одноколоночный fallback. |
+| ASB-01.D | Настройки в редакторе и три ширины общего предпросмотра. |
+| ASB-01.E | Реестр CSS-эффектов с проверкой допустимой цели. |
+| ASB-01.F | ACP, разбор HTML/CSS, ограничения, диагностика и нативное представление. |
+| ASB-01.G | Сохранены владельцы визуальных контрактов, семейные токены и пресеты. |
+| ASB-01.H | Совместимое расширение v1, проверка нативным MyBB и защита от устаревшей публикации. |
+| ASB-01.I | Общий рендерер, контекстная доставка ассетов и переиспользование результата в запросе. |
+
+Установленная [матрица ASB-UAT-01–22](addons/advancedsignaturebuilder/INTEGRATIONS.md#asb-uat-0122) ожидает проверки владельцем. [Обновление через ACP](addons/advancedsignaturebuilder/README.md#asb-complete-01--advancedsignaturebuilder-110) · [Контракт реализации](design/signature/advanced-signature-builder.md#asb-complete-01--модель-и-публикация).
 
 ### AF-ACP-UNIFICATION-01 — общее оформление ACP и служебные плагины
 

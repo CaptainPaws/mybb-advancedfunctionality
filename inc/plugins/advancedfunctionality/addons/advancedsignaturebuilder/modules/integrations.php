@@ -12,12 +12,23 @@ function af_asb_can_edit(): bool {
         && (empty($user['suspendsignature']) || (int)($user['suspendsigtime']??0)>0 && (int)$user['suspendsigtime']<=(defined('TIME_NOW')?TIME_NOW:time()));
 }
 /** Integration API: published content only, never drafts, and only for the matching native signature. */
-function af_asb_published_html(int $uid,?string $native=null,bool $images=true): string {
+function af_asb_published_html(int $uid,?string $native=null,?bool $images=null): string {
     if (!af_asb_enabled()) return '';
+    $images??=af_asb_viewer_images();
     $row=af_asb_row($uid);$native??=(string)($row['native_signature']??'');
     if (!af_asb_owned($row,$native)) return '';
-    try {return af_asb_render(af_asb_validate(af_asb_decode($row['published_json']),$uid,false),$images);}
-    catch(Throwable $e){return '';}
+    static $rendered=[];
+    $key=$uid.':'.(int)$images.':'.(int)af_asb_custom_allowed().':'.hash('sha256',$row['published_json']);
+    if (isset($rendered[$key])) return $rendered[$key];
+    try {
+        $model=af_asb_validate(af_asb_decode($row['published_json']),$uid,false);
+        if ($images && function_exists('ag_preload_media_ids')) {
+            ag_preload_media_ids(array_filter(array_column(af_asb_used_images($model),'media_id')));
+        }
+        $html=af_asb_render($model,$images);
+        if (count($rendered)<128) $rendered[$key]=$html;
+        return $html;
+    } catch(Throwable $e) {return '';}
 }
 function af_asb_studio_link(): string {
     if (!af_asb_enabled() || !af_asb_can_edit() || !af_asb_asset_allowed('studio_link')) return '';
@@ -26,10 +37,10 @@ function af_asb_studio_link(): string {
 
 /** Native MyBB profile parsing/visibility has already run; the owner is never the visitor. */
 function af_asb_profile(): void {
-    global $memprofile,$signature,$headerinclude,$mybb;
+    global $memprofile,$signature,$headerinclude;
     $uid=(int)($memprofile['uid']??0);
     if ($uid<1 || trim((string)$signature)==='' || !af_asb_enabled()) return;
-    $html=af_asb_published_html($uid,null,!isset($mybb->user['showimages']) || (int)$mybb->user['showimages']===1);
+    $html=af_asb_published_html($uid);
     if ($html==='') return; // Keep legacy signatures and native suspension/visibility gates intact.
     $atf=function_exists('af_adaptivethemeframework_signature_surface')
         && (!function_exists('af_adaptivethemeframework_presentation_is_active') || af_adaptivethemeframework_presentation_is_active());

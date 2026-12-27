@@ -19,12 +19,27 @@ function af_asb_component(): string {
         $model['text']=af_asb_editor_plain($model['text']);$model['text_format']='bbcode';
     }
     $preview=af_asb_preview(af_asb_defaults(),$uid);
-    try {$preview=af_asb_preview(af_asb_validate($model,$uid,true),$uid);}catch(Throwable $e){}
+    $customError=($GLOBALS['af_asb_field_error']['field']??'')==='custom_code' ? $GLOBALS['af_asb_field_error']['message'] : '';
+    try {
+        $checked=af_asb_validate($model,$uid,true);
+        $preview=af_asb_preview($checked,$uid);
+    } catch (AF_ASB_FieldException $e) {
+        if ($e->field==='custom_code') {
+            $customError=$e->getMessage();
+            try {
+                $withoutCustom=array_replace($model,['custom_enabled'=>false,'custom_html'=>'','custom_css'=>'']);
+                $preview=af_asb_preview(af_asb_validate($withoutCustom,$uid,true),$uid);
+            } catch (InvalidArgumentException $ignored) {}
+        }
+    } catch (Throwable $e) {}
     $mediaUrls=[];foreach($model['images'] as $image) {
         $url='';try {$checked=af_asb_validate(['images'=>[$image]],$uid,true);$url=af_asb_image_url(array_replace($checked['images'][0],['enabled'=>true]));}catch(Throwable $e){}
         $mediaUrls[]=$url;
     }
     $seed=['media_urls'=>$mediaUrls,'model'=>$model,'defaults'=>af_asb_defaults(),'templates'=>af_asb_templates(),'limits'=>af_asb_limits(),'csrf'=>$mybb->post_code,'uid'=>$uid,'studio'=>af_asb_studio_url($uid),'field_error'=>$GLOBALS['af_asb_field_error']??null,'image_allowed'=>!empty($mybb->settings['sigmycode']) && !empty($mybb->settings['sigimgcode'])];
+    if (!af_asb_custom_allowed()) $seed['model']=array_replace($model,['custom_enabled'=>false,'custom_html'=>'','custom_css'=>'']);
+    $seed['revision']=af_asb_publication_revision($native,$row);
+    $seed['draft_revision']=af_asb_draft_revision($row);
     $legacy=$native!=='' && !$owned?'<section class="af-asb__legacy"><h2>Существующая подпись сохранена</h2><p>Произвольный BBCode/HTML нельзя автоматически разложить на поля конструктора. Открытие страницы и сохранение черновика не меняют эту подпись.</p>'.$signature.'<label><input type="checkbox" name="af_sig_confirm_replace" value="1"> Заменить подпись композицией конструктора; исходник сохранить в резервной копии.</label></section>':'';
     $backup=!empty($row['legacy_backup'])?'<details><summary>Исходная подпись до перехода</summary><pre>'.htmlspecialchars_uni($row['legacy_backup']).'</pre></details>':'';
     $republish=af_asb_needs_background_republish($row,$native)?'<p class="af-asb__migration-note">В старой переносимой подписи сохранён фон. Нажмите «Обновить подпись», чтобы убрать его; исходник будет сохранён перед публикацией.</p>':'';
