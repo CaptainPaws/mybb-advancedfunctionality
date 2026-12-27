@@ -9,21 +9,20 @@ function af_cwf_current_specializations(int $tid, int $sheetId): ?array
 {
     if (!af_is_addon_enabled('advancedthreadfields') || empty(af_charactersheets_get_accept_row($tid)['accepted'])) return null;
     require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
-    if (af_is_addon_enabled('characterworkflow')) {
-        if (AF_CWF_CharacterOperationStore::ready()) {
-            $approval = AF_CWF_CharacterOperationStore::latestApproval($tid,AF_CWF_CharacterOperationType::SpecializationChange);
-            if ($approval !== null) {
-                $payload = $approval['payload'];
-                if (($payload['sheet_id'] ?? null) !== $sheetId
-                    || ($payload['accepted_at'] ?? null) !== (int)af_charactersheets_get_accept_row($tid)['accepted_at']) {
-                    throw new RuntimeException('operation_recovery_required');
-                }
-                return AF_CWF_SpecializationChanges::selection($payload) + ['revision'=>$approval['revision']];
+    if (AF_CWF_CharacterOperationStore::ready()) {
+        $approval = AF_CWF_CharacterOperationStore::latestApproval($tid,AF_CWF_CharacterOperationType::SpecializationChange);
+        if ($approval !== null) {
+            if (!af_is_addon_enabled('characterworkflow')) throw new RuntimeException('operation_recovery_required');
+            $payload = $approval['payload'];
+            if (($payload['sheet_id'] ?? null) !== $sheetId
+                || ($payload['accepted_at'] ?? null) !== (int)af_charactersheets_get_accept_row($tid)['accepted_at']) {
+                throw new RuntimeException('operation_recovery_required');
             }
-        } elseif ($GLOBALS['db']->table_exists(AF_CWF_CharacterOperationStore::OPERATIONS)
-            || $GLOBALS['db']->table_exists(AF_CWF_CharacterOperationStore::HISTORY)) {
-            throw new RuntimeException('operation_recovery_required');
+            return AF_CWF_SpecializationChanges::selection($payload) + ['revision'=>$approval['revision']];
         }
+    } elseif ($GLOBALS['db']->table_exists(AF_CWF_CharacterOperationStore::OPERATIONS)
+        || $GLOBALS['db']->table_exists(AF_CWF_CharacterOperationStore::HISTORY)) {
+        throw new RuntimeException('operation_recovery_required');
     }
     $raw = af_atf_spec_stored($tid);
     if ($raw === '') return null;

@@ -171,7 +171,11 @@ function af_cs_snapshot_apply(array $stats, array $source, array &$breakdown, ar
         af_cs_snapshot_issue($issues,'source_semantics_unverified',$source['id'].'.math_modifiers');
     }
     foreach (['passive_effects','bonuses','permanent_modifiers'] as $field) {
-        if (!empty($source['rules'][$field])) af_cs_snapshot_issue($issues,'source_semantics_unverified',$source['id'].'.'.$field);
+        if (!empty($source['rules'][$field])) {
+            $talent = $source['kind'] === 'talents';
+            af_cs_snapshot_issue($issues,$talent ? 'talent_capability_unsupported' : 'source_semantics_unverified',
+                $source['id'].'.'.$field,$talent ? 'warning' : 'error');
+        }
     }
     return $stats;
 }
@@ -390,6 +394,9 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
         'class_version'=>$definitions['archetype']['version'] ?? null,'tid'=>$tid,'sheet_id'=>$sheetId,
     ];
     if (isset($context['proposed_specializations'])) $talentFacts['proposed_specializations'] = $context['proposed_specializations'];
+    if (af_is_addon_enabled('characterworkflow') && $db->table_exists('af_cwf_operations')) {
+        af_cs_snapshot_select('af_cwf_operations','tid='.$tid,$readSet);
+    }
     $talentStates = af_cs_snapshot_mechanical_talents($build['talents']['slots'] ?? [],$inventory,$readSet,$issues,
         $talentFacts,!$mechanical,$uid);
     if (isset($build['talents']['slots']) && !is_array($build['talents']['slots'])) af_cs_snapshot_issue($issues,'talent_slots_invalid','talents');
@@ -490,7 +497,8 @@ function af_cs_snapshot_read(array $sheet, array $context, ?AF_ACS_CharacterRegi
     if (array_filter($issues,static fn($i) => $i['code'] === 'definition_access_denied')) return ['schema_version'=>1,'contract_id'=>'IC-CS.combat-preparation.v1','ready'=>false,'diagnostics'=>[['code'=>'definition_access_denied','path'=>'references','severity'=>'error']]];
     $resources = ['hp'=>['maximum'=>$characteristics['hp'] ?? null, 'current'=>null],'source_declared'=>$rules['resources'] ?? []];
     af_cs_snapshot_issue($issues,'current_resources_not_owned_by_contract','resources','warning');
-    $energy = af_charactersheets_calculate_max_ep($epSources, $rules);
+    $specializationEnergy = $mechanical ? [] : af_cs_specialization_ep_sources($talentFacts['specialization_inputs'] ?? []);
+    $energy = af_charactersheets_calculate_max_ep([...$epSources,...$specializationEnergy],$rules);
     foreach ($energy['formula']['references'] ?? [] as $reference) {
         // These internal KB service rows are pinned computation dependencies,
         // not public catalog entries. Capture them in the normal read set.

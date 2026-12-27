@@ -1473,6 +1473,8 @@ function af_charactersheets_build_arpg_view_model(array $sheet, array $sheet_vie
         $typedTalents = array_values(array_filter($epSources,static fn(array $source): bool => $source['kind'] === 'talent'));
         $development = af_cs_apply_development_modifiers($character_stats,$typedTalents,$developmentFacts['specialization_inputs'] ?? []);
         $character_stats = $development['stats'];
+        $specializationEnergy = af_cs_specialization_ep_sources($developmentFacts['specialization_inputs'] ?? []);
+        if ($specializationEnergy) $energy = af_charactersheets_calculate_max_ep([...$epSources,...$specializationEnergy],$sourceRules);
     }
     $statSources = [];
     if (function_exists('af_kb_build_arpg_character_stats_from_sources')) {

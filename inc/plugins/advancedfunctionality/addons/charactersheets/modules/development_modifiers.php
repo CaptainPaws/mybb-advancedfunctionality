@@ -70,3 +70,21 @@ function af_cs_apply_development_modifiers(array $stats, array $talents, array $
     }
     return ['stats'=>$stats,'trace'=>$trace,'invalid'=>$invalid];
 }
+
+/** Keep specialization EP in the same retained calculation as equipment and talents. */
+function af_cs_specialization_ep_sources(array $inputs): array
+{
+    $sources = [];
+    foreach ($inputs as $input) {
+        $rows = [];
+        foreach ($input->contributions as $modifier) {
+            if (!$modifier instanceof AF_ACS_MechanicalModifier || $modifier->property->id() !== 'maximum.ep') continue;
+            $row = $modifier->resolverRow('ep');
+            $row['condition_ref'] = $modifier->conditionRef;
+            $rows[] = $row;
+        }
+        if ($rows) $sources[] = ['id'=>$input->source->id,'kind'=>'specialization','key'=>substr($input->source->id,15),
+            'version'=>$input->source->version,'rules'=>['math_modifiers'=>$rows]];
+    }
+    return $sources;
+}
