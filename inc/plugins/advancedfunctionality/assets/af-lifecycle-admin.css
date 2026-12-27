@@ -1,45 +1,34 @@
 .af-lifecycle-controls {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
-    gap: .4rem;
+    align-items: center;
+    gap: .5rem;
 }
+.af-lifecycle-form { margin: 0; }
+.af-lifecycle-controls .af-acp-button { min-block-size: 2.35rem; }
 
-.af-lifecycle-form {
-    margin: 0;
+.af-addon-catalog { scroll-margin-block-start: 1rem; }
+.af-addon-catalog [data-af-addon],
+.af-addon-catalog [data-af-filtered] { scroll-margin-block-start: 1rem; }
+.af-addon-catalog [data-af-addon]:target { outline: 2px solid var(--age-highlight, currentColor); }
+.af-addon-catalog .af-addon-summary { flex: 1; min-inline-size: 0; }
+.af-addon-catalog .af-addon-footer {
+    display: flex;
+    align-items: center;
+    gap: .5rem .75rem;
+    flex-wrap: wrap;
 }
+.af-addon-catalog .af-addon-footer .af-lifecycle-controls { margin-inline-start: auto; }
+.af-addon-catalog .af-addon-version { font-size: .9em; }
+.af-addon-catalog .af-acp-actions input[type=search] { flex: 1 1 18rem; max-inline-size: 40rem; }
+.af-addon-catalog .af-acp-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); }
+.af-addon-catalog .af-acp-version-help { margin-block-start: 1rem; font-size: .9em; }
 
-.af-lifecycle-controls .submit_button {
-    box-sizing: border-box;
-    min-height: 2.25rem;
-    line-height: 1.35;
-    font: inherit;
-    padding: .38rem .65rem;
+@media (max-width: 550px) {
+    .af-addon-catalog .af-addon-footer .af-lifecycle-controls { inline-size: 100%; margin-inline-start: 0; }
+    .af-addon-catalog .af-acp-actions input[type=search] { flex-basis: 100%; }
 }
-
-.af-lifecycle-controls summary {
-    display: list-item;
-    width: fit-content;
-    cursor: pointer;
-}
-
-.af-lifecycle-controls details ul {
-    list-style: none;
-    margin: .35rem 0;
-    padding: 0;
-}
-
-.af-lifecycle-controls details li + li {
-    margin-top: .35rem;
-}
-
-.af-lifecycle-controls details p {
-    margin: .65rem 0 .25rem;
-    font-weight: bold;
-}
-
-.af-lifecycle-controls :focus-visible,
-.af-lifecycle-form :focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
-}
+.af-addon-catalog .af-acp-panel { display: flex; flex-direction: column; }
+.af-addon-catalog .af-addon-footer { margin-block-start: auto; }
+.af-addon-catalog .af-addon-summary p { font-size: .85rem; line-height: 1.45; margin-block: .25rem 0; }
+.af-addon-catalog .af-acp-actions { justify-content: start; }

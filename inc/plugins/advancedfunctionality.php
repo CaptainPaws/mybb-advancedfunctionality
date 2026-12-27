@@ -50,7 +50,7 @@ function advancedfunctionality_info()
         'website'       => '',
         'author'        => 'CaptainPaws',
         'authorsite'    => 'https://github.com/CaptainPaws',
-        'version'       => '1.2.3',
+        'version'       => '1.3.0',
         'compatibility' => '18*',
         'codename'      => AF_PLUGIN_ID
     ];
@@ -498,7 +498,7 @@ class AF_Admin
         }
 
         require_once AF_ADMIN.'addon-lifecycle.php';
-        if (in_array($action, ['enable', 'disable', 'upgrade', 'uninstall'], true)) {
+        if (in_array($action, ['enable', 'disable', 'upgrade', 'uninstall', 'repair'], true)) {
             AF_Admin_Lifecycle::handle($addon, $action);
         }
 
@@ -556,6 +556,10 @@ class AF_Admin
             $page->extra_header .= '<link rel="stylesheet" href="'.htmlspecialchars_uni($url).'">';
         }
 
+        require_once AF_ADMIN.'ui.php';
+        if ($view === '' || $view === 'lifecycle_confirm') {
+            AF_Admin_UI::catalogAssets();
+        }
         $page->output_header($lang->af_admin_title);
 
         if ($view === 'lifecycle_confirm') {
@@ -1400,8 +1404,9 @@ class AF_Admin
     }
 
     /** Invoke only after the ACP controller has checked the owner and environment under its lock. */
-    public static function runOwnerLifecycle(string $id, string $operation): bool
+    public static function runOwnerLifecycle(array $meta, string $operation, array $state, bool $retry): bool
     {
+        $id = $meta['id'];
         self::$taskSyncFailure = null;
         af_clear_addon_lifecycle_diagnostic($id);
         if ($operation === 'enable') {
@@ -1414,11 +1419,9 @@ class AF_Admin
             if (self::$taskSyncFailure !== null) throw new RuntimeException(self::$taskSyncFailure);
             return true;
         }
-        $bootstrap = self::addonBootstrap($id);
-        if ($operation !== 'upgrade' || !$bootstrap || !is_readable($bootstrap)) return false;
-        require_once $bootstrap;
-        $fn = 'af_'.$id.'_upgrade';
-        if (!function_exists($fn) || $fn() === false) return false;
+        $callback = AF_Admin_Lifecycle::ownerCallback($meta, $state, $operation, $retry);
+        if ($callback === null || $callback() === false) return false;
+        if ($operation === 'repair') return true;
         af_sync_theme_stylesheets(false, $id);
         return true;
     }
@@ -2164,6 +2167,17 @@ function af_ensure_core_languages(bool $force = false): void
             'af_acp_search' => 'Поиск аддонов',
             'af_acp_all' => 'Все состояния',
             'af_acp_pending' => 'Требуется восстановление',
+            'af_acp_filtered' => 'Аддон «{1}» больше не соответствует выбранному фильтру.',
+            'af_lc_current' => 'Актуальная версия',
+            'af_lc_version_unknown' => 'Версия исходников или установленного аддона неизвестна. Проверьте диагностику.',
+            'af_lc_source_help' => 'Исходники — версия файлов на сервере.',
+            'af_lc_installed_help' => 'Установленная версия подтверждается завершённой операцией аддона.',
+            'af_lc_upgrade_help' => 'Обновление применяет изменения из уже загруженных на сервер файлов.',
+            'af_lc_repair' => 'Восстановить компоненты',
+            'af_lc_repaired' => 'Компоненты аддона восстановлены.',
+            'af_acp_close' => 'Закрыть',
+            'af_acp_navigation' => 'Меню ACP',
+            'af_acp_appearance' => 'Оформление ACP',
             'af_acp_apply' => 'Применить',
             'af_tbl_name_desc' => 'Название и описание',
             'af_tbl_version'   => 'Версия',
@@ -2378,6 +2392,17 @@ function af_ensure_core_languages(bool $force = false): void
             'af_acp_search' => 'Search add-ons',
             'af_acp_all' => 'All states',
             'af_acp_pending' => 'Recovery required',
+            'af_acp_filtered' => '{1} is no longer included in the selected filter.',
+            'af_lc_current' => 'Up to date',
+            'af_lc_version_unknown' => 'The source or installed version is unknown. Check diagnostics.',
+            'af_lc_source_help' => 'Source is the version of the files on the server.',
+            'af_lc_installed_help' => 'Installed is the version confirmed by a completed addon operation.',
+            'af_lc_upgrade_help' => 'Update applies changes from files already uploaded to the server.',
+            'af_lc_repair' => 'Repair components',
+            'af_lc_repaired' => 'Addon components repaired.',
+            'af_acp_close' => 'Close',
+            'af_acp_navigation' => 'ACP menu',
+            'af_acp_appearance' => 'ACP appearance',
             'af_acp_apply' => 'Apply',
             'af_tbl_name_desc' => 'Name & description',
             'af_tbl_version'   => 'Version',
@@ -2714,24 +2739,28 @@ function af_install_acp_theme_setting(): void
     global $mybb;
     $russian = str_starts_with((string)($GLOBALS['lang']->language ?? $mybb->settings['cplanguage'] ?? ''), 'russian');
     af_ensure_setting('af_core', 'af_core_acp_theme',
-        $russian ? 'Единый стиль административной панели' : 'Unified ACP style',
-        $russian ? 'Оформление AF поверх выбранной темы ACP.' : 'Apply the AF styles to the selected ACP theme.',
-        'yesno', '1', 2, true);
+        $russian ? 'Оформление ACP' : 'ACP appearance',
+        $russian ? 'Цветовая схема административной панели.' : 'Color scheme for the administration panel.',
+        "select\n1=AF Dark\nlight=AF Light\nsystem=System\n0=Original MyBB", '1', 2, true);
 }
 
 function af_acp_theme_settings_upgrade(): void
 {
-    global $mybb, $cache, $lang;
+    global $mybb, $cache, $lang, $db;
     if (!isset($cache->read('plugins')['active'][AF_PLUGIN_ID])) {
         return;
     }
     $russian = str_starts_with((string)($lang->language ?? ''), 'russian');
-    $lang->setting_af_core_acp_theme = $russian ? 'Единый стиль административной панели' : 'Unified ACP style';
-    $lang->setting_af_core_acp_theme_desc = $russian ? 'Оформление AF поверх выбранной темы ACP.'
-        : 'Apply the AF styles to the selected ACP theme.';
-    if (!isset($mybb->settings['af_core_acp_theme'])) {
-        $gid = af_find_gid('af_core');
-        if ($gid && $mybb->get_input('gid', MyBB::INPUT_INT) === $gid) {
+    $lang->setting_af_core_acp_theme = $russian ? 'Оформление ACP' : 'ACP appearance';
+    $lang->setting_af_core_acp_theme_desc = $russian ? 'Цветовая схема административной панели.'
+        : 'Color scheme for the administration panel.';
+    $lang->setting_af_core_acp_theme_system = $russian ? 'Как в системе' : 'System';
+    $lang->setting_af_core_acp_theme_0 = $russian ? 'Оригинальное MyBB' : 'Original MyBB';
+
+    $gid = $mybb->get_input('gid', MyBB::INPUT_INT);
+    if ($mybb->request_method === 'get' && $gid && $gid === af_find_gid('af_core')) {
+        $setting = $db->simple_select('settings', 'optionscode', "gid={$gid} AND name='af_core_acp_theme'");
+        if (!str_starts_with((string)$db->fetch_field($setting, 'optionscode'), "select\n")) {
             af_install_acp_theme_setting();
             rebuild_settings();
         }

@@ -28,11 +28,12 @@ final class PLHub_Storage
         if ($configured !== '') {
             return ['path' => $configured, 'server' => true];
         }
-        $query = $db->simple_select('datacache', 'cache', "title='".self::CONFIG_KEY."'");
+        // Use the writer so another ACP login immediately observes a completed setup on replicated MyBB installs.
+        $query = $db->write_query("SELECT cache FROM ".TABLE_PREFIX."datacache WHERE title='".self::CONFIG_KEY."'");
         $record = $db->fetch_field($query, 'cache');
         $values = is_string($record) ? my_unserialize($record) : [];
         if (!is_array($values)) {
-            throw new RuntimeException('STORAGE_CONFIGURATION_WRITE');
+            throw new RuntimeException('STORAGE_CONFIGURATION_READ');
         }
         return ['path' => $values['path'] ?? '', 'server' => false];
     }
