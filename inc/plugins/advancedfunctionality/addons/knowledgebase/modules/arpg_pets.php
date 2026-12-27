@@ -53,9 +53,10 @@ function af_kb_pet_rules_error(array $rules, bool $checkBestiary = true): ?strin
 }
 
 /** Server-side catalog projection; use the same KB publication checks as other ARPG consumers. */
-function af_kb_pet_definition(string $key): ?array
+function af_kb_pet_definition(string $key, ?array $exactVersion = null): ?array
 {
-    $row = af_kb_arpg_acs_lookup('arpg_pet', $key);
+    $row = $exactVersion === null ? af_kb_arpg_acs_lookup('arpg_pet', $key)
+        : af_kb_find_definition_version('arpg_pet', $key, $exactVersion);
     if (!$row || empty($row['active']) || !af_kb_entry_visible_in_context($row, 'entry', false)) return null;
     $issues = [];
     $source = af_kb_arpg_acs_source($row, $issues);

@@ -362,6 +362,158 @@ final class AF_Pets_Collection
             'fingerprint'=>$treat['definition_version']['fingerprint'],'recovery_seconds'=>$treat['recovery_seconds']];
     }
 
+    /** This check is advisory. The command repeats it after locking the pet. */
+    public function battleAvailability(int $actor, int $petId, string $characterKey, string $encounter, int $round): ?string
+    {
+        $pet = $this->read($actor, $petId);
+        if (!$pet || $pet['life_state'] !== 'alive' || empty($pet['species']['rules']['combat_allowed'])) {
+            return 'pet_combat_unavailable';
+        }
+        if ($pet['phase'] !== 'kennel') return 'pet_battle_busy';
+        if (!$pet['meets_hp_threshold'] || $pet['max_hp'] < 1) return 'pet_hp_below_threshold';
+        return $this->battleSlotBlocker($petId, $characterKey, $encounter, $round, false);
+    }
+
+    private function battleSlotBlocker(int $petId, string $characterKey, string $encounter, int $round, bool $lock): ?string
+    {
+        $suffix = $lock ? ' FOR UPDATE' : '';
+        $recall = $this->store->table('af_pets_recall');
+        $cooldown = $this->store->rows("SELECT earliest_round FROM {$recall} WHERE pet_id=? AND encounter_id=?".$suffix,
+            [$petId,$encounter])[0] ?? null;
+        if ($cooldown !== null && $round < (int)$cooldown['earliest_round']) return 'pet_recall_cooldown';
+        $battle = $this->store->table('af_pets_battle');
+        return $this->store->rows("SELECT pet_id FROM {$battle} WHERE character_key=?".$suffix, [$characterKey])
+            ? 'pet_character_slot_busy' : null;
+    }
+
+    /** Called by the ACS event writer inside its transaction. */
+    public function reserveBattle(int $owner, int $petId, int $petVersion, string $operation, string $characterKey,
+        string $session, string $encounter, int $round): array
+    {
+        $this->store->assertBattleTransaction();
+        if ($owner < 1 || $round < 1 || $round > 4294967293
+            || !preg_match('/^[1-9][0-9]{0,19}$/D', $characterKey)
+            || !preg_match('/^[1-9][0-9]{0,19}$/D', $session)
+            || !preg_match('/^[1-9][0-9]{0,19}$/D', $encounter)) {
+            throw new RuntimeException('PETS_BATTLE_SCOPE_INVALID');
+        }
+        return $this->writeCommand('battle_reserve', $operation, $owner, [$petId,$petVersion,$characterKey,$session,$encounter,$round],
+            function () use ($owner,$petId,$petVersion,$operation,$characterKey,$session,$encounter,$round) {
+                $pet = $this->lockedKennel($owner,$petId,$petVersion);
+                $pin = self::decode($pet['species_json']);
+                $definition = self::species($pet['species_key'], $pin['definition_version']);
+                $maximum = (int)$pet['max_hp'];
+                if (!$definition || empty($definition['rules']['combat_allowed']) || $definition['max_hp'] !== $maximum
+                    || $pet['life_state'] !== 'alive' || $maximum < 1 || $pet['hp_units']*2 < $maximum*self::RECOVERY_SECONDS) {
+                    throw new RuntimeException('PETS_BATTLE_UNAVAILABLE');
+                }
+                $blocked = $this->battleSlotBlocker($petId,$characterKey,$encounter,$round,true);
+                if ($blocked !== null) throw new RuntimeException(strtoupper($blocked));
+                $snapshot = [
+                    'owner_uid'=>$owner, 'species_key'=>$pet['species_key'], 'species_version'=>$pin['definition_version'],
+                    'bestiary'=>$definition['rules']['bestiary'], 'eligible_round'=>$round+1, 'max_hp'=>$maximum,
+                    'hp'=>intdiv($pet['hp_units'], self::RECOVERY_SECONDS), 'name'=>$pet['pet_name'],
+                ];
+                $pets = $this->store->table('af_pets_instances');
+                if ($this->store->execute("UPDATE {$pets} SET hp_units=?,recovery_at=?,version=version+1 WHERE pet_id=? AND version=?",
+                    [$pet['hp_units'],$pet['recovery_at'],$petId,$petVersion]) !== 1) {
+                    throw new RuntimeException('PETS_VERSION_CONFLICT');
+                }
+                $battle = $this->store->table('af_pets_battle');
+                $this->store->execute("INSERT INTO {$battle}(pet_id,character_key,session_id,encounter_id,operation_key,phase,version,snapshot_json)
+                    VALUES (?,?,?,?,?,'pending',1,?)", [$petId,$characterKey,$session,$encounter,$operation,self::json($snapshot)]);
+                return ['pet_id'=>$petId,'pet_version'=>$petVersion+1,'battle_version'=>1,'phase'=>'pending','snapshot'=>$snapshot];
+            });
+    }
+
+    public function confirmBattle(int $owner, int $petId, int $battleVersion, string $reservation, string $operation,
+        string $entity, string $event): array
+    {
+        $this->store->assertBattleTransaction();
+        if (!preg_match('/^[1-9][0-9]{0,19}$/D', $entity) || !preg_match('/^[1-9][0-9]{0,19}$/D', $event)) {
+            throw new RuntimeException('PETS_BATTLE_SCOPE_INVALID');
+        }
+        return $this->writeCommand('battle_confirm',$operation,$owner,[$petId,$battleVersion,$reservation,$entity,$event],
+            function () use ($owner,$petId,$battleVersion,$reservation,$entity,$event) {
+                [, $row, $snapshot] = $this->lockedBattle($owner,$petId,$battleVersion,$reservation);
+                if ($row['phase'] !== 'pending' || isset($snapshot['entity_id'])) throw new RuntimeException('PETS_BATTLE_TRANSITION_INVALID');
+                $snapshot['entity_id'] = $entity;
+                $snapshot['summon_event'] = $event;
+                return $this->updateBattle($petId,$battleVersion,'pending',$snapshot);
+            });
+    }
+
+    public function activateBattle(int $owner, int $petId, int $battleVersion, string $reservation, string $operation,
+        string $entity, int $round): array
+    {
+        $this->store->assertBattleTransaction();
+        return $this->writeCommand('battle_activate',$operation,$owner,[$petId,$battleVersion,$reservation,$entity,$round],
+            function () use ($owner,$petId,$battleVersion,$reservation,$entity,$round) {
+                [, $row, $snapshot] = $this->lockedBattle($owner,$petId,$battleVersion,$reservation);
+                if ($row['phase'] !== 'pending' || ($snapshot['entity_id'] ?? null) !== $entity
+                    || empty($snapshot['summon_event']) || ($snapshot['eligible_round'] ?? PHP_INT_MAX) > $round) {
+                    throw new RuntimeException('PETS_BATTLE_TRANSITION_INVALID');
+                }
+                $snapshot['active_round'] = $round;
+                return $this->updateBattle($petId,$battleVersion,'active',$snapshot);
+            });
+    }
+
+    public function returnBattle(int $owner, int $petId, int $battleVersion, string $reservation, string $operation,
+        string $entity, int $round, int $eventTime, float $hp, bool $dead): array
+    {
+        $this->store->assertBattleTransaction();
+        if ($round < 1 || $round > 4294967293 || $eventTime < 1 || !is_finite($hp)) {
+            throw new RuntimeException('PETS_BATTLE_RESULT_INVALID');
+        }
+        return $this->writeCommand('battle_return',$operation,$owner,[$petId,$battleVersion,$reservation,$entity,$round,$eventTime,$hp,$dead],
+            function () use ($owner,$petId,$battleVersion,$reservation,$entity,$round,$eventTime,$hp,$dead) {
+                [$pet,$row,$snapshot] = $this->lockedBattle($owner,$petId,$battleVersion,$reservation);
+                if (!in_array($row['phase'],['pending','active','return_pending'],true)
+                    || ($snapshot['entity_id'] ?? null) !== $entity || (int)$pet['version'] >= 9007199254740991) {
+                    throw new RuntimeException('PETS_BATTLE_TRANSITION_INVALID');
+                }
+                $units = $dead ? 0 : (int)round(max(0,min((int)$pet['max_hp'],$hp))*self::RECOVERY_SECONDS);
+                $pets = $this->store->table('af_pets_instances');
+                if ($this->store->execute("UPDATE {$pets} SET hp_units=?,recovery_at=?,life_state=?,version=version+1
+                    WHERE pet_id=? AND version=?",[$units,$eventTime,$dead?'dead':'alive',$petId,$pet['version']]) !== 1) {
+                    throw new RuntimeException('PETS_VERSION_CONFLICT');
+                }
+                $earliest = $round+2;
+                $recall = $this->store->table('af_pets_recall');
+                $this->store->execute("INSERT INTO {$recall}(pet_id,encounter_id,earliest_round) VALUES (?,?,?)
+                    ON DUPLICATE KEY UPDATE earliest_round=GREATEST(earliest_round,?)", [$petId,$row['encounter_id'],$earliest,$earliest]);
+                $battle = $this->store->table('af_pets_battle');
+                if ($this->store->execute("DELETE FROM {$battle} WHERE pet_id=? AND version=?",[$petId,$battleVersion]) !== 1) {
+                    throw new RuntimeException('PETS_BATTLE_VERSION_CONFLICT');
+                }
+                return ['pet_id'=>$petId,'pet_version'=>(int)$pet['version']+1,'phase'=>'kennel',
+                    'hp'=>intdiv($units,self::RECOVERY_SECONDS),'life_state'=>$dead?'dead':'alive','earliest_round'=>$earliest];
+            });
+    }
+
+    private function lockedBattle(int $owner, int $petId, int $version, string $reservation): array
+    {
+        $pet = $this->instance($petId,true);
+        if (!$pet || (int)$pet['owner_uid'] !== $owner) throw new RuntimeException('PETS_OWNER_REQUIRED');
+        $battle = $this->store->table('af_pets_battle');
+        $row = $this->store->rows("SELECT * FROM {$battle} WHERE pet_id=? FOR UPDATE",[$petId])[0] ?? null;
+        if (!$row || (int)$row['version'] !== $version || $version >= 9007199254740991 || $row['operation_key'] !== $reservation) {
+            throw new RuntimeException('PETS_BATTLE_VERSION_CONFLICT');
+        }
+        return [$pet,$row,self::decode($row['snapshot_json'])];
+    }
+
+    private function updateBattle(int $petId, int $version, string $phase, array $snapshot): array
+    {
+        $battle = $this->store->table('af_pets_battle');
+        if ($this->store->execute("UPDATE {$battle} SET phase=?,snapshot_json=?,version=version+1 WHERE pet_id=? AND version=?",
+            [$phase,self::json($snapshot),$petId,$version]) !== 1) {
+            throw new RuntimeException('PETS_BATTLE_VERSION_CONFLICT');
+        }
+        return ['pet_id'=>$petId,'battle_version'=>$version+1,'phase'=>$phase,'snapshot'=>$snapshot];
+    }
+
     public function lookup(int $actor, string $operation): ?array
     {
         self::assertActor($actor);
@@ -443,11 +595,11 @@ final class AF_Pets_Collection
         ];
     }
 
-    public static function species(string $key): ?array
+    public static function species(string $key, ?array $exactVersion = null): ?array
     {
         if (!af_is_addon_enabled('knowledgebase')) return null;
         require_once AF_ADDONS.'knowledgebase/knowledgebase.php';
-        return af_kb_pet_definition($key);
+        return af_kb_pet_definition($key, $exactVersion);
     }
 
     private static function assertActor(int $actor): void
