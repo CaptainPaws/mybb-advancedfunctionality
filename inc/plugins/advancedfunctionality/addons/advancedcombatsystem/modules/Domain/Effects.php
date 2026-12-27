@@ -12,6 +12,7 @@ require_once __DIR__.'/FormLayers.php';
 require_once __DIR__.'/AbilityOperations.php';
 require_once __DIR__.'/EffectResponses.php';
 require_once __DIR__.'/Participation.php';
+require_once __DIR__.'/GameplayPolicy.php';
 
 /** A single action on a detached virtual state. No globals, time, RNG, SQL or user callbacks. */
 final class AF_ACS_Effects
@@ -278,6 +279,16 @@ final class AF_ACS_Effects
         if($per>$max||($spec['repeat_rule']!=='stack'&&($per!==1||$max!==1)))self::fail('status_stack_contract_invalid');
         foreach(['cleansable','dispellable'] as $field)if(!is_bool($spec[$field]??null))self::fail('status_removal_policy_invalid');
         if(!is_array($spec['mechanical_parameters']??null))self::fail('status_mechanics_invalid');
+        if (array_key_exists('competition',$spec['mechanical_parameters'])) {
+            $competition=$spec['mechanical_parameters']['competition'];
+            if (!is_array($competition) || array_diff(array_keys($competition),['metric','strength'])
+                || !is_string($competition['metric']??null)
+                || !preg_match('/\A[a-z][a-z0-9_.-]{0,95}\z/D',$competition['metric'])
+                || $spec['repeat_rule']==='independent' || $spec['source_scope']!=='shared') {
+                self::fail('status_competition_policy_invalid');
+            }
+            AF_ACS_Numeric::number($competition['strength']??null);
+        }
         if(array_key_exists('blocks_ordinary_actions',$spec['mechanical_parameters'])&&!is_bool($spec['mechanical_parameters']['blocks_ordinary_actions']))self::fail('status_control_contract_invalid');
         if(($spec['mechanical_parameters']['blocks_ordinary_actions']??false)===true&&($spec['duration']['unit']!=='target_turn'||(!empty($spec['periodic'])&&($spec['duration_event']??null)!=='on_turn_end')))self::fail('status_control_timing_unsupported');
         if(array_intersect(array_keys($spec['mechanical_parameters']),['invisible','hidden','concealed','reveal_on_action']))self::fail('ACS_AWARENESS_UNSUPPORTED');
@@ -366,18 +377,41 @@ final class AF_ACS_Effects
         if(!isset($state['status_instances'],$state['next_status_order']))self::fail('status_state_missing');
         $before=$state;$kind=$op['kind'];
         if($kind==='status_apply'){
-            self::fields($op,['kind','session_id','encounter_id','source','target','spec','effect_definition_ref','status_definition_ref','action_index','control_context','response_requirement']);
+            self::fields($op,['kind','session_id','encounter_id','source','target','spec','effect_definition_ref','status_definition_ref','action_index','control_context','response_requirement',AF_ACS_GameplayPolicy::FIELD]);
             self::statusSpec($op['spec']);self::id($op['session_id']);self::id($op['encounter_id']);self::integer($op['action_index']);self::ref($op['status_definition_ref']);
             $ref=$op['effect_definition_ref'];self::fields($ref,['type','key','version','fingerprint','effect_index']);
             if(!in_array($ref['type']??null,['arpg_ability','arpg_item','arpg_bestiary'],true))self::fail('status_definition_missing');
             self::ref(array_intersect_key($ref,array_flip(['key','version','fingerprint'])));AF_ACS_Numeric::integer($ref['effect_index']??null,0,2147483647);$spec=$op['spec'];$source=self::id($op['source']);$target=self::id($op['target']);
             if(!isset($state['entities'][$source],$state['entities'][$target])||$state['entities'][$target]['life_state']==='dead')self::fail('status_entity_unavailable');
             if(array_intersect(array_keys($spec['mechanical_parameters']),['reflect_effect','absorb_effect'])){if($source!==$target)self::fail('ACS_EFFECT_RESPONSE_UNSUPPORTED');$absorb=$spec['mechanical_parameters']['absorb_effect']??null;if(($absorb['mode']??null)==='resource'&&(!isset($state['entities'][$source]['resources'][$absorb['resource']])||($state['effect_response_resources'][$source][$absorb['resource']]??null)!==$absorb['definition_hash']))self::fail('ACS_EFFECT_RESPONSE_RESOURCE_UNPROVEN');}
+            $r3=AF_ACS_GameplayPolicy::version($op)===AF_ACS_GameplayPolicy::R3;
+            if (!$r3 && isset($spec['mechanical_parameters']['competition'])) self::fail('status_competition_policy_unavailable');
             $matches=[];
             foreach($state['status_instances'] as $id=>$row)if($row['status']==='active'&&$row['session_id']===$op['session_id']&&$row['target_entity_id']===$target
                 &&$row['spec']['effect_key']===$spec['effect_key']&&$row['spec']['scope']===$spec['scope']&&($spec['scope']!=='combat'||$row['encounter_id']===$op['encounter_id'])
-                &&($spec['source_scope']==='shared'||$row['source_entity_id']===$source))$matches[]=(string)$id;
+                &&($spec['source_scope']==='shared'||$row['source_entity_id']===$source)
+                &&(!$r3||$row['spec']['repeat_rule']!=='independent'))$matches[]=(string)$id;
             if($spec['repeat_rule']!=='independent'&&count($matches)>1)self::fail('status_identity_ambiguous');
+            if ($r3 && $matches && $spec['repeat_rule']!=='independent') {
+                $id=$matches[0];$row=&$state['status_instances'][$id];
+                if ($row['spec']['source_scope']!==$spec['source_scope']
+                    || $row['status_definition_ref']['key']!==$op['status_definition_ref']['key']) self::fail('status_reapply_conflict');
+                if ($row['status_definition_ref']!==$op['status_definition_ref']) {
+                    $active=$row['spec']['mechanical_parameters']['competition']??null;
+                    $incoming=$spec['mechanical_parameters']['competition']??null;
+                    if ($active===null || $incoming===null || $active['metric']!==$incoming['metric']) {
+                        self::fail('status_competition_metric_unavailable');
+                    }
+                    $stronger=$incoming['strength']>$active['strength'];
+                    $events[]=['type'=>$stronger?'status_competition_replaced':'status_competition_retained',
+                        'id'=>$id,'incoming_ref'=>$ref,'status_definition_ref'=>$op['status_definition_ref'],'metric'=>$incoming['metric']];
+                    if (!$stronger) {unset($row);return;}
+                    $row['status']='removed';$row['stacks']=0;self::bump($row);$matches=[];
+                } elseif (array_diff_key($row['spec'],['duration'=>true])!==array_diff_key($spec,['duration'=>true])) {
+                    self::fail('status_reapply_conflict');
+                }
+                unset($row);
+            }
             if($matches&&$spec['repeat_rule']!=='independent'){
                 $id=$matches[0];$row=&$state['status_instances'][$id];
                 if($row['spec']['source_scope']!==$spec['source_scope']||$row['duration_unit']!==$spec['duration']['unit']||$row['status_definition_ref']['key']!==$op['status_definition_ref']['key'])self::fail('status_reapply_conflict');

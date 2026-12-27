@@ -68,7 +68,7 @@ final class AF_ACS_Resolver
                 if($evaluation['success']===true&&isset($definition['instance'])){
                     $r=AF_ACS_Effects::simulate($state,['costs'=>[],'effects'=>[['kind'=>'status_apply','session_id'=>$scope['session_id']??null,'encounter_id'=>$scope['encounter_id']??null,
                         'source'=>$event['source'],'target'=>$event['target'],'spec'=>$definition['instance'],'effect_definition_ref'=>$definition['effect_definition_ref'],
-                        'status_definition_ref'=>$definition['status_definition_ref'],'action_index'=>$actionIndex]+(array_intersect(array_keys($definition['instance']['mechanical_parameters']),['reflect_effect','absorb_effect'])?['response_requirement'=>$ability['form_requirement']??null]:[])+(isset($definition['instance']['mechanical_parameters']['control_effect'])?['control_context'=>['controller_uid'=>$scope['controller_uid']??null,'base_assignment_version'=>$scope['assignments'][$event['target']]??null]]:[]) ]]);
+                        'status_definition_ref'=>$definition['status_definition_ref'],'action_index'=>$actionIndex]+array_intersect_key($scope,[AF_ACS_GameplayPolicy::FIELD=>true])+(array_intersect(array_keys($definition['instance']['mechanical_parameters']),['reflect_effect','absorb_effect'])?['response_requirement'=>$ability['form_requirement']??null]:[])+(isset($definition['instance']['mechanical_parameters']['control_effect'])?['control_context'=>['controller_uid'=>$scope['controller_uid']??null,'base_assignment_version'=>$scope['assignments'][$event['target']]??null]]:[]) ]]);
                     $state=$r->serverState();$evaluation['instance_events']=$r->serverTrace()['events'];
                 }
             }else{
@@ -233,7 +233,7 @@ final class AF_ACS_Resolver
     }
     public static function resolve(array $context,array $orderedActions,array $fixedRandomTape=[],string $mode='preview',?AF_ACS_PreparedPhase $preparedPhase=null): AF_ACS_ResolverResult
     {
-        if(array_diff(array_keys($context),['schema_version','state','stats','defenses','element_catalog','turns','encounter_status','abilities','allowed_targets','modifier_stages','source_snapshots','penetration','reflections','relationships','status_immunities','status_scope','entity_end_boundaries','reactions','reaction_turns','reaction_kinds','reaction_causes','reaction_rolls','redirect_targets','item_specs','item_state','spawn_counts','spawn_sources','control_context','behavior_targets','perception_actors','action_abilities','prepared_execution','pre_round','start_execution','effect_response_rolls','participation_visible']))self::fail('resolver_context_unsupported');
+        if(array_diff(array_keys($context),['schema_version','state','stats','defenses','element_catalog','turns','encounter_status','abilities','allowed_targets','modifier_stages','source_snapshots','penetration','reflections','relationships','status_immunities','status_scope','entity_end_boundaries','reactions','reaction_turns','reaction_kinds','reaction_causes','reaction_rolls','redirect_targets','item_specs','item_state','spawn_counts','spawn_sources','control_context','behavior_targets','perception_actors','action_abilities','prepared_execution','pre_round','start_execution','effect_response_rolls','participation_visible',AF_ACS_GameplayPolicy::FIELD]))self::fail('resolver_context_unsupported');
         if($preparedPhase&&($mode!=='seal'||(isset($context['prepared_execution'])||!empty($context['pre_round']))))self::fail('ACS_PREPARED_UNSUPPORTED');
         if(!in_array($mode,['preview','seal'],true))self::fail('resolver_mode_unsupported');
         if($mode==='preview'&&$fixedRandomTape!==[])self::fail('preview_random_tape_forbidden');
@@ -448,7 +448,8 @@ final class AF_ACS_Resolver
             $hasStatuses=!empty($ability['statuses'])||!empty($ability['removals']);$hasReactions=!empty($context['reactions'])||$preparedPhase!==null;$deferred=$hasStatuses||$hasReactions;$reactionTrace=[];
             $state=self::apply($state,$deferred?[]:$effects,$strikeIndex===0?$actor:null,$strikeIndex===0?$ability['costs']:[],$details,$ability['hp_cost_policy']??null);
             $event=self::statusEvent($context,$actor,$target,$a,$s);
-            $statusResults=self::statuses($ability,'on_cast',$event,$statusSamples,$mode,$i,$state,(($context['status_scope']??[])+($context['control_context']??[])));
+            $statusScope=($context['status_scope']??[])+($context['control_context']??[])+array_intersect_key($context,[AF_ACS_GameplayPolicy::FIELD=>true]);
+            $statusResults=self::statuses($ability,'on_cast',$event,$statusSamples,$mode,$i,$state,$statusScope);
             $context['state']=$state;if(AF_ACS_FormLayers::active($state['status_instances']??[],$actor)){$formTrace=[];self::stats($context,$actor,$formTrace);}
             if($hasReactions){$reactionTrace=[...self::reactions($reactionContext,'on_targeted',$i,$target,false,0,$mode,$state,$slots,$reactionUpdates,$actor,$targets,$singleTarget,$redirected,$visited,$preparedPhase,(string)$originalTarget),...self::reactions($reactionContext,'before_hit',$i,$target,false,0,$mode,$state,$slots,$reactionUpdates,$actor,$targets,$singleTarget,$redirected,$visited,$preparedPhase,(string)$originalTarget)];}
             if($target!==$actor&&!AF_ACS_Awareness::targetable('identified',$state['perception_subjects']['entity:'.$target]['perception']['stealth']??null,$state['status_instances']??[],$target))self::fail('resolver_target_forbidden');
@@ -462,12 +463,12 @@ final class AF_ACS_Resolver
                 if(self::statusRollIndexes($context,$actor,$target,$ability)!==$statusIndexes)self::fail('redirect_status_tape_conflict');$event=self::statusEvent($context,$actor,$target,$a,$s);
             }
             $event['hit_success']=$scenario!=='miss';
-            $statusResults=[...$statusResults,...self::statuses($ability,'on_hit',$event,$statusSamples,$mode,$i,$state,(($context['status_scope']??[])+($context['control_context']??[])))];
+            $statusResults=[...$statusResults,...self::statuses($ability,'on_hit',$event,$statusSamples,$mode,$i,$state,$statusScope)];
             if($hasReactions)$reactionTrace=[...$reactionTrace,...self::reactions($reactionContext,'after_hit',$i,$target,$scenario!=='miss',0,$mode,$state,$slots,$reactionUpdates,$actor,$targets,$singleTarget,$redirected,$visited,$preparedPhase,(string)$originalTarget)];
             if($deferred)$state=self::apply($state,$effects,null,[],$details);
             $loss=0;$absorbed=0;foreach($details[$deferred?1:0]['events'] as $damageEvent)if($damageEvent['type']==='damage'){$loss=AF_ACS_Numeric::integer($loss+$damageEvent['hp_loss']);$absorbed=AF_ACS_Numeric::integer($absorbed+$damageEvent['absorbed']);}
             $event['hp_loss']=$loss;
-            $statusResults=[...$statusResults,...self::statuses($ability,'on_damage',$event,$statusSamples,$mode,$i,$state,(($context['status_scope']??[])+($context['control_context']??[])))];
+            $statusResults=[...$statusResults,...self::statuses($ability,'on_damage',$event,$statusSamples,$mode,$i,$state,$statusScope)];
             if($hasReactions)$reactionTrace=[...$reactionTrace,...self::reactions($reactionContext,'after_damage',$i,$target,$scenario!=='miss',$loss,$mode,$state,$slots,$reactionUpdates,$actor,$targets,$singleTarget,$redirected,$visited,$preparedPhase,(string)$originalTarget)];
             $effectResponses=$scenario==='miss'||!$parts?[]:self::effectResponses($context,$actor,$target,(string)$originalTarget,$context['reaction_causes'][$i]??('preview:'.$i),$allocation->serverData()['integer_budget'],$absorbed,$loss,$mode,$state,$visited);
             $seenReflection=[];$seenLifesteal=[];
