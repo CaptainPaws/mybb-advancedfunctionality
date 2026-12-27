@@ -20,6 +20,7 @@ function af_asb_install_settings(): void {
     $group=$db->fetch_array($db->simple_select('settinggroups','gid',"name='{$name}'"));
     $gid=$group?(int)$group['gid']:(int)$db->insert_query('settinggroups',['name'=>$name,'title'=>'AdvancedSignatureBuilder','description'=>'Конструктор содержимого подписей','disporder'=>80,'isdefault'=>0]);
     $defs=[['enabled','Включить конструктор','yesno','1'],['css_delivery_mode','Доставка CSS','select\nfile=File\ntheme=Theme\nauto=Auto','auto']];
+    $defs[]=['custom_code','Разрешить ограниченный HTML/CSS в подписях','yesno','0'];
     foreach (['title'=>100,'subtitle'=>100,'text'=>500,'status'=>100] as $key=>$default) $defs[]=['signature_'.$key.'_limit','Подпись: лимит '.$key,'numeric',(string)($mybb->settings['af_advancedprofileui_signature_'.$key.'_limit']??$default)];
     foreach ($defs as $order=>[$key,$title,$type,$value]) {
         $row=$db->fetch_array($db->simple_select('settings','sid',"name='{$name}_{$key}'"));

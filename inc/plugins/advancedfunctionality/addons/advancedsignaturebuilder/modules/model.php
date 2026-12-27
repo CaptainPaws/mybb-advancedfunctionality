@@ -9,7 +9,9 @@ function af_asb_templates(): array {
 }
 function af_asb_defaults(): array {
     $image=['enabled'=>true,'url'=>'','media_id'=>null];
-    return ['version'=>1,'template'=>'minimal','title'=>'','show_title'=>true,'subtitle'=>'','show_subtitle'=>true,'show_divider'=>true,'text'=>'','text_format'=>'plain','status'=>'','show_status'=>true,'images'=>[$image,$image,$image],'buttons'=>[]];
+    return ['version'=>1,'template'=>'minimal','title'=>'','show_title'=>true,'subtitle'=>'','show_subtitle'=>true,'show_divider'=>true,'text'=>'','text_format'=>'plain','status'=>'','show_status'=>true,'images'=>[$image,$image,$image],'buttons'=>[],
+        'custom_enabled'=>false,'custom_html'=>'','custom_css'=>'']
+        + array_map('array_key_first',af_asb_presentation_options());
 }
 function af_asb_limits(): array {
     $out=[];foreach(['title'=>100,'subtitle'=>100,'text'=>500,'status'=>100] as $key=>$default) $out[$key]=max(1,min(10000,(int)($GLOBALS['mybb']->settings['af_advancedsignaturebuilder_signature_'.$key.'_limit']??$default)));
@@ -34,6 +36,12 @@ function af_asb_validate(array $v,int $uid,bool $checkMedia=true,bool $publish=f
     $d=af_asb_defaults();if (array_diff(array_keys($v),array_keys($d))) throw new InvalidArgumentException('Неизвестное поле конструктора.');
     $v=array_replace($d,$v);
     if ($v['version']!==1 || !is_string($v['template']) || !isset(af_asb_templates()[$v['template']])) throw new InvalidArgumentException('Неизвестный шаблон подписи.');
+    foreach (af_asb_presentation_options() as $field=>$options) {
+        if (!is_string($v[$field]) || !array_key_exists($v[$field],$options)) {
+            throw new AF_ASB_FieldException('Недопустимый параметр оформления: '.$field.'.',$field);
+        }
+    }
+    af_asb_validate_custom_source($v);
     if (!in_array($v['text_format'],['plain','bbcode'],true)) throw new InvalidArgumentException('Некорректный формат текста.');
     foreach (['show_title','show_subtitle','show_status','show_divider'] as $key) if (!is_bool($v[$key])) throw new InvalidArgumentException('Некорректный переключатель.');
     foreach (af_asb_limits() as $key=>$max) {
@@ -59,6 +67,7 @@ function af_asb_validate(array $v,int $uid,bool $checkMedia=true,bool $publish=f
     if (!empty($v['buttons']) && empty($GLOBALS['mybb']->settings['sigmycode'])) throw new InvalidArgumentException('Ссылки в подписи запрещены настройками MyBB.');
     if ($publish && (empty($GLOBALS['mybb']->settings['sigmycode']) || empty($GLOBALS['mybb']->settings['sigimgcode'])) && array_filter(af_asb_used_images($v),static fn($i)=>$i['enabled'] && ($i['media_id'] || $i['url']!==''))) throw new InvalidArgumentException('Изображения в подписи запрещены настройками MyBB.');
     if ($publish && $v['template']==='gallery' && !array_filter($v['images'],static fn($i)=>$i['enabled'] && ($i['media_id'] || $i['url']!==''))) throw new AF_ASB_FieldException('Добавьте хотя бы одно изображение в галерею.','images');
+    if ($publish) af_asb_custom_for_model($v);
     return $v;
 }
 function af_asb_image_url(array $image): string {
@@ -87,6 +96,8 @@ function af_asb_compile(array $v): string {
     if ($v['text']!=='') $parts[]=($v['text_format']??'plain')==='bbcode'?af_asb_bbcode_native($v['text']):af_asb_plain($v['text']);
     foreach ($v['buttons'] as $button) $parts[]='[url='.$button['url'].']'.af_asb_plain($button['label']).'[/url]';
     if ($v['show_status'] && $v['status']!=='') $parts[]=af_asb_plain($v['status']);
+    $custom=af_asb_custom_for_model($v);
+    if ($custom['bbcode']!=='') $parts[]=$custom['bbcode'];
     return implode("\n",$parts);
 }
 /** Retain editable known values after an error, without trusting arbitrary nested shapes in page generation. */
@@ -96,6 +107,13 @@ function af_asb_seed_model(array $raw): array {
     foreach (['title','subtitle','text','status'] as $key) if (is_string($raw[$key]??null)) $out[$key]=$raw[$key];
     foreach (['show_title','show_subtitle','show_status','show_divider'] as $key) if (is_bool($raw[$key]??null)) $out[$key]=$raw[$key];
     if (is_string($raw['template']??null) && isset(af_asb_templates()[$raw['template']])) $out['template']=$raw['template'];
+    foreach (af_asb_presentation_options() as $field=>$options) {
+        if (is_string($raw[$field]??null) && array_key_exists($raw[$field],$options)) $out[$field]=$raw[$field];
+    }
+    if (is_bool($raw['custom_enabled']??null)) $out['custom_enabled']=$raw['custom_enabled'];
+    foreach (['custom_html','custom_css'] as $field) {
+        if (is_string($raw[$field]??null)) $out[$field]=$raw[$field];
+    }
     foreach ([0,1,2] as $slot) {
         $src=$raw['images'][$slot]??[];
         $image=af_asb_defaults()['images'][0];
