@@ -345,7 +345,6 @@ function af_aa_render_workshop(): void {
         && (bool)af_aa_surface_effect_config($uid,$target,['canvas'=>[]]);
     $gallery=$state==='available' && function_exists('ag_can_view') && ag_can_view()
         && function_exists('ag_can_upload') && ag_can_upload()
-        && function_exists('ag_system_album_schema_available') && ag_system_album_schema_available()
         && (!function_exists('af_frontend_asset_allowed') || af_frontend_asset_allowed('advancedgallery','pre_output',null,['has_gallery_picker'=>true]));
     $seed=['gallery'=>$gallery,'list'=>$list,'target'=>$target,'state'=>$state,'surface'=>$surface,'uid'=>$uid,'csrf'=>$mybb->post_code,
         'fields'=>af_aa_studio_fields(),'fonts'=>af_aa_personal_fonts(),'strings'=>$strings['client'],

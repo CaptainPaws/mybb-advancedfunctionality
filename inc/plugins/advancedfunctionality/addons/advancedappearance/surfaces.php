@@ -49,6 +49,9 @@ function af_aa_studio_surface_registry(): array
             'talents'=>$entry('Таланты','Talents',':is(.af-cs-feats,[data-afcs-tab-content="arpg-talents"])',$panel),
             'equipment'=>$entry('Экипировка','Equipment',':is(.af-cs-equipment-wrap,[data-afcs-tab-content="arpg-equipment"])',$panel),
             'inventory'=>$entry('Карточка инвентаря в листе','Sheet inventory card','.af-cs-equipment-item-card',$frame),
+            'equipment_slots'=>$entry('Слоты экипировки','Equipment slots',
+                '.af-cs-slot--equipment:not(.is-active-weapon,:disabled,[aria-disabled="true"])',
+                ['radius','shadow','hover_border_color']),
             'actions'=>$entry('Кнопки верхней панели','Summary buttons','.af-cs-header-actions :is(a,button:not(:disabled))',
                 ['hover_border_color','hover_background_color','border_color','radius']),
             'links'=>$entry('Ссылки в описании','Description links','[data-afcs-main-refresh] p a',$interactive),
@@ -253,7 +256,9 @@ function af_aa_studio_surface_preview_markup(int $uid,string $target,string $var
         foreach (['abilities'=>'abilities','arpg-abilities'=>'abilities','arpg-talents'=>'feats','equipment'=>'equipment','arpg-equipment'=>'equipment'] as $tab=>$file) {
             $html=preg_replace_callback('~(<div\b[^>]*data-afcs-tab-content="'.$tab.'"[^>]*>)(?=\s*</div>)~',
                 static fn($m)=>$m[1].$block($file,[$file.'_html'=>$file==='equipment'
-                    ?'<div class="af-cs-augment-card af-cs-equipment-item-card">'.$description.'</div>' : $description]),$html);
+                    ?'<button class="af-cs-slot af-cs-slot--equipment" type="button"><span class="af-cs-slot__label">'
+                        .af_aa_studio_text('Снаряжение','Equipment').'</span></button>'
+                        .'<div class="af-cs-augment-card af-cs-equipment-item-card">'.$description.'</div>' : $description]),$html);
         }
         return preg_replace('~\sdata-afcs-(?:sheet(?:-id)?|lazy)(?==|\s|>)(?:="[^"]*")?~i','',af_aa_studio_inert_markup($html));
     }
