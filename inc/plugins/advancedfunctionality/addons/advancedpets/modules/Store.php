@@ -77,6 +77,13 @@ final class AF_Pets_Store
         if ((int)$version !== 1) throw new RuntimeException('PETS_SCHEMA_UNSUPPORTED');
     }
 
+    /** A battle command participates in the authoritative ACS transaction. */
+    public function assertBattleTransaction(): void
+    {
+        require_once __DIR__.'/../../advancedcombatsystem/modules/Infrastructure/TransactionManager.php';
+        AF_ACS_TransactionManager::assertOwnedConnection($this->connection);
+    }
+
     public function transaction(callable $work): mixed
     {
         if ($this->connection->character_set_name() !== 'utf8mb4'
