@@ -651,6 +651,8 @@
           const view = prepared.view;
           result.textContent = [view?.title, view?.kind, view?.quality, ...(view?.requirements || []),
             ...prepared.costs.map(cost => cost.label + ' ' + cost.amount),
+            ...(prepared.implant_changes || []).map(change =>
+              change.title + ' ' + (change.before ?? '—') + ' → ' + (change.after ?? '—') + ' / ' + (change.capacity ?? '—')),
             view?.available ? '' : labels.unavailable].filter(Boolean).join(' · ');
         } catch (_) {
           prepared = null;
@@ -662,6 +664,7 @@
         if (!pending && !prepared?.can_execute && !(prepared?.can_seal && prose.value.trim())) return;
         pending ||= {...fields(), action_key: action.value, definition_fingerprint: prepared.definition.fingerprint,
           expected_version: prepared.session_version, operation_key: crypto.randomUUID().replace(/-/g, ''),
+          ...(prepared.implant_confirmation ? {implant_confirmation: prepared.implant_confirmation} : {}),
           ...(prepared.can_seal ? {op:'check_seal',prose:prose.value} : {op:'check_execute'})};
         waiting(true);
         try {

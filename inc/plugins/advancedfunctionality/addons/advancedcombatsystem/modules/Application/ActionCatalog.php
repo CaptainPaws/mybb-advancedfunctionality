@@ -117,8 +117,10 @@ final class AF_ACS_ActionCatalog
             $context,$action->reference,[$target],[]);
         require_once __DIR__.'/CheckPreviewService.php';
         require_once __DIR__.'/CheckOwnerCosts.php';
+        require_once __DIR__.'/ImplantProcedures.php';
         try {
             $this->repo->assertNoncombatWindow($sid);
+            $implants = (new AF_ACS_ImplantProcedures($this->repo))->plan($action,$entity,$uid,false);
             $costs=(new AF_ACS_CheckOwnerCosts($this->repo,$this->access))->inventoryPlan($action,$sid,$entity,$uid,false);
         } catch (RuntimeException|DomainException) {
             return ['view'=>['title'=>$selected['name'],'available'=>false,'reason'=>AF_ACS_CheckLabels::text('unavailable')],
@@ -130,7 +132,17 @@ final class AF_ACS_ActionCatalog
         if ($result['view']===null) return ['view'=>null,'can_execute'=>false,'costs'=>[]];
         $ready=($result['view']['available']??false) && $session['status']==='active'
             && ($encounter===null || $encounter['status']==='preparation');
-        return ['view'=>$result['view'],'definition'=>$selected,'session_version'=>$visible['session_version'],
+        $implantPreview = [];
+        if ($implants) {
+            $changes = [];
+            foreach ($implants as $degree=>$plan) {
+                $item = af_kb_arpg_acs_lookup('arpg_item',$plan['key']);
+                $changes[$degree] = ['title'=>$item ? af_kb_pick_text($item,'title') : '',
+                    'before'=>$plan['load_before'],'after'=>$plan['load_after'],'capacity'=>$plan['capacity']];
+            }
+            $implantPreview = ['implant_changes'=>array_values($changes),'implant_confirmation'=>AF_ACS_ImplantProcedures::fingerprint($implants)];
+        }
+        return $implantPreview + ['view'=>$result['view'],'definition'=>$selected,'session_version'=>$visible['session_version'],
             'costs'=>array_map(static fn(AF_ACS_OperationCost $cost)=>[
                 'label'=>AF_ACS_CheckLabels::text('cost_'.$cost->kind->value),'amount'=>$cost->amount,
             ],$action->costs),'target'=>$target,'targets'=>$targetKind==='self'?[]:$targets,

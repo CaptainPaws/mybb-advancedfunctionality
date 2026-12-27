@@ -42,6 +42,12 @@ final class AF_ACS_CheckExecutionService
             'expected_version'=>AF_ACS_Repository::integer($input['expected_version']??null),
             'definition_fingerprint'=>$version,'action_key'=>$actionKey,'entity_id'=>$entityId]
             +(!empty($input['retry_event_id'])?['retry_event_id'=>AF_ACS_Repository::integer($input['retry_event_id'])]:[]);
+        if (!empty($input['implant_confirmation'])) {
+            if (!is_string($input['implant_confirmation']) || !preg_match('/\A[a-f0-9]{64}\z/D',$input['implant_confirmation'])) {
+                throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
+            }
+            $request['implant_confirmation'] = $input['implant_confirmation'];
+        }
         if (!empty($input['target_id'])) {
             $request['target_id']=AF_ACS_Repository::integer($input['target_id']);
             $version=$input['target_version']??null;
@@ -173,7 +179,14 @@ final class AF_ACS_CheckExecutionService
         $grantPlan=$grants->plan($action,$encounter,$entity['owner_uid']);
         $grantHash=$grantPlan?hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'grants'=>$grantPlan])):null;
         $implantPlan = (new AF_ACS_ImplantProcedures($this->repo))->plan($action,$entity,$uid);
-        if ($implantPlan) $revision['implant_plan'] = hash('sha256',AF_ACS_Repository::json(['schema_version'=>1,'implants'=>$implantPlan]));
+        if ($implantPlan) {
+            $revision['implant_plan'] = AF_ACS_ImplantProcedures::fingerprint($implantPlan);
+            if (!hash_equals($revision['implant_plan'],$request['implant_confirmation'] ?? '')) {
+                throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
+            }
+        } elseif (isset($request['implant_confirmation'])) {
+            throw new RuntimeException('ACS_CHECK_DEFINITION_STALE');
+        }
         if (isset($balance['version'])) $revision['balance_owner_version']=(string)$balance['version'];
         if (isset($inventory['version'])) $revision['inventory_owner_version']=$inventory['version'];
         $context=new AF_ACS_OperationContext($uid,$id,$entity['owner_uid'],$gm,$sid,$eid,null,$pin,$revision,[],
