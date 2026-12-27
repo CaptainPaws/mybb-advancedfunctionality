@@ -2403,6 +2403,12 @@ function af_charactersheets_build_sheet_inner_html(string $slug, string $only_ta
         && af_is_addon_enabled('advancedcombatsystem')) {
         af_charactersheets_require_modules(['starting_competencies']);
         $startingCompetencies = af_cs_starting_competencies_html($sheet);
+        if (function_exists('af_cwf_specialization_change_url') && af_cwf_is_enabled()
+            && !empty(af_charactersheets_get_accept_row((int)$sheet['tid'])['accepted'])) {
+            $startingCompetencies .= '<p><a class="atf-button" href="'
+                .htmlspecialchars_uni(af_cwf_specialization_change_url((int)$sheet['tid'])).'">'
+                .htmlspecialchars_uni(af_cwf_cmp_label('specialization_change')).'</a></p>';
+        }
     }
 
     if ($only_tab !== '') {

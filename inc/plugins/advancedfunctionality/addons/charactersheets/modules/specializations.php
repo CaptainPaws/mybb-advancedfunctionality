@@ -10,12 +10,13 @@ final class AF_CS_SpecializationPreview implements JsonSerializable
     public function __construct(
         private readonly AF_ACS_SpecializationResult $validation,
         private readonly ?AF_ACS_MechanicalResult $mechanics = null,
+        private readonly ?string $classKey = null,
     ) {}
 
     public function serverData(): array
     {
         $data = $this->mechanics?->serverData() ?? [];
-        return ['class_version'=>$this->validation->classVersion, 'specialization_versions'=>$this->validation->definitions,
+        return ['class_key'=>$this->classKey, 'class_version'=>$this->validation->classVersion, 'specialization_versions'=>$this->validation->definitions,
             'mechanics'=>$data, 'diagnostics'=>array_merge($this->validation->diagnostics, $data['diagnostics'] ?? [])];
     }
 
@@ -29,9 +30,16 @@ final class AF_CS_SpecializationPreview implements JsonSerializable
 function af_cs_preview_specializations(int $sheetId, int $actorUid, ?array $selection, array $ownerInputs,
     array $policies, array $facts, array $scopes): AF_CS_SpecializationPreview
 {
+    return af_cs_preview_specializations_snapshot(AF_ACS_MechanicalSnapshot::read($sheetId, $actorUid), $selection,
+        $ownerInputs, $policies, $facts, $scopes);
+}
+
+/** Evaluate a snapshot after the caller has checked the owner or reviewer scope. */
+function af_cs_preview_specializations_snapshot(array $snapshot, ?array $selection, array $ownerInputs = [],
+    array $policies = [], array $facts = [], array $scopes = []): AF_CS_SpecializationPreview
+{
     $blocked = static fn(array $issues): AF_CS_SpecializationPreview =>
         new AF_CS_SpecializationPreview(new AF_ACS_SpecializationResult($issues));
-    $snapshot = AF_ACS_MechanicalSnapshot::read($sheetId, $actorUid);
     if (($snapshot['ready'] ?? false) !== true) return $blocked($snapshot['diagnostics'] ?? [['code'=>'specialization_source_unavailable']]);
     foreach ($ownerInputs as $input) {
         if (!$input instanceof AF_ACS_MechanicalInput || $input->source->kind === AF_ACS_MechanicalSourceKind::Specialization) {
@@ -52,18 +60,21 @@ function af_cs_preview_specializations(int $sheetId, int $actorUid, ?array $sele
         $selection = [];
         $tid = (int)$snapshot['identity']['tid'];
         require_once AF_ADDONS.'advancedthreadfields/modules/specializations.php';
-        $stored = af_atf_spec_stored($tid);
-        if ($stored !== '' && !empty(af_charactersheets_get_accept_row($tid)['accepted'])) {
-            $record = af_atf_spec_decode($stored);
-            if (!$record || $record['class'] !== $class['key']) {
+        try {
+            require_once AF_ADDONS.'characterworkflow/modules/specialization_changes.php';
+            $record = af_cwf_current_specializations($tid, (int)$snapshot['identity']['sheet_id']);
+        } catch (RuntimeException $error) {
+            return $blocked([['code'=>'specialization_stored_selection_invalid','path'=>'selection']]);
+        }
+        if ($record !== null) {
+            if ($record['class'] !== $class['key']) {
                 return $blocked([['code'=>'specialization_stored_selection_invalid','path'=>'selection']]);
             }
-            if (!af_atf_spec_boot()) return $blocked([['code'=>'dependency_unavailable','path'=>'selection']]);
             $selection = $record['items'];
         }
     }
     try {
-        $sources = af_cs_starting_competency_sources((int)$snapshot['identity']['tid'], $sheetId, $class['key']);
+        $sources = af_cs_starting_competency_sources((int)$snapshot['identity']['tid'], (int)$snapshot['identity']['sheet_id'], $class['key']);
         if ($sources) {
             $keys = [];
             foreach ($sources as $source) {
@@ -90,7 +101,7 @@ function af_cs_preview_specializations(int $sheetId, int $actorUid, ?array $sele
         $learned, $class['version']);
     $validated = (new AF_ACS_SpecializationService())->validate($context, $selection);
     if (!$validated->ready()) return new AF_CS_SpecializationPreview($validated);
-    if (!$validated->inputs) return new AF_CS_SpecializationPreview($validated, $baseline);
+    if (!$validated->inputs) return new AF_CS_SpecializationPreview($validated, $baseline, $class['key']);
 
     // Explicit caller policies take precedence; every row still has to match the common resolver policy.
     $byProperty = [];
@@ -98,5 +109,5 @@ function af_cs_preview_specializations(int $sheetId, int $actorUid, ?array $sele
     foreach ($validated->policies as $policy) $byProperty[$policy->property->id()] ??= $policy;
     $result = $mechanics->readSnapshot($snapshot, array_merge($ownerInputs, $validated->inputs),
         array_values($byProperty), $facts, $scopes);
-    return new AF_CS_SpecializationPreview($validated, $result);
+    return new AF_CS_SpecializationPreview($validated, $result, $class['key']);
 }

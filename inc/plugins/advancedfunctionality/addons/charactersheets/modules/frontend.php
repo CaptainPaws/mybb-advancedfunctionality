@@ -185,6 +185,13 @@ function af_charactersheets_showthread_start_impl(): void
             .htmlspecialchars_uni(af_cwf_cmp_label('review_link')).'</span></a>';
     }
 
+    if ($was_accepted && $sheetExists && function_exists('af_cwf_specialization_change_url')
+        && af_cwf_is_enabled() && af_is_addon_enabled('advancedcombatsystem') && af_is_addon_enabled('advancedthreadfields')) {
+        $buttons[] = '<a class="atf-button atf-button--secondary af-cs-workflow-button" href="'
+            .htmlspecialchars_uni(af_cwf_specialization_change_url($tid,true)).'">'
+            .htmlspecialchars_uni(af_cwf_cmp_label('specialization_change')).'</a>';
+    }
+
     if (empty($buttons)) {
         return;
     }

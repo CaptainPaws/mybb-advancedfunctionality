@@ -138,7 +138,13 @@ function af_cs_starting_competencies_html(array $sheet): string
 function af_cs_starting_competencies_summary(array $sheet, int $uid): string
 {
     $projection = null;
-    if (af_atf_spec_stored((int)$sheet['tid']) !== '') {
+    require_once AF_ADDONS.'characterworkflow/modules/specialization_changes.php';
+    try {
+        $specializations = af_cwf_current_specializations((int)$sheet['tid'],(int)$sheet['id']);
+    } catch (RuntimeException $error) {
+        return '';
+    }
+    if ($specializations !== null) {
         $combined = af_charactersheets_preview_specializations((int)$sheet['id'],$uid);
         if ($combined->jsonSerialize()['ready']) {
             $public = af_atf_spec_present_preview(null,$combined->serverData()['mechanics'])['competencies'];
